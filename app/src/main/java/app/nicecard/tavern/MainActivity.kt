@@ -91,6 +91,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import app.nicecard.tavern.ui.ChatComposer
+import app.nicecard.tavern.ui.ConversationSearchField
+import app.nicecard.tavern.ui.RenameConversationDialog
 import java.io.File
 import java.text.DateFormat
 
@@ -162,6 +164,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
     }
     var exportId by rememberSaveable { mutableStateOf<String?>(null) }
     var cardOnly by rememberSaveable { mutableStateOf(false) }
+    var search by rememberSaveable { mutableStateOf("") }
     val createDocument = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val id = exportId
         exportId = null
@@ -208,6 +211,8 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
             }
             else -> HomeScreen(
                 state,
+                search,
+                { search = it },
                 { picker.launch(arrayOf("image/png", "application/json", "application/octet-stream", "text/plain")) },
                 { backupPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
                 tavern,
@@ -223,6 +228,8 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
 @Composable
 private fun HomeScreen(
     state: TavernState,
+    search: String,
+    changeSearch: (String) -> Unit,
     pickCard: () -> Unit,
     pickBackup: () -> Unit,
     tavern: TavernViewModel,
@@ -266,6 +273,8 @@ private fun HomeScreen(
                 ChatEntryActions(tavern::startPlainChat, pickCard, pickBackup, enabled = !state.working)
             }
         } else {
+            val fallback = stringResource(R.string.plain_chat)
+            val matching = state.recent.filter { it.title.ifBlank { fallback }.contains(search.trim(), ignoreCase = true) }
             LazyColumn(
                 Modifier.weight(1f).padding(horizontal = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -277,7 +286,19 @@ private fun HomeScreen(
                         style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif),
                     )
                 }
-                items(state.recent, key = { it.id }) { recent ->
+                item {
+                    ConversationSearchField(
+                        search, changeSearch, stringResource(R.string.search_chats), stringResource(R.string.clear_search),
+                    )
+                }
+                if (matching.isEmpty()) item {
+                    Text(
+                        stringResource(R.string.no_matching_chats),
+                        modifier = Modifier.padding(vertical = 12.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                items(matching, key = { it.id }) { recent ->
                     Card(
                         onClick = { tavern.open(recent) },
                         enabled = !state.working,
@@ -343,7 +364,7 @@ private fun ChatEntryActions(
 
 @Composable
 private fun conversationTitle(conversation: Conversation): String =
-    if (conversation.isPlain) stringResource(R.string.plain_chat) else conversation.title
+    conversation.title.ifBlank { stringResource(R.string.plain_chat) }
 
 @Composable
 private fun Avatar(name: String, file: File?) {
@@ -382,10 +403,11 @@ private fun ConversationScreen(
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var editingId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
+    var renaming by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     val latestReply = chat.latestReply
     val interactive = !state.working && !state.streaming
     val title = conversationTitle(chat.conversation)
-    val assistant = if (chat.conversation.isPlain) stringResource(R.string.assistant) else title
+    val assistant = chat.card?.name ?: stringResource(R.string.assistant)
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
@@ -395,7 +417,7 @@ private fun ConversationScreen(
             TextButton(onClick = tavern::home, enabled = !state.streaming, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.back))
             }
-            if (!chat.conversation.isPlain) Avatar(title, tavern.imageFile(chat.conversation))
+            if (!chat.conversation.isPlain) Avatar(assistant, tavern.imageFile(chat.conversation))
             Text(
                 title,
                 modifier = Modifier.weight(1f),
@@ -412,6 +434,10 @@ private fun ConversationScreen(
                     Text(stringResource(R.string.chat_options))
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.rename_chat)) },
+                        onClick = { menuOpen = false; renaming = true },
+                    )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.model_settings)) },
                         onClick = { menuOpen = false; tavern.showConnection() },
@@ -504,6 +530,15 @@ private fun ConversationScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         )
     }
+    if (renaming) RenameConversationDialog(
+        initialTitle = chat.conversation.title,
+        heading = stringResource(R.string.rename_chat),
+        fieldLabel = stringResource(R.string.chat_title),
+        saveLabel = stringResource(R.string.save_chat_title),
+        dismissLabel = stringResource(R.string.cancel),
+        onDismiss = { renaming = false },
+        onSave = { renaming = false; tavern.renameConversation(it) },
+    )
     val message = chat.messages.firstOrNull { it.id == editingId && it.role == "user" }
     if (message != null) EditMessageDialog(
         message,

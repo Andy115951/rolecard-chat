@@ -9,6 +9,7 @@ import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.ModelError
 import app.nicecard.tavern.addNames
 import app.nicecard.tavern.chatContext
+import app.nicecard.tavern.cleanConversationTitle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -103,10 +104,22 @@ internal class DesktopTavern(
     }
 
     fun export(path: Path, cardOnly: Boolean) {
-        val backup = state.value.active?.backup ?: return
+        val session = state.value.active ?: return
+        val backup = session.backup.copy(title = session.summary.title)
         work(tr("Couldn’t save the complete export.", "未能完整保存导出文件。")) {
             withContext(Dispatchers.IO) { storage.export(path, backup, cardOnly) }
             feedback(tr("Export saved.", "导出已保存。"))
+        }
+    }
+
+    fun renameConversation(value: String) {
+        val session = state.value.active ?: return
+        val title = cleanConversationTitle(value)
+        if (title.isEmpty() || title == session.summary.title) return
+        work(tr("Couldn’t rename this chat.", "无法重命名此会话。")) {
+            val summary = withContext(Dispatchers.IO) { storage.rename(session, title) }
+            state.update { it.copy(active = session.copy(summary = summary)) }
+            refresh()
         }
     }
 
@@ -154,14 +167,13 @@ internal class DesktopTavern(
             try {
                 if (action == ReplyAction.Send) {
                     session = withContext(Dispatchers.IO + NonCancellable) {
-                        storage.save(session.summary.id, session.backup.copy(turns = turns + ChatTurn("user", message)))
+                        storage.save(session, session.backup.copy(turns = turns + ChatTurn("user", message)))
                     }
                     state.update { it.copy(active = session, draft = if (it.draft == before.draft) "" else it.draft) }
                 }
                 val history = session.backup.turns.let { if (action == ReplyAction.Regenerate) it.dropLast(1) else it }
-                val card = session.backup.originalCard?.let(CharacterCards::read)
                 val result = StringBuilder()
-                model.reply(connection, chatContext(card, history)).collect { delta ->
+                model.reply(connection, chatContext(session.card, history)).collect { delta ->
                     result.append(delta)
                     state.update { it.copy(partial = result.toString()) }
                 }
@@ -177,7 +189,7 @@ internal class DesktopTavern(
                         else session.backup.alternatives,
                     )
                 } else session.backup.copy(turns = history + reply)
-                session = withContext(Dispatchers.IO + NonCancellable) { storage.save(session.summary.id, backup) }
+                session = withContext(Dispatchers.IO + NonCancellable) { storage.save(session, backup) }
             } catch (cancelled: CancellationException) {
                 feedback(tr("Reply stopped.", "已停止生成。"))
                 throw cancelled
@@ -216,7 +228,7 @@ internal class DesktopTavern(
         val next = alternatives.getOrNull(alternatives.indexOf(current.content) + direction) ?: return
         work(tr("Couldn’t switch replies.", "无法切换回复。")) {
             val backup = session.backup.copy(turns = session.backup.turns.dropLast(1) + current.copy(content = next))
-            val saved = withContext(Dispatchers.IO) { storage.save(session.summary.id, backup) }
+            val saved = withContext(Dispatchers.IO) { storage.save(session, backup) }
             state.update { it.copy(active = saved) }
             refresh()
         }

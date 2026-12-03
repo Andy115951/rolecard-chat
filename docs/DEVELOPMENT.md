@@ -28,6 +28,7 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 - Upgrade the original debug APK in place. Its package ID, signing key, database migrations and Keystore settings must continue to work.
 - Open a fictional Android backup on macOS, verify its card and messages, generate a streaming reply and reopen the conversation after restarting.
 - Regenerate a reply, switch versions, and edit a message in a new conversation. Preserve earlier replies and the original conversation.
+- Search by conversation title, rename a chat, and reopen it after restarting. Preserve its title in ZIP backups and fill in titles for older free chats with messages.
 - Verify that both platforms read older backup versions. Keep local data and credentials on each device.
 
 ## Acceptance for an internal APK

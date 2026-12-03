@@ -57,6 +57,8 @@ internal data class ReplyVariant(
     val content: String,
 )
 
+internal data class UntitledConversation(val id: String, val firstMessage: String?)
+
 @Dao
 internal interface TavernDao {
     @Query("SELECT * FROM Conversation ORDER BY updatedAt DESC, id")
@@ -64,6 +66,21 @@ internal interface TavernDao {
 
     @Query("SELECT * FROM Conversation WHERE id = :id")
     suspend fun conversation(id: String): Conversation?
+
+    @Query("""
+        SELECT Conversation.id, (
+            SELECT substr(content, 1, 320) FROM Message
+            WHERE conversationId = Conversation.id AND role = 'user' ORDER BY id LIMIT 1
+        ) AS firstMessage
+        FROM Conversation WHERE isPlain = 1 AND title = ''
+    """)
+    suspend fun untitledConversations(): List<UntitledConversation>
+
+    @Query("UPDATE Conversation SET title = :title WHERE id = :id")
+    suspend fun rename(id: String, title: String): Int
+
+    @Query("UPDATE Conversation SET title = :title WHERE id = :id AND isPlain = 1 AND title = ''")
+    suspend fun namePlainChat(id: String, title: String)
 
     @Query("SELECT * FROM Message WHERE conversationId = :id ORDER BY id")
     suspend fun messages(id: String): List<Message>
@@ -165,7 +182,15 @@ internal class ChatStorage(private val context: Context) {
 
     suspend fun append(id: String, turn: ChatTurn) = db.withTransaction {
         dao.insertMessage(Message(conversationId = id, role = turn.role, content = turn.content))
+        if (turn.role == "user") dao.namePlainChat(id, cleanConversationTitle(turn.content))
         dao.touch(id, System.currentTimeMillis())
+    }
+
+    suspend fun fillMissingTitles() = db.withTransaction {
+        for ((id, firstMessage) in dao.untitledConversations()) {
+            val title = firstMessage?.let(::cleanConversationTitle).orEmpty()
+            if (title.isNotEmpty()) dao.namePlainChat(id, title)
+        }
     }
 
     suspend fun variants(id: String): Map<Long, List<String>> =

@@ -56,6 +56,11 @@ class DesktopTavernTest {
                 val restored = withTimeout(5_000) { tavern.state.first { !it.busy && it.active != null }.active!! }
                 assertArrayEquals(card, restored.backup.originalCard)
                 assertEquals(original, restored.backup.turns)
+                assertEquals("Iona", restored.summary.title)
+                tavern.renameConversation("  Lantern\n maps  ")
+                val renamed = withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.summary?.title == "Lantern maps" } }.active!!
+                assertEquals("Iona", renamed.card?.name)
+                assertEquals("Lantern maps", store.open(restored.summary.id).summary.title)
 
                 server.enqueue(stream("First ", "reply"))
                 tavern.draft("Where is the lantern?")
@@ -97,10 +102,22 @@ class DesktopTavernTest {
                 val archive = ChatBackups.read(Files.newInputStream(exported))
                 assertArrayEquals(card, archive.originalCard)
                 assertEquals(branch.backup.turns, archive.turns)
+                assertEquals(branch.summary.title, archive.title)
             }
         } finally {
             scope.cancel()
         }
+    }
+
+    @Test
+    fun fillsAnOldFreeChatTitleFromTheFirstUserMessage() {
+        val root = temporary.newFolder().toPath()
+        val storage = DesktopStorage(root)
+        val original = storage.create(ChatBackup(null, listOf(ChatTurn("user", "Which map is next?"))))
+        val titleFile = root.resolve(original.summary.id.toString()).resolve("title.txt")
+        Files.writeString(titleFile, "")
+        assertEquals("Which map is next?", storage.list().single().title)
+        assertEquals("Which map is next?", Files.readString(titleFile))
     }
 
     private fun stream(vararg delta: String): MockResponse = MockResponse()

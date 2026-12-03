@@ -53,6 +53,8 @@ import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.ModelPreset
 import app.nicecard.tavern.addNames
 import app.nicecard.tavern.ui.ChatComposer
+import app.nicecard.tavern.ui.ConversationSearchField
+import app.nicecard.tavern.ui.RenameConversationDialog
 import java.awt.Frame
 import java.io.File
 import java.nio.file.Path
@@ -103,6 +105,7 @@ fun main() = application {
 @Composable
 private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
     var showList by remember { mutableStateOf(true) }
+    var search by remember { mutableStateOf("") }
     val interactive = !state.busy && state.partial == null
     val active = state.active
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -145,8 +148,18 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                         enabled = interactive,
                     ) { Text(tr("Restore backup", "恢复备份")) }
                     HorizontalDivider()
+                    val matching = state.sessions.filter { sessionTitle(it).contains(search.trim(), ignoreCase = true) }
+                    if (state.sessions.isNotEmpty()) {
+                        ConversationSearchField(search, { search = it }, tr("Search chat titles", "搜索会话标题"), tr("Clear", "清除"))
+                    }
                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(state.sessions, key = { it.id }) { session ->
+                        if (state.sessions.isNotEmpty() && matching.isEmpty()) item {
+                            Text(
+                                tr("No matching chats. Try another title.", "没有匹配的会话，试试其他关键词。"),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        items(matching, key = { it.id }) { session ->
                             FilledTonalButton(
                                 onClick = { showList = false; tavern.open(session.id) },
                                 enabled = interactive,
@@ -207,12 +220,21 @@ private fun ColumnScope.ChatPane(tavern: DesktopTavern, state: DesktopState, act
     val interactive = !state.busy && state.partial == null
     var edit by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var menu by remember(active.summary.id) { mutableStateOf(false) }
+    var renaming by remember(active.summary.id) { mutableStateOf(false) }
+    val assistant = active.card?.name ?: tr("Assistant", "助手")
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         if (back != null) TextButton(onClick = back) { Text(tr("Chats", "会话")) }
-        Text(sessionTitle(active.summary), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+        Text(
+            sessionTitle(active.summary), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall,
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
         Column {
             TextButton(onClick = { menu = true }, enabled = interactive) { Text(tr("More", "更多")) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(
+                    text = { Text(tr("Rename chat", "重命名会话")) },
+                    onClick = { menu = false; renaming = true },
+                )
                 DropdownMenuItem(
                     text = { Text(tr("Export chat backup", "导出聊天备份")) },
                     onClick = {
@@ -247,13 +269,13 @@ private fun ColumnScope.ChatPane(tavern: DesktopTavern, state: DesktopState, act
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         state.partial?.let {
-            item { Bubble(active.summary.name ?: tr("Assistant", "助手"), it.ifBlank { tr("Waiting for a reply…", "正在等待回复…") }, false) }
+            item { Bubble(assistant, it.ifBlank { tr("Waiting for a reply…", "正在等待回复…") }, false) }
         }
         itemsIndexed(turns.asReversed()) { reversed, turn ->
             val index = turns.lastIndex - reversed
             val own = turn.role == "user"
             Bubble(
-                if (own) tr("You", "你") else active.summary.name ?: tr("Assistant", "助手"),
+                if (own) tr("You", "你") else assistant,
                 turn.content, own,
                 edit = if (own && interactive) ({ edit = index }) else null,
             )
@@ -288,6 +310,15 @@ private fun ColumnScope.ChatPane(tavern: DesktopTavern, state: DesktopState, act
             EditDialog(turn.content, { edit = null }) { text -> edit = null; tavern.edit(index, text) }
         }
     }
+    if (renaming) RenameConversationDialog(
+        initialTitle = active.summary.title,
+        heading = tr("Rename chat", "重命名会话"),
+        fieldLabel = tr("Chat title", "会话标题"),
+        saveLabel = tr("Save", "保存"),
+        dismissLabel = tr("Cancel", "取消"),
+        onDismiss = { renaming = false },
+        onSave = { renaming = false; tavern.renameConversation(it) },
+    )
 }
 
 @Composable
@@ -422,7 +453,7 @@ private fun FeedbackDialog(text: String, close: () -> Unit) {
         confirmButton = { TextButton(onClick = close) { Text(tr("OK", "确定")) } })
 }
 
-private fun sessionTitle(session: SessionSummary) = session.name ?: tr("Free chat", "自由聊天")
+private fun sessionTitle(session: SessionSummary) = session.title.ifBlank { tr("Free chat", "自由聊天") }
 private fun providerName(provider: ModelPreset): String = when (provider) {
     ModelPreset.Custom -> tr("Custom", "自定义")
     ModelPreset.SiliconFlow -> tr("SiliconFlow", "硅基流动")

@@ -24,6 +24,8 @@ Android 端计划使用 Kotlin、Jetpack Compose 和 Room。首个分发产物�
 
 在聊天页点「重新生成回复」可以为最近一条模型回复生成候选，并在候选间切换。「编辑消息」会沿用该消息前的上下文，在新会话发送编辑后的版本，原对话仍可打开。
 
+在会话列表可以按标题搜索，也可以在聊天页选择「更多 → 重命名会话」。自由聊天默认用你发送的第一条消息的开头作为标题。
+
 ## 运行 macOS 预览版
 
 在 Apple 芯片 Mac 上安装完整的 JDK 21，再运行 `./gradlew :desktop:runLocal`。好人卡会以隐藏窗口的方式启动，当前窗口保持焦点。需要使用时，点击 Dock 上的好人卡图标。已有应用包时，可以用 `open -gj "NiceCard Tavern.app"` 启动。交互调试可用 `./gradlew :desktop:run`。只构建应用包可用 `./gradlew :desktop:createDistributable`，输出位于 `desktop/build/compose/binaries/main/app`。
@@ -32,7 +34,7 @@ Android 端计划使用 Kotlin、Jetpack Compose 和 Room。首个分发产物�
 
 ## 迁移会话
 
-在聊天页选择「更多 → 导出聊天备份」，即可把当前会话保存为 ZIP。角色会话会一并保存原始角色卡。在首页选择「恢复备份」，可以将它恢复为新会话。也可以单独导出原始 PNG 或 JSON 角色卡。
+在聊天页选择「更多 → 导出聊天备份」，即可把会话标题、消息和原始角色卡（如有）保存为 ZIP。在首页选择「恢复备份」，可以将它恢复为新会话。也可以单独导出原始 PNG 或 JSON 角色卡。
 
 备份包含聊天正文，不包含模型连接配置和 API Key。请选择可信的保存位置。
 

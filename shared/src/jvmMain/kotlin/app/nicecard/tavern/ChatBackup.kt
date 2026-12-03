@@ -13,6 +13,7 @@ data class ChatBackup(
     val originalCard: ByteArray?,
     val turns: List<ChatTurn>,
     val alternatives: Map<Int, List<String>> = emptyMap(),
+    val title: String? = null,
 )
 
 object ChatBackups {
@@ -52,6 +53,9 @@ object ChatBackups {
             .put("version", VERSION)
             .put("card", filename ?: JSONObject.NULL)
             .put("messages", turns)
+            .apply {
+                backup.title?.let(::cleanConversationTitle)?.takeIf(String::isNotEmpty)?.let { put("title", it) }
+            }
             .toString().encodeToByteArray()
         require(metadata.size <= MAX_METADATA)
         ZipOutputStream(destination).use { zip ->
@@ -115,7 +119,8 @@ object ChatBackups {
             }
             turn
         }
-        return ChatBackup(card, turns, alternatives)
+        val title = (manifest.opt("title") as? String)?.let(::cleanConversationTitle)?.ifBlank { null }
+        return ChatBackup(card, turns, alternatives, title)
     }
 
     private fun validateAlternatives(turn: ChatTurn, replies: List<String>) {

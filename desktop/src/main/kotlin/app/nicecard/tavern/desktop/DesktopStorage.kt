@@ -1,9 +1,11 @@
 package app.nicecard.tavern.desktop
 
+import app.nicecard.tavern.CharacterCard
 import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.ChatBackup
 import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.readBounded
+import app.nicecard.tavern.suggestedConversationTitle
 import java.io.OutputStream
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
@@ -13,8 +15,8 @@ import java.util.UUID
 import kotlin.io.path.exists
 import kotlin.io.path.isDirectory
 
-internal data class SessionSummary(val id: UUID, val name: String?, val updatedAt: Long)
-internal data class DesktopSession(val summary: SessionSummary, val backup: ChatBackup)
+internal data class SessionSummary(val id: UUID, val title: String, val updatedAt: Long)
+internal data class DesktopSession(val summary: SessionSummary, val backup: ChatBackup, val card: CharacterCard?)
 
 internal class DesktopStorage(private val root: Path) {
     fun list(): List<SessionSummary> {
@@ -28,29 +30,39 @@ internal class DesktopStorage(private val root: Path) {
     }
 
     fun open(id: UUID): DesktopSession {
-        val backup = ChatBackups.read(Files.newInputStream(archive(id)))
-        return DesktopSession(summary(id), backup)
+        val backup = readArchive(id)
+        return DesktopSession(summary(id) { backup }, backup, backup.originalCard?.let(CharacterCards::read))
     }
 
     fun create(backup: ChatBackup): DesktopSession {
-        val name = backup.originalCard?.let { CharacterCards.read(it).name }
+        val card = backup.originalCard?.let(CharacterCards::read)
+        val title = backup.title ?: card?.name ?: suggestedConversationTitle(backup.turns)
         Files.createDirectories(root)
         val id = UUID.randomUUID()
         Files.createDirectory(folder(id))
         try {
-            Files.writeString(folder(id).resolve("title.txt"), name.orEmpty())
-            return save(id, backup)
+            writeTitle(id, title)
+            return save(id, backup, card)
         } catch (failure: Exception) {
-            Files.deleteIfExists(folder(id).resolve("title.txt"))
+            Files.deleteIfExists(titleFile(id))
             Files.deleteIfExists(archive(id))
             Files.deleteIfExists(folder(id))
             throw failure
         }
     }
 
-    fun save(id: UUID, backup: ChatBackup): DesktopSession {
-        export(archive(id), backup, cardOnly = false)
-        return DesktopSession(summary(id), backup)
+    fun save(session: DesktopSession, backup: ChatBackup): DesktopSession =
+        save(session.summary.id, backup, session.card)
+
+    private fun save(id: UUID, backup: ChatBackup, card: CharacterCard?): DesktopSession {
+        val conversation = backup.copy(title = null)
+        export(archive(id), conversation, cardOnly = false)
+        return DesktopSession(summary(id) { conversation }, conversation, card)
+    }
+
+    fun rename(session: DesktopSession, title: String): SessionSummary {
+        writeTitle(session.summary.id, title)
+        return session.summary.copy(title = title)
     }
 
     fun export(file: Path, backup: ChatBackup, cardOnly: Boolean) {
@@ -80,12 +92,20 @@ internal class DesktopStorage(private val root: Path) {
         it.readBounded(CharacterCards.MAX_FILE_BYTES)
     }
 
-    private fun summary(id: UUID): SessionSummary {
+    private fun summary(id: UUID, load: () -> ChatBackup = { readArchive(id) }): SessionSummary {
         val updatedAt = Files.getLastModifiedTime(archive(id)).toMillis()
-        val name = Files.readString(folder(id).resolve("title.txt")).ifBlank { null }
-        return SessionSummary(id, name, updatedAt)
+        val title = Files.readString(titleFile(id)).ifBlank {
+            val suggestion = suggestedConversationTitle(load().turns)
+            // Older free chats have an empty title file. The message archive remains authoritative.
+            if (suggestion.isNotEmpty()) runCatching { writeTitle(id, suggestion) }
+            suggestion
+        }
+        return SessionSummary(id, title, updatedAt)
     }
 
+    private fun writeTitle(id: UUID, title: String) = writeAtomically(titleFile(id)) { it.write(title.encodeToByteArray()) }
+    private fun readArchive(id: UUID) = ChatBackups.read(Files.newInputStream(archive(id)))
+    private fun titleFile(id: UUID) = folder(id).resolve("title.txt")
     private fun archive(id: UUID) = folder(id).resolve("conversation.zip")
     private fun folder(id: UUID) = root.resolve(id.toString())
 }

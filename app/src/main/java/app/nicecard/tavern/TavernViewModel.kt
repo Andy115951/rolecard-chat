@@ -64,6 +64,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         viewModelScope.launch {
             try {
                 val (recent, profile) = withContext(Dispatchers.IO) {
+                    storage.fillMissingTitles()
                     storage.dao.conversations() to connections.load()
                 }
                 mutable.update { it.copy(recent = recent, connection = profile) }
@@ -115,7 +116,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             val backup = ChatBackups.read(requireNotNull(app.contentResolver.openInputStream(uri)))
             backup to backup.originalCard?.let(CharacterCards::read)
         }
-        openCreatedChat(backup.originalCard, card, backup.turns, backup.alternatives)
+        openCreatedChat(backup.originalCard, card, backup.turns, backup.alternatives, backup.title)
         mutable.update { it.copy(notice = R.string.backup_restored) }
     }
 
@@ -133,7 +134,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 val chat = readChat(conversation, null)
                 val turns = chat.messages.map { ChatTurn(it.role, it.content) }
                 requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).use {
-                    ChatBackups.write(it, ChatBackup(card, turns, chat.backupAlternatives()))
+                    ChatBackups.write(it, ChatBackup(card, turns, chat.backupAlternatives(), conversation.title))
                 }
             }
         }
@@ -147,10 +148,11 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         card: CharacterCard?,
         turns: List<ChatTurn>,
         alternatives: Map<Int, List<String>> = emptyMap(),
+        title: String? = null,
     ) {
         val conversation = Conversation(
             id = UUID.randomUUID().toString(),
-            title = card?.name.orEmpty(),
+            title = title ?: card?.name ?: suggestedConversationTitle(turns),
             isPng = bytes?.let(CharacterCards::isPng) == true,
             updatedAt = System.currentTimeMillis(),
             isPlain = card == null,
@@ -174,6 +176,17 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     private suspend fun readChat(conversation: Conversation, card: CharacterCard?): ActiveChat =
         ActiveChat(conversation, card, storage.dao.messages(conversation.id), storage.variants(conversation.id))
+
+    fun renameConversation(value: String) {
+        val chat = ui.value.active ?: return
+        val title = cleanConversationTitle(value)
+        if (title.isEmpty() || title == chat.conversation.title) return
+        work(R.string.error_storage) {
+            check(storage.dao.rename(chat.conversation.id, title) == 1)
+            mutable.update { it.copy(active = chat.copy(conversation = chat.conversation.copy(title = title))) }
+            refreshRecent()
+        }
+    }
 
     fun editMessage(messageId: Long, content: String) {
         val chat = ui.value.active ?: return
@@ -317,7 +330,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             } finally {
                 withContext(NonCancellable) {
                     try {
-                        val updated = withContext(Dispatchers.IO) { readChat(active.conversation, active.card) }
+                        val updated = withContext(Dispatchers.IO) {
+                            readChat(requireNotNull(storage.dao.conversation(id)), active.card)
+                        }
                         mutable.update {
                             it.copy(active = updated, draft = if (sent && it.draft == state.draft) "" else it.draft)
                         }

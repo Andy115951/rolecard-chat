@@ -24,6 +24,8 @@ Start a chat directly or try the [fictional V2 card](app/src/test/resources/moon
 
 In a conversation, use **Regenerate reply** to try another version of the latest model response. You can switch between the available replies. **Edit message** sends an edited user message in a new conversation using the preceding context, while the original history stays available.
 
+Search by title in the conversation list, or choose **More → Rename chat** inside a conversation. Free chats use a short excerpt of the first message you send as their default title.
+
 ## Run the macOS preview
 
 On Apple silicon macOS, install a full JDK 21 and run `./gradlew :desktop:runLocal`. The task builds and launches the app hidden so your current window keeps focus. Click NiceCard Tavern in the Dock to show it. For an existing bundle, use `open -gj "NiceCard Tavern.app"`. Run `./gradlew :desktop:run` for interactive debugging. Run `./gradlew :desktop:createDistributable` to build the bundle under `desktop/build/compose/binaries/main/app` without launching it.
@@ -32,7 +34,7 @@ Desktop chat files live in the app’s Application Support folder. The connectio
 
 ## Move a conversation
 
-Open a chat and choose **More → Export chat backup** to save a ZIP containing that conversation and, for character chats, its original card. Use **Restore backup** on the home screen to open it as a new conversation. You can also export the original card separately as PNG or JSON.
+Open a chat and choose **More → Export chat backup** to save a ZIP containing its title, messages and original card if present. Use **Restore backup** on the home screen to open it as a new conversation. You can also export the original card separately as PNG or JSON.
 
 Backups contain the conversation text. They omit the connection profile and API key. Keep them somewhere you trust.
 

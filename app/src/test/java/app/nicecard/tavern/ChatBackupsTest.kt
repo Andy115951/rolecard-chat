@@ -22,9 +22,10 @@ class ChatBackupsTest {
 
     @Test
     fun freeChatDoesNotAcquireACardOnRestore() {
-        val recovered = roundTrip(ChatBackup(null, turns))
+        val recovered = roundTrip(ChatBackup(null, turns, title = "  Moonlit\n archive  "))
         assertNull(recovered.originalCard)
         assertEquals(turns, recovered.turns)
+        assertEquals("Moonlit archive", recovered.title)
     }
 
     @Test
@@ -65,6 +66,14 @@ class ChatBackupsTest {
         val restored = ChatBackups.read(zip("conversation.json" to old).inputStream())
         assertEquals(listOf(ChatTurn("user", "Hello")), restored.turns)
         assertEquals(emptyMap<Int, List<String>>(), restored.alternatives)
+        assertNull(restored.title)
+    }
+
+    @Test
+    fun suggestsATitleFromTheFirstUserTurnAndKeepsUnicodeIntact() {
+        assertEquals("Hello", suggestedConversationTitle(turns + ChatTurn("user", "Another message")))
+        val prefix = "夜".repeat(MAX_CONVERSATION_TITLE_LENGTH - 1)
+        assertEquals(prefix, cleanConversationTitle(prefix + "🌙 above the archive"))
     }
 
     private fun roundTrip(backup: ChatBackup): ChatBackup {
