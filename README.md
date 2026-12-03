@@ -22,6 +22,12 @@ Use JDK 21 and Android SDK Platform 36. Run `./gradlew :app:assembleDebug :app:t
 
 Start a chat directly or try the [fictional V2 card](app/src/test/resources/moonlit-archive.json). Choose DeepSeek, OpenAI, OpenRouter, or SiliconFlow to prefill the endpoint and model. Bring your own API key, or select Custom to enter an OpenAI-compatible HTTPS endpoint.
 
+## Move a conversation
+
+Open a chat and choose **More → Export chat backup** to save a ZIP containing that conversation and, for character chats, its original card. Use **Restore backup** on the home screen to open it as a new conversation. You can also export the original card separately as PNG or JSON.
+
+Backups contain the conversation text. They omit the connection profile and API key. Keep them somewhere you trust.
+
 ## Repository and local data
 
 This is a public repository. Source, documentation, and fictional test fixtures belong here. Keep real cards, chat history, backups, and private notes in an ignored `.local/` directory or outside the checkout. Keep credentials and Android signing material in local secret storage or a CI secret store. See [repository instructions](AGENTS.md).

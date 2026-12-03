@@ -45,4 +45,13 @@
     <string name="error_empty">模型没有返回内容，可以重试或更换模型。</string>
     <string name="error_network">无法连接服务，请检查网络和服务地址。</string>
     <string name="error_reply">回复未完整返回，可以重试上一条消息。</string>
+    <string name="chat_options">更多</string>
+    <string name="restore_backup">恢复备份</string>
+    <string name="export_backup">导出聊天备份</string>
+    <string name="export_card">导出原始角色卡</string>
+    <string name="backup_restored">已恢复为新会话。</string>
+    <string name="backup_exported">聊天备份已保存。</string>
+    <string name="card_exported">原始角色卡已保存。</string>
+    <string name="error_restore_backup">无法恢复。请选择有效的好人卡聊天备份。</string>
+    <string name="error_export">未能完整保存导出文件。请检查保存位置和可用空间。</string>
 </resources>

@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
 
@@ -40,6 +39,7 @@ internal data class TavernState(
     val partial: String = "",
     val working: Boolean = true,
     @param:StringRes val error: Int? = null,
+    @param:StringRes val notice: Int? = null,
 )
 
 internal class TavernViewModel(private val app: Application) : AndroidViewModel(app) {
@@ -71,17 +71,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     fun importCard(uri: Uri) = work(R.string.error_import) {
         val imported = withContext(Dispatchers.IO) {
-            val bytes = app.contentResolver.openInputStream(uri)?.use { input ->
-                val buffer = ByteArray(8192)
-                val result = ByteArrayOutputStream()
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    require(result.size() + count <= CharacterCards.MAX_FILE_BYTES)
-                    result.write(buffer, 0, count)
-                }
-                result.toByteArray()
-            } ?: error("File inaccessible")
+            val bytes = requireNotNull(app.contentResolver.openInputStream(uri)).use {
+                it.readBounded(CharacterCards.MAX_FILE_BYTES)
+            }
             CardImport(bytes, CharacterCards.read(bytes))
         }
         if (imported.card.greetings.size <= 1 && !imported.card.hasUnsupportedFeatures) {
@@ -97,34 +89,62 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     }
 
     private suspend fun createChat(imported: CardImport, greeting: Int) {
-        val conversation = Conversation(
-            id = UUID.randomUUID().toString(),
-            title = imported.card.name,
-            isPng = CharacterCards.isPng(imported.bytes),
-            updatedAt = System.currentTimeMillis(),
+        val opening = imported.card.greetings.getOrNull(greeting).orEmpty()
+        val turns = if (opening.isBlank()) emptyList() else listOf(
+            ChatTurn("assistant", addNames(opening, imported.card.name)),
         )
-        val active = withContext(Dispatchers.IO) {
-            val opening = imported.card.greetings.getOrNull(greeting).orEmpty()
-            storage.create(conversation, imported.bytes, addNames(opening, imported.card.name))
-            ActiveChat(conversation, imported.card, storage.dao.messages(conversation.id))
-        }
-        mutable.update { it.copy(active = active, imported = null, draft = "") }
-        refreshRecent()
+        openCreatedChat(imported.bytes, imported.card, turns)
     }
 
     fun startPlainChat() {
-        work(R.string.error_storage) {
-            val conversation = Conversation(
-                id = UUID.randomUUID().toString(),
-                title = "",
-                isPng = false,
-                updatedAt = System.currentTimeMillis(),
-                isPlain = true,
-            )
-            withContext(Dispatchers.IO) { storage.create(conversation) }
-            mutable.update { it.copy(active = ActiveChat(conversation, null, emptyList()), draft = "") }
-            refreshRecent()
+        work(R.string.error_storage) { openCreatedChat(null, null, emptyList()) }
+    }
+
+    fun restoreBackup(uri: Uri) = work(R.string.error_restore_backup) {
+        val (backup, card) = withContext(Dispatchers.IO) {
+            val backup = ChatBackups.read(requireNotNull(app.contentResolver.openInputStream(uri)))
+            backup to backup.originalCard?.let(CharacterCards::read)
         }
+        openCreatedChat(backup.originalCard, card, backup.turns)
+        mutable.update { it.copy(notice = R.string.backup_restored) }
+    }
+
+    fun exportChat(uri: Uri, id: String, cardOnly: Boolean) = work(R.string.error_export) {
+        withContext(Dispatchers.IO) {
+            val conversation = requireNotNull(storage.dao.conversation(id))
+            val card = if (conversation.isPlain) null
+            else storage.originalCard(conversation).inputStream().use {
+                it.readBounded(CharacterCards.MAX_FILE_BYTES)
+            }
+            if (cardOnly) requireNotNull(card)
+            if (cardOnly) {
+                requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).use { it.write(requireNotNull(card)) }
+            } else {
+                val turns = storage.dao.messages(id).map { message -> ChatTurn(message.role, message.content) }
+                requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).use {
+                    ChatBackups.write(it, ChatBackup(card, turns))
+                }
+            }
+        }
+        mutable.update { it.copy(notice = if (cardOnly) R.string.card_exported else R.string.backup_exported) }
+    }
+
+    fun dismissNotice() = mutable.update { it.copy(notice = null) }
+
+    private suspend fun openCreatedChat(bytes: ByteArray?, card: CharacterCard?, turns: List<ChatTurn>) {
+        val conversation = Conversation(
+            id = UUID.randomUUID().toString(),
+            title = card?.name.orEmpty(),
+            isPng = bytes?.let(CharacterCards::isPng) == true,
+            updatedAt = System.currentTimeMillis(),
+            isPlain = card == null,
+        )
+        val active = withContext(NonCancellable + Dispatchers.IO) {
+            storage.create(conversation, bytes, turns)
+            ActiveChat(conversation, card, storage.dao.messages(conversation.id))
+        }
+        mutable.update { it.copy(active = active, imported = null, draft = "") }
+        refreshRecent()
     }
 
     fun open(conversation: Conversation) = work(R.string.error_storage) {
@@ -254,7 +274,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     private fun work(@StringRes error: Int, action: suspend () -> Unit): Job? {
         if (ui.value.working || ui.value.streaming) return null
-        mutable.update { it.copy(working = true, error = null) }
+        mutable.update { it.copy(working = true, error = null, notice = null) }
         return viewModelScope.launch {
             try {
                 action()

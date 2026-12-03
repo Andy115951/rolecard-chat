@@ -1,0 +1,115 @@
+package app.nicecard.tavern
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.io.OutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+
+internal data class ChatBackup(val originalCard: ByteArray?, val turns: List<ChatTurn>)
+
+internal object ChatBackups {
+    private const val FORMAT = "nicecard-conversation"
+    private const val VERSION = 1
+    private const val MANIFEST = "conversation.json"
+    private const val PNG = "card.png"
+    private const val JSON = "card.json"
+    private const val MAX_METADATA = 16 * 1024 * 1024
+    private const val MAX_TURNS = 20_000
+    private const val MAX_TURN_CHARS = 256 * 1024
+    private val roles = setOf("user", "assistant")
+
+    fun write(destination: OutputStream, backup: ChatBackup) {
+        val card = backup.originalCard
+        require(card == null || card.size <= CharacterCards.MAX_FILE_BYTES)
+        require(backup.turns.size <= MAX_TURNS)
+        val filename = card?.let { if (CharacterCards.isPng(it)) PNG else JSON }
+        val turns = JSONArray()
+        var contentLength = 0L
+        for (turn in backup.turns) {
+            require(turn.role in roles && turn.content.length <= MAX_TURN_CHARS)
+            contentLength += turn.content.length
+            require(contentLength <= MAX_METADATA)
+            turns.put(JSONObject().put("role", turn.role).put("content", turn.content))
+        }
+        val metadata = JSONObject()
+            .put("format", FORMAT)
+            .put("version", VERSION)
+            .put("card", filename ?: JSONObject.NULL)
+            .put("messages", turns)
+            .toString().encodeToByteArray()
+        require(metadata.size <= MAX_METADATA)
+        ZipOutputStream(destination).use { zip ->
+            zip.entry(MANIFEST, metadata)
+            if (filename != null) zip.entry(filename, requireNotNull(card))
+        }
+    }
+
+    fun read(source: InputStream): ChatBackup {
+        val entries = mutableMapOf<String, ByteArray>()
+        ZipInputStream(source).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                require(!entry.isDirectory && entry.name !in entries)
+                val limit = when (entry.name) {
+                    MANIFEST -> MAX_METADATA
+                    PNG, JSON -> {
+                        require(PNG !in entries && JSON !in entries)
+                        CharacterCards.MAX_FILE_BYTES
+                    }
+                    else -> error("Unexpected backup entry")
+                }
+                require(entry.size in -1L..limit.toLong())
+                entries[entry.name] = zip.readBounded(limit)
+                zip.closeEntry()
+            }
+        }
+
+        val manifest = JSONObject(entries.getValue(MANIFEST).decodeToString(throwOnInvalidSequence = true))
+        require(manifest.get("format") == FORMAT && manifest.get("version") == VERSION)
+        val cardName = manifest.get("card")
+        val card = when (cardName) {
+            JSONObject.NULL -> {
+                require(entries.size == 1)
+                null
+            }
+            PNG, JSON -> {
+                require(entries.size == 2)
+                val bytes = entries.getValue(cardName as String)
+                require(CharacterCards.isPng(bytes) == (cardName == PNG))
+                bytes
+            }
+            else -> error("Unknown card format")
+        }
+        val messages = manifest.getJSONArray("messages")
+        require(messages.length() <= MAX_TURNS)
+        val turns = List(messages.length()) { index ->
+            val message = messages.getJSONObject(index)
+            val role = message.getString("role")
+            val content = message.get("content") as String
+            require(role in roles && content.length <= MAX_TURN_CHARS)
+            ChatTurn(role, content)
+        }
+        return ChatBackup(card, turns)
+    }
+
+    private fun ZipOutputStream.entry(name: String, bytes: ByteArray) {
+        putNextEntry(ZipEntry(name))
+        write(bytes)
+        closeEntry()
+    }
+}
+
+internal fun InputStream.readBounded(limit: Int): ByteArray {
+    val result = ByteArrayOutputStream()
+    val buffer = ByteArray(8192)
+    while (true) {
+        val count = read(buffer)
+        if (count == -1) return result.toByteArray()
+        require(count <= limit - result.size())
+        result.write(buffer, 0, count)
+    }
+}

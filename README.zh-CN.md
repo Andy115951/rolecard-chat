@@ -22,6 +22,12 @@ Android 端计划使用 Kotlin、Jetpack Compose 和 Room。首个分发产物�
 
 首次试用可以直接开始聊天，也可以导入[虚构 V2 角色卡](app/src/test/resources/moonlit-archive.json)。选择 DeepSeek、OpenAI、OpenRouter 或硅基流动即可预填地址和模型，请使用自己的 API Key。也可以选择「自定义」，填写兼容 OpenAI 的 HTTPS 接口。
 
+## 迁移会话
+
+在聊天页选择「更多 → 导出聊天备份」，即可把当前会话保存为 ZIP。角色会话会一并保存原始角色卡。在首页选择「恢复备份」，可以将它恢复为新会话。也可以单独导出原始 PNG 或 JSON 角色卡。
+
+备份包含聊天正文，不包含模型连接配置和 API Key。请选择可信的保存位置。
+
 ## 仓库与本机数据
 
 本仓库公开，用于存放源码、文档和虚构测试数据。真实角色卡、聊天记录、备份和私人笔记请放在 Git 忽略的 `.local/` 目录或仓库之外。凭据和 Android 签名材料请放在本机密钥存储或 CI 的密钥管理中。详见[仓库说明](AGENTS.zh-CN.md)。

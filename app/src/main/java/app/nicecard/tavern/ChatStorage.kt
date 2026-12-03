@@ -47,6 +47,9 @@ internal interface TavernDao {
     @Query("SELECT * FROM Conversation ORDER BY updatedAt DESC, id")
     suspend fun conversations(): List<Conversation>
 
+    @Query("SELECT * FROM Conversation WHERE id = :id")
+    suspend fun conversation(id: String): Conversation?
+
     @Query("SELECT * FROM Message WHERE conversationId = :id ORDER BY id")
     suspend fun messages(id: String): List<Message>
 
@@ -55,6 +58,9 @@ internal interface TavernDao {
 
     @Insert
     suspend fun insertMessage(message: Message)
+
+    @Insert
+    suspend fun insertMessages(messages: List<Message>)
 
     @Query("UPDATE Conversation SET updatedAt = :time WHERE id = :id")
     suspend fun touch(id: String, time: Long)
@@ -88,7 +94,11 @@ internal class ChatStorage(private val context: Context) {
         "${conversation.id}.${if (conversation.isPng) "png" else "json"}",
     )
 
-    suspend fun create(conversation: Conversation, bytes: ByteArray? = null, greeting: String = "") {
+    suspend fun create(
+        conversation: Conversation,
+        bytes: ByteArray? = null,
+        turns: List<ChatTurn> = emptyList(),
+    ) {
         require(conversation.isPlain == (bytes == null))
         val file = bytes?.let { originalCard(conversation) }
         try {
@@ -98,9 +108,9 @@ internal class ChatStorage(private val context: Context) {
             }
             db.withTransaction {
                 dao.insertConversation(conversation)
-                if (greeting.isNotBlank()) dao.insertMessage(
-                    Message(conversationId = conversation.id, role = "assistant", content = greeting),
-                )
+                dao.insertMessages(turns.map {
+                    Message(conversationId = conversation.id, role = it.role, content = it.content)
+                })
             }
         } catch (problem: Exception) {
             file?.delete()

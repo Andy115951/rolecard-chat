@@ -1,5 +1,7 @@
 package app.nicecard.tavern
 
+import android.app.Activity
+import android.content.Intent
 import android.graphics.BitmapFactory
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -39,6 +41,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -49,12 +52,15 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -150,6 +156,41 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) tavern.importCard(uri)
     }
+    val backupPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) tavern.restoreBackup(uri)
+    }
+    var exportId by rememberSaveable { mutableStateOf<String?>(null) }
+    var cardOnly by rememberSaveable { mutableStateOf(false) }
+    val createDocument = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val id = exportId
+        exportId = null
+        val uri = result.data?.data
+        if (result.resultCode == Activity.RESULT_OK && id != null && uri != null) {
+            tavern.exportChat(uri, id, cardOnly)
+        }
+    }
+    fun export(conversation: Conversation, justCard: Boolean) {
+        exportId = conversation.id
+        cardOnly = justCard
+        val (mime, filename) = when {
+            !justCard -> "application/zip" to "nicecard-conversation.zip"
+            conversation.isPng -> "image/png" to "nicecard-character.png"
+            else -> "application/json" to "nicecard-character.json"
+        }
+        createDocument.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = mime
+            putExtra(Intent.EXTRA_TITLE, filename)
+        })
+    }
+    val snackbar = remember { SnackbarHostState() }
+    val notice = state.notice?.let { stringResource(it) }
+    LaunchedEffect(notice) {
+        if (notice != null) {
+            snackbar.showSnackbar(notice)
+            tavern.dismissNotice()
+        }
+    }
     val active = state.active
     BackHandler(enabled = state.showConnection || active != null) {
         when {
@@ -158,14 +199,20 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
             else -> tavern.home()
         }
     }
-    when {
-        state.showConnection -> ConnectionScreen(state, tavern)
-        active != null -> ConversationScreen(state, active, tavern)
-        else -> HomeScreen(
-            state,
-            { picker.launch(arrayOf("image/png", "application/json", "application/octet-stream", "text/plain")) },
-            tavern,
-        )
+    Box(Modifier.fillMaxSize()) {
+        when {
+            state.showConnection -> ConnectionScreen(state, tavern)
+            active != null -> ConversationScreen(state, active, tavern) { justCard ->
+                export(active.conversation, justCard)
+            }
+            else -> HomeScreen(
+                state,
+                { picker.launch(arrayOf("image/png", "application/json", "application/octet-stream", "text/plain")) },
+                { backupPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
+                tavern,
+            )
+        }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
     state.imported?.let { imported ->
         ImportDialog(imported.card, state.working, state.error, tavern::dismissImport, tavern::confirmImport)
@@ -173,7 +220,12 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
 }
 
 @Composable
-private fun HomeScreen(state: TavernState, pickCard: () -> Unit, tavern: TavernViewModel) {
+private fun HomeScreen(
+    state: TavernState,
+    pickCard: () -> Unit,
+    pickBackup: () -> Unit,
+    tavern: TavernViewModel,
+) {
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
@@ -210,7 +262,7 @@ private fun HomeScreen(state: TavernState, pickCard: () -> Unit, tavern: TavernV
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
-                ChatEntryActions(tavern::startPlainChat, pickCard, enabled = !state.working)
+                ChatEntryActions(tavern::startPlainChat, pickCard, pickBackup, enabled = !state.working)
             }
         } else {
             LazyColumn(
@@ -253,6 +305,7 @@ private fun HomeScreen(state: TavernState, pickCard: () -> Unit, tavern: TavernV
             ChatEntryActions(
                 tavern::startPlainChat,
                 pickCard,
+                pickBackup,
                 enabled = !state.working,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
             )
@@ -264,6 +317,7 @@ private fun HomeScreen(state: TavernState, pickCard: () -> Unit, tavern: TavernV
 private fun ChatEntryActions(
     start: () -> Unit,
     importCard: () -> Unit,
+    restoreBackup: () -> Unit,
     enabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -275,8 +329,13 @@ private fun ChatEntryActions(
         Button(onClick = start, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
             Text(stringResource(R.string.new_chat))
         }
-        TextButton(onClick = importCard, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(stringResource(R.string.import_card))
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = importCard, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.import_card))
+            }
+            TextButton(onClick = restoreBackup, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.restore_backup))
+            }
         }
     }
 }
@@ -314,7 +373,13 @@ private fun Avatar(name: String, file: File?) {
 }
 
 @Composable
-private fun ConversationScreen(state: TavernState, chat: ActiveChat, tavern: TavernViewModel) {
+private fun ConversationScreen(
+    state: TavernState,
+    chat: ActiveChat,
+    tavern: TavernViewModel,
+    export: (Boolean) -> Unit,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
     val title = conversationTitle(chat.conversation)
     val assistant = if (chat.conversation.isPlain) stringResource(R.string.assistant) else title
     Column(Modifier.fillMaxSize()) {
@@ -334,15 +399,34 @@ private fun ConversationScreen(state: TavernState, chat: ActiveChat, tavern: Tav
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif),
             )
-            TextButton(
-                onClick = tavern::showConnection,
-                enabled = !state.streaming,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(stringResource(R.string.model_settings), style = MaterialTheme.typography.labelMedium)
+            Box {
+                TextButton(
+                    onClick = { menuOpen = true },
+                    enabled = !state.streaming && !state.working,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.chat_options))
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.model_settings)) },
+                        onClick = { menuOpen = false; tavern.showConnection() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.export_backup)) },
+                        onClick = { menuOpen = false; export(false) },
+                    )
+                    if (!chat.conversation.isPlain) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.export_card)) },
+                            onClick = { menuOpen = false; export(true) },
+                        )
+                    }
+                }
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        if (state.working) LinearProgressIndicator(Modifier.fillMaxWidth())
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -398,7 +482,7 @@ private fun ConversationScreen(state: TavernState, chat: ActiveChat, tavern: Tav
             )
             Button(
                 onClick = { if (state.streaming) tavern.stop() else tavern.send(SendAction.Send) },
-                enabled = state.streaming || state.draft.isNotBlank(),
+                enabled = state.streaming || (!state.working && state.draft.isNotBlank()),
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
                 Text(stringResource(if (state.streaming) R.string.stop else R.string.send))

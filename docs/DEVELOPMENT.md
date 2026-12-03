@@ -18,7 +18,8 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 1. Create the Android build and implement card import, greeting selection, and prompt construction.
 2. Build the recent-chat, conversation, and connection screens. Verify draft retention, streaming, and retry behavior.
 3. Build a debug APK. Verify first chat and restart on Android before preparing a signed public preview.
-4. Add portable card and chat export, then evaluate richer lore rules and migration formats based on real needs.
+4. Export the original card and a portable per-chat ZIP. Restore backups as new conversations, leaving the current data intact. The ZIP contains a versioned conversation JSON and an optional original PNG or JSON card. Connection profiles and API keys stay on the device.
+5. Extend everyday chat controls and evaluate richer lore rules and additional migration formats.
 
 ## Acceptance for an internal APK
 

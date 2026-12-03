@@ -45,4 +45,13 @@
     <string name="error_empty">The model returned an empty reply. Try again or change the model.</string>
     <string name="error_network">Couldn’t reach the service. Check your connection and API address.</string>
     <string name="error_reply">The service didn’t finish the reply. You can retry your last message.</string>
+    <string name="chat_options">More</string>
+    <string name="restore_backup">Restore backup</string>
+    <string name="export_backup">Export chat backup</string>
+    <string name="export_card">Export original card</string>
+    <string name="backup_restored">Backup opened as a new conversation.</string>
+    <string name="backup_exported">Chat backup saved.</string>
+    <string name="card_exported">Original character card saved.</string>
+    <string name="error_restore_backup">Couldn’t restore this file. Choose a valid NiceCard chat backup.</string>
+    <string name="error_export">Couldn’t save the complete export. Check the destination and available space.</string>
 </resources>

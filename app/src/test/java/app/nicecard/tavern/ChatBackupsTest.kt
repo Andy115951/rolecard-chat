@@ -1,0 +1,70 @@
+package app.nicecard.tavern
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+class ChatBackupsTest {
+    private val turns = listOf(ChatTurn("assistant", "欢迎"), ChatTurn("user", "Hello"))
+
+    @Test
+    fun keepsOriginalCardBytesAndMessageOrder() {
+        val card = requireNotNull(javaClass.getResourceAsStream("/moonlit-archive.json")).use { it.readBytes() }
+        val recovered = roundTrip(ChatBackup(card, turns))
+        assertArrayEquals(card, recovered.originalCard)
+        assertEquals(turns, recovered.turns)
+    }
+
+    @Test
+    fun freeChatDoesNotAcquireACardOnRestore() {
+        val recovered = roundTrip(ChatBackup(null, turns))
+        assertNull(recovered.originalCard)
+        assertEquals(turns, recovered.turns)
+    }
+
+    @Test
+    fun rejectsArchivesWithUnexpectedPathsOrMissingCards() {
+        val metadata = """{"format":"nicecard-conversation","version":1,"card":"card.png","messages":[]}"""
+        assertThrows(IllegalArgumentException::class.java) {
+            ChatBackups.read(zip("conversation.json" to metadata).inputStream())
+        }
+        assertThrows(IllegalStateException::class.java) {
+            ChatBackups.read(zip("../other.txt" to "unexpected").inputStream())
+        }
+    }
+
+    @Test
+    fun rejectsUnknownVersionsAndMessageRoles() {
+        val unknown = """{"format":"nicecard-conversation","version":2,"card":null,"messages":[]}"""
+        val system = """{"format":"nicecard-conversation","version":1,"card":null,"messages":[{"role":"system","content":"Unexpected role"}]}"""
+        assertThrows(IllegalArgumentException::class.java) {
+            ChatBackups.read(zip("conversation.json" to unknown).inputStream())
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ChatBackups.read(zip("conversation.json" to system).inputStream())
+        }
+    }
+
+    private fun roundTrip(backup: ChatBackup): ChatBackup {
+        val output = ByteArrayOutputStream()
+        ChatBackups.write(output, backup)
+        return ChatBackups.read(output.toByteArray().inputStream())
+    }
+
+    private fun zip(vararg entries: Pair<String, String>): ByteArray {
+        val output = ByteArrayOutputStream()
+        ZipOutputStream(output).use { archive ->
+            for ((name, content) in entries) {
+                archive.putNextEntry(ZipEntry(name))
+                archive.write(content.encodeToByteArray())
+                archive.closeEntry()
+            }
+        }
+        return output.toByteArray()
+    }
+}
