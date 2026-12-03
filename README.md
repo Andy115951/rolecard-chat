@@ -1,8 +1,8 @@
-# Rolecard Chat
+# NiceCard Tavern
 
 English | [简体中文](README.zh-CN.md)
 
-Rolecard Chat is an independent Android app project for chatting with imported roleplay character cards. It is designed around a short first-run flow and local conversation history.
+NiceCard Tavern (好人卡) is an independent Android roleplay chat app inspired by SillyTavern. The project aims to bring SillyTavern V2 character cards to your phone, with a short setup flow and local chat history.
 
 **Status:** Planning. An installable APK is the first milestone.
 

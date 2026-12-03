@@ -1,8 +1,8 @@
-# Rolecard Chat
+# 好人卡
 
 [English](README.md) | 简体中文
 
-Rolecard Chat 是一个独立的 Android 角色聊天应用项目。用户可以导入角色卡开始对话，聊天记录保存在本机。
+好人卡（NiceCard Tavern）是一款受 SillyTavern 启发的独立 Android 角色聊天应用。计划让用户把 SillyTavern V2 角色卡带到手机上，快速开始对话，并在本机保存聊天记录。
 
 **当前状态**为规划阶段。第一个里程碑是交付可安装的 APK。
 
