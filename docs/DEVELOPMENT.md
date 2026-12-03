@@ -8,7 +8,7 @@ NiceCard Tavern (NCT) is an independent, local-first Android client inspired by 
 
 - Start a card-free chat, pick up a recent conversation, or import a card from the Android file picker.
 - Read Character Card V2 in JSON and standard PNG metadata. Preserve the original card. Apply character, scenario, example dialogue, greetings, and basic keyword-triggered embedded lore to the conversation. More elaborate SillyTavern rules can produce different results.
-- Ask for a service URL, model ID, and user-provided API key when the user needs to connect. Send requests directly to that HTTPS endpoint.
+- When the user needs to connect, offer provider presets with an editable model ID and a user-provided API key. Custom profiles let the user enter an OpenAI-compatible HTTPS endpoint. Send requests directly to the configured endpoint.
 - Stream responses and allow stopping or retrying. Persist the conversation on the device so it can be reopened after an app restart.
 
 Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and Android Keystore to protect the connection profile. Keep import and prompt construction separate from Android UI code. Use fictional, reproducible fixtures in tests.

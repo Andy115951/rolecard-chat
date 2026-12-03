@@ -20,7 +20,7 @@ The planned Android stack is Kotlin, Jetpack Compose, and Room. The first distri
 
 Use JDK 21 and Android SDK Platform 36. Run `./gradlew :app:assembleDebug :app:testDebugUnitTest` from the checkout. The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
-Start a chat directly or try the [fictional V2 card](app/src/test/resources/moonlit-archive.json). Use your own HTTPS model endpoint, model ID, and API key.
+Start a chat directly or try the [fictional V2 card](app/src/test/resources/moonlit-archive.json). Choose DeepSeek, OpenAI, OpenRouter, or SiliconFlow to prefill the endpoint and model. Bring your own API key, or select Custom to enter an OpenAI-compatible HTTPS endpoint.
 
 ## Repository and local data
 

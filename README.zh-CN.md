@@ -20,7 +20,7 @@ Android 端计划使用 Kotlin、Jetpack Compose 和 Room。首个分发产物�
 
 使用 JDK 21 和 Android SDK Platform 36。在仓库根目录运行 `./gradlew :app:assembleDebug :app:testDebugUnitTest`，APK 输出到 `app/build/outputs/apk/debug/app-debug.apk`。
 
-首次试用可以直接开始聊天，也可以导入[虚构 V2 角色卡](app/src/test/resources/moonlit-archive.json)。请使用自己的 HTTPS 模型接口、模型 ID 和 API Key。
+首次试用可以直接开始聊天，也可以导入[虚构 V2 角色卡](app/src/test/resources/moonlit-archive.json)。选择 DeepSeek、OpenAI、OpenRouter 或硅基流动即可预填地址和模型，请使用自己的 API Key。也可以选择「自定义」，填写兼容 OpenAI 的 HTTPS 接口。
 
 ## 仓库与本机数据
 

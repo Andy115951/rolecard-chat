@@ -22,7 +22,14 @@
     <string name="waiting_reply">正在等待回复…</string>
     <string name="reply_stopped">已停止回复，可以重试上一条消息。</string>
     <string name="first_message_hint">发一条消息开始对话。</string>
-    <string name="connection_hint">使用自己的 OpenAI 兼容服务。请求会直接发送到你填写的地址。</string>
+    <string name="connection_hint">请填写所选供应商的 API Key。请求会直接发送给该供应商。</string>
+    <string name="model_provider">供应商</string>
+    <string name="provider_deepseek">DeepSeek</string>
+    <string name="provider_openai">OpenAI</string>
+    <string name="provider_openrouter">OpenRouter</string>
+    <string name="provider_siliconflow">硅基流动</string>
+    <string name="provider_custom">自定义</string>
+    <string name="saved_api_key">留空可继续使用这个地址已保存的密钥。</string>
     <string name="api_url">HTTPS 服务地址</string>
     <string name="model_id">模型 ID</string>
     <string name="api_key">API Key</string>

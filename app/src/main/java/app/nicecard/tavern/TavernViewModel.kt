@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
@@ -160,9 +159,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     }
 
     fun saveConnection(address: String, model: String, apiKey: String) {
-        val previous = ui.value.connection
-        val existingKey = previous?.takeIf { it.address == address.trim().toHttpUrlOrNull() }?.apiKey
-        val profile = ModelConnection.parse(address, model, apiKey.ifBlank { existingKey.orEmpty() })
+        val profile = ModelConnection.parse(address, model, apiKey, saved = ui.value.connection)
         if (profile == null) {
             setError(R.string.error_profile)
             return

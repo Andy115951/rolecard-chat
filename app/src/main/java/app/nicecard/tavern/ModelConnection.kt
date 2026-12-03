@@ -37,14 +37,21 @@ internal class ModelConnection(val address: HttpUrl, val model: String, val apiK
             return base.addPathSegments("chat/completions").build()
         }
 
+    fun matchesAddress(input: String): Boolean = address == input.trim().toHttpUrlOrNull()
+
     companion object {
-        fun parse(address: String, model: String, apiKey: String): ModelConnection? {
+        fun parse(
+            address: String,
+            model: String,
+            apiKey: String,
+            saved: ModelConnection? = null,
+        ): ModelConnection? {
             val url = address.trim().toHttpUrlOrNull() ?: return null
             if (!url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty() ||
                 url.query != null || url.fragment != null
             ) return null
             val name = model.trim()
-            val key = apiKey.trim()
+            val key = apiKey.trim().ifEmpty { saved?.takeIf { it.address == url }?.apiKey.orEmpty() }
             if (name.isEmpty() || name.length > 160 || key.isEmpty() || key.length > 2048 ||
                 key.any { it.code !in 33..126 }
             ) return null

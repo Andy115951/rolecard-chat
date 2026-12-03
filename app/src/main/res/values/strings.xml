@@ -22,7 +22,14 @@
     <string name="waiting_reply">Waiting for a reply…</string>
     <string name="reply_stopped">Reply stopped. You can retry your last message.</string>
     <string name="first_message_hint">Send a message to begin.</string>
-    <string name="connection_hint">Use your own OpenAI-compatible service. Requests go directly to the address you enter.</string>
+    <string name="connection_hint">Use an API key from the selected provider. Requests go directly to that service.</string>
+    <string name="model_provider">Provider</string>
+    <string name="provider_deepseek">DeepSeek</string>
+    <string name="provider_openai">OpenAI</string>
+    <string name="provider_openrouter">OpenRouter</string>
+    <string name="provider_siliconflow">SiliconFlow</string>
+    <string name="provider_custom">Custom</string>
+    <string name="saved_api_key">Leave blank to keep the saved key for this address.</string>
     <string name="api_url">HTTPS base URL</string>
     <string name="model_id">Model ID</string>
     <string name="api_key">API key</string>

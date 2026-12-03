@@ -39,6 +39,11 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -426,11 +431,17 @@ private fun MessageBubble(speaker: String, content: String, own: Boolean) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
-    var address by rememberSaveable { mutableStateOf(state.connection?.address?.toString().orEmpty()) }
-    var model by rememberSaveable { mutableStateOf(state.connection?.model.orEmpty()) }
+    val saved = state.connection
+    val firstProvider = saved?.let { ModelProvider.forAddress(it.address) } ?: ModelProvider.DeepSeek
+    var provider by rememberSaveable { mutableStateOf(firstProvider) }
+    var address by rememberSaveable { mutableStateOf(saved?.address?.toString() ?: firstProvider.baseUrl) }
+    var model by rememberSaveable { mutableStateOf(saved?.model ?: firstProvider.defaultModel) }
     var apiKey by remember { mutableStateOf("") }
+    var menuOpen by remember { mutableStateOf(false) }
+    val hasSavedKey = saved?.matchesAddress(address) == true
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -441,12 +452,50 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
         Text(stringResource(R.string.model_settings), style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Serif))
         Text(stringResource(R.string.connection_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
         val invalid = state.error == R.string.error_profile
-        OutlinedTextField(
-            address, { address = it }, Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.api_url)) }, singleLine = true, isError = invalid,
-            placeholder = { Text("https://api.example.com/v1") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-        )
+        ExposedDropdownMenuBox(
+            expanded = menuOpen,
+            onExpandedChange = { menuOpen = it },
+        ) {
+            OutlinedTextField(
+                value = stringResource(provider.label),
+                onValueChange = {},
+                modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = !state.working)
+                    .fillMaxWidth(),
+                readOnly = true,
+                enabled = !state.working,
+                label = { Text(stringResource(R.string.model_provider)) },
+                singleLine = true,
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = menuOpen) },
+                supportingText = if (provider == ModelProvider.Custom) null else {
+                    { Text(address, style = MaterialTheme.typography.bodySmall, maxLines = 2) }
+                },
+            )
+            ExposedDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                ModelProvider.entries.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(option.label)) },
+                        onClick = {
+                            menuOpen = false
+                            if (provider != option) {
+                                provider = option
+                                address = option.baseUrl
+                                model = option.defaultModel
+                                apiKey = ""
+                            }
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    )
+                }
+            }
+        }
+        if (provider == ModelProvider.Custom) {
+            OutlinedTextField(
+                address, { address = it }, Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.api_url)) }, singleLine = true, isError = invalid,
+                placeholder = { Text("https://api.example.com/v1") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            )
+        }
         OutlinedTextField(
             model, { model = it }, Modifier.fillMaxWidth(),
             label = { Text(stringResource(R.string.model_id)) }, singleLine = true, isError = invalid,
@@ -456,6 +505,9 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
             label = { Text(stringResource(R.string.api_key)) }, singleLine = true, isError = invalid,
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            supportingText = if (hasSavedKey && apiKey.isBlank()) {
+                { Text(stringResource(R.string.saved_api_key)) }
+            } else null,
         )
         state.error?.let { InlineError(it) }
         Button(

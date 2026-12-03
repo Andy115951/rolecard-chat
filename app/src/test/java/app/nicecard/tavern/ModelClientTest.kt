@@ -23,6 +23,34 @@ class ModelClientTest {
     }
 
     @Test
+    fun providerPresetsResolveToChatEndpointsAndRecognizeSavedAddresses() {
+        val routes = mapOf(
+            ModelProvider.DeepSeek to "https://api.deepseek.com/chat/completions",
+            ModelProvider.OpenAI to "https://api.openai.com/v1/chat/completions",
+            ModelProvider.OpenRouter to "https://openrouter.ai/api/v1/chat/completions",
+            ModelProvider.SiliconFlow to "https://api.siliconflow.cn/v1/chat/completions",
+        )
+        routes.forEach { (preset, route) ->
+            val config = requireNotNull(ModelConnection.parse(preset.baseUrl, preset.defaultModel, "fake-test-key"))
+            assertEquals(route, config.chatUrl.toString())
+            assertEquals(preset, ModelProvider.forAddress(config.address))
+        }
+        val custom = requireNotNull(ModelConnection.parse("https://api.example.com/v1", "fixture-model", "fake-test-key"))
+        assertEquals(ModelProvider.Custom, ModelProvider.forAddress(custom.address))
+    }
+
+    @Test
+    fun blankKeyCanOnlyReuseTheSavedKeyForTheSameAddress() {
+        val deepSeek = ModelProvider.DeepSeek
+        val saved = requireNotNull(ModelConnection.parse(deepSeek.baseUrl, deepSeek.defaultModel, "fake-test-key"))
+        val same = ModelConnection.parse(deepSeek.baseUrl, "deepseek-v4-pro", "", saved)
+        assertEquals("fake-test-key", same?.apiKey)
+        val other = ModelProvider.OpenRouter
+        assertNull(ModelConnection.parse(other.baseUrl, other.defaultModel, "", saved))
+        assertNull(ModelConnection.parse(deepSeek.baseUrl + "/other", deepSeek.defaultModel, "", saved))
+    }
+
+    @Test
     fun sendsContextAndStreamsDeltasInOrder() {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().addHeader("Content-Type", "text/event-stream").setBody(
