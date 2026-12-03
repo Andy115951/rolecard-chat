@@ -20,17 +20,27 @@ dependencies {
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }
 
+val desktopPackageName = "NiceCard Tavern"
+
 compose.desktop {
     application {
         mainClass = "app.nicecard.tavern.desktop.DesktopAppKt"
         nativeDistributions {
             targetFormats(org.jetbrains.compose.desktop.application.dsl.TargetFormat.Dmg)
             modules("jdk.crypto.ec", "jdk.unsupported")
-            packageName = "NiceCard Tavern"
+            packageName = desktopPackageName
             packageVersion = "1.0.0"
             macOS {
                 bundleID = "app.nicecard.tavern"
             }
         }
     }
+}
+
+tasks.register<Exec>("runLocal") {
+    group = "application"
+    description = "Builds and launches the macOS app hidden in the Dock."
+    dependsOn("createDistributable")
+    val bundle = layout.buildDirectory.dir("compose/binaries/main/app/$desktopPackageName.app")
+    commandLine("/usr/bin/open", "-g", "-j", bundle.get().asFile.absolutePath)
 }

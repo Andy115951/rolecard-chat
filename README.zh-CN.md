@@ -26,7 +26,7 @@ Android 端计划使用 Kotlin、Jetpack Compose 和 Room。首个分发产物�
 
 ## 运行 macOS 预览版
 
-在 Apple 芯片 Mac 上安装完整的 JDK 21，再运行 `./gradlew :desktop:run`。运行 `./gradlew :desktop:createDistributable` 可以在 `desktop/build/compose/binaries/main/app` 生成应用包。
+在 Apple 芯片 Mac 上安装完整的 JDK 21，再运行 `./gradlew :desktop:runLocal`。好人卡会以隐藏窗口的方式启动，当前窗口保持焦点。需要使用时，点击 Dock 上的好人卡图标。已有应用包时，可以用 `open -gj "NiceCard Tavern.app"` 启动。交互调试可用 `./gradlew :desktop:run`。只构建应用包可用 `./gradlew :desktop:createDistributable`，输出位于 `desktop/build/compose/binaries/main/app`。
 
 桌面聊天文件保存在应用的 Application Support 目录，连接配置使用 macOS 钥匙串。Android 与 macOS 可以用同一种 ZIP 备份迁移会话。
 

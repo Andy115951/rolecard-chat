@@ -26,7 +26,7 @@ In a conversation, use **Regenerate reply** to try another version of the latest
 
 ## Run the macOS preview
 
-On Apple silicon macOS, install a full JDK 21 and run `./gradlew :desktop:run`. On macOS, `./gradlew :desktop:createDistributable` builds an app bundle under `desktop/build/compose/binaries/main/app`.
+On Apple silicon macOS, install a full JDK 21 and run `./gradlew :desktop:runLocal`. The task builds and launches the app hidden so your current window keeps focus. Click NiceCard Tavern in the Dock to show it. For an existing bundle, use `open -gj "NiceCard Tavern.app"`. Run `./gradlew :desktop:run` for interactive debugging. Run `./gradlew :desktop:createDistributable` to build the bundle under `desktop/build/compose/binaries/main/app` without launching it.
 
 Desktop chat files live in the app’s Application Support folder. The connection is stored in macOS Keychain. The same ZIP backup format moves conversations between Android and macOS.
 
