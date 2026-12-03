@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,11 +22,20 @@ internal data class ActiveChat(
     val conversation: Conversation,
     val card: CharacterCard?,
     val messages: List<Message>,
-)
+    val alternatives: Map<Long, List<String>>,
+) {
+    val latestReply: Message?
+        get() = messages.lastOrNull()?.takeIf {
+            it.role == "assistant" && messages.getOrNull(messages.size - 2)?.role == "user"
+        }
+
+    fun backupAlternatives(upTo: List<Message> = messages): Map<Int, List<String>> =
+        upTo.mapIndexedNotNull { index, message -> alternatives[message.id]?.let { index to it } }.toMap()
+}
 
 internal data class CardImport(val bytes: ByteArray, val card: CharacterCard)
 
-internal enum class SendAction { Send, Retry }
+internal enum class SendAction { Send, Retry, Regenerate }
 
 internal data class TavernState(
     val recent: List<Conversation> = emptyList(),
@@ -105,7 +115,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             val backup = ChatBackups.read(requireNotNull(app.contentResolver.openInputStream(uri)))
             backup to backup.originalCard?.let(CharacterCards::read)
         }
-        openCreatedChat(backup.originalCard, card, backup.turns)
+        openCreatedChat(backup.originalCard, card, backup.turns, backup.alternatives)
         mutable.update { it.copy(notice = R.string.backup_restored) }
     }
 
@@ -120,9 +130,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             if (cardOnly) {
                 requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).use { it.write(requireNotNull(card)) }
             } else {
-                val turns = storage.dao.messages(id).map { message -> ChatTurn(message.role, message.content) }
+                val chat = readChat(conversation, null)
+                val turns = chat.messages.map { ChatTurn(it.role, it.content) }
                 requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).use {
-                    ChatBackups.write(it, ChatBackup(card, turns))
+                    ChatBackups.write(it, ChatBackup(card, turns, chat.backupAlternatives()))
                 }
             }
         }
@@ -131,7 +142,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     fun dismissNotice() = mutable.update { it.copy(notice = null) }
 
-    private suspend fun openCreatedChat(bytes: ByteArray?, card: CharacterCard?, turns: List<ChatTurn>) {
+    private suspend fun openCreatedChat(
+        bytes: ByteArray?,
+        card: CharacterCard?,
+        turns: List<ChatTurn>,
+        alternatives: Map<Int, List<String>> = emptyMap(),
+    ) {
         val conversation = Conversation(
             id = UUID.randomUUID().toString(),
             title = card?.name.orEmpty(),
@@ -140,8 +156,8 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             isPlain = card == null,
         )
         val active = withContext(NonCancellable + Dispatchers.IO) {
-            storage.create(conversation, bytes, turns)
-            ActiveChat(conversation, card, storage.dao.messages(conversation.id))
+            storage.create(conversation, bytes, turns, alternatives)
+            readChat(conversation, card)
         }
         mutable.update { it.copy(active = active, imported = null, draft = "") }
         refreshRecent()
@@ -151,9 +167,47 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val active = withContext(Dispatchers.IO) {
             val card = if (conversation.isPlain) null
             else CharacterCards.read(storage.originalCard(conversation).readBytes())
-            ActiveChat(conversation, card, storage.dao.messages(conversation.id))
+            readChat(conversation, card)
         }
         mutable.update { it.copy(active = active, draft = "") }
+    }
+
+    private suspend fun readChat(conversation: Conversation, card: CharacterCard?): ActiveChat =
+        ActiveChat(conversation, card, storage.dao.messages(conversation.id), storage.variants(conversation.id))
+
+    fun editMessage(messageId: Long, content: String) {
+        val chat = ui.value.active ?: return
+        val index = chat.messages.indexOfFirst { it.id == messageId && it.role == "user" }
+        val text = content.trim()
+        if (index == -1 || text.isEmpty() || text.length > 8_000 || text == chat.messages[index].content) return
+        val preceding = chat.messages.take(index)
+        val turns = preceding.map { ChatTurn(it.role, it.content) } + ChatTurn("user", text)
+        val alternatives = chat.backupAlternatives(preceding)
+        work(R.string.error_storage) {
+            val bytes = if (chat.conversation.isPlain) null else withContext(Dispatchers.IO) {
+                storage.originalCard(chat.conversation).inputStream().use { it.readBounded(CharacterCards.MAX_FILE_BYTES) }
+            }
+            openCreatedChat(bytes, chat.card, turns, alternatives)
+        }?.invokeOnCompletion { cause ->
+            if (cause == null && ui.value.active?.conversation?.id != chat.conversation.id) send(SendAction.Retry)
+        }
+    }
+
+    fun switchReply(direction: Int) {
+        val chat = ui.value.active ?: return
+        val last = chat.latestReply ?: return
+        val replies = chat.alternatives[last.id] ?: return
+        val selection = replies.indexOf(last.content)
+        if (selection < 0) return
+        val content = replies.getOrNull(selection + direction) ?: return
+        work(R.string.error_storage) {
+            val active = withContext(Dispatchers.IO) {
+                storage.switchReply(chat.conversation.id, last.id, content)
+                readChat(chat.conversation, chat.card)
+            }
+            mutable.update { it.copy(active = active) }
+            refreshRecent()
+        }
     }
 
     fun home() {
@@ -204,6 +258,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val draft = state.draft.trim()
         if (action == SendAction.Send && draft.isEmpty()) return
         if (action == SendAction.Retry && active.messages.lastOrNull()?.role != "user") return
+        val replacedReply = if (action == SendAction.Regenerate) active.latestReply ?: return else null
         val connection = state.connection
         if (connection == null) {
             mutable.update { it.copy(showConnection = true, pendingSend = action, error = null) }
@@ -213,31 +268,38 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         mutable.update { it.copy(streaming = true, partial = "", error = null) }
         reply = viewModelScope.launch {
             val id = active.conversation.id
+            var sent = false
             try {
                 var messages = active.messages
                 if (action == SendAction.Send) {
-                    withContext(NonCancellable + Dispatchers.IO) {
+                    messages = withContext(NonCancellable + Dispatchers.IO) {
                         storage.append(id, ChatTurn("user", draft))
-                        messages = storage.dao.messages(id)
+                        sent = true
+                        storage.dao.messages(id)
                     }
                     mutable.update {
-                        it.copy(draft = "", active = active.copy(messages = messages))
+                        it.copy(
+                            draft = if (it.draft == state.draft) "" else it.draft,
+                            active = active.copy(messages = messages),
+                        )
                     }
                 }
-                val turns = messages.map { ChatTurn(it.role, it.content) }
-                val context = withContext(Dispatchers.Default) { chatContext(active.card, turns) }
+                val context = withContext(Dispatchers.Default) {
+                    val turns = messages.filterNot { it.id == replacedReply?.id }.map { ChatTurn(it.role, it.content) }
+                    chatContext(active.card, turns)
+                }
                 val response = StringBuilder()
                 modelClient.reply(connection, context).collect { delta ->
                     response.append(delta)
                     mutable.update { it.copy(partial = response.toString()) }
                 }
+                coroutineContext.ensureActive()
                 withContext(NonCancellable + Dispatchers.IO) {
-                    storage.append(id, ChatTurn("assistant", response.toString()))
-                    messages = storage.dao.messages(id)
+                    if (replacedReply == null) storage.append(id, ChatTurn("assistant", response.toString()))
+                    else storage.regenerate(id, replacedReply.id, response.toString())
                 }
-                mutable.update { it.copy(active = active.copy(messages = messages), partial = "") }
             } catch (cancelled: CancellationException) {
-                setError(R.string.reply_stopped)
+                setError(if (replacedReply == null) R.string.reply_stopped else R.string.regenerate_stopped)
                 throw cancelled
             } catch (failure: ModelError) {
                 setError(
@@ -253,12 +315,17 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             } catch (failure: Exception) {
                 setError(R.string.error_storage)
             } finally {
-                mutable.update { it.copy(streaming = false, partial = "") }
-                viewModelScope.launch {
+                withContext(NonCancellable) {
                     try {
+                        val updated = withContext(Dispatchers.IO) { readChat(active.conversation, active.card) }
+                        mutable.update {
+                            it.copy(active = updated, draft = if (sent && it.draft == state.draft) "" else it.draft)
+                        }
                         refreshRecent()
                     } catch (failure: Exception) {
-                        if (failure is CancellationException) throw failure
+                        setError(R.string.error_storage)
+                    } finally {
+                        mutable.update { it.copy(streaming = false, partial = "") }
                     }
                 }
             }

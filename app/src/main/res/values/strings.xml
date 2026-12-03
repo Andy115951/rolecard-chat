@@ -54,4 +54,12 @@
     <string name="card_exported">Original character card saved.</string>
     <string name="error_restore_backup">Couldn’t restore this file. Choose a valid NiceCard chat backup.</string>
     <string name="error_export">Couldn’t save the complete export. Check the destination and available space.</string>
+    <string name="regenerate">Regenerate reply</string>
+    <string name="regenerate_stopped">Stopped. Your previous reply is still here.</string>
+    <string name="previous_reply">Previous reply</string>
+    <string name="next_reply">Next reply</string>
+    <string name="reply_position">%1$d / %2$d</string>
+    <string name="edit_message">Edit message</string>
+    <string name="edit_message_hint">Send the edit in a new conversation. This conversation stays as it is.</string>
+    <string name="send_in_new_chat">Send in new chat</string>
 </resources>

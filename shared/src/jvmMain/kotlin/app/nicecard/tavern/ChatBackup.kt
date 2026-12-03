@@ -9,11 +9,15 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
-internal data class ChatBackup(val originalCard: ByteArray?, val turns: List<ChatTurn>)
+data class ChatBackup(
+    val originalCard: ByteArray?,
+    val turns: List<ChatTurn>,
+    val alternatives: Map<Int, List<String>> = emptyMap(),
+)
 
-internal object ChatBackups {
+object ChatBackups {
     private const val FORMAT = "nicecard-conversation"
-    private const val VERSION = 1
+    private const val VERSION = 2
     private const val MANIFEST = "conversation.json"
     private const val PNG = "card.png"
     private const val JSON = "card.json"
@@ -28,12 +32,20 @@ internal object ChatBackups {
         require(backup.turns.size <= MAX_TURNS)
         val filename = card?.let { if (CharacterCards.isPng(it)) PNG else JSON }
         val turns = JSONArray()
+        require(backup.alternatives.keys.all { it in backup.turns.indices })
         var contentLength = 0L
-        for (turn in backup.turns) {
+        backup.turns.forEachIndexed { index, turn ->
             require(turn.role in roles && turn.content.length <= MAX_TURN_CHARS)
             contentLength += turn.content.length
             require(contentLength <= MAX_METADATA)
-            turns.put(JSONObject().put("role", turn.role).put("content", turn.content))
+            val message = JSONObject().put("role", turn.role).put("content", turn.content)
+            backup.alternatives[index]?.let { replies ->
+                validateAlternatives(turn, replies)
+                contentLength += replies.sumOf { it.length.toLong() }
+                require(contentLength <= MAX_METADATA)
+                message.put("alternatives", JSONArray(replies))
+            }
+            turns.put(message)
         }
         val metadata = JSONObject()
             .put("format", FORMAT)
@@ -69,7 +81,8 @@ internal object ChatBackups {
         }
 
         val manifest = JSONObject(entries.getValue(MANIFEST).decodeToString(throwOnInvalidSequence = true))
-        require(manifest.get("format") == FORMAT && manifest.get("version") == VERSION)
+        val version = manifest.get("version")
+        require(manifest.get("format") == FORMAT && (version == 1 || version == VERSION))
         val cardName = manifest.get("card")
         val card = when (cardName) {
             JSONObject.NULL -> {
@@ -86,14 +99,28 @@ internal object ChatBackups {
         }
         val messages = manifest.getJSONArray("messages")
         require(messages.length() <= MAX_TURNS)
+        val alternatives = mutableMapOf<Int, List<String>>()
         val turns = List(messages.length()) { index ->
             val message = messages.getJSONObject(index)
             val role = message.getString("role")
             val content = message.get("content") as String
             require(role in roles && content.length <= MAX_TURN_CHARS)
-            ChatTurn(role, content)
+            val turn = ChatTurn(role, content)
+            if (version == VERSION && message.has("alternatives")) {
+                val replies = message.getJSONArray("alternatives")
+                require(replies.length() >= 2)
+                val values = List(replies.length()) { replies.get(it) as String }
+                validateAlternatives(turn, values)
+                alternatives[index] = values
+            }
+            turn
         }
-        return ChatBackup(card, turns)
+        return ChatBackup(card, turns, alternatives)
+    }
+
+    private fun validateAlternatives(turn: ChatTurn, replies: List<String>) {
+        require(turn.role == "assistant" && replies.size >= 2 && turn.content in replies)
+        require(replies.all { it.isNotBlank() && it.length <= MAX_TURN_CHARS } && replies.distinct().size == replies.size)
     }
 
     private fun ZipOutputStream.entry(name: String, bytes: ByteArray) {
@@ -103,7 +130,7 @@ internal object ChatBackups {
     }
 }
 
-internal fun InputStream.readBounded(limit: Int): ByteArray {
+fun InputStream.readBounded(limit: Int): ByteArray {
     val result = ByteArrayOutputStream()
     val buffer = ByteArray(8192)
     while (true) {

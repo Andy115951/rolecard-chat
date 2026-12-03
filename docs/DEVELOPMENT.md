@@ -19,7 +19,16 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 2. Build the recent-chat, conversation, and connection screens. Verify draft retention, streaming, and retry behavior.
 3. Build a debug APK. Verify first chat and restart on Android before preparing a signed public preview.
 4. Export the original card and a portable per-chat ZIP. Restore backups as new conversations, leaving the current data intact. The ZIP contains a versioned conversation JSON and an optional original PNG or JSON card. Connection profiles and API keys stay on the device.
-5. Extend everyday chat controls and evaluate richer lore rules and additional migration formats.
+5. Support regeneration with reply alternatives, and edit a user message by sending it in a separate conversation. Keep the selected reply and alternatives in version 2 of the backup format. Version 1 backups can still be restored.
+6. Use Kotlin Multiplatform for the shared engine and Compose Multiplatform for the desktop app. Android and desktop use the same JVM card parser, prompt builder, model client, and ZIP format. The conversation composer is compiled from the same Compose source. Keep data paths, file pickers, and credential storage platform-specific.
+7. Verify the first desktop flow on Apple silicon macOS. Evaluate the iOS-specific networking, file and secure storage layers next, then package and test each desktop target independently. Evaluate richer lore rules and additional migration formats.
+
+## Cross-platform preview acceptance
+
+- Upgrade the original debug APK in place. Its package ID, signing key, database migrations and Keystore settings must continue to work.
+- Open a fictional Android backup on macOS, verify its card and messages, generate a streaming reply and reopen the conversation after restarting.
+- Regenerate a reply, switch versions, and edit a message in a new conversation. Preserve earlier replies and the original conversation.
+- Verify that both platforms read older backup versions. Keep local data and credentials on each device.
 
 ## Acceptance for an internal APK
 

@@ -1,0 +1,111 @@
+package app.nicecard.tavern.desktop
+
+import app.nicecard.tavern.ChatBackup
+import app.nicecard.tavern.ChatBackups
+import app.nicecard.tavern.ChatTurn
+import app.nicecard.tavern.ModelConnection
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.json.JSONObject
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.nio.file.Files
+import java.util.concurrent.TimeUnit
+
+class DesktopTavernTest {
+    @get:Rule
+    val temporary = TemporaryFolder()
+
+    @Test
+    fun restoreStreamRegenerateEditAndReopen() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val source = root.resolve("android-backup.zip")
+        val card = """
+            {"spec":"chara_card_v2","spec_version":"2.0","data":{"name":"Iona",
+            "description":"A fictional archive keeper.",
+            "first_mes":"Welcome to the archive.",
+            "character_book":{"entries":[
+            {"keys":["lantern"],"content":"A silver lantern lights the landing.","enabled":true}]}}}
+        """.trimIndent().encodeToByteArray()
+        val original = listOf(ChatTurn("assistant", "Welcome to the archive."))
+        ChatBackups.write(Files.newOutputStream(source), ChatBackup(card, original))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val store = DesktopStorage(root.resolve("conversations"))
+        try {
+            MockWebServer().use { server ->
+                val connection = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
+                val keys = object : DesktopConnectionStore {
+                    override fun load() = connection
+                    override fun save(connection: ModelConnection) = Unit
+                }
+                val tavern = DesktopTavern(scope, store, keys)
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                tavern.restore(source)
+                val restored = withTimeout(5_000) { tavern.state.first { !it.busy && it.active != null }.active!! }
+                assertArrayEquals(card, restored.backup.originalCard)
+                assertEquals(original, restored.backup.turns)
+
+                server.enqueue(stream("First ", "reply"))
+                tavern.draft("Where is the lantern?")
+                tavern.send()
+                withTimeout(5_000) { tavern.state.first { it.partial == null && it.active?.backup?.turns?.size == 3 } }
+                val firstRequest = JSONObject(server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8())
+                    .getJSONArray("messages")
+                assertTrue(firstRequest.getJSONObject(0).getString("content").contains("A silver lantern lights the landing."))
+                assertEquals("Where is the lantern?", firstRequest.getJSONObject(firstRequest.length() - 1).getString("content"))
+
+                server.enqueue(stream("Second ", "reply"))
+                tavern.send(ReplyAction.Regenerate)
+                withTimeout(5_000) { tavern.state.first {
+                    it.partial == null && it.active?.backup?.turns?.last()?.content == "Second reply"
+                } }
+                val retryRequest = server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8()
+                assertFalse(retryRequest.contains("First reply"))
+                tavern.switchReply(-1)
+                withTimeout(5_000) { tavern.state.first {
+                    !it.busy && it.active?.backup?.turns?.last()?.content == "First reply"
+                } }
+                val persisted = DesktopStorage(root.resolve("conversations")).open(restored.summary.id)
+                assertEquals(listOf("First reply", "Second reply"), persisted.backup.alternatives[2])
+
+                server.enqueue(stream("Edited ", "reply"))
+                tavern.edit(1, "Which map is on the desk?")
+                val branch = withTimeout(5_000) { tavern.state.first {
+                    !it.busy && it.partial == null && it.active?.backup?.turns?.last()?.content == "Edited reply"
+                }.active!! }
+                val editRequest = server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8()
+                assertTrue(editRequest.contains("Which map is on the desk?"))
+                assertFalse(editRequest.contains("Where is the lantern?"))
+                assertTrue(branch.summary.id != restored.summary.id)
+                assertEquals("First reply", store.open(restored.summary.id).backup.turns.last().content)
+
+                val exported = root.resolve("desktop-backup.zip")
+                tavern.export(exported, cardOnly = false)
+                withTimeout(5_000) { tavern.state.first { !it.busy && it.feedback != null } }
+                val archive = ChatBackups.read(Files.newInputStream(exported))
+                assertArrayEquals(card, archive.originalCard)
+                assertEquals(branch.backup.turns, archive.turns)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    private fun stream(vararg delta: String): MockResponse = MockResponse()
+        .addHeader("Content-Type", "text/event-stream")
+        .setBody(delta.joinToString("") { part ->
+            "data: {\"choices\":[{\"delta\":{\"content\":${JSONObject.quote(part)}}}]}\n\n"
+        } + "data: [DONE]\n\n")
+}

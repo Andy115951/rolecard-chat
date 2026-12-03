@@ -1,0 +1,455 @@
+package app.nicecard.tavern.desktop
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberWindowState
+import app.nicecard.tavern.CharacterCards
+import app.nicecard.tavern.ModelPreset
+import app.nicecard.tavern.addNames
+import app.nicecard.tavern.ui.ChatComposer
+import java.awt.Frame
+import java.io.File
+import java.nio.file.Path
+import java.text.DateFormat
+import javax.swing.JFileChooser
+import javax.swing.JOptionPane
+import javax.swing.filechooser.FileNameExtensionFilter
+
+fun main() = application {
+    Window(
+        onCloseRequest = ::exitApplication,
+        title = tr("NiceCard Tavern", "好人卡"),
+        state = rememberWindowState(width = 1040.dp, height = 720.dp),
+    ) {
+        val scope = rememberCoroutineScope()
+        val tavern = remember {
+            val home = Path.of(System.getProperty("user.home"), "Library", "Application Support", "NiceCard Tavern")
+            DesktopTavern(scope, DesktopStorage(home.resolve("conversations")), MacConnectionStore())
+        }
+        val state by tavern.state.collectAsState()
+        val palette = if (isSystemInDarkTheme()) darkColorScheme(
+            primary = Color(0xFFF0BBCF),
+            onPrimary = Color(0xFF412335),
+            background = Color(0xFF241C20),
+            surface = Color(0xFF30252A),
+            onSurface = Color(0xFFFBECE7),
+            surfaceVariant = Color(0xFF453540),
+            onSurfaceVariant = Color(0xFFE5CCD2),
+        ) else lightColorScheme(
+            primary = Color(0xFF663C4E),
+            onPrimary = Color.White,
+            background = Color(0xFFFAF6EE),
+            surface = Color(0xFFFFFCF8),
+            onSurface = Color(0xFF291F20),
+            surfaceVariant = Color(0xFFF1E3D7),
+            onSurfaceVariant = Color(0xFF55444A),
+            primaryContainer = Color(0xFFF1DDE4),
+            onPrimaryContainer = Color(0xFF422336),
+        )
+        MaterialTheme(colorScheme = palette) {
+            Surface(Modifier.fillMaxSize(), color = palette.background, contentColor = palette.onSurface) {
+                TavernWindow(tavern, state)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
+    var showList by remember { mutableStateOf(true) }
+    val interactive = !state.busy && state.partial == null
+    val active = state.active
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= 720.dp
+        Row(Modifier.fillMaxSize()) {
+            if (wide || showList || active == null) {
+                Column(
+                    (if (wide) Modifier.width(280.dp) else Modifier.weight(1f))
+                        .fillMaxSize().padding(horizontal = 18.dp, vertical = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(tr("NiceCard Tavern", "好人卡"), style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif))
+                    Button(
+                        onClick = { showList = false; tavern.newChat() },
+                        enabled = interactive,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(tr("New chat", "开始聊天")) }
+                    TextButton(
+                        onClick = {
+                            chooseFile(
+                                tr("Import character card", "导入角色卡"),
+                                FileNameExtensionFilter(tr("Character cards (PNG, JSON)", "角色卡（PNG、JSON）"), "png", "json"),
+                            )?.let {
+                                showList = false
+                                tavern.importCard(it)
+                            }
+                        },
+                        enabled = interactive,
+                    ) { Text(tr("Import character card", "导入角色卡")) }
+                    TextButton(
+                        onClick = {
+                            chooseFile(
+                                tr("Restore backup", "恢复备份"),
+                                backupFileFilter(),
+                            )?.let {
+                                showList = false
+                                tavern.restore(it)
+                            }
+                        },
+                        enabled = interactive,
+                    ) { Text(tr("Restore backup", "恢复备份")) }
+                    HorizontalDivider()
+                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(state.sessions, key = { it.id }) { session ->
+                            FilledTonalButton(
+                                onClick = { showList = false; tavern.open(session.id) },
+                                enabled = interactive,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                    Text(sessionTitle(session), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(session.updatedAt),
+                                        style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                    TextButton(onClick = tavern::configure, enabled = interactive) {
+                        Text(tr("Model connection", "模型连接"))
+                    }
+                }
+            }
+            if (wide) VerticalDivider()
+            if (wide || (!showList && active != null)) {
+                Column(Modifier.weight(1f).fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp)) {
+                    if (active == null) {
+                        EmptyChat(tavern, interactive)
+                    } else {
+                        ChatPane(tavern, state, active, if (wide) null else { { showList = true } })
+                    }
+                    if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    state.feedback?.takeUnless { state.configuring }?.let {
+                        Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            } else if (state.feedback != null && !state.configuring) {
+                // Compact windows display operation feedback in a dialog to avoid squeezing the sidebar.
+                FeedbackDialog(state.feedback, tavern::clearFeedback)
+            }
+        }
+    }
+    if (state.configuring) ConnectionDialog(tavern, state)
+    state.cardSelection?.let { CardDialog(it, state.busy, state.feedback, tavern::dismissCardSelection, tavern::confirmCard) }
+}
+
+@Composable
+private fun EmptyChat(tavern: DesktopTavern, enabled: Boolean) {
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 72.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(tr("What’s on your mind?", "聊点什么？"), style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Serif))
+        Text(tr("Start a chat, or choose a conversation from the sidebar.", "开始聊天，或在侧栏打开最近会话。"))
+        Button(onClick = { tavern.newChat() }, enabled = enabled) { Text(tr("New chat", "开始聊天")) }
+    }
+}
+
+@Composable
+private fun ColumnScope.ChatPane(tavern: DesktopTavern, state: DesktopState, active: DesktopSession, back: (() -> Unit)?) {
+    val turns = active.backup.turns
+    val interactive = !state.busy && state.partial == null
+    var edit by remember(active.summary.id) { mutableStateOf<Int?>(null) }
+    var menu by remember(active.summary.id) { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (back != null) TextButton(onClick = back) { Text(tr("Chats", "会话")) }
+        Text(sessionTitle(active.summary), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+        Column {
+            TextButton(onClick = { menu = true }, enabled = interactive) { Text(tr("More", "更多")) }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(
+                    text = { Text(tr("Export chat backup", "导出聊天备份")) },
+                    onClick = {
+                        menu = false
+                        chooseFile(tr("Export chat backup", "导出聊天备份"), backupFileFilter(), "nicecard-conversation.zip")?.let {
+                            tavern.export(it, cardOnly = false)
+                        }
+                    },
+                )
+                val originalCard = active.backup.originalCard
+                if (originalCard != null) DropdownMenuItem(
+                    text = { Text(tr("Export original card", "导出原始角色卡")) },
+                    onClick = {
+                        menu = false
+                        val extension = if (CharacterCards.isPng(originalCard)) "png" else "json"
+                        chooseFile(
+                            tr("Export original card", "导出原始角色卡"),
+                            FileNameExtensionFilter(tr("Character card", "角色卡"), extension),
+                            "nicecard-character.$extension",
+                        )?.let {
+                            tavern.export(it, cardOnly = true)
+                        }
+                    },
+                )
+            }
+        }
+    }
+    HorizontalDivider()
+    LazyColumn(
+        Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp),
+        reverseLayout = true,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        state.partial?.let {
+            item { Bubble(active.summary.name ?: tr("Assistant", "助手"), it.ifBlank { tr("Waiting for a reply…", "正在等待回复…") }, false) }
+        }
+        itemsIndexed(turns.asReversed()) { reversed, turn ->
+            val index = turns.lastIndex - reversed
+            val own = turn.role == "user"
+            Bubble(
+                if (own) tr("You", "你") else active.summary.name ?: tr("Assistant", "助手"),
+                turn.content, own,
+                edit = if (own && interactive) ({ edit = index }) else null,
+            )
+        }
+    }
+    if (interactive && canRegenerate(turns)) {
+        val replies = active.backup.alternatives[turns.lastIndex].orEmpty()
+        val selected = replies.indexOf(turns.last().content)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (selected >= 0) {
+                TextButton(onClick = { tavern.switchReply(-1) }, enabled = selected > 0) { Text(tr("Previous", "上一个")) }
+                Text("${selected + 1} / ${replies.size}")
+                TextButton(onClick = { tavern.switchReply(1) }, enabled = selected < replies.lastIndex) { Text(tr("Next", "下一个")) }
+            }
+            TextButton(onClick = { tavern.send(ReplyAction.Regenerate) }) { Text(tr("Regenerate", "重新生成")) }
+        }
+    } else if (interactive && turns.lastOrNull()?.role == "user") {
+        TextButton(onClick = { tavern.send(ReplyAction.Retry) }) { Text(tr("Retry reply", "重试回复")) }
+    }
+    ChatComposer(
+        state.draft,
+        tavern::draft,
+        generating = state.partial != null,
+        working = state.busy,
+        fieldLabel = tr("Message", "消息"),
+        actionLabel = if (state.partial != null) tr("Stop", "停止") else tr("Send", "发送"),
+        onAction = { if (state.partial != null) tavern.stop() else tavern.send() },
+        modifier = Modifier.fillMaxWidth(),
+    )
+    edit?.let { index ->
+        turns.getOrNull(index)?.let { turn ->
+            EditDialog(turn.content, { edit = null }) { text -> edit = null; tavern.edit(index, text) }
+        }
+    }
+}
+
+@Composable
+private fun Bubble(speaker: String, content: String, own: Boolean, edit: (() -> Unit)? = null) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (own) Alignment.End else Alignment.Start) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(if (own) 0.82f else 0.93f),
+            color = if (own) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+            shape = MaterialTheme.shapes.large,
+        ) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(speaker, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                    if (edit != null) TextButton(onClick = edit) { Text(tr("Edit", "编辑")) }
+                }
+                Text(content, style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
+    val saved = state.connection
+    var preset by remember { mutableStateOf(saved?.let { ModelPreset.forAddress(it.address.toString()) } ?: ModelPreset.DeepSeek) }
+    var address by remember { mutableStateOf(saved?.address?.toString() ?: preset.address) }
+    var model by remember { mutableStateOf(saved?.model ?: preset.model) }
+    var key by remember { mutableStateOf("") }
+    var menu by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = { if (!state.busy) tavern.cancelConfiguration() },
+        title = { Text(tr("Model connection", "模型连接")) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column {
+                    FilledTonalButton(onClick = { menu = true }, enabled = !state.busy) { Text(providerName(preset)) }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        ModelPreset.entries.forEach { option ->
+                            DropdownMenuItem(text = { Text(providerName(option)) }, onClick = {
+                                if (preset != option) {
+                                    preset = option
+                                    address = option.address
+                                    model = option.model
+                                    key = ""
+                                }
+                                menu = false
+                            })
+                        }
+                    }
+                }
+                if (preset == ModelPreset.Custom) OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(),
+                    singleLine = true, label = { Text(tr("HTTPS address", "HTTPS 地址")) })
+                else Text(address, style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(model, { model = it }, Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text(tr("Model ID", "模型 ID")) })
+                OutlinedTextField(key, { key = it }, Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text("API Key") }, visualTransformation = PasswordVisualTransformation())
+                if (saved?.matchesAddress(address) == true && key.isBlank()) {
+                    Text(tr("Leave blank to keep this address’s saved key.", "留空可继续使用这个地址已保存的密钥。"))
+                }
+                state.feedback?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { tavern.saveConnection(address, model, key) }, enabled = !state.busy) {
+                Text(if (state.pending == null) tr("Save connection", "保存连接") else tr("Save and send", "保存并发送"))
+            }
+        },
+        dismissButton = { TextButton(onClick = tavern::cancelConfiguration, enabled = !state.busy) { Text(tr("Cancel", "取消")) } },
+    )
+}
+
+@Composable
+private fun CardDialog(
+    selection: CardSelection,
+    busy: Boolean,
+    feedback: String?,
+    close: () -> Unit,
+    confirm: (Int) -> Unit,
+) {
+    var selected by remember(selection) { mutableStateOf(0) }
+    val card = selection.card
+    AlertDialog(
+        onDismissRequest = { if (!busy) close() },
+        title = { Text(card.name) },
+        text = {
+            Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                if (card.hasUnsupportedFeatures) {
+                    Text(tr("Some advanced card options aren’t applied. The original card is preserved.", "部分高级卡片设置暂未生效。原始角色卡会保留。"))
+                }
+                card.greetings.forEachIndexed { index, greeting ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (card.greetings.size > 1) RadioButton(selected == index, { selected = index }, enabled = !busy)
+                        Text(addNames(greeting, card.name), Modifier.padding(vertical = 12.dp))
+                    }
+                }
+                feedback?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { confirm(selected) }, enabled = !busy) { Text(tr("Start chat", "开始聊天")) }
+        },
+        dismissButton = { TextButton(onClick = close, enabled = !busy) { Text(tr("Cancel", "取消")) } },
+    )
+}
+
+@Composable
+private fun EditDialog(before: String, close: () -> Unit, send: (String) -> Unit) {
+    var text by remember { mutableStateOf(before) }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(tr("Edit message", "编辑消息")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(tr("Send the edit in a new conversation and keep the current one.", "编辑后的消息会发到新会话，当前会话仍然保留。"))
+                OutlinedTextField(text, { if (it.length <= 8_000) text = it }, Modifier.fillMaxWidth(), maxLines = 6,
+                    label = { Text(tr("Message", "消息")) })
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { send(text) }, enabled = text.isNotBlank() && text.trim() != before) {
+                Text(tr("Send in new chat", "发到新会话"))
+            }
+        },
+        dismissButton = { TextButton(onClick = close) { Text(tr("Cancel", "取消")) } },
+    )
+}
+
+@Composable
+private fun FeedbackDialog(text: String, close: () -> Unit) {
+    AlertDialog(onDismissRequest = close, text = { Text(text) },
+        confirmButton = { TextButton(onClick = close) { Text(tr("OK", "确定")) } })
+}
+
+private fun sessionTitle(session: SessionSummary) = session.name ?: tr("Free chat", "自由聊天")
+private fun providerName(provider: ModelPreset): String = when (provider) {
+    ModelPreset.Custom -> tr("Custom", "自定义")
+    ModelPreset.SiliconFlow -> tr("SiliconFlow", "硅基流动")
+    else -> provider.name
+}
+
+private fun backupFileFilter() = FileNameExtensionFilter(tr("Chat backup (ZIP)", "聊天备份（ZIP）"), "zip")
+
+private fun chooseFile(title: String, filter: FileNameExtensionFilter, saveName: String? = null): Path? {
+    val owner = Frame.getFrames().firstOrNull { it.isVisible }
+    val picker = object : JFileChooser() {
+        override fun approveSelection() {
+            if (dialogType == SAVE_DIALOG && selectedFile?.exists() == true) {
+                val answer = JOptionPane.showConfirmDialog(
+                    this, tr("Replace the existing file?", "替换已有的文件？"),
+                    dialogTitle, JOptionPane.YES_NO_OPTION,
+                )
+                if (answer != JOptionPane.YES_OPTION) return
+            }
+            super.approveSelection()
+        }
+    }
+    picker.dialogTitle = title
+    picker.fileFilter = filter
+    val result = if (saveName == null) picker.showOpenDialog(owner) else {
+        picker.selectedFile = File(picker.currentDirectory, saveName)
+        picker.showSaveDialog(owner)
+    }
+    return if (result == JFileChooser.APPROVE_OPTION) picker.selectedFile.toPath() else null
+}

@@ -40,7 +40,7 @@ class ChatBackupsTest {
 
     @Test
     fun rejectsUnknownVersionsAndMessageRoles() {
-        val unknown = """{"format":"nicecard-conversation","version":2,"card":null,"messages":[]}"""
+        val unknown = """{"format":"nicecard-conversation","version":99,"card":null,"messages":[]}"""
         val system = """{"format":"nicecard-conversation","version":1,"card":null,"messages":[{"role":"system","content":"Unexpected role"}]}"""
         assertThrows(IllegalArgumentException::class.java) {
             ChatBackups.read(zip("conversation.json" to unknown).inputStream())
@@ -48,6 +48,23 @@ class ChatBackupsTest {
         assertThrows(IllegalArgumentException::class.java) {
             ChatBackups.read(zip("conversation.json" to system).inputStream())
         }
+    }
+
+    @Test
+    fun keepsTheSelectedReplyAndItsAlternatives() {
+        val conversation = listOf(ChatTurn("user", "Hi"), ChatTurn("assistant", "Second reply"))
+        val alternatives = mapOf(1 to listOf("First reply", "Second reply"))
+        val restored = roundTrip(ChatBackup(null, conversation, alternatives))
+        assertEquals(conversation, restored.turns)
+        assertEquals(alternatives, restored.alternatives)
+    }
+
+    @Test
+    fun canRestoreThePreviousVersionWithoutAlternatives() {
+        val old = """{"format":"nicecard-conversation","version":1,"card":null,"messages":[{"role":"user","content":"Hello"}]}"""
+        val restored = ChatBackups.read(zip("conversation.json" to old).inputStream())
+        assertEquals(listOf(ChatTurn("user", "Hello")), restored.turns)
+        assertEquals(emptyMap<Int, List<String>>(), restored.alternatives)
     }
 
     private fun roundTrip(backup: ChatBackup): ChatBackup {

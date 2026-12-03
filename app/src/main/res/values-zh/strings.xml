@@ -54,4 +54,12 @@
     <string name="card_exported">原始角色卡已保存。</string>
     <string name="error_restore_backup">无法恢复。请选择有效的好人卡聊天备份。</string>
     <string name="error_export">未能完整保存导出文件。请检查保存位置和可用空间。</string>
+    <string name="regenerate">重新生成回复</string>
+    <string name="regenerate_stopped">已停止重新生成，原回复仍然保留。</string>
+    <string name="previous_reply">上一个回复</string>
+    <string name="next_reply">下一个回复</string>
+    <string name="reply_position">%1$d / %2$d</string>
+    <string name="edit_message">编辑消息</string>
+    <string name="edit_message_hint">编辑后的消息会发到新会话，当前会话仍然保留。</string>
+    <string name="send_in_new_chat">发到新会话</string>
 </resources>

@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "NiceCardTavern"
-include(":app")
+include(":app", ":shared", ":desktop")

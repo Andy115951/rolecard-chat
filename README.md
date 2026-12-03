@@ -22,6 +22,14 @@ Use JDK 21 and Android SDK Platform 36. Run `./gradlew :app:assembleDebug :app:t
 
 Start a chat directly or try the [fictional V2 card](app/src/test/resources/moonlit-archive.json). Choose DeepSeek, OpenAI, OpenRouter, or SiliconFlow to prefill the endpoint and model. Bring your own API key, or select Custom to enter an OpenAI-compatible HTTPS endpoint.
 
+In a conversation, use **Regenerate reply** to try another version of the latest model response. You can switch between the available replies. **Edit message** sends an edited user message in a new conversation using the preceding context, while the original history stays available.
+
+## Run the macOS preview
+
+On Apple silicon macOS, install a full JDK 21 and run `./gradlew :desktop:run`. On macOS, `./gradlew :desktop:createDistributable` builds an app bundle under `desktop/build/compose/binaries/main/app`.
+
+Desktop chat files live in the app’s Application Support folder. The connection is stored in macOS Keychain. The same ZIP backup format moves conversations between Android and macOS.
+
 ## Move a conversation
 
 Open a chat and choose **More → Export chat backup** to save a ZIP containing that conversation and, for character chats, its original card. Use **Restore backup** on the home screen to open it as a new conversation. You can also export the original card separately as PNG or JSON.

@@ -1,0 +1,273 @@
+package app.nicecard.tavern.desktop
+
+import app.nicecard.tavern.CharacterCard
+import app.nicecard.tavern.CharacterCards
+import app.nicecard.tavern.ChatBackup
+import app.nicecard.tavern.ChatTurn
+import app.nicecard.tavern.ModelClient
+import app.nicecard.tavern.ModelConnection
+import app.nicecard.tavern.ModelError
+import app.nicecard.tavern.addNames
+import app.nicecard.tavern.chatContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.nio.file.Path
+import java.util.UUID
+
+internal enum class ReplyAction { Send, Retry, Regenerate }
+
+internal data class CardSelection(val bytes: ByteArray, val card: CharacterCard)
+
+internal data class DesktopState(
+    val sessions: List<SessionSummary> = emptyList(),
+    val active: DesktopSession? = null,
+    val connection: ModelConnection? = null,
+    val configuring: Boolean = false,
+    val cardSelection: CardSelection? = null,
+    val pending: ReplyAction? = null,
+    val draft: String = "",
+    val partial: String? = null,
+    val busy: Boolean = true,
+    val feedback: String? = null,
+)
+
+internal class DesktopTavern(
+    private val scope: CoroutineScope,
+    private val storage: DesktopStorage,
+    private val connections: DesktopConnectionStore,
+    private val model: ModelClient = ModelClient(),
+) {
+    val state = MutableStateFlow(DesktopState())
+    private var request: Job? = null
+
+    init {
+        scope.launch {
+            try {
+                val sessions = withContext(Dispatchers.IO) { storage.list() }
+                state.update { it.copy(sessions = sessions) }
+                val connection = withContext(Dispatchers.IO) { connections.load() }
+                state.update { it.copy(connection = connection) }
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                feedback(tr("Couldn’t load saved chats or model settings.", "无法读取会话或模型配置。"))
+            } finally {
+                state.update { it.copy(busy = false) }
+            }
+        }
+    }
+
+    fun newChat() = work(tr("Couldn’t start a chat.", "无法新建会话。")) {
+        openNew(withContext(Dispatchers.IO) { storage.create(ChatBackup(null, emptyList())) })
+    }
+
+    fun open(id: UUID) = work(tr("Couldn’t open this chat.", "无法打开此会话。")) {
+        val session = withContext(Dispatchers.IO) { storage.open(id) }
+        state.update { it.copy(active = session, draft = "") }
+    }
+
+    fun importCard(path: Path) = work(tr("Choose a valid V2 PNG or JSON character card.", "请选择有效的 V2 PNG 或 JSON 角色卡。")) {
+        val selection = withContext(Dispatchers.IO) {
+            val bytes = storage.readCard(path)
+            CardSelection(bytes, CharacterCards.read(bytes))
+        }
+        if (selection.card.greetings.size > 1 || selection.card.hasUnsupportedFeatures) {
+            state.update { it.copy(cardSelection = selection) }
+        } else createCharacterChat(selection, 0)
+    }
+
+    fun dismissCardSelection() = state.update { it.copy(cardSelection = null) }
+
+    fun confirmCard(greeting: Int) {
+        val selection = state.value.cardSelection ?: return
+        work(tr("Couldn’t save this character.", "无法保存角色。")) { createCharacterChat(selection, greeting) }
+    }
+
+    private suspend fun createCharacterChat(selection: CardSelection, greeting: Int) {
+        val opening = selection.card.greetings.getOrNull(greeting)?.let { addNames(it, selection.card.name) }
+        val turns = opening?.let { listOf(ChatTurn("assistant", it)) }.orEmpty()
+        openNew(withContext(Dispatchers.IO) { storage.create(ChatBackup(selection.bytes, turns)) })
+        dismissCardSelection()
+    }
+
+    fun restore(path: Path) = work(tr("Couldn’t restore this conversation backup.", "无法恢复这个聊天备份。")) {
+        openNew(withContext(Dispatchers.IO) { storage.importBackup(path) })
+        feedback(tr("Backup restored as a new chat.", "已恢复为新会话。"))
+    }
+
+    fun export(path: Path, cardOnly: Boolean) {
+        val backup = state.value.active?.backup ?: return
+        work(tr("Couldn’t save the complete export.", "未能完整保存导出文件。")) {
+            withContext(Dispatchers.IO) { storage.export(path, backup, cardOnly) }
+            feedback(tr("Export saved.", "导出已保存。"))
+        }
+    }
+
+    fun clearFeedback() = state.update { it.copy(feedback = null) }
+
+    fun configure() = state.update { it.copy(configuring = true, feedback = null) }
+    fun cancelConfiguration() = state.update { it.copy(configuring = false, pending = null, feedback = null) }
+    fun draft(value: String) {
+        if (value.length <= 8_000) state.update { it.copy(draft = value) }
+    }
+
+    fun saveConnection(address: String, modelId: String, key: String) {
+        val saved = state.value.connection
+        val profile = ModelConnection.parse(address, modelId, key, saved)
+        if (profile == null) {
+            feedback(tr("Check the HTTPS address, model ID and API key.", "请检查 HTTPS 地址、模型 ID 和 API Key。"))
+            return
+        }
+        val next = state.value.pending
+        work(tr("Couldn’t save the model connection securely.", "无法安全保存模型连接。")) {
+            withContext(Dispatchers.IO) { connections.save(profile) }
+            state.update { it.copy(connection = profile, configuring = false, pending = null) }
+        }?.invokeOnCompletion { cause ->
+            if (cause == null && next != null && !state.value.configuring) send(next)
+        }
+    }
+
+    fun send(action: ReplyAction = ReplyAction.Send) {
+        val before = state.value
+        var session = before.active ?: return
+        if (before.busy || before.partial != null) return
+        val turns = session.backup.turns
+        val message = before.draft.trim()
+        if (action == ReplyAction.Send && message.isBlank()) return
+        if (action == ReplyAction.Retry && turns.lastOrNull()?.role != "user") return
+        if (action == ReplyAction.Regenerate && !canRegenerate(turns)) return
+        val connection = before.connection
+        if (connection == null) {
+            state.update { it.copy(configuring = true, pending = action, feedback = null) }
+            return
+        }
+
+        state.update { it.copy(partial = "", feedback = null) }
+        request = scope.launch {
+            try {
+                if (action == ReplyAction.Send) {
+                    session = withContext(Dispatchers.IO + NonCancellable) {
+                        storage.save(session.summary.id, session.backup.copy(turns = turns + ChatTurn("user", message)))
+                    }
+                    state.update { it.copy(active = session, draft = if (it.draft == before.draft) "" else it.draft) }
+                }
+                val history = session.backup.turns.let { if (action == ReplyAction.Regenerate) it.dropLast(1) else it }
+                val card = session.backup.originalCard?.let(CharacterCards::read)
+                val result = StringBuilder()
+                model.reply(connection, chatContext(card, history)).collect { delta ->
+                    result.append(delta)
+                    state.update { it.copy(partial = result.toString()) }
+                }
+                coroutineContext.ensureActive()
+                val reply = ChatTurn("assistant", result.toString())
+                val backup = if (action == ReplyAction.Regenerate) {
+                    val index = turns.lastIndex
+                    val choices = (session.backup.alternatives[index].orEmpty().ifEmpty { listOf(turns[index].content) } +
+                        reply.content).distinct()
+                    session.backup.copy(
+                        turns = history + reply,
+                        alternatives = if (choices.size > 1) session.backup.alternatives + (index to choices)
+                        else session.backup.alternatives,
+                    )
+                } else session.backup.copy(turns = history + reply)
+                session = withContext(Dispatchers.IO + NonCancellable) { storage.save(session.summary.id, backup) }
+            } catch (cancelled: CancellationException) {
+                feedback(tr("Reply stopped.", "已停止生成。"))
+                throw cancelled
+            } catch (problem: ModelError) {
+                feedback(when (problem.reason) {
+                    "auth" -> tr("Check the API key and model access.", "请检查 API Key 和模型权限。")
+                    "rate" -> tr("Request limit reached. Try again later.", "请求频率受限，请稍后重试。")
+                    "endpoint" -> tr("Check the service address and model ID.", "请检查服务地址和模型 ID。")
+                    "network" -> tr("Couldn’t reach the model service.", "无法连接模型服务。")
+                    else -> tr("The reply didn’t finish. You can retry.", "回复未完成，可以重试。")
+                })
+            } catch (_: Exception) {
+                feedback(tr("Couldn’t save the conversation.", "无法保存会话。"))
+            } finally {
+                withContext(NonCancellable) {
+                    val persisted = withContext(Dispatchers.IO) {
+                        runCatching { storage.open(session.summary.id) }.getOrDefault(session)
+                    }
+                    val sent = action == ReplyAction.Send && persisted.backup.turns.size > turns.size
+                    state.update {
+                        it.copy(active = persisted, partial = null, draft = if (sent && it.draft == before.draft) "" else it.draft)
+                    }
+                    refresh()
+                }
+            }
+        }
+    }
+
+    fun stop() { request?.cancel() }
+
+    fun switchReply(direction: Int) {
+        val session = state.value.active ?: return
+        val index = session.backup.turns.lastIndex
+        val current = session.backup.turns.getOrNull(index) ?: return
+        val alternatives = session.backup.alternatives[index] ?: return
+        val next = alternatives.getOrNull(alternatives.indexOf(current.content) + direction) ?: return
+        work(tr("Couldn’t switch replies.", "无法切换回复。")) {
+            val backup = session.backup.copy(turns = session.backup.turns.dropLast(1) + current.copy(content = next))
+            val saved = withContext(Dispatchers.IO) { storage.save(session.summary.id, backup) }
+            state.update { it.copy(active = saved) }
+            refresh()
+        }
+    }
+
+    fun edit(index: Int, text: String) {
+        val session = state.value.active ?: return
+        val turn = session.backup.turns.getOrNull(index) ?: return
+        val value = text.trim()
+        if (turn.role != "user" || value.isEmpty() || value.length > 8_000 || value == turn.content) return
+        val backup = session.backup.copy(
+            turns = session.backup.turns.take(index) + turn.copy(content = value),
+            alternatives = session.backup.alternatives.filterKeys { it < index },
+        )
+        work(tr("Couldn’t create the edited chat.", "无法创建编辑后的会话。")) {
+            openNew(withContext(Dispatchers.IO) { storage.create(backup) })
+        }?.invokeOnCompletion { cause ->
+            if (cause == null && state.value.active?.summary?.id != session.summary.id) send(ReplyAction.Retry)
+        }
+    }
+
+    private suspend fun openNew(session: DesktopSession) {
+        state.update { it.copy(active = session, draft = "") }
+        refresh()
+    }
+
+    private suspend fun refresh() {
+        val sessions = withContext(Dispatchers.IO) { runCatching { storage.list() }.getOrNull() }
+        if (sessions != null) state.update { it.copy(sessions = sessions) }
+    }
+
+    private fun feedback(message: String) = state.update { it.copy(feedback = message) }
+
+    private fun work(error: String, operation: suspend () -> Unit): Job? {
+        if (state.value.busy || state.value.partial != null) return null
+        state.update { it.copy(busy = true, feedback = null) }
+        return scope.launch {
+            try {
+                operation()
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                feedback(error)
+            } finally {
+                state.update { it.copy(busy = false) }
+            }
+        }
+    }
+}
+
+internal fun canRegenerate(turns: List<ChatTurn>): Boolean =
+    turns.lastOrNull()?.role == "assistant" && turns.getOrNull(turns.size - 2)?.role == "user"
+
+private val chinese = java.util.Locale.getDefault().language == "zh"
+internal fun tr(english: String, chineseText: String) = if (chinese) chineseText else english

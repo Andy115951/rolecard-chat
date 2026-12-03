@@ -22,6 +22,14 @@ Android 端计划使用 Kotlin、Jetpack Compose 和 Room。首个分发产物�
 
 首次试用可以直接开始聊天，也可以导入[虚构 V2 角色卡](app/src/test/resources/moonlit-archive.json)。选择 DeepSeek、OpenAI、OpenRouter 或硅基流动即可预填地址和模型，请使用自己的 API Key。也可以选择「自定义」，填写兼容 OpenAI 的 HTTPS 接口。
 
+在聊天页点「重新生成回复」可以为最近一条模型回复生成候选，并在候选间切换。「编辑消息」会沿用该消息前的上下文，在新会话发送编辑后的版本，原对话仍可打开。
+
+## 运行 macOS 预览版
+
+在 Apple 芯片 Mac 上安装完整的 JDK 21，再运行 `./gradlew :desktop:run`。运行 `./gradlew :desktop:createDistributable` 可以在 `desktop/build/compose/binaries/main/app` 生成应用包。
+
+桌面聊天文件保存在应用的 Application Support 目录，连接配置使用 macOS 钥匙串。Android 与 macOS 可以用同一种 ZIP 备份迁移会话。
+
 ## 迁移会话
 
 在聊天页选择「更多 → 导出聊天备份」，即可把当前会话保存为 ZIP。角色会话会一并保存原始角色卡。在首页选择「恢复备份」，可以将它恢复为新会话。也可以单独导出原始 PNG 或 JSON 角色卡。

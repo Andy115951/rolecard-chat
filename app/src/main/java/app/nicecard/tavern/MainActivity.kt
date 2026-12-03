@@ -90,6 +90,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import app.nicecard.tavern.ui.ChatComposer
 import java.io.File
 import java.text.DateFormat
 
@@ -380,6 +381,9 @@ private fun ConversationScreen(
     export: (Boolean) -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    var editingId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
+    val latestReply = chat.latestReply
+    val interactive = !state.working && !state.streaming
     val title = conversationTitle(chat.conversation)
     val assistant = if (chat.conversation.isPlain) stringResource(R.string.assistant) else title
     Column(Modifier.fillMaxSize()) {
@@ -448,7 +452,24 @@ private fun ConversationScreen(
             }
             items(chat.messages.asReversed(), key = { it.id }) { message ->
                 val own = message.role == "user"
-                MessageBubble(if (own) stringResource(R.string.you) else assistant, message.content, own)
+                Column {
+                    MessageBubble(
+                        if (own) stringResource(R.string.you) else assistant,
+                        message.content,
+                        own,
+                        edit = if (own && interactive) ({ editingId = message.id }) else null,
+                    )
+                    if (latestReply?.id == message.id && !state.streaming) {
+                        val replies = chat.alternatives[message.id].orEmpty()
+                        ReplyActions(
+                            replies.indexOf(message.content),
+                            replies.size,
+                            interactive,
+                            regenerate = { tavern.send(SendAction.Regenerate) },
+                            switchReply = tavern::switchReply,
+                        )
+                    }
+                }
             }
             if (chat.messages.isEmpty() && !state.streaming) {
                 item {
@@ -464,35 +485,111 @@ private fun ConversationScreen(
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         state.error?.let { InlineError(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
         if (!state.streaming && chat.messages.lastOrNull()?.role == "user") {
-            TextButton(onClick = { tavern.send(SendAction.Retry) }, modifier = Modifier.padding(horizontal = 12.dp).heightIn(min = 48.dp)) {
+            TextButton(
+                onClick = { tavern.send(SendAction.Retry) },
+                enabled = interactive,
+                modifier = Modifier.padding(horizontal = 12.dp).heightIn(min = 48.dp),
+            ) {
                 Text(stringResource(R.string.retry))
             }
         }
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            OutlinedTextField(
-                value = state.draft,
-                onValueChange = tavern::setDraft,
-                label = { Text(stringResource(R.string.message_label)) },
-                modifier = Modifier.weight(1f),
-                maxLines = 4,
-            )
-            Button(
-                onClick = { if (state.streaming) tavern.stop() else tavern.send(SendAction.Send) },
-                enabled = state.streaming || (!state.working && state.draft.isNotBlank()),
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(stringResource(if (state.streaming) R.string.stop else R.string.send))
+        ChatComposer(
+            state.draft,
+            tavern::setDraft,
+            generating = state.streaming,
+            working = state.working,
+            fieldLabel = stringResource(R.string.message_label),
+            actionLabel = stringResource(if (state.streaming) R.string.stop else R.string.send),
+            onAction = { if (state.streaming) tavern.stop() else tavern.send(SendAction.Send) },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+    }
+    val message = chat.messages.firstOrNull { it.id == editingId && it.role == "user" }
+    if (message != null) EditMessageDialog(
+        message,
+        onDismiss = { editingId = null },
+        onSend = {
+            editingId = null
+            tavern.editMessage(message.id, it)
+        },
+    )
+}
+
+@Composable
+private fun ReplyActions(
+    selected: Int,
+    count: Int,
+    enabled: Boolean,
+    regenerate: () -> Unit,
+    switchReply: (Int) -> Unit,
+) {
+    Column(Modifier.padding(start = 4.dp)) {
+        if (selected >= 0 && count > 1) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(
+                    onClick = { switchReply(-1) },
+                    enabled = enabled && selected > 0,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.previous_reply))
+                }
+                Text(
+                    stringResource(R.string.reply_position, selected + 1, count),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(
+                    onClick = { switchReply(1) },
+                    enabled = enabled && selected < count - 1,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.next_reply))
+                }
             }
+        }
+        TextButton(onClick = regenerate, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.regenerate))
         }
     }
 }
 
 @Composable
-private fun MessageBubble(speaker: String, content: String, own: Boolean) {
+private fun EditMessageDialog(message: Message, onDismiss: () -> Unit, onSend: (String) -> Unit) {
+    var text by rememberSaveable(message.id) { mutableStateOf(message.content) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.edit_message)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.edit_message_hint))
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { if (it.length <= 8_000) text = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.message_label)) },
+                    maxLines = 5,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onSend(text) },
+                enabled = text.isNotBlank() && text.trim() != message.content,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(stringResource(R.string.send_in_new_chat))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun MessageBubble(speaker: String, content: String, own: Boolean, edit: (() -> Unit)? = null) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (own) Alignment.End else Alignment.Start) {
         Surface(
             modifier = Modifier.fillMaxWidth(if (own) 0.82f else 0.93f),
@@ -500,11 +597,23 @@ private fun MessageBubble(speaker: String, content: String, own: Boolean) {
             color = if (own) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
         ) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    speaker,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (own) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
-                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        speaker,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (own) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
+                    )
+                    if (edit != null) {
+                        TextButton(onClick = edit, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(stringResource(R.string.edit_message))
+                        }
+                    }
+                }
                 Text(
                     content,
                     color = if (own) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
@@ -519,10 +628,10 @@ private fun MessageBubble(speaker: String, content: String, own: Boolean) {
 @Composable
 private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
     val saved = state.connection
-    val firstProvider = saved?.let { ModelProvider.forAddress(it.address) } ?: ModelProvider.DeepSeek
+    val firstProvider = saved?.let { ModelPreset.forAddress(it.address.toString()) } ?: ModelPreset.DeepSeek
     var provider by rememberSaveable { mutableStateOf(firstProvider) }
-    var address by rememberSaveable { mutableStateOf(saved?.address?.toString() ?: firstProvider.baseUrl) }
-    var model by rememberSaveable { mutableStateOf(saved?.model ?: firstProvider.defaultModel) }
+    var address by rememberSaveable { mutableStateOf(saved?.address?.toString() ?: firstProvider.address) }
+    var model by rememberSaveable { mutableStateOf(saved?.model ?: firstProvider.model) }
     var apiKey by remember { mutableStateOf("") }
     var menuOpen by remember { mutableStateOf(false) }
     val hasSavedKey = saved?.matchesAddress(address) == true
@@ -541,7 +650,7 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
             onExpandedChange = { menuOpen = it },
         ) {
             OutlinedTextField(
-                value = stringResource(provider.label),
+                value = stringResource(provider.label()),
                 onValueChange = {},
                 modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = !state.working)
                     .fillMaxWidth(),
@@ -550,20 +659,20 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                 label = { Text(stringResource(R.string.model_provider)) },
                 singleLine = true,
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = menuOpen) },
-                supportingText = if (provider == ModelProvider.Custom) null else {
+                supportingText = if (provider == ModelPreset.Custom) null else {
                     { Text(address, style = MaterialTheme.typography.bodySmall, maxLines = 2) }
                 },
             )
             ExposedDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                ModelProvider.entries.forEach { option ->
+                ModelPreset.entries.forEach { option ->
                     DropdownMenuItem(
-                        text = { Text(stringResource(option.label)) },
+                        text = { Text(stringResource(option.label())) },
                         onClick = {
                             menuOpen = false
                             if (provider != option) {
                                 provider = option
-                                address = option.baseUrl
-                                model = option.defaultModel
+                                address = option.address
+                                model = option.model
                                 apiKey = ""
                             }
                         },
@@ -572,7 +681,7 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                 }
             }
         }
-        if (provider == ModelProvider.Custom) {
+        if (provider == ModelPreset.Custom) {
             OutlinedTextField(
                 address, { address = it }, Modifier.fillMaxWidth(),
                 label = { Text(stringResource(R.string.api_url)) }, singleLine = true, isError = invalid,

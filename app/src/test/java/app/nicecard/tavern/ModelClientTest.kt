@@ -25,29 +25,29 @@ class ModelClientTest {
     @Test
     fun providerPresetsResolveToChatEndpointsAndRecognizeSavedAddresses() {
         val routes = mapOf(
-            ModelProvider.DeepSeek to "https://api.deepseek.com/chat/completions",
-            ModelProvider.OpenAI to "https://api.openai.com/v1/chat/completions",
-            ModelProvider.OpenRouter to "https://openrouter.ai/api/v1/chat/completions",
-            ModelProvider.SiliconFlow to "https://api.siliconflow.cn/v1/chat/completions",
+            ModelPreset.DeepSeek to "https://api.deepseek.com/chat/completions",
+            ModelPreset.OpenAI to "https://api.openai.com/v1/chat/completions",
+            ModelPreset.OpenRouter to "https://openrouter.ai/api/v1/chat/completions",
+            ModelPreset.SiliconFlow to "https://api.siliconflow.cn/v1/chat/completions",
         )
         routes.forEach { (preset, route) ->
-            val config = requireNotNull(ModelConnection.parse(preset.baseUrl, preset.defaultModel, "fake-test-key"))
+            val config = requireNotNull(ModelConnection.parse(preset.address, preset.model, "fake-test-key"))
             assertEquals(route, config.chatUrl.toString())
-            assertEquals(preset, ModelProvider.forAddress(config.address))
+            assertEquals(preset, ModelPreset.forAddress(config.address.toString()))
         }
         val custom = requireNotNull(ModelConnection.parse("https://api.example.com/v1", "fixture-model", "fake-test-key"))
-        assertEquals(ModelProvider.Custom, ModelProvider.forAddress(custom.address))
+        assertEquals(ModelPreset.Custom, ModelPreset.forAddress(custom.address.toString()))
     }
 
     @Test
     fun blankKeyCanOnlyReuseTheSavedKeyForTheSameAddress() {
-        val deepSeek = ModelProvider.DeepSeek
-        val saved = requireNotNull(ModelConnection.parse(deepSeek.baseUrl, deepSeek.defaultModel, "fake-test-key"))
-        val same = ModelConnection.parse(deepSeek.baseUrl, "deepseek-v4-pro", "", saved)
+        val deepSeek = ModelPreset.DeepSeek
+        val saved = requireNotNull(ModelConnection.parse(deepSeek.address, deepSeek.model, "fake-test-key"))
+        val same = ModelConnection.parse(deepSeek.address, "deepseek-v4-pro", "", saved)
         assertEquals("fake-test-key", same?.apiKey)
-        val other = ModelProvider.OpenRouter
-        assertNull(ModelConnection.parse(other.baseUrl, other.defaultModel, "", saved))
-        assertNull(ModelConnection.parse(deepSeek.baseUrl + "/other", deepSeek.defaultModel, "", saved))
+        val other = ModelPreset.OpenRouter
+        assertNull(ModelConnection.parse(other.address, other.model, "", saved))
+        assertNull(ModelConnection.parse(deepSeek.address + "/other", deepSeek.model, "", saved))
     }
 
     @Test
