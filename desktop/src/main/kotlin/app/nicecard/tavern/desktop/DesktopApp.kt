@@ -33,6 +33,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +56,8 @@ import app.nicecard.tavern.addNames
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ConversationSearchField
 import app.nicecard.tavern.ui.RenameConversationDialog
+import kotlinx.coroutines.launch
+import java.awt.Desktop
 import java.awt.Frame
 import java.io.File
 import java.nio.file.Path
@@ -64,16 +67,26 @@ import javax.swing.JOptionPane
 import javax.swing.filechooser.FileNameExtensionFilter
 
 fun main() = application {
+    val scope = rememberCoroutineScope()
+    val tavern = remember {
+        val home = Path.of(System.getProperty("user.home"), "Library", "Application Support", "NiceCard Tavern")
+        DesktopTavern(scope, DesktopStorage(home.resolve("conversations")), MacConnectionStore())
+    }
+    DisposableEffect(tavern) {
+        val desktop = if (Desktop.isDesktopSupported()) Desktop.getDesktop() else null
+        val quitEvents = desktop?.takeIf { it.isSupported(Desktop.Action.APP_QUIT_HANDLER) }
+        quitEvents?.setQuitHandler { _, response ->
+            scope.launch {
+                if (tavern.flushDrafts()) response.performQuit() else response.cancelQuit()
+            }
+        }
+        onDispose { quitEvents?.setQuitHandler(null) }
+    }
     Window(
-        onCloseRequest = ::exitApplication,
+        onCloseRequest = { scope.launch { if (tavern.flushDrafts()) exitApplication() } },
         title = tr("NiceCard Tavern", "好人卡"),
         state = rememberWindowState(width = 1040.dp, height = 720.dp),
     ) {
-        val scope = rememberCoroutineScope()
-        val tavern = remember {
-            val home = Path.of(System.getProperty("user.home"), "Library", "Application Support", "NiceCard Tavern")
-            DesktopTavern(scope, DesktopStorage(home.resolve("conversations")), MacConnectionStore())
-        }
         val state by tavern.state.collectAsState()
         val palette = if (isSystemInDarkTheme()) darkColorScheme(
             primary = Color(0xFFF0BBCF),
@@ -304,6 +317,7 @@ private fun ColumnScope.ChatPane(tavern: DesktopTavern, state: DesktopState, act
         actionLabel = if (state.partial != null) tr("Stop", "停止") else tr("Send", "发送"),
         onAction = { if (state.partial != null) tavern.stop() else tavern.send() },
         modifier = Modifier.fillMaxWidth(),
+        committingMessage = state.committingMessage,
     )
     edit?.let { index ->
         turns.getOrNull(index)?.let { turn ->

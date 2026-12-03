@@ -26,6 +26,8 @@ Android 端计划使用 Kotlin、Jetpack Compose 和 Room。首个分发产物�
 
 在会话列表可以按标题搜索，也可以在聊天页选择「更多 → 重命名会话」。自由聊天默认用你发送的第一条消息的开头作为标题。
 
+每个会话的草稿会保存在本机，切换会话或重开应用后都能继续编辑。消息已发出但回复失败时，可以点击「重试回复」。导出备份时，未发送的草稿留在设备上。
+
 ## 运行 macOS 预览版
 
 在 Apple 芯片 Mac 上安装完整的 JDK 21，再运行 `./gradlew :desktop:runLocal`。好人卡会以隐藏窗口的方式启动，当前窗口保持焦点。需要使用时，点击 Dock 上的好人卡图标。已有应用包时，可以用 `open -gj "NiceCard Tavern.app"` 启动。交互调试可用 `./gradlew :desktop:run`。只构建应用包可用 `./gradlew :desktop:createDistributable`，输出位于 `desktop/build/compose/binaries/main/app`。

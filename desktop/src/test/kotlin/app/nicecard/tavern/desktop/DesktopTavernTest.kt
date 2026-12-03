@@ -2,6 +2,7 @@ package app.nicecard.tavern.desktop
 
 import app.nicecard.tavern.ChatBackup
 import app.nicecard.tavern.ChatBackups
+import app.nicecard.tavern.ChatDraft
 import app.nicecard.tavern.ChatTurn
 import app.nicecard.tavern.ModelConnection
 import kotlinx.coroutines.CoroutineScope
@@ -118,6 +119,90 @@ class DesktopTavernTest {
         Files.writeString(titleFile, "")
         assertEquals("Which map is next?", storage.list().single().title)
         assertEquals("Which map is next?", Files.readString(titleFile))
+    }
+
+    @Test
+    fun draftsSurviveRapidSwitchingAndRestartButStayOffTheBackup() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val store = DesktopStorage(root.resolve("conversations"))
+        val keys = object : DesktopConnectionStore {
+            override fun load() = null
+            override fun save(connection: ModelConnection) = Unit
+        }
+        val firstScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val secondScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(firstScope, store, keys)
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            tavern.newChat()?.join()
+            val original = tavern.state.value.active!!.summary.id
+            repeat(20) { tavern.draft("Moon map ${it + 1}") }
+            tavern.newChat()?.join()
+            val second = tavern.state.value.active!!.summary.id
+            assertEquals("", tavern.state.value.draft)
+            tavern.draft(" Ask about the cobalt map.\n第二行 ")
+            tavern.open(original)?.join()
+            assertEquals("Moon map 20", tavern.state.value.draft)
+            val zip = root.resolve("export.zip")
+            tavern.export(zip, cardOnly = false)
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            val imported = store.importBackup(zip)
+            assertTrue(imported.backup.turns.isEmpty())
+            assertEquals(null, store.readDraft(imported.summary.id))
+            assertTrue(tavern.flushDrafts())
+            firstScope.cancel()
+            val restarted = DesktopTavern(secondScope, DesktopStorage(root.resolve("conversations")), keys)
+            withTimeout(5_000) { restarted.state.first { !it.busy } }
+            restarted.open(second)?.join()
+            assertEquals(" Ask about the cobalt map.\n第二行 ", restarted.state.value.draft)
+            restarted.open(original)?.join()
+            assertEquals("Moon map 20", restarted.state.value.draft)
+        } finally {
+            firstScope.cancel()
+            secondScope.cancel()
+        }
+    }
+
+    @Test
+    fun aFailedReplyKeepsTheCommittedTurnAndAnIdenticalNewDraft() = runBlocking {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val key = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
+                val keys = object : DesktopConnectionStore {
+                    override fun load() = key
+                    override fun save(connection: ModelConnection) = Unit
+                }
+                val tavern = DesktopTavern(scope, store, keys)
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                tavern.newChat()?.join()
+                val id = tavern.state.value.active!!.summary.id
+                val message = "Where is the archive?"
+                tavern.draft(message)
+                server.enqueue(MockResponse().setResponseCode(503).setHeadersDelay(250, TimeUnit.MILLISECONDS))
+                tavern.send()
+                withTimeout(5_000) { tavern.state.first { !it.committingMessage && it.active?.lastUserIndex == 0 } }
+                tavern.draft(message)
+                withTimeout(5_000) { tavern.state.first { it.partial == null } }
+                assertEquals(message, tavern.state.value.draft)
+                assertEquals(listOf(ChatTurn("user", message)), store.open(id).backup.turns)
+                assertTrue(tavern.flushDrafts())
+                assertEquals(ChatDraft(0, message), store.readDraft(id))
+
+                server.enqueue(stream("Past the lantern."))
+                tavern.send(ReplyAction.Retry)
+                withTimeout(5_000) { tavern.state.first { it.partial == null && it.active?.backup?.turns?.size == 2 } }
+                assertEquals(message, tavern.state.value.draft)
+
+                // Treat an unremoved pre-send draft as consumed when the user turn is already durable.
+                store.writeDraft(id, ChatDraft(-1, message))
+                tavern.open(id)?.join()
+                assertEquals("", tavern.state.value.draft)
+            }
+        } finally {
+            scope.cancel()
+        }
     }
 
     private fun stream(vararg delta: String): MockResponse = MockResponse()

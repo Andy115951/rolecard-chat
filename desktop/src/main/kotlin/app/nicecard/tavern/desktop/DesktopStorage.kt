@@ -4,11 +4,14 @@ import app.nicecard.tavern.CharacterCard
 import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.ChatBackup
 import app.nicecard.tavern.ChatBackups
+import app.nicecard.tavern.ChatDraft
+import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 import app.nicecard.tavern.readBounded
 import app.nicecard.tavern.suggestedConversationTitle
 import java.io.OutputStream
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.UUID
@@ -16,7 +19,9 @@ import kotlin.io.path.exists
 import kotlin.io.path.isDirectory
 
 internal data class SessionSummary(val id: UUID, val title: String, val updatedAt: Long)
-internal data class DesktopSession(val summary: SessionSummary, val backup: ChatBackup, val card: CharacterCard?)
+internal data class DesktopSession(val summary: SessionSummary, val backup: ChatBackup, val card: CharacterCard?) {
+    val lastUserIndex: Int get() = backup.turns.indexOfLast { it.role == "user" }
+}
 
 internal class DesktopStorage(private val root: Path) {
     fun list(): List<SessionSummary> {
@@ -92,6 +97,20 @@ internal class DesktopStorage(private val root: Path) {
         it.readBounded(CharacterCards.MAX_FILE_BYTES)
     }
 
+    fun readDraft(id: UUID): ChatDraft? = try {
+        Files.newInputStream(draftFile(id)).use {
+            ChatDraft.decode(it.readBounded(MAX_CHAT_DRAFT_LENGTH * 4 + 32).decodeToString())
+        }
+    } catch (_: NoSuchFileException) {
+        null
+    }
+
+    fun writeDraft(id: UUID, draft: ChatDraft) {
+        val file = draftFile(id)
+        if (draft.text.isEmpty()) Files.deleteIfExists(file)
+        else writeAtomically(file) { it.write(draft.encode().encodeToByteArray()) }
+    }
+
     private fun summary(id: UUID, load: () -> ChatBackup = { readArchive(id) }): SessionSummary {
         val updatedAt = Files.getLastModifiedTime(archive(id)).toMillis()
         val title = Files.readString(titleFile(id)).ifBlank {
@@ -106,6 +125,7 @@ internal class DesktopStorage(private val root: Path) {
     private fun writeTitle(id: UUID, title: String) = writeAtomically(titleFile(id)) { it.write(title.encodeToByteArray()) }
     private fun readArchive(id: UUID) = ChatBackups.read(Files.newInputStream(archive(id)))
     private fun titleFile(id: UUID) = folder(id).resolve("title.txt")
+    private fun draftFile(id: UUID) = folder(id).resolve("draft.txt")
     private fun archive(id: UUID) = folder(id).resolve("conversation.zip")
     private fun folder(id: UUID) = root.resolve(id.toString())
 }

@@ -26,6 +26,8 @@ In a conversation, use **Regenerate reply** to try another version of the latest
 
 Search by title in the conversation list, or choose **More → Rename chat** inside a conversation. Free chats use a short excerpt of the first message you send as their default title.
 
+Unsent text is saved on this device for each conversation, including when you switch chats or reopen the app. If a reply fails after you send a message, use **Retry reply** to retry it. Unsent drafts stay on the device when you export a backup.
+
 ## Run the macOS preview
 
 On Apple silicon macOS, install a full JDK 21 and run `./gradlew :desktop:runLocal`. The task builds and launches the app hidden so your current window keeps focus. Click NiceCard Tavern in the Dock to show it. For an existing bundle, use `open -gj "NiceCard Tavern.app"`. Run `./gradlew :desktop:run` for interactive debugging. Run `./gradlew :desktop:createDistributable` to build the bundle under `desktop/build/compose/binaries/main/app` without launching it.

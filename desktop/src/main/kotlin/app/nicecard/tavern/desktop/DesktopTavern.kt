@@ -3,7 +3,9 @@ package app.nicecard.tavern.desktop
 import app.nicecard.tavern.CharacterCard
 import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.ChatBackup
+import app.nicecard.tavern.ChatDraft
 import app.nicecard.tavern.ChatTurn
+import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 import app.nicecard.tavern.ModelClient
 import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.ModelError
@@ -35,6 +37,7 @@ internal data class DesktopState(
     val cardSelection: CardSelection? = null,
     val pending: ReplyAction? = null,
     val draft: String = "",
+    val committingMessage: Boolean = false,
     val partial: String? = null,
     val busy: Boolean = true,
     val feedback: String? = null,
@@ -47,6 +50,9 @@ internal class DesktopTavern(
     private val model: ModelClient = ModelClient(),
 ) {
     val state = MutableStateFlow(DesktopState())
+    private val drafts = DraftAutosave(scope, storage) {
+        feedback(tr("Couldn’t save or read the draft.", "无法保存或读取草稿。"))
+    }
     private var request: Job? = null
 
     init {
@@ -70,8 +76,11 @@ internal class DesktopTavern(
     }
 
     fun open(id: UUID) = work(tr("Couldn’t open this chat.", "无法打开此会话。")) {
-        val session = withContext(Dispatchers.IO) { storage.open(id) }
-        state.update { it.copy(active = session, draft = "") }
+        val (session, draft) = withContext(Dispatchers.IO) {
+            val chat = storage.open(id)
+            chat to drafts.load(id, chat.lastUserIndex)
+        }
+        state.update { it.copy(active = session, draft = draft) }
     }
 
     fun importCard(path: Path) = work(tr("Choose a valid V2 PNG or JSON character card.", "请选择有效的 V2 PNG 或 JSON 角色卡。")) {
@@ -128,8 +137,14 @@ internal class DesktopTavern(
     fun configure() = state.update { it.copy(configuring = true, feedback = null) }
     fun cancelConfiguration() = state.update { it.copy(configuring = false, pending = null, feedback = null) }
     fun draft(value: String) {
-        if (value.length <= 8_000) state.update { it.copy(draft = value) }
+        val current = state.value
+        val session = current.active ?: return
+        if (current.busy || current.committingMessage || value.length > MAX_CHAT_DRAFT_LENGTH) return
+        drafts.update(session.summary.id, ChatDraft(session.lastUserIndex, value))
+        state.update { it.copy(draft = value) }
     }
+
+    suspend fun flushDrafts(): Boolean = drafts.flush()
 
     fun saveConnection(address: String, modelId: String, key: String) {
         val saved = state.value.connection
@@ -162,14 +177,15 @@ internal class DesktopTavern(
             return
         }
 
-        state.update { it.copy(partial = "", feedback = null) }
+        state.update { it.copy(partial = "", committingMessage = action == ReplyAction.Send, feedback = null) }
         request = scope.launch {
             try {
                 if (action == ReplyAction.Send) {
                     session = withContext(Dispatchers.IO + NonCancellable) {
                         storage.save(session, session.backup.copy(turns = turns + ChatTurn("user", message)))
                     }
-                    state.update { it.copy(active = session, draft = if (it.draft == before.draft) "" else it.draft) }
+                    drafts.update(session.summary.id, ChatDraft(-1, ""))
+                    state.update { it.copy(active = session, draft = "", committingMessage = false) }
                 }
                 val history = session.backup.turns.let { if (action == ReplyAction.Regenerate) it.dropLast(1) else it }
                 val result = StringBuilder()
@@ -210,7 +226,12 @@ internal class DesktopTavern(
                     }
                     val sent = action == ReplyAction.Send && persisted.backup.turns.size > turns.size
                     state.update {
-                        it.copy(active = persisted, partial = null, draft = if (sent && it.draft == before.draft) "" else it.draft)
+                        it.copy(
+                            active = persisted,
+                            partial = null,
+                            draft = if (sent && it.committingMessage) "" else it.draft,
+                            committingMessage = false,
+                        )
                     }
                     refresh()
                 }

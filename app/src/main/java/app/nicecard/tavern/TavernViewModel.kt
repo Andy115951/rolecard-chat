@@ -24,6 +24,8 @@ internal data class ActiveChat(
     val messages: List<Message>,
     val alternatives: Map<Long, List<String>>,
 ) {
+    val lastUserIndex: Int get() = messages.indexOfLast { it.role == "user" }
+
     val latestReply: Message?
         get() = messages.lastOrNull()?.takeIf {
             it.role == "assistant" && messages.getOrNull(messages.size - 2)?.role == "user"
@@ -46,6 +48,7 @@ internal data class TavernState(
     val pendingSend: SendAction? = null,
     val draft: String = "",
     val streaming: Boolean = false,
+    val committingMessage: Boolean = false,
     val partial: String = "",
     val working: Boolean = true,
     @param:StringRes val error: Int? = null,
@@ -166,12 +169,13 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     }
 
     fun open(conversation: Conversation) = work(R.string.error_storage) {
-        val active = withContext(Dispatchers.IO) {
+        val (active, draft) = withContext(Dispatchers.IO) {
             val card = if (conversation.isPlain) null
             else CharacterCards.read(storage.originalCard(conversation).readBytes())
-            readChat(conversation, card)
+            val chat = readChat(conversation, card)
+            chat to storage.loadDraft(conversation.id, chat.lastUserIndex)
         }
-        mutable.update { it.copy(active = active, draft = "") }
+        mutable.update { it.copy(active = active, draft = draft) }
     }
 
     private suspend fun readChat(conversation: Conversation, card: CharacterCard?): ActiveChat =
@@ -234,7 +238,11 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     }
 
     fun setDraft(value: String) {
-        if (value.length <= 8_000) mutable.update { it.copy(draft = value) }
+        val current = ui.value
+        val chat = current.active ?: return
+        if (current.working || current.committingMessage || value.length > MAX_CHAT_DRAFT_LENGTH) return
+        storage.saveDraft(chat.conversation.id, ChatDraft(chat.lastUserIndex, value))
+        mutable.update { it.copy(draft = value) }
     }
 
     fun showConnection() = mutable.update {
@@ -278,7 +286,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             return
         }
 
-        mutable.update { it.copy(streaming = true, partial = "", error = null) }
+        mutable.update { it.copy(streaming = true, committingMessage = action == SendAction.Send, partial = "", error = null) }
         reply = viewModelScope.launch {
             val id = active.conversation.id
             var sent = false
@@ -288,11 +296,13 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     messages = withContext(NonCancellable + Dispatchers.IO) {
                         storage.append(id, ChatTurn("user", draft))
                         sent = true
+                        storage.saveDraft(id, ChatDraft(-1, ""))
                         storage.dao.messages(id)
                     }
                     mutable.update {
                         it.copy(
-                            draft = if (it.draft == state.draft) "" else it.draft,
+                            draft = "",
+                            committingMessage = false,
                             active = active.copy(messages = messages),
                         )
                     }
@@ -334,13 +344,13 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                             readChat(requireNotNull(storage.dao.conversation(id)), active.card)
                         }
                         mutable.update {
-                            it.copy(active = updated, draft = if (sent && it.draft == state.draft) "" else it.draft)
+                            it.copy(active = updated, draft = if (sent && it.committingMessage) "" else it.draft)
                         }
                         refreshRecent()
                     } catch (failure: Exception) {
                         setError(R.string.error_storage)
                     } finally {
-                        mutable.update { it.copy(streaming = false, partial = "") }
+                        mutable.update { it.copy(streaming = false, committingMessage = false, partial = "") }
                     }
                 }
             }

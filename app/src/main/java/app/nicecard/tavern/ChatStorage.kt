@@ -145,7 +145,18 @@ internal abstract class TavernDatabase : RoomDatabase() {
 
 internal class ChatStorage(private val context: Context) {
     private val db = TavernDatabase.get(context)
+    private val drafts = context.getSharedPreferences("nicecard-drafts", Context.MODE_PRIVATE)
     val dao = db.dao()
+
+    fun loadDraft(id: String, afterUserTurn: Int): String =
+        drafts.getString(id, null)?.let(ChatDraft::decode)
+            ?.takeIf { it.afterUserTurn == afterUserTurn }?.text.orEmpty()
+
+    fun saveDraft(id: String, draft: ChatDraft) {
+        val edit = drafts.edit()
+        if (draft.text.isEmpty()) edit.remove(id) else edit.putString(id, draft.encode())
+        edit.apply()
+    }
 
     fun originalCard(conversation: Conversation): File = File(
         File(context.filesDir, "cards"),

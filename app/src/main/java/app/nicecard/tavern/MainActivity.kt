@@ -528,6 +528,7 @@ private fun ConversationScreen(
             actionLabel = stringResource(if (state.streaming) R.string.stop else R.string.send),
             onAction = { if (state.streaming) tavern.stop() else tavern.send(SendAction.Send) },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            committingMessage = state.committingMessage,
         )
     }
     if (renaming) RenameConversationDialog(

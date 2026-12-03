@@ -21,6 +21,7 @@ fun ChatComposer(
     actionLabel: String,
     onAction: () -> Unit,
     modifier: Modifier = Modifier,
+    committingMessage: Boolean = false,
 ) {
     Row(
         modifier,
@@ -33,6 +34,7 @@ fun ChatComposer(
             label = { Text(fieldLabel) },
             modifier = Modifier.weight(1f),
             maxLines = 4,
+            enabled = !working && !committingMessage,
         )
         Button(
             onClick = onAction,
