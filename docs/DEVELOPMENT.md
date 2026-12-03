@@ -1,0 +1,31 @@
+# Development plan
+
+English | [简体中文](DEVELOPMENT.zh-CN.md)
+
+NiceCard Tavern (NCT) is an independent, local-first Android client inspired by SillyTavern. The first release targets readers who already have a roleplay character card and access to an OpenAI-compatible chat API.
+
+## Milestone 1 · First conversation
+
+- Find recent conversations or import a card from the Android file picker.
+- Read Character Card V2 in JSON and standard PNG metadata. Preserve the original card. Apply character, scenario, example dialogue, greetings, and basic keyword-triggered embedded lore to the conversation. More elaborate SillyTavern rules can produce different results.
+- Ask for a service URL, model ID, and user-provided API key when the user needs to connect. Send requests directly to that HTTPS endpoint.
+- Stream responses and allow stopping or retrying. Persist the conversation on the device so it can be reopened after an app restart.
+
+Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and Android Keystore to protect the connection profile. Keep import and prompt construction separate from Android UI code. Use fictional, reproducible fixtures in tests.
+
+## Development order
+
+1. Create the Android build and implement card import, greeting selection, and prompt construction.
+2. Build the recent-chat, conversation, and connection screens. Verify draft retention, streaming, and retry behavior.
+3. Build a debug APK. Verify first chat and restart on Android before preparing a signed public preview.
+4. Add portable card and chat export, then evaluate richer lore rules and migration formats based on real needs.
+
+## Acceptance for an internal APK
+
+- From a clean install, import a fictional V2 card, connect a test model, send once, and see a streaming reply.
+- Verify that the outgoing messages contain relevant character fields and matching lore, and omit unmatched lore.
+- Reject invalid cards clearly. A connection failure should leave the draft or the sent turn available to retry.
+- After restarting the app, open the saved conversation and continue without reimporting the card.
+- Check the compact layout and keyboard behavior with English and Simplified Chinese strings.
+
+Keep private examples, raw feedback, and records in the ignored `.local/` directory or outside the repository. Keep credentials and release signing material in secret storage. Results recorded here use fictional data.

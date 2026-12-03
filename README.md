@@ -4,7 +4,9 @@ English | [简体中文](README.zh-CN.md)
 
 NiceCard Tavern (好人卡) is an independent Android roleplay chat app inspired by SillyTavern. The project aims to bring SillyTavern V2 character cards to your phone, with a short setup flow and local chat history.
 
-**Status:** Planning. An installable APK is the first milestone.
+**Status** · Android development preview. The first-chat flow is available in debug builds.
+
+[Development plan](docs/DEVELOPMENT.md)
 
 ## First milestone
 
@@ -13,6 +15,12 @@ NiceCard Tavern (好人卡) is an independent Android roleplay chat app inspired
 - Stream a reply, save the conversation locally, and reopen it after restarting the app.
 
 The planned Android stack is Kotlin, Jetpack Compose, and Room. The first distribution artifact is an Android test APK.
+
+## Build the debug APK
+
+Use JDK 21 and Android SDK Platform 36. Run `./gradlew :app:assembleDebug :app:testDebugUnitTest` from the checkout. The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
+
+For a first run, use the [fictional V2 card](app/src/test/resources/moonlit-archive.json) and your own HTTPS model endpoint, model ID, and API key.
 
 ## Repository and local data
 

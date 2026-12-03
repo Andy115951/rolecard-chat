@@ -1,0 +1,507 @@
+package app.nicecard.tavern
+
+import android.graphics.BitmapFactory
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.text.DateFormat
+
+class MainActivity : ComponentActivity() {
+    private val tavern by viewModels<TavernViewModel>()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            val state by tavern.ui.collectAsStateWithLifecycle()
+            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) NightPalette else DayPalette) {
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    Column(
+                        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
+                            Tavern(state, tavern)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val DayPalette = lightColorScheme(
+    primary = Color(0xFF663C4E),
+    onPrimary = Color.White,
+    background = Color(0xFFFAF6EE),
+    onBackground = Color(0xFF291F20),
+    surface = Color(0xFFFFFCF8),
+    onSurface = Color(0xFF291F20),
+    surfaceVariant = Color(0xFFF1E3D7),
+    onSurfaceVariant = Color(0xFF55444A),
+    primaryContainer = Color(0xFFF1DDE4),
+    onPrimaryContainer = Color(0xFF422336),
+    outline = Color(0xFF806C71),
+    outlineVariant = Color(0xFFDACAC7),
+    errorContainer = Color(0xFFFFE5DE),
+    onErrorContainer = Color(0xFF611C22),
+)
+
+private val NightPalette = darkColorScheme(
+    primary = Color(0xFFF0BBCF),
+    onPrimary = Color(0xFF412335),
+    background = Color(0xFF241C20),
+    onBackground = Color(0xFFFBECE7),
+    surface = Color(0xFF30252A),
+    onSurface = Color(0xFFFBECE7),
+    surfaceVariant = Color(0xFF453540),
+    onSurfaceVariant = Color(0xFFE5CCD2),
+    primaryContainer = Color(0xFF543447),
+    onPrimaryContainer = Color(0xFFFCE0E9),
+    outline = Color(0xFFA98E98),
+    outlineVariant = Color(0xFF694F5A),
+    errorContainer = Color(0xFF5D242C),
+    onErrorContainer = Color(0xFFFFDCE2),
+)
+
+@Composable
+private fun Tavern(state: TavernState, tavern: TavernViewModel) {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) tavern.importCard(uri)
+    }
+    val active = state.active
+    BackHandler(enabled = state.showConnection || active != null) {
+        when {
+            state.showConnection -> tavern.dismissConnection()
+            state.streaming -> tavern.stop()
+            else -> tavern.home()
+        }
+    }
+    when {
+        state.showConnection -> ConnectionScreen(state, tavern)
+        active != null -> ConversationScreen(state, active, tavern)
+        else -> HomeScreen(
+            state,
+            { picker.launch(arrayOf("image/png", "application/json", "application/octet-stream", "text/plain")) },
+            tavern,
+        )
+    }
+    state.imported?.let { imported ->
+        ImportDialog(imported.card, state.working, state.error, tavern::dismissImport, tavern::confirmImport)
+    }
+}
+
+@Composable
+private fun HomeScreen(state: TavernState, pickCard: () -> Unit, tavern: TavernViewModel) {
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.app_name),
+                style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif),
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = tavern::showConnection, enabled = !state.working, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.model_settings))
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        if (state.working) LinearProgressIndicator(Modifier.fillMaxWidth())
+        state.error?.let { InlineError(it, Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) }
+        if (state.recent.isEmpty()) {
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = 40.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+            ) {
+                Image(painterResource(R.drawable.ic_nicecard), contentDescription = null, Modifier.size(72.dp))
+                Text(
+                    stringResource(R.string.empty_title),
+                    style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Serif),
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    stringResource(R.string.empty_hint),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                Button(onClick = pickCard, enabled = !state.working, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.import_card))
+                }
+            }
+        } else {
+            LazyColumn(
+                Modifier.weight(1f).padding(horizontal = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item {
+                    Text(
+                        stringResource(R.string.home_title),
+                        modifier = Modifier.padding(top = 24.dp),
+                        style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif),
+                    )
+                }
+                items(state.recent, key = { it.id }) { recent ->
+                    Card(
+                        onClick = { tavern.open(recent) },
+                        enabled = !state.working,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            Modifier.padding(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Avatar(recent.title, tavern.imageFile(recent))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(recent.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(recent.updatedAt),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            Button(
+                onClick = pickCard,
+                enabled = !state.working,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp).heightIn(min = 48.dp),
+            ) {
+                Text(stringResource(R.string.import_card))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Avatar(name: String, file: File?) {
+    val bitmap by produceState<ImageBitmap?>(null, file) {
+        value = withContext(Dispatchers.IO) {
+            if (file == null) return@withContext null
+            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.path, opts)
+            val size = maxOf(opts.outWidth, opts.outHeight)
+            if (size !in 1..16_384) return@withContext null
+            opts.inSampleSize = (size / 128).coerceAtLeast(1)
+            opts.inJustDecodeBounds = false
+            BitmapFactory.decodeFile(file.path, opts)?.asImageBitmap()
+        }
+    }
+    Box(
+        Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        val image = bitmap
+        if (image == null) {
+            val initial = name.take(String(Character.toChars(name.codePointAt(0))).length)
+            Text(initial, color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.titleMedium)
+        } else {
+            Image(image, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+    }
+}
+
+@Composable
+private fun ConversationScreen(state: TavernState, chat: ActiveChat, tavern: TavernViewModel) {
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TextButton(onClick = tavern::home, enabled = !state.streaming, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.back))
+            }
+            Avatar(chat.conversation.title, tavern.imageFile(chat.conversation))
+            Text(
+                chat.conversation.title,
+                modifier = Modifier.weight(1f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif),
+            )
+            TextButton(
+                onClick = tavern::showConnection,
+                enabled = !state.streaming,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(stringResource(R.string.model_settings), style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            reverseLayout = true,
+        ) {
+            item { Box(Modifier.size(4.dp)) }
+            if (state.streaming) {
+                item(key = "stream") {
+                    if (state.partial.isBlank()) {
+                        Text(
+                            stringResource(R.string.waiting_reply),
+                            Modifier.padding(8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        MessageBubble(chat.conversation.title, state.partial, own = false)
+                    }
+                }
+            }
+            items(chat.messages.asReversed(), key = { it.id }) { message ->
+                val own = message.role == "user"
+                MessageBubble(if (own) stringResource(R.string.you) else chat.conversation.title, message.content, own)
+            }
+            if (chat.messages.isEmpty() && !state.streaming) {
+                item {
+                    Text(
+                        stringResource(R.string.first_message_hint),
+                        Modifier.padding(vertical = 16.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            item { Box(Modifier.size(4.dp)) }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        state.error?.let { InlineError(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+        if (!state.streaming && chat.messages.lastOrNull()?.role == "user") {
+            TextButton(onClick = { tavern.send(SendAction.Retry) }, modifier = Modifier.padding(horizontal = 12.dp).heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.retry))
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedTextField(
+                value = state.draft,
+                onValueChange = tavern::setDraft,
+                label = { Text(stringResource(R.string.message_label)) },
+                modifier = Modifier.weight(1f),
+                maxLines = 4,
+            )
+            Button(
+                onClick = { if (state.streaming) tavern.stop() else tavern.send(SendAction.Send) },
+                enabled = state.streaming || state.draft.isNotBlank(),
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(stringResource(if (state.streaming) R.string.stop else R.string.send))
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessageBubble(speaker: String, content: String, own: Boolean) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (own) Alignment.End else Alignment.Start) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(if (own) 0.82f else 0.93f),
+            shape = RoundedCornerShape(18.dp),
+            color = if (own) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+        ) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    speaker,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (own) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    content,
+                    color = if (own) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
+    var address by rememberSaveable { mutableStateOf(state.connection?.address?.toString().orEmpty()) }
+    var model by rememberSaveable { mutableStateOf(state.connection?.model.orEmpty()) }
+    var apiKey by remember { mutableStateOf("") }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        TextButton(onClick = tavern::dismissConnection, enabled = !state.working, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.back))
+        }
+        Text(stringResource(R.string.model_settings), style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Serif))
+        Text(stringResource(R.string.connection_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val invalid = state.error == R.string.error_profile
+        OutlinedTextField(
+            address, { address = it }, Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.api_url)) }, singleLine = true, isError = invalid,
+            placeholder = { Text("https://api.example.com/v1") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+        )
+        OutlinedTextField(
+            model, { model = it }, Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.model_id)) }, singleLine = true, isError = invalid,
+        )
+        OutlinedTextField(
+            apiKey, { apiKey = it }, Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.api_key)) }, singleLine = true, isError = invalid,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        )
+        state.error?.let { InlineError(it) }
+        Button(
+            onClick = { tavern.saveConnection(address, model, apiKey) },
+            enabled = !state.working,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        ) {
+            Text(stringResource(if (state.pendingSend == null) R.string.save else R.string.save_send))
+        }
+        if (state.working) LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun ImportDialog(
+    card: CharacterCard,
+    working: Boolean,
+    error: Int?,
+    onDismiss: () -> Unit,
+    onConfirm: (Int) -> Unit,
+) {
+    var selected by remember(card) { mutableIntStateOf(0) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (card.greetings.size > 1) stringResource(R.string.select_greeting) else card.name) },
+        text = {
+            Column(
+                Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()).selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (card.hasUnsupportedFeatures) Text(stringResource(R.string.card_partial))
+                if (card.greetings.size == 1) Text(addNames(card.greetings.single(), card.name))
+                if (card.greetings.size > 1) card.greetings.forEachIndexed { index, opening ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .selectable(selected == index, role = Role.RadioButton, onClick = { selected = index })
+                            .padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        RadioButton(selected == index, onClick = null)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(stringResource(R.string.greeting_option, index + 1), style = MaterialTheme.typography.labelLarge)
+                            Text(addNames(opening, card.name), maxLines = if (selected == index) Int.MAX_VALUE else 3,
+                                overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                error?.let { InlineError(it) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(selected) }, enabled = !working, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.start_chat))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !working, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun InlineError(message: Int, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+    ) {
+        Text(stringResource(message), Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
+    }
+}

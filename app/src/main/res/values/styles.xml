@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.NiceCard" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowBackground">#FAF6EE</item>
+    </style>
+</resources>
