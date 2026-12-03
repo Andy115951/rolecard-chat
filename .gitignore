@@ -1,0 +1,35 @@
+# Credentials and local-only material
+.env
+.env.*
+!.env.example
+/.local/
+*.jks
+*.keystore
+*.p12
+*.pfx
+local.properties
+keystore.properties
+secrets.properties
+gradle-local.properties
+
+# Local databases and runtime output
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+/exports/
+/backups/
+/logs/
+*.log
+
+# IDE and Android build output
+.DS_Store
+.idea/
+*.iml
+.gradle/
+.kotlin/
+build/
+captures/
+*.apk
+*.aab
