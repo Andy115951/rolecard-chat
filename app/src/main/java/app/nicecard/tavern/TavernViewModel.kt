@@ -21,7 +21,7 @@ import java.util.UUID
 
 internal data class ActiveChat(
     val conversation: Conversation,
-    val card: CharacterCard,
+    val card: CharacterCard?,
     val messages: List<Message>,
 )
 
@@ -113,9 +113,25 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         refreshRecent()
     }
 
+    fun startPlainChat() {
+        work(R.string.error_storage) {
+            val conversation = Conversation(
+                id = UUID.randomUUID().toString(),
+                title = "",
+                isPng = false,
+                updatedAt = System.currentTimeMillis(),
+                isPlain = true,
+            )
+            withContext(Dispatchers.IO) { storage.create(conversation) }
+            mutable.update { it.copy(active = ActiveChat(conversation, null, emptyList()), draft = "") }
+            refreshRecent()
+        }
+    }
+
     fun open(conversation: Conversation) = work(R.string.error_storage) {
         val active = withContext(Dispatchers.IO) {
-            val card = CharacterCards.read(storage.originalCard(conversation).readBytes())
+            val card = if (conversation.isPlain) null
+            else CharacterCards.read(storage.originalCard(conversation).readBytes())
             ActiveChat(conversation, card, storage.dao.messages(conversation.id))
         }
         mutable.update { it.copy(active = active, draft = "") }

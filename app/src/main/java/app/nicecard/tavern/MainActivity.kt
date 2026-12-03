@@ -205,9 +205,7 @@ private fun HomeScreen(state: TavernState, pickCard: () -> Unit, tavern: TavernV
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
-                Button(onClick = pickCard, enabled = !state.working, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.import_card))
-                }
+                ChatEntryActions(tavern::startPlainChat, pickCard, enabled = !state.working)
             }
         } else {
             LazyColumn(
@@ -233,9 +231,10 @@ private fun HomeScreen(state: TavernState, pickCard: () -> Unit, tavern: TavernV
                             horizontalArrangement = Arrangement.spacedBy(16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Avatar(recent.title, tavern.imageFile(recent))
+                            val title = conversationTitle(recent)
+                            Avatar(title, tavern.imageFile(recent))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(recent.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Text(
                                     DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(recent.updatedAt),
                                     style = MaterialTheme.typography.bodySmall,
@@ -246,16 +245,40 @@ private fun HomeScreen(state: TavernState, pickCard: () -> Unit, tavern: TavernV
                     }
                 }
             }
-            Button(
-                onClick = pickCard,
+            ChatEntryActions(
+                tavern::startPlainChat,
+                pickCard,
                 enabled = !state.working,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp).heightIn(min = 48.dp),
-            ) {
-                Text(stringResource(R.string.import_card))
-            }
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
+            )
         }
     }
 }
+
+@Composable
+private fun ChatEntryActions(
+    start: () -> Unit,
+    importCard: () -> Unit,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Button(onClick = start, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.new_chat))
+        }
+        TextButton(onClick = importCard, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.import_card))
+        }
+    }
+}
+
+@Composable
+private fun conversationTitle(conversation: Conversation): String =
+    if (conversation.isPlain) stringResource(R.string.plain_chat) else conversation.title
 
 @Composable
 private fun Avatar(name: String, file: File?) {
@@ -287,6 +310,8 @@ private fun Avatar(name: String, file: File?) {
 
 @Composable
 private fun ConversationScreen(state: TavernState, chat: ActiveChat, tavern: TavernViewModel) {
+    val title = conversationTitle(chat.conversation)
+    val assistant = if (chat.conversation.isPlain) stringResource(R.string.assistant) else title
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
@@ -296,9 +321,9 @@ private fun ConversationScreen(state: TavernState, chat: ActiveChat, tavern: Tav
             TextButton(onClick = tavern::home, enabled = !state.streaming, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.back))
             }
-            Avatar(chat.conversation.title, tavern.imageFile(chat.conversation))
+            if (!chat.conversation.isPlain) Avatar(title, tavern.imageFile(chat.conversation))
             Text(
-                chat.conversation.title,
+                title,
                 modifier = Modifier.weight(1f),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -328,13 +353,13 @@ private fun ConversationScreen(state: TavernState, chat: ActiveChat, tavern: Tav
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     } else {
-                        MessageBubble(chat.conversation.title, state.partial, own = false)
+                        MessageBubble(assistant, state.partial, own = false)
                     }
                 }
             }
             items(chat.messages.asReversed(), key = { it.id }) { message ->
                 val own = message.role == "user"
-                MessageBubble(if (own) stringResource(R.string.you) else chat.conversation.title, message.content, own)
+                MessageBubble(if (own) stringResource(R.string.you) else assistant, message.content, own)
             }
             if (chat.messages.isEmpty() && !state.streaming) {
                 item {

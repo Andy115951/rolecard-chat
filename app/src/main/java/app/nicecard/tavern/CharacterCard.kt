@@ -154,12 +154,13 @@ internal fun addNames(text: String, name: String): String =
         if (match.groupValues[1].equals("char", true)) name else "User"
     }
 
-internal fun chatContext(card: CharacterCard, history: List<ChatTurn>): List<ChatTurn> {
+internal fun chatContext(card: CharacterCard?, history: List<ChatTurn>): List<ChatTurn> {
     var remaining = 24_000
     val recent = history.asReversed().takeWhile { turn ->
         remaining -= turn.content.length
         remaining >= 0
     }.asReversed()
+    if (card == null) return recent
     val scan = recent.takeLast(card.scanDepth).joinToString("\n") { it.content }
     val activeLore = card.lore.filter { it.isActive(scan) }
     fun lore(after: Boolean) = activeLore.filter { it.afterCharacter == after }

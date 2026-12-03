@@ -1,8 +1,11 @@
 <resources>
     <string name="app_name">好人卡</string>
     <string name="home_title">最近会话</string>
-    <string name="empty_title">导入角色卡，开始聊天</string>
-    <string name="empty_hint">支持 PNG 和 JSON 格式的 V2 角色卡。</string>
+    <string name="empty_title">聊点什么？</string>
+    <string name="empty_hint">有角色卡的话，也可以导入 V2 PNG 或 JSON 文件。</string>
+    <string name="new_chat">开始聊天</string>
+    <string name="plain_chat">自由聊天</string>
+    <string name="assistant">助手</string>
     <string name="import_card">导入角色卡</string>
     <string name="model_settings">模型连接</string>
     <string name="back">返回</string>

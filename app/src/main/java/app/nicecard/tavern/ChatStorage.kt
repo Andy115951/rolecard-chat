@@ -1,6 +1,7 @@
 package app.nicecard.tavern
 
 import android.content.Context
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -11,7 +12,9 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.room.withTransaction
+import androidx.sqlite.db.SupportSQLiteDatabase
 import java.io.File
 
 @Entity
@@ -20,6 +23,7 @@ internal data class Conversation(
     val title: String,
     val isPng: Boolean,
     val updatedAt: Long,
+    @ColumnInfo(defaultValue = "0") val isPlain: Boolean = false,
 )
 
 @Entity(
@@ -56,16 +60,21 @@ internal interface TavernDao {
     suspend fun touch(id: String, time: Long)
 }
 
-@Database(entities = [Conversation::class, Message::class], version = 1)
+@Database(entities = [Conversation::class, Message::class], version = 2)
 internal abstract class TavernDatabase : RoomDatabase() {
     abstract fun dao(): TavernDao
 
     companion object {
         @Volatile private var instance: TavernDatabase? = null
+        private val addPlainConversations = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE Conversation ADD COLUMN isPlain INTEGER NOT NULL DEFAULT 0")
+            }
+        }
 
         fun get(context: Context): TavernDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, TavernDatabase::class.java, "nicecard.db")
-                .build().also { instance = it }
+                .addMigrations(addPlainConversations).build().also { instance = it }
         }
     }
 }
@@ -79,11 +88,14 @@ internal class ChatStorage(private val context: Context) {
         "${conversation.id}.${if (conversation.isPng) "png" else "json"}",
     )
 
-    suspend fun create(conversation: Conversation, bytes: ByteArray, greeting: String) {
-        val file = originalCard(conversation)
-        file.parentFile?.mkdirs()
+    suspend fun create(conversation: Conversation, bytes: ByteArray? = null, greeting: String = "") {
+        require(conversation.isPlain == (bytes == null))
+        val file = bytes?.let { originalCard(conversation) }
         try {
-            file.writeBytes(bytes)
+            if (file != null) {
+                file.parentFile?.mkdirs()
+                file.writeBytes(requireNotNull(bytes))
+            }
             db.withTransaction {
                 dao.insertConversation(conversation)
                 if (greeting.isNotBlank()) dao.insertMessage(
@@ -91,7 +103,7 @@ internal class ChatStorage(private val context: Context) {
                 )
             }
         } catch (problem: Exception) {
-            file.delete()
+            file?.delete()
             throw problem
         }
     }

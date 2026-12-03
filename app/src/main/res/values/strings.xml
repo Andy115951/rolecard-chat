@@ -1,8 +1,11 @@
 <resources>
     <string name="app_name">NiceCard Tavern</string>
     <string name="home_title">Your conversations</string>
-    <string name="empty_title">Bring a character to chat</string>
-    <string name="empty_hint">Choose a V2 character card in PNG or JSON format.</string>
+    <string name="empty_title">What’s on your mind?</string>
+    <string name="empty_hint">Have a character card? You can also import a V2 PNG or JSON.</string>
+    <string name="new_chat">New chat</string>
+    <string name="plain_chat">Free chat</string>
+    <string name="assistant">Assistant</string>
     <string name="import_card">Import character card</string>
     <string name="model_settings">Model connection</string>
     <string name="back">Back</string>

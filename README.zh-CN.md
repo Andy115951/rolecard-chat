@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-好人卡（NiceCard Tavern）是一款受 SillyTavern 启发的独立 Android 角色聊天应用。计划让用户把 SillyTavern V2 角色卡带到手机上，快速开始对话，并在本机保存聊天记录。
+好人卡（NiceCard Tavern）是一款受 SillyTavern 启发的独立 Android 角色聊天应用。计划让用户把 SillyTavern V2 角色卡带到手机上，快速开始对话，并在本机保存聊天记录。没有角色卡也可以直接开始聊天。
 
 **当前状态** · Android 开发预览。调试版可以体验首聊流程。
 
@@ -20,7 +20,7 @@ Android 端计划使用 Kotlin、Jetpack Compose 和 Room。首个分发产物�
 
 使用 JDK 21 和 Android SDK Platform 36。在仓库根目录运行 `./gradlew :app:assembleDebug :app:testDebugUnitTest`，APK 输出到 `app/build/outputs/apk/debug/app-debug.apk`。
 
-首次试用可以导入[虚构 V2 角色卡](app/src/test/resources/moonlit-archive.json)，并填入自己的 HTTPS 模型接口、模型 ID 和 API Key。
+首次试用可以直接开始聊天，也可以导入[虚构 V2 角色卡](app/src/test/resources/moonlit-archive.json)。请使用自己的 HTTPS 模型接口、模型 ID 和 API Key。
 
 ## 仓库与本机数据
 

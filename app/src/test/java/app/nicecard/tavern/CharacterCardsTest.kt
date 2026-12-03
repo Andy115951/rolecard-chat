@@ -53,6 +53,16 @@ class CharacterCardsTest {
         assertFalse(chatContext(CharacterCards.read(fixture), turns).first().content.contains("silver lantern"))
     }
 
+    @Test
+    fun plainChatKeepsConversationWithoutAddingCharacterInstructions() {
+        val turns = listOf(
+            ChatTurn("user", "Hello!"),
+            ChatTurn("assistant", "Hi there."),
+            ChatTurn("user", "Can you help me brainstorm?"),
+        )
+        assertEquals(turns, chatContext(null, turns))
+    }
+
     private fun pngWithCard(bytes: ByteArray): ByteArray {
         val container = ByteArrayOutputStream()
         DataOutputStream(container).use { output ->
