@@ -3,6 +3,7 @@ package app.nicecard.tavern.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -17,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +36,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.nicecard.tavern.CharacterDetails
 import app.nicecard.tavern.LibraryCharacter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -49,6 +52,7 @@ internal data class CharacterLibraryLabels(
     val saved: String,
     val importCard: String,
     val exportCard: String,
+    val saveCard: String,
     val cardActions: @Composable (String) -> String,
     val remove: String,
     val confirmRemove: String,
@@ -60,15 +64,19 @@ internal data class CharacterLibraryLabels(
 @Composable
 internal fun <T : Any> CharacterLibraryPicker(
     labels: CharacterLibraryLabels,
+    creationLabels: CharacterLabels,
     enabled: Boolean,
     revision: Int,
     transferNotice: String?,
     transferError: String?,
+    creationError: String?,
     load: suspend () -> List<LibraryCharacter<T>>,
     sourceLabel: @Composable (T) -> String,
     select: (LibraryCharacter<T>) -> Unit,
     importCard: () -> Unit,
     exportCard: (LibraryCharacter<T>) -> Unit,
+    saveRecentCard: (LibraryCharacter<T>) -> Unit,
+    createCard: (CharacterDetails, List<String>) -> Unit,
     remove: suspend (String) -> Unit,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
@@ -77,12 +85,34 @@ internal fun <T : Any> CharacterLibraryPicker(
     }
     if (!open) return
 
+    var search by rememberSaveable { mutableStateOf("") }
+    var creating by rememberSaveable { mutableStateOf(false) }
+    var submittedAtRevision by rememberSaveable { mutableStateOf<Int?>(null) }
+    if (creating) {
+        LaunchedEffect(revision, submittedAtRevision) {
+            if (submittedAtRevision?.let { revision > it } == true) {
+                search = ""
+                creating = false
+            }
+        }
+        CharacterDialog(
+            labels = creationLabels,
+            saving = !enabled,
+            error = creationError.takeIf { submittedAtRevision != null },
+            onDismiss = { creating = false },
+            onSave = { details, alternatives ->
+                submittedAtRevision = revision
+                createCard(details, alternatives.orEmpty())
+            },
+        )
+        return
+    }
+
     val scope = rememberCoroutineScope()
     var removals by remember { mutableIntStateOf(0) }
     var removing by remember { mutableStateOf(false) }
     var removalFailed by remember { mutableStateOf(false) }
     var pendingRemoval by remember { mutableStateOf<LibraryCharacter<T>?>(null) }
-    var search by rememberSaveable { mutableStateOf("") }
     val result by produceState<Result<List<LibraryCharacter<T>>>?>(null, revision, removals) {
         value = null
         value = try {
@@ -98,6 +128,21 @@ internal fun <T : Any> CharacterLibraryPicker(
         title = { Text(labels.title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        onClick = {
+                            submittedAtRevision = null
+                            creating = true
+                        },
+                        enabled = enabled && !removing,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(creationLabels.title) }
+                    TextButton(
+                        onClick = { removalFailed = false; importCard() },
+                        enabled = enabled && !removing,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(labels.importCard) }
+                }
                 val loaded = result?.getOrNull()
                 when {
                     result == null -> {
@@ -134,6 +179,10 @@ internal fun <T : Any> CharacterLibraryPicker(
                                         labels = labels,
                                         enabled = enabled && !removing,
                                         export = { removalFailed = false; exportCard(character) },
+                                        save = if (character.saved) null else ({
+                                            removalFailed = false
+                                            saveRecentCard(character)
+                                        }),
                                         remove = if (character.saved) ({ pendingRemoval = character }) else null,
                                     )
                                 }
@@ -151,15 +200,6 @@ internal fun <T : Any> CharacterLibraryPicker(
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = { removalFailed = false; importCard() },
-                enabled = enabled && !removing,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(labels.importCard)
-            }
-        },
-        dismissButton = {
             TextButton(onClick = { open = false }, enabled = !removing, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(labels.close)
             }
@@ -200,6 +240,7 @@ private fun CharacterFileMenu(
     labels: CharacterLibraryLabels,
     enabled: Boolean,
     export: () -> Unit,
+    save: (() -> Unit)?,
     remove: (() -> Unit)?,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -212,6 +253,11 @@ private fun CharacterFileMenu(
             Text("⋯", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.headlineSmall)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (save != null) DropdownMenuItem(
+                text = { Text(labels.saveCard) },
+                enabled = enabled,
+                onClick = { open = false; save() },
+            )
             DropdownMenuItem(
                 text = { Text(labels.exportCard) },
                 enabled = enabled,

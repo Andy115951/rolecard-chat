@@ -205,10 +205,26 @@ internal class DesktopTavern(
 
     fun saveActiveCharacter(): Job? {
         val bytes = state.value.active?.backup?.originalCard ?: return null
-        return work(tr("Couldn’t save the character.", "无法保存角色。")) {
+        return work(libraryCardSaveError()) {
             withContext(Dispatchers.IO) { storage.savedCharacters.save(bytes) }
             onCharacterSaved()
         }
+    }
+
+    fun saveNewLibraryCharacter(details: CharacterDetails, alternateGreetings: List<String>) = work(characterCreateError()) {
+        withContext(Dispatchers.IO) {
+            storage.savedCharacters.save(CharacterCards.create(details.name, details.description, details.opening, alternateGreetings))
+        }
+        onCharacterSaved()
+    }
+
+    fun saveRecentLibraryCharacter(character: LibraryCharacter<SessionSummary>) = work(libraryCardSaveError()) {
+        withContext(Dispatchers.IO) {
+            val source = requireNotNull(character.source)
+            val bytes = requireNotNull(storage.readOriginalCard(source.id)).also { check(characterCardId(it) == character.id) }
+            storage.savedCharacters.save(bytes)
+        }
+        onCharacterSaved()
     }
 
     fun importLibraryCard(path: Path) = work(libraryCardImportError()) {
@@ -763,6 +779,7 @@ private fun replySizeError() =
 
 internal fun libraryCardImportError() = tr("Couldn’t import this card. Choose a V2 or V3 PNG or JSON card.", "无法导入此角色卡。请选择 V2 或 V3 的 PNG 或 JSON 格式。")
 internal fun libraryCardExportError() = tr("Couldn’t export this character card.", "无法导出此角色卡。")
+internal fun libraryCardSaveError() = tr("Couldn’t save the character.", "无法保存角色。")
 internal fun libraryCardSaved() = tr("Character saved to the library.", "角色已保存到角色库。")
 internal fun libraryCardExported() = tr("Character card exported.", "角色卡已导出。")
 

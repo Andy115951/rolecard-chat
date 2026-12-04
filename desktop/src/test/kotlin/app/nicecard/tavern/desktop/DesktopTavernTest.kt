@@ -539,6 +539,41 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun createsAndSavesCardsFromTheLibraryWithoutOpeningChats() = runBlocking<Unit> {
+        val root = temporary.newFolder().toPath()
+        val store = DesktopStorage(root)
+        val original = CharacterCards.create("Iona", "Catalogues a fictional archive.", "Welcome.")
+        val archived = store.create(ChatBackup(original, emptyList()), LibraryChat(1000, archived = true))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, store, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            val details = CharacterDetails("Arden", "Collects blue maps.", "The tower is open.")
+            val alternate = "Follow the lanterns."
+            requireNotNull(tavern.saveNewLibraryCharacter(details.copy(description = ""), listOf(alternate))).join()
+            assertEquals(characterCreateError(), tavern.state.value.feedback)
+            assertEquals(0, tavern.state.value.characterLibraryRevision)
+
+            requireNotNull(tavern.saveNewLibraryCharacter(details, listOf(alternate))).join()
+            val created = tavern.listCharacters().single { it.name == details.name }
+            assertTrue(created.saved)
+            assertNull(created.source)
+            val card = CharacterCards.read(DesktopStorage(root).savedCharacters.read(created.id))
+            assertEquals(listOf(details.opening, alternate), card.greetings)
+
+            val recent = tavern.listCharacters().single { !it.saved }
+            repeat(2) { requireNotNull(tavern.saveRecentLibraryCharacter(recent)).join() }
+            assertEquals(listOf(created.id, recent.id).sorted(), tavern.listCharacters().filter { it.saved }.map { it.id }.sorted())
+            assertArrayEquals(original, DesktopStorage(root).savedCharacters.read(recent.id))
+            assertNull(tavern.state.value.active)
+            assertEquals(listOf(archived.summary), store.list())
+            assertEquals(3, tavern.state.value.characterLibraryRevision)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun restoresAnEntireBackupThroughTheChatImportAction() = runBlocking {
         val root = temporary.newFolder().toPath()
         val source = DesktopStorage(root.resolve("source"))

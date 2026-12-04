@@ -573,6 +573,7 @@ private fun CharacterLibraryAction(
             saved = stringResource(R.string.saved_character),
             importCard = stringResource(R.string.import_library_card),
             exportCard = stringResource(R.string.export_card),
+            saveCard = stringResource(R.string.save_character),
             cardActions = { name -> stringResource(R.string.library_card_actions, name) },
             remove = stringResource(R.string.remove),
             confirmRemove = stringResource(R.string.confirm_remove_saved_character),
@@ -580,12 +581,16 @@ private fun CharacterLibraryAction(
             cancel = stringResource(R.string.cancel),
             error = stringResource(R.string.error_character_library),
         ),
+        creationLabels = characterLabels(editing = false).copy(confirm = stringResource(R.string.save_chat_title)),
         enabled = !state.working,
         revision = state.characterLibraryRevision,
         transferNotice = state.notice?.takeIf { it == R.string.character_saved || it == R.string.card_exported }
             ?.let { stringResource(it) },
-        transferError = state.error?.takeIf { it == R.string.error_import_library_card || it == R.string.error_export_library_card }
+        transferError = state.error?.takeIf {
+            it == R.string.error_import_library_card || it == R.string.error_export_library_card || it == R.string.error_save_character
+        }
             ?.let { stringResource(it) },
+        creationError = state.error?.takeIf { it == R.string.error_character_create }?.let { stringResource(it) },
         load = tavern::listCharacters,
         sourceLabel = { recent ->
             val activity = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(recent.updatedAt)
@@ -594,6 +599,8 @@ private fun CharacterLibraryAction(
         select = { tavern.newChatWithCharacter(it) },
         importCard = importCard,
         exportCard = exportCard,
+        saveRecentCard = tavern::saveRecentLibraryCharacter,
+        createCard = tavern::saveNewLibraryCharacter,
         remove = tavern::removeSavedCharacter,
     )
 }

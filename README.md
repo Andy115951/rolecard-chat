@@ -53,9 +53,9 @@ Choose **More → Chat settings → World info** to attach a standalone SillyTav
 
 Open **Characters** from the conversation list to start with a card from an existing chat, including an archived chat. Identical card files appear once, using the most recently updated chat.
 
-In **Characters**, use **Import card** to add a PNG or JSON card to your library. The menu beside each character can export the original card file. Open the character itself when you want to start a chat.
+In **Characters**, choose **Create character** to write and save a card for later, or **Import card** to add a PNG or JSON file. The menu beside each character can export its card. Select the character when you want to start a chat.
 
-Use **More → Chat settings → Save character to library** to keep a copy of the current card on this device. Saved cards appear at the top of **Characters** and can start a conversation after the original chat is deleted. Use **Remove** in a saved character’s menu to remove that copy.
+Choose **Save character to library** from a recent character’s menu, or from **More → Chat settings** in a character chat. Saved cards appear at the top of **Characters** and can start a conversation after the original chat is deleted. Use **Remove** in a saved character’s menu to remove that copy.
 
 Finished replies display headings, emphasis, lists, quotes, and code. Select a passage to copy it, open **Message actions → Copy message** to copy the original text, or use **Copy code** on a code block. Images use their text labels and links are shown as text.
 

@@ -231,6 +231,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                 saved = tr("Saved to library", "已保存到角色库"),
                                 importCard = tr("Import card", "导入卡片"),
                                 exportCard = tr("Export character card", "导出角色卡"),
+                                saveCard = tr("Save character to library", "保存角色到角色库"),
                                 cardActions = { name -> tr("Card actions for $name", "$name 的卡片操作") },
                                 remove = tr("Remove", "移除"),
                                 confirmRemove = tr("Remove this saved character?", "移除已保存的角色？"),
@@ -239,10 +240,14 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                 cancel = tr("Cancel", "取消"),
                                 error = tr("Couldn’t update the character library.", "无法更新角色库。"),
                             ),
+                            creationLabels = characterLabels(editing = false).copy(confirm = tr("Save", "保存")),
                             enabled = interactive,
                             revision = state.characterLibraryRevision,
                             transferNotice = state.feedback?.takeIf { it == libraryCardSaved() || it == libraryCardExported() },
-                            transferError = state.feedback?.takeIf { it == libraryCardImportError() || it == libraryCardExportError() },
+                            transferError = state.feedback?.takeIf {
+                                it == libraryCardImportError() || it == libraryCardExportError() || it == libraryCardSaveError()
+                            },
+                            creationError = state.feedback?.takeIf { it == characterCreateError() },
                             load = tavern::listCharacters,
                             sourceLabel = { recent ->
                                 val activity = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(recent.updatedAt)
@@ -258,6 +263,8 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                 chooseFile(tr("Export character card", "导出角色卡"), characterCardFilter(), filename)
                                     ?.let { tavern.exportLibraryCard(it, character) }
                             },
+                            saveRecentCard = tavern::saveRecentLibraryCharacter,
+                            createCard = tavern::saveNewLibraryCharacter,
                             remove = tavern::removeSavedCharacter,
                         )
                     }

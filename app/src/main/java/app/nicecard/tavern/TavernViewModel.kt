@@ -194,6 +194,22 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
+    fun saveNewLibraryCharacter(details: CharacterDetails, alternateGreetings: List<String>) = work(R.string.error_character_create) {
+        withContext(Dispatchers.IO) {
+            savedCharacters.save(CharacterCards.create(details.name, details.description, details.opening, alternateGreetings))
+        }
+        onCharacterSaved()
+    }
+
+    fun saveRecentLibraryCharacter(character: LibraryCharacter<Conversation>) = work(R.string.error_save_character) {
+        withContext(Dispatchers.IO) {
+            val source = requireNotNull(storage.dao.conversation(requireNotNull(character.source).id))
+            val bytes = requireNotNull(readCardBytes(source)).also { check(characterCardId(it) == character.id) }
+            savedCharacters.save(bytes)
+        }
+        onCharacterSaved()
+    }
+
     fun importLibraryCard(uri: Uri) = work(R.string.error_import_library_card) {
         withContext(Dispatchers.IO) {
             val bytes = requireNotNull(app.contentResolver.openInputStream(uri)).use {
