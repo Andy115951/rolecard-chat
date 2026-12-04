@@ -428,7 +428,7 @@ class DesktopTavernTest {
         val card = """{"spec":"chara_card_v2","spec_version":"2.0","data":{"name":"Iona"}}""".encodeToByteArray()
         val turns = listOf(ChatTurn("user", "Where is the map?"), ChatTurn("assistant", "At the desk."))
         val replies = mapOf(1 to listOf("At the desk.", "In the cabinet."))
-        source.create(ChatBackup(card, turns, replies, "Maps"), LibraryChat(5000, true))
+        source.create(ChatBackup(card, turns, replies, "Maps"), LibraryChat(5000, archived = true, pinned = true))
         val freeChat = ChatBackup(null, listOf(ChatTurn("user", "Free chat fixture")), title = "Notes")
         source.create(freeChat, LibraryChat(9000, false))
         val archive = root.resolve("renamed-backup.zip")
@@ -445,6 +445,8 @@ class DesktopTavernTest {
             assertEquals(original.summary, restored.sessions.single { it.title == "Existing chat" })
             val maps = restored.sessions.single { it.title == "Maps" }
             assertTrue(maps.isArchived)
+            assertTrue(maps.isPinned)
+            assertTrue(target.open(maps.id).summary.isPinned)
             assertEquals(5000L, maps.updatedAt)
             val restoredCard = target.open(maps.id).backup
             assertArrayEquals(card, restoredCard.originalCard)
@@ -452,6 +454,7 @@ class DesktopTavernTest {
             assertEquals(replies, restoredCard.alternatives)
             val notes = restored.sessions.single { it.title == "Notes" }
             assertFalse(notes.isArchived)
+            assertFalse(notes.isPinned)
             assertEquals(9000L, notes.updatedAt)
             assertEquals(freeChat.copy(title = null), target.open(notes.id).backup)
             assertNull(restored.active)
@@ -897,7 +900,7 @@ class DesktopTavernTest {
     }
 
     @Test
-    fun archivesAndRestoresAConversationWithItsDraftAndReplyAlternatives() = runBlocking {
+    fun pinsArchivesAndRestoresAConversationWithItsDraftAndReplyAlternatives() = runBlocking {
         val root = temporary.newFolder().toPath()
         val storage = DesktopStorage(root.resolve("conversations"))
         val card = """{"spec":"chara_card_v2","spec_version":"2.0","data":{"name":"Iona"}}""".encodeToByteArray()
@@ -914,6 +917,11 @@ class DesktopTavernTest {
             withTimeout(5_000) { tavern.state.first { !it.busy } }
             tavern.open(id)?.join()
             tavern.draft("Ask about the brass key")
+            assertFalse(session.summary.isPinned)
+            requireNotNull(tavern.setPinned(true)).join()
+            assertTrue(tavern.state.value.active?.summary?.isPinned == true)
+            assertTrue(tavern.state.value.sessions.single().isPinned)
+            assertEquals("Ask about the brass key", tavern.state.value.draft)
             tavern.setArchived(true)
             withTimeout(5_000) { tavern.state.first { !it.busy && it.active == null } }
             assertTrue(tavern.state.value.sessions.single().isArchived)
@@ -923,6 +931,7 @@ class DesktopTavernTest {
             val reopened = DesktopTavern(reopenedScope, reopenedStorage, keys)
             withTimeout(5_000) { reopened.state.first { !it.busy } }
             assertTrue(reopened.state.value.sessions.single().isArchived)
+            assertTrue(reopened.state.value.sessions.single().isPinned)
             reopened.open(id)?.join()
             assertEquals("Ask about the brass key", reopened.state.value.draft)
             assertEquals(alternatives, reopened.state.value.active?.backup?.alternatives)
@@ -931,6 +940,7 @@ class DesktopTavernTest {
             withTimeout(5_000) { reopened.state.first { !it.busy } }
             val imported = reopenedStorage.importBackup(exported)
             assertFalse(imported.summary.isArchived)
+            assertFalse(imported.summary.isPinned)
             assertEquals("Moonlit notes", imported.summary.title)
             assertArrayEquals(card, imported.backup.originalCard)
             assertEquals(turns, imported.backup.turns)
@@ -939,9 +949,18 @@ class DesktopTavernTest {
             withTimeout(5_000) { reopened.state.first { !it.busy && it.active == null } }
             val restored = reopenedStorage.open(id)
             assertFalse(restored.summary.isArchived)
+            assertTrue(restored.summary.isPinned)
             assertEquals(session.summary.updatedAt, restored.summary.updatedAt)
             assertEquals(turns, restored.backup.turns)
             assertEquals("Ask about the brass key", reopenedStorage.readDraft(id)?.text)
+
+            requireNotNull(reopened.open(id)).join()
+            requireNotNull(reopened.setPinned(false)).join()
+            val unpinned = reopenedStorage.open(id)
+            assertFalse(unpinned.summary.isPinned)
+            assertFalse(reopened.state.value.sessions.single { it.id == id }.isPinned)
+            assertEquals(session.summary.updatedAt, unpinned.summary.updatedAt)
+            assertEquals("Ask about the brass key", reopened.state.value.draft)
         } finally {
             scope.cancel()
             reopenedScope.cancel()

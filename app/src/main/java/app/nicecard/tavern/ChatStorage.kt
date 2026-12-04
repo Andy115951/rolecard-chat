@@ -38,6 +38,7 @@ internal data class Conversation(
     @ColumnInfo(defaultValue = "''") val memory: String = "",
     @ColumnInfo(defaultValue = "''") val userPersona: String = "",
     val modelOverride: String? = null,
+    @ColumnInfo(defaultValue = "0") val isPinned: Boolean = false,
 )
 
 @Entity(
@@ -117,6 +118,9 @@ internal interface TavernDao {
     @Query("UPDATE Conversation SET isArchived = :archived WHERE id = :id")
     suspend fun setArchived(id: String, archived: Boolean): Int
 
+    @Query("UPDATE Conversation SET isPinned = :pinned WHERE id = :id")
+    suspend fun setPinned(id: String, pinned: Boolean): Int
+
     @Query("DELETE FROM Conversation WHERE id = :id AND isArchived = 1")
     suspend fun deleteArchived(id: String): Int
 
@@ -166,7 +170,7 @@ internal interface TavernDao {
     suspend fun removeWorldInfo(id: String)
 }
 
-@Database(entities = [Conversation::class, Message::class, ReplyVariant::class, ChatWorldInfo::class], version = 9)
+@Database(entities = [Conversation::class, Message::class, ReplyVariant::class, ChatWorldInfo::class], version = 10)
 internal abstract class TavernDatabase : RoomDatabase() {
     abstract fun dao(): TavernDao
 
@@ -229,11 +233,17 @@ internal abstract class TavernDatabase : RoomDatabase() {
             }
         }
 
+        private val addPinnedChat = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE Conversation ADD COLUMN isPinned INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun get(context: Context): TavernDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, TavernDatabase::class.java, "nicecard.db")
                 .addMigrations(
                     addPlainConversations, addReplyVariants, addArchivedConversations, addUserNames,
-                    addWorldInfo, addMemory, addUserPersona, addModelOverride,
+                    addWorldInfo, addMemory, addUserPersona, addModelOverride, addPinnedChat,
                 )
                 .build().also { instance = it }
         }
@@ -315,6 +325,7 @@ internal class ChatStorage(private val context: Context) {
         card: CharacterCard?,
         updatedAt: Long = System.currentTimeMillis(),
         archived: Boolean = false,
+        pinned: Boolean = false,
         modelOverride: String? = null,
     ): Conversation {
         val bytes = backup.originalCard
@@ -325,6 +336,7 @@ internal class ChatStorage(private val context: Context) {
             updatedAt = updatedAt,
             isPlain = card == null,
             isArchived = archived,
+            isPinned = pinned,
             userName = backup.userName,
             memory = backup.memory,
             userPersona = backup.userPersona,
@@ -360,7 +372,9 @@ internal class ChatStorage(private val context: Context) {
             db.withTransaction {
                 ChatLibrary.read(source) { record, backup ->
                     val card = backup.originalCard?.let(CharacterCards::read)
-                    val conversation = create(backup, card, record.updatedAt, record.archived)
+                    val conversation = create(
+                        backup, card, updatedAt = record.updatedAt, archived = record.archived, pinned = record.pinned,
+                    )
                     if (card != null) importedCards.add(originalCard(conversation))
                 }
             }

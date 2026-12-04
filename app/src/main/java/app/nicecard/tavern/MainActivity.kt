@@ -399,7 +399,9 @@ private fun HomeScreen(
         } else {
             val fallback = stringResource(R.string.plain_chat)
             val conversations = state.conversations.filter { it.isArchived == archivedOnly }
-            val matching = conversations.filter { it.title.ifBlank { fallback }.contains(search.trim(), ignoreCase = true) }
+            val matching = conversations
+                .filter { it.title.ifBlank { fallback }.contains(search.trim(), ignoreCase = true) }
+                .sortedByDescending { it.isPinned }
             val compactHeight = LocalConfiguration.current.screenHeightDp < 480
             val actions: @Composable (Modifier) -> Unit = { modifier ->
                 ChatEntryActions(
@@ -492,8 +494,9 @@ private fun HomeScreen(
                             Avatar(title, tavern.imageFile(recent))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                val activity = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(recent.updatedAt)
                                 Text(
-                                    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(recent.updatedAt),
+                                    if (recent.isPinned) stringResource(R.string.pinned_activity, activity) else activity,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -657,13 +660,14 @@ private fun ConversationScreen(
                     hasCharacter = chat.card != null,
                     hasMessages = chat.messages.isNotEmpty(),
                     archived = chat.conversation.isArchived,
-                    label = { option -> stringResource(chatOptionLabel(option, chat.conversation.isArchived)) },
+                    label = { option -> stringResource(chatOptionLabel(option, chat.conversation)) },
                     onSelect = { option ->
                         when (option) {
                             ChatOption.FindMessages -> { focus.clearFocus(); searching = true }
                             ChatOption.NewCharacterChat -> tavern.newChatWithCharacter()
                             ChatOption.EditCharacter -> { focus.clearFocus(); editingCharacter = true }
                             ChatOption.Rename -> renaming = true
+                            ChatOption.TogglePin -> tavern.setPinned(!chat.conversation.isPinned)
                             ChatOption.MyRole -> editingRole = true
                             ChatOption.Memory -> memoryOpen = true
                             ChatOption.WorldInfo -> worldInfoOpen = true
@@ -973,11 +977,12 @@ private fun connectionName(profile: ModelConnection): String {
     return if (preset == ModelPreset.Custom) address else stringResource(preset.label())
 }
 
-private fun chatOptionLabel(option: ChatOption, archived: Boolean): Int = when (option) {
+private fun chatOptionLabel(option: ChatOption, conversation: Conversation): Int = when (option) {
     ChatOption.FindMessages -> R.string.find_in_chat
     ChatOption.NewCharacterChat -> R.string.new_character_chat
     ChatOption.EditCharacter -> R.string.edit_character
     ChatOption.Rename -> R.string.rename_chat
+    ChatOption.TogglePin -> if (conversation.isPinned) R.string.unpin_chat else R.string.pin_chat
     ChatOption.MyRole -> R.string.my_role
     ChatOption.Memory -> R.string.conversation_memory
     ChatOption.WorldInfo -> R.string.world_info
@@ -985,7 +990,7 @@ private fun chatOptionLabel(option: ChatOption, archived: Boolean): Int = when (
     ChatOption.ExportSillyTavern -> R.string.export_sillytavern_history
     ChatOption.ExportCard -> R.string.export_card
     ChatOption.ImportSillyTavern -> R.string.import_sillytavern_history
-    ChatOption.ToggleArchive -> if (archived) R.string.unarchive_chat else R.string.archive_chat
+    ChatOption.ToggleArchive -> if (conversation.isArchived) R.string.unarchive_chat else R.string.archive_chat
     ChatOption.Delete -> R.string.delete_chat
 }
 

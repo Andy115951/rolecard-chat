@@ -11,7 +11,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
-data class LibraryChat(val updatedAt: Long, val archived: Boolean)
+data class LibraryChat(val updatedAt: Long, val archived: Boolean, val pinned: Boolean = false)
 
 object ChatLibrary {
     private const val FORMAT = "nicecard-library"
@@ -39,7 +39,9 @@ object ChatLibrary {
             val entries = JSONArray()
             chats.forEach { chat ->
                 require(chat.updatedAt >= 0)
-                entries.put(JSONObject().put("updatedAt", chat.updatedAt).put("archived", chat.archived))
+                val entry = JSONObject().put("updatedAt", chat.updatedAt).put("archived", chat.archived)
+                if (chat.pinned) entry.put("pinned", true)
+                entries.put(entry)
             }
             val index = JSONObject().put("format", FORMAT).put("version", 1).put("chats", entries)
             zip.putNextEntry(ZipEntry(INDEX))
@@ -73,7 +75,8 @@ object ChatLibrary {
                 val metadata = chats.getJSONObject(position)
                 val timestamp = metadata.getLong("updatedAt")
                 require(timestamp >= 0)
-                val chat = LibraryChat(timestamp, metadata.get("archived") as Boolean)
+                val pinned = if (metadata.has("pinned")) metadata.get("pinned") as Boolean else false
+                val chat = LibraryChat(timestamp, metadata.get("archived") as Boolean, pinned)
                 val entry = requireNotNull(zip.nextEntry)
                 require(entry.name == chatEntry(position) && entry.size in -1L..MAX_CHAT_ZIP_BYTES.toLong())
                 val input = ChatEntryInput(zip)

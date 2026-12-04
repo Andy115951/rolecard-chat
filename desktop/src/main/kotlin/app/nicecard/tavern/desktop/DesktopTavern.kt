@@ -326,6 +326,21 @@ internal class DesktopTavern(
         }
     }
 
+    fun setPinned(pinned: Boolean): Job? {
+        val session = state.value.active ?: return null
+        if (session.summary.isPinned == pinned) return null
+        return work(tr("Couldn’t change the pinned status.", "无法更改会话的置顶状态。")) {
+            val summary = withContext(Dispatchers.IO) { storage.setPinned(session, pinned) }
+            state.update { current ->
+                current.copy(
+                    active = session.copy(summary = summary),
+                    sessions = current.sessions.map { if (it.id == summary.id) summary else it },
+                    feedback = if (pinned) tr("Chat pinned.", "会话已置顶。") else tr("Chat unpinned.", "已取消置顶。"),
+                )
+            }
+        }
+    }
+
     fun setArchived(archived: Boolean) {
         val session = state.value.active ?: return
         if (session.summary.isArchived == archived) return

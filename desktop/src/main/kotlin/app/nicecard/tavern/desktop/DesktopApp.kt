@@ -280,7 +280,9 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                         )
                     }
                     val conversations = state.sessions.filter { it.isArchived == archivedOnly }
-                    val matching = conversations.filter { sessionTitle(it).contains(search.trim(), ignoreCase = true) }
+                    val matching = conversations
+                        .filter { sessionTitle(it).contains(search.trim(), ignoreCase = true) }
+                        .sortedByDescending { it.isPinned }
                     if (conversations.isNotEmpty()) {
                         ConversationSearchField(search, { search = it }, tr("Search chat titles", "搜索会话标题"), tr("Clear", "清除"))
                     }
@@ -304,8 +306,11 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                             ) {
                                 Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                                     Text(sessionTitle(session), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(session.updatedAt),
-                                        style = MaterialTheme.typography.bodySmall)
+                                    val activity = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(session.updatedAt)
+                                    Text(
+                                        if (session.isPinned) tr("Pinned · $activity", "已置顶 · $activity") else activity,
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
                                 }
                             }
                         }
@@ -450,13 +455,14 @@ private fun ColumnScope.ChatPane(
                 hasCharacter = active.card != null,
                 hasMessages = turns.isNotEmpty(),
                 archived = active.summary.isArchived,
-                label = { chatOptionLabel(it, active.summary.isArchived) },
+                label = { chatOptionLabel(it, active.summary) },
                 onSelect = { option ->
                     when (option) {
                         ChatOption.FindMessages -> { focus.clearFocus(); searching = true }
                         ChatOption.NewCharacterChat -> tavern.newChatWithCharacter()
                         ChatOption.EditCharacter -> { focus.clearFocus(); editingCharacter = true }
                         ChatOption.Rename -> renaming = true
+                        ChatOption.TogglePin -> tavern.setPinned(!active.summary.isPinned)
                         ChatOption.MyRole -> editingRole = true
                         ChatOption.Memory -> memoryOpen = true
                         ChatOption.WorldInfo -> worldInfoOpen = true
@@ -958,11 +964,12 @@ private fun providerName(provider: ModelPreset): String = when (provider) {
 
 private fun backupFileFilter() = FileNameExtensionFilter(tr("Chat backup (ZIP)", "聊天备份（ZIP）"), "zip")
 
-private fun chatOptionLabel(option: ChatOption, archived: Boolean): String = when (option) {
+private fun chatOptionLabel(option: ChatOption, session: SessionSummary): String = when (option) {
     ChatOption.FindMessages -> tr("Find in chat", "查找消息")
     ChatOption.NewCharacterChat -> tr("New chat with this character", "和此角色新聊")
     ChatOption.EditCharacter -> tr("Edit character", "编辑角色")
     ChatOption.Rename -> tr("Rename chat", "重命名会话")
+    ChatOption.TogglePin -> if (session.isPinned) tr("Unpin chat", "取消置顶") else tr("Pin chat", "置顶会话")
     ChatOption.MyRole -> tr("My role", "我的角色")
     ChatOption.Memory -> tr("Conversation memory", "会话记忆")
     ChatOption.WorldInfo -> tr("World info", "世界书")
@@ -970,12 +977,12 @@ private fun chatOptionLabel(option: ChatOption, archived: Boolean): String = whe
     ChatOption.ExportSillyTavern -> tr("Export SillyTavern chat", "导出酒馆聊天")
     ChatOption.ExportCard -> tr("Export character card", "导出角色卡")
     ChatOption.ImportSillyTavern -> tr("Import SillyTavern chat", "导入酒馆聊天")
-    ChatOption.ToggleArchive -> if (archived) tr("Move to chats", "移回会话列表") else tr("Archive chat", "归档会话")
+    ChatOption.ToggleArchive -> if (session.isArchived) tr("Move to chats", "移回会话列表") else tr("Archive chat", "归档会话")
     ChatOption.Delete -> tr("Delete permanently", "永久删除")
 }
 
 private fun transferChat(option: ChatOption, tavern: DesktopTavern, active: DesktopSession) {
-    val title = chatOptionLabel(option, active.summary.isArchived)
+    val title = chatOptionLabel(option, active.summary)
     val jsonlFilter = FileNameExtensionFilter(tr("Chat history (JSONL)", "聊天记录（JSONL）"), "jsonl")
     when (option) {
         ChatOption.ExportBackup -> chooseFile(title, backupFileFilter(), "nicecard-conversation.zip")

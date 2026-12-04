@@ -20,6 +20,11 @@
     <string name="clear_search">Clear</string>
     <string name="no_matching_chats">No matching chats. Try another title.</string>
     <string name="rename_chat">Rename chat</string>
+    <string name="pin_chat">Pin chat</string>
+    <string name="unpin_chat">Unpin chat</string>
+    <string name="pinned_activity">Pinned · %1$s</string>
+    <string name="chat_pinned">Chat pinned.</string>
+    <string name="chat_unpinned">Chat unpinned.</string>
     <string name="world_info">World info</string>
     <string name="conversation_memory">Conversation memory</string>
     <string name="memory_hint">These notes are sent with each model request in this chat. Save an empty field to clear them.</string>

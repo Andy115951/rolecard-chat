@@ -57,6 +57,8 @@ Finished replies display headings, emphasis, lists, quotes, and code. Select a p
 
 Search by title in the conversation list, or choose **More → Chat settings → Rename chat** inside a conversation. Free chats use a short excerpt of the first message you send as their default title.
 
+Choose **More → Chat settings → Pin chat** to keep a conversation above your other chats. Use the same menu to unpin it. A pinned chat stays pinned when you archive it or move it back.
+
 In a conversation, choose **More → Find in chat** to search message text. Results show the speaker and a short preview, with newer messages first. Select a result to jump to the original message. When reading older messages, select **Jump to latest** to return to the end of the conversation.
 
 Use **More → Archive chat** to move a conversation out of the main list. Open **Archived** to find and continue it, or choose **More → Move to chats** to bring it back. An imported ZIP opens as a regular chat.
@@ -79,7 +81,7 @@ Desktop chat files live in the app’s Application Support folder. The connectio
 
 Open a chat and choose **More → Import and export → Export chat backup** to save a ZIP containing its title, messages and current card if present. Use **Import chat** on the home screen to open a ZIP as a new conversation. You can also export the card separately as PNG or JSON.
 
-To move your whole conversation library, choose **Back up all chats** in the conversation list. On the other device, choose **Import chat** and open the ZIP. Each chat is restored as a new copy, with its archive status and last activity time preserved.
+To move your whole conversation library, choose **Back up all chats** in the conversation list. On the other device, choose **Import chat** and open the ZIP. Each chat is restored as a new copy, with its pinned status, archive status, and last activity time preserved.
 
 **Import chat** also opens one-on-one SillyTavern JSONL files up to 8 MB, preserving message order and reply alternatives. To continue with a character, open a chat with that character and choose **More → Import and export → Import SillyTavern chat**. The imported conversation uses the current card and the filename as its title. System rows, attachments, and per-chat overrides are skipped.
 

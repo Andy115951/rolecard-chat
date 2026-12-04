@@ -274,7 +274,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     fun exportLibrary(uri: Uri) = work(R.string.error_export) {
         withContext(Dispatchers.IO) {
             val conversations = storage.dao.conversations()
-            val index = conversations.map { LibraryChat(it.updatedAt, it.isArchived) }
+            val index = conversations.map { LibraryChat(it.updatedAt, it.isArchived, it.isPinned) }
             val staged = File.createTempFile("nicecard-library-", ".zip", app.cacheDir)
             try {
                 ChatLibrary.write(staged.outputStream(), index) { position -> readBackup(conversations[position]) }
@@ -367,6 +367,23 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             mutable.update { it.copy(active = chat.copy(conversation = conversation)) }
             refreshConversations()
             onSaved()
+        }
+    }
+
+    fun setPinned(pinned: Boolean) {
+        val chat = ui.value.active ?: return
+        val conversation = chat.conversation
+        if (conversation.isPinned == pinned) return
+        work(R.string.error_storage) {
+            check(storage.dao.setPinned(conversation.id, pinned) == 1)
+            val updated = conversation.copy(isPinned = pinned)
+            mutable.update { state ->
+                state.copy(
+                    active = chat.copy(conversation = updated),
+                    conversations = state.conversations.map { if (it.id == updated.id) updated else it },
+                    notice = if (pinned) R.string.chat_pinned else R.string.chat_unpinned,
+                )
+            }
         }
     }
 

@@ -27,7 +27,13 @@ import java.util.UUID
 import kotlin.io.path.exists
 import kotlin.io.path.isDirectory
 
-internal data class SessionSummary(val id: UUID, val title: String, val updatedAt: Long, val isArchived: Boolean)
+internal data class SessionSummary(
+    val id: UUID,
+    val title: String,
+    val updatedAt: Long,
+    val isArchived: Boolean,
+    val isPinned: Boolean,
+)
 internal data class DesktopSession(
     val summary: SessionSummary,
     val backup: ChatBackup,
@@ -65,10 +71,12 @@ internal class DesktopStorage(private val root: Path) {
             val session = save(id, backup, card, modelOverride)
             if (restored == null) return session
             if (restored.archived) setArchived(session, true)
+            if (restored.pinned) setPinned(session, true)
             Files.setLastModifiedTime(archive(id), FileTime.fromMillis(restored.updatedAt))
             return session.copy(summary = summary(id) { session.backup })
         } catch (failure: Exception) {
             Files.deleteIfExists(archiveMarker(id))
+            Files.deleteIfExists(pinMarker(id))
             Files.deleteIfExists(modelFile(id))
             Files.deleteIfExists(titleFile(id))
             Files.deleteIfExists(archive(id))
@@ -99,6 +107,13 @@ internal class DesktopStorage(private val root: Path) {
         val marker = archiveMarker(session.summary.id)
         if (archived) writeAtomically(marker) {} else Files.deleteIfExists(marker)
         return session.summary.copy(isArchived = archived)
+    }
+
+    @Synchronized
+    fun setPinned(session: DesktopSession, pinned: Boolean): SessionSummary {
+        val marker = pinMarker(session.summary.id)
+        if (pinned) writeAtomically(marker) {} else Files.deleteIfExists(marker)
+        return session.summary.copy(isPinned = pinned)
     }
 
     @Synchronized
@@ -143,7 +158,7 @@ internal class DesktopStorage(private val root: Path) {
 
     suspend fun exportLibrary(file: Path) {
         val sessions = list()
-        val index = sessions.map { LibraryChat(it.updatedAt, it.isArchived) }
+        val index = sessions.map { LibraryChat(it.updatedAt, it.isArchived, it.isPinned) }
         writeAtomically(file) { output ->
             ChatLibrary.write(output, index) { position ->
                 currentCoroutineContext().ensureActive()
@@ -235,7 +250,11 @@ internal class DesktopStorage(private val root: Path) {
             if (suggestion.isNotEmpty()) runCatching { writeAtomically(titlePath) { it.write(suggestion.encodeToByteArray()) } }
             suggestion
         }
-        return SessionSummary(id, title, updatedAt, directory.resolve(".archived").exists())
+        return SessionSummary(
+            id, title, updatedAt,
+            isArchived = directory.resolve(".archived").exists(),
+            isPinned = directory.resolve(".pinned").exists(),
+        )
     }
 
     private fun writeTitle(id: UUID, title: String) = writeAtomically(titleFile(id)) { it.write(title.encodeToByteArray()) }
@@ -244,6 +263,7 @@ internal class DesktopStorage(private val root: Path) {
     private fun draftFile(id: UUID) = folder(id).resolve("draft.txt")
     private fun modelFile(id: UUID) = folder(id).resolve("model.txt")
     private fun archiveMarker(id: UUID) = folder(id).resolve(".archived")
+    private fun pinMarker(id: UUID) = folder(id).resolve(".pinned")
     private fun archive(id: UUID) = folder(id).resolve("conversation.zip")
     private fun folder(id: UUID): Path {
         val direct = root.resolve(id.toString())
