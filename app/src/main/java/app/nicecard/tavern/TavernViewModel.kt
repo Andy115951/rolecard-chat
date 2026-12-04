@@ -35,7 +35,7 @@ internal data class ActiveChat(
         upTo.mapIndexedNotNull { index, message -> alternatives[message.id]?.let { index to it } }.toMap()
 }
 
-internal data class CardImport(val bytes: ByteArray, val card: CharacterCard)
+internal data class CardImport(val bytes: ByteArray, val card: CharacterCard, val userName: String = "")
 
 internal enum class SendAction { Send, Retry, Regenerate }
 
@@ -110,7 +110,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val card = chat.card ?: return
         work(R.string.error_storage) {
             val bytes = withContext(Dispatchers.IO) { requireNotNull(readCardBytes(chat.conversation)) }
-            prepareCharacterChat(CardImport(bytes, card), showCompatibility = false)
+            prepareCharacterChat(CardImport(bytes, card, chat.conversation.userName), showCompatibility = false)
         }
     }
 
@@ -121,7 +121,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     fun newChatWithCharacter(source: Conversation) = work(R.string.error_storage) {
         val imported = withContext(Dispatchers.IO) {
             val bytes = requireNotNull(readCardBytes(source))
-            CardImport(bytes, CharacterCards.read(bytes))
+            CardImport(bytes, CharacterCards.read(bytes), source.userName)
         }
         prepareCharacterChat(imported, showCompatibility = false)
     }
@@ -140,13 +140,13 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     private suspend fun createChat(imported: CardImport, greeting: Int) {
         val opening = imported.card.greetings.getOrNull(greeting).orEmpty()
         val turns = if (opening.isBlank()) emptyList() else listOf(
-            ChatTurn("assistant", addNames(opening, imported.card.chatName)),
+            ChatTurn("assistant", addNames(opening, imported.card.chatName, imported.userName)),
         )
-        openCreatedChat(imported.bytes, imported.card, turns)
+        openCreatedChat(ChatBackup(imported.bytes, turns, userName = imported.userName), imported.card)
     }
 
     fun startPlainChat() {
-        work(R.string.error_storage) { openCreatedChat(null, null, emptyList()) }
+        work(R.string.error_storage) { openCreatedChat(ChatBackup(null, emptyList()), null) }
     }
 
     fun importConversation(uri: Uri, cardConversationId: String?) = work(
@@ -168,6 +168,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 } else {
                     val source = requireNotNull(storage.dao.conversation(cardConversationId))
                     ChatImports.readSillyTavern(input, filename, requireNotNull(readCardBytes(source)))
+                        .copy(userName = source.userName)
                 }
                 backup to backup.originalCard?.let(CharacterCards::read)
             }
@@ -178,7 +179,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             return@work
         }
         val (backup, card) = imported
-        openCreatedChat(backup.originalCard, card, backup.turns, backup.alternatives, backup.title)
+        openCreatedChat(backup, card)
         mutable.update { it.copy(notice = R.string.history_imported) }
     }
 
@@ -227,19 +228,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     private suspend fun readBackup(conversation: Conversation): ChatBackup {
         val chat = readChat(conversation, null)
         val turns = chat.messages.map { ChatTurn(it.role, it.content) }
-        return ChatBackup(readCardBytes(conversation), turns, chat.backupAlternatives(), conversation.title)
+        return ChatBackup(readCardBytes(conversation), turns, chat.backupAlternatives(), conversation.title, conversation.userName)
     }
 
     fun dismissNotice() = mutable.update { it.copy(notice = null) }
 
-    private suspend fun openCreatedChat(
-        bytes: ByteArray?,
-        card: CharacterCard?,
-        turns: List<ChatTurn>,
-        alternatives: Map<Int, List<String>> = emptyMap(),
-        title: String? = null,
-    ) {
-        val backup = ChatBackup(bytes, turns, alternatives, title)
+    private suspend fun openCreatedChat(backup: ChatBackup, card: CharacterCard?) {
         val active = withContext(NonCancellable + Dispatchers.IO) {
             val conversation = storage.create(backup, card)
             readChat(conversation, card)
@@ -268,6 +262,19 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         work(R.string.error_storage) {
             check(storage.dao.rename(chat.conversation.id, title) == 1)
             mutable.update { it.copy(active = chat.copy(conversation = chat.conversation.copy(title = title))) }
+            refreshConversations()
+        }
+    }
+
+    fun changeUserName(value: String) {
+        val chat = ui.value.active ?: return
+        val name = cleanConversationTitle(value)
+        if (chat.card == null || name == chat.conversation.userName) return
+        work(R.string.error_storage) {
+            val updatedAt = System.currentTimeMillis()
+            check(storage.dao.setUserName(chat.conversation.id, name, updatedAt) == 1)
+            val conversation = chat.conversation.copy(userName = name, updatedAt = updatedAt)
+            mutable.update { it.copy(active = chat.copy(conversation = conversation)) }
             refreshConversations()
         }
     }
@@ -317,7 +324,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             val bytes = if (chat.conversation.isPlain) null else withContext(Dispatchers.IO) {
                 storage.originalCard(chat.conversation).inputStream().use { it.readBounded(CharacterCards.MAX_FILE_BYTES) }
             }
-            openCreatedChat(bytes, chat.card, turns, alternatives)
+            openCreatedChat(ChatBackup(bytes, turns, alternatives, userName = chat.conversation.userName), chat.card)
         }?.invokeOnCompletion { cause ->
             if (cause == null && ui.value.active?.conversation?.id != chat.conversation.id) send(SendAction.Retry)
         }
@@ -474,7 +481,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 }
                 val context = withContext(Dispatchers.Default) {
                     val turns = messages.filterNot { it.id == replacedReply?.id }.map { ChatTurn(it.role, it.content) }
-                    chatContext(active.card, turns)
+                    chatContext(active.card, turns, active.conversation.userName)
                 }
                 val response = StringBuilder()
                 modelClient.reply(connection, context).collect { delta ->

@@ -17,6 +17,18 @@ class CharacterCardsTest {
     private val v3Fixture = requireNotNull(javaClass.getResourceAsStream("/cobalt-observatory-v3.json")).readBytes()
 
     @Test
+    fun usesTheRoleplayNameInCardMacrosWhilePreservingMessageText() {
+        val card = CharacterCards.read(v3Fixture).copy(examples = "{{user}} greets {{char}}.")
+        val turns = listOf(ChatTurn("assistant", "Welcome, User."), ChatTurn("user", "Hello."))
+        val context = chatContext(card, turns, "Mira 月")
+        assertTrue(context.first().content.contains("User name: Mira 月"))
+        assertTrue(context.first().content.contains("Mira 月 greets Arden."))
+        assertEquals(turns, context.drop(1))
+        assertEquals(turns, chatContext(null, turns, "Mira 月"))
+        assertEquals("Welcome, User.", addNames("Welcome, {{user}}.", card.chatName))
+    }
+
+    @Test
     fun recentCharactersKeepTheNewestCopyAndDifferentCardsWithTheSameName() = runBlocking {
         val variant = JSONObject(fixture.decodeToString()).apply {
             getJSONObject("data").put("description", "A fictional keeper from a different archive.")

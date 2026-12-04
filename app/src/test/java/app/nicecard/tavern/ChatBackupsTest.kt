@@ -62,12 +62,22 @@ class ChatBackupsTest {
     }
 
     @Test
+    fun preservesTheOptionalRoleplayNameInThePortableBackup() {
+        val card = requireNotNull(javaClass.getResourceAsStream("/moonlit-archive.json")).use { it.readBytes() }
+        val restored = roundTrip(ChatBackup(card, turns, userName = "  Mira\n月  "))
+        assertEquals("Mira 月", restored.userName)
+        assertEquals(turns, restored.turns)
+        assertArrayEquals(card, restored.originalCard)
+    }
+
+    @Test
     fun canRestoreThePreviousVersionWithoutAlternatives() {
         val old = """{"format":"nicecard-conversation","version":1,"card":null,"messages":[{"role":"user","content":"Hello"}]}"""
         val restored = ChatImports.read(zip("conversation.json" to old).inputStream(), "an-old-archive.zip")
         assertEquals(listOf(ChatTurn("user", "Hello")), restored.turns)
         assertEquals(emptyMap<Int, List<String>>(), restored.alternatives)
         assertNull(restored.title)
+        assertEquals("", restored.userName)
     }
 
     @Test
@@ -97,13 +107,15 @@ class ChatBackupsTest {
         val messages = listOf(ChatTurn("user", "Where is the moon?"), ChatTurn("assistant", selected))
         val alternatives = mapOf(1 to listOf("Look west.", selected))
         val output = ByteArrayOutputStream()
-        ChatExports.write(output, ChatBackup(card, messages, alternatives), ChatExportFormat.SillyTavern)
+        ChatExports.write(output, ChatBackup(card, messages, alternatives, userName = "Mira 月"), ChatExportFormat.SillyTavern)
 
         val (header, user, reply) = output.toString(Charsets.UTF_8.name()).trimEnd().lines().map(::JSONObject)
         val character = CharacterCards.read(card).chatName
         assertEquals(character, header.getString("character_name"))
+        assertEquals("Mira 月", header.getString("user_name"))
         assertEquals(0, header.getJSONObject("chat_metadata").length())
         assertEquals(true, user.getBoolean("is_user"))
+        assertEquals("Mira 月", user.getString("name"))
         assertEquals(false, reply.getBoolean("is_user"))
         assertEquals(character, reply.getString("name"))
         val swipes = reply.getJSONArray("swipes")

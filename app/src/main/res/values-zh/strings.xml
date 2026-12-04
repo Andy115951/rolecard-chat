@@ -15,6 +15,9 @@
     <string name="clear_search">清除</string>
     <string name="no_matching_chats">没有匹配的会话，试试其他关键词。</string>
     <string name="rename_chat">重命名会话</string>
+    <string name="my_name">我的称呼</string>
+    <string name="roleplay_name">角色聊天称呼</string>
+    <string name="roleplay_name_hint">留空使用 User。此称呼会随之后的消息发给模型。</string>
     <string name="archive_chat">归档会话</string>
     <string name="unarchive_chat">移回会话列表</string>
     <string name="delete_chat">永久删除</string>

@@ -18,8 +18,9 @@ object ChatExports {
     private fun writeSillyTavern(destination: OutputStream, backup: ChatBackup) {
         require(backup.turns.isNotEmpty())
         val characterName = backup.originalCard?.let { CharacterCards.read(it).chatName } ?: "Assistant"
+        val userName = backup.userName.ifBlank { DEFAULT_USER_NAME }
         val header = JSONObject()
-            .put("user_name", "User")
+            .put("user_name", userName)
             .put("character_name", characterName)
             .put("chat_metadata", JSONObject())
         destination.bufferedWriter(Charsets.UTF_8).use { writer ->
@@ -27,7 +28,7 @@ object ChatExports {
             backup.turns.forEachIndexed { index, turn ->
                 val isUser = turn.role == "user"
                 val message = JSONObject()
-                    .put("name", if (isUser) "User" else characterName)
+                    .put("name", if (isUser) userName else characterName)
                     .put("is_user", isUser)
                     .put("is_system", false)
                     .put("mes", turn.content)

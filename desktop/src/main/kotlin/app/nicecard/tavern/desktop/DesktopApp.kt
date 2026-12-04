@@ -76,7 +76,7 @@ import app.nicecard.tavern.ui.MessageLabels
 import app.nicecard.tavern.ui.MessageInput
 import app.nicecard.tavern.ui.ModelCatalogLabels
 import app.nicecard.tavern.ui.ModelCatalogPicker
-import app.nicecard.tavern.ui.RenameConversationDialog
+import app.nicecard.tavern.ui.EditChatLabelDialog
 import app.nicecard.tavern.ui.SavedConnections
 import kotlinx.coroutines.launch
 import java.awt.Desktop
@@ -342,8 +342,10 @@ private fun ColumnScope.ChatPane(
     var edit by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var menu by remember(active.summary.id) { mutableStateOf(false) }
     var renaming by remember(active.summary.id) { mutableStateOf(false) }
+    var editingName by remember(active.summary.id) { mutableStateOf(false) }
     var confirmingDeletion by remember(active.summary.id) { mutableStateOf(false) }
     val assistant = active.card?.name ?: tr("Assistant", "助手")
+    val user = active.backup.userName.ifBlank { tr("You", "你") }
     val messageLabels = MessageLabels(
         tr("Message actions", "消息操作"),
         tr("Copy message", "复制消息"),
@@ -374,6 +376,10 @@ private fun ColumnScope.ChatPane(
                     DropdownMenuItem(
                         text = { Text(tr("New chat with this character", "和此角色新聊")) },
                         onClick = { menu = false; tavern.newChatWithCharacter() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(tr("My name", "我的称呼")) },
+                        onClick = { menu = false; editingName = true },
                     )
                 }
                 DropdownMenuItem(
@@ -461,7 +467,7 @@ private fun ColumnScope.ChatPane(
             val index = turns.lastIndex - reversed
             val own = turn.role == "user"
             MessageBubble(
-                if (own) tr("You", "你") else assistant,
+                if (own) user else assistant,
                 turn.content, own, messageLabels, copy = copy,
                 edit = if (own && interactive) ({ edit = index }) else null,
             )
@@ -500,14 +506,29 @@ private fun ColumnScope.ChatPane(
             EditDialog(turn.content, { edit = null }) { text -> edit = null; tavern.edit(index, text) }
         }
     }
-    if (renaming) RenameConversationDialog(
-        initialTitle = active.summary.title,
+    if (renaming) EditChatLabelDialog(
+        initialValue = active.summary.title,
         heading = tr("Rename chat", "重命名会话"),
         fieldLabel = tr("Chat title", "会话标题"),
         saveLabel = tr("Save", "保存"),
         dismissLabel = tr("Cancel", "取消"),
         onDismiss = { renaming = false },
         onSave = { renaming = false; tavern.renameConversation(it) },
+    )
+    if (editingName && active.card != null) EditChatLabelDialog(
+        initialValue = active.backup.userName,
+        heading = tr("My name", "我的称呼"),
+        fieldLabel = tr("Roleplay name", "角色聊天称呼"),
+        saveLabel = tr("Save", "保存"),
+        dismissLabel = tr("Cancel", "取消"),
+        onDismiss = { editingName = false },
+        onSave = { editingName = false; tavern.changeUserName(it) },
+        allowEmpty = true,
+        hint = tr(
+            "Leave blank to use User. This name is sent to the model with future messages.",
+            "留空使用 User。此称呼会随之后的消息发给模型。",
+        ),
+        clearLabel = tr("Clear", "清除"),
     )
     if (confirmingDeletion && active.summary.isArchived) ConfirmRemovalDialog(
         itemName = sessionTitle(active.summary),
@@ -705,6 +726,7 @@ private fun CardDialog(
                     card = card, selected = selected, enabled = !busy,
                     openingLabel = { tr("Opening $it", "开场白 $it") },
                     select = { selected = it },
+                    userName = selection.userName,
                 )
                 feedback?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }

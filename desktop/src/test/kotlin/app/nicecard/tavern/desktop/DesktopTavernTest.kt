@@ -154,6 +154,53 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun usesTheSavedRoleplayNameInRequestsAndKeepsTheOriginalDraftAndGreeting() = runBlocking {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val card = """
+            {"spec":"chara_card_v2","spec_version":"2.0","data":{"name":"Iona",
+             "first_mes":"Welcome, {{user}}.","mes_example":"{{user}} asks {{char}} about the moon."}}
+        """.trimIndent().encodeToByteArray()
+        val greeting = ChatTurn("assistant", "Welcome, User.")
+        val original = store.create(ChatBackup(card, listOf(greeting)))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val connection = ModelConnection(server.url("/v1"), "fixture-model", "fake-roleplay-key")
+                val tavern = DesktopTavern(scope, store, TestConnections(connection))
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                tavern.open(original.summary.id)?.join()
+                tavern.draft("Which map is next?")
+                tavern.changeUserName("  Mira 月 ")
+                val changed = withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.userName == "Mira 月" } }
+                assertEquals("Which map is next?", changed.draft)
+                assertEquals(listOf(greeting), changed.active?.backup?.turns)
+                assertEquals("Mira 月", store.open(original.summary.id).backup.userName)
+
+                server.enqueue(stream("The cobalt map, Mira."))
+                tavern.send()
+                withTimeout(5_000) { tavern.state.first { it.partial == null && it.active?.backup?.turns?.size == 3 } }
+                val request = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+                val messages = JSONObject(request.body.readUtf8()).getJSONArray("messages")
+                val prompt = messages.getJSONObject(0).getString("content")
+                assertTrue(prompt.contains("User name: Mira 月"))
+                assertTrue(prompt.contains("Mira 月 asks Iona"))
+                assertEquals(greeting.content, messages.getJSONObject(1).getString("content"))
+
+                tavern.newChatWithCharacter()
+                val fresh = withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.summary?.id != original.summary.id } }
+                assertEquals("Mira 月", fresh.active?.backup?.userName)
+                assertEquals("Welcome, Mira 月.", fresh.active?.backup?.turns?.single()?.content)
+                tavern.changeUserName("")
+                val cleared = withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.userName == "" } }
+                assertEquals("Welcome, Mira 月.", cleared.active?.backup?.turns?.single()?.content)
+                assertEquals("Mira 月", store.open(original.summary.id).backup.userName)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun opensARecentCharacterFromAnArchivedChatWithoutOpeningItsHistory() = runBlocking {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val card = """

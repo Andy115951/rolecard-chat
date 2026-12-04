@@ -37,7 +37,7 @@ import java.util.UUID
 
 internal enum class ReplyAction { Send, Retry, Regenerate }
 
-internal data class CardSelection(val bytes: ByteArray, val card: CharacterCard)
+internal data class CardSelection(val bytes: ByteArray, val card: CharacterCard, val userName: String = "")
 
 internal data class DesktopState(
     val sessions: List<SessionSummary> = emptyList(),
@@ -115,7 +115,7 @@ internal class DesktopTavern(
         val bytes = session.backup.originalCard ?: return
         work(tr("Couldn’t start a chat with this character.", "无法和此角色新聊。")) {
             if (!drafts.flush()) return@work
-            prepareCharacterChat(CardSelection(bytes, card), showCompatibility = false)
+            prepareCharacterChat(CardSelection(bytes, card, session.backup.userName), showCompatibility = false)
         }
     }
 
@@ -128,8 +128,8 @@ internal class DesktopTavern(
     ) {
         if (!drafts.flush()) return@work
         val selection = withContext(Dispatchers.IO) {
-            val bytes = requireNotNull(storage.readOriginalCard(source.id))
-            CardSelection(bytes, CharacterCards.read(bytes))
+            val saved = storage.open(source.id)
+            CardSelection(requireNotNull(saved.backup.originalCard), requireNotNull(saved.card), saved.backup.userName)
         }
         prepareCharacterChat(selection, showCompatibility = false)
     }
@@ -148,14 +148,18 @@ internal class DesktopTavern(
     }
 
     private suspend fun createCharacterChat(selection: CardSelection, greeting: Int) {
-        val opening = selection.card.greetings.getOrNull(greeting)?.let { addNames(it, selection.card.chatName) }
+        val opening = selection.card.greetings.getOrNull(greeting)?.let {
+            addNames(it, selection.card.chatName, selection.userName)
+        }
         val turns = opening?.let { listOf(ChatTurn("assistant", it)) }.orEmpty()
-        openNew(withContext(Dispatchers.IO) { storage.create(ChatBackup(selection.bytes, turns)) })
+        val backup = ChatBackup(selection.bytes, turns, userName = selection.userName)
+        openNew(withContext(Dispatchers.IO) { storage.create(backup) })
         dismissCardSelection()
     }
 
     fun importConversation(path: Path, withCurrentCard: Boolean = false, onOpened: () -> Unit = {}) {
-        val card = if (withCurrentCard) state.value.active?.backup?.originalCard ?: return else null
+        val source = if (withCurrentCard) state.value.active?.backup ?: return else null
+        val card = if (source != null) source.originalCard ?: return else null
         val error = if (card == null) {
             tr(
                 "Couldn’t import this chat. Choose a NiceCard ZIP backup or a one-on-one SillyTavern JSONL file up to 8 MB.",
@@ -176,7 +180,7 @@ internal class DesktopTavern(
                         return@withContext null
                     }
                     val backup = if (card == null) ChatImports.read(input, name)
-                    else ChatImports.readSillyTavern(input, name, card)
+                    else ChatImports.readSillyTavern(input, name, card).copy(userName = source?.userName.orEmpty())
                     storage.create(backup)
                 }
             }
@@ -212,6 +216,17 @@ internal class DesktopTavern(
         work(tr("Couldn’t rename this chat.", "无法重命名此会话。")) {
             val summary = withContext(Dispatchers.IO) { storage.rename(session, title) }
             state.update { it.copy(active = session.copy(summary = summary)) }
+            refresh()
+        }
+    }
+
+    fun changeUserName(value: String) {
+        val session = state.value.active ?: return
+        val name = cleanConversationTitle(value)
+        if (session.card == null || name == session.backup.userName) return
+        work(tr("Couldn’t save your name.", "无法保存称呼。")) {
+            val updated = withContext(Dispatchers.IO) { storage.save(session, session.backup.copy(userName = name)) }
+            state.update { it.copy(active = updated) }
             refresh()
         }
     }
@@ -370,7 +385,7 @@ internal class DesktopTavern(
                 }
                 val history = session.backup.turns.let { if (action == ReplyAction.Regenerate) it.dropLast(1) else it }
                 val result = StringBuilder()
-                model.reply(connection, chatContext(session.card, history)).collect { delta ->
+                model.reply(connection, chatContext(session.card, history, session.backup.userName)).collect { delta ->
                     result.append(delta)
                     state.update { it.copy(partial = result.toString()) }
                 }

@@ -28,11 +28,13 @@ data class LoreEntry(
 
 data class ChatTurn(val role: String, val content: String)
 
+const val DEFAULT_USER_NAME = "User"
+
 private val nameMacro = Regex("""\{\{(char|user)\}\}|<(?:char|bot)>""", RegexOption.IGNORE_CASE)
 
-fun addNames(text: String, name: String): String =
+fun addNames(text: String, name: String, userName: String = ""): String =
     nameMacro.replace(text) { match ->
-        if (match.groupValues[1].equals("user", true)) "User" else name
+        if (match.groupValues[1].equals("user", true)) userName.ifBlank { DEFAULT_USER_NAME } else name
     }
 
 private class LoreMatch(val entry: LoreEntry) {
@@ -94,7 +96,7 @@ private fun recentHistory(history: List<ChatTurn>): RecentHistory {
     return RecentHistory(turns.asReversed())
 }
 
-fun chatContext(card: CharacterCard?, history: List<ChatTurn>): List<ChatTurn> {
+fun chatContext(card: CharacterCard?, history: List<ChatTurn>, userName: String = ""): List<ChatTurn> {
     val (recent, shortenedFirst) = recentHistory(history)
     val requestHistory = if (shortenedFirst) recent.toMutableList().apply {
         this[0] = first().copy(content = OMITTED_PREFIX + first().content)
@@ -109,6 +111,7 @@ fun chatContext(card: CharacterCard?, history: List<ChatTurn>): List<ChatTurn> {
         add(card.systemPrompt.ifBlank { "Roleplay as {{char}}. Stay in character and respond to the latest message." })
         add(lore(false))
         add("Character: {{char}}")
+        if (userName.isNotBlank()) add("User name: {{user}}")
         if (card.description.isNotBlank()) add(card.description)
         if (card.personality.isNotBlank()) add("Personality: ${card.personality}")
         if (card.scenario.isNotBlank()) add("Scenario: ${card.scenario}")
@@ -116,5 +119,5 @@ fun chatContext(card: CharacterCard?, history: List<ChatTurn>): List<ChatTurn> {
         if (card.examples.isNotBlank()) add("Example dialogue:\n${card.examples}")
         if (card.postHistory.isNotBlank()) add(card.postHistory)
     }.filter { it.isNotBlank() }.joinToString("\n\n")
-    return listOf(ChatTurn("system", addNames(statement, card.chatName))) + requestHistory
+    return listOf(ChatTurn("system", addNames(statement, card.chatName, userName))) + requestHistory
 }

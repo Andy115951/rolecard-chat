@@ -16,6 +16,7 @@ data class ChatBackup(
     val turns: List<ChatTurn>,
     val alternatives: Map<Int, List<String>> = emptyMap(),
     val title: String? = null,
+    val userName: String = "",
 )
 
 object ChatBackups {
@@ -83,6 +84,7 @@ object ChatBackups {
             .put("messages", turns)
             .apply {
                 backup.title?.let(::cleanConversationTitle)?.takeIf(String::isNotEmpty)?.let { put("title", it) }
+                cleanConversationTitle(backup.userName).takeIf(String::isNotEmpty)?.let { put("userName", it) }
             }
             .toString().encodeToByteArray()
         require(metadata.size <= MAX_METADATA)
@@ -145,7 +147,8 @@ object ChatBackups {
             turn
         }
         val title = (manifest.opt("title") as? String)?.let(::cleanConversationTitle)?.ifBlank { null }
-        return ChatBackup(card, turns, alternatives, title)
+        val userName = (manifest.opt("userName") as? String)?.let(::cleanConversationTitle).orEmpty()
+        return ChatBackup(card, turns, alternatives, title, userName)
     }
 
     private fun validateAlternatives(turn: ChatTurn, replies: List<String>) {

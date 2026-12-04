@@ -49,18 +49,21 @@ fun ConversationSearchField(
 }
 
 @Composable
-fun RenameConversationDialog(
-    initialTitle: String,
+fun EditChatLabelDialog(
+    initialValue: String,
     heading: String,
     fieldLabel: String,
     saveLabel: String,
     dismissLabel: String,
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
+    allowEmpty: Boolean = false,
+    hint: String? = null,
+    clearLabel: String? = null,
 ) {
-    var input by remember(initialTitle) { mutableStateOf(cleanConversationTitle(initialTitle)) }
-    val title = cleanConversationTitle(input)
-    val canSave = title.isNotEmpty() && title != initialTitle
+    var input by remember(initialValue) { mutableStateOf(cleanConversationTitle(initialValue)) }
+    val label = cleanConversationTitle(input)
+    val canSave = (allowEmpty || label.isNotEmpty()) && label != initialValue
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(heading) },
@@ -69,13 +72,17 @@ fun RenameConversationDialog(
                 value = input,
                 onValueChange = { if (it.length <= MAX_CONVERSATION_TITLE_LENGTH) input = it },
                 label = { Text(fieldLabel) },
+                supportingText = if (hint == null) null else { { Text(hint) } },
+                trailingIcon = if (clearLabel != null && input.isNotEmpty()) {
+                    { TextButton(onClick = { input = "" }) { Text(clearLabel) } }
+                } else null,
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { if (canSave) onSave(title) }),
+                keyboardActions = KeyboardActions(onDone = { if (canSave) onSave(label) }),
             )
         },
-        confirmButton = { TextButton(onClick = { onSave(title) }, enabled = canSave) { Text(saveLabel) } },
+        confirmButton = { TextButton(onClick = { onSave(label) }, enabled = canSave) { Text(saveLabel) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(dismissLabel) } },
     )
 }

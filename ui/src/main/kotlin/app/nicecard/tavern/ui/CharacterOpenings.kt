@@ -26,10 +26,11 @@ fun CharacterOpenings(
     enabled: Boolean,
     openingLabel: @Composable (Int) -> String,
     select: (Int) -> Unit,
+    userName: String = "",
 ) {
     val onlyOpening = card.greetings.singleOrNull()
     if (onlyOpening != null) {
-        Text(addNames(onlyOpening, card.chatName))
+        Text(addNames(onlyOpening, card.chatName, userName))
     } else if (card.greetings.isNotEmpty()) {
         Column(Modifier.selectableGroup()) {
             card.greetings.forEachIndexed { index, opening ->
@@ -43,7 +44,7 @@ fun CharacterOpenings(
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(openingLabel(index + 1), style = MaterialTheme.typography.labelLarge)
                         Text(
-                            addNames(opening, card.chatName),
+                            addNames(opening, card.chatName, userName),
                             maxLines = if (selected == index) Int.MAX_VALUE else 3,
                             overflow = TextOverflow.Ellipsis,
                         )

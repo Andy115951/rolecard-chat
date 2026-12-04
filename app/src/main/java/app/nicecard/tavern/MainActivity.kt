@@ -109,7 +109,7 @@ import app.nicecard.tavern.ui.ConnectionRemovalLabels
 import app.nicecard.tavern.ui.RemoveSavedConnection
 import app.nicecard.tavern.ui.RecentCharacterLabels
 import app.nicecard.tavern.ui.RecentCharacterPicker
-import app.nicecard.tavern.ui.RenameConversationDialog
+import app.nicecard.tavern.ui.EditChatLabelDialog
 import app.nicecard.tavern.ui.SavedConnections
 import kotlinx.coroutines.launch
 import java.io.File
@@ -288,7 +288,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
     state.imported?.let { imported ->
-        ImportDialog(imported.card, state.working, state.error, tavern::dismissImport, tavern::confirmImport)
+        ImportDialog(imported, state.working, state.error, tavern::dismissImport, tavern::confirmImport)
     }
 }
 
@@ -522,11 +522,13 @@ private fun ConversationScreen(
     var menuOpen by remember { mutableStateOf(false) }
     var editingId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var renaming by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var editingName by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var confirmingDeletion by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     val latestReply = chat.latestReply
     val interactive = !state.working && !state.streaming
     val title = conversationTitle(chat.conversation)
     val assistant = chat.card?.name ?: stringResource(R.string.assistant)
+    val user = chat.conversation.userName.ifBlank { stringResource(R.string.you) }
     val messageLabels = MessageLabels(
         stringResource(R.string.message_actions),
         stringResource(R.string.copy_message),
@@ -575,6 +577,10 @@ private fun ConversationScreen(
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.new_character_chat)) },
                             onClick = { menuOpen = false; tavern.newChatWithCharacter() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.my_name)) },
+                            onClick = { menuOpen = false; editingName = true },
                         )
                     }
                     DropdownMenuItem(
@@ -640,7 +646,7 @@ private fun ConversationScreen(
                 val own = message.role == "user"
                 Column {
                     MessageBubble(
-                        if (own) stringResource(R.string.you) else assistant,
+                        if (own) user else assistant,
                         message.content,
                         own,
                         labels = messageLabels,
@@ -696,14 +702,26 @@ private fun ConversationScreen(
             )
         }
     }
-    if (renaming) RenameConversationDialog(
-        initialTitle = chat.conversation.title,
+    if (renaming) EditChatLabelDialog(
+        initialValue = chat.conversation.title,
         heading = stringResource(R.string.rename_chat),
         fieldLabel = stringResource(R.string.chat_title),
         saveLabel = stringResource(R.string.save_chat_title),
         dismissLabel = stringResource(R.string.cancel),
         onDismiss = { renaming = false },
         onSave = { renaming = false; tavern.renameConversation(it) },
+    )
+    if (editingName && chat.card != null) EditChatLabelDialog(
+        initialValue = chat.conversation.userName,
+        heading = stringResource(R.string.my_name),
+        fieldLabel = stringResource(R.string.roleplay_name),
+        saveLabel = stringResource(R.string.save_chat_title),
+        dismissLabel = stringResource(R.string.cancel),
+        onDismiss = { editingName = false },
+        onSave = { editingName = false; tavern.changeUserName(it) },
+        allowEmpty = true,
+        hint = stringResource(R.string.roleplay_name_hint),
+        clearLabel = stringResource(R.string.clear_search),
     )
     if (confirmingDeletion && chat.conversation.isArchived) ConfirmRemovalDialog(
         itemName = title,
@@ -983,13 +1001,14 @@ private fun ConnectionTest.message(): Int = when (this) {
 
 @Composable
 private fun ImportDialog(
-    card: CharacterCard,
+    imported: CardImport,
     working: Boolean,
     error: Int?,
     onDismiss: () -> Unit,
     onConfirm: (Int) -> Unit,
 ) {
-    var selected by remember(card) { mutableIntStateOf(0) }
+    val card = imported.card
+    var selected by remember(imported) { mutableIntStateOf(0) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (card.greetings.size > 1) stringResource(R.string.select_greeting) else card.name) },
@@ -1003,6 +1022,7 @@ private fun ImportDialog(
                     card = card, selected = selected, enabled = !working,
                     openingLabel = { stringResource(R.string.greeting_option, it) },
                     select = { selected = it },
+                    userName = imported.userName,
                 )
                 error?.let { InlineError(it) }
             }
