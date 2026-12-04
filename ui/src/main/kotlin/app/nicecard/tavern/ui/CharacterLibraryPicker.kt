@@ -1,6 +1,7 @@
 package app.nicecard.tavern.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -8,7 +9,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -20,10 +23,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,6 +47,9 @@ internal data class CharacterLibraryLabels(
     val noMatches: String,
     val close: String,
     val saved: String,
+    val importCard: String,
+    val exportCard: String,
+    val cardActions: @Composable (String) -> String,
     val remove: String,
     val confirmRemove: String,
     val removeMessage: String,
@@ -52,24 +61,29 @@ internal data class CharacterLibraryLabels(
 internal fun <T : Any> CharacterLibraryPicker(
     labels: CharacterLibraryLabels,
     enabled: Boolean,
+    revision: Int,
+    transferNotice: String?,
+    transferError: String?,
     load: suspend () -> List<LibraryCharacter<T>>,
     sourceLabel: @Composable (T) -> String,
     select: (LibraryCharacter<T>) -> Unit,
+    importCard: () -> Unit,
+    exportCard: (LibraryCharacter<T>) -> Unit,
     remove: suspend (String) -> Unit,
 ) {
-    var open by remember { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf(false) }
     TextButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
         Text(labels.title)
     }
     if (!open) return
 
     val scope = rememberCoroutineScope()
-    var revision by remember { mutableIntStateOf(0) }
+    var removals by remember { mutableIntStateOf(0) }
     var removing by remember { mutableStateOf(false) }
     var removalFailed by remember { mutableStateOf(false) }
     var pendingRemoval by remember { mutableStateOf<LibraryCharacter<T>?>(null) }
-    var search by remember { mutableStateOf("") }
-    val result by produceState<Result<List<LibraryCharacter<T>>>?>(null, revision) {
+    var search by rememberSaveable { mutableStateOf("") }
+    val result by produceState<Result<List<LibraryCharacter<T>>>?>(null, revision, removals) {
         value = null
         value = try {
             Result.success(load())
@@ -115,20 +129,37 @@ internal fun <T : Any> CharacterLibraryPicker(
                                         onClick = { open = false; select(character) },
                                         modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                                     )
-                                    if (character.saved) TextButton(
-                                        onClick = { pendingRemoval = character },
+                                    CharacterFileMenu(
+                                        title = labels.cardActions(character.name),
+                                        labels = labels,
                                         enabled = enabled && !removing,
-                                        modifier = Modifier.heightIn(min = 48.dp),
-                                    ) { Text(labels.remove) }
+                                        export = { removalFailed = false; exportCard(character) },
+                                        remove = if (character.saved) ({ pendingRemoval = character }) else null,
+                                    )
                                 }
                             }
                         }
                     }
                 }
-                if (removalFailed) Text(labels.error, color = MaterialTheme.colorScheme.error)
+                val error = if (removalFailed) labels.error else transferError
+                val feedback = error ?: transferNotice
+                if (feedback != null) Text(
+                    feedback,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         },
         confirmButton = {
+            TextButton(
+                onClick = { removalFailed = false; importCard() },
+                enabled = enabled && !removing,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(labels.importCard)
+            }
+        },
+        dismissButton = {
             TextButton(onClick = { open = false }, enabled = !removing, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(labels.close)
             }
@@ -150,7 +181,7 @@ internal fun <T : Any> CharacterLibraryPicker(
                 scope.launch {
                     try {
                         remove(character.id)
-                        revision++
+                        removals++
                     } catch (failure: Exception) {
                         if (failure is CancellationException) throw failure
                         removalFailed = true
@@ -160,5 +191,37 @@ internal fun <T : Any> CharacterLibraryPicker(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun CharacterFileMenu(
+    title: String,
+    labels: CharacterLibraryLabels,
+    enabled: Boolean,
+    export: () -> Unit,
+    remove: (() -> Unit)?,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(
+            onClick = { open = true },
+            enabled = enabled,
+            modifier = Modifier.semantics { contentDescription = title },
+        ) {
+            Text("⋯", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.headlineSmall)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(labels.exportCard) },
+                enabled = enabled,
+                onClick = { open = false; export() },
+            )
+            if (remove != null) DropdownMenuItem(
+                text = { Text(labels.remove) },
+                enabled = enabled,
+                onClick = { open = false; remove() },
+            )
+        }
     }
 }

@@ -59,6 +59,7 @@ internal data class TavernState(
     val committingMessage: Boolean = false,
     val partial: String = "",
     val working: Boolean = true,
+    val characterLibraryRevision: Int = 0,
     @param:StringRes val error: Int? = null,
     @param:StringRes val notice: Int? = null,
 ) {
@@ -184,8 +185,33 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val chat = ui.value.active?.takeIf { it.card != null } ?: return
         work(R.string.error_save_character) {
             withContext(Dispatchers.IO) { savedCharacters.save(requireNotNull(readCardBytes(chat.conversation))) }
-            mutable.update { it.copy(notice = R.string.character_saved) }
+            onCharacterSaved()
         }
+    }
+
+    fun importLibraryCard(uri: Uri) = work(R.string.error_import_library_card) {
+        withContext(Dispatchers.IO) {
+            val bytes = requireNotNull(app.contentResolver.openInputStream(uri)).use {
+                it.readBounded(CharacterCards.MAX_FILE_BYTES)
+            }
+            savedCharacters.save(bytes)
+        }
+        onCharacterSaved()
+    }
+
+    fun exportLibraryCard(uri: Uri, cardId: String, sourceId: String?) = work(R.string.error_export_library_card) {
+        withContext(Dispatchers.IO) {
+            val bytes = if (sourceId == null) savedCharacters.read(cardId) else {
+                val conversation = requireNotNull(storage.dao.conversation(sourceId))
+                requireNotNull(readCardBytes(conversation)).also { check(characterCardId(it) == cardId) }
+            }
+            requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+        }
+        mutable.update { it.copy(notice = R.string.card_exported) }
+    }
+
+    private fun onCharacterSaved() {
+        mutable.update { it.copy(characterLibraryRevision = it.characterLibraryRevision + 1, notice = R.string.character_saved) }
     }
 
     suspend fun removeSavedCharacter(id: String) = withContext(Dispatchers.IO) { savedCharacters.remove(id) }

@@ -100,6 +100,8 @@ import app.nicecard.tavern.ui.WorldInfoLabels
 import kotlinx.coroutines.launch
 import java.awt.Desktop
 import java.awt.Frame
+import java.awt.KeyboardFocusManager
+import java.awt.Window
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.io.File
@@ -224,6 +226,9 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                 noMatches = tr("No characters match your search.", "没有匹配的角色。"),
                                 close = tr("Close", "关闭"),
                                 saved = tr("Saved to library", "已保存到角色库"),
+                                importCard = tr("Import card", "导入卡片"),
+                                exportCard = tr("Export character card", "导出角色卡"),
+                                cardActions = { name -> tr("Card actions for $name", "$name 的卡片操作") },
                                 remove = tr("Remove", "移除"),
                                 confirmRemove = tr("Remove this saved character?", "移除已保存的角色？"),
                                 removeMessage = tr("This removes the saved card from the library. Existing chats keep their own cards.",
@@ -232,12 +237,24 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                 error = tr("Couldn’t update the character library.", "无法更新角色库。"),
                             ),
                             enabled = interactive,
+                            revision = state.characterLibraryRevision,
+                            transferNotice = state.feedback?.takeIf { it == libraryCardSaved() || it == libraryCardExported() },
+                            transferError = state.feedback?.takeIf { it == libraryCardImportError() || it == libraryCardExportError() },
                             load = tavern::listCharacters,
                             sourceLabel = { recent ->
                                 val activity = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(recent.updatedAt)
                                 "${sessionTitle(recent)} · $activity"
                             },
                             select = { tavern.newChatWithCharacter(it) },
+                            importCard = {
+                                chooseFile(tr("Import character card", "导入角色卡"), characterCardFilter())
+                                    ?.let(tavern::importLibraryCard)
+                            },
+                            exportCard = { character ->
+                                val filename = if (character.isPng) "nicecard-character.png" else "nicecard-character.json"
+                                chooseFile(tr("Export character card", "导出角色卡"), characterCardFilter(), filename)
+                                    ?.let { tavern.exportLibraryCard(it, character) }
+                            },
                             remove = tavern::removeSavedCharacter,
                         )
                     }
@@ -248,7 +265,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                         onClick = {
                             chooseFile(
                                 tr("Import character card", "导入角色卡"),
-                                FileNameExtensionFilter(tr("Character cards (PNG, JSON)", "角色卡（PNG、JSON）"), "png", "json"),
+                                characterCardFilter(),
                             )?.let {
                                 showNewChat()
                                 tavern.importCard(it)
@@ -971,6 +988,9 @@ private fun providerName(provider: ModelPreset): String = when (provider) {
     else -> provider.name
 }
 
+private fun characterCardFilter() =
+    FileNameExtensionFilter(tr("Character cards (PNG, JSON)", "角色卡（PNG、JSON）"), "png", "json")
+
 private fun backupFileFilter() = FileNameExtensionFilter(tr("Chat backup (ZIP)", "聊天备份（ZIP）"), "zip")
 
 private fun chatOptionLabel(option: ChatOption, session: SessionSummary): String = when (option) {
@@ -1012,7 +1032,9 @@ private fun transferChat(option: ChatOption, tavern: DesktopTavern, active: Desk
 }
 
 private fun chooseFile(title: String, filter: FileNameExtensionFilter, saveName: String? = null): Path? {
-    val owner = Frame.getFrames().firstOrNull { it.isVisible }
+    val focused = KeyboardFocusManager.getCurrentKeyboardFocusManager().activeWindow
+    val owner = generateSequence(focused) { it.owner }.firstOrNull { it.isShowing && it.type != Window.Type.POPUP }
+        ?: Frame.getFrames().firstOrNull { it.isShowing }
     val picker = object : JFileChooser() {
         override fun approveSelection() {
             if (dialogType == SAVE_DIALOG && selectedFile?.exists() == true) {

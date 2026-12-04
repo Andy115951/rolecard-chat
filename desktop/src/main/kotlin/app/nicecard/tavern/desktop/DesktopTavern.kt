@@ -2,6 +2,7 @@ package app.nicecard.tavern.desktop
 
 import app.nicecard.tavern.CharacterCard
 import app.nicecard.tavern.CharacterCards
+import app.nicecard.tavern.characterCardId
 import app.nicecard.tavern.CharacterDetails
 import app.nicecard.tavern.ChatBackup
 import app.nicecard.tavern.ChatBackups
@@ -70,6 +71,7 @@ internal data class DesktopState(
     val committingMessage: Boolean = false,
     val partial: String? = null,
     val busy: Boolean = true,
+    val characterLibraryRevision: Int = 0,
     val feedback: String? = null,
 ) {
     val modelOverride: String? get() = active?.modelOverride
@@ -198,8 +200,28 @@ internal class DesktopTavern(
         val bytes = state.value.active?.backup?.originalCard ?: return null
         return work(tr("Couldn’t save the character.", "无法保存角色。")) {
             withContext(Dispatchers.IO) { storage.savedCharacters.save(bytes) }
-            feedback(tr("Character saved to the library.", "角色已保存到角色库。"))
+            onCharacterSaved()
         }
+    }
+
+    fun importLibraryCard(path: Path) = work(libraryCardImportError()) {
+        withContext(Dispatchers.IO) { storage.savedCharacters.save(storage.readCard(path)) }
+        onCharacterSaved()
+    }
+
+    fun exportLibraryCard(path: Path, character: LibraryCharacter<SessionSummary>) = work(libraryCardExportError()) {
+        withContext(Dispatchers.IO) {
+            val source = character.source?.takeUnless { character.saved }
+            val bytes = if (source == null) storage.savedCharacters.read(character.id) else {
+                requireNotNull(storage.readOriginalCard(source.id)).also { check(characterCardId(it) == character.id) }
+            }
+            storage.export(path, ChatBackup(bytes, emptyList()), ChatExportFormat.OriginalCard)
+        }
+        feedback(libraryCardExported())
+    }
+
+    private fun onCharacterSaved() {
+        state.update { it.copy(characterLibraryRevision = it.characterLibraryRevision + 1, feedback = libraryCardSaved()) }
     }
 
     suspend fun removeSavedCharacter(id: String) = withContext(Dispatchers.IO) { storage.savedCharacters.remove(id) }
@@ -713,6 +735,11 @@ internal fun canRegenerate(turns: List<ChatTurn>): Boolean =
 
 private fun replySizeError() =
     tr("The continuation is too long to save. Your original reply is still here.", "续写太长，无法保存。原回复仍保留。")
+
+internal fun libraryCardImportError() = tr("Couldn’t import this card. Choose a V2 or V3 PNG or JSON card.", "无法导入此角色卡。请选择 V2 或 V3 的 PNG 或 JSON 格式。")
+internal fun libraryCardExportError() = tr("Couldn’t export this character card.", "无法导出此角色卡。")
+internal fun libraryCardSaved() = tr("Character saved to the library.", "角色已保存到角色库。")
+internal fun libraryCardExported() = tr("Character card exported.", "角色卡已导出。")
 
 internal fun worldInfoLimited() =
     tr("Some entries use advanced rules or exceed the import limit.", "部分条目使用了高级规则或超出导入上限，已跳过。")

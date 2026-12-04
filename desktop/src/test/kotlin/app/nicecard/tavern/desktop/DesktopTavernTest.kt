@@ -484,6 +484,53 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun importsAndExportsLibraryCardsIndependentlyOfChats() = runBlocking<Unit> {
+        val folder = temporary.newFolder().toPath()
+        val store = DesktopStorage(folder.resolve("chats"))
+        val imported = CharacterCards.create("Iona", "Catalogues the fictional archive.", "Welcome.")
+        val cardFile = Files.write(folder.resolve("archive-card.json"), imported)
+        val invalid = Files.writeString(folder.resolve("invalid-card.json"), "{}")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, store, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            requireNotNull(tavern.importLibraryCard(cardFile)).join()
+            assertEquals(1, tavern.state.value.characterLibraryRevision)
+            assertEquals(libraryCardSaved(), tavern.state.value.feedback)
+            val saved = tavern.listCharacters().single()
+            assertTrue(saved.saved)
+            assertFalse(saved.isPng)
+            assertNull(saved.source)
+            assertNull(tavern.state.value.active)
+            assertTrue(store.list().isEmpty())
+
+            requireNotNull(tavern.importLibraryCard(invalid)).join()
+            assertEquals(libraryCardImportError(), tavern.state.value.feedback)
+            assertEquals(1, tavern.state.value.characterLibraryRevision)
+            assertEquals(listOf(saved), tavern.listCharacters())
+
+            val savedExport = folder.resolve("saved-export.json")
+            requireNotNull(tavern.exportLibraryCard(savedExport, saved)).join()
+            assertArrayEquals(imported, Files.readAllBytes(savedExport))
+            assertEquals(libraryCardExported(), tavern.state.value.feedback)
+            assertTrue(store.list().isEmpty())
+
+            requireNotNull(tavern.createCharacter("Arden", "Collects blue maps.", "") {}).join()
+            val session = requireNotNull(tavern.state.value.active)
+            val recent = tavern.listCharacters().single { it.name == "Arden" }
+            assertFalse(recent.saved)
+            val recentExport = folder.resolve("recent-export.json")
+            requireNotNull(tavern.exportLibraryCard(recentExport, recent)).join()
+            assertArrayEquals(session.backup.originalCard, Files.readAllBytes(recentExport))
+            assertEquals(session.summary.id, tavern.state.value.active?.summary?.id)
+            assertEquals(1, store.list().size)
+            assertEquals(listOf(saved.id), tavern.listCharacters().filter { it.saved }.map { it.id })
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun restoresAnEntireBackupThroughTheChatImportAction() = runBlocking {
         val root = temporary.newFolder().toPath()
         val source = DesktopStorage(root.resolve("source"))

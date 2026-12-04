@@ -191,8 +191,17 @@ private val NightPalette = darkColorScheme(
 
 @Composable
 private fun Tavern(state: TavernState, tavern: TavernViewModel) {
+    var intoCharacterLibrary by rememberSaveable { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) tavern.importCard(uri)
+        val intoLibrary = intoCharacterLibrary
+        intoCharacterLibrary = false
+        if (uri != null) {
+            if (intoLibrary) tavern.importLibraryCard(uri) else tavern.importCard(uri)
+        }
+    }
+    fun pickCard(intoLibrary: Boolean) {
+        intoCharacterLibrary = intoLibrary
+        picker.launch(arrayOf("image/png", "application/json", "application/octet-stream", "text/plain"))
     }
     var historyCardId by rememberSaveable { mutableStateOf<String?>(null) }
     val historyPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -228,6 +237,24 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
             tavern.exportChat(uri, id, exportFormat)
         }
     }
+    var libraryCardId by rememberSaveable { mutableStateOf<String?>(null) }
+    var libraryCardSourceId by rememberSaveable { mutableStateOf<String?>(null) }
+    val createLibraryCard = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val id = libraryCardId
+        val sourceId = libraryCardSourceId
+        libraryCardId = null
+        libraryCardSourceId = null
+        val uri = result.data?.data
+        if (result.resultCode == Activity.RESULT_OK && id != null && uri != null) {
+            tavern.exportLibraryCard(uri, id, sourceId)
+        }
+    }
+    fun exportLibraryCard(character: LibraryCharacter<Conversation>) {
+        libraryCardId = character.id
+        libraryCardSourceId = character.source?.id?.takeUnless { character.saved }
+        val (mime, filename) = cardExportTarget(character.isPng)
+        createLibraryCard.launch(exportDocument(mime, filename))
+    }
     val createLibrary = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) tavern.exportLibrary(uri)
     }
@@ -237,14 +264,9 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
         val (mime, filename) = when (format) {
             ChatExportFormat.Backup -> "application/zip" to "nicecard-conversation.zip"
             ChatExportFormat.SillyTavern -> "application/octet-stream" to "nicecard-conversation.jsonl"
-            ChatExportFormat.OriginalCard -> if (conversation.isPng) "image/png" to "nicecard-character.png"
-                else "application/json" to "nicecard-character.json"
+            ChatExportFormat.OriginalCard -> cardExportTarget(conversation.isPng)
         }
-        createDocument.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = mime
-            putExtra(Intent.EXTRA_TITLE, filename)
-        })
+        createDocument.launch(exportDocument(mime, filename))
     }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -308,10 +330,12 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
                 search,
                 { search = it },
                 { showCreateCharacter = true },
-                { picker.launch(arrayOf("image/png", "application/json", "application/octet-stream", "text/plain")) },
-                { pickHistory() },
-                { createLibrary.launch("nicecard-library.zip") },
-                tavern,
+                pickCard = { pickCard(false) },
+                pickHistory = { pickHistory() },
+                exportLibrary = { createLibrary.launch("nicecard-library.zip") },
+                pickLibraryCard = { pickCard(true) },
+                exportLibraryCard = ::exportLibraryCard,
+                tavern = tavern,
             )
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
@@ -356,8 +380,11 @@ private fun HomeScreen(
     pickCard: () -> Unit,
     pickHistory: () -> Unit,
     exportLibrary: () -> Unit,
+    pickLibraryCard: () -> Unit,
+    exportLibraryCard: (LibraryCharacter<Conversation>) -> Unit,
     tavern: TavernViewModel,
 ) {
+    val characters: @Composable () -> Unit = { CharacterLibraryAction(tavern, state, pickLibraryCard, exportLibraryCard) }
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
@@ -396,7 +423,7 @@ private fun HomeScreen(
                 )
                 ChatEntryActions(
                     tavern::startPlainChat, createCharacter, pickCard, pickHistory, enabled = !state.working,
-                    characters = { CharacterLibraryAction(tavern, enabled = !state.working) },
+                    characters = characters,
                 )
             }
         } else {
@@ -414,7 +441,7 @@ private fun HomeScreen(
                     pickHistory,
                     enabled = !state.working,
                     modifier = modifier.fillMaxWidth().padding(vertical = 12.dp),
-                    characters = { CharacterLibraryAction(tavern, enabled = !state.working) },
+                    characters = characters,
                 )
             }
             LazyColumn(
@@ -494,8 +521,22 @@ private fun HomeScreen(
     }
 }
 
+private fun exportDocument(mime: String, filename: String) = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+    addCategory(Intent.CATEGORY_OPENABLE)
+    type = mime
+    putExtra(Intent.EXTRA_TITLE, filename)
+}
+
+private fun cardExportTarget(isPng: Boolean) =
+    if (isPng) "image/png" to "nicecard-character.png" else "application/json" to "nicecard-character.json"
+
 @Composable
-private fun CharacterLibraryAction(tavern: TavernViewModel, enabled: Boolean) {
+private fun CharacterLibraryAction(
+    tavern: TavernViewModel,
+    state: TavernState,
+    importCard: () -> Unit,
+    exportCard: (LibraryCharacter<Conversation>) -> Unit,
+) {
     CharacterLibraryPicker(
         labels = CharacterLibraryLabels(
             title = stringResource(R.string.character_library),
@@ -506,19 +547,29 @@ private fun CharacterLibraryAction(tavern: TavernViewModel, enabled: Boolean) {
             noMatches = stringResource(R.string.no_matching_characters),
             close = stringResource(R.string.close_models),
             saved = stringResource(R.string.saved_character),
+            importCard = stringResource(R.string.import_library_card),
+            exportCard = stringResource(R.string.export_card),
+            cardActions = { name -> stringResource(R.string.library_card_actions, name) },
             remove = stringResource(R.string.remove),
             confirmRemove = stringResource(R.string.confirm_remove_saved_character),
             removeMessage = stringResource(R.string.remove_saved_character_message),
             cancel = stringResource(R.string.cancel),
             error = stringResource(R.string.error_character_library),
         ),
-        enabled = enabled,
+        enabled = !state.working,
+        revision = state.characterLibraryRevision,
+        transferNotice = state.notice?.takeIf { it == R.string.character_saved || it == R.string.card_exported }
+            ?.let { stringResource(it) },
+        transferError = state.error?.takeIf { it == R.string.error_import_library_card || it == R.string.error_export_library_card }
+            ?.let { stringResource(it) },
         load = tavern::listCharacters,
         sourceLabel = { recent ->
             val activity = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(recent.updatedAt)
             "${conversationTitle(recent)} · $activity"
         },
         select = { tavern.newChatWithCharacter(it) },
+        importCard = importCard,
+        exportCard = exportCard,
         remove = tavern::removeSavedCharacter,
     )
 }

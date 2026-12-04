@@ -9,7 +9,13 @@ import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 
-data class LibraryCharacter<T : Any>(val id: String, val name: String, val source: T?, val saved: Boolean)
+data class LibraryCharacter<T : Any>(
+    val id: String,
+    val name: String,
+    val source: T?,
+    val saved: Boolean,
+    val isPng: Boolean,
+)
 
 class SavedCharacterCards(private val directory: Path) {
     private val cardIdPattern = Regex("[A-Za-z0-9_-]{43}")
@@ -49,15 +55,16 @@ class SavedCharacterCards(private val directory: Path) {
             currentCoroutineContext().ensureActive()
             try {
                 val previous = recent[id]
-                val name = CharacterCards.read(read(id)).name
+                val bytes = read(id)
+                val name = CharacterCards.read(bytes).name
                 recent.remove(id)
-                LibraryCharacter(id, name, previous?.source, saved = true)
+                LibraryCharacter(id, name, previous?.source, saved = true, isPng = CharacterCards.isPng(bytes))
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
                 null
             }
         }
-        return saved + recent.values.map { LibraryCharacter(it.id, it.name, it.source, saved = false) }
+        return saved + recent.values.map { LibraryCharacter(it.id, it.name, it.source, saved = false, isPng = it.isPng) }
     }
 
     private fun ids(): List<String> {

@@ -6,9 +6,9 @@ import kotlinx.coroutines.ensureActive
 import java.security.MessageDigest
 import java.util.Base64
 
-data class RecentCharacter<T>(val source: T, val name: String, val id: String)
+data class RecentCharacter<T>(val source: T, val name: String, val id: String, val isPng: Boolean)
 
-internal fun characterCardId(bytes: ByteArray): String {
+fun characterCardId(bytes: ByteArray): String {
     val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
     return Base64.getUrlEncoder().withoutPadding().encodeToString(digest)
 }
@@ -22,7 +22,7 @@ suspend fun <T> recentCharacters(sources: List<T>, readCard: (T) -> ByteArray?):
             val bytes = readCard(source) ?: return@mapNotNull null
             val id = characterCardId(bytes)
             if (!seen.add(id)) return@mapNotNull null
-            RecentCharacter(source, CharacterCards.read(bytes).name, id)
+            RecentCharacter(source, CharacterCards.read(bytes).name, id, CharacterCards.isPng(bytes))
         } catch (failure: Exception) {
             if (failure is CancellationException) throw failure
             null

@@ -4,6 +4,10 @@
     <string name="empty_title">聊点什么？</string>
     <string name="empty_hint">可以直接聊天，也可以创建角色或导入角色卡。</string>
     <string name="new_chat">开始聊天</string>
+    <string name="import_library_card">导入卡片</string>
+    <string name="library_card_actions">%1$s 的卡片操作</string>
+    <string name="error_import_library_card">无法导入此角色卡。请选择 V2 或 V3 的 PNG 或 JSON 格式。</string>
+    <string name="error_export_library_card">无法导出此角色卡。</string>
     <string name="character_library">角色库</string>
     <string name="loading_character_library">正在加载角色…</string>
     <string name="no_characters">创建角色或导入角色卡后，可在这里找到该角色。</string>
