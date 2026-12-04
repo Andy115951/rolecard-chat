@@ -4,7 +4,7 @@
 
 好人卡（NiceCard Tavern）是一款受 SillyTavern 启发的独立角色聊天应用，支持 Android 和 Apple 芯片 Mac。导入角色卡即可开始对话，聊天记录保存在本机。没有角色卡也可以直接开始聊天。
 
-**当前状态** · Android 开发预览。调试版可以体验首聊流程。
+**当前状态** · Android 和 Apple 芯片 Mac 开发预览。
 
 [开发方案](docs/DEVELOPMENT.zh-CN.md)
 
@@ -14,7 +14,7 @@
 - 使用用户自备的 API Key 连接 OpenAI 兼容的聊天接口。
 - 流式接收回复，在本机保存会话，并在应用重启后继续聊天。
 
-Android 端计划使用 Kotlin、Jetpack Compose 和 Room。首个分发产物是 Android 测试 APK。
+Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compose Multiplatform，与 Android 共用聊天引擎。
 
 ## 构建调试 APK
 
