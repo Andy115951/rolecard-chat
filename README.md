@@ -38,7 +38,9 @@ Desktop chat files live in the app’s Application Support folder. The connectio
 
 ## Move a conversation
 
-Open a chat and choose **More → Export chat backup** to save a ZIP containing its title, messages and original card if present. Use **Restore backup** on the home screen to open it as a new conversation. You can also export the original card separately as PNG or JSON.
+Open a chat and choose **More → Export chat backup** to save a ZIP containing its title, messages and original card if present. Use **Import chat** on the home screen to open a ZIP as a new conversation. You can also export the original card separately as PNG or JSON.
+
+**Import chat** also opens one-on-one SillyTavern JSONL files up to 8 MB, preserving message order and reply alternatives. To continue with a character, open a chat with that character and choose **More → Import SillyTavern chat**. The imported conversation uses the current card and the filename as its title. System rows, attachments, and per-chat overrides are skipped.
 
 Backups contain the conversation text. They omit the connection profile and API key. Keep them somewhere you trust.
 

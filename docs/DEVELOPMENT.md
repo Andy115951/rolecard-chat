@@ -33,6 +33,7 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 - Archive and unarchive a chat without altering its messages, card, reply alternatives, or draft. Keep the archive status after restart and on the originating device.
 - Verify that both platforms read older backup versions. Keep local data and credentials on each device.
 - Prefer valid V3 metadata in dual-format PNGs and recover a valid V2 copy when V3 metadata is unusable. Skip V3 lore that uses regular expressions or decorators and show the compatibility notice. Preserve the original card bytes during export and restore.
+- Import a fictional SillyTavern one-on-one JSONL transcript from the home screen or with the current character card. Verify the selected reply, alternatives, filename title, original conversation, and request context for the next turn. [SillyTavern export implementation](https://github.com/SillyTavern/SillyTavern/blob/release/src/endpoints/chats.js)
 
 ## Acceptance for an internal APK
 

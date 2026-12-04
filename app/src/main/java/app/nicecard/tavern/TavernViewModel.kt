@@ -2,6 +2,7 @@ package app.nicecard.tavern
 
 import android.app.Application
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -114,13 +115,29 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         work(R.string.error_storage) { openCreatedChat(null, null, emptyList()) }
     }
 
-    fun restoreBackup(uri: Uri) = work(R.string.error_restore_backup) {
+    fun importConversation(uri: Uri, cardConversationId: String?) = work(
+        if (cardConversationId == null) R.string.error_import_history else R.string.error_import_sillytavern_history,
+    ) {
         val (backup, card) = withContext(Dispatchers.IO) {
-            val backup = ChatBackups.read(requireNotNull(app.contentResolver.openInputStream(uri)))
+            val resolver = app.contentResolver
+            val filename = runCatching {
+                resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { if (it.moveToFirst()) it.getString(0) else null }
+            }.getOrNull()
+            val backup = if (cardConversationId == null) {
+                ChatImports.read(requireNotNull(resolver.openInputStream(uri)), filename)
+            } else {
+                val source = requireNotNull(storage.dao.conversation(cardConversationId))
+                require(!source.isPlain)
+                val cardBytes = storage.originalCard(source).inputStream().use {
+                    it.readBounded(CharacterCards.MAX_FILE_BYTES)
+                }
+                ChatImports.readSillyTavern(requireNotNull(resolver.openInputStream(uri)), filename, cardBytes)
+            }
             backup to backup.originalCard?.let(CharacterCards::read)
         }
         openCreatedChat(backup.originalCard, card, backup.turns, backup.alternatives, backup.title)
-        mutable.update { it.copy(notice = R.string.backup_restored) }
+        mutable.update { it.copy(notice = R.string.history_imported) }
     }
 
     fun exportChat(uri: Uri, id: String, cardOnly: Boolean) = work(R.string.error_export) {

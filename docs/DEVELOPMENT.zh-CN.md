@@ -33,6 +33,7 @@ UI 使用 Kotlin 和 Jetpack Compose，会话用 Room 存储，连接配置用 A
 - 会话能归档和移回，消息、角色卡、候选回复和草稿继续保留。归档状态保存在本机，重启后仍生效。
 - 双端都能读取旧版备份。每台设备各自保存聊天数据和连接密钥。
 - 同时带 V2 和 V3 数据的 PNG 优先读取有效的 V3。V3 数据损坏时，回读有效的 V2。遇到使用正则或装饰指令的 V3 世界书条目时，跳过该条目并显示兼容提示。导出和恢复时保留角色卡原始文件。
+- 从首页或使用当前角色卡导入一份虚构的酒馆单聊 JSONL。确认选中的回复、候选回复、文件名标题和原会话正确，下一条请求沿用导入的上下文。[SillyTavern 导出实现](https://github.com/SillyTavern/SillyTavern/blob/release/src/endpoints/chats.js)
 
 ## 内测 APK 验收
 

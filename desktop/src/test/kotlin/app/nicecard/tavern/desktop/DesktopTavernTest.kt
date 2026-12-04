@@ -53,7 +53,7 @@ class DesktopTavernTest {
                 }
                 val tavern = DesktopTavern(scope, store, keys)
                 withTimeout(5_000) { tavern.state.first { !it.busy } }
-                tavern.restore(source)
+                tavern.importConversation(source)
                 val restored = withTimeout(5_000) { tavern.state.first { !it.busy && it.active != null }.active!! }
                 assertArrayEquals(card, restored.backup.originalCard)
                 assertEquals(original, restored.backup.turns)
@@ -121,6 +121,55 @@ class DesktopTavernTest {
         Files.writeString(titleFile, "")
         assertEquals("Which map is next?", storage.list().single().title)
         assertEquals("Which map is next?", Files.readString(titleFile))
+    }
+
+    @Test
+    fun continuesImportedSillyTavernHistoryWithTheSelectedCard() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val store = DesktopStorage(root.resolve("conversations"))
+        val card = """{"spec":"chara_card_v2","spec_version":"2.0","data":{"name":"Iona"}}""".encodeToByteArray()
+        val original = store.create(ChatBackup(card, listOf(ChatTurn("assistant", "Original opening."))))
+        val file = root.resolve("Cobalt map.jsonl")
+        Files.writeString(file, """
+            {"chat_metadata":{},"user_name":"unused","character_name":"unused"}
+            {"name":"Visitor","is_user":true,"mes":"Where is the cobalt map?"}
+            {"name":"Iona","is_user":false,"mes":"On the desk.","swipe_id":1,"swipes":["On the stairs.","On the desk."]}
+        """.trimIndent())
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val connection = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
+                val keys = object : DesktopConnectionStore {
+                    override fun load() = connection
+                    override fun save(connection: ModelConnection) = Unit
+                }
+                val tavern = DesktopTavern(scope, store, keys)
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                tavern.open(original.summary.id)?.join()
+                tavern.importConversation(file, withCurrentCard = true)
+                val imported = withTimeout(5_000) {
+                    tavern.state.first { !it.busy && it.active?.summary?.title == "Cobalt map" }.active!!
+                }
+                assertArrayEquals(card, imported.backup.originalCard)
+                assertEquals(listOf("On the stairs.", "On the desk."), imported.backup.alternatives[1])
+                assertEquals("On the desk.", imported.backup.turns.last().content)
+                assertEquals("Original opening.", store.open(original.summary.id).backup.turns.single().content)
+
+                tavern.switchReply(-1)
+                withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.turns?.last()?.content == "On the stairs." } }
+                tavern.draft("Can I borrow it?")
+                server.enqueue(stream("Of course."))
+                tavern.send()
+                withTimeout(5_000) { tavern.state.first { it.partial == null && it.active?.backup?.turns?.last()?.content == "Of course." } }
+                val messages = JSONObject(server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8()).getJSONArray("messages")
+                assertTrue(messages.getJSONObject(0).getString("content").contains("Character: Iona"))
+                assertEquals("Where is the cobalt map?", messages.getJSONObject(1).getString("content"))
+                assertEquals("On the stairs.", messages.getJSONObject(2).getString("content"))
+                assertEquals("Can I borrow it?", messages.getJSONObject(3).getString("content"))
+            }
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test

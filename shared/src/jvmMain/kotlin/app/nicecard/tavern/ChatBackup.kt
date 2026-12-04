@@ -23,15 +23,30 @@ object ChatBackups {
     private const val PNG = "card.png"
     private const val JSON = "card.json"
     private const val MAX_METADATA = 16 * 1024 * 1024
-    private const val MAX_TURNS = 20_000
-    private const val MAX_TURN_CHARS = 256 * 1024
+    internal const val MAX_TURNS = 20_000
+    internal const val MAX_TURN_CHARS = 256 * 1024
     private val roles = setOf("user", "assistant")
 
     fun write(destination: OutputStream, backup: ChatBackup) {
         val card = backup.originalCard
         require(card == null || card.size <= CharacterCards.MAX_FILE_BYTES)
+        val filename = cardFilename(card)
+        val metadata = encodeManifest(backup, filename)
+        ZipOutputStream(destination).use { zip ->
+            zip.entry(MANIFEST, metadata)
+            if (filename != null) zip.entry(filename, requireNotNull(card))
+        }
+    }
+
+    internal fun validateImportedMessages(backup: ChatBackup) {
+        encodeManifest(backup, cardFilename(backup.originalCard))
+    }
+
+    private fun cardFilename(card: ByteArray?): String? =
+        card?.let { if (CharacterCards.isPng(it)) PNG else JSON }
+
+    private fun encodeManifest(backup: ChatBackup, filename: String?): ByteArray {
         require(backup.turns.size <= MAX_TURNS)
-        val filename = card?.let { if (CharacterCards.isPng(it)) PNG else JSON }
         val turns = JSONArray()
         require(backup.alternatives.keys.all { it in backup.turns.indices })
         var contentLength = 0L
@@ -58,10 +73,7 @@ object ChatBackups {
             }
             .toString().encodeToByteArray()
         require(metadata.size <= MAX_METADATA)
-        ZipOutputStream(destination).use { zip ->
-            zip.entry(MANIFEST, metadata)
-            if (filename != null) zip.entry(filename, requireNotNull(card))
-        }
+        return metadata
     }
 
     fun read(source: InputStream): ChatBackup {

@@ -1,0 +1,5 @@
+{"chat_metadata":{"scenario":"Archive-only override"},"user_name":"unused","character_name":"unused"}
+{"name":"Arden Vale","is_user":false,"is_system":false,"mes":"The observatory is open."}
+{"name":"System","is_user":false,"is_system":true,"mes":"System marker."}
+{"name":"Visitor","is_user":true,"is_system":false,"mes":"Where is the cobalt comet?"}
+{"name":"Arden Vale","is_user":false,"is_system":false,"mes":"At the north window.","swipe_id":1,"swipes":["Look past the dome.","Old wording.",null,"Look past the dome."]}

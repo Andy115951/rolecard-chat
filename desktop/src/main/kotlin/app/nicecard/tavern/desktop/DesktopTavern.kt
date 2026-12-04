@@ -4,6 +4,7 @@ import app.nicecard.tavern.CharacterCard
 import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.ChatBackup
 import app.nicecard.tavern.ChatDraft
+import app.nicecard.tavern.ChatImports
 import app.nicecard.tavern.ChatTurn
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 import app.nicecard.tavern.ModelClient
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
 
@@ -107,9 +109,30 @@ internal class DesktopTavern(
         dismissCardSelection()
     }
 
-    fun restore(path: Path) = work(tr("Couldn’t restore this conversation backup.", "无法恢复这个聊天备份。")) {
-        openNew(withContext(Dispatchers.IO) { storage.importBackup(path) })
-        feedback(tr("Backup restored as a new chat.", "已恢复为新会话。"))
+    fun importConversation(path: Path, withCurrentCard: Boolean = false) {
+        val card = if (withCurrentCard) state.value.active?.backup?.originalCard ?: return else null
+        val error = if (card == null) {
+            tr(
+                "Couldn’t import this chat. Choose a NiceCard ZIP backup or a one-on-one SillyTavern JSONL file up to 8 MB.",
+                "无法导入。请选择好人卡 ZIP 备份，或不超过 8 MB 的酒馆单聊 JSONL 文件。",
+            )
+        } else {
+            tr(
+                "Couldn’t import this chat. Choose a one-on-one SillyTavern JSONL file up to 8 MB.",
+                "无法导入。请选择不超过 8 MB 的酒馆单聊 JSONL 文件。",
+            )
+        }
+        work(error) {
+            val session = withContext(Dispatchers.IO) {
+                val input = Files.newInputStream(path)
+                val name = path.fileName.toString()
+                val backup = if (card == null) ChatImports.read(input, name)
+                else ChatImports.readSillyTavern(input, name, card)
+                storage.create(backup)
+            }
+            openNew(session)
+            feedback(tr("Opened as a new conversation.", "已导入为新会话。"))
+        }
     }
 
     fun export(path: Path, cardOnly: Boolean) {

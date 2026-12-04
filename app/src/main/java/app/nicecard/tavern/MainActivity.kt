@@ -159,8 +159,16 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) tavern.importCard(uri)
     }
-    val backupPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) tavern.restoreBackup(uri)
+    var historyCardId by rememberSaveable { mutableStateOf<String?>(null) }
+    val historyPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val cardId = historyCardId
+        historyCardId = null
+        if (uri != null) tavern.importConversation(uri, cardId)
+    }
+    fun pickHistory(cardId: String? = null) {
+        historyCardId = cardId
+        // Document providers give .jsonl files several different MIME types.
+        historyPicker.launch(arrayOf("*/*"))
     }
     var exportId by rememberSaveable { mutableStateOf<String?>(null) }
     var cardOnly by rememberSaveable { mutableStateOf(false) }
@@ -201,6 +209,9 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
         }
     }
     val active = state.active
+    LaunchedEffect(active?.conversation?.id) {
+        if (archivedOnly && active?.conversation?.isArchived == false) showArchive(false)
+    }
     BackHandler(enabled = state.showConnection || active != null || archivedOnly) {
         when {
             state.showConnection -> tavern.dismissConnection()
@@ -212,9 +223,13 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
     Box(Modifier.fillMaxSize()) {
         when {
             state.showConnection -> ConnectionScreen(state, tavern)
-            active != null -> ConversationScreen(state, active, tavern) { justCard ->
-                export(active.conversation, justCard)
-            }
+            active != null -> ConversationScreen(
+                state,
+                active,
+                tavern,
+                importHistory = { pickHistory(active.conversation.id) },
+                export = { justCard -> export(active.conversation, justCard) },
+            )
             else -> HomeScreen(
                 state,
                 archivedOnly,
@@ -222,7 +237,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
                 search,
                 { search = it },
                 { picker.launch(arrayOf("image/png", "application/json", "application/octet-stream", "text/plain")) },
-                { backupPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
+                { pickHistory() },
                 tavern,
             )
         }
@@ -241,7 +256,7 @@ private fun HomeScreen(
     search: String,
     changeSearch: (String) -> Unit,
     pickCard: () -> Unit,
-    pickBackup: () -> Unit,
+    pickHistory: () -> Unit,
     tavern: TavernViewModel,
 ) {
     Column(Modifier.fillMaxSize()) {
@@ -280,7 +295,7 @@ private fun HomeScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
-                ChatEntryActions(tavern::startPlainChat, pickCard, pickBackup, enabled = !state.working)
+                ChatEntryActions(tavern::startPlainChat, pickCard, pickHistory, enabled = !state.working)
             }
         } else {
             val fallback = stringResource(R.string.plain_chat)
@@ -354,7 +369,7 @@ private fun HomeScreen(
             if (!archivedOnly) ChatEntryActions(
                 tavern::startPlainChat,
                 pickCard,
-                pickBackup,
+                pickHistory,
                 enabled = !state.working,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
             )
@@ -366,7 +381,7 @@ private fun HomeScreen(
 private fun ChatEntryActions(
     start: () -> Unit,
     importCard: () -> Unit,
-    restoreBackup: () -> Unit,
+    importHistory: () -> Unit,
     enabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -382,8 +397,8 @@ private fun ChatEntryActions(
             TextButton(onClick = importCard, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.import_card))
             }
-            TextButton(onClick = restoreBackup, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.restore_backup))
+            TextButton(onClick = importHistory, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.import_history))
             }
         }
     }
@@ -426,6 +441,7 @@ private fun ConversationScreen(
     state: TavernState,
     chat: ActiveChat,
     tavern: TavernViewModel,
+    importHistory: () -> Unit,
     export: (Boolean) -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -480,6 +496,10 @@ private fun ConversationScreen(
                         onClick = { menuOpen = false; export(false) },
                     )
                     if (!chat.conversation.isPlain) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.import_sillytavern_history)) },
+                            onClick = { menuOpen = false; importHistory() },
+                        )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.export_card)) },
                             onClick = { menuOpen = false; export(true) },

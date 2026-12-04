@@ -63,10 +63,41 @@ class ChatBackupsTest {
     @Test
     fun canRestoreThePreviousVersionWithoutAlternatives() {
         val old = """{"format":"nicecard-conversation","version":1,"card":null,"messages":[{"role":"user","content":"Hello"}]}"""
-        val restored = ChatBackups.read(zip("conversation.json" to old).inputStream())
+        val restored = ChatImports.read(zip("conversation.json" to old).inputStream(), "an-old-archive.zip")
         assertEquals(listOf(ChatTurn("user", "Hello")), restored.turns)
         assertEquals(emptyMap<Int, List<String>>(), restored.alternatives)
         assertNull(restored.title)
+    }
+
+    @Test
+    fun sillyTavernHistoryKeepsTextOrderAndTheEditedSelectedSwipe() {
+        val input = requireNotNull(javaClass.getResourceAsStream("/moon-chart-history.jsonl")).readBytes()
+        val recovered = ChatImports.read(input.inputStream(), "Moon chart.JSONL")
+        assertEquals("Moon chart", recovered.title)
+        assertNull(recovered.originalCard)
+        assertEquals(
+            listOf(
+                ChatTurn("assistant", "The observatory is open."),
+                ChatTurn("user", "Where is the cobalt comet?"),
+                ChatTurn("assistant", "At the north window."),
+            ),
+            recovered.turns,
+        )
+        assertEquals(mapOf(2 to listOf("Look past the dome.", "At the north window.")), recovered.alternatives)
+        assertEquals(recovered, roundTrip(recovered))
+        val withBom = "\uFEFF\n".encodeToByteArray() + input
+        assertEquals(recovered, ChatImports.read(withBom.inputStream(), "Moon chart.jsonl"))
+    }
+
+    @Test
+    fun rejectsMalformedAndMultipleCharacterHistoryWithoutReturningPartialMessages() {
+        val first = """{"name":"Arden","is_user":false,"mes":"First"}"""
+        val other = """{"name":"Iona","is_user":false,"mes":"Second"}"""
+        for (file in listOf("$first\n$other", "$first\ntruncated", "$first unexpected", """{"chat_metadata":{}}""")) {
+            assertThrows(Exception::class.java) {
+                ChatImports.read(file.byteInputStream(), "history.jsonl")
+            }
+        }
     }
 
     @Test

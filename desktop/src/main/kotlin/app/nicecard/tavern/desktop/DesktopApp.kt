@@ -35,6 +35,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -123,6 +124,12 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
     var archivedOnly by remember { mutableStateOf(false) }
     val interactive = !state.busy && state.partial == null
     val active = state.active
+    LaunchedEffect(active?.summary?.id) {
+        if (archivedOnly && active?.summary?.isArchived == false) {
+            archivedOnly = false
+            search = ""
+        }
+    }
     fun showNewChat() {
         showList = false
         if (archivedOnly) search = ""
@@ -159,15 +166,15 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                     TextButton(
                         onClick = {
                             chooseFile(
-                                tr("Restore backup", "恢复备份"),
-                                backupFileFilter(),
+                                tr("Import chat", "导入聊天"),
+                                FileNameExtensionFilter(tr("Chat files (ZIP, JSONL)", "聊天文件（ZIP、JSONL）"), "zip", "jsonl"),
                             )?.let {
                                 showNewChat()
-                                tavern.restore(it)
+                                tavern.importConversation(it)
                             }
                         },
                         enabled = interactive,
-                    ) { Text(tr("Restore backup", "恢复备份")) }
+                    ) { Text(tr("Import chat", "导入聊天")) }
                     HorizontalDivider()
                     if (archivedOnly || state.sessions.any { it.isArchived }) {
                         FilterChip(
@@ -285,20 +292,32 @@ private fun ColumnScope.ChatPane(tavern: DesktopTavern, state: DesktopState, act
                     },
                 )
                 val originalCard = active.backup.originalCard
-                if (originalCard != null) DropdownMenuItem(
-                    text = { Text(tr("Export original card", "导出原始角色卡")) },
-                    onClick = {
-                        menu = false
-                        val extension = if (CharacterCards.isPng(originalCard)) "png" else "json"
-                        chooseFile(
-                            tr("Export original card", "导出原始角色卡"),
-                            FileNameExtensionFilter(tr("Character card", "角色卡"), extension),
-                            "nicecard-character.$extension",
-                        )?.let {
-                            tavern.export(it, cardOnly = true)
-                        }
-                    },
-                )
+                if (originalCard != null) {
+                    DropdownMenuItem(
+                        text = { Text(tr("Import SillyTavern chat", "导入酒馆聊天")) },
+                        onClick = {
+                            menu = false
+                            chooseFile(
+                                tr("Import SillyTavern chat", "导入酒馆聊天"),
+                                FileNameExtensionFilter(tr("Chat history (JSONL)", "聊天记录（JSONL）"), "jsonl"),
+                            )?.let { tavern.importConversation(it, withCurrentCard = true) }
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(tr("Export original card", "导出原始角色卡")) },
+                        onClick = {
+                            menu = false
+                            val extension = if (CharacterCards.isPng(originalCard)) "png" else "json"
+                            chooseFile(
+                                tr("Export original card", "导出原始角色卡"),
+                                FileNameExtensionFilter(tr("Character card", "角色卡"), extension),
+                                "nicecard-character.$extension",
+                            )?.let {
+                                tavern.export(it, cardOnly = true)
+                            }
+                        },
+                    )
+                }
             }
         }
     }
