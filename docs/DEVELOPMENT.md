@@ -36,6 +36,7 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 - Import a fictional SillyTavern one-on-one JSONL transcript from the home screen or with the current character card. Verify the selected reply, alternatives, filename title, original conversation, and request context for the next turn. [SillyTavern export implementation](https://github.com/SillyTavern/SillyTavern/blob/release/src/endpoints/chats.js)
 - Test the model connection with a fixed prompt. Verify reply text, invalid input, and provider errors. Preserve the current draft, chat history, and stored connection settings until the user saves.
 - Upgrade a stored single connection, save a second address, and switch back with a blank key. Reopen the app and verify that both encrypted profiles remain available and that key reuse matches the exact HTTPS address.
+- Display common Markdown in completed replies and keep the original turn text for storage, export, and full-message copying. Verify selection and code copying on a narrow screen. Use the CommonMark parser and render local text nodes. [CommonMark parser](https://github.com/commonmark/commonmark-java)
 
 ## Acceptance for an internal APK
 

@@ -27,6 +27,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,11 +61,15 @@ import app.nicecard.tavern.addNames
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ConnectionTestControls
 import app.nicecard.tavern.ui.ConversationSearchField
+import app.nicecard.tavern.ui.MessageBubble
+import app.nicecard.tavern.ui.MessageLabels
 import app.nicecard.tavern.ui.RenameConversationDialog
 import app.nicecard.tavern.ui.SavedConnections
 import kotlinx.coroutines.launch
 import java.awt.Desktop
 import java.awt.Frame
+import java.awt.Toolkit
+import java.awt.datatransfer.StringSelection
 import java.io.File
 import java.nio.file.Path
 import java.text.DateFormat
@@ -125,6 +131,20 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
     var showList by remember { mutableStateOf(true) }
     var search by remember { mutableStateOf("") }
     var archivedOnly by remember { mutableStateOf(false) }
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val copy: (String) -> Unit = { text ->
+        val success = runCatching {
+            Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
+        }.isSuccess
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            snackbar.showSnackbar(
+                if (success) tr("Copied to clipboard.", "已复制到剪贴板。")
+                else tr("Couldn’t copy to the clipboard.", "无法复制到剪贴板。"),
+            )
+        }
+    }
     val interactive = !state.busy && state.partial == null
     val active = state.active
     LaunchedEffect(active?.summary?.id) {
@@ -231,7 +251,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                     if (active == null) {
                         EmptyChat(startChat, interactive)
                     } else {
-                        ChatPane(tavern, state, active, if (wide) null else { { showList = true } })
+                        ChatPane(tavern, state, active, copy, if (wide) null else { { showList = true } })
                     }
                     if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     state.feedback?.takeUnless { state.configuring }?.let {
@@ -240,6 +260,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                 }
             }
         }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
     if (state.configuring) ConnectionDialog(tavern, state)
     state.cardSelection?.let { CardDialog(it, state.busy, state.feedback, tavern::dismissCardSelection, tavern::confirmCard) }
@@ -259,13 +280,25 @@ private fun EmptyChat(startChat: () -> Unit, enabled: Boolean) {
 }
 
 @Composable
-private fun ColumnScope.ChatPane(tavern: DesktopTavern, state: DesktopState, active: DesktopSession, back: (() -> Unit)?) {
+private fun ColumnScope.ChatPane(
+    tavern: DesktopTavern,
+    state: DesktopState,
+    active: DesktopSession,
+    copy: (String) -> Unit,
+    back: (() -> Unit)?,
+) {
     val turns = active.backup.turns
     val interactive = !state.busy && state.partial == null
     var edit by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var menu by remember(active.summary.id) { mutableStateOf(false) }
     var renaming by remember(active.summary.id) { mutableStateOf(false) }
     val assistant = active.card?.name ?: tr("Assistant", "助手")
+    val messageLabels = MessageLabels(
+        tr("Message actions", "消息操作"),
+        tr("Copy message", "复制消息"),
+        tr("Copy code", "复制代码"),
+        tr("Edit message", "编辑消息"),
+    )
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         if (back != null) TextButton(onClick = back) { Text(tr("Chats", "会话")) }
         Text(
@@ -331,14 +364,19 @@ private fun ColumnScope.ChatPane(tavern: DesktopTavern, state: DesktopState, act
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         state.partial?.let {
-            item { Bubble(assistant, it.ifBlank { tr("Waiting for a reply…", "正在等待回复…") }, false) }
+            item {
+                MessageBubble(
+                    assistant, it.ifBlank { tr("Waiting for a reply…", "正在等待回复…") },
+                    own = false, labels = messageLabels, streaming = true,
+                )
+            }
         }
         itemsIndexed(turns.asReversed()) { reversed, turn ->
             val index = turns.lastIndex - reversed
             val own = turn.role == "user"
-            Bubble(
+            MessageBubble(
                 if (own) tr("You", "你") else assistant,
-                turn.content, own,
+                turn.content, own, messageLabels, copy = copy,
                 edit = if (own && interactive) ({ edit = index }) else null,
             )
         }
@@ -382,25 +420,6 @@ private fun ColumnScope.ChatPane(tavern: DesktopTavern, state: DesktopState, act
         onDismiss = { renaming = false },
         onSave = { renaming = false; tavern.renameConversation(it) },
     )
-}
-
-@Composable
-private fun Bubble(speaker: String, content: String, own: Boolean, edit: (() -> Unit)? = null) {
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (own) Alignment.End else Alignment.Start) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(if (own) 0.82f else 0.93f),
-            color = if (own) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-            shape = MaterialTheme.shapes.large,
-        ) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(speaker, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-                    if (edit != null) TextButton(onClick = edit) { Text(tr("Edit", "编辑")) }
-                }
-                Text(content, style = MaterialTheme.typography.bodyLarge)
-            }
-        }
-    }
 }
 
 @Composable

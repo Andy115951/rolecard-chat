@@ -28,6 +28,8 @@ Each HTTPS address keeps its own model ID and API key. To switch, choose an entr
 
 In a conversation, use **Regenerate reply** to try another version of the latest model response. You can switch between the available replies. **Edit message** sends an edited user message in a new conversation using the preceding context, while the original history stays available.
 
+Finished replies display headings, emphasis, lists, quotes, and code. Select a passage to copy it, open **Message actions → Copy message** to copy the original text, or use **Copy code** on a code block. Images use their text labels and links are shown as text.
+
 Search by title in the conversation list, or choose **More → Rename chat** inside a conversation. Free chats use a short excerpt of the first message you send as their default title.
 
 Use **More → Archive chat** to move a conversation out of the main list. Open **Archived** to find and continue it, or choose **More → Move to chats** to bring it back. An imported ZIP opens as a regular chat.

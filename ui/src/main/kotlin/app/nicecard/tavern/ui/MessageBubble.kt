@@ -1,0 +1,171 @@
+package app.nicecard.tavern.ui
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import app.nicecard.tavern.MessageBlock
+import app.nicecard.tavern.MessageMarkdown
+import app.nicecard.tavern.MessageStyle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+data class MessageLabels(val actions: String, val copy: String, val copyCode: String, val edit: String)
+
+@Composable
+fun MessageBubble(
+    speaker: String,
+    content: String,
+    own: Boolean,
+    labels: MessageLabels,
+    copy: ((String) -> Unit)? = null,
+    edit: (() -> Unit)? = null,
+    streaming: Boolean = false,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (own) Alignment.End else Alignment.Start) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(if (own) 0.82f else 0.93f),
+            shape = MaterialTheme.shapes.large,
+            color = if (own) scheme.primaryContainer else scheme.surface,
+            contentColor = if (own) scheme.onPrimaryContainer else scheme.onSurface,
+        ) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        speaker,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (own) scheme.onPrimaryContainer else scheme.primary,
+                    )
+                    if (copy != null || edit != null) {
+                        MessageActions(labels, copy?.let { { it(content) } }, edit)
+                    }
+                }
+                if (streaming) {
+                    Text(content, style = MaterialTheme.typography.bodyLarge)
+                } else {
+                    SelectionContainer {
+                        if (own) Text(content, style = MaterialTheme.typography.bodyLarge)
+                        else FormattedReply(content, copy, labels.copyCode)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessageActions(labels: MessageLabels, copy: (() -> Unit)?, edit: (() -> Unit)?) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(
+            onClick = { open = true },
+            modifier = Modifier.semantics { contentDescription = labels.actions },
+        ) {
+            Text("⋯", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.headlineSmall)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (copy != null) DropdownMenuItem(
+                text = { Text(labels.copy) },
+                onClick = { open = false; copy() },
+            )
+            if (edit != null) DropdownMenuItem(
+                text = { Text(labels.edit) },
+                onClick = { open = false; edit() },
+            )
+        }
+    }
+}
+
+@Composable
+private fun FormattedReply(content: String, copy: ((String) -> Unit)?, copyLabel: String) {
+    val blocks by key(content) {
+        produceState(listOf<MessageBlock>(MessageBlock.Text(content))) {
+            value = withContext(Dispatchers.Default) {
+                try {
+                    MessageMarkdown.render(content)
+                } catch (_: RuntimeException) {
+                    listOf(MessageBlock.Text(content))
+                }
+            }
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (block in blocks) when (block) {
+            is MessageBlock.Text -> StyledMessageText(block, MaterialTheme.colorScheme.surfaceVariant)
+            is MessageBlock.CodeSnippet -> Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column {
+                    if (copy != null) TextButton(
+                        onClick = { copy(block.content) },
+                        modifier = Modifier.align(Alignment.End),
+                    ) { Text(copyLabel) }
+                    Text(
+                        block.content,
+                        modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            MessageBlock.Divider -> HorizontalDivider()
+        }
+    }
+}
+
+@Composable
+private fun StyledMessageText(block: MessageBlock.Text, codeBackground: Color) {
+    val text = remember(block, codeBackground) {
+        buildAnnotatedString {
+            append(block.content)
+            for (span in block.spans) addStyle(
+                when (span.style) {
+                    MessageStyle.Strong -> SpanStyle(fontWeight = FontWeight.Bold)
+                    MessageStyle.Emphasis -> SpanStyle(fontStyle = FontStyle.Italic)
+                    MessageStyle.Code -> SpanStyle(fontFamily = FontFamily.Monospace, background = codeBackground)
+                    MessageStyle.LinkLabel -> SpanStyle(textDecoration = TextDecoration.Underline)
+                },
+                span.start,
+                span.end,
+            )
+        }
+    }
+    Text(text, style = if (block.heading) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge)
+}

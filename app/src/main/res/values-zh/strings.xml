@@ -86,6 +86,11 @@
     <string name="next_reply">下一个回复</string>
     <string name="reply_position">%1$d / %2$d</string>
     <string name="edit_message">编辑消息</string>
+    <string name="message_actions">消息操作</string>
+    <string name="copy_message">复制消息</string>
+    <string name="copy_code">复制代码</string>
+    <string name="message_copied">已复制到剪贴板。</string>
+    <string name="copy_failed">无法复制到剪贴板。</string>
     <string name="edit_message_hint">编辑后的消息会发到新会话，当前会话仍然保留。</string>
     <string name="send_in_new_chat">发到新会话</string>
 </resources>

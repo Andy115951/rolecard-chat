@@ -36,6 +36,7 @@ UI 使用 Kotlin 和 Jetpack Compose，会话用 Room 存储，连接配置用 A
 - 从首页或使用当前角色卡导入一份虚构的酒馆单聊 JSONL。确认选中的回复、候选回复、文件名标题和原会话正确，下一条请求沿用导入的上下文。[SillyTavern 导出实现](https://github.com/SillyTavern/SillyTavern/blob/release/src/endpoints/chats.js)
 - 使用固定的短消息测试模型连接。确认收到回复、输入无效和供应商报错时的提示。草稿、聊天记录和已保存的连接配置由各自的操作管理。
 - 升级已存有一组连接的旧版本，再保存另一个服务地址，并留空密钥切回原连接。重开应用后仍能选择两组加密配置，密钥只在 HTTPS 地址完全匹配时复用。
+- 完成的回复显示常见 Markdown 格式，存储、导出和整条复制均使用消息原文。在窄屏上验证文字选取和复制代码。使用 CommonMark 解析器并渲染本地文本节点。[CommonMark 解析器](https://github.com/commonmark/commonmark-java)
 
 ## 内测 APK 验收
 

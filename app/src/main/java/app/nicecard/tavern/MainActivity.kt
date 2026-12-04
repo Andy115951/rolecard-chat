@@ -1,9 +1,13 @@
 package app.nicecard.tavern
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.os.Bundle
+import android.os.PersistableBundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -67,6 +71,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -76,6 +81,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -93,9 +99,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ConnectionTestControls
+import app.nicecard.tavern.ui.MessageBubble
+import app.nicecard.tavern.ui.MessageLabels
 import app.nicecard.tavern.ui.ConversationSearchField
 import app.nicecard.tavern.ui.RenameConversationDialog
 import app.nicecard.tavern.ui.SavedConnections
+import kotlinx.coroutines.launch
 import java.io.File
 import java.text.DateFormat
 
@@ -204,6 +213,24 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
         })
     }
     val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val copyLabel = stringResource(R.string.app_name)
+    val copied = stringResource(R.string.message_copied)
+    val copyFailed = stringResource(R.string.copy_failed)
+    val copyMessage: (String) -> Unit = { text ->
+        val clip = ClipData.newPlainText(copyLabel, text)
+        clip.description.extras = PersistableBundle().apply {
+            putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+        }
+        val success = runCatching {
+            requireNotNull(context.getSystemService(ClipboardManager::class.java)).setPrimaryClip(clip)
+        }.isSuccess
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            snackbar.showSnackbar(if (success) copied else copyFailed)
+        }
+    }
     val notice = state.notice?.let { stringResource(it) }
     LaunchedEffect(notice) {
         if (notice != null) {
@@ -230,6 +257,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
                 state,
                 active,
                 tavern,
+                copy = copyMessage,
                 importHistory = { pickHistory(active.conversation.id) },
                 export = { justCard -> export(active.conversation, justCard) },
             )
@@ -444,6 +472,7 @@ private fun ConversationScreen(
     state: TavernState,
     chat: ActiveChat,
     tavern: TavernViewModel,
+    copy: (String) -> Unit,
     importHistory: () -> Unit,
     export: (Boolean) -> Unit,
 ) {
@@ -454,6 +483,12 @@ private fun ConversationScreen(
     val interactive = !state.working && !state.streaming
     val title = conversationTitle(chat.conversation)
     val assistant = chat.card?.name ?: stringResource(R.string.assistant)
+    val messageLabels = MessageLabels(
+        stringResource(R.string.message_actions),
+        stringResource(R.string.copy_message),
+        stringResource(R.string.copy_code),
+        stringResource(R.string.edit_message),
+    )
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
@@ -528,7 +563,7 @@ private fun ConversationScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     } else {
-                        MessageBubble(assistant, state.partial, own = false)
+                        MessageBubble(assistant, state.partial, own = false, labels = messageLabels, streaming = true)
                     }
                 }
             }
@@ -539,6 +574,8 @@ private fun ConversationScreen(
                         if (own) stringResource(R.string.you) else assistant,
                         message.content,
                         own,
+                        labels = messageLabels,
+                        copy = copy,
                         edit = if (own && interactive) ({ editingId = message.id }) else null,
                     )
                     if (latestReply?.id == message.id && !state.streaming) {
@@ -678,42 +715,6 @@ private fun EditMessageDialog(message: Message, onDismiss: () -> Unit, onSend: (
             }
         },
     )
-}
-
-@Composable
-private fun MessageBubble(speaker: String, content: String, own: Boolean, edit: (() -> Unit)? = null) {
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (own) Alignment.End else Alignment.Start) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(if (own) 0.82f else 0.93f),
-            shape = RoundedCornerShape(18.dp),
-            color = if (own) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-        ) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        speaker,
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (own) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
-                    )
-                    if (edit != null) {
-                        TextButton(onClick = edit, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text(stringResource(R.string.edit_message))
-                        }
-                    }
-                }
-                Text(
-                    content,
-                    color = if (own) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-            }
-        }
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
