@@ -435,7 +435,10 @@ internal class ChatStorage(private val context: Context) {
             if (staging.isInitialized()) discardRestoredCardBatch(staging.value)
             throw failure
         }
-        if (staging.isInitialized()) restoredCardFolders = restoredCardFolders + staging.value
+        if (staging.isInitialized()) {
+            // Append the batch directory as one path. Path itself iterates over its components.
+            restoredCardFolders = restoredCardFolders + listOf(staging.value)
+        }
     }
 
     suspend fun append(id: String, turn: ChatTurn) = db.withTransaction {
