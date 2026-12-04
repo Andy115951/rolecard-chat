@@ -1,5 +1,6 @@
 package app.nicecard.tavern.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +55,7 @@ fun MessageBubble(
     copy: ((String) -> Unit)? = null,
     edit: (() -> Unit)? = null,
     streaming: Boolean = false,
+    searchResultLabel: String? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (own) Alignment.End else Alignment.Start) {
@@ -62,12 +64,17 @@ fun MessageBubble(
             shape = MaterialTheme.shapes.large,
             color = if (own) scheme.primaryContainer else scheme.surface,
             contentColor = if (own) scheme.onPrimaryContainer else scheme.onSurface,
+            border = if (searchResultLabel != null) BorderStroke(2.dp, scheme.primary) else null,
         ) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         speaker,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).then(
+                            if (searchResultLabel != null) Modifier.clearAndSetSemantics {
+                                contentDescription = "$speaker · $searchResultLabel"
+                            } else Modifier,
+                        ),
                         style = MaterialTheme.typography.labelMedium,
                         color = if (own) scheme.onPrimaryContainer else scheme.primary,
                     )

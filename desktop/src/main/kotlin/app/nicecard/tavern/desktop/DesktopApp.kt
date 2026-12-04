@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -46,6 +47,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -63,6 +65,8 @@ import app.nicecard.tavern.ModelPreset
 import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.ChatComposer
+import app.nicecard.tavern.ui.ChatMessageSearchDialog
+import app.nicecard.tavern.ui.ChatMessageSearchLabels
 import app.nicecard.tavern.ui.ConnectionMenuSettings
 import app.nicecard.tavern.ui.ConnectionTestControls
 import app.nicecard.tavern.ui.ConversationSearchField
@@ -344,6 +348,12 @@ private fun ColumnScope.ChatPane(
     var renaming by remember(active.summary.id) { mutableStateOf(false) }
     var editingName by remember(active.summary.id) { mutableStateOf(false) }
     var confirmingDeletion by remember(active.summary.id) { mutableStateOf(false) }
+    var searching by remember(active.summary.id) { mutableStateOf(false) }
+    var searchQuery by remember(active.summary.id) { mutableStateOf("") }
+    var highlightedMessage by remember(active.summary.id) { mutableStateOf<Int?>(null) }
+    val messageList = key(active.summary.id) { rememberLazyListState() }
+    val focus = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
     val assistant = active.card?.name ?: tr("Assistant", "助手")
     val user = active.backup.userName.ifBlank { tr("You", "你") }
     val messageLabels = MessageLabels(
@@ -372,6 +382,15 @@ private fun ColumnScope.ChatPane(
         Column {
             TextButton(onClick = { menu = true }, enabled = interactive) { Text(tr("More", "更多")) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(
+                    text = { Text(tr("Find in chat", "查找消息")) },
+                    enabled = turns.isNotEmpty(),
+                    onClick = {
+                        menu = false
+                        focus.clearFocus()
+                        searching = true
+                    },
+                )
                 if (active.card != null) {
                     DropdownMenuItem(
                         text = { Text(tr("New chat with this character", "和此角色新聊")) },
@@ -452,6 +471,7 @@ private fun ColumnScope.ChatPane(
     HorizontalDivider()
     LazyColumn(
         Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp),
+        state = messageList,
         reverseLayout = true,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -470,6 +490,7 @@ private fun ColumnScope.ChatPane(
                 if (own) user else assistant,
                 turn.content, own, messageLabels, copy = copy,
                 edit = if (own && interactive) ({ edit = index }) else null,
+                searchResultLabel = if (highlightedMessage == index) tr("Search result", "搜索结果") else null,
             )
         }
     }
@@ -506,6 +527,26 @@ private fun ColumnScope.ChatPane(
             EditDialog(turn.content, { edit = null }) { text -> edit = null; tavern.edit(index, text) }
         }
     }
+    if (searching) ChatMessageSearchDialog(
+        labels = ChatMessageSearchLabels(
+            title = tr("Find in chat", "查找消息"),
+            field = tr("Search messages", "关键词"),
+            clear = tr("Clear", "清除"),
+            noMatches = tr("No messages match. Try another word or phrase.", "没有匹配的消息。试试其他词句。"),
+            close = tr("Close", "关闭"),
+        ),
+        messages = remember(turns) { turns.map { it.content } },
+        speaker = { if (turns[it].role == "user") user else assistant },
+        query = searchQuery,
+        changeQuery = { searchQuery = it },
+        close = { searching = false },
+        select = { index ->
+            searching = false
+            highlightedMessage = index
+            val bottomItems = if (state.partial != null) 1 else 0
+            scope.launch { messageList.scrollToItem(turns.lastIndex - index + bottomItems) }
+        },
+    )
     if (renaming) EditChatLabelDialog(
         initialValue = active.summary.title,
         heading = tr("Rename chat", "重命名会话"),

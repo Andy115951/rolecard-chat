@@ -12,6 +12,10 @@
     <string name="new_character_chat">和此角色新聊</string>
     <string name="plain_chat">自由聊天</string>
     <string name="search_chats">搜索会话标题</string>
+    <string name="find_in_chat">查找消息</string>
+    <string name="search_messages">关键词</string>
+    <string name="search_result">搜索结果</string>
+    <string name="no_matching_messages">没有匹配的消息。试试其他词句。</string>
     <string name="clear_search">清除</string>
     <string name="no_matching_chats">没有匹配的会话，试试其他关键词。</string>
     <string name="rename_chat">重命名会话</string>

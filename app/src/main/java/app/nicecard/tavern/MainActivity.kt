@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -80,6 +81,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -95,6 +97,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import app.nicecard.tavern.ui.ChatComposer
+import app.nicecard.tavern.ui.ChatMessageSearchDialog
+import app.nicecard.tavern.ui.ChatMessageSearchLabels
 import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.ConnectionMenuSettings
 import app.nicecard.tavern.ui.ConnectionTestControls
@@ -524,6 +528,12 @@ private fun ConversationScreen(
     var renaming by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var editingName by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var confirmingDeletion by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var searching by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var searchQuery by rememberSaveable(chat.conversation.id) { mutableStateOf("") }
+    var highlightedMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
+    val messageList = key(chat.conversation.id) { rememberLazyListState() }
+    val focus = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
     val latestReply = chat.latestReply
     val interactive = !state.working && !state.streaming
     val title = conversationTitle(chat.conversation)
@@ -573,6 +583,15 @@ private fun ConversationScreen(
                     Text(stringResource(R.string.chat_options))
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.find_in_chat)) },
+                        enabled = chat.messages.isNotEmpty(),
+                        onClick = {
+                            menuOpen = false
+                            focus.clearFocus()
+                            searching = true
+                        },
+                    )
                     if (chat.card != null) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.new_character_chat)) },
@@ -625,6 +644,7 @@ private fun ConversationScreen(
         if (state.working) LinearProgressIndicator(Modifier.fillMaxWidth())
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),
+            state = messageList,
             verticalArrangement = Arrangement.spacedBy(12.dp),
             reverseLayout = true,
         ) {
@@ -652,6 +672,7 @@ private fun ConversationScreen(
                         labels = messageLabels,
                         copy = copy,
                         edit = if (own && interactive) ({ editingId = message.id }) else null,
+                        searchResultLabel = if (highlightedMessageId == message.id) stringResource(R.string.search_result) else null,
                     )
                     if (latestReply?.id == message.id && !state.streaming) {
                         val replies = chat.alternatives[message.id].orEmpty()
@@ -702,6 +723,26 @@ private fun ConversationScreen(
             )
         }
     }
+    if (searching) ChatMessageSearchDialog(
+        labels = ChatMessageSearchLabels(
+            title = stringResource(R.string.find_in_chat),
+            field = stringResource(R.string.search_messages),
+            clear = stringResource(R.string.clear_search),
+            noMatches = stringResource(R.string.no_matching_messages),
+            close = stringResource(R.string.close_models),
+        ),
+        messages = remember(chat.messages) { chat.messages.map { it.content } },
+        speaker = { if (chat.messages[it].role == "user") user else assistant },
+        query = searchQuery,
+        changeQuery = { searchQuery = it },
+        close = { searching = false },
+        select = { index ->
+            searching = false
+            highlightedMessageId = chat.messages[index].id
+            val bottomItems = if (state.streaming) 2 else 1
+            scope.launch { messageList.scrollToItem(chat.messages.lastIndex - index + bottomItems) }
+        },
+    )
     if (renaming) EditChatLabelDialog(
         initialValue = chat.conversation.title,
         heading = stringResource(R.string.rename_chat),

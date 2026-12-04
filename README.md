@@ -42,6 +42,8 @@ Finished replies display headings, emphasis, lists, quotes, and code. Select a p
 
 Search by title in the conversation list, or choose **More → Rename chat** inside a conversation. Free chats use a short excerpt of the first message you send as their default title.
 
+In a conversation, choose **More → Find in chat** to search message text. Results show the speaker and a short preview, with newer messages first. Select a result to jump to the original message.
+
 Use **More → Archive chat** to move a conversation out of the main list. Open **Archived** to find and continue it, or choose **More → Move to chats** to bring it back. An imported ZIP opens as a regular chat.
 
 To remove a chat from this device, open it under **Archived**, choose **More → Delete permanently**, and confirm. This deletes that conversation and its draft. You can still open a ZIP you exported earlier.
