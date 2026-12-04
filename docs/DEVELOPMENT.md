@@ -54,6 +54,10 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 - After restarting the app, open the saved conversation and continue without reimporting the card.
 - Check the compact layout and keyboard behavior with English and Simplified Chinese strings.
 
+## Continuous build checks
+
+The preview workflow runs for pull requests to `main`, changes pushed to `main`, and manual runs. The Android job builds and tests the debug and release variants, signs the preview APK with a temporary key, and verifies its signature and SHA-256 checksum. The Mac job runs desktop tests, builds the Apple silicon DMG, and verifies the disk image, app signature, and executable architecture. These checks run without release credentials and publish no downloads. [Verify previews workflow](../.github/workflows/verify-previews.yml)
+
 ## Package a preview
 
 Set the preview version and build number in `gradle.properties`. Increase `niceCardBuild` for each published update. Android uses it for `versionCode` and the Mac installer uses `1.0.<build>` to satisfy the packager's positive major-version requirement.
@@ -66,7 +70,7 @@ Use JDK 21 and Android SDK 36 with Build Tools 36.0.0. Set `ANDROID_HOME` to the
 bash scripts/package-android-preview.sh "$ANDROID_RELEASE_KEYSTORE" "$ANDROID_RELEASE_KEY_ALIAS"
 ```
 
-Provide the release keystore path and alias. The script runs release tests, builds the APK, prompts for the signing passwords, verifies the signature and writes the APK and its SHA-256 checksum to `.local/builds`. In CI, supply `NICECARD_ANDROID_KEYSTORE_PASSWORD` and `NICECARD_ANDROID_KEY_PASSWORD` through the CI secret store. Keep the release keystore outside Git and reuse its signing identity for compatible upgrades. [Android app signing](https://developer.android.com/studio/publish/app-signing) · [apksigner](https://developer.android.com/tools/apksigner)
+Provide the release keystore path and alias. The script runs release tests, builds the APK, prompts for the signing passwords, verifies the signature and writes the APK and its SHA-256 checksum to `.local/builds`. For release automation, supply `NICECARD_ANDROID_KEYSTORE_PASSWORD` and `NICECARD_ANDROID_KEY_PASSWORD` through the CI secret store. Keep the release keystore outside Git and reuse its signing identity for compatible upgrades. [Android app signing](https://developer.android.com/studio/publish/app-signing) · [apksigner](https://developer.android.com/tools/apksigner)
 
 The release APK uses the same application ID as the debug APK. Different signing keys require separate installations. Install the first release on a clean test device or emulator. To move a debug chat, export its ZIP and verify the file before switching installations. Set up model connections again after the move.
 

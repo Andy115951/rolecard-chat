@@ -1,0 +1,79 @@
+name: Verify previews
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  android:
+    name: Android build and signing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+        with:
+          cache-provider: basic
+      - name: Ensure Android SDK 36 and Build Tools 36.0.0
+        run: |
+          if [[ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" ||
+                ! -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+          fi
+      - name: Build and verify APKs
+        run: |
+          umask 077
+          fixture_dir=$(mktemp -d "$RUNNER_TEMP/nicecard-signing.XXXXXX")
+          trap 'rm -rf -- "$fixture_dir"' EXIT
+          NICECARD_ANDROID_KEYSTORE_PASSWORD=$(openssl rand -hex 16)
+          export NICECARD_ANDROID_KEYSTORE_PASSWORD
+          export NICECARD_ANDROID_KEY_PASSWORD="$NICECARD_ANDROID_KEYSTORE_PASSWORD"
+          keytool -genkeypair -storetype PKCS12 -keystore "$fixture_dir/fixture.p12" \
+            -storepass:env NICECARD_ANDROID_KEYSTORE_PASSWORD -alias ci-fixture \
+            -keyalg RSA -keysize 2048 -validity 1 -dname "CN=NiceCard CI Fixture"
+          bash scripts/package-android-preview.sh "$fixture_dir/fixture.p12" ci-fixture \
+            --no-daemon :app:assembleDebug :app:testDebugUnitTest
+          (cd .local/builds && shasum -a 256 -c nicecard-tavern-android-*-preview.apk.sha256)
+
+  macos:
+    name: Apple silicon Mac build
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+        with:
+          cache-provider: basic
+      - name: Build and verify the Apple silicon DMG
+        run: |
+          ./gradlew --no-daemon :desktop:test :desktop:packageDmg
+          hdiutil verify desktop/build/compose/binaries/main/dmg/*.dmg
+          app="desktop/build/compose/binaries/main/app/NiceCard Tavern.app"
+          codesign --verify --deep "$app"
+          test "$(lipo -archs "$app/Contents/MacOS/NiceCard Tavern")" = arm64
