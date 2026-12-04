@@ -63,6 +63,7 @@ fun MessageInput(
     maxLines: Int,
     enabled: Boolean = true,
     maxLength: Int = MAX_CHAT_DRAFT_LENGTH,
+    singleLine: Boolean = false,
 ) {
     var rejected by remember(value) { mutableStateOf(false) }
     val tooLong = rejected || value.length > maxLength
@@ -74,6 +75,7 @@ fun MessageInput(
         },
         modifier = modifier,
         label = { Text(label) },
+        singleLine = singleLine,
         maxLines = maxLines,
         enabled = enabled,
         isError = tooLong,

@@ -9,6 +9,8 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 
 object CharacterCards {
     const val MAX_FILE_BYTES = 12 * 1024 * 1024
+    const val MAX_NAME_LENGTH = 100
+    const val MAX_TEXT_LENGTH = 12_000
     private const val MAX_METADATA_BYTES = 512 * 1024
     private const val MAX_LORE_SCAN_DEPTH = 12
     private val pngSignature = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10)
@@ -20,6 +22,35 @@ object CharacterCards {
 
     fun isPng(bytes: ByteArray) =
         bytes.size >= pngSignature.size && pngSignature.indices.all { bytes[it] == pngSignature[it] }
+
+    fun create(name: String, description: String, greeting: String): ByteArray {
+        val title = name.lineSequence().joinToString(" ").trim()
+        require(title.isNotEmpty() && name.length <= MAX_NAME_LENGTH)
+        require(description.isNotBlank() && description.length <= MAX_TEXT_LENGTH)
+        require(greeting.length <= MAX_TEXT_LENGTH)
+        val data = JSONObject().apply {
+            put("name", title)
+            put("description", description)
+            put("personality", "")
+            put("scenario", "")
+            put("first_mes", greeting.ifBlank { "" })
+            put("mes_example", "")
+            put("creator_notes", "")
+            put("system_prompt", "")
+            put("post_history_instructions", "")
+            put("alternate_greetings", JSONArray())
+            put("tags", JSONArray())
+            put("creator", "")
+            put("character_version", "")
+            put("extensions", JSONObject())
+        }
+        return JSONObject()
+            .put("spec", "chara_card_v2")
+            .put("spec_version", "2.0")
+            .put("data", data)
+            .toString(2)
+            .encodeToByteArray()
+    }
 
     fun read(bytes: ByteArray): CharacterCard {
         require(bytes.size <= MAX_FILE_BYTES)
@@ -98,7 +129,7 @@ object CharacterCards {
         val v3Version = if (isV3) version.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 } else null
         require(if (isV3) v3Version != null else !requireV3 && spec == "chara_card_v2" && version == "2.0")
         val data = root.getJSONObject("data")
-        val name = data.text("name").trim().take(100)
+        val name = data.text("name").trim().take(MAX_NAME_LENGTH)
         require(name.isNotEmpty())
         val book = data.optJSONObject("character_book")
         val entries = book?.optJSONArray("entries")
@@ -153,17 +184,17 @@ object CharacterCards {
             lore = lore,
             scanDepth = (book?.optInt("scan_depth", 4) ?: 4).coerceIn(0, MAX_LORE_SCAN_DEPTH),
             hasUnsupportedFeatures = unsupported,
-            chatName = if (isV3) data.text("nickname").trim().take(100).ifBlank { name } else name,
+            chatName = if (isV3) data.text("nickname").trim().take(MAX_NAME_LENGTH).ifBlank { name } else name,
             recursiveLore = book?.optBoolean("recursive_scanning") == true,
         )
     }
 
-    private fun JSONObject.text(key: String): String = (opt(key) as? String).orEmpty().take(12_000)
+    private fun JSONObject.text(key: String): String = (opt(key) as? String).orEmpty().take(MAX_TEXT_LENGTH)
 
     private fun JSONObject.strings(key: String): List<String> =
         (optJSONArray(key) ?: JSONArray()).let { array ->
             (0 until minOf(array.length(), 64)).mapNotNull { index ->
-                (array.opt(index) as? String)?.trim()?.take(12_000)?.takeIf { it.isNotEmpty() }
+                (array.opt(index) as? String)?.trim()?.take(MAX_TEXT_LENGTH)?.takeIf { it.isNotEmpty() }
             }
         }
 }

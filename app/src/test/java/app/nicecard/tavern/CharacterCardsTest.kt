@@ -17,6 +17,29 @@ class CharacterCardsTest {
     private val v3Fixture = requireNotNull(javaClass.getResourceAsStream("/cobalt-observatory-v3.json")).readBytes()
 
     @Test
+    fun createsV2CardWithOptionalOpeningAndPreservesDescription() {
+        val description = "守着一座虚构档案馆。\nKeeps \"the map\" folded."
+        val bytes = CharacterCards.create(" Iona\nVale ", description, " ")
+        val card = CharacterCards.read(bytes)
+        assertEquals("Iona Vale", card.name)
+        assertEquals(description, card.description)
+        assertTrue(card.greetings.isEmpty())
+        assertFalse(card.hasUnsupportedFeatures)
+        val root = JSONObject(bytes.decodeToString())
+        assertEquals("chara_card_v2", root.getString("spec"))
+        assertEquals("2.0", root.getString("spec_version"))
+        val data = root.getJSONObject("data")
+        assertEquals("", data.getString("first_mes"))
+        assertEquals(0, data.getJSONArray("alternate_greetings").length())
+        assertEquals(0, data.getJSONObject("extensions").length())
+        assertThrows(IllegalArgumentException::class.java) { CharacterCards.create(" ", description, "") }
+        assertThrows(IllegalArgumentException::class.java) { CharacterCards.create("Iona", " ", "") }
+        assertThrows(IllegalArgumentException::class.java) {
+            CharacterCards.create("Iona", description, "a".repeat(CharacterCards.MAX_TEXT_LENGTH + 1))
+        }
+    }
+
+    @Test
     fun usesTheRoleplayNameInCardMacrosWhilePreservingMessageText() {
         val card = CharacterCards.read(v3Fixture).copy(examples = "{{user}} greets {{char}}.")
         val turns = listOf(ChatTurn("assistant", "Welcome, User."), ChatTurn("user", "Hello."))

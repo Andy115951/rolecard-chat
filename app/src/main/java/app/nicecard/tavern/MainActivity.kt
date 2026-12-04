@@ -21,6 +21,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -80,6 +81,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -102,6 +104,8 @@ import app.nicecard.tavern.ui.ChatMessageSearchLabels
 import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.ConnectionMenuSettings
 import app.nicecard.tavern.ui.ConnectionTestControls
+import app.nicecard.tavern.ui.CreateCharacterDialog
+import app.nicecard.tavern.ui.CreateCharacterLabels
 import app.nicecard.tavern.ui.MessageBubble
 import app.nicecard.tavern.ui.MessageLabels
 import app.nicecard.tavern.ui.EditMessageDialog
@@ -206,6 +210,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
     var exportFormat by rememberSaveable { mutableStateOf(ChatExportFormat.Backup) }
     var search by rememberSaveable { mutableStateOf("") }
     var archivedOnly by rememberSaveable { mutableStateOf(false) }
+    var showCreateCharacter by rememberSaveable { mutableStateOf(false) }
     fun showArchive(show: Boolean) {
         archivedOnly = show
         search = ""
@@ -265,6 +270,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
     }
     val active = state.active
     LaunchedEffect(active?.conversation?.id) {
+        if (active != null) showCreateCharacter = false
         if (archivedOnly && active?.conversation?.isArchived == false) showArchive(false)
     }
     BackHandler(enabled = state.showConnection || active != null || archivedOnly) {
@@ -296,6 +302,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
                 { showArchive(!archivedOnly) },
                 search,
                 { search = it },
+                { showCreateCharacter = true },
                 { picker.launch(arrayOf("image/png", "application/json", "application/octet-stream", "text/plain")) },
                 { pickHistory() },
                 { createLibrary.launch("nicecard-library.zip") },
@@ -303,6 +310,23 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
             )
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+    }
+    if (showCreateCharacter && active == null) {
+        CreateCharacterDialog(
+            labels = CreateCharacterLabels(
+                title = stringResource(R.string.create_character),
+                name = stringResource(R.string.character_name),
+                description = stringResource(R.string.character_description),
+                greeting = stringResource(R.string.character_opening_optional),
+                lengthWarning = { context.getString(R.string.character_length_warning, it) },
+                confirm = stringResource(R.string.create_and_chat),
+                cancel = stringResource(R.string.cancel),
+            ),
+            saving = state.working,
+            error = state.error?.takeIf { it == R.string.error_character_create }?.let { stringResource(it) },
+            onDismiss = { showCreateCharacter = false },
+            onCreate = { name, description, greeting -> tavern.createCharacter(name, description, greeting) },
+        )
     }
     state.imported?.let { imported ->
         ImportDialog(imported, state.working, state.error, tavern::dismissImport, tavern::confirmImport)
@@ -316,6 +340,7 @@ private fun HomeScreen(
     toggleArchived: () -> Unit,
     search: String,
     changeSearch: (String) -> Unit,
+    createCharacter: () -> Unit,
     pickCard: () -> Unit,
     pickHistory: () -> Unit,
     exportLibrary: () -> Unit,
@@ -357,12 +382,43 @@ private fun HomeScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
-                ChatEntryActions(tavern::startPlainChat, pickCard, pickHistory, enabled = !state.working)
+                ChatEntryActions(tavern::startPlainChat, createCharacter, pickCard, pickHistory, enabled = !state.working)
             }
         } else {
             val fallback = stringResource(R.string.plain_chat)
             val conversations = state.conversations.filter { it.isArchived == archivedOnly }
             val matching = conversations.filter { it.title.ifBlank { fallback }.contains(search.trim(), ignoreCase = true) }
+            val compactHeight = LocalConfiguration.current.screenHeightDp < 480
+            val actions: @Composable (Modifier) -> Unit = { modifier ->
+                ChatEntryActions(
+                    tavern::startPlainChat,
+                    createCharacter,
+                    pickCard,
+                    pickHistory,
+                    enabled = !state.working,
+                    modifier = modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    recentCharacters = {
+                        RecentCharacterPicker(
+                            labels = RecentCharacterLabels(
+                                title = stringResource(R.string.recent_characters),
+                                loading = stringResource(R.string.loading_recent_characters),
+                                search = stringResource(R.string.search_characters),
+                                clear = stringResource(R.string.clear_search),
+                                empty = stringResource(R.string.no_recent_characters),
+                                noMatches = stringResource(R.string.no_matching_characters),
+                                close = stringResource(R.string.close_models),
+                            ),
+                            enabled = !state.working,
+                            load = tavern::listRecentCharacters,
+                            sourceLabel = { recent ->
+                                val activity = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(recent.updatedAt)
+                                "${conversationTitle(recent)} · $activity"
+                            },
+                            select = { tavern.newChatWithCharacter(it) },
+                        )
+                    },
+                )
+            }
             LazyColumn(
                 Modifier.weight(1f).padding(horizontal = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -390,6 +446,7 @@ private fun HomeScreen(
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(stringResource(R.string.export_library)) }
                 }
+                if (!archivedOnly && compactHeight) item { actions(Modifier) }
                 if (conversations.isNotEmpty()) item {
                     ConversationSearchField(
                         search, changeSearch, stringResource(R.string.search_chats), stringResource(R.string.clear_search),
@@ -433,33 +490,7 @@ private fun HomeScreen(
                     }
                 }
             }
-            if (!archivedOnly) ChatEntryActions(
-                tavern::startPlainChat,
-                pickCard,
-                pickHistory,
-                enabled = !state.working,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
-                recentCharacters = {
-                    RecentCharacterPicker(
-                        labels = RecentCharacterLabels(
-                            title = stringResource(R.string.recent_characters),
-                            loading = stringResource(R.string.loading_recent_characters),
-                            search = stringResource(R.string.search_characters),
-                            clear = stringResource(R.string.clear_search),
-                            empty = stringResource(R.string.no_recent_characters),
-                            noMatches = stringResource(R.string.no_matching_characters),
-                            close = stringResource(R.string.close_models),
-                        ),
-                        enabled = !state.working,
-                        load = tavern::listRecentCharacters,
-                        sourceLabel = { recent ->
-                            val activity = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(recent.updatedAt)
-                            "${conversationTitle(recent)} · $activity"
-                        },
-                        select = { tavern.newChatWithCharacter(it) },
-                    )
-                },
-            )
+            if (!archivedOnly && !compactHeight) actions(Modifier.padding(horizontal = 24.dp))
         }
     }
 }
@@ -467,6 +498,7 @@ private fun HomeScreen(
 @Composable
 private fun ChatEntryActions(
     start: () -> Unit,
+    createCharacter: () -> Unit,
     importCard: () -> Unit,
     importHistory: () -> Unit,
     enabled: Boolean,
@@ -484,7 +516,10 @@ private fun ChatEntryActions(
             }
             recentCharacters?.invoke()
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
+            TextButton(onClick = createCharacter, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.create_character))
+            }
             TextButton(onClick = importCard, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.import_card))
             }

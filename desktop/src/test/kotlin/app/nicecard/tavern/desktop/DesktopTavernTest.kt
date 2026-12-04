@@ -51,6 +51,60 @@ class DesktopTavernTest {
     val temporary = TemporaryFolder()
 
     @Test
+    fun createdCharacterOpensLocallyAndSurvivesExportAndRestore() = runBlocking {
+        val folder = temporary.newFolder().toPath()
+        val store = DesktopStorage(folder.resolve("chats"))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val connection = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
+                val tavern = DesktopTavern(scope, store, TestConnections(connection))
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                val description = "Keeps the fictional city maps."
+                val greeting = "Welcome, {{user}}. {{char}} saved you a map."
+                var opened = false
+                requireNotNull(tavern.createCharacter("Arden", description, greeting) { opened = true }).join()
+                assertTrue(opened)
+                val session = requireNotNull(tavern.state.value.active)
+                assertEquals("Arden", session.summary.title)
+                val opening = ChatTurn("assistant", "Welcome, User. Arden saved you a map.")
+                assertEquals(listOf(opening), session.backup.turns)
+                assertEquals(listOf("Arden"), tavern.listRecentCharacters().map { it.name })
+                assertEquals(0, server.requestCount)
+
+                val cardPath = folder.resolve("arden.json")
+                tavern.export(cardPath, ChatExportFormat.OriginalCard)
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                val originalCard = Files.readAllBytes(cardPath)
+                assertArrayEquals(session.backup.originalCard, originalCard)
+
+                val archivePath = folder.resolve("arden.zip")
+                tavern.export(archivePath, ChatExportFormat.Backup)
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                tavern.importConversation(archivePath)
+                val restored = withTimeout(5_000) { tavern.state.first { !it.busy } }.active!!
+                assertTrue(session.summary.id != restored.summary.id)
+                assertEquals(listOf(opening), restored.backup.turns)
+                assertArrayEquals(originalCard, restored.backup.originalCard)
+                assertEquals(description, restored.card?.description)
+                assertEquals(0, server.requestCount)
+
+                server.enqueue(stream("Here it is."))
+                tavern.draft("May I see the map?")
+                tavern.send()
+                withTimeout(5_000) {
+                    tavern.state.first { it.partial == null && it.active?.backup?.turns?.lastOrNull()?.content == "Here it is." }
+                }
+                val request = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8()
+                assertTrue(request.contains(description))
+                assertTrue(request.contains(opening.content))
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun branchesThroughSelectedReplyAndKeepsOriginalArchiveAndDraft() = runBlocking {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val card = """{"spec":"chara_card_v2","spec_version":"2.0","data":{"name":"Iona"}}""".encodeToByteArray()

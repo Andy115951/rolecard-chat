@@ -120,6 +120,15 @@ internal class DesktopTavern(
         prepareCharacterChat(selection, showCompatibility = selection.card.hasUnsupportedFeatures)
     }
 
+    fun createCharacter(name: String, description: String, greeting: String, onOpened: () -> Unit) = work(characterCreateError()) {
+        val selection = withContext(Dispatchers.IO) {
+            val bytes = CharacterCards.create(name, description, greeting)
+            CardSelection(bytes, CharacterCards.read(bytes))
+        }
+        createCharacterChat(selection, 0)
+        onOpened()
+    }
+
     fun importWorldInfo(id: UUID, path: Path) {
         val session = state.value.active?.takeIf { it.summary.id == id } ?: return
         work(tr(
@@ -619,6 +628,8 @@ internal fun worldInfoLimited() =
     tr("Some entries use advanced rules or exceed the import limit.", "部分条目使用了高级规则或超出导入上限，已跳过。")
 
 internal fun memorySaveError() = tr("Couldn’t save the conversation memory.", "无法保存会话记忆。")
+
+internal fun characterCreateError() = tr("Couldn’t save the character. Try again.", "无法保存角色，请重试。")
 
 internal fun sessionTitle(session: SessionSummary) = session.title.ifBlank { tr("Free chat", "自由聊天") }
 

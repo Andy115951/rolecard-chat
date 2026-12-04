@@ -37,6 +37,8 @@ Use **Edit reply** in the assistant message menu to save a correction. Editing t
 
 **Stop** saves the reply text already received. Choose **Message actions → Continue reply** on the latest model response to extend it. The original and extended replies are available as alternatives in the same message.
 
+Choose **Create character**, enter a name and description, and optionally write an opening message. **Create and chat** saves the character locally and opens its chat. The new V2 JSON card is available under **More → Export original card** and is included in ZIP backups. [Character Card V2 specification](https://github.com/malfoyslastname/character-card-spec-v2/blob/main/spec_v2.md)
+
 In a character chat, choose **More → New chat with this character** to reuse the card in a fresh conversation. Choose an opening if the card offers several. The earlier conversation and its draft remain available.
 
 Choose **More → My name** in a character chat to set a roleplay name. The model receives it with future messages. A fresh chat from the same conversation uses it in the opening, and ZIP backups include it. Leave the field blank to use `User` in the card.

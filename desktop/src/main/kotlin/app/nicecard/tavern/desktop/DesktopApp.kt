@@ -72,6 +72,8 @@ import app.nicecard.tavern.ui.ChatMessageSearchDialog
 import app.nicecard.tavern.ui.ChatMessageSearchLabels
 import app.nicecard.tavern.ui.ConnectionMenuSettings
 import app.nicecard.tavern.ui.ConnectionTestControls
+import app.nicecard.tavern.ui.CreateCharacterDialog
+import app.nicecard.tavern.ui.CreateCharacterLabels
 import app.nicecard.tavern.ui.ConversationSearchField
 import app.nicecard.tavern.ui.ConfirmRemovalDialog
 import app.nicecard.tavern.ui.ConnectionRemovalLabels
@@ -154,6 +156,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
     var showList by remember { mutableStateOf(true) }
     var search by remember { mutableStateOf("") }
     var archivedOnly by remember { mutableStateOf(false) }
+    var showCreateCharacter by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val copy: (String) -> Unit = { text ->
@@ -208,8 +211,8 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                 search = tr("Search characters", "搜索角色"),
                                 clear = tr("Clear", "清除"),
                                 empty = tr(
-                                    "Import a character card to start a chat with that character.",
-                                    "导入角色卡后，就可以从这里和该角色新聊。",
+                                    "Create a character or import a card to see it here.",
+                                    "创建角色或导入角色卡后，可在这里找到该角色。",
                                 ),
                                 noMatches = tr("No characters match your search.", "没有匹配的角色。"),
                                 close = tr("Close", "关闭"),
@@ -222,6 +225,9 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                             },
                             select = { tavern.newChatWithCharacter(it) },
                         )
+                    }
+                    TextButton(onClick = { showCreateCharacter = true }, enabled = interactive) {
+                        Text(tr("Create character", "创建角色"))
                     }
                     TextButton(
                         onClick = {
@@ -323,6 +329,28 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
     if (state.configuring) ConnectionDialog(tavern, state)
+    if (showCreateCharacter) {
+        CreateCharacterDialog(
+            labels = CreateCharacterLabels(
+                title = tr("Create character", "创建角色"),
+                name = tr("Character name", "角色名字"),
+                description = tr("Character description", "角色设定"),
+                greeting = tr("Opening message (optional)", "开场白（可选）"),
+                lengthWarning = { tr("Use up to $it characters.", "请输入不超过 $it 个字符。") },
+                confirm = tr("Create and chat", "创建并聊天"),
+                cancel = tr("Cancel", "取消"),
+            ),
+            saving = state.busy,
+            error = state.feedback?.takeIf { it == characterCreateError() },
+            onDismiss = { showCreateCharacter = false },
+            onCreate = { name, description, greeting ->
+                tavern.createCharacter(name, description, greeting) {
+                    showCreateCharacter = false
+                    showNewChat()
+                }
+            },
+        )
+    }
     state.cardSelection?.let { CardDialog(it, state.busy, state.feedback, tavern::dismissCardSelection, tavern::confirmCard) }
 }
 

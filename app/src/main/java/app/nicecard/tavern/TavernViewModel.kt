@@ -107,6 +107,14 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         prepareCharacterChat(imported, showCompatibility = imported.card.hasUnsupportedFeatures)
     }
 
+    fun createCharacter(name: String, description: String, greeting: String) = work(R.string.error_character_create) {
+        val imported = withContext(Dispatchers.IO) {
+            val bytes = CharacterCards.create(name, description, greeting)
+            CardImport(bytes, CharacterCards.read(bytes))
+        }
+        createChat(imported, 0)
+    }
+
     fun importWorldInfo(id: String, uri: Uri) {
         val chat = ui.value.active?.takeIf { it.conversation.id == id } ?: return
         work(R.string.error_world_info) {
