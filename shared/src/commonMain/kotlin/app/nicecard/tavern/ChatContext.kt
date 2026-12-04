@@ -24,7 +24,14 @@ data class LoreEntry(
     val caseSensitive: Boolean,
     val order: Int,
     val afterCharacter: Boolean,
+    val scanDepth: Int? = null,
+    val matchWholeWords: Boolean = false,
+    val secondaryRule: LoreSecondaryRule = LoreSecondaryRule.Any,
+    val excludeRecursion: Boolean = false,
+    val preventRecursion: Boolean = false,
 )
+
+enum class LoreSecondaryRule { Any, NotAll, None, All }
 
 data class ChatTurn(val role: String, val content: String)
 
@@ -39,31 +46,74 @@ fun addNames(text: String, name: String, userName: String = ""): String =
 
 private class LoreMatch(val entry: LoreEntry) {
     private var primaryFound = false
-    private var secondaryFound = entry.secondary.isEmpty()
-    val active get() = entry.alwaysOn || (primaryFound && secondaryFound)
+    private val unmatchedSecondary = entry.secondary.toMutableList()
+    val active: Boolean
+        get() = entry.alwaysOn || primaryFound && secondaryMatches()
 
-    fun scan(text: String): Boolean {
-        if (active) return true
-        fun contains(key: String) = text.contains(key, ignoreCase = !entry.caseSensitive)
+    private fun secondaryMatches(): Boolean {
+        if (entry.secondary.isEmpty()) return true
+        return when (entry.secondaryRule) {
+            LoreSecondaryRule.Any -> unmatchedSecondary.size < entry.secondary.size
+            LoreSecondaryRule.NotAll -> unmatchedSecondary.isNotEmpty()
+            LoreSecondaryRule.None -> unmatchedSecondary.size == entry.secondary.size
+            LoreSecondaryRule.All -> unmatchedSecondary.isEmpty()
+        }
+    }
+
+    fun scan(text: String) {
+        if (entry.alwaysOn || text.isEmpty()) return
+        fun contains(key: String) = containsLoreKey(text, key, entry.caseSensitive, entry.matchWholeWords)
         primaryFound = primaryFound || entry.keywords.any(::contains)
-        secondaryFound = secondaryFound || entry.secondary.any(::contains)
-        return active
+        unmatchedSecondary.removeAll(::contains)
     }
 }
 
-private fun CharacterCard.activeLore(history: String): List<LoreEntry> {
-    val matches = lore.map(::LoreMatch)
-    val pending = matches.toMutableList()
-    val sources = ArrayDeque(listOf(history))
-    while (sources.isNotEmpty() && pending.isNotEmpty()) {
-        val source = sources.removeFirst()
+private fun containsLoreKey(text: String, key: String, caseSensitive: Boolean, wholeWords: Boolean): Boolean {
+    if (key.isEmpty()) return false
+    if (!wholeWords || key.any(Char::isWhitespace)) return text.contains(key, ignoreCase = !caseSensitive)
+    var start = text.indexOf(key, ignoreCase = !caseSensitive)
+    while (start >= 0) {
+        if (!text.getOrNull(start - 1).isLoreWordCharacter() && !text.getOrNull(start + key.length).isLoreWordCharacter()) {
+            return true
+        }
+        start = text.indexOf(key, startIndex = start + 1, ignoreCase = !caseSensitive)
+    }
+    return false
+}
+
+// SillyTavern treats ASCII letters, digits and underscores as word characters here.
+private fun Char?.isLoreWordCharacter(): Boolean = this != null &&
+    (this in 'A'..'Z' || this in 'a'..'z' || this in '0'..'9' || this == '_')
+
+private fun CharacterCard.activeLore(history: List<ChatTurn>): List<LoreEntry> {
+    val historyByDepth = mutableMapOf<Int, String>()
+    val matches = lore.map { entry ->
+        val depth = entry.scanDepth ?: scanDepth
+        val scanText = historyByDepth.getOrPut(depth) {
+            history.takeLast(depth).joinToString("\n") { it.content }.takeLast(HISTORY_CHARACTER_LIMIT)
+        }
+        LoreMatch(entry).apply { scan(scanText) }
+    }
+    if (!recursiveLore) return matches.filter { it.active }.map { it.entry }
+
+    val pending = matches.filter { !it.active && !it.entry.excludeRecursion }.toMutableList()
+    var activated = matches.filter { it.active }
+    while (pending.isNotEmpty()) {
+        val sources = activated.mapNotNull { match ->
+            match.entry.content.takeUnless { match.entry.preventRecursion || it.isBlank() }
+        }
+        if (sources.isEmpty()) break
+        val next = mutableListOf<LoreMatch>()
         val candidates = pending.iterator()
         while (candidates.hasNext()) {
             val match = candidates.next()
-            if (!match.scan(source)) continue
-            candidates.remove()
-            if (recursiveLore && match.entry.content.isNotBlank()) sources.addLast(match.entry.content)
+            sources.forEach(match::scan)
+            if (match.active) {
+                next.add(match)
+                candidates.remove()
+            }
         }
+        activated = next
     }
     return matches.filter { it.active }.map { it.entry }
 }
@@ -102,8 +152,7 @@ fun chatContext(card: CharacterCard?, history: List<ChatTurn>, userName: String 
         this[0] = first().copy(content = OMITTED_PREFIX + first().content)
     } else recent
     if (card == null) return requestHistory
-    val scan = recent.takeLast(card.scanDepth).joinToString("\n") { it.content }.takeLast(HISTORY_CHARACTER_LIMIT)
-    val activeLore = card.activeLore(scan)
+    val activeLore = card.activeLore(recent)
     fun lore(after: Boolean) = activeLore.filter { it.afterCharacter == after }
         .joinToString("\n") { it.content }.take(6_000)
 

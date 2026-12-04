@@ -10,7 +10,7 @@ NiceCard Tavern (好人卡) is an independent roleplay chat app for Android and 
 
 ## First milestone
 
-- Import V2 and V3 character cards in PNG or JSON format, with solo greetings and keyword-triggered lore. When a card enables recursive scanning, active lore can trigger related entries automatically.
+- Import V2 and V3 character cards in PNG or JSON format, with solo greetings and keyword-triggered lore. Embedded SillyTavern lore can use per-entry scan depth, whole-word and case-sensitive matches, secondary keyword rules, and recursion filters.
 - Connect to an OpenAI-compatible chat endpoint with a user-provided API key.
 - Stream a reply, save the conversation locally, and reopen it after restarting the app.
 

@@ -157,6 +157,96 @@ class CharacterCardsTest {
     }
 
     @Test
+    fun loreUsesEntryScanDepthCaseAndWholeWordSettings() {
+        val history = listOf(
+            ChatTurn("user", "Bring the MAP."),
+            ChatTurn("assistant", "I have a mapcase and a MAP_2."),
+            ChatTurn("user", "Find the lunar mapcase. 这里有一扇月门。"),
+        )
+        val book = """
+            {
+              "scan_depth": 1,
+              "entries": [
+                {"keys":["MAP"], "content":"Deep map.", "extensions":{"scan_depth":3,"case_sensitive":true,"match_whole_words":true}},
+                {"keys":["MAP"], "content":"Shallow map.", "extensions":{"scan_depth":2,"case_sensitive":true,"match_whole_words":true}},
+                {"keys":["MAP"], "content":"Substring map.", "extensions":{"match_whole_words":false}},
+                {"keys":["map"], "content":"Lowercase map.", "case_sensitive":true, "extensions":{"scan_depth":3,"match_whole_words":true}},
+                {"keys":["LUNAR MAP"], "content":"Case override.", "case_sensitive":false, "extensions":{"case_sensitive":true}},
+                {"keys":["lunar map"], "content":"Phrase match.", "extensions":{"match_whole_words":true}},
+                {"keys":["月门"], "content":"Moon gate.", "extensions":{"match_whole_words":true}},
+                {"keys":["mapcase"], "content":"No scan.", "extensions":{"scan_depth":0}},
+                {"keys":["star"], "content":"Past the scan limit.", "extensions":{"scan_depth":90}}
+              ]
+            }
+        """
+        for (version in listOf(2, 3)) {
+            val card = cardWithLore(version, book)
+            val prompt = chatContext(card, history).first().content
+            assertFalse(card.hasUnsupportedFeatures)
+            for (line in listOf("Deep map.", "Substring map.", "Phrase match.", "Moon gate.")) {
+                assertTrue(line, prompt.contains(line))
+            }
+            for (line in listOf("Shallow map.", "Lowercase map.", "Case override.", "No scan.")) {
+                assertFalse(line, prompt.contains(line))
+            }
+            val zeroDepthCard = cardWithLore(version, JSONObject(book).put("scan_depth", 0).toString())
+            val zeroDepth = chatContext(zeroDepthCard, history).first().content
+            assertFalse(zeroDepth.contains("Phrase match."))
+            assertTrue(zeroDepth.contains("Deep map."))
+            val longHistory = listOf(ChatTurn("user", "star")) + List(12) { ChatTurn("assistant", "The sky is clear.") }
+            assertFalse(chatContext(card, longHistory).first().content.contains("Past the scan limit."))
+        }
+    }
+
+    @Test
+    fun selectiveLoreSupportsAllSecondaryKeyCombinations() {
+        val card = cardWithLore(2, """
+            {
+              "entries": [
+                {"keys":["gate"], "content":"Either found.", "selective":true, "secondary_keys":["oak","pine"], "extensions":{"selectiveLogic":0}},
+                {"keys":["gate"], "content":"At least one missing.", "selective":true, "secondary_keys":["oak","pine"], "extensions":{"selectiveLogic":1}},
+                {"keys":["gate"], "content":"Neither found.", "selective":true, "secondary_keys":["oak","pine"], "extensions":{"selectiveLogic":2}},
+                {"keys":["gate"], "content":"Both found.", "selective":true, "secondary_keys":["oak","pine"], "extensions":{"selectiveLogic":3}},
+                {"keys":["gate"], "content":"Always with gate.", "secondary_keys":["pine"], "extensions":{"selectiveLogic":3}}
+              ]
+            }
+        """)
+        fun matches(message: String): List<String> =
+            chatContext(card, listOf(ChatTurn("user", message))).first().content.split("\n")
+                .filter { it.endsWith('.') && !it.startsWith("Roleplay") }
+        assertEquals(emptyList<String>(), matches("oak pine"))
+        assertEquals(listOf("At least one missing.", "Neither found.", "Always with gate."), matches("gate"))
+        assertEquals(listOf("Either found.", "At least one missing.", "Always with gate."), matches("gate oak"))
+        assertEquals(listOf("Either found.", "Both found.", "Always with gate."), matches("gate oak pine"))
+    }
+
+    @Test
+    fun recursiveLoreEvaluatesAWholeRoundAndHonorsBothRecursionFlags() {
+        val card = cardWithLore(3, """
+            {
+              "recursive_scanning":true,
+              "entries": [
+                {"keys":["lantern"], "content":"First source: copper."},
+                {"keys":["lantern"], "content":"Second source: glass."},
+                {"keys":["copper"], "content":"Excluded from recursive matches.", "extensions":{"exclude_recursion":true}},
+                {"keys":["copper"], "content":"This source mentions ivory.", "extensions":{"prevent_recursion":true}},
+                {"keys":["ivory"], "content":"Unexpected third match."},
+                {"keys":["copper"], "content":"Unexpected negative match.", "selective":true, "secondary_keys":["glass"], "extensions":{"selectiveLogic":2}},
+                {"keys":["copper"], "content":"Both sources match.", "selective":true, "secondary_keys":["glass","lantern"], "extensions":{"selectiveLogic":3}}
+              ]
+            }
+        """)
+        val recursive = chatContext(card, listOf(ChatTurn("user", "Where is the lantern?"))).first().content
+        assertTrue(recursive.contains("This source mentions ivory."))
+        assertTrue(recursive.contains("Both sources match."))
+        assertFalse(recursive.contains("Excluded from recursive matches."))
+        assertFalse(recursive.contains("Unexpected third match."))
+        assertFalse(recursive.contains("Unexpected negative match."))
+        val direct = chatContext(card, listOf(ChatTurn("user", "I am looking for copper."))).first().content
+        assertTrue(direct.contains("Excluded from recursive matches."))
+    }
+
+    @Test
     fun plainChatKeepsConversationWithoutAddingCharacterInstructions() {
         val turns = listOf(
             ChatTurn("user", "Hello!"),
@@ -240,6 +330,14 @@ class CharacterCardsTest {
         }
         return CharacterCards.fromJson(metadata.toString())
     }
+
+    private fun cardWithLore(version: Int, book: String): CharacterCard = CharacterCards.fromJson(
+        JSONObject()
+            .put("spec", "chara_card_v$version")
+            .put("spec_version", "$version.0")
+            .put("data", JSONObject().put("name", "Iona").put("character_book", JSONObject(book)))
+            .toString(),
+    )
 
     private fun pngWithCards(vararg cards: Pair<String, ByteArray>): ByteArray {
         val container = ByteArrayOutputStream()

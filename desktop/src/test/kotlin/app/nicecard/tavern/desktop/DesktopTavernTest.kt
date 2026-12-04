@@ -367,9 +367,11 @@ class DesktopTavernTest {
             "first_mes":"Welcome to the archive.",
             "character_book":{"recursive_scanning":true,"entries":[
             {"keys":["lantern"],"content":"A silver lantern lights the landing.","enabled":true,
-             "use_regex":false,"insertion_order":1},
+             "use_regex":false,"insertion_order":1,"extensions":{"match_whole_words":true}},
             {"keys":["landing"],"content":"The landing leads to the midnight gallery.","enabled":true,
-             "use_regex":false,"insertion_order":2}]}}}
+             "use_regex":false,"insertion_order":2},
+            {"keys":["landing"],"content":"An empty crate sits here.","enabled":true,"use_regex":false,
+             "extensions":{"exclude_recursion":true}}]}}}
         """.trimIndent().encodeToByteArray()
         val original = listOf(ChatTurn("assistant", "Welcome to the archive."))
         ChatBackups.write(Files.newOutputStream(source), ChatBackup(card, original))
@@ -400,6 +402,7 @@ class DesktopTavernTest {
                     .getJSONArray("messages")
                 assertTrue(firstRequest.getJSONObject(0).getString("content").contains("A silver lantern lights the landing."))
                 assertTrue(firstRequest.getJSONObject(0).getString("content").contains("The landing leads to the midnight gallery."))
+                assertFalse(firstRequest.getJSONObject(0).getString("content").contains("An empty crate sits here."))
                 assertTrue(firstRequest.getJSONObject(0).getString("content").contains("Character: Keeper"))
                 assertEquals("Where is the lantern?", firstRequest.getJSONObject(firstRequest.length() - 1).getString("content"))
 

@@ -10,7 +10,12 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 object CharacterCards {
     const val MAX_FILE_BYTES = 12 * 1024 * 1024
     private const val MAX_METADATA_BYTES = 512 * 1024
+    private const val MAX_LORE_SCAN_DEPTH = 12
     private val pngSignature = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10)
+    private val supportedLoreExtensions = setOf(
+        "case_sensitive", "match_whole_words", "scan_depth", "selectiveLogic",
+        "exclude_recursion", "prevent_recursion",
+    )
     private data class TextChunk(val start: Int, val payload: Int, val end: Int)
 
     fun isPng(bytes: ByteArray) =
@@ -111,8 +116,11 @@ object CharacterCards {
                 }
                 val position = item.text("position")
                 val secondary = if (item.optBoolean("selective")) item.strings("secondary_keys") else emptyList()
+                val extensions = item.optJSONObject("extensions")
+                val selectiveLogic = extensions?.optInt("selectiveLogic", 0) ?: 0
                 if ((position.isNotEmpty() && position !in listOf("before_char", "after_char")) ||
-                    (item.optJSONObject("extensions")?.length() ?: 0) > 0
+                    extensions?.keys()?.asSequence()?.any { it !in supportedLoreExtensions } == true ||
+                    (secondary.isNotEmpty() && selectiveLogic !in 0..3)
                 ) unsupported = true
                 add(
                     LoreEntry(
@@ -120,9 +128,19 @@ object CharacterCards {
                         secondary = secondary,
                         content = content,
                         alwaysOn = item.optBoolean("constant"),
-                        caseSensitive = item.optBoolean("case_sensitive"),
+                        caseSensitive = (extensions?.opt("case_sensitive") as? Boolean) ?: item.optBoolean("case_sensitive"),
                         order = item.optInt("insertion_order"),
                         afterCharacter = position == "after_char",
+                        scanDepth = extensions?.optInt("scan_depth", -1)?.takeIf { it >= 0 }?.coerceAtMost(MAX_LORE_SCAN_DEPTH),
+                        matchWholeWords = extensions?.optBoolean("match_whole_words") == true,
+                        secondaryRule = when (selectiveLogic) {
+                            1 -> LoreSecondaryRule.NotAll
+                            2 -> LoreSecondaryRule.None
+                            3 -> LoreSecondaryRule.All
+                            else -> LoreSecondaryRule.Any
+                        },
+                        excludeRecursion = extensions?.optBoolean("exclude_recursion") == true,
+                        preventRecursion = extensions?.optBoolean("prevent_recursion") == true,
                     ),
                 )
             }
@@ -138,7 +156,7 @@ object CharacterCards {
             systemPrompt = data.text("system_prompt"),
             postHistory = data.text("post_history_instructions"),
             lore = lore,
-            scanDepth = (book?.optInt("scan_depth", 4) ?: 4).coerceIn(1, 12),
+            scanDepth = (book?.optInt("scan_depth", 4) ?: 4).coerceIn(0, MAX_LORE_SCAN_DEPTH),
             hasUnsupportedFeatures = unsupported,
             chatName = if (isV3) data.text("nickname").trim().take(100).ifBlank { name } else name,
             recursiveLore = book?.optBoolean("recursive_scanning") == true,

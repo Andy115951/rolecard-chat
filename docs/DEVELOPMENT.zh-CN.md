@@ -42,6 +42,7 @@ UI 使用 Kotlin 和 Jetpack Compose，会话用 Room 存储，连接配置用 A
 - 将一个常用自由会话和一个已归档的角色会话备份到同一个 ZIP，再用另一个平台恢复。确认原有会话、标题、最近活动时间、归档状态、角色卡原文件及候选回复均正确。格式损坏的整库备份导入失败后，应保留原来的会话列表。
 - 同时带 V2 和 V3 数据的 PNG 优先读取有效的 V3。V3 数据损坏时，回读有效的 V2。遇到使用正则或装饰指令的 V3 世界书条目时，跳过该条目并显示兼容提示。导出和恢复时保留角色卡原始文件。
 - 在启用递归世界书的 V2、V3 卡片中，验证匹配条目可以依次触发其他条目。确认每条设定按插入顺序只出现一次，依然遵守次要关键词条件，卡片未指定时默认关闭递归。
+- 导入内嵌 SillyTavern 世界书，使用条目自己的扫描深度、整词匹配、区分大小写、四种次关键词条件和递归限制。确认深度为零时不扫描聊天，最多扫描 12 条消息，并核对下次模型请求里的触发结果。确认递归限制可以让条目只通过聊天直接命中，也可以让已触发的条目不再触发其他条目。 [SillyTavern 的内嵌世界书字段映射](https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/world-info.js)
 - 从首页或使用当前角色卡导入一份虚构的酒馆单聊 JSONL。确认选中的回复、候选回复、文件名标题和原会话正确，下一条请求沿用导入的上下文。[SillyTavern 导出实现](https://github.com/SillyTavern/SillyTavern/blob/release/src/endpoints/chats.js)
 - 将一份虚构聊天导出为酒馆 JSONL。验证多行文本、非 ASCII 字符、消息顺序、选中的回复和候选回复。取消保存后，确认仍能继续编辑原会话中的草稿，并验证导出的 JSONL 只包含聊天记录和发言人名称。
 - 使用固定的短消息测试模型连接。检查回复是否包含可见文本并正常结束。没有结束信号就断开的消息流，以及供应商主动中止或报错的消息流，都应判为失败。在会话里重试中断的回复，验证已发送消息只出现一次，下一条草稿仍在。测试连接期间保留当前草稿、聊天记录和已保存的连接配置。[DeepSeek 结束原因](https://api-docs.deepseek.com/zh-cn/api/create-chat-completion/) · [OpenRouter 流式错误](https://learn.openrouter.ai/courses/first-request/stream-it)
