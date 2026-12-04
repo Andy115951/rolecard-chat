@@ -26,9 +26,9 @@ In **Model connection**, choose **Test connection** to check whether the model c
 
 Once you enter a service address and key, **Find models** lets you search and select a model ID from the service’s list. The selection fills the form. Use **Save connection** to apply it. Services without a model list can use a manually entered model ID.
 
-Each HTTPS address keeps its own model ID and API key. In a chat, select the model name under the title and choose a saved connection. It becomes the default for your next message and future chats. Open **Model connection** to add or edit an address. Leave the key blank to use the one saved for that address.
+You can save multiple model IDs under one HTTPS address. In **Model connection**, enter or pick another model ID and save it. Models at that exact address share one API key. Leave the key blank to reuse it, or enter a new key to update the address. In a chat, select the model name under the title to switch the default for your next message and future chats.
 
-To remove a saved address and its key from this device, open **Model connection**, choose the address, and select **Remove saved connection**. If you remove the default, the confirmation shows which saved connection will take its place. After removing the last connection, set up a connection again before sending a message.
+To remove a configuration, choose it from **Saved models** in **Model connection**, then select **Remove saved model**. The API key is removed when you remove the final model at that address. If you remove the default, the confirmation shows which saved model will take its place.
 
 In a conversation, use **Regenerate reply** to try another version of the latest model response. You can switch between the available replies. **Edit message** sends an edited user message in a new conversation using the preceding context, while the original history stays available.
 To explore another path, open a message’s menu and choose **Branch from here**. The new chat includes the selected message and everything before it. You can continue either conversation.

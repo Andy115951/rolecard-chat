@@ -6,41 +6,67 @@ import org.json.JSONObject
 class ConnectionProfiles(val entries: List<ModelConnection> = emptyList()) {
     val active: ModelConnection? get() = entries.firstOrNull()
 
+    init {
+        require(entries.distinctBy { it.id }.size == entries.size)
+        require(entries.groupBy { it.address }.values.all { models ->
+            models.all { it.apiKey == models.first().apiKey }
+        })
+    }
+
     fun forAddress(address: String): ModelConnection? = entries.firstOrNull { it.matchesAddress(address) }
+
+    fun find(id: ConnectionId): ModelConnection? = entries.firstOrNull { it.id == id }
+
+    fun forModel(address: String, model: String): ModelConnection? {
+        val name = model.trim()
+        return entries.firstOrNull { it.model == name && it.matchesAddress(address) }
+    }
 
     fun forPreset(preset: ModelPreset): ModelConnection? =
         entries.firstOrNull { ModelPreset.forAddress(it.address.toString()) == preset }
 
-    fun activate(profile: ModelConnection): ConnectionProfiles =
-        ConnectionProfiles(listOf(profile) + entries.filterNot { it.address == profile.address })
+    fun activate(profile: ModelConnection): ConnectionProfiles {
+        val others = entries.filterNot { it.id == profile.id }.map {
+            if (it.address == profile.address && it.apiKey != profile.apiKey) {
+                ModelConnection(it.address, it.model, profile.apiKey)
+            } else it
+        }
+        return ConnectionProfiles(listOf(profile) + others)
+    }
 
-    fun select(address: String): ConnectionProfiles = activate(requireNotNull(forAddress(address)))
+    fun select(id: ConnectionId): ConnectionProfiles = activate(requireNotNull(find(id)))
 
-    fun remove(address: String): ConnectionProfiles =
-        ConnectionProfiles(entries.filterNot { it.matchesAddress(address) })
+    fun remove(id: ConnectionId): ConnectionProfiles = ConnectionProfiles(entries.filterNot { it.id == id })
 
     fun encode(): ByteArray {
-        val profiles = JSONArray()
-        for (profile in entries) {
-            profiles.put(JSONObject()
-                .put("address", profile.address.toString())
-                .put("model", profile.model)
-                .put("key", profile.apiKey))
+        val uniqueServices = entries.distinctBy { it.address }
+        val legacy = uniqueServices.size == entries.size
+        val profiles = JSONArray(entries.map { profile ->
+            JSONObject().put("address", profile.address.toString()).put("model", profile.model).apply {
+                if (legacy) put("key", profile.apiKey)
+            }
+        })
+        val data = JSONObject().put("version", if (legacy) 1 else 2).put("profiles", profiles)
+        if (!legacy) {
+            data.put("keys", JSONObject(uniqueServices.associate { it.address.toString() to it.apiKey }))
         }
-        return JSONObject().put("version", 1).put("profiles", profiles).toString().encodeToByteArray()
+        return data.toString().encodeToByteArray()
     }
 
     companion object {
         fun decode(data: ByteArray): ConnectionProfiles {
             val root = JSONObject(data.decodeToString(throwOnInvalidSequence = true))
-            fun parse(objectValue: JSONObject): ModelConnection = requireNotNull(ModelConnection.parse(
-                objectValue.getString("address"), objectValue.getString("model"), objectValue.getString("key"),
+            fun parse(objectValue: JSONObject, keys: JSONObject? = null): ModelConnection = requireNotNull(ModelConnection.parse(
+                objectValue.getString("address"), objectValue.getString("model"),
+                keys?.getString(objectValue.getString("address")) ?: objectValue.getString("key"),
             ))
             if (!root.has("version")) return ConnectionProfiles(listOf(parse(root)))
-            require(root.getInt("version") == 1)
+            val version = root.getInt("version")
+            require(version in 1..2)
+            val keys = if (version == 2) root.getJSONObject("keys") else null
             val profiles = root.getJSONArray("profiles")
-            val connections = List(profiles.length()) { parse(profiles.getJSONObject(it)) }
-            require(connections.distinctBy { it.address }.size == connections.size)
+            val connections = List(profiles.length()) { parse(profiles.getJSONObject(it), keys) }
+            if (version == 1) require(connections.distinctBy { it.address }.size == connections.size)
             return ConnectionProfiles(connections)
         }
     }

@@ -118,10 +118,37 @@ class ModelClientTest {
         assertEquals("fake-first-key", first.apiKey)
         assertNull(roundTrip.forAddress("https://one.example.test/v2"))
         assertNull(roundTrip.forAddress("https://one.example.test:8443/v1"))
-        val switched = ConnectionProfiles.decode(roundTrip.select(first.address.toString()).encode())
+        val switched = ConnectionProfiles.decode(roundTrip.select(first.id).encode())
         assertEquals("first-model", switched.active?.model)
         assertEquals("fake-second-key", switched.forAddress(next.address.toString())?.apiKey)
         assertEquals(2, switched.entries.size)
+    }
+
+    @Test
+    fun sameAddressModelsShareOneStoredKeyAndRemainIndependentlySelectable() {
+        val address = "https://models.example.test/v1"
+        val fast = ModelConnection.parse(address, "fast", "fake-original-key")!!
+        val capable = ModelConnection.parse(address, "capable", "", fast)!!
+        val other = ModelConnection.parse("https://models.example.test/team/v1", "other", "fake-other-key")!!
+        val withBoth = ConnectionProfiles(listOf(fast)).activate(other).activate(capable)
+        val decoded = ConnectionProfiles.decode(withBoth.encode())
+        assertEquals(listOf(capable.id, other.id, fast.id), decoded.entries.map { it.id })
+        val stored = JSONObject(withBoth.encode().decodeToString())
+        assertEquals(2, stored.getInt("version"))
+        assertEquals(2, stored.getJSONObject("keys").length())
+        assertEquals("fake-original-key", stored.getJSONObject("keys").getString(address))
+        assertEquals(listOf(false, false, false), List(3) { stored.getJSONArray("profiles").getJSONObject(it).has("key") })
+
+        val switched = decoded.select(fast.id)
+        assertEquals(fast.id, switched.active?.id)
+        val rotated = switched.activate(ModelConnection.parse(address, "fast", "fake-new-key")!!)
+        assertEquals("fake-new-key", rotated.find(capable.id)?.apiKey)
+        assertEquals("fake-other-key", rotated.find(other.id)?.apiKey)
+        val removed = ConnectionProfiles.decode(rotated.remove(fast.id).encode())
+        assertEquals(capable.id, removed.active?.id)
+        assertEquals("fake-new-key", removed.forModel(" HTTPS://MODELS.example.test/v1 ", " capable ")?.apiKey)
+        assertNull(removed.find(fast.id))
+        assertNull(removed.remove(capable.id).forAddress(address))
     }
 
     @Test
@@ -131,17 +158,17 @@ class ModelClientTest {
         val third = ModelConnection.parse("https://other.example.test/v1", "other", "fake-third-key")!!
         val profiles = ConnectionProfiles(listOf(first, second, third))
 
-        val withoutInactive = profiles.remove(second.address.toString())
+        val withoutInactive = profiles.remove(second.id)
         assertEquals(listOf(first, third), withoutInactive.entries)
         assertNull(withoutInactive.forAddress(second.address.toString()))
 
-        val withoutDefault = profiles.remove(" https://API.example.test/v1 ")
+        val withoutDefault = profiles.remove(requireNotNull(profiles.forModel(" https://API.example.test/v1 ", "default")).id)
         val reloaded = ConnectionProfiles.decode(withoutDefault.encode())
         assertEquals(listOf(second.address, third.address), reloaded.entries.map { it.address })
         assertEquals("fake-second-key", reloaded.active?.apiKey)
         assertEquals("fake-third-key", reloaded.forAddress(third.address.toString())?.apiKey)
         assertNull(reloaded.forAddress(first.address.toString()))
-        val empty = reloaded.remove(third.address.toString()).remove(second.address.toString())
+        val empty = reloaded.remove(third.id).remove(second.id)
         assertNull(ConnectionProfiles.decode(empty.encode()).active)
     }
 

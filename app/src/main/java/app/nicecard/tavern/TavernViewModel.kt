@@ -475,23 +475,23 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
-    fun selectConnection(address: String) {
+    fun selectConnection(id: ConnectionId) {
         val current = ui.value
-        if (current.connection?.matchesAddress(address) == true || current.profiles.forAddress(address) == null) return
+        if (current.connection?.id == id || current.profiles.find(id) == null) return
         work(R.string.error_secure_storage) {
-            val profiles = withContext(Dispatchers.IO) { connections.select(address) }
+            val profiles = withContext(Dispatchers.IO) { connections.select(id) }
             mutable.update { it.copy(profiles = profiles) }
         }
     }
 
-    fun removeConnection(address: String) {
+    fun removeConnection(id: ConnectionId) {
         val current = ui.value
         if (!current.showConnection || current.working || current.connectionTest == ConnectionTest.Checking ||
-            current.profiles.forAddress(address) == null
+            current.profiles.find(id) == null
         ) return
         resetConnectionTest()
         work(R.string.error_remove_connection) {
-            val profiles = withContext(Dispatchers.IO) { connections.remove(address) }
+            val profiles = withContext(Dispatchers.IO) { connections.remove(id) }
             mutable.update { it.copy(profiles = profiles, notice = R.string.connection_removed) }
         }
     }

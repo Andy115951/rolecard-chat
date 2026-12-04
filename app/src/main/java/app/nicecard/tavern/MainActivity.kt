@@ -584,7 +584,7 @@ private fun ConversationScreen(
                     label = state.connection?.model ?: settingsLabel,
                     enabled = interactive,
                     connectionName = { connectionName(it) },
-                    select = { tavern.selectConnection(it.address.toString()) },
+                    select = { tavern.selectConnection(it.id) },
                     settings = ConnectionMenuSettings(
                         settingsLabel, stringResource(R.string.active_connection), tavern::showConnection,
                     ),
@@ -1005,18 +1005,20 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                 label = { Text(stringResource(R.string.api_key)) }, singleLine = true, isError = invalid,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                supportingText = if (hasSavedKey && apiKey.isBlank()) {
-                    { Text(stringResource(R.string.saved_api_key)) }
+                supportingText = if (hasSavedKey) {
+                    { Text(stringResource(if (apiKey.isBlank()) R.string.saved_api_key else R.string.replace_api_key)) }
                 } else null,
             )
             RemoveSavedConnection(
                 profiles = state.profiles,
                 address = address,
+                model = model,
                 enabled = !state.working && !checking,
                 labels = ConnectionRemovalLabels(
                     action = stringResource(R.string.remove_connection),
                     heading = stringResource(R.string.confirm_remove_connection),
-                    message = stringResource(R.string.remove_connection_message),
+                    lastModelMessage = stringResource(R.string.remove_connection_message),
+                    sharedKeyMessage = stringResource(R.string.remove_model_shared_key),
                     remove = stringResource(R.string.remove),
                     cancel = stringResource(R.string.cancel),
                 ),

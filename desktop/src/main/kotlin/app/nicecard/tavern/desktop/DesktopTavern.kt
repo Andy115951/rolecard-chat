@@ -9,6 +9,7 @@ import app.nicecard.tavern.ChatImports
 import app.nicecard.tavern.ChatLibrary
 import app.nicecard.tavern.ChatTurn
 import app.nicecard.tavern.ConnectionTest
+import app.nicecard.tavern.ConnectionId
 import app.nicecard.tavern.ConnectionProfiles
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 import app.nicecard.tavern.ModelClient
@@ -374,24 +375,24 @@ internal class DesktopTavern(
         }
     }
 
-    fun selectConnection(address: String) {
+    fun selectConnection(id: ConnectionId) {
         val current = state.value
-        if (current.connection?.matchesAddress(address) == true || current.profiles.forAddress(address) == null) return
+        if (current.connection?.id == id || current.profiles.find(id) == null) return
         work(tr("Couldn’t save the model connection securely.", "无法安全保存模型连接。")) {
-            val profiles = withContext(Dispatchers.IO) { connections.select(address) }
+            val profiles = withContext(Dispatchers.IO) { connections.select(id) }
             state.update { it.copy(profiles = profiles) }
         }
     }
 
-    fun removeConnection(address: String) {
+    fun removeConnection(id: ConnectionId) {
         val current = state.value
         if (!current.configuring || current.busy || current.connectionTest == ConnectionTest.Checking ||
-            current.profiles.forAddress(address) == null
+            current.profiles.find(id) == null
         ) return
         resetConnectionTest()
-        work(tr("Couldn’t remove the saved connection.", "无法移除已保存的连接。")) {
-            val profiles = withContext(Dispatchers.IO) { connections.remove(address) }
-            state.update { it.copy(profiles = profiles, connectionNotice = tr("Connection removed.", "已移除连接。")) }
+        work(tr("Couldn’t remove the saved model.", "无法移除已保存的模型。")) {
+            val profiles = withContext(Dispatchers.IO) { connections.remove(id) }
+            state.update { it.copy(profiles = profiles, connectionNotice = tr("Saved model removed.", "已移除保存的模型。")) }
         }
     }
 

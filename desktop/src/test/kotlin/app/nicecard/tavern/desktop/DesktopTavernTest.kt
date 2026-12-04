@@ -8,6 +8,7 @@ import app.nicecard.tavern.ChatImports
 import app.nicecard.tavern.ChatTurn
 import app.nicecard.tavern.continueReplyPrompt
 import app.nicecard.tavern.ConnectionTest
+import app.nicecard.tavern.ConnectionId
 import app.nicecard.tavern.ConnectionProfiles
 import app.nicecard.tavern.ModelClient
 import app.nicecard.tavern.ModelConnection
@@ -536,12 +537,13 @@ class DesktopTavernTest {
                 MockWebServer().use { secondServer ->
                     val first = ModelConnection(firstServer.url("/v1"), "fixture-one", "fake-key-one")
                     val second = ModelConnection(secondServer.url("/v1"), "fixture-two", "fake-key-two")
-                    val keys = TestConnections(first).apply { save(second) }
+                    val sibling = ModelConnection(first.address, "fixture-sibling", first.apiKey)
+                    val keys = TestConnections(first).apply { save(second); save(sibling) }
                     val tavern = DesktopTavern(scope, store, keys)
                     withTimeout(5_000) { tavern.state.first { !it.busy } }
                     tavern.open(session.summary.id)?.join()
                     tavern.draft("Keep this draft")
-                    tavern.selectConnection(first.address.toString())
+                    tavern.selectConnection(first.id)
                     val selected = withTimeout(5_000) { tavern.state.first { !it.busy && it.connection?.model == first.model } }
                     assertEquals("Keep this draft", selected.draft)
                     assertEquals(session.summary.id, selected.active?.summary?.id)
@@ -586,7 +588,8 @@ class DesktopTavernTest {
             val switched = withTimeout(5_000) { tavern.state.first { !it.busy && it.connection?.model == "first-new-model" } }
             assertEquals("fake-first-key", switched.connection?.apiKey)
             assertEquals("fake-second-key", switched.profiles.forAddress(second)?.apiKey)
-            assertEquals(2, keys.load().entries.size)
+            assertEquals(3, keys.load().entries.size)
+            assertEquals("fake-first-key", switched.profiles.find(first.id)?.apiKey)
         } finally {
             scope.cancel()
         }
@@ -607,7 +610,7 @@ class DesktopTavernTest {
             tavern.open(chat.summary.id)?.join()
             tavern.draft("An unsent message")
             tavern.configure()
-            tavern.removeConnection(active.address.toString())
+            tavern.removeConnection(active.id)
             val updated = withTimeout(5_000) { tavern.state.first { !it.busy && it.connection?.model == next.model } }
             assertTrue(updated.configuring)
             assertEquals("An unsent message", updated.draft)
@@ -619,7 +622,7 @@ class DesktopTavernTest {
             val loaded = withTimeout(5_000) { restarted.state.first { !it.busy } }
             assertEquals(next.model, loaded.connection?.model)
             restarted.configure()
-            restarted.removeConnection(next.address.toString())
+            restarted.removeConnection(next.id)
             withTimeout(5_000) { restarted.state.first { !it.busy && it.connection == null } }
             assertTrue(keys.load().entries.isEmpty())
         } finally {
@@ -1004,13 +1007,13 @@ class DesktopTavernTest {
             return profiles
         }
 
-        override fun select(address: String): ConnectionProfiles {
-            profiles = profiles.select(address)
+        override fun select(id: ConnectionId): ConnectionProfiles {
+            profiles = profiles.select(id)
             return profiles
         }
 
-        override fun remove(address: String): ConnectionProfiles {
-            profiles = profiles.remove(address)
+        override fun remove(id: ConnectionId): ConnectionProfiles {
+            profiles = profiles.remove(id)
             return profiles
         }
     }

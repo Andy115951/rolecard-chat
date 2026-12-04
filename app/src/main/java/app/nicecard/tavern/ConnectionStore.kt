@@ -28,9 +28,9 @@ internal class ConnectionStore(context: Context) {
 
     fun save(profile: ModelConnection): ConnectionProfiles = update { it.activate(profile) }
 
-    fun select(address: String): ConnectionProfiles = update { it.select(address) }
+    fun select(id: ConnectionId): ConnectionProfiles = update { it.select(id) }
 
-    fun remove(address: String): ConnectionProfiles = update { it.remove(address) }
+    fun remove(id: ConnectionId): ConnectionProfiles = update { it.remove(id) }
 
     private fun update(change: (ConnectionProfiles) -> ConnectionProfiles): ConnectionProfiles = synchronized(prefs) {
         val updated = change(load())

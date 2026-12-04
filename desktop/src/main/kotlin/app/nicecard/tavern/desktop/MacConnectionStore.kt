@@ -1,5 +1,6 @@
 package app.nicecard.tavern.desktop
 
+import app.nicecard.tavern.ConnectionId
 import app.nicecard.tavern.ConnectionProfiles
 import app.nicecard.tavern.ModelConnection
 import com.sun.jna.Library
@@ -11,8 +12,8 @@ import com.sun.jna.ptr.PointerByReference
 internal interface DesktopConnectionStore {
     fun load(): ConnectionProfiles
     fun save(connection: ModelConnection): ConnectionProfiles
-    fun select(address: String): ConnectionProfiles
-    fun remove(address: String): ConnectionProfiles
+    fun select(id: ConnectionId): ConnectionProfiles
+    fun remove(id: ConnectionId): ConnectionProfiles
 }
 
 private interface SecurityFramework : Library {
@@ -64,9 +65,9 @@ internal class MacConnectionStore : DesktopConnectionStore {
 
     override fun save(connection: ModelConnection): ConnectionProfiles = update { it.activate(connection) }
 
-    override fun select(address: String): ConnectionProfiles = update { it.select(address) }
+    override fun select(id: ConnectionId): ConnectionProfiles = update { it.select(id) }
 
-    override fun remove(address: String): ConnectionProfiles = update { it.remove(address) }
+    override fun remove(id: ConnectionId): ConnectionProfiles = update { it.remove(id) }
 
     @Synchronized
     private fun update(change: (ConnectionProfiles) -> ConnectionProfiles): ConnectionProfiles = useKeychain { keychain ->

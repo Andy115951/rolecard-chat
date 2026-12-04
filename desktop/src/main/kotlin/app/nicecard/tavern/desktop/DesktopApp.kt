@@ -381,7 +381,7 @@ private fun ColumnScope.ChatPane(
                 label = state.connection?.model ?: settingsLabel,
                 enabled = interactive,
                 connectionName = { connectionName(it) },
-                select = { tavern.selectConnection(it.address.toString()) },
+                select = { tavern.selectConnection(it.id) },
                 settings = ConnectionMenuSettings(settingsLabel, tr("Current", "当前使用"), tavern::configure),
             )
         }
@@ -662,7 +662,7 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                 }
                 SavedConnections(
                     profiles = state.profiles,
-                    label = tr("Saved connections", "已保存的连接"),
+                    label = tr("Saved models", "已保存的模型"),
                     enabled = !state.busy,
                     connectionName = { connectionName(it) },
                     select = { profile ->
@@ -689,22 +689,36 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                     enabled = !state.busy, isError = invalid, singleLine = true,
                     label = { Text("API Key") }, visualTransformation = PasswordVisualTransformation(),
                 )
-                if (state.profiles.forAddress(address) != null && key.isBlank()) {
-                    Text(tr("Leave blank to keep this address’s saved key.", "留空可继续使用这个地址已保存的密钥。"))
+                if (state.profiles.forAddress(address) != null) {
+                    Text(if (key.isBlank()) tr(
+                        "Models at this address share a key. Leave blank to keep it.",
+                        "同一地址下的模型共用密钥。留空可继续使用已保存的密钥。",
+                    ) else tr(
+                        "Saving a new key updates all models at this address.",
+                        "保存新密钥时，该地址下所有模型都会更新。",
+                    ))
                 }
                 RemoveSavedConnection(
                     profiles = state.profiles,
                     address = address,
+                    model = model,
                     enabled = !state.busy && !checking,
                     labels = ConnectionRemovalLabels(
-                        action = tr("Remove saved connection", "移除已保存的连接"),
-                        heading = tr("Remove this connection?", "移除此连接？"),
-                        message = tr("This removes the saved API key from this device.", "此操作会从本机移除保存的 API Key。"),
+                        action = tr("Remove saved model", "移除已保存的模型"),
+                        heading = tr("Remove this model?", "移除此模型？"),
+                        lastModelMessage = tr(
+                            "This is the last saved model at this address. Its API key will also be removed.",
+                            "这是该地址下最后一个已保存的模型，API Key 也会随之移除。",
+                        ),
+                        sharedKeyMessage = tr(
+                            "Other models at this address will keep using the saved API key.",
+                            "同一地址下的其他模型仍会使用已保存的 API Key。",
+                        ),
                         remove = tr("Remove", "移除"),
                         cancel = tr("Cancel", "取消"),
                     ),
                     connectionName = { connectionName(it) },
-                    fallbackMessage = { tr("The default connection will switch to $it.", "默认连接将切换为 $it。") },
+                    fallbackMessage = { tr("The default model will switch to $it.", "默认模型将切换为 $it。") },
                     remove = tavern::removeConnection,
                 )
                 state.connectionNotice?.let { Text(it) }

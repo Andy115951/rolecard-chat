@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.nicecard.tavern.ConnectionProfiles
+import app.nicecard.tavern.ConnectionId
 import app.nicecard.tavern.ModelConnection
 
 data class ConnectionMenuSettings(val label: String, val activeLabel: String, val open: () -> Unit)
@@ -39,7 +40,7 @@ fun SavedConnections(
     select: (ModelConnection) -> Unit,
     settings: ConnectionMenuSettings? = null,
 ) {
-    val canSwitch = profiles.entries.size > 1
+    val canSwitch = profiles.entries.size > 1 || (settings == null && profiles.entries.isNotEmpty())
     if (!canSwitch && settings == null) return
     var open by remember { mutableStateOf(false) }
     Box {
@@ -54,7 +55,7 @@ fun SavedConnections(
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             for (profile in profiles.entries) {
-                val isActive = profile.address == profiles.active?.address
+                val isActive = profile.id == profiles.active?.id
                 DropdownMenuItem(
                     text = {
                         Column {
@@ -80,7 +81,8 @@ fun SavedConnections(
 data class ConnectionRemovalLabels(
     val action: String,
     val heading: String,
-    val message: String,
+    val lastModelMessage: String,
+    val sharedKeyMessage: String,
     val remove: String,
     val cancel: String,
 )
@@ -89,15 +91,15 @@ data class ConnectionRemovalLabels(
 fun RemoveSavedConnection(
     profiles: ConnectionProfiles,
     address: String,
+    model: String,
     enabled: Boolean,
     labels: ConnectionRemovalLabels,
     connectionName: @Composable (ModelConnection) -> String,
     fallbackMessage: @Composable (String) -> String,
-    remove: (String) -> Unit,
+    remove: (ConnectionId) -> Unit,
 ) {
-    val profile = profiles.forAddress(address) ?: return
-    val savedAddress = profile.address.toString()
-    var confirming by rememberSaveable(savedAddress) { mutableStateOf(false) }
+    val profile = profiles.forModel(address, model) ?: return
+    var confirming by rememberSaveable(profile.address.toString(), profile.model) { mutableStateOf(false) }
     TextButton(
         onClick = { confirming = true },
         enabled = enabled,
@@ -106,10 +108,12 @@ fun RemoveSavedConnection(
     ) { Text(labels.action) }
 
     if (confirming) {
-        val fallback = if (profiles.active?.address == profile.address) profiles.entries.getOrNull(1) else null
-        val message = if (fallback == null) labels.message else {
+        val sharesKey = profiles.entries.any { it.address == profile.address && it.id != profile.id }
+        val explanation = if (sharesKey) labels.sharedKeyMessage else labels.lastModelMessage
+        val fallback = if (profiles.active?.id == profile.id) profiles.entries.getOrNull(1) else null
+        val message = if (fallback == null) explanation else {
             val next = "${connectionName(fallback)} · ${fallback.model}"
-            labels.message + "\n\n" + fallbackMessage(next)
+            explanation + "\n\n" + fallbackMessage(next)
         }
         ConfirmRemovalDialog(
             itemName = "${connectionName(profile)} · ${profile.model}",
@@ -118,7 +122,7 @@ fun RemoveSavedConnection(
             removeLabel = labels.remove,
             dismissLabel = labels.cancel,
             onDismiss = { confirming = false },
-            onRemove = { confirming = false; remove(savedAddress) },
+            onRemove = { confirming = false; remove(profile.id) },
         )
     }
 }
