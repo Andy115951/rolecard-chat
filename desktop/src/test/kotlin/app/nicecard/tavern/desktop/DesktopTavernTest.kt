@@ -5,6 +5,7 @@ import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatDraft
 import app.nicecard.tavern.ChatTurn
 import app.nicecard.tavern.ConnectionTest
+import app.nicecard.tavern.ConnectionProfiles
 import app.nicecard.tavern.ModelClient
 import app.nicecard.tavern.ModelConnection
 import kotlinx.coroutines.CoroutineScope
@@ -55,10 +56,7 @@ class DesktopTavernTest {
         try {
             MockWebServer().use { server ->
                 val connection = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
-                val keys = object : DesktopConnectionStore {
-                    override fun load() = connection
-                    override fun save(connection: ModelConnection) = Unit
-                }
+                val keys = TestConnections(connection)
                 val tavern = DesktopTavern(scope, store, keys)
                 withTimeout(5_000) { tavern.state.first { !it.busy } }
                 tavern.importConversation(source)
@@ -138,11 +136,7 @@ class DesktopTavernTest {
         val session = store.create(ChatBackup(null, original))
         val saved = ModelConnection.parse("https://api.example.test/v1", "saved-model", "synthetic-saved-key")!!
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        var saves = 0
-        val keys = object : DesktopConnectionStore {
-            override fun load() = saved
-            override fun save(connection: ModelConnection) { saves++ }
-        }
+        val keys = TestConnections(saved)
         val client = ModelClient(OkHttpClient.Builder().addInterceptor { chain ->
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
                 .body("""{"choices":[{"message":{"content":"OK"}}]}""".toResponseBody("application/json".toMediaType()))
@@ -162,9 +156,33 @@ class DesktopTavernTest {
             assertEquals("saved-model", tavern.state.value.connection?.model)
             assertEquals("Which map is blue?", tavern.state.value.draft)
             assertEquals(original, store.open(session.summary.id).backup.turns)
-            assertEquals(0, saves)
+            assertEquals(0, keys.saves)
             tavern.cancelConfiguration()
             assertNull(tavern.state.value.connectionTest)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun switchingBackCanUseTheSavedKeyForAnInactiveAddress() = runBlocking {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val first = ModelConnection.parse("https://one.example.test/v1", "first-model", "fake-first-key")!!
+        val second = "https://two.example.test/v1"
+        val keys = TestConnections(first)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, store, keys)
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            tavern.configure()
+            tavern.saveConnection(second, "second-model", "fake-second-key")
+            withTimeout(5_000) { tavern.state.first { !it.busy && it.connection?.model == "second-model" } }
+            tavern.configure()
+            tavern.saveConnection(first.address.toString(), "first-new-model", "")
+            val switched = withTimeout(5_000) { tavern.state.first { !it.busy && it.connection?.model == "first-new-model" } }
+            assertEquals("fake-first-key", switched.connection?.apiKey)
+            assertEquals("fake-second-key", switched.profiles.forAddress(second)?.apiKey)
+            assertEquals(2, keys.load().entries.size)
         } finally {
             scope.cancel()
         }
@@ -186,10 +204,7 @@ class DesktopTavernTest {
         try {
             MockWebServer().use { server ->
                 val connection = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
-                val keys = object : DesktopConnectionStore {
-                    override fun load() = connection
-                    override fun save(connection: ModelConnection) = Unit
-                }
+                val keys = TestConnections(connection)
                 val tavern = DesktopTavern(scope, store, keys)
                 withTimeout(5_000) { tavern.state.first { !it.busy } }
                 tavern.open(original.summary.id)?.join()
@@ -229,10 +244,7 @@ class DesktopTavernTest {
         val session = storage.create(ChatBackup(card, turns, alternatives, title = "Moonlit notes"))
         val id = session.summary.id
         assertFalse(session.summary.isArchived)
-        val keys = object : DesktopConnectionStore {
-            override fun load() = null
-            override fun save(connection: ModelConnection) = Unit
-        }
+        val keys = TestConnections()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val reopenedScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
@@ -278,10 +290,7 @@ class DesktopTavernTest {
     fun draftsSurviveRapidSwitchingAndRestartButStayOffTheBackup() = runBlocking {
         val root = temporary.newFolder().toPath()
         val store = DesktopStorage(root.resolve("conversations"))
-        val keys = object : DesktopConnectionStore {
-            override fun load() = null
-            override fun save(connection: ModelConnection) = Unit
-        }
+        val keys = TestConnections()
         val firstScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val secondScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
@@ -323,10 +332,7 @@ class DesktopTavernTest {
         try {
             MockWebServer().use { server ->
                 val key = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
-                val keys = object : DesktopConnectionStore {
-                    override fun load() = key
-                    override fun save(connection: ModelConnection) = Unit
-                }
+                val keys = TestConnections(key)
                 val tavern = DesktopTavern(scope, store, keys)
                 withTimeout(5_000) { tavern.state.first { !it.busy } }
                 tavern.newChat()?.join()
@@ -363,4 +369,18 @@ class DesktopTavernTest {
         .setBody(delta.joinToString("") { part ->
             "data: {\"choices\":[{\"delta\":{\"content\":${JSONObject.quote(part)}}}]}\n\n"
         } + "data: [DONE]\n\n")
+
+    private class TestConnections(initial: ModelConnection? = null) : DesktopConnectionStore {
+        private var profiles = ConnectionProfiles(listOfNotNull(initial))
+        var saves = 0
+            private set
+
+        override fun load() = profiles
+
+        override fun save(connection: ModelConnection): ConnectionProfiles {
+            profiles = profiles.activate(connection)
+            saves++
+            return profiles
+        }
+    }
 }

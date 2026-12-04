@@ -60,6 +60,7 @@ import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ConnectionTestControls
 import app.nicecard.tavern.ui.ConversationSearchField
 import app.nicecard.tavern.ui.RenameConversationDialog
+import app.nicecard.tavern.ui.SavedConnections
 import kotlinx.coroutines.launch
 import java.awt.Desktop
 import java.awt.Frame
@@ -425,8 +426,9 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                                 if (preset != option) {
                                     tavern.resetConnectionTest()
                                     preset = option
-                                    address = option.address
-                                    model = option.model
+                                    val existing = state.profiles.forPreset(option)
+                                    address = existing?.address?.toString() ?: option.address
+                                    model = existing?.model ?: option.model
                                     key = ""
                                 }
                                 menu = false
@@ -434,6 +436,22 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                         }
                     }
                 }
+                SavedConnections(
+                    profiles = state.profiles,
+                    label = tr("Saved connections", "已保存的连接"),
+                    enabled = !state.busy,
+                    connectionName = { profile ->
+                        val provider = ModelPreset.forAddress(profile.address.toString())
+                        if (provider == ModelPreset.Custom) profile.address.toString() else providerName(provider)
+                    },
+                    select = { profile ->
+                        tavern.resetConnectionTest()
+                        address = profile.address.toString()
+                        preset = ModelPreset.forAddress(address)
+                        model = profile.model
+                        key = ""
+                    },
+                )
                 if (preset == ModelPreset.Custom) OutlinedTextField(
                     address, { address = it; tavern.resetConnectionTest() }, Modifier.fillMaxWidth(),
                     enabled = !state.busy, isError = invalid, singleLine = true,
@@ -450,7 +468,7 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                     enabled = !state.busy, isError = invalid, singleLine = true,
                     label = { Text("API Key") }, visualTransformation = PasswordVisualTransformation(),
                 )
-                if (saved?.matchesAddress(address) == true && key.isBlank()) {
+                if (state.profiles.forAddress(address) != null && key.isBlank()) {
                     Text(tr("Leave blank to keep this address’s saved key.", "留空可继续使用这个地址已保存的密钥。"))
                 }
                 state.feedback?.let { Text(it, color = MaterialTheme.colorScheme.error) }

@@ -45,6 +45,7 @@
     <string name="connection_test_timeout">The model took too long to reply. Try again or choose another model.</string>
     <string name="connection_test_reply">The service didn’t return a usable reply. Check the model ID or try again.</string>
     <string name="model_provider">Provider</string>
+    <string name="saved_connections">Saved connections</string>
     <string name="provider_deepseek">DeepSeek</string>
     <string name="provider_openai">OpenAI</string>
     <string name="provider_openrouter">OpenRouter</string>
@@ -59,6 +60,7 @@
     <string name="error_import">Couldn’t read this card. Choose a V2 or V3 card. PNG files can be up to 12 MB and JSON files up to 512 KB.</string>
     <string name="error_storage">Couldn’t read or save the conversation on this device.</string>
     <string name="error_secure_storage">Couldn’t save your connection securely.</string>
+    <string name="error_load_connection">Couldn’t read the saved model connections.</string>
     <string name="error_profile">Check the HTTPS address, model ID and API key.</string>
     <string name="error_auth">Access denied. Check your API key and model permissions.</string>
     <string name="error_quota">Check your provider balance or quota.</string>

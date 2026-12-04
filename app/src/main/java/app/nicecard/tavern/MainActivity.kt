@@ -95,6 +95,7 @@ import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ConnectionTestControls
 import app.nicecard.tavern.ui.ConversationSearchField
 import app.nicecard.tavern.ui.RenameConversationDialog
+import app.nicecard.tavern.ui.SavedConnections
 import java.io.File
 import java.text.DateFormat
 
@@ -725,88 +726,110 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
     var model by rememberSaveable { mutableStateOf(saved?.model ?: firstProvider.model) }
     var apiKey by remember { mutableStateOf("") }
     var menuOpen by remember { mutableStateOf(false) }
-    val hasSavedKey = saved?.matchesAddress(address) == true
+    val hasSavedKey = state.profiles.forAddress(address) != null
     val checking = state.connectionTest == ConnectionTest.Checking
     DisposableEffect(tavern) {
         onDispose(tavern::resetConnectionTest)
     }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp),
+        Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        TextButton(onClick = tavern::dismissConnection, enabled = !state.working, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(stringResource(R.string.back))
-        }
-        Text(stringResource(R.string.model_settings), style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Serif))
-        Text(stringResource(R.string.connection_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        val invalid = state.error == R.string.error_profile || state.connectionTest == ConnectionTest.Invalid
-        ExposedDropdownMenuBox(
-            expanded = menuOpen,
-            onExpandedChange = { menuOpen = it },
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            OutlinedTextField(
-                value = stringResource(provider.label()),
-                onValueChange = {},
-                modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = !state.working)
-                    .fillMaxWidth(),
-                readOnly = true,
-                enabled = !state.working,
-                label = { Text(stringResource(R.string.model_provider)) },
-                singleLine = true,
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = menuOpen) },
-                supportingText = if (provider == ModelPreset.Custom) null else {
-                    { Text(address, style = MaterialTheme.typography.bodySmall, maxLines = 2) }
-                },
-            )
-            ExposedDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                ModelPreset.entries.forEach { option ->
-                    DropdownMenuItem(
-                        text = { Text(stringResource(option.label())) },
-                        onClick = {
-                            menuOpen = false
-                            if (provider != option) {
-                                tavern.resetConnectionTest()
-                                provider = option
-                                address = option.address
-                                model = option.model
-                                apiKey = ""
-                            }
-                        },
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    )
+            TextButton(onClick = tavern::dismissConnection, enabled = !state.working, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.back))
+            }
+            Text(stringResource(R.string.model_settings), style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Serif))
+            Text(stringResource(R.string.connection_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val invalid = state.error == R.string.error_profile || state.connectionTest == ConnectionTest.Invalid
+            ExposedDropdownMenuBox(
+                expanded = menuOpen,
+                onExpandedChange = { menuOpen = it },
+            ) {
+                OutlinedTextField(
+                    value = stringResource(provider.label()),
+                    onValueChange = {},
+                    modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = !state.working)
+                        .fillMaxWidth(),
+                    readOnly = true,
+                    enabled = !state.working,
+                    label = { Text(stringResource(R.string.model_provider)) },
+                    singleLine = true,
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = menuOpen) },
+                    supportingText = if (provider == ModelPreset.Custom) null else {
+                        { Text(address, style = MaterialTheme.typography.bodySmall, maxLines = 2) }
+                    },
+                )
+                ExposedDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    ModelPreset.entries.forEach { option ->
+                        DropdownMenuItem(
+                            text = { Text(stringResource(option.label())) },
+                            onClick = {
+                                menuOpen = false
+                                if (provider != option) {
+                                    tavern.resetConnectionTest()
+                                    provider = option
+                                    val existing = state.profiles.forPreset(option)
+                                    address = existing?.address?.toString() ?: option.address
+                                    model = existing?.model ?: option.model
+                                    apiKey = ""
+                                }
+                            },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        )
+                    }
                 }
             }
-        }
-        if (provider == ModelPreset.Custom) {
+            SavedConnections(
+                profiles = state.profiles,
+                label = stringResource(R.string.saved_connections),
+                enabled = !state.working,
+                connectionName = { profile ->
+                    val preset = ModelPreset.forAddress(profile.address.toString())
+                    if (preset == ModelPreset.Custom) profile.address.toString() else stringResource(preset.label())
+                },
+                select = { profile ->
+                    tavern.resetConnectionTest()
+                    address = profile.address.toString()
+                    provider = ModelPreset.forAddress(address)
+                    model = profile.model
+                    apiKey = ""
+                },
+            )
+            if (provider == ModelPreset.Custom) {
+                OutlinedTextField(
+                    address, { address = it; tavern.resetConnectionTest() }, Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.api_url)) }, singleLine = true, isError = invalid,
+                    placeholder = { Text("https://api.example.com/v1") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                )
+            }
             OutlinedTextField(
-                address, { address = it; tavern.resetConnectionTest() }, Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.api_url)) }, singleLine = true, isError = invalid,
-                placeholder = { Text("https://api.example.com/v1") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                model, { model = it; tavern.resetConnectionTest() }, Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.model_id)) }, singleLine = true, isError = invalid,
+            )
+            OutlinedTextField(
+                apiKey, { apiKey = it; tavern.resetConnectionTest() }, Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.api_key)) }, singleLine = true, isError = invalid,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                supportingText = if (hasSavedKey && apiKey.isBlank()) {
+                    { Text(stringResource(R.string.saved_api_key)) }
+                } else null,
+            )
+            state.error?.let { InlineError(it) }
+            ConnectionTestControls(
+                buttonLabel = stringResource(if (checking) R.string.connection_testing else R.string.test_connection),
+                hint = stringResource(R.string.connection_test_hint),
+                result = state.connectionTest?.takeUnless { checking }?.let { stringResource(it.message()) },
+                failed = state.connectionTest != ConnectionTest.Passed,
+                enabled = !state.working && !checking,
+                onTest = { tavern.testConnection(address, model, apiKey) },
             )
         }
-        OutlinedTextField(
-            model, { model = it; tavern.resetConnectionTest() }, Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.model_id)) }, singleLine = true, isError = invalid,
-        )
-        OutlinedTextField(
-            apiKey, { apiKey = it; tavern.resetConnectionTest() }, Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.api_key)) }, singleLine = true, isError = invalid,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            supportingText = if (hasSavedKey && apiKey.isBlank()) {
-                { Text(stringResource(R.string.saved_api_key)) }
-            } else null,
-        )
-        state.error?.let { InlineError(it) }
-        ConnectionTestControls(
-            buttonLabel = stringResource(if (checking) R.string.connection_testing else R.string.test_connection),
-            hint = stringResource(R.string.connection_test_hint),
-            result = state.connectionTest?.takeUnless { checking }?.let { stringResource(it.message()) },
-            failed = state.connectionTest != ConnectionTest.Passed,
-            enabled = !state.working && !checking,
-            onTest = { tavern.testConnection(address, model, apiKey) },
-        )
         Button(
             onClick = { tavern.saveConnection(address, model, apiKey) },
             enabled = !state.working && !checking,

@@ -45,7 +45,7 @@ internal data class TavernState(
     val active: ActiveChat? = null,
     val imported: CardImport? = null,
     val showConnection: Boolean = false,
-    val connection: ModelConnection? = null,
+    val profiles: ConnectionProfiles = ConnectionProfiles(),
     val connectionTest: ConnectionTest? = null,
     val pendingSend: SendAction? = null,
     val draft: String = "",
@@ -55,7 +55,9 @@ internal data class TavernState(
     val working: Boolean = true,
     @param:StringRes val error: Int? = null,
     @param:StringRes val notice: Int? = null,
-)
+) {
+    val connection: ModelConnection? get() = profiles.active
+}
 
 internal class TavernViewModel(private val app: Application) : AndroidViewModel(app) {
     private val storage = ChatStorage(app)
@@ -69,11 +71,18 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     init {
         viewModelScope.launch {
             try {
-                val (conversations, profile) = withContext(Dispatchers.IO) {
+                val conversations = withContext(Dispatchers.IO) {
                     storage.fillMissingTitles()
-                    storage.dao.conversations() to connections.load()
+                    storage.dao.conversations()
                 }
-                mutable.update { it.copy(conversations = conversations, connection = profile) }
+                mutable.update { it.copy(conversations = conversations) }
+                try {
+                    val profiles = withContext(Dispatchers.IO) { connections.load() }
+                    mutable.update { it.copy(profiles = profiles) }
+                } catch (failure: Exception) {
+                    if (failure is CancellationException) throw failure
+                    setError(R.string.error_load_connection)
+                }
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
                 setError(R.string.error_storage)
@@ -294,7 +303,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     fun testConnection(address: String, model: String, apiKey: String) {
         val state = ui.value
         if (!state.showConnection || state.working || state.connectionTest == ConnectionTest.Checking) return
-        val profile = ModelConnection.parse(address, model, apiKey, state.connection)
+        val profile = ModelConnection.parse(address, model, apiKey, state.profiles.forAddress(address))
         mutable.update {
             it.copy(connectionTest = if (profile == null) ConnectionTest.Invalid else ConnectionTest.Checking, error = null)
         }
@@ -315,15 +324,15 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     fun saveConnection(address: String, model: String, apiKey: String) {
         if (ui.value.connectionTest == ConnectionTest.Checking) return
         resetConnectionTest()
-        val profile = ModelConnection.parse(address, model, apiKey, saved = ui.value.connection)
+        val profile = ModelConnection.parse(address, model, apiKey, saved = ui.value.profiles.forAddress(address))
         if (profile == null) {
             setError(R.string.error_profile)
             return
         }
         val next = ui.value.pendingSend
         work(R.string.error_secure_storage) {
-            withContext(Dispatchers.IO) { connections.save(profile) }
-            mutable.update { it.copy(connection = profile, showConnection = false, pendingSend = null) }
+            val profiles = withContext(Dispatchers.IO) { connections.save(profile) }
+            mutable.update { it.copy(profiles = profiles, showConnection = false, pendingSend = null) }
         }?.invokeOnCompletion { cause ->
             if (cause == null && next != null && !ui.value.showConnection) send(next)
         }

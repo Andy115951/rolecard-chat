@@ -1,16 +1,16 @@
 package app.nicecard.tavern.desktop
 
+import app.nicecard.tavern.ConnectionProfiles
 import app.nicecard.tavern.ModelConnection
 import com.sun.jna.Library
 import com.sun.jna.Native
 import com.sun.jna.Pointer
 import com.sun.jna.ptr.IntByReference
 import com.sun.jna.ptr.PointerByReference
-import org.json.JSONObject
 
 internal interface DesktopConnectionStore {
-    fun load(): ModelConnection?
-    fun save(connection: ModelConnection)
+    fun load(): ConnectionProfiles
+    fun save(connection: ModelConnection): ConnectionProfiles
 }
 
 private interface SecurityFramework : Library {
@@ -39,26 +39,31 @@ internal class MacConnectionStore : DesktopConnectionStore {
     private val service = "app.nicecard.tavern.desktop".encodeToByteArray()
     private val account = "model-connection".encodeToByteArray()
 
-    override fun load(): ModelConnection? = useKeychain { keychain ->
+    @Synchronized
+    override fun load(): ConnectionProfiles = useKeychain(::read)
+
+    private fun read(keychain: Pointer): ConnectionProfiles {
         val length = IntByReference()
         val data = PointerByReference()
         val status = security.SecKeychainFindGenericPassword(
             keychain, service.size, service, account.size, account, length, data, null,
         )
-        if (status == ITEM_NOT_FOUND) return@useKeychain null
+        if (status == ITEM_NOT_FOUND) return ConnectionProfiles()
         check(status == 0)
         val password = requireNotNull(data.value)
-        try {
-            val profile = JSONObject(password.getByteArray(0, length.value).decodeToString())
-            ModelConnection.parse(profile.getString("address"), profile.getString("model"), profile.getString("key"))
+        val plaintext = password.getByteArray(0, length.value)
+        return try {
+            ConnectionProfiles.decode(plaintext)
         } finally {
+            plaintext.fill(0)
             security.SecKeychainItemFreeContent(null, password)
         }
     }
 
-    override fun save(connection: ModelConnection) = useKeychain { keychain ->
-        val data = JSONObject().put("address", connection.address.toString())
-            .put("model", connection.model).put("key", connection.apiKey).toString().encodeToByteArray()
+    @Synchronized
+    override fun save(connection: ModelConnection): ConnectionProfiles = useKeychain { keychain ->
+        val updated = read(keychain).activate(connection)
+        val data = updated.encode()
         val itemRef = PointerByReference()
         try {
             val status = security.SecKeychainFindGenericPassword(
@@ -80,6 +85,7 @@ internal class MacConnectionStore : DesktopConnectionStore {
         } finally {
             data.fill(0)
         }
+        updated
     }
 
     private fun <T> useKeychain(block: (Pointer) -> T): T {

@@ -45,6 +45,7 @@
     <string name="connection_test_timeout">等待模型回复超时。可以重试或选择其他模型。</string>
     <string name="connection_test_reply">服务没有返回可用的回复。请检查模型 ID 或重试。</string>
     <string name="model_provider">供应商</string>
+    <string name="saved_connections">已保存的连接</string>
     <string name="provider_deepseek">DeepSeek</string>
     <string name="provider_openai">OpenAI</string>
     <string name="provider_openrouter">OpenRouter</string>
@@ -59,6 +60,7 @@
     <string name="error_import">无法读取角色卡。请选择 V2 或 V3 卡，PNG 最大 12 MB，JSON 最大 512 KB。</string>
     <string name="error_storage">无法读取或保存本机会话。</string>
     <string name="error_secure_storage">无法安全保存连接配置。</string>
+    <string name="error_load_connection">无法读取已保存的模型连接。</string>
     <string name="error_profile">请检查 HTTPS 服务地址、模型 ID 和 API Key。</string>
     <string name="error_auth">访问被拒绝。请检查 API Key 和模型权限。</string>
     <string name="error_quota">请检查供应商余额或额度。</string>

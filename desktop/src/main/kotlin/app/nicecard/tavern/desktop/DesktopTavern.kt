@@ -7,6 +7,7 @@ import app.nicecard.tavern.ChatDraft
 import app.nicecard.tavern.ChatImports
 import app.nicecard.tavern.ChatTurn
 import app.nicecard.tavern.ConnectionTest
+import app.nicecard.tavern.ConnectionProfiles
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 import app.nicecard.tavern.ModelClient
 import app.nicecard.tavern.ModelConnection
@@ -35,7 +36,7 @@ internal data class CardSelection(val bytes: ByteArray, val card: CharacterCard)
 internal data class DesktopState(
     val sessions: List<SessionSummary> = emptyList(),
     val active: DesktopSession? = null,
-    val connection: ModelConnection? = null,
+    val profiles: ConnectionProfiles = ConnectionProfiles(),
     val connectionTest: ConnectionTest? = null,
     val configuring: Boolean = false,
     val cardSelection: CardSelection? = null,
@@ -45,7 +46,9 @@ internal data class DesktopState(
     val partial: String? = null,
     val busy: Boolean = true,
     val feedback: String? = null,
-)
+) {
+    val connection: ModelConnection? get() = profiles.active
+}
 
 internal class DesktopTavern(
     private val scope: CoroutineScope,
@@ -65,8 +68,8 @@ internal class DesktopTavern(
             try {
                 val sessions = withContext(Dispatchers.IO) { storage.list() }
                 state.update { it.copy(sessions = sessions) }
-                val connection = withContext(Dispatchers.IO) { connections.load() }
-                state.update { it.copy(connection = connection) }
+                val profiles = withContext(Dispatchers.IO) { connections.load() }
+                state.update { it.copy(profiles = profiles) }
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
                 feedback(tr("Couldn’t load saved chats or model settings.", "无法读取会话或模型配置。"))
@@ -195,7 +198,7 @@ internal class DesktopTavern(
     fun testConnection(address: String, modelId: String, key: String) {
         val current = state.value
         if (!current.configuring || current.busy || current.connectionTest == ConnectionTest.Checking) return
-        val profile = ModelConnection.parse(address, modelId, key, current.connection)
+        val profile = ModelConnection.parse(address, modelId, key, current.profiles.forAddress(address))
         state.update {
             it.copy(connectionTest = if (profile == null) ConnectionTest.Invalid else ConnectionTest.Checking, feedback = null)
         }
@@ -216,7 +219,7 @@ internal class DesktopTavern(
     fun saveConnection(address: String, modelId: String, key: String) {
         if (state.value.connectionTest == ConnectionTest.Checking) return
         resetConnectionTest()
-        val saved = state.value.connection
+        val saved = state.value.profiles.forAddress(address)
         val profile = ModelConnection.parse(address, modelId, key, saved)
         if (profile == null) {
             feedback(tr("Check the HTTPS address, model ID and API key.", "请检查 HTTPS 地址、模型 ID 和 API Key。"))
@@ -224,8 +227,8 @@ internal class DesktopTavern(
         }
         val next = state.value.pending
         work(tr("Couldn’t save the model connection securely.", "无法安全保存模型连接。")) {
-            withContext(Dispatchers.IO) { connections.save(profile) }
-            state.update { it.copy(connection = profile, configuring = false, pending = null) }
+            val profiles = withContext(Dispatchers.IO) { connections.save(profile) }
+            state.update { it.copy(profiles = profiles, configuring = false, pending = null) }
         }?.invokeOnCompletion { cause ->
             if (cause == null && next != null && !state.value.configuring) send(next)
         }

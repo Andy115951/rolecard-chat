@@ -4,7 +4,6 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
-import org.json.JSONObject
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -14,27 +13,32 @@ import javax.crypto.spec.GCMParameterSpec
 internal class ConnectionStore(context: Context) {
     private val prefs = context.getSharedPreferences("connection", Context.MODE_PRIVATE)
 
-    fun load(): ModelConnection? {
-        val stored = prefs.getString("profile", null) ?: return null
-        return runCatching {
-            val (iv, encrypted) = stored.split(':', limit = 2)
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))
-            val config = JSONObject(cipher.doFinal(Base64.decode(encrypted, Base64.NO_WRAP)).decodeToString())
-            ModelConnection.parse(config.getString("address"), config.getString("model"), config.getString("key"))
-        }.getOrNull()
+    fun load(): ConnectionProfiles = synchronized(prefs) {
+        val stored = prefs.getString("profile", null) ?: return@synchronized ConnectionProfiles()
+        val (iv, encrypted) = stored.split(':', limit = 2)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))
+        val plaintext = cipher.doFinal(Base64.decode(encrypted, Base64.NO_WRAP))
+        try {
+            ConnectionProfiles.decode(plaintext)
+        } finally {
+            plaintext.fill(0)
+        }
     }
 
-    fun save(profile: ModelConnection) {
+    fun save(profile: ModelConnection): ConnectionProfiles = synchronized(prefs) {
+        val updated = load().activate(profile)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())
-        val data = JSONObject()
-            .put("address", profile.address.toString())
-            .put("model", profile.model)
-            .put("key", profile.apiKey)
+        val data = updated.encode()
         val iv = Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
-        val encrypted = Base64.encodeToString(cipher.doFinal(data.toString().encodeToByteArray()), Base64.NO_WRAP)
+        val encrypted = try {
+            Base64.encodeToString(cipher.doFinal(data), Base64.NO_WRAP)
+        } finally {
+            data.fill(0)
+        }
         check(prefs.edit().putString("profile", "$iv:$encrypted").commit())
+        updated
     }
 
     private fun key(): SecretKey {

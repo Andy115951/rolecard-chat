@@ -51,6 +51,24 @@ class ModelClientTest {
     }
 
     @Test
+    fun connectionProfilesReadTheOldFormatAndRoundTripSeparateKeysAndTheActiveModel() {
+        val old = """{"address":"https://one.example.test/v1","model":"first-model","key":"fake-first-key"}"""
+        val legacy = ConnectionProfiles.decode(old.encodeToByteArray())
+        assertEquals("first-model", legacy.active?.model)
+        val next = ModelConnection.parse("https://two.example.test/v1", "second-model", "fake-second-key")!!
+        val roundTrip = ConnectionProfiles.decode(legacy.activate(next).encode())
+        assertEquals("second-model", roundTrip.active?.model)
+        val first = roundTrip.forAddress("https://one.example.test/v1")!!
+        assertEquals("fake-first-key", first.apiKey)
+        assertNull(roundTrip.forAddress("https://one.example.test/v2"))
+        assertNull(roundTrip.forAddress("https://one.example.test:8443/v1"))
+        val switched = ConnectionProfiles.decode(roundTrip.activate(first).encode())
+        assertEquals("first-model", switched.active?.model)
+        assertEquals("fake-second-key", switched.forAddress(next.address.toString())?.apiKey)
+        assertEquals(2, switched.entries.size)
+    }
+
+    @Test
     fun sendsContextAndStreamsDeltasInOrder() {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().addHeader("Content-Type", "text/event-stream").setBody(

@@ -24,6 +24,8 @@ Start a chat directly or try the [fictional V2 card](app/src/test/resources/moon
 
 In **Model connection**, choose **Test connection** to see if the values you entered can receive a reply. The test sends one short prompt, which may use provider credits. Your saved settings and chats stay separate from the test.
 
+Each HTTPS address keeps its own model ID and API key. To switch, choose an entry under **Saved connections**, then save. You can leave the key blank to use the one saved for that address.
+
 In a conversation, use **Regenerate reply** to try another version of the latest model response. You can switch between the available replies. **Edit message** sends an edited user message in a new conversation using the preceding context, while the original history stays available.
 
 Search by title in the conversation list, or choose **More → Rename chat** inside a conversation. Free chats use a short excerpt of the first message you send as their default title.
