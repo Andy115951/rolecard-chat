@@ -169,7 +169,7 @@
     <string name="chat_options">更多</string>
     <string name="chat_settings">会话设置</string>
     <string name="chat_import_export">导入与导出</string>
-    <string name="import_history">导入聊天</string>
+    <string name="import_history">导入聊天或备份</string>
     <string name="import_sillytavern_history">导入酒馆聊天</string>
     <string name="export_backup">导出聊天备份</string>
     <string name="export_sillytavern_history">导出酒馆聊天</string>
@@ -177,8 +177,8 @@
     <string name="history_imported">已导入为新会话。</string>
     <string name="backup_exported">聊天备份已保存。</string>
     <string name="sillytavern_exported">酒馆聊天已保存。</string>
-    <string name="export_library">备份全部会话</string>
-    <string name="library_restored">备份已恢复。归档会话可以在「已归档」中找到。</string>
+    <string name="export_library">备份会话和角色库</string>
+    <string name="library_restored">备份已恢复。</string>
     <string name="card_exported">角色卡已保存。</string>
     <string name="error_import_history">无法导入。请选择好人卡 ZIP 备份，或不超过 8 MB 的酒馆单聊 JSONL 文件。</string>
     <string name="error_import_sillytavern_history">无法导入。请选择不超过 8 MB 的酒馆单聊 JSONL 文件。</string>

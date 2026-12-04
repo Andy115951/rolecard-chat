@@ -60,6 +60,7 @@ internal data class TavernState(
     val partial: String = "",
     val working: Boolean = true,
     val characterLibraryRevision: Int = 0,
+    val hasSavedCharacters: Boolean = false,
     @param:StringRes val error: Int? = null,
     @param:StringRes val notice: Int? = null,
 ) {
@@ -69,7 +70,7 @@ internal data class TavernState(
 
 internal class TavernViewModel(private val app: Application) : AndroidViewModel(app) {
     private val storage = ChatStorage(app)
-    private val savedCharacters = SavedCharacterCards(app.filesDir.toPath().resolve("saved-characters"))
+    private val savedCharacters = storage.savedCharacters
     private val connections = ConnectionStore(app)
     private val modelClient = ModelClient()
     private val mutable = MutableStateFlow(TavernState())
@@ -80,12 +81,13 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     init {
         viewModelScope.launch {
             try {
-                val conversations = withContext(Dispatchers.IO) {
+                val (conversations, hasSavedCharacters) = withContext(Dispatchers.IO) {
                     storage.finishPendingDeletions()
+                    storage.loadRestoredCardBatches()
                     storage.fillMissingTitles()
-                    storage.dao.conversations()
+                    storage.dao.conversations() to savedCharacters.ids().isNotEmpty()
                 }
-                mutable.update { it.copy(conversations = conversations) }
+                mutable.update { it.copy(conversations = conversations, hasSavedCharacters = hasSavedCharacters) }
                 try {
                     val profiles = withContext(Dispatchers.IO) { connections.load() }
                     mutable.update { it.copy(profiles = profiles) }
@@ -211,10 +213,22 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     }
 
     private fun onCharacterSaved() {
-        mutable.update { it.copy(characterLibraryRevision = it.characterLibraryRevision + 1, notice = R.string.character_saved) }
+        mutable.update {
+            it.copy(
+                characterLibraryRevision = it.characterLibraryRevision + 1,
+                hasSavedCharacters = true,
+                notice = R.string.character_saved,
+            )
+        }
     }
 
-    suspend fun removeSavedCharacter(id: String) = withContext(Dispatchers.IO) { savedCharacters.remove(id) }
+    suspend fun removeSavedCharacter(id: String) {
+        val hasSavedCharacters = withContext(Dispatchers.IO) {
+            savedCharacters.remove(id)
+            savedCharacters.ids().isNotEmpty()
+        }
+        mutable.update { it.copy(hasSavedCharacters = hasSavedCharacters) }
+    }
 
     fun newChatWithCharacter(character: LibraryCharacter<Conversation>) = work(R.string.error_storage) {
         val imported = withContext(Dispatchers.IO) {
@@ -281,7 +295,14 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
         if (imported == null) {
             refreshConversations()
-            mutable.update { it.copy(notice = R.string.library_restored) }
+            val hasSavedCharacters = withContext(Dispatchers.IO) { savedCharacters.ids().isNotEmpty() }
+            mutable.update {
+                it.copy(
+                    hasSavedCharacters = hasSavedCharacters,
+                    characterLibraryRevision = it.characterLibraryRevision + 1,
+                    notice = R.string.library_restored,
+                )
+            }
             return@work
         }
         val (backup, card) = imported
@@ -313,9 +334,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         withContext(Dispatchers.IO) {
             val conversations = storage.dao.conversations()
             val index = conversations.map { LibraryChat(it.updatedAt, it.isArchived, it.isPinned) }
+            val cards = savedCharacters.ids()
             val staged = File.createTempFile("nicecard-library-", ".zip", app.cacheDir)
             try {
-                ChatLibrary.write(staged.outputStream(), index) { position -> readBackup(conversations[position]) }
+                ChatLibrary.write(staged.outputStream(), index, cards.size, { savedCharacters.read(cards[it]) }) { position ->
+                    readBackup(conversations[position])
+                }
                 requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).use { destination ->
                     staged.inputStream().use { it.copyTo(destination) }
                 }

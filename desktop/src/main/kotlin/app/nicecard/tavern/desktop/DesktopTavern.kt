@@ -72,6 +72,7 @@ internal data class DesktopState(
     val partial: String? = null,
     val busy: Boolean = true,
     val characterLibraryRevision: Int = 0,
+    val hasSavedCharacters: Boolean = false,
     val feedback: String? = null,
 ) {
     val modelOverride: String? get() = active?.modelOverride
@@ -94,11 +95,11 @@ internal class DesktopTavern(
     init {
         scope.launch {
             try {
-                val sessions = withContext(Dispatchers.IO) {
+                val (sessions, saved) = withContext(Dispatchers.IO) {
                     storage.finishPendingDeletions()
-                    storage.list()
+                    storage.list() to storage.savedCharacters.ids().isNotEmpty()
                 }
-                state.update { it.copy(sessions = sessions) }
+                state.update { it.copy(sessions = sessions, hasSavedCharacters = saved) }
                 val profiles = withContext(Dispatchers.IO) { connections.load() }
                 state.update { it.copy(profiles = profiles) }
             } catch (failure: Exception) {
@@ -221,10 +222,22 @@ internal class DesktopTavern(
     }
 
     private fun onCharacterSaved() {
-        state.update { it.copy(characterLibraryRevision = it.characterLibraryRevision + 1, feedback = libraryCardSaved()) }
+        state.update {
+            it.copy(
+                characterLibraryRevision = it.characterLibraryRevision + 1,
+                hasSavedCharacters = true,
+                feedback = libraryCardSaved(),
+            )
+        }
     }
 
-    suspend fun removeSavedCharacter(id: String) = withContext(Dispatchers.IO) { storage.savedCharacters.remove(id) }
+    suspend fun removeSavedCharacter(id: String) {
+        val hasSavedCharacters = withContext(Dispatchers.IO) {
+            storage.savedCharacters.remove(id)
+            storage.savedCharacters.ids().isNotEmpty()
+        }
+        state.update { it.copy(hasSavedCharacters = hasSavedCharacters) }
+    }
 
     fun newChatWithCharacter(character: LibraryCharacter<SessionSummary>) = work(
         tr("Couldn’t start a chat with this character.", "无法和此角色新聊。"),
@@ -301,7 +314,14 @@ internal class DesktopTavern(
             }
             if (session == null) {
                 refresh()
-                feedback(tr("Backup restored. Open Archived to find archived chats.", "备份已恢复。归档会话可以在「已归档」中找到。"))
+                val hasSavedCharacters = withContext(Dispatchers.IO) { storage.savedCharacters.ids().isNotEmpty() }
+                state.update {
+                    it.copy(
+                        hasSavedCharacters = hasSavedCharacters,
+                        characterLibraryRevision = it.characterLibraryRevision + 1,
+                        feedback = tr("Backup restored.", "备份已恢复。"),
+                    )
+                }
                 return@work
             }
             openNew(session)

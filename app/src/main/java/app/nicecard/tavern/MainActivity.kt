@@ -425,6 +425,11 @@ private fun HomeScreen(
                     tavern::startPlainChat, createCharacter, pickCard, pickHistory, enabled = !state.working,
                     characters = characters,
                 )
+                if (state.hasSavedCharacters) {
+                    TextButton(onClick = exportLibrary, enabled = !state.working, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.export_library))
+                    }
+                }
             }
         } else {
             val fallback = stringResource(R.string.plain_chat)

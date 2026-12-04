@@ -18,6 +18,7 @@ object ChatLibrary {
     private const val INDEX = "library.json"
     private const val MAX_INDEX_BYTES = 1024 * 1024
     private const val MAX_CHATS = 10_000
+    private const val MAX_SAVED_CARDS = 10_000
     private const val MAX_CHAT_ZIP_BYTES = 30 * 1024 * 1024
     // Local ZIP header, filename and extra field.
     private const val ZIP_HEADER_BYTES = 30 + 2 * 65_535
@@ -33,9 +34,16 @@ object ChatLibrary {
         }
     }
 
-    suspend fun write(destination: OutputStream, chats: List<LibraryChat>, backupAt: suspend (Int) -> ChatBackup) {
+    suspend fun write(
+        destination: OutputStream,
+        chats: List<LibraryChat>,
+        savedCardCount: Int = 0,
+        cardAt: suspend (Int) -> ByteArray = { error("Missing saved card") },
+        backupAt: suspend (Int) -> ChatBackup,
+    ) {
         ZipOutputStream(destination).use { zip ->
-            require(chats.size in 1..MAX_CHATS)
+            require(chats.size <= MAX_CHATS && savedCardCount in 0..MAX_SAVED_CARDS)
+            require(chats.isNotEmpty() || savedCardCount > 0)
             val entries = JSONArray()
             chats.forEach { chat ->
                 require(chat.updatedAt >= 0)
@@ -43,7 +51,10 @@ object ChatLibrary {
                 if (chat.pinned) entry.put("pinned", true)
                 entries.put(entry)
             }
-            val index = JSONObject().put("format", FORMAT).put("version", 1).put("chats", entries)
+            val index = JSONObject().put("format", FORMAT)
+                .put("version", if (savedCardCount == 0) 1 else 2)
+                .put("chats", entries)
+            if (savedCardCount > 0) index.put("savedCards", savedCardCount)
             zip.putNextEntry(ZipEntry(INDEX))
             zip.write(index.toString().encodeToByteArray())
             zip.closeEntry()
@@ -59,17 +70,33 @@ object ChatLibrary {
                 ChatBackups.write(entryOutput, backupAt(position))
                 zip.closeEntry()
             }
+            repeat(savedCardCount) { position ->
+                val bytes = cardAt(position)
+                require(bytes.size in 1..CharacterCards.MAX_FILE_BYTES)
+                zip.putNextEntry(ZipEntry(cardEntry(position)))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
         }
     }
 
-    // The caller commits the restored conversations only after this returns successfully.
-    suspend fun read(source: InputStream, restore: suspend (LibraryChat, ChatBackup) -> Unit): Int =
+    // The caller publishes the conversations and saved cards only after validation succeeds.
+    suspend fun read(
+        source: InputStream,
+        restoreCard: suspend (ByteArray) -> Unit = { error("Saved cards are unsupported") },
+        restore: suspend (LibraryChat, ChatBackup) -> Unit,
+    ): Int =
         ZipInputStream(source).use { zip ->
             require(zip.nextEntry?.name == INDEX)
             val index = JSONObject(zip.readBounded(MAX_INDEX_BYTES).decodeToString(throwOnInvalidSequence = true))
-            require(index.get("format") == FORMAT && index.get("version") == 1)
+            require(index.get("format") == FORMAT)
+            val savedCardCount = when (index.get("version")) {
+                1 -> 0
+                2 -> (index.get("savedCards") as Int).also { require(it in 1..MAX_SAVED_CARDS) }
+                else -> error("Unsupported library backup version")
+            }
             val chats = index.getJSONArray("chats")
-            require(chats.length() in 1..MAX_CHATS)
+            require(chats.length() <= MAX_CHATS && (chats.length() > 0 || savedCardCount > 0))
             val buffer = ByteArray(8192)
             repeat(chats.length()) { position ->
                 val metadata = chats.getJSONObject(position)
@@ -86,11 +113,19 @@ object ChatLibrary {
                 while (input.read(buffer) != -1) Unit
                 restore(chat, backup)
             }
+            repeat(savedCardCount) { position ->
+                val entry = requireNotNull(zip.nextEntry)
+                require(entry.name == cardEntry(position) && entry.size in -1L..CharacterCards.MAX_FILE_BYTES.toLong())
+                val bytes = zip.readBounded(CharacterCards.MAX_FILE_BYTES)
+                CharacterCards.read(bytes)
+                restoreCard(bytes)
+            }
             require(zip.nextEntry == null)
             chats.length()
         }
 
     private fun chatEntry(position: Int): String = "chats/" + (position + 1) + ".zip"
+    private fun cardEntry(position: Int): String = "cards/" + (position + 1) + ".card"
 
     private class ChatEntryInput(private val zip: ZipInputStream) : InputStream() {
         private var remaining = MAX_CHAT_ZIP_BYTES

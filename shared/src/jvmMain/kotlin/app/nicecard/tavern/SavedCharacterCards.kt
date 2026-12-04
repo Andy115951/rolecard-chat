@@ -17,12 +17,17 @@ data class LibraryCharacter<T : Any>(
     val isPng: Boolean,
 )
 
-class SavedCharacterCards(private val directory: Path) {
+class SavedCharacterCards(
+    private val directory: Path,
+    private val restoredDirectories: () -> List<Path> = { emptyList() },
+) {
     private val cardIdPattern = Regex("[A-Za-z0-9_-]{43}")
 
     fun save(bytes: ByteArray) {
         CharacterCards.read(bytes)
-        val target = path(characterCardId(bytes))
+        val id = characterCardId(bytes)
+        if (contains(id)) return
+        val target = directory.resolve(cardFilename(id))
         Files.createDirectories(directory)
         val temporary = Files.createTempFile(directory, ".saving-", ".tmp")
         try {
@@ -38,15 +43,23 @@ class SavedCharacterCards(private val directory: Path) {
     }
 
     fun read(id: String): ByteArray {
-        val file = path(id)
-        check(Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))
-        val bytes = Files.newInputStream(file).use { it.readBounded(CharacterCards.MAX_FILE_BYTES) }
-        check(characterCardId(bytes) == id)
-        return bytes
+        val filename = cardFilename(id)
+        for (folder in directories()) {
+            val file = folder.resolve(filename)
+            if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) continue
+            val bytes = runCatching {
+                Files.newInputStream(file).use { it.readBounded(CharacterCards.MAX_FILE_BYTES) }
+            }.getOrNull()
+            if (bytes != null && characterCardId(bytes) == id) return bytes
+        }
+        error("Saved character card is unavailable.")
     }
 
+    fun contains(id: String): Boolean = runCatching { read(id) }.isSuccess
+
     fun remove(id: String) {
-        Files.deleteIfExists(path(id))
+        val filename = cardFilename(id)
+        directories().forEach { Files.deleteIfExists(it.resolve(filename)) }
     }
 
     suspend fun <T : Any> list(sources: List<T>, readCard: (T) -> ByteArray?): List<LibraryCharacter<T>> {
@@ -67,18 +80,19 @@ class SavedCharacterCards(private val directory: Path) {
         return saved + recent.values.map { LibraryCharacter(it.id, it.name, it.source, saved = false, isPng = it.isPng) }
     }
 
-    private fun ids(): List<String> {
-        if (!Files.isDirectory(directory)) return emptyList()
-        return Files.newDirectoryStream(directory, "*.card").use { files ->
-            files.filter { Files.isRegularFile(it, LinkOption.NOFOLLOW_LINKS) }
-                .sortedByDescending { Files.getLastModifiedTime(it).toMillis() }
-                .map { it.fileName.toString().removeSuffix(".card") }
-                .filter(cardIdPattern::matches)
+    fun ids(): List<String> = directories().flatMap { folder ->
+        if (!Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS)) emptyList() else {
+            Files.newDirectoryStream(folder, "*.card").use { files ->
+                files.filter { Files.isRegularFile(it, LinkOption.NOFOLLOW_LINKS) }
+                    .map { it.fileName.toString().removeSuffix(".card") to Files.getLastModifiedTime(it).toMillis() }
+            }
         }
-    }
+    }.filter { cardIdPattern.matches(it.first) }.sortedByDescending { it.second }.map { it.first }.distinct()
 
-    private fun path(id: String): Path {
+    private fun directories(): List<Path> = listOf(directory) + restoredDirectories()
+
+    private fun cardFilename(id: String): String {
         require(cardIdPattern.matches(id))
-        return directory.resolve("$id.card")
+        return "$id.card"
     }
 }

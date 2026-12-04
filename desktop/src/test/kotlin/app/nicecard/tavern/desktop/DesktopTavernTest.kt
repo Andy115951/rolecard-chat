@@ -1,6 +1,7 @@
 package app.nicecard.tavern.desktop
 
 import app.nicecard.tavern.CharacterCards
+import app.nicecard.tavern.characterCardId
 import app.nicecard.tavern.CharacterDetails
 import app.nicecard.tavern.ChatBackup
 import app.nicecard.tavern.ChatBackups
@@ -570,6 +571,82 @@ class DesktopTavernTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    @Test
+    fun backsUpSavedCardsWithoutChatsAndRestoresThemWithoutDuplicatingExistingCards() = runBlocking<Unit> {
+        val root = temporary.newFolder().toPath()
+        val source = DesktopStorage(root.resolve("source"))
+        val card = CharacterCards.create("Iona", "Draws a fictional garden.", "")
+        val otherCard = CharacterCards.create("Arden", "Keeps imaginary maps.", "")
+        source.savedCharacters.save(card)
+        source.savedCharacters.save(otherCard)
+        assertTrue(source.list().isEmpty())
+        val archive = root.resolve("cards-only.zip")
+        source.exportLibrary(archive)
+
+        val targetRoot = root.resolve("target")
+        val target = DesktopStorage(targetRoot)
+        target.savedCharacters.save(card)
+        val existing = target.create(ChatBackup(null, emptyList(), title = "Existing chat"))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, target, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            tavern.importConversation(archive)
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            assertEquals(listOf(existing.summary), tavern.state.value.sessions)
+            assertTrue(tavern.state.value.hasSavedCharacters)
+            assertNull(tavern.state.value.active)
+            val reopened = DesktopStorage(targetRoot)
+            assertEquals(2, reopened.savedCharacters.ids().size)
+            assertArrayEquals(otherCard, reopened.savedCharacters.read(characterCardId(otherCard)))
+            assertArrayEquals(card, reopened.savedCharacters.read(characterCardId(card)))
+            val folderCount = Files.list(targetRoot).use { it.count() }
+            Files.newInputStream(archive).use { reopened.restoreLibrary(it) }
+            assertEquals(folderCount, Files.list(targetRoot).use { it.count() })
+
+            val merged = root.resolve("merged.zip")
+            reopened.exportLibrary(merged)
+            val restored = DesktopStorage(root.resolve("restored"))
+            Files.newInputStream(merged).use { restored.restoreLibrary(it) }
+            assertEquals(listOf("Existing chat"), restored.list().map { it.title })
+            assertEquals(reopened.savedCharacters.ids().toSet(), restored.savedCharacters.ids().toSet())
+            restored.savedCharacters.remove(characterCardId(otherCard))
+            assertEquals(listOf(characterCardId(card)), restored.savedCharacters.ids())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun invalidSavedCardRollsBackTheWholeLibraryImport() = runBlocking<Unit> {
+        val root = temporary.newFolder().toPath()
+        val target = DesktopStorage(root)
+        val existing = target.create(ChatBackup(null, emptyList(), title = "Existing chat"))
+        val saved = CharacterCards.create("Iona", "Existing fictional card.", "")
+        target.savedCharacters.save(saved)
+        val chat = ByteArrayOutputStream().also {
+            ChatBackups.write(it, ChatBackup(null, emptyList(), title = "New chat"))
+        }.toByteArray()
+        val newCard = CharacterCards.create("Arden", "New fictional card.", "")
+        val broken = ByteArrayOutputStream()
+        ZipOutputStream(broken).use { zip ->
+            val index = """{"format":"nicecard-library","version":2,"chats":[{"updatedAt":1000,"archived":false}],"savedCards":2}"""
+            for ((name, bytes) in listOf(
+                "library.json" to index.encodeToByteArray(),
+                "chats/1.zip" to chat,
+                "cards/1.card" to newCard,
+                "cards/2.card" to "{}".encodeToByteArray(),
+            )) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+        }
+        assertTrue(runCatching { target.restoreLibrary(broken.toByteArray().inputStream()) }.isFailure)
+        assertEquals(listOf(existing.summary), target.list())
+        assertEquals(listOf(characterCardId(saved)), target.savedCharacters.ids())
     }
 
     @Test

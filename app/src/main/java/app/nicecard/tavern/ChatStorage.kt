@@ -23,6 +23,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.InputStream
 import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.UUID
 
@@ -83,6 +85,9 @@ internal data class ChatWorldInfo(
     val name: String,
     val bytes: ByteArray,
 )
+
+@Entity
+internal data class RestoredCardBatch(@PrimaryKey val id: String)
 
 internal data class UntitledConversation(val id: String, val firstMessage: String?)
 
@@ -168,9 +173,18 @@ internal interface TavernDao {
 
     @Query("DELETE FROM ChatWorldInfo WHERE conversationId = :id")
     suspend fun removeWorldInfo(id: String)
+
+    @Query("SELECT id FROM RestoredCardBatch")
+    suspend fun restoredCardBatches(): List<String>
+
+    @Insert
+    suspend fun insertRestoredCardBatch(batch: RestoredCardBatch)
 }
 
-@Database(entities = [Conversation::class, Message::class, ReplyVariant::class, ChatWorldInfo::class], version = 10)
+@Database(
+    entities = [Conversation::class, Message::class, ReplyVariant::class, ChatWorldInfo::class, RestoredCardBatch::class],
+    version = 11,
+)
 internal abstract class TavernDatabase : RoomDatabase() {
     abstract fun dao(): TavernDao
 
@@ -239,11 +253,17 @@ internal abstract class TavernDatabase : RoomDatabase() {
             }
         }
 
+        private val addRestoredCardBatches = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE RestoredCardBatch (id TEXT NOT NULL PRIMARY KEY)")
+            }
+        }
+
         fun get(context: Context): TavernDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, TavernDatabase::class.java, "nicecard.db")
                 .addMigrations(
                     addPlainConversations, addReplyVariants, addArchivedConversations, addUserNames,
-                    addWorldInfo, addMemory, addUserPersona, addModelOverride, addPinnedChat,
+                    addWorldInfo, addMemory, addUserPersona, addModelOverride, addPinnedChat, addRestoredCardBatches,
                 )
                 .build().also { instance = it }
         }
@@ -254,6 +274,9 @@ internal class ChatStorage(private val context: Context) {
     private val db = TavernDatabase.get(context)
     private val drafts = context.getSharedPreferences("nicecard-drafts", Context.MODE_PRIVATE)
     private val cards = File(context.filesDir, "cards")
+    private val restoredCardRoot = context.filesDir.toPath().resolve("restored-character-cards")
+    @Volatile private var restoredCardFolders = emptyList<Path>()
+    val savedCharacters = SavedCharacterCards(context.filesDir.toPath().resolve("saved-characters")) { restoredCardFolders }
     val dao = db.dao()
 
     fun loadDraft(id: String, afterUserTurn: Int): String =
@@ -366,22 +389,53 @@ internal class ChatStorage(private val context: Context) {
         return conversation
     }
 
+    suspend fun loadRestoredCardBatches() {
+        val committed = dao.restoredCardBatches().toSet()
+        restoredCardFolders = committed.map(restoredCardRoot::resolve)
+        if (Files.isDirectory(restoredCardRoot)) {
+            Files.newDirectoryStream(restoredCardRoot, "import-*").use { folders ->
+                folders.filter { Files.isDirectory(it, LinkOption.NOFOLLOW_LINKS) && it.fileName.toString() !in committed }
+                    .forEach(::discardRestoredCardBatch)
+            }
+        }
+    }
+
+    private fun discardRestoredCardBatch(folder: Path) {
+        runCatching {
+            Files.walk(folder).use { stream ->
+                stream.sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) }
+            }
+        }
+    }
+
     suspend fun restoreLibrary(source: InputStream) = withContext(NonCancellable) {
         val importedCards = mutableListOf<File>()
+        val staging = lazy {
+            Files.createDirectories(restoredCardRoot)
+            Files.createTempDirectory(restoredCardRoot, "import-")
+        }
+        val stagedCards = lazy { SavedCharacterCards(staging.value) }
         try {
             db.withTransaction {
-                ChatLibrary.read(source) { record, backup ->
+                ChatLibrary.read(
+                    source,
+                    restoreCard = { bytes -> if (!savedCharacters.contains(characterCardId(bytes))) stagedCards.value.save(bytes) },
+                ) { record, backup ->
                     val card = backup.originalCard?.let(CharacterCards::read)
                     val conversation = create(
                         backup, card, updatedAt = record.updatedAt, archived = record.archived, pinned = record.pinned,
                     )
                     if (card != null) importedCards.add(originalCard(conversation))
                 }
+                // The DB transaction publishes the batch together with the imported conversations.
+                if (staging.isInitialized()) dao.insertRestoredCardBatch(RestoredCardBatch(staging.value.fileName.toString()))
             }
         } catch (failure: Exception) {
             importedCards.forEach { it.delete() }
+            if (staging.isInitialized()) discardRestoredCardBatch(staging.value)
             throw failure
         }
+        if (staging.isInitialized()) restoredCardFolders = restoredCardFolders + staging.value
     }
 
     suspend fun append(id: String, turn: ChatTurn) = db.withTransaction {

@@ -276,7 +276,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                     TextButton(
                         onClick = {
                             chooseFile(
-                                tr("Import chat", "导入聊天"),
+                                tr("Import chat or backup", "导入聊天或备份"),
                                 FileNameExtensionFilter(tr("Chat files (ZIP, JSONL)", "聊天文件（ZIP、JSONL）"), "zip", "jsonl"),
                             )?.let {
                                 search = ""
@@ -285,15 +285,15 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                             }
                         },
                         enabled = interactive,
-                    ) { Text(tr("Import chat", "导入聊天")) }
-                    if (state.sessions.isNotEmpty()) {
+                    ) { Text(tr("Import chat or backup", "导入聊天或备份")) }
+                    if (state.sessions.isNotEmpty() || state.hasSavedCharacters) {
                         TextButton(
                             onClick = {
-                                chooseFile(tr("Back up all chats", "备份全部会话"), backupFileFilter(), "nicecard-library.zip")
+                                chooseFile(tr("Back up chats and cards", "备份会话和角色库"), backupFileFilter(), "nicecard-library.zip")
                                     ?.let(tavern::exportLibrary)
                             },
                             enabled = interactive,
-                        ) { Text(tr("Back up all chats", "备份全部会话")) }
+                        ) { Text(tr("Back up chats and cards", "备份会话和角色库")) }
                     }
                     if (!wide && state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     HorizontalDivider()

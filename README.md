@@ -83,11 +83,11 @@ Desktop chat files live in the app’s Application Support folder. The connectio
 
 ## Move a conversation
 
-Open a chat and choose **More → Import and export → Export chat backup** to save a ZIP containing its title, messages and current card if present. Use **Import chat** on the home screen to open a ZIP as a new conversation. You can also export the card separately as PNG or JSON.
+Open a chat and choose **More → Import and export → Export chat backup** to save a ZIP containing its title, messages and current card if present. Use **Import chat or backup** on the home screen to open a ZIP as a new conversation. You can also export the card separately as PNG or JSON.
 
-To move your whole conversation library, choose **Back up all chats** in the conversation list. On the other device, choose **Import chat** and open the ZIP. Each chat is restored as a new copy, with its pinned status, archive status, and last activity time preserved.
+Choose **Back up chats and cards** to save your conversations and independently saved character cards in one ZIP. On the other device, choose **Import chat or backup** and open the ZIP. Conversations restore as new copies with their pinned status, archive status, and activity time. Identical saved cards are kept once. Backups with saved cards require a build that supports this feature.
 
-**Import chat** also opens one-on-one SillyTavern JSONL files up to 8 MB, preserving message order and reply alternatives. To continue with a character, open a chat with that character and choose **More → Import and export → Import SillyTavern chat**. The imported conversation uses the current card and the filename as its title. System rows, attachments, and per-chat overrides are skipped.
+**Import chat or backup** also opens one-on-one SillyTavern JSONL files up to 8 MB, preserving message order and reply alternatives. To continue with a character, open a chat with that character and choose **More → Import and export → Import SillyTavern chat**. The imported conversation uses the current card and the filename as its title. System rows, attachments, and per-chat overrides are skipped.
 
 To move a conversation to SillyTavern, choose **More → Import and export → Export SillyTavern chat**, then import the JSONL under the intended character in SillyTavern. The file contains the message text, selected replies, and alternatives. Export the character card separately if you need it there. [SillyTavern chat import](https://github.com/SillyTavern/SillyTavern/blob/release/src/endpoints/chats.js)
 
