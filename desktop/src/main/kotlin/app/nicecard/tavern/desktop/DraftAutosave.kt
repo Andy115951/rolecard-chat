@@ -42,6 +42,10 @@ internal class DraftAutosave(
         return draft?.takeIf { it.afterUserTurn == afterUserTurn }?.text.orEmpty()
     }
 
+    suspend fun forget(id: UUID) {
+        writer.withLock { pending.remove(id) }
+    }
+
     suspend fun flush(): Boolean = withContext(Dispatchers.IO) {
         writer.withLock {
             try {

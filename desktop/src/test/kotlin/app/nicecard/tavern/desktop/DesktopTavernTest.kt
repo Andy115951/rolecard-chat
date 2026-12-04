@@ -28,12 +28,15 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.util.concurrent.TimeUnit
+import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import java.io.ByteArrayOutputStream
@@ -41,6 +44,61 @@ import java.io.ByteArrayOutputStream
 class DesktopTavernTest {
     @get:Rule
     val temporary = TemporaryFolder()
+
+    @Test
+    fun deletesOnlyTheChosenArchivedChatAndKeepsExportedBackups() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val store = DesktopStorage(root.resolve("chats"))
+        val card = """{"spec":"chara_card_v2","spec_version":"2.0","data":{"name":"Iona"}}""".encodeToByteArray()
+        val turns = listOf(ChatTurn("user", "A fictional question."), ChatTurn("assistant", "A fictional answer."))
+        val backup = ChatBackup(card, turns, mapOf(1 to listOf("A fictional answer.", "Another answer.")), "Fixture to remove")
+        val target = store.create(backup)
+        val retained = store.create(backup.copy(title = "Fixture to keep"))
+        val export = root.resolve("existing-export.zip")
+        store.export(export, backup, cardOnly = false)
+        assertThrows(IllegalStateException::class.java) { store.deleteArchived(target.summary.id) }
+        assertEquals(turns, store.open(target.summary.id).backup.turns)
+        store.setArchived(target, true)
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, store, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            tavern.open(target.summary.id)?.join()
+            tavern.draft("Remove this fictional draft too.")
+            tavern.deleteArchivedChat(target.summary.id)
+            val deleted = withTimeout(5_000) {
+                tavern.state.first { !it.busy && it.sessions.none { session -> session.id == target.summary.id } }
+            }
+            assertNull(deleted.active)
+            assertEquals("", deleted.draft)
+            assertEquals(listOf(retained.summary), store.list())
+            assertNull(store.readDraft(target.summary.id))
+            assertThrows(NoSuchFileException::class.java) { store.open(target.summary.id) }
+            assertArrayEquals(card, store.open(retained.summary.id).backup.originalCard)
+            val exported = ChatBackups.read(Files.newInputStream(export))
+            assertArrayEquals(card, exported.originalCard)
+            assertEquals(backup.alternatives, exported.alternatives)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun retriesInterruptedFileCleanupWithoutFollowingLinks() {
+        val root = temporary.newFolder().toPath()
+        val pending = Files.createDirectory(root.resolve(".deleting-" + UUID.randomUUID()))
+        val retained = Files.writeString(root.resolve("retained.txt"), "Keep this fixture")
+        Files.createSymbolicLink(pending.resolve("link-to-retained"), retained)
+        Files.writeString(pending.resolve("draft.txt"), "Remove this fixture")
+        val unrelated = Files.createDirectory(root.resolve(".deleting-other"))
+        val store = DesktopStorage(root)
+        store.finishPendingDeletions()
+        store.finishPendingDeletions()
+        assertFalse(Files.exists(pending))
+        assertEquals("Keep this fixture", Files.readString(retained))
+        assertTrue(Files.isDirectory(unrelated))
+    }
 
     @Test
     fun startsAFreshCharacterChatWithoutChangingTheOriginal() = runBlocking {

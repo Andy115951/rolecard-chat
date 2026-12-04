@@ -104,6 +104,7 @@ import app.nicecard.tavern.ui.MessageInput
 import app.nicecard.tavern.ui.ModelCatalogLabels
 import app.nicecard.tavern.ui.ModelCatalogPicker
 import app.nicecard.tavern.ui.ConversationSearchField
+import app.nicecard.tavern.ui.DeleteConversationDialog
 import app.nicecard.tavern.ui.RenameConversationDialog
 import app.nicecard.tavern.ui.SavedConnections
 import kotlinx.coroutines.launch
@@ -492,6 +493,7 @@ private fun ConversationScreen(
     var menuOpen by remember { mutableStateOf(false) }
     var editingId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var renaming by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var confirmingDeletion by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     val latestReply = chat.latestReply
     val interactive = !state.working && !state.streaming
     val title = conversationTitle(chat.conversation)
@@ -568,6 +570,12 @@ private fun ConversationScreen(
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.export_card)) },
                             onClick = { menuOpen = false; export(true) },
+                        )
+                    }
+                    if (chat.conversation.isArchived) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.delete_chat), color = MaterialTheme.colorScheme.error) },
+                            onClick = { menuOpen = false; confirmingDeletion = true },
                         )
                     }
                 }
@@ -662,6 +670,15 @@ private fun ConversationScreen(
         dismissLabel = stringResource(R.string.cancel),
         onDismiss = { renaming = false },
         onSave = { renaming = false; tavern.renameConversation(it) },
+    )
+    if (confirmingDeletion && chat.conversation.isArchived) DeleteConversationDialog(
+        conversationTitle = title,
+        heading = stringResource(R.string.confirm_delete_chat),
+        message = stringResource(R.string.delete_chat_message),
+        deleteLabel = stringResource(R.string.delete_chat),
+        dismissLabel = stringResource(R.string.cancel),
+        onDismiss = { confirmingDeletion = false },
+        onDelete = { confirmingDeletion = false; tavern.deleteArchivedChat(chat.conversation.id) },
     )
     val message = chat.messages.firstOrNull { it.id == editingId && it.role == "user" }
     if (message != null) EditMessageDialog(

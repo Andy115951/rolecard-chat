@@ -38,6 +38,8 @@ Search by title in the conversation list, or choose **More → Rename chat** ins
 
 Use **More → Archive chat** to move a conversation out of the main list. Open **Archived** to find and continue it, or choose **More → Move to chats** to bring it back. An imported ZIP opens as a regular chat.
 
+To remove a chat from this device, open it under **Archived**, choose **More → Delete permanently**, and confirm. This deletes that conversation and its draft. You can still open a ZIP you exported earlier.
+
 Unsent text is saved on this device for each conversation, including when you switch chats or reopen the app. If a reply fails after you send a message, use **Retry reply** to retry it. Unsent drafts stay on the device when you export a backup.
 
 New messages and edits support up to 24,000 characters. In long conversations, the model receives the full latest message and a recent slice of older history. Any shortened history is marked in the request. The original messages stay in your conversation and exports.

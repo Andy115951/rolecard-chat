@@ -16,6 +16,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -81,11 +82,48 @@ internal class DesktopStorage(private val root: Path) {
         return session.summary.copy(title = title)
     }
 
+    @Synchronized
     fun setArchived(session: DesktopSession, archived: Boolean): SessionSummary {
         val marker = archiveMarker(session.summary.id)
         if (archived) writeAtomically(marker) {} else Files.deleteIfExists(marker)
         return session.summary.copy(isArchived = archived)
     }
+
+    @Synchronized
+    fun deleteArchived(id: UUID): Boolean {
+        val session = folder(id)
+        check(Files.isDirectory(session, LinkOption.NOFOLLOW_LINKS))
+        check(Files.isRegularFile(session.resolve(".archived"), LinkOption.NOFOLLOW_LINKS))
+        val pending = root.resolve(DELETION_PREFIX + id)
+        check(!Files.exists(pending, LinkOption.NOFOLLOW_LINKS))
+        // Remove the conversation from the list in one move, then clean its files.
+        try {
+            Files.move(session, pending, StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(session, pending)
+        }
+        return cleanDeletedConversation(pending)
+    }
+
+    @Synchronized
+    fun finishPendingDeletions() {
+        if (!root.exists()) return
+        val pending = Files.list(root).use { children ->
+            children.filter { path ->
+                val name = path.fileName.toString()
+                val suffix = name.removePrefix(DELETION_PREFIX)
+                name.startsWith(DELETION_PREFIX) &&
+                    runCatching { UUID.fromString(suffix).toString() == suffix }.getOrDefault(false)
+            }.toList()
+        }
+        pending.forEach { cleanDeletedConversation(it) }
+    }
+
+    private fun cleanDeletedConversation(path: Path): Boolean = runCatching {
+        // Files.walk skips symlink targets by default.
+        val entries = Files.walk(path).use { it.sorted(Comparator.reverseOrder()).toList() }
+        entries.forEach { Files.deleteIfExists(it) }
+    }.isSuccess
 
     fun export(file: Path, backup: ChatBackup, cardOnly: Boolean) {
         writeAtomically(file) { output ->
@@ -194,4 +232,8 @@ internal class DesktopStorage(private val root: Path) {
         Files.list(parent).use { stream -> stream.filter { it.isDirectory() }.toList() }
 
     private fun Path.isPublishedLibrary(): Boolean = fileName.toString().startsWith("library-")
+
+    private companion object {
+        const val DELETION_PREFIX = ".deleting-"
+    }
 }

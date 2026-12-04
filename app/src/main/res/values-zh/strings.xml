@@ -12,6 +12,12 @@
     <string name="rename_chat">重命名会话</string>
     <string name="archive_chat">归档会话</string>
     <string name="unarchive_chat">移回会话列表</string>
+    <string name="delete_chat">永久删除</string>
+    <string name="confirm_delete_chat">永久删除此会话？</string>
+    <string name="delete_chat_message">此操作无法撤销。会话和草稿将从此设备删除。</string>
+    <string name="chat_deleted">会话已删除。</string>
+    <string name="chat_delete_cleanup_pending">会话已移出列表。下次启动时会继续清理本机文件。</string>
+    <string name="error_delete_chat">无法删除此会话。</string>
     <string name="view_archived">已归档</string>
     <string name="view_chats">会话列表</string>
     <string name="archived_chats">已归档会话</string>

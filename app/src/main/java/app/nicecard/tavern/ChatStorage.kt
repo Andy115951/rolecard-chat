@@ -16,9 +16,12 @@ import androidx.room.migration.Migration
 import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.InputStream
+import java.nio.file.Files
 import java.util.UUID
 
 @Entity
@@ -86,6 +89,9 @@ internal interface TavernDao {
 
     @Query("UPDATE Conversation SET isArchived = :archived WHERE id = :id")
     suspend fun setArchived(id: String, archived: Boolean): Int
+
+    @Query("DELETE FROM Conversation WHERE id = :id AND isArchived = 1")
+    suspend fun deleteArchived(id: String): Int
 
     @Query("UPDATE Conversation SET title = :title WHERE id = :id AND isPlain = 1 AND title = ''")
     suspend fun namePlainChat(id: String, title: String)
@@ -161,6 +167,7 @@ internal abstract class TavernDatabase : RoomDatabase() {
 internal class ChatStorage(private val context: Context) {
     private val db = TavernDatabase.get(context)
     private val drafts = context.getSharedPreferences("nicecard-drafts", Context.MODE_PRIVATE)
+    private val cards = File(context.filesDir, "cards")
     val dao = db.dao()
 
     fun loadDraft(id: String, afterUserTurn: Int): String =
@@ -174,9 +181,46 @@ internal class ChatStorage(private val context: Context) {
     }
 
     fun originalCard(conversation: Conversation): File = File(
-        File(context.filesDir, "cards"),
+        cards,
         "${conversation.id}.${if (conversation.isPng) "png" else "json"}",
     )
+
+    suspend fun deleteArchived(id: String): Boolean = deletionLock.withLock {
+        require(isConversationId(id))
+        // Record cleanup before committing the database deletion so it can resume after a restart.
+        check(updatePendingDeletion(id, pending = true))
+        check(dao.deleteArchived(id) == 1)
+        cleanDeletedConversation(id)
+    }
+
+    suspend fun finishPendingDeletions() = deletionLock.withLock {
+        val ids = drafts.getStringSet(PENDING_DELETIONS, emptySet()).orEmpty().toList()
+        for (id in ids) {
+            if (isConversationId(id) && dao.conversation(id) == null) {
+                cleanDeletedConversation(id)
+            } else updatePendingDeletion(id, pending = false)
+        }
+    }
+
+    private fun cleanDeletedConversation(id: String): Boolean = runCatching {
+        Files.deleteIfExists(File(cards, "$id.png").toPath())
+        Files.deleteIfExists(File(cards, "$id.json").toPath())
+        updatePendingDeletion(id, pending = false, removeDraft = true)
+    }.getOrDefault(false)
+
+    private fun updatePendingDeletion(id: String, pending: Boolean, removeDraft: Boolean = false): Boolean {
+        val ids = drafts.getStringSet(PENDING_DELETIONS, emptySet()).orEmpty()
+        val edit = drafts.edit().putStringSet(PENDING_DELETIONS, if (pending) ids + id else ids - id)
+        if (removeDraft) edit.remove(id)
+        return edit.commit()
+    }
+
+    private fun isConversationId(id: String): Boolean = runCatching { UUID.fromString(id).toString() == id }.getOrDefault(false)
+
+    private companion object {
+        const val PENDING_DELETIONS = "pending-deletions"
+        val deletionLock = Mutex()
+    }
 
     suspend fun create(
         backup: ChatBackup,

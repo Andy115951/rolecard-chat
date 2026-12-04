@@ -65,6 +65,7 @@ import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ConnectionMenuSettings
 import app.nicecard.tavern.ui.ConnectionTestControls
 import app.nicecard.tavern.ui.ConversationSearchField
+import app.nicecard.tavern.ui.DeleteConversationDialog
 import app.nicecard.tavern.ui.MessageBubble
 import app.nicecard.tavern.ui.MessageLabels
 import app.nicecard.tavern.ui.MessageInput
@@ -310,6 +311,7 @@ private fun ColumnScope.ChatPane(
     var edit by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var menu by remember(active.summary.id) { mutableStateOf(false) }
     var renaming by remember(active.summary.id) { mutableStateOf(false) }
+    var confirmingDeletion by remember(active.summary.id) { mutableStateOf(false) }
     val assistant = active.card?.name ?: tr("Assistant", "助手")
     val messageLabels = MessageLabels(
         tr("Message actions", "消息操作"),
@@ -389,6 +391,12 @@ private fun ColumnScope.ChatPane(
                         },
                     )
                 }
+                if (active.summary.isArchived) {
+                    DropdownMenuItem(
+                        text = { Text(tr("Delete permanently", "永久删除"), color = MaterialTheme.colorScheme.error) },
+                        onClick = { menu = false; confirmingDeletion = true },
+                    )
+                }
             }
         }
     }
@@ -457,6 +465,18 @@ private fun ColumnScope.ChatPane(
         dismissLabel = tr("Cancel", "取消"),
         onDismiss = { renaming = false },
         onSave = { renaming = false; tavern.renameConversation(it) },
+    )
+    if (confirmingDeletion && active.summary.isArchived) DeleteConversationDialog(
+        conversationTitle = sessionTitle(active.summary),
+        heading = tr("Delete this chat permanently?", "永久删除此会话？"),
+        message = tr(
+            "You can’t undo this. The chat and its draft will be removed from this device.",
+            "此操作无法撤销。会话和草稿将从此设备删除。",
+        ),
+        deleteLabel = tr("Delete permanently", "永久删除"),
+        dismissLabel = tr("Cancel", "取消"),
+        onDismiss = { confirmingDeletion = false },
+        onDelete = { confirmingDeletion = false; tavern.deleteArchivedChat(active.summary.id) },
     )
 }
 

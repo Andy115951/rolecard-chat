@@ -71,6 +71,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         viewModelScope.launch {
             try {
                 val conversations = withContext(Dispatchers.IO) {
+                    storage.finishPendingDeletions()
                     storage.fillMissingTitles()
                     storage.dao.conversations()
                 }
@@ -267,6 +268,22 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     active = null,
                     draft = "",
                     notice = if (archived) R.string.chat_archived else R.string.chat_unarchived,
+                )
+            }
+        }
+    }
+
+    fun deleteArchivedChat(id: String) {
+        val conversation = ui.value.active?.conversation ?: return
+        if (conversation.id != id || !conversation.isArchived) return
+        work(R.string.error_delete_chat) {
+            val cleaned = withContext(NonCancellable + Dispatchers.IO) { storage.deleteArchived(id) }
+            mutable.update { current ->
+                current.copy(
+                    conversations = current.conversations.filterNot { it.id == id },
+                    active = null,
+                    draft = "",
+                    notice = if (cleaned) R.string.chat_deleted else R.string.chat_delete_cleanup_pending,
                 )
             }
         }

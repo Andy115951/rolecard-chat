@@ -69,7 +69,10 @@ internal class DesktopTavern(
     init {
         scope.launch {
             try {
-                val sessions = withContext(Dispatchers.IO) { storage.list() }
+                val sessions = withContext(Dispatchers.IO) {
+                    storage.finishPendingDeletions()
+                    storage.list()
+                }
                 state.update { it.copy(sessions = sessions) }
                 val profiles = withContext(Dispatchers.IO) { connections.load() }
                 state.update { it.copy(profiles = profiles) }
@@ -207,6 +210,29 @@ internal class DesktopTavern(
                     draft = "",
                     feedback = if (archived) tr("Chat archived.", "会话已归档。")
                     else tr("Chat restored to the list.", "会话已移回列表。"),
+                )
+            }
+        }
+    }
+
+    fun deleteArchivedChat(id: UUID) {
+        val session = state.value.active ?: return
+        if (session.summary.id != id || !session.summary.isArchived) return
+        work(tr("Couldn’t delete this chat.", "无法删除此会话。")) {
+            val cleaned = withContext(NonCancellable + Dispatchers.IO) {
+                val removed = storage.deleteArchived(id)
+                drafts.forget(id)
+                removed
+            }
+            state.update { current ->
+                current.copy(
+                    sessions = current.sessions.filterNot { it.id == id },
+                    active = null,
+                    draft = "",
+                    feedback = if (cleaned) tr("Chat deleted.", "会话已删除。") else tr(
+                        "Chat removed. Local file cleanup will retry on the next launch.",
+                        "会话已移出列表。下次启动时会继续清理本机文件。",
+                    ),
                 )
             }
         }
