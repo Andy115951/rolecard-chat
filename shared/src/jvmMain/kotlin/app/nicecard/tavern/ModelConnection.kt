@@ -20,12 +20,18 @@ import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.security.MessageDigest
+import java.util.Base64
 import java.util.concurrent.TimeUnit
 
 data class ConnectionId(val address: HttpUrl, val model: String)
 
 class ModelConnection(val address: HttpUrl, val model: String, val apiKey: String) {
     val id: ConnectionId get() = ConnectionId(address, model)
+    val storageKey: String by lazy {
+        val digest = MessageDigest.getInstance("SHA-256").digest("$address\n$model".encodeToByteArray())
+        Base64.getUrlEncoder().withoutPadding().encodeToString(digest)
+    }
     val chatUrl: HttpUrl
         get() {
             val segments = address.pathSegments.filter { it.isNotEmpty() }

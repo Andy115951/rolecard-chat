@@ -12,7 +12,6 @@ import com.sun.jna.ptr.PointerByReference
 internal interface DesktopConnectionStore {
     fun load(): ConnectionProfiles
     fun save(connection: ModelConnection): ConnectionProfiles
-    fun select(id: ConnectionId): ConnectionProfiles
     fun remove(id: ConnectionId): ConnectionProfiles
 }
 
@@ -64,8 +63,6 @@ internal class MacConnectionStore : DesktopConnectionStore {
     }
 
     override fun save(connection: ModelConnection): ConnectionProfiles = update { it.activate(connection) }
-
-    override fun select(id: ConnectionId): ConnectionProfiles = update { it.select(id) }
 
     override fun remove(id: ConnectionId): ConnectionProfiles = update { it.remove(id) }
 

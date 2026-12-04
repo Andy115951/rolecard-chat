@@ -652,7 +652,7 @@ class DesktopTavernTest {
     }
 
     @Test
-    fun selectingASavedConnectionKeepsTheDraftAndRoutesTheNextSend() = runBlocking {
+    fun selectingAChatModelKeepsTheDefaultAndDoesNotFallBackAfterRemoval() = runBlocking {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val session = store.create(ChatBackup(null, emptyList(), title = "Fixture chat"))
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -667,26 +667,75 @@ class DesktopTavernTest {
                     withTimeout(5_000) { tavern.state.first { !it.busy } }
                     tavern.open(session.summary.id)?.join()
                     tavern.draft("Keep this draft")
-                    tavern.selectConnection(first.id)
-                    val selected = withTimeout(5_000) { tavern.state.first { !it.busy && it.connection?.model == first.model } }
+                    tavern.selectChatModel(second.id)
+                    val selected = withTimeout(5_000) { tavern.state.first { !it.busy && it.connection?.id == second.id } }
                     assertEquals("Keep this draft", selected.draft)
                     assertEquals(session.summary.id, selected.active?.summary?.id)
-                    assertEquals(first.address, keys.load().active?.address)
+                    assertEquals(sibling.id, keys.load().active?.id)
+                    assertEquals(second.storageKey, store.open(session.summary.id).modelOverride)
+                    assertEquals(second.storageKey, ModelConnection(second.address, second.model, "updated-fixture-key").storageKey)
                     assertEquals(second.apiKey, keys.load().forAddress(second.address.toString())?.apiKey)
                     assertEquals(0, firstServer.requestCount)
                     assertEquals(0, secondServer.requestCount)
 
-                    firstServer.enqueue(stream("From model one."))
+                    secondServer.enqueue(stream("From the selected model."))
                     tavern.send()
                     withTimeout(5_000) {
-                        tavern.state.first { it.partial == null && it.active?.backup?.turns?.lastOrNull()?.content == "From model one." }
+                        tavern.state.first {
+                            it.partial == null && it.active?.backup?.turns?.lastOrNull()?.content == "From the selected model."
+                        }
                     }
-                    val request = requireNotNull(firstServer.takeRequest(2, TimeUnit.SECONDS))
-                    assertEquals("Bearer fake-key-one", request.getHeader("Authorization"))
+                    val request = requireNotNull(secondServer.takeRequest(2, TimeUnit.SECONDS))
+                    assertEquals("Bearer fake-key-two", request.getHeader("Authorization"))
                     val body = JSONObject(request.body.readUtf8())
-                    assertEquals(first.model, body.getString("model"))
+                    assertEquals(second.model, body.getString("model"))
                     assertEquals("Keep this draft", body.getJSONArray("messages").getJSONObject(0).getString("content"))
-                    assertEquals(0, secondServer.requestCount)
+                    assertEquals(0, firstServer.requestCount)
+
+                    tavern.branchFromMessage(0)
+                    val branch = withTimeout(5_000) {
+                        tavern.state.first { !it.busy && it.active?.summary?.id != session.summary.id }
+                    }
+                    assertEquals(second.id, branch.connection?.id)
+                    assertEquals(second.storageKey, store.open(requireNotNull(branch.active).summary.id).modelOverride)
+                    tavern.newChat()?.join()
+                    assertNull(tavern.state.value.modelOverride)
+                    assertEquals(sibling.id, tavern.state.value.connection?.id)
+                    tavern.open(session.summary.id)?.join()
+                    assertEquals(second.id, tavern.state.value.connection?.id)
+
+                    val backup = temporary.newFolder().toPath().resolve("fixture.zip")
+                    tavern.export(backup, ChatExportFormat.Backup)
+                    withTimeout(5_000) { tavern.state.first { !it.busy } }
+                    val restored = store.importBackup(backup)
+                    assertNull(restored.modelOverride)
+                    assertEquals("From the selected model.", restored.backup.turns.last().content)
+
+                    tavern.configure()
+                    tavern.removeConnection(second.id)
+                    withTimeout(5_000) { tavern.state.first { !it.busy && it.profiles.find(second.id) == null } }
+                    tavern.cancelConfiguration()
+                    tavern.draft("Send after choosing a model")
+                    tavern.send()
+                    assertNull(tavern.state.value.connection)
+                    assertEquals("Send after choosing a model", tavern.state.value.draft)
+                    assertEquals(0, firstServer.requestCount)
+                    assertEquals(1, secondServer.requestCount)
+                    assertEquals(2, store.open(session.summary.id).backup.turns.size)
+
+                    tavern.selectChatModel(null)
+                    withTimeout(5_000) { tavern.state.first { !it.busy && it.connection?.id == sibling.id } }
+                    assertNull(store.open(session.summary.id).modelOverride)
+                    firstServer.enqueue(stream("From the default model."))
+                    tavern.send()
+                    withTimeout(5_000) {
+                        tavern.state.first {
+                            it.partial == null && it.active?.backup?.turns?.lastOrNull()?.content == "From the default model."
+                        }
+                    }
+                    val defaultRequest = requireNotNull(firstServer.takeRequest(2, TimeUnit.SECONDS))
+                    assertEquals("Bearer fake-key-one", defaultRequest.getHeader("Authorization"))
+                    assertEquals(sibling.model, JSONObject(defaultRequest.body.readUtf8()).getString("model"))
                 }
             }
         } finally {
@@ -1250,11 +1299,6 @@ class DesktopTavernTest {
         override fun save(connection: ModelConnection): ConnectionProfiles {
             profiles = profiles.activate(connection)
             saves++
-            return profiles
-        }
-
-        override fun select(id: ConnectionId): ConnectionProfiles {
-            profiles = profiles.select(id)
             return profiles
         }
 

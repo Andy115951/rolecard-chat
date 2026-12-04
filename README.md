@@ -26,7 +26,9 @@ In **Model connection**, choose **Test connection** to check whether the model c
 
 Once you enter a service address and key, **Find models** lets you search and select a model ID from the service’s list. The selection fills the form. Use **Save connection** to apply it. Services without a model list can use a manually entered model ID.
 
-You can save multiple model IDs under one HTTPS address. In **Model connection**, enter or pick another model ID and save it. Models at that exact address share one API key. Leave the key blank to reuse it, or enter a new key to update the address. In a chat, select the model name under the title to switch the default for your next message and future chats.
+You can save multiple model IDs under one HTTPS address. In **Model connection**, enter or pick another model ID and save it as the app’s default. Models at that exact address share one API key. Leave the key blank to reuse it, or enter a new key to update the address.
+
+Select the model name under a chat’s title to choose a model for that conversation or **Use default model**. A new chat follows the default. A branch inherits the selected model. The selection is stored on this device. After removing a model assigned to a chat, choose another model or the default before sending again.
 
 To remove a configuration, choose it from **Saved models** in **Model connection**, then select **Remove saved model**. The API key is removed when you remove the final model at that address. If you remove the default, the confirmation shows which saved model will take its place.
 

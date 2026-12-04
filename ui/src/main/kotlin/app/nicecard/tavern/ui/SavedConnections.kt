@@ -28,9 +28,6 @@ import app.nicecard.tavern.ConnectionProfiles
 import app.nicecard.tavern.ConnectionId
 import app.nicecard.tavern.ModelConnection
 
-data class ConnectionMenuSettings(val label: String, val activeLabel: String, val open: () -> Unit)
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SavedConnections(
     profiles: ConnectionProfiles,
@@ -38,42 +35,98 @@ fun SavedConnections(
     enabled: Boolean,
     connectionName: @Composable (ModelConnection) -> String,
     select: (ModelConnection) -> Unit,
-    settings: ConnectionMenuSettings? = null,
 ) {
-    val canSwitch = profiles.entries.size > 1 || (settings == null && profiles.entries.isNotEmpty())
-    if (!canSwitch && settings == null) return
+    if (profiles.entries.isEmpty()) return
     var open by remember { mutableStateOf(false) }
     Box {
         TextButton(
-            onClick = { if (canSwitch) open = true else settings?.open?.invoke() },
+            onClick = { open = true },
             enabled = enabled,
             modifier = Modifier.heightIn(min = 48.dp),
-            contentPadding = if (settings == null) ButtonDefaults.TextButtonContentPadding else PaddingValues(0.dp),
-        ) {
-            Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            if (settings != null && canSwitch) ExposedDropdownMenuDefaults.TrailingIcon(expanded = open)
-        }
+        ) { Text(label) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             for (profile in profiles.entries) {
-                val isActive = profile.id == profiles.active?.id
                 DropdownMenuItem(
-                    text = {
-                        Column {
-                            Text(connectionName(profile), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(profile.model, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    },
+                    text = { ModelMenuText(connectionName(profile), profile.model) },
+                    enabled = enabled,
                     onClick = { open = false; select(profile) },
-                    trailingIcon = if (settings != null && isActive) {
-                        { Text(settings.activeLabel, style = MaterialTheme.typography.labelMedium) }
-                    } else null,
-                    modifier = if (settings == null) Modifier else Modifier.semantics { selected = isActive },
                 )
             }
-            if (settings != null) {
-                HorizontalDivider()
-                DropdownMenuItem(text = { Text(settings.label) }, onClick = { open = false; settings.open() })
+        }
+    }
+}
+
+internal data class ChatModelLabels(
+    val settings: String,
+    val followDefault: String,
+    val current: String,
+    val unavailable: String,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ChatModelPicker(
+    profiles: ConnectionProfiles,
+    modelOverride: String?,
+    labels: ChatModelLabels,
+    enabled: Boolean,
+    connectionName: @Composable (ModelConnection) -> String,
+    select: (ConnectionId?) -> Unit,
+    openSettings: () -> Unit,
+) {
+    val canChoose = profiles.entries.isNotEmpty() || modelOverride != null
+    val connection = profiles.forChat(modelOverride)
+    val label = connection?.model ?: if (modelOverride == null) labels.settings else labels.unavailable
+    var open by remember { mutableStateOf(false) }
+
+    @Composable
+    fun Choice(id: ConnectionId?, isCurrent: Boolean, text: @Composable () -> Unit) {
+        DropdownMenuItem(
+            text = text,
+            enabled = enabled,
+            onClick = { open = false; select(id) },
+            trailingIcon = if (isCurrent) {
+                { Text(labels.current, style = MaterialTheme.typography.labelMedium) }
+            } else null,
+            modifier = Modifier.semantics { selected = isCurrent },
+        )
+    }
+
+    Box {
+        TextButton(
+            onClick = { if (canChoose) open = true else openSettings() },
+            enabled = enabled,
+            modifier = Modifier.heightIn(min = 48.dp),
+            contentPadding = PaddingValues(0.dp),
+        ) {
+            Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            if (canChoose) ExposedDropdownMenuDefaults.TrailingIcon(expanded = open)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            Choice(null, isCurrent = modelOverride == null) {
+                ModelMenuText(labels.followDefault, profiles.active?.model)
             }
+            for (profile in profiles.entries) {
+                Choice(profile.id, isCurrent = profile.storageKey == modelOverride) {
+                    ModelMenuText(connectionName(profile), profile.model)
+                }
+            }
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text(labels.settings) },
+                enabled = enabled,
+                onClick = { open = false; openSettings() },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ModelMenuText(title: String, model: String?) {
+    Column {
+        Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (model != null) {
+            Text(model, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

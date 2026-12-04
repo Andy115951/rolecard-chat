@@ -28,7 +28,12 @@ import kotlin.io.path.exists
 import kotlin.io.path.isDirectory
 
 internal data class SessionSummary(val id: UUID, val title: String, val updatedAt: Long, val isArchived: Boolean)
-internal data class DesktopSession(val summary: SessionSummary, val backup: ChatBackup, val card: CharacterCard?) {
+internal data class DesktopSession(
+    val summary: SessionSummary,
+    val backup: ChatBackup,
+    val card: CharacterCard?,
+    val modelOverride: String? = null,
+) {
     val lastUserIndex: Int get() = backup.turns.indexOfLast { it.role == "user" }
 }
 
@@ -45,10 +50,10 @@ internal class DesktopStorage(private val root: Path) {
 
     fun open(id: UUID): DesktopSession {
         val backup = readArchive(id)
-        return DesktopSession(summary(id) { backup }, backup, backup.originalCard?.let(CharacterCards::read))
+        return DesktopSession(summary(id) { backup }, backup, backup.originalCard?.let(CharacterCards::read), readModelOverride(id))
     }
 
-    fun create(backup: ChatBackup, restored: LibraryChat? = null): DesktopSession {
+    fun create(backup: ChatBackup, restored: LibraryChat? = null, modelOverride: String? = null): DesktopSession {
         val card = backup.originalCard?.let(CharacterCards::read)
         val title = backup.title ?: card?.name ?: suggestedConversationTitle(backup.turns)
         Files.createDirectories(root)
@@ -56,13 +61,15 @@ internal class DesktopStorage(private val root: Path) {
         Files.createDirectory(folder(id))
         try {
             writeTitle(id, title)
-            val session = save(id, backup, card)
+            if (modelOverride != null) writeModelOverride(id, modelOverride)
+            val session = save(id, backup, card, modelOverride)
             if (restored == null) return session
             if (restored.archived) setArchived(session, true)
             Files.setLastModifiedTime(archive(id), FileTime.fromMillis(restored.updatedAt))
             return session.copy(summary = summary(id) { session.backup })
         } catch (failure: Exception) {
             Files.deleteIfExists(archiveMarker(id))
+            Files.deleteIfExists(modelFile(id))
             Files.deleteIfExists(titleFile(id))
             Files.deleteIfExists(archive(id))
             Files.deleteIfExists(folder(id))
@@ -73,13 +80,13 @@ internal class DesktopStorage(private val root: Path) {
     fun save(session: DesktopSession, backup: ChatBackup): DesktopSession {
         val card = if (backup.originalCard === session.backup.originalCard) session.card
         else backup.originalCard?.let(CharacterCards::read)
-        return save(session.summary.id, backup, card)
+        return save(session.summary.id, backup, card, session.modelOverride)
     }
 
-    private fun save(id: UUID, backup: ChatBackup, card: CharacterCard?): DesktopSession {
+    private fun save(id: UUID, backup: ChatBackup, card: CharacterCard?, modelOverride: String?): DesktopSession {
         val conversation = backup.copy(title = null)
         export(archive(id), conversation, ChatExportFormat.Backup)
-        return DesktopSession(summary(id) { conversation }, conversation, card)
+        return DesktopSession(summary(id) { conversation }, conversation, card, modelOverride)
     }
 
     fun rename(session: DesktopSession, title: String): SessionSummary {
@@ -203,6 +210,18 @@ internal class DesktopStorage(private val root: Path) {
         else writeAtomically(file) { it.write(draft.encode().encodeToByteArray()) }
     }
 
+    private fun readModelOverride(id: UUID): String? = try {
+        Files.newInputStream(modelFile(id)).use { it.readBounded(128).decodeToString() }
+    } catch (_: NoSuchFileException) {
+        null
+    }
+
+    fun writeModelOverride(id: UUID, modelOverride: String?) {
+        val file = modelFile(id)
+        if (modelOverride == null) Files.deleteIfExists(file)
+        else writeAtomically(file) { it.write(modelOverride.encodeToByteArray()) }
+    }
+
     private fun summary(
         id: UUID,
         directory: Path = folder(id),
@@ -223,6 +242,7 @@ internal class DesktopStorage(private val root: Path) {
     private fun readArchive(id: UUID) = ChatBackups.read(Files.newInputStream(archive(id)))
     private fun titleFile(id: UUID) = folder(id).resolve("title.txt")
     private fun draftFile(id: UUID) = folder(id).resolve("draft.txt")
+    private fun modelFile(id: UUID) = folder(id).resolve("model.txt")
     private fun archiveMarker(id: UUID) = folder(id).resolve(".archived")
     private fun archive(id: UUID) = folder(id).resolve("conversation.zip")
     private fun folder(id: UUID): Path {

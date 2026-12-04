@@ -17,6 +17,9 @@ class ConnectionProfiles(val entries: List<ModelConnection> = emptyList()) {
 
     fun find(id: ConnectionId): ModelConnection? = entries.firstOrNull { it.id == id }
 
+    fun forChat(modelOverride: String?): ModelConnection? =
+        if (modelOverride == null) active else entries.firstOrNull { it.storageKey == modelOverride }
+
     fun forModel(address: String, model: String): ModelConnection? {
         val name = model.trim()
         return entries.firstOrNull { it.model == name && it.matchesAddress(address) }

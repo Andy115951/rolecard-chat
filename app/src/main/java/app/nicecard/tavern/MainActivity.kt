@@ -105,7 +105,8 @@ import app.nicecard.tavern.ui.UserRoleLabels
 import app.nicecard.tavern.ui.ChatMessageSearchDialog
 import app.nicecard.tavern.ui.ChatMessageSearchLabels
 import app.nicecard.tavern.ui.CharacterOpenings
-import app.nicecard.tavern.ui.ConnectionMenuSettings
+import app.nicecard.tavern.ui.ChatModelLabels
+import app.nicecard.tavern.ui.ChatModelPicker
 import app.nicecard.tavern.ui.ConnectionTestControls
 import app.nicecard.tavern.ui.CharacterDialog
 import app.nicecard.tavern.ui.CharacterLabels
@@ -626,17 +627,22 @@ private fun ConversationScreen(
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif),
                 )
-                val settingsLabel = stringResource(R.string.model_settings)
-                SavedConnections(
-                    profiles = state.profiles,
-                    label = state.connection?.model ?: settingsLabel,
-                    enabled = interactive,
-                    connectionName = { connectionName(it) },
-                    select = { tavern.selectConnection(it.id) },
-                    settings = ConnectionMenuSettings(
-                        settingsLabel, stringResource(R.string.active_connection), tavern::showConnection,
-                    ),
-                )
+                key(chat.conversation.id) {
+                    ChatModelPicker(
+                        profiles = state.profiles,
+                        modelOverride = state.modelOverride,
+                        labels = ChatModelLabels(
+                            settings = stringResource(R.string.model_settings),
+                            followDefault = stringResource(R.string.follow_default_model),
+                            current = stringResource(R.string.active_connection),
+                            unavailable = stringResource(R.string.chat_model_unavailable),
+                        ),
+                        enabled = interactive,
+                        connectionName = { connectionName(it) },
+                        select = tavern::selectChatModel,
+                        openSettings = tavern::showConnection,
+                    )
+                }
             }
             key(chat.conversation.id) {
                 ChatOptionsMenu(
@@ -965,7 +971,7 @@ private fun chatOptionLabel(option: ChatOption, archived: Boolean): Int = when (
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
-    val saved = state.connection
+    val saved = state.profiles.active
     val firstProvider = saved?.let { ModelPreset.forAddress(it.address.toString()) } ?: ModelPreset.DeepSeek
     var provider by rememberSaveable { mutableStateOf(firstProvider) }
     var address by rememberSaveable { mutableStateOf(saved?.address?.toString() ?: firstProvider.address) }

@@ -72,7 +72,8 @@ internal data class DesktopState(
     val busy: Boolean = true,
     val feedback: String? = null,
 ) {
-    val connection: ModelConnection? get() = profiles.active
+    val modelOverride: String? get() = active?.modelOverride
+    val connection: ModelConnection? get() = profiles.forChat(modelOverride)
 }
 
 internal class DesktopTavern(
@@ -430,12 +431,14 @@ internal class DesktopTavern(
         }
     }
 
-    fun selectConnection(id: ConnectionId) {
+    fun selectChatModel(id: ConnectionId?) {
         val current = state.value
-        if (current.connection?.id == id || current.profiles.find(id) == null) return
-        work(tr("Couldn’t save the model connection securely.", "无法安全保存模型连接。")) {
-            val profiles = withContext(Dispatchers.IO) { connections.select(id) }
-            state.update { it.copy(profiles = profiles) }
+        val session = current.active ?: return
+        val modelOverride = if (id == null) null else current.profiles.find(id)?.storageKey ?: return
+        if (session.modelOverride == modelOverride) return
+        work(tr("Couldn’t save this chat’s model.", "无法保存此会话的模型。")) {
+            withContext(Dispatchers.IO) { storage.writeModelOverride(session.summary.id, modelOverride) }
+            state.update { it.copy(active = session.copy(modelOverride = modelOverride)) }
         }
     }
 
@@ -465,7 +468,9 @@ internal class DesktopTavern(
         if (previousText != null && !canExtendReply(previousText)) return
         val connection = before.connection
         if (connection == null) {
-            state.update { it.copy(configuring = true, pending = action, feedback = null) }
+            if (before.modelOverride != null) feedback(
+                tr("This chat’s model is unavailable. Choose a model under the chat title.", "此会话的模型已不可用，请在标题下选择模型。"),
+            ) else state.update { it.copy(configuring = true, pending = action, feedback = null) }
             return
         }
 
@@ -572,7 +577,7 @@ internal class DesktopTavern(
     fun branchFromMessage(index: Int) {
         val session = state.value.active ?: return
         if (index !in session.backup.turns.indices) return
-        createBranch(prefixBackup(session, index))
+        createBranch(prefixBackup(session, index), session.modelOverride)
     }
 
     private fun prefixBackup(session: DesktopSession, index: Int): ChatBackup {
@@ -584,10 +589,10 @@ internal class DesktopTavern(
         )
     }
 
-    private fun createBranch(backup: ChatBackup) {
+    private fun createBranch(backup: ChatBackup, modelOverride: String?) {
         work(tr("Couldn’t create a branch from this message.", "无法从这条消息创建分支。")) {
             if (!drafts.flush()) return@work
-            openNew(withContext(Dispatchers.IO) { storage.create(backup) })
+            openNew(withContext(Dispatchers.IO) { storage.create(backup, modelOverride = modelOverride) })
         }
     }
 
@@ -601,7 +606,7 @@ internal class DesktopTavern(
             alternatives = session.backup.alternatives.filterKeys { it < index },
         )
         work(tr("Couldn’t create the edited chat.", "无法创建编辑后的会话。")) {
-            openNew(withContext(Dispatchers.IO) { storage.create(backup) })
+            openNew(withContext(Dispatchers.IO) { storage.create(backup, modelOverride = session.modelOverride) })
         }?.invokeOnCompletion { cause ->
             if (cause == null && state.value.active?.summary?.id != session.summary.id) send(ReplyAction.Retry)
         }
@@ -612,7 +617,7 @@ internal class DesktopTavern(
         val turn = session.backup.turns.getOrNull(index) ?: return
         if (turn.role != "assistant" || content.isBlank() || content.length > ChatBackups.MAX_TURN_CHARS || content == turn.content) return
         if (index != session.backup.turns.lastIndex) {
-            createBranch(prefixBackup(session, index).withReplyVersion(content))
+            createBranch(prefixBackup(session, index).withReplyVersion(content), session.modelOverride)
         } else {
             work(tr("Couldn’t save the edited reply.", "无法保存编辑后的回复。")) {
                 val saved = withContext(Dispatchers.IO) { storage.save(session, session.backup.withReplyVersion(content)) }

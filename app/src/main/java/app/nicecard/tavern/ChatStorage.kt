@@ -37,6 +37,7 @@ internal data class Conversation(
     @ColumnInfo(defaultValue = "''") val userName: String = "",
     @ColumnInfo(defaultValue = "''") val memory: String = "",
     @ColumnInfo(defaultValue = "''") val userPersona: String = "",
+    val modelOverride: String? = null,
 )
 
 @Entity(
@@ -107,6 +108,9 @@ internal interface TavernDao {
     @Query("UPDATE Conversation SET userName = :userName, userPersona = :userPersona, updatedAt = :time WHERE id = :id AND isPlain = 0")
     suspend fun setUserRole(id: String, userName: String, userPersona: String, time: Long): Int
 
+    @Query("UPDATE Conversation SET modelOverride = :modelOverride WHERE id = :id")
+    suspend fun setModelOverride(id: String, modelOverride: String?): Int
+
     @Query("UPDATE Conversation SET memory = :memory, updatedAt = :time WHERE id = :id")
     suspend fun setMemory(id: String, memory: String, time: Long): Int
 
@@ -159,7 +163,7 @@ internal interface TavernDao {
     suspend fun removeWorldInfo(id: String)
 }
 
-@Database(entities = [Conversation::class, Message::class, ReplyVariant::class, ChatWorldInfo::class], version = 8)
+@Database(entities = [Conversation::class, Message::class, ReplyVariant::class, ChatWorldInfo::class], version = 9)
 internal abstract class TavernDatabase : RoomDatabase() {
     abstract fun dao(): TavernDao
 
@@ -216,11 +220,17 @@ internal abstract class TavernDatabase : RoomDatabase() {
             }
         }
 
+        private val addModelOverride = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE Conversation ADD COLUMN modelOverride TEXT")
+            }
+        }
+
         fun get(context: Context): TavernDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, TavernDatabase::class.java, "nicecard.db")
                 .addMigrations(
                     addPlainConversations, addReplyVariants, addArchivedConversations, addUserNames,
-                    addWorldInfo, addMemory, addUserPersona,
+                    addWorldInfo, addMemory, addUserPersona, addModelOverride,
                 )
                 .build().also { instance = it }
         }
@@ -302,6 +312,7 @@ internal class ChatStorage(private val context: Context) {
         card: CharacterCard?,
         updatedAt: Long = System.currentTimeMillis(),
         archived: Boolean = false,
+        modelOverride: String? = null,
     ): Conversation {
         val bytes = backup.originalCard
         val conversation = Conversation(
@@ -314,6 +325,7 @@ internal class ChatStorage(private val context: Context) {
             userName = backup.userName,
             memory = backup.memory,
             userPersona = backup.userPersona,
+            modelOverride = modelOverride,
         )
         require(conversation.isPlain == (bytes == null))
         val file = bytes?.let { originalCard(conversation) }

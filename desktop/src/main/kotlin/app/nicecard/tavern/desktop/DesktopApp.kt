@@ -74,7 +74,8 @@ import app.nicecard.tavern.ui.UserRoleDialog
 import app.nicecard.tavern.ui.UserRoleLabels
 import app.nicecard.tavern.ui.ChatMessageSearchDialog
 import app.nicecard.tavern.ui.ChatMessageSearchLabels
-import app.nicecard.tavern.ui.ConnectionMenuSettings
+import app.nicecard.tavern.ui.ChatModelLabels
+import app.nicecard.tavern.ui.ChatModelPicker
 import app.nicecard.tavern.ui.ConnectionTestControls
 import app.nicecard.tavern.ui.CharacterDialog
 import app.nicecard.tavern.ui.CharacterLabels
@@ -418,15 +419,22 @@ private fun ColumnScope.ChatPane(
                 sessionTitle(active.summary), style = MaterialTheme.typography.headlineSmall,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
-            val settingsLabel = tr("Model connection", "模型连接")
-            SavedConnections(
-                profiles = state.profiles,
-                label = state.connection?.model ?: settingsLabel,
-                enabled = interactive,
-                connectionName = { connectionName(it) },
-                select = { tavern.selectConnection(it.id) },
-                settings = ConnectionMenuSettings(settingsLabel, tr("Current", "当前使用"), tavern::configure),
-            )
+            key(active.summary.id) {
+                ChatModelPicker(
+                    profiles = state.profiles,
+                    modelOverride = state.modelOverride,
+                    labels = ChatModelLabels(
+                        settings = tr("Model connection", "模型连接"),
+                        followDefault = tr("Use default model", "跟随默认模型"),
+                        current = tr("Current", "当前使用"),
+                        unavailable = tr("Model unavailable", "模型不可用"),
+                    ),
+                    enabled = interactive,
+                    connectionName = { connectionName(it) },
+                    select = tavern::selectChatModel,
+                    openSettings = tavern::configure,
+                )
+            }
         }
         key(active.summary.id) {
             ChatOptionsMenu(
@@ -683,7 +691,7 @@ private fun ColumnScope.ChatPane(
 
 @Composable
 private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
-    val saved = state.connection
+    val saved = state.profiles.active
     var preset by remember { mutableStateOf(saved?.let { ModelPreset.forAddress(it.address.toString()) } ?: ModelPreset.DeepSeek) }
     var address by remember { mutableStateOf(saved?.address?.toString() ?: preset.address) }
     var model by remember { mutableStateOf(saved?.model ?: preset.model) }
@@ -696,6 +704,13 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
         title = { Text(tr("Model connection", "模型连接")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    tr(
+                        "Saving sets the app’s default model. Requests go directly to the selected service.",
+                        "保存后设为应用默认模型。请求会直接发给选定的服务。",
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Column {
                     FilledTonalButton(onClick = { menu = true }, enabled = !state.busy) { Text(providerName(preset)) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {

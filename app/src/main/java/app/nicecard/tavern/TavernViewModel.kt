@@ -62,7 +62,8 @@ internal data class TavernState(
     @param:StringRes val error: Int? = null,
     @param:StringRes val notice: Int? = null,
 ) {
-    val connection: ModelConnection? get() = profiles.active
+    val modelOverride: String? get() = active?.conversation?.modelOverride
+    val connection: ModelConnection? get() = profiles.forChat(modelOverride)
 }
 
 internal class TavernViewModel(private val app: Application) : AndroidViewModel(app) {
@@ -303,9 +304,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     fun dismissNotice() = mutable.update { it.copy(notice = null) }
 
-    private suspend fun openCreatedChat(backup: ChatBackup, card: CharacterCard?) {
+    private suspend fun openCreatedChat(backup: ChatBackup, card: CharacterCard?, modelOverride: String? = null) {
         val active = withContext(NonCancellable + Dispatchers.IO) {
-            val conversation = storage.create(backup, card)
+            val conversation = storage.create(backup, card, modelOverride = modelOverride)
             readChat(conversation, card)
         }
         mutable.update { it.copy(active = active, imported = null, draft = "") }
@@ -408,7 +409,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         if (index == -1) return
         work(R.string.error_branch_chat) {
             val backup = withContext(Dispatchers.IO) { prefixBackup(chat, index) }
-            openCreatedChat(backup, chat.card)
+            openCreatedChat(backup, chat.card, chat.conversation.modelOverride)
         }
     }
 
@@ -444,6 +445,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     userPersona = chat.conversation.userPersona,
                 ),
                 chat.card,
+                chat.conversation.modelOverride,
             )
         }?.invokeOnCompletion { cause ->
             if (cause == null && ui.value.active?.conversation?.id != chat.conversation.id) send(SendAction.Retry)
@@ -459,7 +461,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         if (index != chat.messages.lastIndex) {
             work(R.string.error_branch_chat) {
                 val backup = withContext(Dispatchers.IO) { prefixBackup(chat, index).withReplyVersion(content) }
-                openCreatedChat(backup, chat.card)
+                openCreatedChat(backup, chat.card, chat.conversation.modelOverride)
             }
         } else {
             work(R.string.error_storage) {
@@ -562,12 +564,20 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
-    fun selectConnection(id: ConnectionId) {
+    fun selectChatModel(id: ConnectionId?) {
         val current = ui.value
-        if (current.connection?.id == id || current.profiles.find(id) == null) return
-        work(R.string.error_secure_storage) {
-            val profiles = withContext(Dispatchers.IO) { connections.select(id) }
-            mutable.update { it.copy(profiles = profiles) }
+        val chat = current.active ?: return
+        val modelOverride = if (id == null) null else current.profiles.find(id)?.storageKey ?: return
+        if (chat.conversation.modelOverride == modelOverride) return
+        work(R.string.error_chat_model_save) {
+            check(storage.dao.setModelOverride(chat.conversation.id, modelOverride) == 1)
+            val conversation = chat.conversation.copy(modelOverride = modelOverride)
+            mutable.update { state ->
+                state.copy(
+                    active = chat.copy(conversation = conversation),
+                    conversations = state.conversations.map { if (it.id == conversation.id) conversation else it },
+                )
+            }
         }
     }
 
@@ -602,7 +612,8 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         if (previousText != null && !canExtendReply(previousText)) return
         val connection = state.connection
         if (connection == null) {
-            mutable.update { it.copy(showConnection = true, pendingSend = action, error = null) }
+            if (state.modelOverride != null) setError(R.string.error_chat_model_unavailable)
+            else mutable.update { it.copy(showConnection = true, pendingSend = action, error = null) }
             return
         }
 
