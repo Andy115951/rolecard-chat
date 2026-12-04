@@ -165,6 +165,11 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
     var exportId by rememberSaveable { mutableStateOf<String?>(null) }
     var cardOnly by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
+    var archivedOnly by rememberSaveable { mutableStateOf(false) }
+    fun showArchive(show: Boolean) {
+        archivedOnly = show
+        search = ""
+    }
     val createDocument = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val id = exportId
         exportId = null
@@ -196,11 +201,12 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
         }
     }
     val active = state.active
-    BackHandler(enabled = state.showConnection || active != null) {
+    BackHandler(enabled = state.showConnection || active != null || archivedOnly) {
         when {
             state.showConnection -> tavern.dismissConnection()
             state.streaming -> tavern.stop()
-            else -> tavern.home()
+            active != null -> tavern.home()
+            else -> showArchive(false)
         }
     }
     Box(Modifier.fillMaxSize()) {
@@ -211,6 +217,8 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
             }
             else -> HomeScreen(
                 state,
+                archivedOnly,
+                { showArchive(!archivedOnly) },
                 search,
                 { search = it },
                 { picker.launch(arrayOf("image/png", "application/json", "application/octet-stream", "text/plain")) },
@@ -228,6 +236,8 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
 @Composable
 private fun HomeScreen(
     state: TavernState,
+    archivedOnly: Boolean,
+    toggleArchived: () -> Unit,
     search: String,
     changeSearch: (String) -> Unit,
     pickCard: () -> Unit,
@@ -252,7 +262,7 @@ private fun HomeScreen(
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         if (state.working) LinearProgressIndicator(Modifier.fillMaxWidth())
         state.error?.let { InlineError(it, Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) }
-        if (state.recent.isEmpty()) {
+        if (state.conversations.isEmpty()) {
             Column(
                 Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                     .padding(horizontal = 24.dp, vertical = 40.dp),
@@ -274,26 +284,43 @@ private fun HomeScreen(
             }
         } else {
             val fallback = stringResource(R.string.plain_chat)
-            val matching = state.recent.filter { it.title.ifBlank { fallback }.contains(search.trim(), ignoreCase = true) }
+            val conversations = state.conversations.filter { it.isArchived == archivedOnly }
+            val matching = conversations.filter { it.title.ifBlank { fallback }.contains(search.trim(), ignoreCase = true) }
             LazyColumn(
                 Modifier.weight(1f).padding(horizontal = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item {
-                    Text(
-                        stringResource(R.string.home_title),
-                        modifier = Modifier.padding(top = 24.dp),
-                        style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif),
-                    )
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(if (archivedOnly) R.string.archived_chats else R.string.home_title),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif),
+                        )
+                        if (archivedOnly || state.conversations.any { it.isArchived }) {
+                            TextButton(onClick = toggleArchived, enabled = !state.working, modifier = Modifier.heightIn(min = 48.dp)) {
+                                Text(stringResource(if (archivedOnly) R.string.view_chats else R.string.view_archived))
+                            }
+                        }
+                    }
                 }
-                item {
+                if (conversations.isNotEmpty()) item {
                     ConversationSearchField(
                         search, changeSearch, stringResource(R.string.search_chats), stringResource(R.string.clear_search),
                     )
                 }
                 if (matching.isEmpty()) item {
+                    val emptyText = when {
+                        conversations.isNotEmpty() -> R.string.no_matching_chats
+                        archivedOnly -> R.string.no_archived_chats
+                        else -> R.string.no_recent_chats
+                    }
                     Text(
-                        stringResource(R.string.no_matching_chats),
+                        stringResource(emptyText),
                         modifier = Modifier.padding(vertical = 12.dp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -324,7 +351,7 @@ private fun HomeScreen(
                     }
                 }
             }
-            ChatEntryActions(
+            if (!archivedOnly) ChatEntryActions(
                 tavern::startPlainChat,
                 pickCard,
                 pickBackup,
@@ -437,6 +464,12 @@ private fun ConversationScreen(
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.rename_chat)) },
                         onClick = { menuOpen = false; renaming = true },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(stringResource(if (chat.conversation.isArchived) R.string.unarchive_chat else R.string.archive_chat))
+                        },
+                        onClick = { menuOpen = false; tavern.setArchived(!chat.conversation.isArchived) },
                     )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.model_settings)) },

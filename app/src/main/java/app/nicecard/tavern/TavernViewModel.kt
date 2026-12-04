@@ -40,7 +40,7 @@ internal data class CardImport(val bytes: ByteArray, val card: CharacterCard)
 internal enum class SendAction { Send, Retry, Regenerate }
 
 internal data class TavernState(
-    val recent: List<Conversation> = emptyList(),
+    val conversations: List<Conversation> = emptyList(),
     val active: ActiveChat? = null,
     val imported: CardImport? = null,
     val showConnection: Boolean = false,
@@ -66,11 +66,11 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     init {
         viewModelScope.launch {
             try {
-                val (recent, profile) = withContext(Dispatchers.IO) {
+                val (conversations, profile) = withContext(Dispatchers.IO) {
                     storage.fillMissingTitles()
                     storage.dao.conversations() to connections.load()
                 }
-                mutable.update { it.copy(recent = recent, connection = profile) }
+                mutable.update { it.copy(conversations = conversations, connection = profile) }
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
                 setError(R.string.error_storage)
@@ -165,7 +165,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             readChat(conversation, card)
         }
         mutable.update { it.copy(active = active, imported = null, draft = "") }
-        refreshRecent()
+        refreshConversations()
     }
 
     fun open(conversation: Conversation) = work(R.string.error_storage) {
@@ -188,7 +188,24 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         work(R.string.error_storage) {
             check(storage.dao.rename(chat.conversation.id, title) == 1)
             mutable.update { it.copy(active = chat.copy(conversation = chat.conversation.copy(title = title))) }
-            refreshRecent()
+            refreshConversations()
+        }
+    }
+
+    fun setArchived(archived: Boolean) {
+        val conversation = ui.value.active?.conversation ?: return
+        if (conversation.isArchived == archived) return
+        work(R.string.error_storage) {
+            check(storage.dao.setArchived(conversation.id, archived) == 1)
+            val updated = conversation.copy(isArchived = archived)
+            mutable.update { state ->
+                state.copy(
+                    conversations = state.conversations.map { if (it.id == updated.id) updated else it },
+                    active = null,
+                    draft = "",
+                    notice = if (archived) R.string.chat_archived else R.string.chat_unarchived,
+                )
+            }
         }
     }
 
@@ -223,7 +240,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 readChat(chat.conversation, chat.card)
             }
             mutable.update { it.copy(active = active) }
-            refreshRecent()
+            refreshConversations()
         }
     }
 
@@ -346,7 +363,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         mutable.update {
                             it.copy(active = updated, draft = if (sent && it.committingMessage) "" else it.draft)
                         }
-                        refreshRecent()
+                        refreshConversations()
                     } catch (failure: Exception) {
                         setError(R.string.error_storage)
                     } finally {
@@ -357,9 +374,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
-    private suspend fun refreshRecent() {
-        val recent = withContext(Dispatchers.IO) { storage.dao.conversations() }
-        mutable.update { it.copy(recent = recent) }
+    private suspend fun refreshConversations() {
+        val conversations = withContext(Dispatchers.IO) { storage.dao.conversations() }
+        mutable.update { it.copy(conversations = conversations) }
     }
 
     private fun setError(@StringRes message: Int) = mutable.update { it.copy(error = message) }

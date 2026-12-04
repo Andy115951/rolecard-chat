@@ -20,6 +20,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
@@ -119,8 +120,15 @@ fun main() = application {
 private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
     var showList by remember { mutableStateOf(true) }
     var search by remember { mutableStateOf("") }
+    var archivedOnly by remember { mutableStateOf(false) }
     val interactive = !state.busy && state.partial == null
     val active = state.active
+    fun showNewChat() {
+        showList = false
+        if (archivedOnly) search = ""
+        archivedOnly = false
+    }
+    val startChat: () -> Unit = { showNewChat(); tavern.newChat() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 720.dp
         Row(Modifier.fillMaxSize()) {
@@ -132,7 +140,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                 ) {
                     Text(tr("NiceCard Tavern", "好人卡"), style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif))
                     Button(
-                        onClick = { showList = false; tavern.newChat() },
+                        onClick = startChat,
                         enabled = interactive,
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(tr("New chat", "开始聊天")) }
@@ -142,7 +150,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                 tr("Import character card", "导入角色卡"),
                                 FileNameExtensionFilter(tr("Character cards (PNG, JSON)", "角色卡（PNG、JSON）"), "png", "json"),
                             )?.let {
-                                showList = false
+                                showNewChat()
                                 tavern.importCard(it)
                             }
                         },
@@ -154,21 +162,34 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                 tr("Restore backup", "恢复备份"),
                                 backupFileFilter(),
                             )?.let {
-                                showList = false
+                                showNewChat()
                                 tavern.restore(it)
                             }
                         },
                         enabled = interactive,
                     ) { Text(tr("Restore backup", "恢复备份")) }
                     HorizontalDivider()
-                    val matching = state.sessions.filter { sessionTitle(it).contains(search.trim(), ignoreCase = true) }
-                    if (state.sessions.isNotEmpty()) {
+                    if (archivedOnly || state.sessions.any { it.isArchived }) {
+                        FilterChip(
+                            selected = archivedOnly,
+                            onClick = { archivedOnly = !archivedOnly; search = "" },
+                            label = { Text(tr("Archived", "已归档")) },
+                        )
+                    }
+                    val conversations = state.sessions.filter { it.isArchived == archivedOnly }
+                    val matching = conversations.filter { sessionTitle(it).contains(search.trim(), ignoreCase = true) }
+                    if (conversations.isNotEmpty()) {
                         ConversationSearchField(search, { search = it }, tr("Search chat titles", "搜索会话标题"), tr("Clear", "清除"))
                     }
                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (state.sessions.isNotEmpty() && matching.isEmpty()) item {
+                            val message = when {
+                                conversations.isNotEmpty() -> tr("No matching chats. Try another title.", "没有匹配的会话，试试其他关键词。")
+                                archivedOnly -> tr("No archived chats.", "还没有归档的会话。")
+                                else -> tr("No chats in this list.", "会话列表为空。")
+                            }
                             Text(
-                                tr("No matching chats. Try another title.", "没有匹配的会话，试试其他关键词。"),
+                                message,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -186,6 +207,9 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                             }
                         }
                     }
+                    if (!wide && !state.configuring) state.feedback?.let {
+                        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     TextButton(onClick = tavern::configure, enabled = interactive) {
                         Text(tr("Model connection", "模型连接"))
                     }
@@ -195,7 +219,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
             if (wide || (!showList && active != null)) {
                 Column(Modifier.weight(1f).fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp)) {
                     if (active == null) {
-                        EmptyChat(tavern, interactive)
+                        EmptyChat(startChat, interactive)
                     } else {
                         ChatPane(tavern, state, active, if (wide) null else { { showList = true } })
                     }
@@ -204,9 +228,6 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                         Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
-            } else if (state.feedback != null && !state.configuring) {
-                // Compact windows display operation feedback in a dialog to avoid squeezing the sidebar.
-                FeedbackDialog(state.feedback, tavern::clearFeedback)
             }
         }
     }
@@ -215,7 +236,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
 }
 
 @Composable
-private fun EmptyChat(tavern: DesktopTavern, enabled: Boolean) {
+private fun EmptyChat(startChat: () -> Unit, enabled: Boolean) {
     Column(
         Modifier.fillMaxWidth().padding(vertical = 72.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -223,7 +244,7 @@ private fun EmptyChat(tavern: DesktopTavern, enabled: Boolean) {
     ) {
         Text(tr("What’s on your mind?", "聊点什么？"), style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Serif))
         Text(tr("Start a chat, or choose a conversation from the sidebar.", "开始聊天，或在侧栏打开最近会话。"))
-        Button(onClick = { tavern.newChat() }, enabled = enabled) { Text(tr("New chat", "开始聊天")) }
+        Button(onClick = startChat, enabled = enabled) { Text(tr("New chat", "开始聊天")) }
     }
 }
 
@@ -247,6 +268,12 @@ private fun ColumnScope.ChatPane(tavern: DesktopTavern, state: DesktopState, act
                 DropdownMenuItem(
                     text = { Text(tr("Rename chat", "重命名会话")) },
                     onClick = { menu = false; renaming = true },
+                )
+                DropdownMenuItem(
+                    text = {
+                        Text(if (active.summary.isArchived) tr("Move to chats", "移回会话列表") else tr("Archive chat", "归档会话"))
+                    },
+                    onClick = { menu = false; tavern.setArchived(!active.summary.isArchived) },
                 )
                 DropdownMenuItem(
                     text = { Text(tr("Export chat backup", "导出聊天备份")) },
@@ -459,12 +486,6 @@ private fun EditDialog(before: String, close: () -> Unit, send: (String) -> Unit
         },
         dismissButton = { TextButton(onClick = close) { Text(tr("Cancel", "取消")) } },
     )
-}
-
-@Composable
-private fun FeedbackDialog(text: String, close: () -> Unit) {
-    AlertDialog(onDismissRequest = close, text = { Text(text) },
-        confirmButton = { TextButton(onClick = close) { Text(tr("OK", "确定")) } })
 }
 
 private fun sessionTitle(session: SessionSummary) = session.title.ifBlank { tr("Free chat", "自由聊天") }

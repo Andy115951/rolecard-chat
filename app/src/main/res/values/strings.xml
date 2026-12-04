@@ -9,6 +9,15 @@
     <string name="clear_search">Clear</string>
     <string name="no_matching_chats">No matching chats. Try another title.</string>
     <string name="rename_chat">Rename chat</string>
+    <string name="archive_chat">Archive chat</string>
+    <string name="unarchive_chat">Move to chats</string>
+    <string name="view_archived">Archived</string>
+    <string name="view_chats">Chats</string>
+    <string name="archived_chats">Archived chats</string>
+    <string name="no_archived_chats">No archived chats.</string>
+    <string name="no_recent_chats">No chats in this list.</string>
+    <string name="chat_archived">Chat archived.</string>
+    <string name="chat_unarchived">Chat moved back to the list.</string>
     <string name="chat_title">Chat title</string>
     <string name="save_chat_title">Save</string>
     <string name="assistant">Assistant</string>

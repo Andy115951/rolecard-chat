@@ -18,7 +18,7 @@ import java.util.UUID
 import kotlin.io.path.exists
 import kotlin.io.path.isDirectory
 
-internal data class SessionSummary(val id: UUID, val title: String, val updatedAt: Long)
+internal data class SessionSummary(val id: UUID, val title: String, val updatedAt: Long, val isArchived: Boolean)
 internal data class DesktopSession(val summary: SessionSummary, val backup: ChatBackup, val card: CharacterCard?) {
     val lastUserIndex: Int get() = backup.turns.indexOfLast { it.role == "user" }
 }
@@ -70,6 +70,12 @@ internal class DesktopStorage(private val root: Path) {
         return session.summary.copy(title = title)
     }
 
+    fun setArchived(session: DesktopSession, archived: Boolean): SessionSummary {
+        val marker = archiveMarker(session.summary.id)
+        if (archived) writeAtomically(marker) {} else Files.deleteIfExists(marker)
+        return session.summary.copy(isArchived = archived)
+    }
+
     fun export(file: Path, backup: ChatBackup, cardOnly: Boolean) {
         writeAtomically(file) { output ->
             if (cardOnly) output.write(requireNotNull(backup.originalCard))
@@ -119,13 +125,14 @@ internal class DesktopStorage(private val root: Path) {
             if (suggestion.isNotEmpty()) runCatching { writeTitle(id, suggestion) }
             suggestion
         }
-        return SessionSummary(id, title, updatedAt)
+        return SessionSummary(id, title, updatedAt, archiveMarker(id).exists())
     }
 
     private fun writeTitle(id: UUID, title: String) = writeAtomically(titleFile(id)) { it.write(title.encodeToByteArray()) }
     private fun readArchive(id: UUID) = ChatBackups.read(Files.newInputStream(archive(id)))
     private fun titleFile(id: UUID) = folder(id).resolve("title.txt")
     private fun draftFile(id: UUID) = folder(id).resolve("draft.txt")
+    private fun archiveMarker(id: UUID) = folder(id).resolve(".archived")
     private fun archive(id: UUID) = folder(id).resolve("conversation.zip")
     private fun folder(id: UUID) = root.resolve(id.toString())
 }

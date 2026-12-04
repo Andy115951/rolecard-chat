@@ -24,6 +24,7 @@ internal data class Conversation(
     val isPng: Boolean,
     val updatedAt: Long,
     @ColumnInfo(defaultValue = "0") val isPlain: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val isArchived: Boolean = false,
 )
 
 @Entity(
@@ -79,6 +80,9 @@ internal interface TavernDao {
     @Query("UPDATE Conversation SET title = :title WHERE id = :id")
     suspend fun rename(id: String, title: String): Int
 
+    @Query("UPDATE Conversation SET isArchived = :archived WHERE id = :id")
+    suspend fun setArchived(id: String, archived: Boolean): Int
+
     @Query("UPDATE Conversation SET title = :title WHERE id = :id AND isPlain = 1 AND title = ''")
     suspend fun namePlainChat(id: String, title: String)
 
@@ -113,7 +117,7 @@ internal interface TavernDao {
     suspend fun touch(id: String, time: Long)
 }
 
-@Database(entities = [Conversation::class, Message::class, ReplyVariant::class], version = 3)
+@Database(entities = [Conversation::class, Message::class, ReplyVariant::class], version = 4)
 internal abstract class TavernDatabase : RoomDatabase() {
     abstract fun dao(): TavernDao
 
@@ -136,9 +140,16 @@ internal abstract class TavernDatabase : RoomDatabase() {
             }
         }
 
+        private val addArchivedConversations = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE Conversation ADD COLUMN isArchived INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun get(context: Context): TavernDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, TavernDatabase::class.java, "nicecard.db")
-                .addMigrations(addPlainConversations, addReplyVariants).build().also { instance = it }
+                .addMigrations(addPlainConversations, addReplyVariants, addArchivedConversations)
+                .build().also { instance = it }
         }
     }
 }

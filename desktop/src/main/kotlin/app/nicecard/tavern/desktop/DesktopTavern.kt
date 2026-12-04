@@ -132,7 +132,23 @@ internal class DesktopTavern(
         }
     }
 
-    fun clearFeedback() = state.update { it.copy(feedback = null) }
+    fun setArchived(archived: Boolean) {
+        val session = state.value.active ?: return
+        if (session.summary.isArchived == archived) return
+        work(tr("Couldn’t move this chat.", "无法移动此会话。")) {
+            if (!drafts.flush()) return@work
+            val summary = withContext(Dispatchers.IO) { storage.setArchived(session, archived) }
+            state.update { current ->
+                current.copy(
+                    sessions = current.sessions.map { if (it.id == summary.id) summary else it },
+                    active = null,
+                    draft = "",
+                    feedback = if (archived) tr("Chat archived.", "会话已归档。")
+                    else tr("Chat restored to the list.", "会话已移回列表。"),
+                )
+            }
+        }
+    }
 
     fun configure() = state.update { it.copy(configuring = true, feedback = null) }
     fun cancelConfiguration() = state.update { it.copy(configuring = false, pending = null, feedback = null) }

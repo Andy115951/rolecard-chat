@@ -30,6 +30,7 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 - Regenerate a reply, switch versions, and edit a message in a new conversation. Preserve earlier replies and the original conversation.
 - Search by conversation title, rename a chat, and reopen it after restarting. Preserve its title in ZIP backups and fill in titles for older free chats with messages.
 - Preserve separate local drafts across conversation switches and restart. After sending, retain the sent turn for retries and keep any new text typed during the reply. Keep unsent drafts on the device.
+- Archive and unarchive a chat without altering its messages, card, reply alternatives, or draft. Keep the archive status after restart and on the originating device.
 - Verify that both platforms read older backup versions. Keep local data and credentials on each device.
 
 ## Acceptance for an internal APK

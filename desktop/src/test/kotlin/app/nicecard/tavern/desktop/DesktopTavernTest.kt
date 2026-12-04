@@ -122,6 +122,61 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun archivesAndRestoresAConversationWithItsDraftAndReplyAlternatives() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val storage = DesktopStorage(root.resolve("conversations"))
+        val card = """{"spec":"chara_card_v2","spec_version":"2.0","data":{"name":"Iona"}}""".encodeToByteArray()
+        val turns = listOf(ChatTurn("user", "Where is the archive?"), ChatTurn("assistant", "Past the lantern."))
+        val alternatives = mapOf(1 to listOf("Upstairs.", "Past the lantern."))
+        val session = storage.create(ChatBackup(card, turns, alternatives, title = "Moonlit notes"))
+        val id = session.summary.id
+        assertFalse(session.summary.isArchived)
+        val keys = object : DesktopConnectionStore {
+            override fun load() = null
+            override fun save(connection: ModelConnection) = Unit
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val reopenedScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, storage, keys)
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            tavern.open(id)?.join()
+            tavern.draft("Ask about the brass key")
+            tavern.setArchived(true)
+            withTimeout(5_000) { tavern.state.first { !it.busy && it.active == null } }
+            assertTrue(tavern.state.value.sessions.single().isArchived)
+            scope.cancel()
+
+            val reopenedStorage = DesktopStorage(root.resolve("conversations"))
+            val reopened = DesktopTavern(reopenedScope, reopenedStorage, keys)
+            withTimeout(5_000) { reopened.state.first { !it.busy } }
+            assertTrue(reopened.state.value.sessions.single().isArchived)
+            reopened.open(id)?.join()
+            assertEquals("Ask about the brass key", reopened.state.value.draft)
+            assertEquals(alternatives, reopened.state.value.active?.backup?.alternatives)
+            val exported = root.resolve("archived-chat.zip")
+            reopened.export(exported, cardOnly = false)
+            withTimeout(5_000) { reopened.state.first { !it.busy } }
+            val imported = reopenedStorage.importBackup(exported)
+            assertFalse(imported.summary.isArchived)
+            assertEquals("Moonlit notes", imported.summary.title)
+            assertArrayEquals(card, imported.backup.originalCard)
+            assertEquals(turns, imported.backup.turns)
+
+            reopened.setArchived(false)
+            withTimeout(5_000) { reopened.state.first { !it.busy && it.active == null } }
+            val restored = reopenedStorage.open(id)
+            assertFalse(restored.summary.isArchived)
+            assertEquals(session.summary.updatedAt, restored.summary.updatedAt)
+            assertEquals(turns, restored.backup.turns)
+            assertEquals("Ask about the brass key", reopenedStorage.readDraft(id)?.text)
+        } finally {
+            scope.cancel()
+            reopenedScope.cancel()
+        }
+    }
+
+    @Test
     fun draftsSurviveRapidSwitchingAndRestartButStayOffTheBackup() = runBlocking {
         val root = temporary.newFolder().toPath()
         val store = DesktopStorage(root.resolve("conversations"))

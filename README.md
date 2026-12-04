@@ -26,6 +26,8 @@ In a conversation, use **Regenerate reply** to try another version of the latest
 
 Search by title in the conversation list, or choose **More → Rename chat** inside a conversation. Free chats use a short excerpt of the first message you send as their default title.
 
+Use **More → Archive chat** to move a conversation out of the main list. Open **Archived** to find and continue it, or choose **More → Move to chats** to bring it back. An imported ZIP opens as a regular chat.
+
 Unsent text is saved on this device for each conversation, including when you switch chats or reopen the app. If a reply fails after you send a message, use **Retry reply** to retry it. Unsent drafts stay on the device when you export a backup.
 
 ## Run the macOS preview
