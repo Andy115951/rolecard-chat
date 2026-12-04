@@ -85,8 +85,8 @@ import app.nicecard.tavern.ui.ConversationSearchField
 import app.nicecard.tavern.ui.ConfirmRemovalDialog
 import app.nicecard.tavern.ui.ConnectionRemovalLabels
 import app.nicecard.tavern.ui.RemoveSavedConnection
-import app.nicecard.tavern.ui.RecentCharacterLabels
-import app.nicecard.tavern.ui.RecentCharacterPicker
+import app.nicecard.tavern.ui.CharacterLibraryLabels
+import app.nicecard.tavern.ui.CharacterLibraryPicker
 import app.nicecard.tavern.ui.MessageBubble
 import app.nicecard.tavern.ui.MessageLabels
 import app.nicecard.tavern.ui.EditMessageDialog
@@ -211,10 +211,10 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                         Button(onClick = startChat, enabled = interactive, modifier = Modifier.weight(1f)) {
                             Text(tr("New chat", "开始聊天"))
                         }
-                        if (state.sessions.isNotEmpty()) RecentCharacterPicker(
-                            labels = RecentCharacterLabels(
-                                title = tr("Recent characters", "最近角色"),
-                                loading = tr("Loading recent characters…", "正在加载最近角色…"),
+                        CharacterLibraryPicker(
+                            labels = CharacterLibraryLabels(
+                                title = tr("Characters", "角色库"),
+                                loading = tr("Loading characters…", "正在加载角色…"),
                                 search = tr("Search characters", "搜索角色"),
                                 clear = tr("Clear", "清除"),
                                 empty = tr(
@@ -223,14 +223,22 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                 ),
                                 noMatches = tr("No characters match your search.", "没有匹配的角色。"),
                                 close = tr("Close", "关闭"),
+                                saved = tr("Saved to library", "已保存到角色库"),
+                                remove = tr("Remove", "移除"),
+                                confirmRemove = tr("Remove this saved character?", "移除已保存的角色？"),
+                                removeMessage = tr("This removes the saved card from the library. Existing chats keep their own cards.",
+                                    "这会从角色库移除已保存的角色卡。已有会话保留各自的角色卡。"),
+                                cancel = tr("Cancel", "取消"),
+                                error = tr("Couldn’t update the character library.", "无法更新角色库。"),
                             ),
                             enabled = interactive,
-                            load = tavern::listRecentCharacters,
+                            load = tavern::listCharacters,
                             sourceLabel = { recent ->
                                 val activity = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(recent.updatedAt)
                                 "${sessionTitle(recent)} · $activity"
                             },
                             select = { tavern.newChatWithCharacter(it) },
+                            remove = tavern::removeSavedCharacter,
                         )
                     }
                     TextButton(onClick = { showCreateCharacter = true }, enabled = interactive) {
@@ -463,6 +471,7 @@ private fun ColumnScope.ChatPane(
                         ChatOption.EditCharacter -> { focus.clearFocus(); editingCharacter = true }
                         ChatOption.Rename -> renaming = true
                         ChatOption.TogglePin -> tavern.setPinned(!active.summary.isPinned)
+                        ChatOption.SaveCharacter -> tavern.saveActiveCharacter()
                         ChatOption.MyRole -> editingRole = true
                         ChatOption.Memory -> memoryOpen = true
                         ChatOption.WorldInfo -> worldInfoOpen = true
@@ -970,6 +979,7 @@ private fun chatOptionLabel(option: ChatOption, session: SessionSummary): String
     ChatOption.EditCharacter -> tr("Edit character", "编辑角色")
     ChatOption.Rename -> tr("Rename chat", "重命名会话")
     ChatOption.TogglePin -> if (session.isPinned) tr("Unpin chat", "取消置顶") else tr("Pin chat", "置顶会话")
+    ChatOption.SaveCharacter -> tr("Save character to library", "保存角色到角色库")
     ChatOption.MyRole -> tr("My role", "我的角色")
     ChatOption.Memory -> tr("Conversation memory", "会话记忆")
     ChatOption.WorldInfo -> tr("World info", "世界书")

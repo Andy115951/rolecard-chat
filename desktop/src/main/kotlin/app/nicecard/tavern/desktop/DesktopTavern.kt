@@ -19,8 +19,7 @@ import app.nicecard.tavern.MAX_USER_PERSONA_LENGTH
 import app.nicecard.tavern.ModelClient
 import app.nicecard.tavern.ModelCatalog
 import app.nicecard.tavern.ModelConnection
-import app.nicecard.tavern.RecentCharacter
-import app.nicecard.tavern.recentCharacters
+import app.nicecard.tavern.LibraryCharacter
 import app.nicecard.tavern.ModelEndpoint
 import app.nicecard.tavern.ModelError
 import app.nicecard.tavern.ReplyStopped
@@ -191,20 +190,36 @@ internal class DesktopTavern(
         }
     }
 
-    suspend fun listRecentCharacters(): List<RecentCharacter<SessionSummary>> = withContext(Dispatchers.IO) {
-        recentCharacters(state.value.sessions) { storage.readOriginalCard(it.id) }
+    suspend fun listCharacters(): List<LibraryCharacter<SessionSummary>> = withContext(Dispatchers.IO) {
+        storage.savedCharacters.list(state.value.sessions) { storage.readOriginalCard(it.id) }
     }
 
-    fun newChatWithCharacter(source: SessionSummary) = work(
+    fun saveActiveCharacter(): Job? {
+        val bytes = state.value.active?.backup?.originalCard ?: return null
+        return work(tr("Couldn’t save the character.", "无法保存角色。")) {
+            withContext(Dispatchers.IO) { storage.savedCharacters.save(bytes) }
+            feedback(tr("Character saved to the library.", "角色已保存到角色库。"))
+        }
+    }
+
+    suspend fun removeSavedCharacter(id: String) = withContext(Dispatchers.IO) { storage.savedCharacters.remove(id) }
+
+    fun newChatWithCharacter(character: LibraryCharacter<SessionSummary>) = work(
         tr("Couldn’t start a chat with this character.", "无法和此角色新聊。"),
     ) {
         if (!drafts.flush()) return@work
         val selection = withContext(Dispatchers.IO) {
-            val saved = storage.open(source.id)
-            CardSelection(
-                requireNotNull(saved.backup.originalCard), requireNotNull(saved.card),
-                saved.backup.userName, saved.backup.userPersona,
-            )
+            val source = character.source
+            if (source == null) {
+                val bytes = storage.savedCharacters.read(character.id)
+                CardSelection(bytes, CharacterCards.read(bytes))
+            } else {
+                val saved = storage.open(source.id)
+                CardSelection(
+                    requireNotNull(saved.backup.originalCard), requireNotNull(saved.card),
+                    saved.backup.userName, saved.backup.userPersona,
+                )
+            }
         }
         prepareCharacterChat(selection, showCompatibility = false)
     }

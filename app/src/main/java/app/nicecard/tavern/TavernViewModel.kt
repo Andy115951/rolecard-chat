@@ -68,6 +68,7 @@ internal data class TavernState(
 
 internal class TavernViewModel(private val app: Application) : AndroidViewModel(app) {
     private val storage = ChatStorage(app)
+    private val savedCharacters = SavedCharacterCards(app.filesDir.toPath().resolve("saved-characters"))
     private val connections = ConnectionStore(app)
     private val modelClient = ModelClient()
     private val mutable = MutableStateFlow(TavernState())
@@ -175,14 +176,25 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
-    suspend fun listRecentCharacters(): List<RecentCharacter<Conversation>> = withContext(Dispatchers.IO) {
-        recentCharacters(ui.value.conversations.filterNot { it.isPlain }, ::readCardBytes)
+    suspend fun listCharacters(): List<LibraryCharacter<Conversation>> = withContext(Dispatchers.IO) {
+        savedCharacters.list(ui.value.conversations.filterNot { it.isPlain }, ::readCardBytes)
     }
 
-    fun newChatWithCharacter(source: Conversation) = work(R.string.error_storage) {
+    fun saveActiveCharacter() {
+        val chat = ui.value.active?.takeIf { it.card != null } ?: return
+        work(R.string.error_save_character) {
+            withContext(Dispatchers.IO) { savedCharacters.save(requireNotNull(readCardBytes(chat.conversation))) }
+            mutable.update { it.copy(notice = R.string.character_saved) }
+        }
+    }
+
+    suspend fun removeSavedCharacter(id: String) = withContext(Dispatchers.IO) { savedCharacters.remove(id) }
+
+    fun newChatWithCharacter(character: LibraryCharacter<Conversation>) = work(R.string.error_storage) {
         val imported = withContext(Dispatchers.IO) {
-            val bytes = requireNotNull(readCardBytes(source))
-            CardImport(bytes, CharacterCards.read(bytes), source.userName, source.userPersona)
+            val source = character.source
+            val bytes = if (source == null) savedCharacters.read(character.id) else requireNotNull(readCardBytes(source))
+            CardImport(bytes, CharacterCards.read(bytes), source?.userName.orEmpty(), source?.userPersona.orEmpty())
         }
         prepareCharacterChat(imported, showCompatibility = false)
     }

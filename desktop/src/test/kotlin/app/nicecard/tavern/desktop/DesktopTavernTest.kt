@@ -126,7 +126,7 @@ class DesktopTavernTest {
                 assertEquals("Arden", session.summary.title)
                 val opening = ChatTurn("assistant", "Welcome, User. Arden saved you a map.")
                 assertEquals(listOf(opening), session.backup.turns)
-                assertEquals(listOf("Arden"), tavern.listRecentCharacters().map { it.name })
+                assertEquals(listOf("Arden"), tavern.listCharacters().map { it.name })
                 assertEquals(0, server.requestCount)
 
                 val cardPath = folder.resolve("arden.json")
@@ -396,16 +396,16 @@ class DesktopTavernTest {
             withTimeout(5_000) { tavern.state.first { !it.busy } }
             tavern.open(free.summary.id)?.join()
             tavern.draft("A draft in another chat")
-            val listed = tavern.listRecentCharacters().single()
+            val listed = tavern.listCharacters().single()
             assertEquals(source.summary, listed.source)
             assertEquals("Iona", listed.name)
 
-            tavern.newChatWithCharacter(listed.source)?.join()
+            tavern.newChatWithCharacter(listed)?.join()
             assertEquals(free.summary.id, tavern.state.value.active?.summary?.id)
             tavern.dismissCardSelection()
             assertEquals("A draft in another chat", tavern.state.value.draft)
 
-            tavern.newChatWithCharacter(listed.source)?.join()
+            tavern.newChatWithCharacter(listed)?.join()
             tavern.confirmCard(1)
             val fresh = withTimeout(5_000) {
                 tavern.state.first { !it.busy && it.active?.summary?.id != free.summary.id }
@@ -418,6 +418,68 @@ class DesktopTavernTest {
             assertEquals("A draft in another chat", store.readDraft(free.summary.id)?.text)
         } finally {
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun keepsSavedCharactersAfterDeletingTheSourceAndCanRemoveThemWithoutDeletingChats() = runBlocking<Unit> {
+        val root = temporary.newFolder().toPath()
+        val store = DesktopStorage(root)
+        val card = """
+            {"spec":"chara_card_v2","spec_version":"2.0","data":{"name":"Iona",
+             "first_mes":"Welcome, {{user}}.","alternate_greetings":["Here is a map."]}}
+        """.trimIndent().encodeToByteArray()
+        val otherCard = CharacterCards.create("Iona", "Keeps a different map.", "")
+        val source = store.create(ChatBackup(card, emptyList(), userName = "Mira"))
+        val other = store.create(ChatBackup(otherCard, emptyList(), title = "Other card"))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val restartedScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, store, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            requireNotNull(tavern.open(source.summary.id)).join()
+            tavern.draft("Draft for this story")
+            repeat(2) { requireNotNull(tavern.saveActiveCharacter()).join() }
+            val listed = tavern.listCharacters()
+            assertEquals(2, listed.size)
+            assertTrue(listed.first().saved)
+            assertEquals(source.summary.id, listed.first().source?.id)
+            assertEquals(other.summary.id, listed.last().source?.id)
+            assertEquals("Draft for this story", tavern.state.value.draft)
+            val savedId = listed.first().id
+            assertArrayEquals(card, store.savedCharacters.read(savedId))
+
+            tavern.setArchived(true)
+            withTimeout(5_000) { tavern.state.first { !it.busy && it.active == null } }
+            requireNotNull(tavern.open(source.summary.id)).join()
+            tavern.deleteArchivedChat(source.summary.id)
+            withTimeout(5_000) { tavern.state.first { !it.busy && it.active == null } }
+            scope.cancel()
+            assertEquals(listOf(other.summary.id), store.list().map { it.id })
+
+            val restartedStore = DesktopStorage(root)
+            val restarted = DesktopTavern(restartedScope, restartedStore, TestConnections())
+            withTimeout(5_000) { restarted.state.first { !it.busy } }
+            val saved = restarted.listCharacters().first()
+            assertTrue(saved.saved)
+            assertNull(saved.source)
+            assertEquals(savedId, saved.id)
+            requireNotNull(restarted.newChatWithCharacter(saved)).join()
+            assertEquals(2, restarted.state.value.cardSelection?.card?.greetings?.size)
+            restarted.confirmCard(1)
+            withTimeout(5_000) { restarted.state.first { !it.busy && it.active != null } }
+            val started = requireNotNull(restarted.state.value.active)
+            assertEquals(listOf(ChatTurn("assistant", "Here is a map.")), started.backup.turns)
+            assertArrayEquals(card, started.backup.originalCard)
+
+            restarted.removeSavedCharacter(savedId)
+            assertFalse(restarted.listCharacters().any { it.saved })
+            assertEquals(started.backup.turns, restartedStore.open(started.summary.id).backup.turns)
+            assertArrayEquals(card, restartedStore.open(started.summary.id).backup.originalCard)
+            assertThrows(IllegalArgumentException::class.java) { restartedStore.savedCharacters.remove("../bad") }
+        } finally {
+            scope.cancel()
+            restartedScope.cancel()
         }
     }
 

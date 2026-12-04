@@ -51,7 +51,9 @@ Choose **More → Chat settings → My role** in a character chat to set an opti
 
 Choose **More → Chat settings → World info** to attach a standalone SillyTavern World Info JSON to a conversation, including a card-free chat. Matching entries are sent to your model. You can replace or remove the attachment from this menu. ZIP backups and conversation branches preserve the attached file.
 
-Open **Recent characters** in the conversation list to start directly with a card from an existing chat, including an archived chat. Identical card files appear once, using the most recently updated chat.
+Open **Characters** from the conversation list to start with a card from an existing chat, including an archived chat. Identical card files appear once, using the most recently updated chat.
+
+Choose **More → Chat settings → Save character to library** to keep a copy of the current card on this device. Saved cards appear at the top of **Characters** and can start a conversation after the original chat is deleted. Use **Remove** beside a saved card to remove that copy. To export a saved card, open a chat with it and choose **Export character card**.
 
 Finished replies display headings, emphasis, lists, quotes, and code. Select a passage to copy it, open **Message actions → Copy message** to copy the original text, or use **Copy code** on a code block. Images use their text labels and links are shown as text.
 

@@ -109,7 +109,8 @@ class CharacterCardsTest {
             "older copy" to fixture.copyOf(),
         )
         val listed = recentCharacters(cards.keys.toList(), cards::get)
-        assertEquals(listOf(RecentCharacter("recent", "Iona"), RecentCharacter("variant", "Iona")), listed)
+        assertEquals(listOf("recent" to "Iona", "variant" to "Iona"), listed.map { it.source to it.name })
+        assertEquals(2, listed.map { it.id }.toSet().size)
     }
 
     @Test

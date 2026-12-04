@@ -9,6 +9,7 @@ import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.ChatExports
 import app.nicecard.tavern.ChatLibrary
 import app.nicecard.tavern.LibraryChat
+import app.nicecard.tavern.SavedCharacterCards
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 import app.nicecard.tavern.readBounded
 import app.nicecard.tavern.suggestedConversationTitle
@@ -44,6 +45,8 @@ internal data class DesktopSession(
 }
 
 internal class DesktopStorage(private val root: Path) {
+    val savedCharacters = SavedCharacterCards(root.resolve(".saved-characters"))
+
     fun list(): List<SessionSummary> {
         if (!root.exists()) return emptyList()
         val folders = directories(root)

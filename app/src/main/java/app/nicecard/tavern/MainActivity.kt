@@ -121,8 +121,8 @@ import app.nicecard.tavern.ui.ConversationSearchField
 import app.nicecard.tavern.ui.ConfirmRemovalDialog
 import app.nicecard.tavern.ui.ConnectionRemovalLabels
 import app.nicecard.tavern.ui.RemoveSavedConnection
-import app.nicecard.tavern.ui.RecentCharacterLabels
-import app.nicecard.tavern.ui.RecentCharacterPicker
+import app.nicecard.tavern.ui.CharacterLibraryLabels
+import app.nicecard.tavern.ui.CharacterLibraryPicker
 import app.nicecard.tavern.ui.EditChatLabelDialog
 import app.nicecard.tavern.ui.SavedConnections
 import app.nicecard.tavern.ui.WorldInfoDialog
@@ -394,7 +394,10 @@ private fun HomeScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
-                ChatEntryActions(tavern::startPlainChat, createCharacter, pickCard, pickHistory, enabled = !state.working)
+                ChatEntryActions(
+                    tavern::startPlainChat, createCharacter, pickCard, pickHistory, enabled = !state.working,
+                    characters = { CharacterLibraryAction(tavern, enabled = !state.working) },
+                )
             }
         } else {
             val fallback = stringResource(R.string.plain_chat)
@@ -411,26 +414,7 @@ private fun HomeScreen(
                     pickHistory,
                     enabled = !state.working,
                     modifier = modifier.fillMaxWidth().padding(vertical = 12.dp),
-                    recentCharacters = {
-                        RecentCharacterPicker(
-                            labels = RecentCharacterLabels(
-                                title = stringResource(R.string.recent_characters),
-                                loading = stringResource(R.string.loading_recent_characters),
-                                search = stringResource(R.string.search_characters),
-                                clear = stringResource(R.string.clear_search),
-                                empty = stringResource(R.string.no_recent_characters),
-                                noMatches = stringResource(R.string.no_matching_characters),
-                                close = stringResource(R.string.close_models),
-                            ),
-                            enabled = !state.working,
-                            load = tavern::listRecentCharacters,
-                            sourceLabel = { recent ->
-                                val activity = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(recent.updatedAt)
-                                "${conversationTitle(recent)} · $activity"
-                            },
-                            select = { tavern.newChatWithCharacter(it) },
-                        )
-                    },
+                    characters = { CharacterLibraryAction(tavern, enabled = !state.working) },
                 )
             }
             LazyColumn(
@@ -511,6 +495,35 @@ private fun HomeScreen(
 }
 
 @Composable
+private fun CharacterLibraryAction(tavern: TavernViewModel, enabled: Boolean) {
+    CharacterLibraryPicker(
+        labels = CharacterLibraryLabels(
+            title = stringResource(R.string.character_library),
+            loading = stringResource(R.string.loading_character_library),
+            search = stringResource(R.string.search_characters),
+            clear = stringResource(R.string.clear_search),
+            empty = stringResource(R.string.no_characters),
+            noMatches = stringResource(R.string.no_matching_characters),
+            close = stringResource(R.string.close_models),
+            saved = stringResource(R.string.saved_character),
+            remove = stringResource(R.string.remove),
+            confirmRemove = stringResource(R.string.confirm_remove_saved_character),
+            removeMessage = stringResource(R.string.remove_saved_character_message),
+            cancel = stringResource(R.string.cancel),
+            error = stringResource(R.string.error_character_library),
+        ),
+        enabled = enabled,
+        load = tavern::listCharacters,
+        sourceLabel = { recent ->
+            val activity = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(recent.updatedAt)
+            "${conversationTitle(recent)} · $activity"
+        },
+        select = { tavern.newChatWithCharacter(it) },
+        remove = tavern::removeSavedCharacter,
+    )
+}
+
+@Composable
 private fun ChatEntryActions(
     start: () -> Unit,
     createCharacter: () -> Unit,
@@ -518,7 +531,7 @@ private fun ChatEntryActions(
     importHistory: () -> Unit,
     enabled: Boolean,
     modifier: Modifier = Modifier,
-    recentCharacters: (@Composable () -> Unit)? = null,
+    characters: @Composable () -> Unit,
 ) {
     Column(
         modifier,
@@ -529,7 +542,7 @@ private fun ChatEntryActions(
             Button(onClick = start, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.new_chat))
             }
-            recentCharacters?.invoke()
+            characters()
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
             TextButton(onClick = createCharacter, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -668,6 +681,7 @@ private fun ConversationScreen(
                             ChatOption.EditCharacter -> { focus.clearFocus(); editingCharacter = true }
                             ChatOption.Rename -> renaming = true
                             ChatOption.TogglePin -> tavern.setPinned(!chat.conversation.isPinned)
+                            ChatOption.SaveCharacter -> tavern.saveActiveCharacter()
                             ChatOption.MyRole -> editingRole = true
                             ChatOption.Memory -> memoryOpen = true
                             ChatOption.WorldInfo -> worldInfoOpen = true
@@ -983,6 +997,7 @@ private fun chatOptionLabel(option: ChatOption, conversation: Conversation): Int
     ChatOption.EditCharacter -> R.string.edit_character
     ChatOption.Rename -> R.string.rename_chat
     ChatOption.TogglePin -> if (conversation.isPinned) R.string.unpin_chat else R.string.pin_chat
+    ChatOption.SaveCharacter -> R.string.save_character
     ChatOption.MyRole -> R.string.my_role
     ChatOption.Memory -> R.string.conversation_memory
     ChatOption.WorldInfo -> R.string.world_info
