@@ -1,0 +1,131 @@
+package app.nicecard.tavern.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+
+internal enum class ChatOption {
+    FindMessages, NewCharacterChat, EditCharacter, Rename, MyName, Memory, WorldInfo,
+    ExportBackup, ExportSillyTavern, ExportCard, ImportSillyTavern, ToggleArchive, Delete,
+}
+
+private enum class ChatOptionGroup { Settings, Files }
+
+@Composable
+internal fun ChatOptionsMenu(
+    title: String,
+    settingsTitle: String,
+    filesTitle: String,
+    close: String,
+    enabled: Boolean,
+    hasCharacter: Boolean,
+    hasMessages: Boolean,
+    archived: Boolean,
+    label: @Composable (ChatOption) -> String,
+    onSelect: (ChatOption) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    var group by rememberSaveable { mutableStateOf<ChatOptionGroup?>(null) }
+    val focus = LocalFocusManager.current
+
+    fun openGroup(next: ChatOptionGroup) {
+        expanded = false
+        focus.clearFocus()
+        group = next
+    }
+
+    @Composable
+    fun OptionItem(option: ChatOption, available: Boolean = true) {
+        DropdownMenuItem(
+            text = {
+                Text(label(option), color = if (option == ChatOption.Delete) MaterialTheme.colorScheme.error else Color.Unspecified)
+            },
+            enabled = enabled && available,
+            modifier = Modifier.heightIn(min = 48.dp),
+            onClick = {
+                expanded = false
+                group = null
+                onSelect(option)
+            },
+        )
+    }
+
+    Box {
+        TextButton(
+            onClick = { expanded = true },
+            enabled = enabled,
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) { Text(title) }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            OptionItem(ChatOption.FindMessages, available = hasMessages)
+            if (hasCharacter) {
+                OptionItem(ChatOption.NewCharacterChat)
+                OptionItem(ChatOption.EditCharacter)
+            }
+            DropdownMenuItem(
+                text = { Text(settingsTitle) },
+                enabled = enabled,
+                onClick = { openGroup(ChatOptionGroup.Settings) },
+            )
+            DropdownMenuItem(
+                text = { Text(filesTitle) },
+                enabled = enabled,
+                onClick = { openGroup(ChatOptionGroup.Files) },
+            )
+            OptionItem(ChatOption.ToggleArchive)
+            if (archived) OptionItem(ChatOption.Delete)
+        }
+    }
+
+    val activeGroup = group ?: return
+    AlertDialog(
+        onDismissRequest = { group = null },
+        modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        title = { Text(if (activeGroup == ChatOptionGroup.Settings) settingsTitle else filesTitle) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                when (activeGroup) {
+                    ChatOptionGroup.Settings -> {
+                        OptionItem(ChatOption.Rename)
+                        if (hasCharacter) OptionItem(ChatOption.MyName)
+                        OptionItem(ChatOption.Memory)
+                        OptionItem(ChatOption.WorldInfo)
+                    }
+                    ChatOptionGroup.Files -> {
+                        OptionItem(ChatOption.ExportBackup)
+                        OptionItem(ChatOption.ExportSillyTavern, available = hasMessages)
+                        if (hasCharacter) {
+                            OptionItem(ChatOption.ExportCard)
+                            OptionItem(ChatOption.ImportSillyTavern)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { group = null }, modifier = Modifier.heightIn(min = 48.dp)) { Text(close) }
+        },
+    )
+}

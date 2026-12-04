@@ -139,6 +139,8 @@
     <string name="error_network">Couldn’t reach the service. Check your connection and API address.</string>
     <string name="error_reply">The service didn’t finish the reply. You can retry your last message.</string>
     <string name="chat_options">More</string>
+    <string name="chat_settings">Chat settings</string>
+    <string name="chat_import_export">Import and export</string>
     <string name="import_history">Import chat</string>
     <string name="import_sillytavern_history">Import SillyTavern chat</string>
     <string name="export_backup">Export chat backup</string>

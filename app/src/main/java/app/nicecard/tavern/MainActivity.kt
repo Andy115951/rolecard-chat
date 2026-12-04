@@ -45,7 +45,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -99,6 +98,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import app.nicecard.tavern.ui.ChatComposer
+import app.nicecard.tavern.ui.ChatOption
+import app.nicecard.tavern.ui.ChatOptionsMenu
 import app.nicecard.tavern.ui.ChatMessageSearchDialog
 import app.nicecard.tavern.ui.ChatMessageSearchLabels
 import app.nicecard.tavern.ui.CharacterOpenings
@@ -579,7 +580,6 @@ private fun ConversationScreen(
     selectWorldInfo: () -> Unit,
     export: (ChatExportFormat) -> Unit,
 ) {
-    var menuOpen by remember { mutableStateOf(false) }
     var editingId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var renaming by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var editingName by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
@@ -636,86 +636,35 @@ private fun ConversationScreen(
                     ),
                 )
             }
-            Box {
-                TextButton(
-                    onClick = { menuOpen = true },
-                    enabled = !state.streaming && !state.working,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(R.string.chat_options))
-                }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.find_in_chat)) },
-                        enabled = chat.messages.isNotEmpty(),
-                        onClick = {
-                            menuOpen = false
-                            focus.clearFocus()
-                            searching = true
-                        },
-                    )
-                    if (chat.card != null) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.new_character_chat)) },
-                            onClick = { menuOpen = false; tavern.newChatWithCharacter() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.edit_character)) },
-                            onClick = { menuOpen = false; focus.clearFocus(); editingCharacter = true },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.my_name)) },
-                            onClick = { menuOpen = false; editingName = true },
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.rename_chat)) },
-                        onClick = { menuOpen = false; renaming = true },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.world_info)) },
-                        onClick = { menuOpen = false; focus.clearFocus(); worldInfoOpen = true },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.conversation_memory)) },
-                        onClick = {
-                            menuOpen = false
-                            focus.clearFocus()
-                            memoryOpen = true
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = {
-                            Text(stringResource(if (chat.conversation.isArchived) R.string.unarchive_chat else R.string.archive_chat))
-                        },
-                        onClick = { menuOpen = false; tavern.setArchived(!chat.conversation.isArchived) },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.export_backup)) },
-                        onClick = { menuOpen = false; export(ChatExportFormat.Backup) },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.export_sillytavern_history)) },
-                        enabled = chat.messages.isNotEmpty(),
-                        onClick = { menuOpen = false; export(ChatExportFormat.SillyTavern) },
-                    )
-                    if (!chat.conversation.isPlain) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.import_sillytavern_history)) },
-                            onClick = { menuOpen = false; importHistory() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.export_card)) },
-                            onClick = { menuOpen = false; export(ChatExportFormat.OriginalCard) },
-                        )
-                    }
-                    if (chat.conversation.isArchived) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.delete_chat), color = MaterialTheme.colorScheme.error) },
-                            onClick = { menuOpen = false; confirmingDeletion = true },
-                        )
-                    }
-                }
+            key(chat.conversation.id) {
+                ChatOptionsMenu(
+                    title = stringResource(R.string.chat_options),
+                    settingsTitle = stringResource(R.string.chat_settings),
+                    filesTitle = stringResource(R.string.chat_import_export),
+                    close = stringResource(R.string.close_models),
+                    enabled = interactive,
+                    hasCharacter = chat.card != null,
+                    hasMessages = chat.messages.isNotEmpty(),
+                    archived = chat.conversation.isArchived,
+                    label = { option -> stringResource(chatOptionLabel(option, chat.conversation.isArchived)) },
+                    onSelect = { option ->
+                        when (option) {
+                            ChatOption.FindMessages -> { focus.clearFocus(); searching = true }
+                            ChatOption.NewCharacterChat -> tavern.newChatWithCharacter()
+                            ChatOption.EditCharacter -> { focus.clearFocus(); editingCharacter = true }
+                            ChatOption.Rename -> renaming = true
+                            ChatOption.MyName -> editingName = true
+                            ChatOption.Memory -> memoryOpen = true
+                            ChatOption.WorldInfo -> worldInfoOpen = true
+                            ChatOption.ExportBackup -> export(ChatExportFormat.Backup)
+                            ChatOption.ExportSillyTavern -> export(ChatExportFormat.SillyTavern)
+                            ChatOption.ExportCard -> export(ChatExportFormat.OriginalCard)
+                            ChatOption.ImportSillyTavern -> importHistory()
+                            ChatOption.ToggleArchive -> tavern.setArchived(!chat.conversation.isArchived)
+                            ChatOption.Delete -> confirmingDeletion = true
+                        }
+                    },
+                )
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -984,6 +933,22 @@ private fun connectionName(profile: ModelConnection): String {
     val address = profile.address.toString()
     val preset = ModelPreset.forAddress(address)
     return if (preset == ModelPreset.Custom) address else stringResource(preset.label())
+}
+
+private fun chatOptionLabel(option: ChatOption, archived: Boolean): Int = when (option) {
+    ChatOption.FindMessages -> R.string.find_in_chat
+    ChatOption.NewCharacterChat -> R.string.new_character_chat
+    ChatOption.EditCharacter -> R.string.edit_character
+    ChatOption.Rename -> R.string.rename_chat
+    ChatOption.MyName -> R.string.my_name
+    ChatOption.Memory -> R.string.conversation_memory
+    ChatOption.WorldInfo -> R.string.world_info
+    ChatOption.ExportBackup -> R.string.export_backup
+    ChatOption.ExportSillyTavern -> R.string.export_sillytavern_history
+    ChatOption.ExportCard -> R.string.export_card
+    ChatOption.ImportSillyTavern -> R.string.import_sillytavern_history
+    ChatOption.ToggleArchive -> if (archived) R.string.unarchive_chat else R.string.archive_chat
+    ChatOption.Delete -> R.string.delete_chat
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

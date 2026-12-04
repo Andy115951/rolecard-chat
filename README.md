@@ -37,21 +37,21 @@ Use **Edit reply** in the assistant message menu to save a correction. Editing t
 
 **Stop** saves the reply text already received. Choose **Message actions → Continue reply** on the latest model response to extend it. The original and extended replies are available as alternatives in the same message.
 
-Choose **Create character**, enter a name and description, and optionally write an opening message. **Create and chat** saves the character locally and opens its chat. The new V2 JSON card is available under **More → Export character card** and is included in ZIP backups. [Character Card V2 specification](https://github.com/malfoyslastname/character-card-spec-v2/blob/main/spec_v2.md)
+Choose **Create character**, enter a name and description, and optionally write an opening message. **Create and chat** saves the character locally and opens its chat. The new V2 JSON card is available under **More → Import and export → Export character card** and is included in ZIP backups. [Character Card V2 specification](https://github.com/malfoyslastname/character-card-spec-v2/blob/main/spec_v2.md)
 
 Choose **More → Edit character** to change the name, description, or opening on this chat’s copy of a card. The next model request uses the updated settings. The edited opening is available when starting a fresh chat with that card. PNG cards keep their image, and cards keep their alternate openings and lore.
 
 In a character chat, choose **More → New chat with this character** to reuse the card in a fresh conversation. Choose an opening if the card offers several. The earlier conversation and its draft remain available.
 
-Choose **More → My name** in a character chat to set a roleplay name. The model receives it with future messages. A fresh chat from the same conversation uses it in the opening, and ZIP backups include it. Leave the field blank to use `User` in the card.
+Choose **More → Chat settings → My name** in a character chat to set a roleplay name. The model receives it with future messages. A fresh chat from the same conversation uses it in the opening, and ZIP backups include it. Leave the field blank to use `User` in the card.
 
-Choose **More → World info** to attach a standalone SillyTavern World Info JSON to a conversation, including a card-free chat. Matching entries are sent to your model. You can replace or remove the attachment from this menu. ZIP backups and conversation branches preserve the attached file.
+Choose **More → Chat settings → World info** to attach a standalone SillyTavern World Info JSON to a conversation, including a card-free chat. Matching entries are sent to your model. You can replace or remove the attachment from this menu. ZIP backups and conversation branches preserve the attached file.
 
 Open **Recent characters** in the conversation list to start directly with a card from an existing chat, including an archived chat. Identical card files appear once, using the most recently updated chat.
 
 Finished replies display headings, emphasis, lists, quotes, and code. Select a passage to copy it, open **Message actions → Copy message** to copy the original text, or use **Copy code** on a code block. Images use their text labels and links are shown as text.
 
-Search by title in the conversation list, or choose **More → Rename chat** inside a conversation. Free chats use a short excerpt of the first message you send as their default title.
+Search by title in the conversation list, or choose **More → Chat settings → Rename chat** inside a conversation. Free chats use a short excerpt of the first message you send as their default title.
 
 In a conversation, choose **More → Find in chat** to search message text. Results show the speaker and a short preview, with newer messages first. Select a result to jump to the original message.
 
@@ -63,7 +63,7 @@ Unsent text is saved on this device for each conversation, including when you sw
 
 New messages and edits to user messages support up to 24,000 characters. In long conversations, the model receives the full latest message and a recent slice of older history. Any shortened history is marked in the request. The original messages stay in your conversation and exports.
 
-Open **More → Conversation memory** to keep important notes in the model’s context as the chat grows. You can save up to 4,000 characters in each chat. Save an empty field to clear the notes. ZIP backups include them, and a conversation branch starts with its own copy.
+Open **More → Chat settings → Conversation memory** to keep important notes in the model’s context as the chat grows. You can save up to 4,000 characters in each chat. Save an empty field to clear the notes. ZIP backups include them, and a conversation branch starts with its own copy.
 
 ## Run the macOS preview
 
@@ -73,13 +73,13 @@ Desktop chat files live in the app’s Application Support folder. The connectio
 
 ## Move a conversation
 
-Open a chat and choose **More → Export chat backup** to save a ZIP containing its title, messages and current card if present. Use **Import chat** on the home screen to open a ZIP as a new conversation. You can also export the card separately as PNG or JSON.
+Open a chat and choose **More → Import and export → Export chat backup** to save a ZIP containing its title, messages and current card if present. Use **Import chat** on the home screen to open a ZIP as a new conversation. You can also export the card separately as PNG or JSON.
 
 To move your whole conversation library, choose **Back up all chats** in the conversation list. On the other device, choose **Import chat** and open the ZIP. Each chat is restored as a new copy, with its archive status and last activity time preserved.
 
-**Import chat** also opens one-on-one SillyTavern JSONL files up to 8 MB, preserving message order and reply alternatives. To continue with a character, open a chat with that character and choose **More → Import SillyTavern chat**. The imported conversation uses the current card and the filename as its title. System rows, attachments, and per-chat overrides are skipped.
+**Import chat** also opens one-on-one SillyTavern JSONL files up to 8 MB, preserving message order and reply alternatives. To continue with a character, open a chat with that character and choose **More → Import and export → Import SillyTavern chat**. The imported conversation uses the current card and the filename as its title. System rows, attachments, and per-chat overrides are skipped.
 
-To move a conversation to SillyTavern, choose **More → Export SillyTavern chat**, then import the JSONL under the intended character in SillyTavern. The file contains the message text, selected replies, and alternatives. Export the character card separately if you need it there. [SillyTavern chat import](https://github.com/SillyTavern/SillyTavern/blob/release/src/endpoints/chats.js)
+To move a conversation to SillyTavern, choose **More → Import and export → Export SillyTavern chat**, then import the JSONL under the intended character in SillyTavern. The file contains the message text, selected replies, and alternatives. Export the character card separately if you need it there. [SillyTavern chat import](https://github.com/SillyTavern/SillyTavern/blob/release/src/endpoints/chats.js)
 
 Backups contain the conversation text. They omit the connection profile and API key. Keep them somewhere you trust.
 

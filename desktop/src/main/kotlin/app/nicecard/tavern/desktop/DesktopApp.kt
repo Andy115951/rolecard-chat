@@ -68,6 +68,8 @@ import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.canExtendReply
 import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.ChatComposer
+import app.nicecard.tavern.ui.ChatOption
+import app.nicecard.tavern.ui.ChatOptionsMenu
 import app.nicecard.tavern.ui.ChatMessageSearchDialog
 import app.nicecard.tavern.ui.ChatMessageSearchLabels
 import app.nicecard.tavern.ui.ConnectionMenuSettings
@@ -384,7 +386,6 @@ private fun ColumnScope.ChatPane(
     val turns = active.backup.turns
     val interactive = !state.busy && state.partial == null
     var edit by remember(active.summary.id) { mutableStateOf<Int?>(null) }
-    var menu by remember(active.summary.id) { mutableStateOf(false) }
     var renaming by remember(active.summary.id) { mutableStateOf(false) }
     var editingName by remember(active.summary.id) { mutableStateOf(false) }
     var editingCharacter by remember(active.summary.id) { mutableStateOf(false) }
@@ -425,109 +426,33 @@ private fun ColumnScope.ChatPane(
                 settings = ConnectionMenuSettings(settingsLabel, tr("Current", "当前使用"), tavern::configure),
             )
         }
-        Column {
-            TextButton(onClick = { menu = true }, enabled = interactive) { Text(tr("More", "更多")) }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(
-                    text = { Text(tr("Find in chat", "查找消息")) },
-                    enabled = turns.isNotEmpty(),
-                    onClick = {
-                        menu = false
-                        focus.clearFocus()
-                        searching = true
-                    },
-                )
-                if (active.card != null) {
-                    DropdownMenuItem(
-                        text = { Text(tr("New chat with this character", "和此角色新聊")) },
-                        onClick = { menu = false; tavern.newChatWithCharacter() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(tr("Edit character", "编辑角色")) },
-                        onClick = { menu = false; focus.clearFocus(); editingCharacter = true },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(tr("My name", "我的称呼")) },
-                        onClick = { menu = false; editingName = true },
-                    )
-                }
-                DropdownMenuItem(
-                    text = { Text(tr("Rename chat", "重命名会话")) },
-                    onClick = { menu = false; renaming = true },
-                )
-                DropdownMenuItem(
-                    text = { Text(tr("World info", "世界书")) },
-                    onClick = { menu = false; focus.clearFocus(); worldInfoOpen = true },
-                )
-                DropdownMenuItem(
-                    text = { Text(tr("Conversation memory", "会话记忆")) },
-                    onClick = {
-                        menu = false
-                        focus.clearFocus()
-                        memoryOpen = true
-                    },
-                )
-                DropdownMenuItem(
-                    text = {
-                        Text(if (active.summary.isArchived) tr("Move to chats", "移回会话列表") else tr("Archive chat", "归档会话"))
-                    },
-                    onClick = { menu = false; tavern.setArchived(!active.summary.isArchived) },
-                )
-                DropdownMenuItem(
-                    text = { Text(tr("Export chat backup", "导出聊天备份")) },
-                    onClick = {
-                        menu = false
-                        chooseFile(tr("Export chat backup", "导出聊天备份"), backupFileFilter(), "nicecard-conversation.zip")?.let {
-                            tavern.export(it, ChatExportFormat.Backup)
-                        }
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(tr("Export SillyTavern chat", "导出酒馆聊天")) },
-                    enabled = turns.isNotEmpty(),
-                    onClick = {
-                        menu = false
-                        chooseFile(
-                            tr("Export SillyTavern chat", "导出酒馆聊天"),
-                            FileNameExtensionFilter(tr("Chat history (JSONL)", "聊天记录（JSONL）"), "jsonl"),
-                            "nicecard-conversation.jsonl",
-                        )?.let { tavern.export(it, ChatExportFormat.SillyTavern) }
-                    },
-                )
-                val originalCard = active.backup.originalCard
-                if (originalCard != null) {
-                    DropdownMenuItem(
-                        text = { Text(tr("Import SillyTavern chat", "导入酒馆聊天")) },
-                        onClick = {
-                            menu = false
-                            chooseFile(
-                                tr("Import SillyTavern chat", "导入酒馆聊天"),
-                                FileNameExtensionFilter(tr("Chat history (JSONL)", "聊天记录（JSONL）"), "jsonl"),
-                            )?.let { tavern.importConversation(it, withCurrentCard = true) }
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(tr("Export character card", "导出角色卡")) },
-                        onClick = {
-                            menu = false
-                            val extension = if (CharacterCards.isPng(originalCard)) "png" else "json"
-                            chooseFile(
-                                tr("Export character card", "导出角色卡"),
-                                FileNameExtensionFilter(tr("Character card", "角色卡"), extension),
-                                "nicecard-character.$extension",
-                            )?.let {
-                                tavern.export(it, ChatExportFormat.OriginalCard)
-                            }
-                        },
-                    )
-                }
-                if (active.summary.isArchived) {
-                    DropdownMenuItem(
-                        text = { Text(tr("Delete permanently", "永久删除"), color = MaterialTheme.colorScheme.error) },
-                        onClick = { menu = false; confirmingDeletion = true },
-                    )
-                }
-            }
+        key(active.summary.id) {
+            ChatOptionsMenu(
+                title = tr("More", "更多"),
+                settingsTitle = tr("Chat settings", "会话设置"),
+                filesTitle = tr("Import and export", "导入与导出"),
+                close = tr("Close", "关闭"),
+                enabled = interactive,
+                hasCharacter = active.card != null,
+                hasMessages = turns.isNotEmpty(),
+                archived = active.summary.isArchived,
+                label = { chatOptionLabel(it, active.summary.isArchived) },
+                onSelect = { option ->
+                    when (option) {
+                        ChatOption.FindMessages -> { focus.clearFocus(); searching = true }
+                        ChatOption.NewCharacterChat -> tavern.newChatWithCharacter()
+                        ChatOption.EditCharacter -> { focus.clearFocus(); editingCharacter = true }
+                        ChatOption.Rename -> renaming = true
+                        ChatOption.MyName -> editingName = true
+                        ChatOption.Memory -> memoryOpen = true
+                        ChatOption.WorldInfo -> worldInfoOpen = true
+                        ChatOption.ToggleArchive -> tavern.setArchived(!active.summary.isArchived)
+                        ChatOption.Delete -> confirmingDeletion = true
+                        ChatOption.ExportBackup, ChatOption.ExportSillyTavern,
+                        ChatOption.ExportCard, ChatOption.ImportSillyTavern -> transferChat(option, tavern, active)
+                    }
+                },
+            )
         }
     }
     HorizontalDivider()
@@ -974,6 +899,42 @@ private fun providerName(provider: ModelPreset): String = when (provider) {
 }
 
 private fun backupFileFilter() = FileNameExtensionFilter(tr("Chat backup (ZIP)", "聊天备份（ZIP）"), "zip")
+
+private fun chatOptionLabel(option: ChatOption, archived: Boolean): String = when (option) {
+    ChatOption.FindMessages -> tr("Find in chat", "查找消息")
+    ChatOption.NewCharacterChat -> tr("New chat with this character", "和此角色新聊")
+    ChatOption.EditCharacter -> tr("Edit character", "编辑角色")
+    ChatOption.Rename -> tr("Rename chat", "重命名会话")
+    ChatOption.MyName -> tr("My name", "我的称呼")
+    ChatOption.Memory -> tr("Conversation memory", "会话记忆")
+    ChatOption.WorldInfo -> tr("World info", "世界书")
+    ChatOption.ExportBackup -> tr("Export chat backup", "导出聊天备份")
+    ChatOption.ExportSillyTavern -> tr("Export SillyTavern chat", "导出酒馆聊天")
+    ChatOption.ExportCard -> tr("Export character card", "导出角色卡")
+    ChatOption.ImportSillyTavern -> tr("Import SillyTavern chat", "导入酒馆聊天")
+    ChatOption.ToggleArchive -> if (archived) tr("Move to chats", "移回会话列表") else tr("Archive chat", "归档会话")
+    ChatOption.Delete -> tr("Delete permanently", "永久删除")
+}
+
+private fun transferChat(option: ChatOption, tavern: DesktopTavern, active: DesktopSession) {
+    val title = chatOptionLabel(option, active.summary.isArchived)
+    val jsonlFilter = FileNameExtensionFilter(tr("Chat history (JSONL)", "聊天记录（JSONL）"), "jsonl")
+    when (option) {
+        ChatOption.ExportBackup -> chooseFile(title, backupFileFilter(), "nicecard-conversation.zip")
+            ?.let { tavern.export(it, ChatExportFormat.Backup) }
+        ChatOption.ExportSillyTavern -> chooseFile(title, jsonlFilter, "nicecard-conversation.jsonl")
+            ?.let { tavern.export(it, ChatExportFormat.SillyTavern) }
+        ChatOption.ImportSillyTavern -> chooseFile(title, jsonlFilter)
+            ?.let { tavern.importConversation(it, withCurrentCard = true) }
+        ChatOption.ExportCard -> {
+            val bytes = active.backup.originalCard ?: return
+            val extension = if (CharacterCards.isPng(bytes)) "png" else "json"
+            val filter = FileNameExtensionFilter(tr("Character card", "角色卡"), extension)
+            chooseFile(title, filter, "nicecard-character.$extension")?.let { tavern.export(it, ChatExportFormat.OriginalCard) }
+        }
+        else -> error("Invalid chat transfer option")
+    }
+}
 
 private fun chooseFile(title: String, filter: FileNameExtensionFilter, saveName: String? = null): Path? {
     val owner = Frame.getFrames().firstOrNull { it.isVisible }
