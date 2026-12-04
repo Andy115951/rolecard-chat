@@ -14,6 +14,8 @@ import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 import app.nicecard.tavern.ModelClient
 import app.nicecard.tavern.ModelCatalog
 import app.nicecard.tavern.ModelConnection
+import app.nicecard.tavern.RecentCharacter
+import app.nicecard.tavern.recentCharacters
 import app.nicecard.tavern.ModelEndpoint
 import app.nicecard.tavern.ModelError
 import app.nicecard.tavern.addNames
@@ -115,6 +117,21 @@ internal class DesktopTavern(
             if (!drafts.flush()) return@work
             prepareCharacterChat(CardSelection(bytes, card), showCompatibility = false)
         }
+    }
+
+    suspend fun listRecentCharacters(): List<RecentCharacter<SessionSummary>> = withContext(Dispatchers.IO) {
+        recentCharacters(state.value.sessions) { storage.readOriginalCard(it.id) }
+    }
+
+    fun newChatWithCharacter(source: SessionSummary) = work(
+        tr("Couldn’t start a chat with this character.", "无法和此角色新聊。"),
+    ) {
+        if (!drafts.flush()) return@work
+        val selection = withContext(Dispatchers.IO) {
+            val bytes = requireNotNull(storage.readOriginalCard(source.id))
+            CardSelection(bytes, CharacterCards.read(bytes))
+        }
+        prepareCharacterChat(selection, showCompatibility = false)
     }
 
     private suspend fun prepareCharacterChat(selection: CardSelection, showCompatibility: Boolean) {

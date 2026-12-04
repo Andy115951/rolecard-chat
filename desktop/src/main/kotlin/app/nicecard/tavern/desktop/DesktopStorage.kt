@@ -184,6 +184,8 @@ internal class DesktopStorage(private val root: Path) {
         it.readBounded(CharacterCards.MAX_FILE_BYTES)
     }
 
+    fun readOriginalCard(id: UUID): ByteArray? = ChatBackups.readOriginalCard(archive(id).toFile())
+
     fun readDraft(id: UUID): ChatDraft? = try {
         Files.newInputStream(draftFile(id)).use {
             ChatDraft.decode(it.readBounded(MAX_CHAT_DRAFT_LENGTH * 4 + 32).decodeToString())

@@ -154,6 +154,48 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun opensARecentCharacterFromAnArchivedChatWithoutOpeningItsHistory() = runBlocking {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val card = """
+            {"spec":"chara_card_v2","spec_version":"2.0","data":{"name":"Iona",
+             "first_mes":"Welcome to the archive.","alternate_greetings":["Have a map."]}}
+        """.trimIndent().encodeToByteArray()
+        val story = listOf(ChatTurn("user", "A fictional question"), ChatTurn("assistant", "An earlier answer"))
+        val source = store.create(ChatBackup(card, story, title = "Earlier adventure"), LibraryChat(5000, true))
+        store.create(ChatBackup(card, emptyList()), LibraryChat(1000, false))
+        val free = store.create(ChatBackup(null, emptyList(), title = "Free chat"))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, store, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            tavern.open(free.summary.id)?.join()
+            tavern.draft("A draft in another chat")
+            val listed = tavern.listRecentCharacters().single()
+            assertEquals(source.summary, listed.source)
+            assertEquals("Iona", listed.name)
+
+            tavern.newChatWithCharacter(listed.source)?.join()
+            assertEquals(free.summary.id, tavern.state.value.active?.summary?.id)
+            tavern.dismissCardSelection()
+            assertEquals("A draft in another chat", tavern.state.value.draft)
+
+            tavern.newChatWithCharacter(listed.source)?.join()
+            tavern.confirmCard(1)
+            val fresh = withTimeout(5_000) {
+                tavern.state.first { !it.busy && it.active?.summary?.id != free.summary.id }
+            }.active!!
+            assertEquals(listOf(ChatTurn("assistant", "Have a map.")), fresh.backup.turns)
+            assertArrayEquals(card, fresh.backup.originalCard)
+            assertFalse(fresh.summary.isArchived)
+            assertEquals(story, store.open(source.summary.id).backup.turns)
+            assertTrue(store.open(source.summary.id).summary.isArchived)
+            assertEquals("A draft in another chat", store.readDraft(free.summary.id)?.text)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun restoresAnEntireBackupThroughTheChatImportAction() = runBlocking {
         val root = temporary.newFolder().toPath()
         val source = DesktopStorage(root.resolve("source"))

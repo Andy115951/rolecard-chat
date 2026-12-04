@@ -114,6 +114,18 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
+    suspend fun listRecentCharacters(): List<RecentCharacter<Conversation>> = withContext(Dispatchers.IO) {
+        recentCharacters(ui.value.conversations.filterNot { it.isPlain }, ::readCardBytes)
+    }
+
+    fun newChatWithCharacter(source: Conversation) = work(R.string.error_storage) {
+        val imported = withContext(Dispatchers.IO) {
+            val bytes = requireNotNull(readCardBytes(source))
+            CardImport(bytes, CharacterCards.read(bytes))
+        }
+        prepareCharacterChat(imported, showCompatibility = false)
+    }
+
     private suspend fun prepareCharacterChat(imported: CardImport, showCompatibility: Boolean) {
         if (imported.card.greetings.size > 1 || showCompatibility) {
             mutable.update { it.copy(imported = imported) }

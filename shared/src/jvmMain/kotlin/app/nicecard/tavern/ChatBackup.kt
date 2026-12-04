@@ -3,9 +3,11 @@ package app.nicecard.tavern
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
@@ -35,6 +37,17 @@ object ChatBackups {
         ZipOutputStream(destination).use { zip ->
             zip.entry(MANIFEST, metadata)
             if (filename != null) zip.entry(filename, requireNotNull(card))
+        }
+    }
+
+    fun readOriginalCard(file: File): ByteArray? = ZipFile(file).use { zip ->
+        val png = zip.getEntry(PNG)
+        val json = zip.getEntry(JSON)
+        require(png == null || json == null)
+        val entry = png ?: json ?: return@use null
+        require(!entry.isDirectory && entry.size in 1L..CharacterCards.MAX_FILE_BYTES.toLong())
+        zip.getInputStream(entry).use { it.readBounded(CharacterCards.MAX_FILE_BYTES) }.also {
+            require(CharacterCards.isPng(it) == (png != null))
         }
     }
 

@@ -4,6 +4,11 @@
     <string name="empty_title">What’s on your mind?</string>
     <string name="empty_hint">Have a character card? You can import a V2 or V3 PNG or JSON file.</string>
     <string name="new_chat">New chat</string>
+    <string name="recent_characters">Recent characters</string>
+    <string name="loading_recent_characters">Loading recent characters…</string>
+    <string name="search_characters">Search characters</string>
+    <string name="no_recent_characters">Import a character card to start a chat with that character.</string>
+    <string name="no_matching_characters">No characters match your search.</string>
     <string name="new_character_chat">New chat with this character</string>
     <string name="plain_chat">Free chat</string>
     <string name="search_chats">Search chat titles</string>

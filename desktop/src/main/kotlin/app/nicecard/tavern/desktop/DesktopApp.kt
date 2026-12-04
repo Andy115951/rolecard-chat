@@ -69,6 +69,8 @@ import app.nicecard.tavern.ui.ConversationSearchField
 import app.nicecard.tavern.ui.ConfirmRemovalDialog
 import app.nicecard.tavern.ui.ConnectionRemovalLabels
 import app.nicecard.tavern.ui.RemoveSavedConnection
+import app.nicecard.tavern.ui.RecentCharacterLabels
+import app.nicecard.tavern.ui.RecentCharacterPicker
 import app.nicecard.tavern.ui.MessageBubble
 import app.nicecard.tavern.ui.MessageLabels
 import app.nicecard.tavern.ui.MessageInput
@@ -159,6 +161,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
     val interactive = !state.busy && state.partial == null
     val active = state.active
     LaunchedEffect(active?.summary?.id) {
+        if (active != null) showList = false
         if (archivedOnly && active?.summary?.isArchived == false) {
             archivedOnly = false
             search = ""
@@ -180,11 +183,36 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(tr("NiceCard Tavern", "好人卡"), style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif))
-                    Button(
-                        onClick = startChat,
-                        enabled = interactive,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text(tr("New chat", "开始聊天")) }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Button(onClick = startChat, enabled = interactive, modifier = Modifier.weight(1f)) {
+                            Text(tr("New chat", "开始聊天"))
+                        }
+                        if (state.sessions.isNotEmpty()) RecentCharacterPicker(
+                            labels = RecentCharacterLabels(
+                                title = tr("Recent characters", "最近角色"),
+                                loading = tr("Loading recent characters…", "正在加载最近角色…"),
+                                search = tr("Search characters", "搜索角色"),
+                                clear = tr("Clear", "清除"),
+                                empty = tr(
+                                    "Import a character card to start a chat with that character.",
+                                    "导入角色卡后，就可以从这里和该角色新聊。",
+                                ),
+                                noMatches = tr("No characters match your search.", "没有匹配的角色。"),
+                                close = tr("Close", "关闭"),
+                            ),
+                            enabled = interactive,
+                            load = tavern::listRecentCharacters,
+                            sourceLabel = { recent ->
+                                val activity = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(recent.updatedAt)
+                                "${sessionTitle(recent)} · $activity"
+                            },
+                            select = { tavern.newChatWithCharacter(it) },
+                        )
+                    }
                     TextButton(
                         onClick = {
                             chooseFile(

@@ -107,6 +107,8 @@ import app.nicecard.tavern.ui.ConversationSearchField
 import app.nicecard.tavern.ui.ConfirmRemovalDialog
 import app.nicecard.tavern.ui.ConnectionRemovalLabels
 import app.nicecard.tavern.ui.RemoveSavedConnection
+import app.nicecard.tavern.ui.RecentCharacterLabels
+import app.nicecard.tavern.ui.RecentCharacterPicker
 import app.nicecard.tavern.ui.RenameConversationDialog
 import app.nicecard.tavern.ui.SavedConnections
 import kotlinx.coroutines.launch
@@ -420,6 +422,26 @@ private fun HomeScreen(
                 pickHistory,
                 enabled = !state.working,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
+                recentCharacters = {
+                    RecentCharacterPicker(
+                        labels = RecentCharacterLabels(
+                            title = stringResource(R.string.recent_characters),
+                            loading = stringResource(R.string.loading_recent_characters),
+                            search = stringResource(R.string.search_characters),
+                            clear = stringResource(R.string.clear_search),
+                            empty = stringResource(R.string.no_recent_characters),
+                            noMatches = stringResource(R.string.no_matching_characters),
+                            close = stringResource(R.string.close_models),
+                        ),
+                        enabled = !state.working,
+                        load = tavern::listRecentCharacters,
+                        sourceLabel = { recent ->
+                            val activity = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(recent.updatedAt)
+                            "${conversationTitle(recent)} · $activity"
+                        },
+                        select = { tavern.newChatWithCharacter(it) },
+                    )
+                },
             )
         }
     }
@@ -432,14 +454,18 @@ private fun ChatEntryActions(
     importHistory: () -> Unit,
     enabled: Boolean,
     modifier: Modifier = Modifier,
+    recentCharacters: (@Composable () -> Unit)? = null,
 ) {
     Column(
         modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Button(onClick = start, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(stringResource(R.string.new_chat))
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(onClick = start, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.new_chat))
+            }
+            recentCharacters?.invoke()
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = importCard, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {

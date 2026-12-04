@@ -1,5 +1,6 @@
 package app.nicecard.tavern
 
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -14,6 +15,22 @@ import java.util.zip.CRC32
 class CharacterCardsTest {
     private val fixture = requireNotNull(javaClass.getResourceAsStream("/moonlit-archive.json")).readBytes()
     private val v3Fixture = requireNotNull(javaClass.getResourceAsStream("/cobalt-observatory-v3.json")).readBytes()
+
+    @Test
+    fun recentCharactersKeepTheNewestCopyAndDifferentCardsWithTheSameName() = runBlocking {
+        val variant = JSONObject(fixture.decodeToString()).apply {
+            getJSONObject("data").put("description", "A fictional keeper from a different archive.")
+        }.toString().encodeToByteArray()
+        val cards = linkedMapOf(
+            "recent" to fixture,
+            "free chat" to null,
+            "damaged" to "Invalid fixture".encodeToByteArray(),
+            "variant" to variant,
+            "older copy" to fixture.copyOf(),
+        )
+        val listed = recentCharacters(cards.keys.toList(), cards::get)
+        assertEquals(listOf(RecentCharacter("recent", "Iona"), RecentCharacter("variant", "Iona")), listed)
+    }
 
     @Test
     fun v2MetadataSurvivesBothSupportedContainers() {
