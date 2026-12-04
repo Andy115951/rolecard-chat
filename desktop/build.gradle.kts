@@ -21,6 +21,7 @@ dependencies {
 }
 
 val desktopPackageName = "NiceCard Tavern"
+val niceCardBuild = providers.gradleProperty("niceCardBuild").get()
 
 compose.desktop {
     application {
@@ -29,7 +30,7 @@ compose.desktop {
             targetFormats(org.jetbrains.compose.desktop.application.dsl.TargetFormat.Dmg)
             modules("jdk.crypto.ec", "jdk.unsupported")
             packageName = desktopPackageName
-            packageVersion = "1.0.0"
+            packageVersion = "1.0.$niceCardBuild"
             macOS {
                 bundleID = "app.nicecard.tavern"
             }

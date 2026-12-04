@@ -5,6 +5,9 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+val niceCardVersion = providers.gradleProperty("niceCardVersion").get()
+val niceCardBuild = providers.gradleProperty("niceCardBuild").get().toInt()
+
 android {
     namespace = "app.nicecard.tavern"
     compileSdk = 36
@@ -13,8 +16,17 @@ android {
         applicationId = "app.nicecard.tavern"
         minSdk = 26
         targetSdk = 36
-        versionCode = 13
-        versionName = "0.1.12-dev"
+        versionCode = niceCardBuild
+        versionName = niceCardVersion
+    }
+
+    buildTypes {
+        debug {
+            versionNameSuffix = "-dev"
+        }
+        release {
+            versionNameSuffix = "-preview"
+        }
     }
 
     buildFeatures {

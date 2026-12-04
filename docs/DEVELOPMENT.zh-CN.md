@@ -47,4 +47,31 @@ UI 使用 Kotlin 和 Jetpack Compose，会话用 Room 存储，连接配置用 A
 - 重启后能打开已保存的会话续聊，无需再次导卡。
 - 使用英文和简体中文检查窄屏布局和键盘交互。
 
+## 打包预览版
+
+在 `gradle.properties` 中设置预览版本和构建号。每次发布更新时，提高 `niceCardBuild`。Android 用它作为 `versionCode`，Mac 安装包使用 `1.0.<构建号>`，满足打包工具对主版本号为正数的要求。
+
+### Android APK
+
+使用 JDK 21、Android SDK 36 和 Build Tools 36.0.0。将 `ANDROID_HOME` 设为 SDK 目录，也可以通过 `ANDROID_BUILD_TOOLS` 指定其他版本的 Build Tools 目录。
+
+```sh
+bash scripts/package-android-preview.sh "$ANDROID_RELEASE_KEYSTORE" "$ANDROID_RELEASE_KEY_ALIAS"
+```
+
+传入发布用密钥库的路径和别名。脚本会运行发布构建的测试、生成 APK、询问签名密码并校验签名，然后将 APK 和 SHA-256 校验文件写入 `.local/builds`。在 CI 中，从密钥存储注入 `NICECARD_ANDROID_KEYSTORE_PASSWORD` 和 `NICECARD_ANDROID_KEY_PASSWORD`。发布密钥库放在 Git 之外，后续覆盖升级沿用同一个签名身份。[Android 应用签名](https://developer.android.com/studio/publish/app-signing) · [apksigner](https://developer.android.com/tools/apksigner)
+
+发布 APK 和调试 APK 使用同一个应用 ID。两者签名不同时无法覆盖安装。首次验证发布构建时，使用全新的测试机或模拟器。要迁移调试版会话，先导出 ZIP 并确认文件可用，再切换安装。迁移后重新配置模型连接。
+
+### Apple 芯片 Mac
+
+在 Apple 芯片 Mac 上使用完整的 ARM64 JDK 21。
+
+```sh
+./gradlew :desktop:test :desktop:packageDmg
+hdiutil verify desktop/build/compose/binaries/main/dmg/*.dmg
+```
+
+这会生成用于本地测试的磁盘映像。对外提供下载前，使用 Developer ID 证书签名并提交 Apple 公证。签名和公证完成后，为最终 DMG 生成 SHA-256 校验文件，并在从未运行过好人卡的 Mac 上验证安装。[Compose 原生安装包](https://kotlinlang.org/docs/multiplatform/compose-native-distribution.html) · [Apple 分发指南](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution)
+
 私人示例、内测反馈原文和实际记录放在 Git 忽略的 `.local/` 目录或仓库外。凭据和发布签名材料放在密钥存储。本方案中的测试结果使用虚构数据。
