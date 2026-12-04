@@ -70,8 +70,11 @@ internal class DesktopStorage(private val root: Path) {
         }
     }
 
-    fun save(session: DesktopSession, backup: ChatBackup): DesktopSession =
-        save(session.summary.id, backup, session.card)
+    fun save(session: DesktopSession, backup: ChatBackup): DesktopSession {
+        val card = if (backup.originalCard === session.backup.originalCard) session.card
+        else backup.originalCard?.let(CharacterCards::read)
+        return save(session.summary.id, backup, card)
+    }
 
     private fun save(id: UUID, backup: ChatBackup, card: CharacterCard?): DesktopSession {
         val conversation = backup.copy(title = null)

@@ -115,6 +115,23 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         createChat(imported, 0)
     }
 
+    fun editCharacter(details: CharacterDetails, onSaved: () -> Unit) {
+        val chat = ui.value.active?.takeIf { it.card != null } ?: return
+        work(R.string.error_character_edit) {
+            val card = withContext(NonCancellable + Dispatchers.IO) {
+                val original = requireNotNull(readCardBytes(chat.conversation))
+                val bytes = CharacterCards.edit(original, details)
+                if (bytes === original) requireNotNull(chat.card) else {
+                    val updated = CharacterCards.read(bytes)
+                    storage.replaceCard(chat.conversation, bytes)
+                    updated
+                }
+            }
+            mutable.update { it.copy(active = chat.copy(card = card)) }
+            onSaved()
+        }
+    }
+
     fun importWorldInfo(id: String, uri: Uri) {
         val chat = ui.value.active?.takeIf { it.conversation.id == id } ?: return
         work(R.string.error_world_info) {

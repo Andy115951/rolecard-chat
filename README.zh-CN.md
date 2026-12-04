@@ -37,7 +37,9 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 点「停止」会保留已收到的回复文字。想接着生成，可以在最近一条模型回复的「消息操作」里选择「继续写」。原版和续写版会保存在同一条消息下，可以来回切换。
 
-选择「创建角色」，填写角色名字和设定，也可以写一条开场白。点「创建并聊天」会把角色保存在本机并打开会话。生成的 V2 JSON 卡可通过「更多 → 导出原始角色卡」保存，ZIP 备份也会一并包含它。[V2 角色卡规范](https://github.com/malfoyslastname/character-card-spec-v2/blob/main/spec_v2.md)
+选择「创建角色」，填写角色名字和设定，也可以写一条开场白。点「创建并聊天」会把角色保存在本机并打开会话。生成的 V2 JSON 卡可通过「更多 → 导出角色卡」保存，ZIP 备份也会一并包含它。[V2 角色卡规范](https://github.com/malfoyslastname/character-card-spec-v2/blob/main/spec_v2.md)
+
+选择「更多 → 编辑角色」，可以修改当前会话角色卡的名字、设定或开场白。下一次模型请求会使用改动后的设定，用此卡新聊时可选用新的开场白。PNG 卡会保留图片，原有的候选开场白和世界书也会保留。
 
 在角色会话里点「更多 → 和此角色新聊」，就能沿用角色卡开启一段新对话。卡片有多个开场白时，可以重新选择。原会话和草稿仍可继续使用。
 
@@ -71,13 +73,13 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 ## 迁移会话
 
-在聊天页选择「更多 → 导出聊天备份」，即可把会话标题、消息和原始角色卡（如有）保存为 ZIP。在首页选择「导入聊天」，可以把 ZIP 打开为新会话。也可以单独导出原始 PNG 或 JSON 角色卡。
+在聊天页选择「更多 → 导出聊天备份」，即可把会话标题、消息和当前角色卡（如有）保存为 ZIP。在首页选择「导入聊天」，可以把 ZIP 打开为新会话。也可以单独导出 PNG 或 JSON 角色卡。
 
 要一次迁移全部会话，在会话列表选择「备份全部会话」。在另一台设备上选择「导入聊天」，打开该 ZIP。每个会话会恢复为新副本，并保留归档状态和最近活动时间。
 
 「导入聊天」也支持不超过 8 MB 的酒馆单聊 JSONL，会保留消息顺序和候选回复。想用角色卡续聊时，先打开该角色的会话，再选「更多 → 导入酒馆聊天」。新会话会沿用当前角色卡，并以文件名作为标题。系统消息、附件和原会话的覆盖设置会跳过。
 
-要把会话带回 SillyTavern，选择「更多 → 导出酒馆聊天」，再在 SillyTavern 中选择目标角色并导入 JSONL。文件包含消息正文、当前选中的回复和候选回复。需要角色卡时，可以单独导出原始角色卡。[SillyTavern 聊天导入](https://github.com/SillyTavern/SillyTavern/blob/release/src/endpoints/chats.js)
+要把会话带回 SillyTavern，选择「更多 → 导出酒馆聊天」，再在 SillyTavern 中选择目标角色并导入 JSONL。文件包含消息正文、当前选中的回复和候选回复。需要角色卡时，可以单独导出角色卡。[SillyTavern 聊天导入](https://github.com/SillyTavern/SillyTavern/blob/release/src/endpoints/chats.js)
 
 备份包含聊天正文，不包含模型连接配置和 API Key。请选择可信的保存位置。
 

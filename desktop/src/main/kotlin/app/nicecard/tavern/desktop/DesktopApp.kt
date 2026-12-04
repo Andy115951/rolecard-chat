@@ -72,8 +72,8 @@ import app.nicecard.tavern.ui.ChatMessageSearchDialog
 import app.nicecard.tavern.ui.ChatMessageSearchLabels
 import app.nicecard.tavern.ui.ConnectionMenuSettings
 import app.nicecard.tavern.ui.ConnectionTestControls
-import app.nicecard.tavern.ui.CreateCharacterDialog
-import app.nicecard.tavern.ui.CreateCharacterLabels
+import app.nicecard.tavern.ui.CharacterDialog
+import app.nicecard.tavern.ui.CharacterLabels
 import app.nicecard.tavern.ui.ConversationSearchField
 import app.nicecard.tavern.ui.ConfirmRemovalDialog
 import app.nicecard.tavern.ui.ConnectionRemovalLabels
@@ -330,21 +330,13 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
     }
     if (state.configuring) ConnectionDialog(tavern, state)
     if (showCreateCharacter) {
-        CreateCharacterDialog(
-            labels = CreateCharacterLabels(
-                title = tr("Create character", "创建角色"),
-                name = tr("Character name", "角色名字"),
-                description = tr("Character description", "角色设定"),
-                greeting = tr("Opening message (optional)", "开场白（可选）"),
-                lengthWarning = { tr("Use up to $it characters.", "请输入不超过 $it 个字符。") },
-                confirm = tr("Create and chat", "创建并聊天"),
-                cancel = tr("Cancel", "取消"),
-            ),
+        CharacterDialog(
+            labels = characterLabels(editing = false),
             saving = state.busy,
             error = state.feedback?.takeIf { it == characterCreateError() },
             onDismiss = { showCreateCharacter = false },
-            onCreate = { name, description, greeting ->
-                tavern.createCharacter(name, description, greeting) {
+            onSave = { details ->
+                tavern.createCharacter(details.name, details.description, details.opening) {
                     showCreateCharacter = false
                     showNewChat()
                 }
@@ -353,6 +345,20 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
     }
     state.cardSelection?.let { CardDialog(it, state.busy, state.feedback, tavern::dismissCardSelection, tavern::confirmCard) }
 }
+
+private fun characterLabels(editing: Boolean) = CharacterLabels(
+    title = if (editing) tr("Edit character", "编辑角色") else tr("Create character", "创建角色"),
+    name = tr("Character name", "角色名字"),
+    description = tr("Character description", "角色设定"),
+    greeting = tr("Opening message (optional)", "开场白（可选）"),
+    lengthWarning = { tr("Use up to $it characters.", "请输入不超过 $it 个字符。") },
+    confirm = if (editing) tr("Save", "保存") else tr("Create and chat", "创建并聊天"),
+    cancel = tr("Cancel", "取消"),
+    hint = if (editing) tr(
+        "Save changes to this chat’s card. The opening is used when you start a new chat with it.",
+        "改动保存在当前会话的角色卡中。用这张卡新聊时可以使用新的开场白。",
+    ) else null,
+)
 
 @Composable
 private fun EmptyChat(startChat: () -> Unit, enabled: Boolean) {
@@ -381,6 +387,7 @@ private fun ColumnScope.ChatPane(
     var menu by remember(active.summary.id) { mutableStateOf(false) }
     var renaming by remember(active.summary.id) { mutableStateOf(false) }
     var editingName by remember(active.summary.id) { mutableStateOf(false) }
+    var editingCharacter by remember(active.summary.id) { mutableStateOf(false) }
     var worldInfoOpen by remember(active.summary.id) { mutableStateOf(false) }
     var memoryOpen by remember(active.summary.id) { mutableStateOf(false) }
     var confirmingDeletion by remember(active.summary.id) { mutableStateOf(false) }
@@ -434,6 +441,10 @@ private fun ColumnScope.ChatPane(
                     DropdownMenuItem(
                         text = { Text(tr("New chat with this character", "和此角色新聊")) },
                         onClick = { menu = false; tavern.newChatWithCharacter() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(tr("Edit character", "编辑角色")) },
+                        onClick = { menu = false; focus.clearFocus(); editingCharacter = true },
                     )
                     DropdownMenuItem(
                         text = { Text(tr("My name", "我的称呼")) },
@@ -496,12 +507,12 @@ private fun ColumnScope.ChatPane(
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text(tr("Export original card", "导出原始角色卡")) },
+                        text = { Text(tr("Export character card", "导出角色卡")) },
                         onClick = {
                             menu = false
                             val extension = if (CharacterCards.isPng(originalCard)) "png" else "json"
                             chooseFile(
-                                tr("Export original card", "导出原始角色卡"),
+                                tr("Export character card", "导出角色卡"),
                                 FileNameExtensionFilter(tr("Character card", "角色卡"), extension),
                                 "nicecard-character.$extension",
                             )?.let {
@@ -642,6 +653,14 @@ private fun ColumnScope.ChatPane(
             val bottomItems = if (state.partial != null) 1 else 0
             scope.launch { messageList.scrollToItem(turns.lastIndex - index + bottomItems) }
         },
+    )
+    if (editingCharacter && active.card != null) CharacterDialog(
+        labels = characterLabels(editing = true),
+        initial = active.card.details,
+        saving = state.busy,
+        error = state.feedback?.takeIf { it == characterEditError() },
+        onDismiss = { editingCharacter = false },
+        onSave = { details -> tavern.editCharacter(details) { editingCharacter = false } },
     )
     if (memoryOpen) EditMessageDialog(
         before = active.backup.memory,

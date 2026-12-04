@@ -2,6 +2,7 @@ package app.nicecard.tavern
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.util.zip.CRC32
 import kotlin.io.encoding.Base64
@@ -13,27 +14,26 @@ object CharacterCards {
     const val MAX_TEXT_LENGTH = 12_000
     private const val MAX_METADATA_BYTES = 512 * 1024
     private const val MAX_LORE_SCAN_DEPTH = 12
+    private const val PNG_TEXT = 0x74455874
     private val pngSignature = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10)
     private val supportedLoreExtensions = setOf(
         "case_sensitive", "match_whole_words", "scan_depth", "selectiveLogic",
         "exclude_recursion", "prevent_recursion",
     )
-    private data class TextChunk(val start: Int, val payload: Int, val end: Int)
+    private data class TextChunk(val start: Int, val payload: Int, val end: Int, val requireV3: Boolean)
 
     fun isPng(bytes: ByteArray) =
         bytes.size >= pngSignature.size && pngSignature.indices.all { bytes[it] == pngSignature[it] }
 
     fun create(name: String, description: String, greeting: String): ByteArray {
-        val title = name.lineSequence().joinToString(" ").trim()
-        require(title.isNotEmpty() && name.length <= MAX_NAME_LENGTH)
-        require(description.isNotBlank() && description.length <= MAX_TEXT_LENGTH)
-        require(greeting.length <= MAX_TEXT_LENGTH)
+        val details = CharacterDetails(name, description, greeting).validated()
+        require(details.description.isNotBlank())
         val data = JSONObject().apply {
-            put("name", title)
-            put("description", description)
+            put("name", details.name)
+            put("description", details.description)
             put("personality", "")
             put("scenario", "")
-            put("first_mes", greeting.ifBlank { "" })
+            put("first_mes", details.opening)
             put("mes_example", "")
             put("creator_notes", "")
             put("system_prompt", "")
@@ -52,14 +52,57 @@ object CharacterCards {
             .encodeToByteArray()
     }
 
+    fun edit(bytes: ByteArray, details: CharacterDetails): ByteArray {
+        val before = read(bytes).details
+        val after = details.validated()
+        val changes = buildMap {
+            if (after.name != before.name.singleLineName()) put("name", after.name)
+            if (after.description != before.description) put("description", after.description)
+            if (after.opening != before.opening.ifBlank { "" }) put("first_mes", after.opening)
+        }
+        if (changes.isEmpty()) return bytes
+        fun update(metadata: String): ByteArray {
+            val root = JSONObject(metadata)
+            val data = root.getJSONObject("data")
+            changes.forEach { (key, value) ->
+                if (root.has(key) && root.opt(key) == data.opt(key)) root.put(key, value)
+                data.put(key, value)
+            }
+            return root.toString().encodeToByteArray().also { require(it.size <= MAX_METADATA_BYTES) }
+        }
+        val updated = if (isPng(bytes)) updatePng(bytes, ::update) else update(decodeMetadata(bytes))
+        require(updated.size <= MAX_FILE_BYTES)
+        return updated
+    }
+
+    private fun CharacterDetails.validated(): CharacterDetails {
+        val title = name.singleLineName()
+        require(title.isNotEmpty() && name.length <= MAX_NAME_LENGTH)
+        require(description.length <= MAX_TEXT_LENGTH && opening.length <= MAX_TEXT_LENGTH)
+        return copy(name = title, opening = opening.ifBlank { "" })
+    }
+
+    private fun String.singleLineName() = lineSequence().joinToString(" ").trim()
+
     fun read(bytes: ByteArray): CharacterCard {
         require(bytes.size <= MAX_FILE_BYTES)
         if (isPng(bytes)) return readPngCard(bytes)
         require(bytes.size <= MAX_METADATA_BYTES)
-        return fromJson(bytes.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF"))
+        return fromJson(decodeMetadata(bytes))
     }
 
     private fun readPngCard(bytes: ByteArray): CharacterCard {
+        val chunks = findPngCards(bytes)
+        val first = chunks.first()
+        try {
+            return parseJson(chunkMetadata(bytes, first), first.requireV3)
+        } catch (failure: Exception) {
+            if (chunks.size < 2) throw failure
+            return parseJson(chunkMetadata(bytes, chunks[1]), requireV3 = false).copy(hasUnsupportedFeatures = true)
+        }
+    }
+
+    private fun findPngCards(bytes: ByteArray): List<TextChunk> {
         val chunks = ByteBuffer.wrap(bytes).apply { position(pngSignature.size) }
         var v2: TextChunk? = null
         var v3: TextChunk? = null
@@ -69,29 +112,21 @@ object CharacterCards {
             require(length >= 0 && length <= chunks.remaining() - 4)
             val start = chunks.position()
             val end = start + length
-            if (type == 0x74455874) {
+            if (type == PNG_TEXT) {
                 when (cardKeyword(bytes, start, length)) {
                     "chara" -> {
                         require(v2 == null)
-                        v2 = TextChunk(start, start + 6, end)
+                        v2 = TextChunk(start, start + 6, end, requireV3 = false)
                     }
                     "ccv3" -> {
                         require(v3 == null)
-                        v3 = TextChunk(start, start + 5, end)
+                        v3 = TextChunk(start, start + 5, end, requireV3 = true)
                     }
                 }
             }
             if (type == 0x49454E44) {
                 require(length == 0)
-                if (v3 != null) {
-                    try {
-                        return parseChunk(chunks, v3, requireV3 = true)
-                    } catch (failure: Exception) {
-                        if (v2 == null) throw failure
-                    }
-                }
-                val fallback = parseChunk(chunks, requireNotNull(v2), requireV3 = false)
-                return if (v3 == null) fallback else fallback.copy(hasUnsupportedFeatures = true)
+                return listOfNotNull(v3, v2).also { require(it.isNotEmpty()) }
             }
             chunks.position(end + 4)
         }
@@ -108,15 +143,46 @@ object CharacterCards {
     }
 
     @OptIn(ExperimentalEncodingApi::class)
-    private fun parseChunk(chunks: ByteBuffer, chunk: TextChunk, requireV3: Boolean): CharacterCard {
-        val bytes = chunks.array()
+    private fun chunkMetadata(bytes: ByteArray, chunk: TextChunk): String {
         require(chunk.end - chunk.payload <= (MAX_METADATA_BYTES + 2) / 3 * 4)
         val crc = CRC32().apply { update(bytes, chunk.start - 4, chunk.end - chunk.start + 4) }
-        require(crc.value.toInt() == chunks.getInt(chunk.end))
+        require(crc.value.toInt() == ByteBuffer.wrap(bytes).getInt(chunk.end))
         val encoded = bytes.decodeToString(chunk.payload, chunk.end, throwOnInvalidSequence = true)
         val decoded = Base64.decode(encoded)
         require(decoded.size <= MAX_METADATA_BYTES)
-        return parseJson(decoded.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF"), requireV3)
+        return decodeMetadata(decoded)
+    }
+
+    private fun decodeMetadata(bytes: ByteArray) = bytes.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
+
+    @OptIn(ExperimentalEncodingApi::class)
+    private fun updatePng(bytes: ByteArray, update: (String) -> ByteArray): ByteArray {
+        val output = ByteArrayOutputStream(bytes.size)
+        var start = 0
+        for (chunk in findPngCards(bytes).sortedBy { it.start }) {
+            val metadata = try {
+                chunkMetadata(bytes, chunk).also { parseJson(it, chunk.requireV3) }
+            } catch (_: Exception) {
+                // The other representation is valid. Keep this unreadable chunk as supplied.
+                continue
+            }
+            val encoded = Base64.encodeToByteArray(update(metadata))
+            val keywordSize = chunk.payload - chunk.start
+            val header = ByteBuffer.allocate(8).putInt(keywordSize + encoded.size).putInt(PNG_TEXT).array()
+            val crc = CRC32().apply {
+                update(header, 4, 4)
+                update(bytes, chunk.start, keywordSize)
+                update(encoded)
+            }
+            output.write(bytes, start, chunk.start - 8 - start)
+            output.write(header)
+            output.write(bytes, chunk.start, keywordSize)
+            output.write(encoded)
+            output.write(ByteBuffer.allocate(4).putInt(crc.value.toInt()).array())
+            start = chunk.end + 4
+        }
+        output.write(bytes, start, bytes.size - start)
+        return output.toByteArray()
     }
 
     fun fromJson(metadata: String): CharacterCard = parseJson(metadata, requireV3 = false)
@@ -171,9 +237,10 @@ object CharacterCards {
                 )
             }
         }.sortedBy { it.order }
+        val opening = data.text("first_mes")
         return CharacterCard(
             name = name,
-            greetings = (listOf(data.text("first_mes")) + data.strings("alternate_greetings"))
+            greetings = (listOf(opening) + data.strings("alternate_greetings"))
                 .filter { it.isNotBlank() }.distinct().take(20),
             description = data.text("description"),
             personality = data.text("personality"),
@@ -186,6 +253,7 @@ object CharacterCards {
             hasUnsupportedFeatures = unsupported,
             chatName = if (isV3) data.text("nickname").trim().take(MAX_NAME_LENGTH).ifBlank { name } else name,
             recursiveLore = book?.optBoolean("recursive_scanning") == true,
+            opening = opening,
         )
     }
 

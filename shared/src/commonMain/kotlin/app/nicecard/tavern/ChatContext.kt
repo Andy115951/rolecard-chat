@@ -14,7 +14,12 @@ data class CharacterCard(
     val hasUnsupportedFeatures: Boolean,
     val chatName: String = name,
     val recursiveLore: Boolean = false,
-)
+    val opening: String = "",
+) {
+    val details: CharacterDetails get() = CharacterDetails(name, description, opening)
+}
+
+data class CharacterDetails(val name: String, val description: String, val opening: String)
 
 data class LoreEntry(
     val keywords: List<String>,

@@ -1,6 +1,7 @@
 package app.nicecard.tavern
 
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -37,6 +38,50 @@ class CharacterCardsTest {
         assertThrows(IllegalArgumentException::class.java) {
             CharacterCards.create("Iona", description, "a".repeat(CharacterCards.MAX_TEXT_LENGTH + 1))
         }
+    }
+
+    @Test
+    fun editsJsonWithoutDiscardingAlternateOpeningsOrUnknownFields() {
+        val root = JSONObject(v3Fixture.decodeToString())
+        val data = root.getJSONObject("data")
+        data.put("extensions", JSONObject().put("example.test", JSONObject().put("revision", 17)))
+        data.put("first_mes", "")
+        root.put("name", data.getString("name"))
+        val source = root.toString().encodeToByteArray()
+        val card = CharacterCards.read(source)
+        assertEquals("", card.opening)
+        assertTrue(card.greetings.isNotEmpty())
+        assertArrayEquals(source, CharacterCards.edit(source, card.details))
+
+        val details = CharacterDetails("The Archivist", "", "Welcome back, {{user}}.")
+        val edited = CharacterCards.edit(source, details)
+        assertEquals(details, CharacterCards.read(edited).details)
+        val editedRoot = JSONObject(edited.decodeToString())
+        assertEquals(details.name, editedRoot.getString("name"))
+        val editedData = editedRoot.getJSONObject("data")
+        for (key in listOf("nickname", "extensions", "character_book", "alternate_greetings")) {
+            assertEquals(data.get(key).toString(), editedData.get(key).toString())
+        }
+    }
+
+    @Test
+    fun editsBothPngCardVersionsWhileKeepingOtherChunks() {
+        val note = "A fictional illustration".encodeToByteArray()
+        val details = CharacterDetails("The Archivist", "Keeps maps by moonlight.", "The archive is open.")
+        val source = pngWithCards("note" to note, "chara" to fixture, "CCV3" to v3Fixture)
+        val updated = CharacterCards.edit(source, details)
+        assertEquals(details, CharacterCards.read(updated).details)
+        assertArrayEquals(
+            pngWithCards("note" to note, "chara" to CharacterCards.edit(fixture, details), "CCV3" to CharacterCards.edit(v3Fixture, details)),
+            updated,
+        )
+
+        val invalidV3 = "Invalid metadata.".encodeToByteArray()
+        val fallback = CharacterCards.edit(pngWithCards("ccv3" to invalidV3, "chara" to fixture), details)
+        val fallbackCard = CharacterCards.read(fallback)
+        assertEquals(details, fallbackCard.details)
+        assertTrue(fallbackCard.hasUnsupportedFeatures)
+        assertArrayEquals(pngWithCards("ccv3" to invalidV3, "chara" to CharacterCards.edit(fixture, details)), fallback)
     }
 
     @Test

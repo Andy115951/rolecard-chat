@@ -21,8 +21,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.CharacterCards
+import app.nicecard.tavern.CharacterDetails
 
-data class CreateCharacterLabels(
+data class CharacterLabels(
     val title: String,
     val name: String,
     val description: String,
@@ -30,19 +31,23 @@ data class CreateCharacterLabels(
     val lengthWarning: (Int) -> String,
     val confirm: String,
     val cancel: String,
+    val hint: String? = null,
 )
 
 @Composable
-fun CreateCharacterDialog(
-    labels: CreateCharacterLabels,
+fun CharacterDialog(
+    labels: CharacterLabels,
     saving: Boolean,
     error: String?,
     onDismiss: () -> Unit,
-    onCreate: (name: String, description: String, greeting: String) -> Unit,
+    initial: CharacterDetails? = null,
+    onSave: (CharacterDetails) -> Unit,
 ) {
-    var name by rememberSaveable { mutableStateOf("") }
-    var description by rememberSaveable { mutableStateOf("") }
-    var greeting by rememberSaveable { mutableStateOf("") }
+    var name by rememberSaveable(initial) { mutableStateOf(initial?.name.orEmpty()) }
+    var description by rememberSaveable(initial) { mutableStateOf(initial?.description.orEmpty()) }
+    var greeting by rememberSaveable(initial) { mutableStateOf(initial?.opening.orEmpty()) }
+    val details = CharacterDetails(name, description, greeting)
+    val valid = name.isNotBlank() && if (initial == null) description.isNotBlank() else details != initial
     val textLimit = CharacterCards.MAX_TEXT_LENGTH
     val nameLimit = CharacterCards.MAX_NAME_LENGTH
     AlertDialog(
@@ -55,6 +60,7 @@ fun CreateCharacterDialog(
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                labels.hint?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 MessageInput(
                     name, { name = it }, labels.name, labels.lengthWarning(nameLimit),
                     modifier = Modifier.fillMaxWidth(), maxLines = 1, enabled = !saving, maxLength = nameLimit, singleLine = true,
@@ -73,8 +79,8 @@ fun CreateCharacterDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onCreate(name, description, greeting) },
-                enabled = !saving && name.isNotBlank() && description.isNotBlank(),
+                onClick = { onSave(details) },
+                enabled = !saving && valid,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) { Text(labels.confirm) }
         },

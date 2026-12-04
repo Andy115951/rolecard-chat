@@ -2,6 +2,7 @@ package app.nicecard.tavern.desktop
 
 import app.nicecard.tavern.CharacterCard
 import app.nicecard.tavern.CharacterCards
+import app.nicecard.tavern.CharacterDetails
 import app.nicecard.tavern.ChatBackup
 import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatExportFormat
@@ -127,6 +128,18 @@ internal class DesktopTavern(
         }
         createCharacterChat(selection, 0)
         onOpened()
+    }
+
+    fun editCharacter(details: CharacterDetails, onSaved: () -> Unit) = work(characterEditError()) {
+        val session = state.value.active ?: return@work
+        val original = session.backup.originalCard ?: return@work
+        val edited = withContext(Dispatchers.IO) {
+            val bytes = CharacterCards.edit(original, details)
+            if (bytes === original) session else storage.save(session, session.backup.copy(originalCard = bytes))
+        }
+        state.update { it.copy(active = edited) }
+        onSaved()
+        refresh()
     }
 
     fun importWorldInfo(id: UUID, path: Path) {
@@ -630,6 +643,8 @@ internal fun worldInfoLimited() =
 internal fun memorySaveError() = tr("Couldn’t save the conversation memory.", "无法保存会话记忆。")
 
 internal fun characterCreateError() = tr("Couldn’t save the character. Try again.", "无法保存角色，请重试。")
+
+internal fun characterEditError() = tr("Couldn’t save the character changes.", "无法保存角色改动。")
 
 internal fun sessionTitle(session: SessionSummary) = session.title.ifBlank { tr("Free chat", "自由聊天") }
 

@@ -104,8 +104,8 @@ import app.nicecard.tavern.ui.ChatMessageSearchLabels
 import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.ConnectionMenuSettings
 import app.nicecard.tavern.ui.ConnectionTestControls
-import app.nicecard.tavern.ui.CreateCharacterDialog
-import app.nicecard.tavern.ui.CreateCharacterLabels
+import app.nicecard.tavern.ui.CharacterDialog
+import app.nicecard.tavern.ui.CharacterLabels
 import app.nicecard.tavern.ui.MessageBubble
 import app.nicecard.tavern.ui.MessageLabels
 import app.nicecard.tavern.ui.EditMessageDialog
@@ -312,25 +312,32 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
     if (showCreateCharacter && active == null) {
-        CreateCharacterDialog(
-            labels = CreateCharacterLabels(
-                title = stringResource(R.string.create_character),
-                name = stringResource(R.string.character_name),
-                description = stringResource(R.string.character_description),
-                greeting = stringResource(R.string.character_opening_optional),
-                lengthWarning = { context.getString(R.string.character_length_warning, it) },
-                confirm = stringResource(R.string.create_and_chat),
-                cancel = stringResource(R.string.cancel),
-            ),
+        CharacterDialog(
+            labels = characterLabels(editing = false),
             saving = state.working,
             error = state.error?.takeIf { it == R.string.error_character_create }?.let { stringResource(it) },
             onDismiss = { showCreateCharacter = false },
-            onCreate = { name, description, greeting -> tavern.createCharacter(name, description, greeting) },
+            onSave = { tavern.createCharacter(it.name, it.description, it.opening) },
         )
     }
     state.imported?.let { imported ->
         ImportDialog(imported, state.working, state.error, tavern::dismissImport, tavern::confirmImport)
     }
+}
+
+@Composable
+private fun characterLabels(editing: Boolean): CharacterLabels {
+    val context = LocalContext.current
+    return CharacterLabels(
+        title = stringResource(if (editing) R.string.edit_character else R.string.create_character),
+        name = stringResource(R.string.character_name),
+        description = stringResource(R.string.character_description),
+        greeting = stringResource(R.string.character_opening_optional),
+        lengthWarning = { context.getString(R.string.character_length_warning, it) },
+        confirm = stringResource(if (editing) R.string.save_chat_title else R.string.create_and_chat),
+        cancel = stringResource(R.string.cancel),
+        hint = if (editing) stringResource(R.string.edit_character_hint) else null,
+    )
 }
 
 @Composable
@@ -576,6 +583,7 @@ private fun ConversationScreen(
     var editingId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var renaming by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var editingName by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var editingCharacter by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var worldInfoOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var memoryOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var confirmingDeletion by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
@@ -650,6 +658,10 @@ private fun ConversationScreen(
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.new_character_chat)) },
                             onClick = { menuOpen = false; tavern.newChatWithCharacter() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.edit_character)) },
+                            onClick = { menuOpen = false; focus.clearFocus(); editingCharacter = true },
                         )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.my_name)) },
@@ -822,6 +834,14 @@ private fun ConversationScreen(
             val bottomItems = if (state.streaming) 2 else 1
             scope.launch { messageList.scrollToItem(chat.messages.lastIndex - index + bottomItems) }
         },
+    )
+    if (editingCharacter && chat.card != null) CharacterDialog(
+        labels = characterLabels(editing = true),
+        initial = chat.card.details,
+        saving = state.working,
+        error = state.error?.takeIf { it == R.string.error_character_edit }?.let { stringResource(it) },
+        onDismiss = { editingCharacter = false },
+        onSave = { details -> tavern.editCharacter(details) { editingCharacter = false } },
     )
     if (memoryOpen) EditMessageDialog(
         before = chat.conversation.memory,

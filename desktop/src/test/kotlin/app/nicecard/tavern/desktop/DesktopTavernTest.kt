@@ -1,5 +1,7 @@
 package app.nicecard.tavern.desktop
 
+import app.nicecard.tavern.CharacterCards
+import app.nicecard.tavern.CharacterDetails
 import app.nicecard.tavern.ChatBackup
 import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatDraft
@@ -49,6 +51,61 @@ import java.io.ByteArrayOutputStream
 class DesktopTavernTest {
     @get:Rule
     val temporary = TemporaryFolder()
+
+    @Test
+    fun editedCharacterChangesNewRequestsAndOpeningsWhileKeepingHistoryAndDraft() = runBlocking {
+        val folder = temporary.newFolder().toPath()
+        val store = DesktopStorage(folder.resolve("chats"))
+        val original = CharacterCards.create("Arden", "Organises the old archive.", "The old archive is open.")
+        val opening = ChatTurn("assistant", "The old archive is open.")
+        val source = store.create(ChatBackup(original, listOf(opening), title = "Archive visit"))
+        val second = store.create(ChatBackup(original, listOf(opening)))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val connection = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
+                val tavern = DesktopTavern(scope, store, TestConnections(connection))
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(source.summary.id)).join()
+                tavern.draft("Where can I find the map?")
+                val edit = CharacterDetails("Iona", "Keeps the blue maps.", "The map room is open, {{user}}.")
+                requireNotNull(tavern.editCharacter(edit) {}).join()
+                val saved = store.open(source.summary.id)
+                assertEquals(edit, saved.card?.details)
+                assertEquals("Archive visit", saved.summary.title)
+                assertEquals(listOf(opening), saved.backup.turns)
+                assertEquals("Where can I find the map?", tavern.state.value.draft)
+                assertArrayEquals(original, store.open(second.summary.id).backup.originalCard)
+                assertEquals(0, server.requestCount)
+
+                val export = folder.resolve("edited.zip")
+                tavern.export(export, ChatExportFormat.Backup)
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                val backup = Files.newInputStream(export).use(ChatBackups::read)
+                assertEquals(edit, CharacterCards.read(requireNotNull(backup.originalCard)).details)
+
+                server.enqueue(stream("Look upstairs."))
+                tavern.send()
+                withTimeout(5_000) {
+                    tavern.state.first { it.partial == null && it.active?.backup?.turns?.lastOrNull()?.content == "Look upstairs." }
+                }
+                val request = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8()
+                assertTrue(request.contains(edit.description))
+                assertTrue(request.contains(opening.content))
+                assertFalse(request.contains("Organises the old archive."))
+
+                tavern.newChatWithCharacter()
+                val newChat = withTimeout(5_000) {
+                    tavern.state.first { !it.busy && it.active?.summary?.id != source.summary.id }
+                }.active!!
+                assertEquals("Iona", newChat.summary.title)
+                assertEquals(listOf(ChatTurn("assistant", "The map room is open, User.")), newChat.backup.turns)
+                assertEquals(1, server.requestCount)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
 
     @Test
     fun createdCharacterOpensLocallyAndSurvivesExportAndRestore() = runBlocking {

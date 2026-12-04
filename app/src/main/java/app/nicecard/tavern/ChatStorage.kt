@@ -23,6 +23,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.InputStream
 import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.UUID
 
 @Entity
@@ -236,6 +237,18 @@ internal class ChatStorage(private val context: Context) {
         cards,
         "${conversation.id}.${if (conversation.isPng) "png" else "json"}",
     )
+
+    fun replaceCard(conversation: Conversation, bytes: ByteArray) {
+        require(!conversation.isPlain && conversation.isPng == CharacterCards.isPng(bytes))
+        val target = originalCard(conversation).toPath()
+        val temporary = Files.createTempFile(target.parent, ".card-", ".tmp")
+        try {
+            Files.write(temporary, bytes)
+            Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            Files.deleteIfExists(temporary)
+        }
+    }
 
     suspend fun deleteArchived(id: String): Boolean = deletionLock.withLock {
         require(isConversationId(id))
