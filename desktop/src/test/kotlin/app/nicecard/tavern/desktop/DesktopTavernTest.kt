@@ -235,6 +235,48 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun selectingASavedConnectionKeepsTheDraftAndRoutesTheNextSend() = runBlocking {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val session = store.create(ChatBackup(null, emptyList(), title = "Fixture chat"))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { firstServer ->
+                MockWebServer().use { secondServer ->
+                    val first = ModelConnection(firstServer.url("/v1"), "fixture-one", "fake-key-one")
+                    val second = ModelConnection(secondServer.url("/v1"), "fixture-two", "fake-key-two")
+                    val keys = TestConnections(first).apply { save(second) }
+                    val tavern = DesktopTavern(scope, store, keys)
+                    withTimeout(5_000) { tavern.state.first { !it.busy } }
+                    tavern.open(session.summary.id)?.join()
+                    tavern.draft("Keep this draft")
+                    tavern.selectConnection(first.address.toString())
+                    val selected = withTimeout(5_000) { tavern.state.first { !it.busy && it.connection?.model == first.model } }
+                    assertEquals("Keep this draft", selected.draft)
+                    assertEquals(session.summary.id, selected.active?.summary?.id)
+                    assertEquals(first.address, keys.load().active?.address)
+                    assertEquals(second.apiKey, keys.load().forAddress(second.address.toString())?.apiKey)
+                    assertEquals(0, firstServer.requestCount)
+                    assertEquals(0, secondServer.requestCount)
+
+                    firstServer.enqueue(stream("From model one."))
+                    tavern.send()
+                    withTimeout(5_000) {
+                        tavern.state.first { it.partial == null && it.active?.backup?.turns?.lastOrNull()?.content == "From model one." }
+                    }
+                    val request = requireNotNull(firstServer.takeRequest(2, TimeUnit.SECONDS))
+                    assertEquals("Bearer fake-key-one", request.getHeader("Authorization"))
+                    val body = JSONObject(request.body.readUtf8())
+                    assertEquals(first.model, body.getString("model"))
+                    assertEquals("Keep this draft", body.getJSONArray("messages").getJSONObject(0).getString("content"))
+                    assertEquals(0, secondServer.requestCount)
+                }
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun switchingBackCanUseTheSavedKeyForAnInactiveAddress() = runBlocking {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val first = ModelConnection.parse("https://one.example.test/v1", "first-model", "fake-first-key")!!
@@ -450,6 +492,11 @@ class DesktopTavernTest {
         override fun save(connection: ModelConnection): ConnectionProfiles {
             profiles = profiles.activate(connection)
             saves++
+            return profiles
+        }
+
+        override fun select(address: String): ConnectionProfiles {
+            profiles = profiles.select(address)
             return profiles
         }
     }

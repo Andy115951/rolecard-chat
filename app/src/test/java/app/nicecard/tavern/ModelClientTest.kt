@@ -62,7 +62,7 @@ class ModelClientTest {
         assertEquals("fake-first-key", first.apiKey)
         assertNull(roundTrip.forAddress("https://one.example.test/v2"))
         assertNull(roundTrip.forAddress("https://one.example.test:8443/v1"))
-        val switched = ConnectionProfiles.decode(roundTrip.activate(first).encode())
+        val switched = ConnectionProfiles.decode(roundTrip.select(first.address.toString()).encode())
         assertEquals("first-model", switched.active?.model)
         assertEquals("fake-second-key", switched.forAddress(next.address.toString())?.apiKey)
         assertEquals(2, switched.entries.size)

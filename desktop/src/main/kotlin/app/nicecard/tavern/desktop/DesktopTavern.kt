@@ -251,6 +251,15 @@ internal class DesktopTavern(
         }
     }
 
+    fun selectConnection(address: String) {
+        val current = state.value
+        if (current.connection?.matchesAddress(address) == true || current.profiles.forAddress(address) == null) return
+        work(tr("Couldn’t save the model connection securely.", "无法安全保存模型连接。")) {
+            val profiles = withContext(Dispatchers.IO) { connections.select(address) }
+            state.update { it.copy(profiles = profiles) }
+        }
+    }
+
     fun send(action: ReplyAction = ReplyAction.Send) {
         val before = state.value
         var session = before.active ?: return

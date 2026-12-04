@@ -57,8 +57,10 @@ import androidx.compose.ui.window.rememberWindowState
 import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.ModelPreset
+import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.addNames
 import app.nicecard.tavern.ui.ChatComposer
+import app.nicecard.tavern.ui.ConnectionMenuSettings
 import app.nicecard.tavern.ui.ConnectionTestControls
 import app.nicecard.tavern.ui.ConversationSearchField
 import app.nicecard.tavern.ui.MessageBubble
@@ -312,10 +314,21 @@ private fun ColumnScope.ChatPane(
     )
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         if (back != null) TextButton(onClick = back) { Text(tr("Chats", "会话")) }
-        Text(
-            sessionTitle(active.summary), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall,
-            maxLines = 2, overflow = TextOverflow.Ellipsis,
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                sessionTitle(active.summary), style = MaterialTheme.typography.headlineSmall,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            val settingsLabel = tr("Model connection", "模型连接")
+            SavedConnections(
+                profiles = state.profiles,
+                label = state.connection?.model ?: settingsLabel,
+                enabled = interactive,
+                connectionName = { connectionName(it) },
+                select = { tavern.selectConnection(it.address.toString()) },
+                settings = ConnectionMenuSettings(settingsLabel, tr("Current", "当前使用"), tavern::configure),
+            )
+        }
         Column {
             TextButton(onClick = { menu = true }, enabled = interactive) { Text(tr("More", "更多")) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -470,10 +483,7 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                     profiles = state.profiles,
                     label = tr("Saved connections", "已保存的连接"),
                     enabled = !state.busy,
-                    connectionName = { profile ->
-                        val provider = ModelPreset.forAddress(profile.address.toString())
-                        if (provider == ModelPreset.Custom) profile.address.toString() else providerName(provider)
-                    },
+                    connectionName = { connectionName(it) },
                     select = { profile ->
                         tavern.resetConnectionTest()
                         address = profile.address.toString()
@@ -600,6 +610,12 @@ private fun EditDialog(before: String, close: () -> Unit, send: (String) -> Unit
 }
 
 private fun sessionTitle(session: SessionSummary) = session.title.ifBlank { tr("Free chat", "自由聊天") }
+private fun connectionName(profile: ModelConnection): String {
+    val address = profile.address.toString()
+    val provider = ModelPreset.forAddress(address)
+    return if (provider == ModelPreset.Custom) address else providerName(provider)
+}
+
 private fun providerName(provider: ModelPreset): String = when (provider) {
     ModelPreset.Custom -> tr("Custom", "自定义")
     ModelPreset.SiliconFlow -> tr("SiliconFlow", "硅基流动")

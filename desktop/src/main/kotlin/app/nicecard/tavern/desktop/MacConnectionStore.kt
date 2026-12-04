@@ -11,6 +11,7 @@ import com.sun.jna.ptr.PointerByReference
 internal interface DesktopConnectionStore {
     fun load(): ConnectionProfiles
     fun save(connection: ModelConnection): ConnectionProfiles
+    fun select(address: String): ConnectionProfiles
 }
 
 private interface SecurityFramework : Library {
@@ -60,9 +61,13 @@ internal class MacConnectionStore : DesktopConnectionStore {
         }
     }
 
+    override fun save(connection: ModelConnection): ConnectionProfiles = update { it.activate(connection) }
+
+    override fun select(address: String): ConnectionProfiles = update { it.select(address) }
+
     @Synchronized
-    override fun save(connection: ModelConnection): ConnectionProfiles = useKeychain { keychain ->
-        val updated = read(keychain).activate(connection)
+    private fun update(change: (ConnectionProfiles) -> ConnectionProfiles): ConnectionProfiles = useKeychain { keychain ->
+        val updated = change(read(keychain))
         val data = updated.encode()
         val itemRef = PointerByReference()
         try {

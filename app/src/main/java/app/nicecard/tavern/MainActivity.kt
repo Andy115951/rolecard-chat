@@ -98,6 +98,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import app.nicecard.tavern.ui.ChatComposer
+import app.nicecard.tavern.ui.ConnectionMenuSettings
 import app.nicecard.tavern.ui.ConnectionTestControls
 import app.nicecard.tavern.ui.MessageBubble
 import app.nicecard.tavern.ui.MessageLabels
@@ -510,13 +511,25 @@ private fun ConversationScreen(
                 Text(stringResource(R.string.back))
             }
             if (!chat.conversation.isPlain) Avatar(assistant, tavern.imageFile(chat.conversation))
-            Text(
-                title,
-                modifier = Modifier.weight(1f),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif),
-            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif),
+                )
+                val settingsLabel = stringResource(R.string.model_settings)
+                SavedConnections(
+                    profiles = state.profiles,
+                    label = state.connection?.model ?: settingsLabel,
+                    enabled = interactive,
+                    connectionName = { connectionName(it) },
+                    select = { tavern.selectConnection(it.address.toString()) },
+                    settings = ConnectionMenuSettings(
+                        settingsLabel, stringResource(R.string.active_connection), tavern::showConnection,
+                    ),
+                )
+            }
             Box {
                 TextButton(
                     onClick = { menuOpen = true },
@@ -535,10 +548,6 @@ private fun ConversationScreen(
                             Text(stringResource(if (chat.conversation.isArchived) R.string.unarchive_chat else R.string.archive_chat))
                         },
                         onClick = { menuOpen = false; tavern.setArchived(!chat.conversation.isArchived) },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.model_settings)) },
-                        onClick = { menuOpen = false; tavern.showConnection() },
                     )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.export_backup)) },
@@ -728,6 +737,13 @@ private fun EditMessageDialog(message: Message, onDismiss: () -> Unit, onSend: (
     )
 }
 
+@Composable
+private fun connectionName(profile: ModelConnection): String {
+    val address = profile.address.toString()
+    val preset = ModelPreset.forAddress(address)
+    return if (preset == ModelPreset.Custom) address else stringResource(preset.label())
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
@@ -799,10 +815,7 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                 profiles = state.profiles,
                 label = stringResource(R.string.saved_connections),
                 enabled = !state.working,
-                connectionName = { profile ->
-                    val preset = ModelPreset.forAddress(profile.address.toString())
-                    if (preset == ModelPreset.Custom) profile.address.toString() else stringResource(preset.label())
-                },
+                connectionName = { connectionName(it) },
                 select = { profile ->
                     tavern.resetConnectionTest()
                     address = profile.address.toString()

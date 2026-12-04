@@ -362,6 +362,15 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
+    fun selectConnection(address: String) {
+        val current = ui.value
+        if (current.connection?.matchesAddress(address) == true || current.profiles.forAddress(address) == null) return
+        work(R.string.error_secure_storage) {
+            val profiles = withContext(Dispatchers.IO) { connections.select(address) }
+            mutable.update { it.copy(profiles = profiles) }
+        }
+    }
+
     fun stop() {
         reply?.cancel()
     }

@@ -46,6 +46,7 @@
     <string name="connection_test_reply">服务没有返回可用的回复。请检查模型 ID 或重试。</string>
     <string name="model_provider">供应商</string>
     <string name="saved_connections">已保存的连接</string>
+    <string name="active_connection">当前使用</string>
     <string name="provider_deepseek">DeepSeek</string>
     <string name="provider_openai">OpenAI</string>
     <string name="provider_openrouter">OpenRouter</string>

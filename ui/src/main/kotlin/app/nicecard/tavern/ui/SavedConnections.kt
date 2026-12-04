@@ -2,9 +2,14 @@ package app.nicecard.tavern.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -14,11 +19,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.nicecard.tavern.ConnectionProfiles
 import app.nicecard.tavern.ModelConnection
 
+data class ConnectionMenuSettings(val label: String, val activeLabel: String, val open: () -> Unit)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SavedConnections(
     profiles: ConnectionProfiles,
@@ -26,13 +36,24 @@ fun SavedConnections(
     enabled: Boolean,
     connectionName: @Composable (ModelConnection) -> String,
     select: (ModelConnection) -> Unit,
+    settings: ConnectionMenuSettings? = null,
 ) {
-    if (profiles.entries.size < 2) return
+    val canSwitch = profiles.entries.size > 1
+    if (!canSwitch && settings == null) return
     var open by remember { mutableStateOf(false) }
     Box {
-        TextButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) { Text(label) }
+        TextButton(
+            onClick = { if (canSwitch) open = true else settings?.open?.invoke() },
+            enabled = enabled,
+            modifier = Modifier.heightIn(min = 48.dp),
+            contentPadding = if (settings == null) ButtonDefaults.TextButtonContentPadding else PaddingValues(0.dp),
+        ) {
+            Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            if (settings != null && canSwitch) ExposedDropdownMenuDefaults.TrailingIcon(expanded = open)
+        }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             for (profile in profiles.entries) {
+                val isActive = profile.address == profiles.active?.address
                 DropdownMenuItem(
                     text = {
                         Column {
@@ -41,7 +62,15 @@ fun SavedConnections(
                         }
                     },
                     onClick = { open = false; select(profile) },
+                    trailingIcon = if (settings != null && isActive) {
+                        { Text(settings.activeLabel, style = MaterialTheme.typography.labelMedium) }
+                    } else null,
+                    modifier = if (settings == null) Modifier else Modifier.semantics { selected = isActive },
                 )
+            }
+            if (settings != null) {
+                HorizontalDivider()
+                DropdownMenuItem(text = { Text(settings.label) }, onClick = { open = false; settings.open() })
             }
         }
     }

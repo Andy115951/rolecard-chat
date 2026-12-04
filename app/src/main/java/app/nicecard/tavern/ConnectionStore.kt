@@ -26,8 +26,12 @@ internal class ConnectionStore(context: Context) {
         }
     }
 
-    fun save(profile: ModelConnection): ConnectionProfiles = synchronized(prefs) {
-        val updated = load().activate(profile)
+    fun save(profile: ModelConnection): ConnectionProfiles = update { it.activate(profile) }
+
+    fun select(address: String): ConnectionProfiles = update { it.select(address) }
+
+    private fun update(change: (ConnectionProfiles) -> ConnectionProfiles): ConnectionProfiles = synchronized(prefs) {
+        val updated = change(load())
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())
         val data = updated.encode()
