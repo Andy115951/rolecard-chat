@@ -321,7 +321,7 @@ class DesktopTavernTest {
     }
 
     @Test
-    fun usesTheSavedRoleplayNameInRequestsAndKeepsTheOriginalDraftAndGreeting() = runBlocking {
+    fun usesTheSavedRoleInRequestsAndKeepsTheOriginalDraftAndGreeting() = runBlocking {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val card = """
             {"spec":"chara_card_v2","spec_version":"2.0","data":{"name":"Iona",
@@ -337,11 +337,14 @@ class DesktopTavernTest {
                 withTimeout(5_000) { tavern.state.first { !it.busy } }
                 tavern.open(original.summary.id)?.join()
                 tavern.draft("Which map is next?")
-                tavern.changeUserName("  Mira 月 ")
+                val persona = "Keeps sketches of imaginary constellations."
+                tavern.changeUserRole("  Mira 月 ", "  $persona  ") {}
                 val changed = withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.userName == "Mira 月" } }
                 assertEquals("Which map is next?", changed.draft)
                 assertEquals(listOf(greeting), changed.active?.backup?.turns)
                 assertEquals("Mira 月", store.open(original.summary.id).backup.userName)
+                assertEquals(persona, store.open(original.summary.id).backup.userPersona)
+                assertEquals(0, server.requestCount)
 
                 server.enqueue(stream("The cobalt map, Mira."))
                 tavern.send()
@@ -350,17 +353,26 @@ class DesktopTavernTest {
                 val messages = JSONObject(request.body.readUtf8()).getJSONArray("messages")
                 val prompt = messages.getJSONObject(0).getString("content")
                 assertTrue(prompt.contains("User name: Mira 月"))
+                assertTrue(prompt.contains("User persona\n$persona"))
                 assertTrue(prompt.contains("Mira 月 asks Iona"))
                 assertEquals(greeting.content, messages.getJSONObject(1).getString("content"))
 
+                tavern.branchFromMessage(0)
+                val branch = withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.summary?.id != original.summary.id } }
+                assertEquals(persona, branch.active?.backup?.userPersona)
+                assertEquals(listOf(greeting), branch.active?.backup?.turns)
+                tavern.open(original.summary.id)?.join()
                 tavern.newChatWithCharacter()
                 val fresh = withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.summary?.id != original.summary.id } }
                 assertEquals("Mira 月", fresh.active?.backup?.userName)
+                assertEquals(persona, fresh.active?.backup?.userPersona)
                 assertEquals("Welcome, Mira 月.", fresh.active?.backup?.turns?.single()?.content)
-                tavern.changeUserName("")
+                tavern.changeUserRole("", "") {}
                 val cleared = withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.userName == "" } }
                 assertEquals("Welcome, Mira 月.", cleared.active?.backup?.turns?.single()?.content)
+                assertEquals("", cleared.active?.backup?.userPersona)
                 assertEquals("Mira 月", store.open(original.summary.id).backup.userName)
+                assertEquals(persona, store.open(original.summary.id).backup.userPersona)
             }
         } finally {
             scope.cancel()

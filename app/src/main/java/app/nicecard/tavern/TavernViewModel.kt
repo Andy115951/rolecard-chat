@@ -37,7 +37,12 @@ internal data class ActiveChat(
         upTo.mapIndexedNotNull { index, message -> alternatives[message.id]?.let { index to it } }.toMap()
 }
 
-internal data class CardImport(val bytes: ByteArray, val card: CharacterCard, val userName: String = "")
+internal data class CardImport(
+    val bytes: ByteArray,
+    val card: CharacterCard,
+    val userName: String = "",
+    val userPersona: String = "",
+)
 
 internal enum class SendAction { Send, Retry, Regenerate, Continue }
 
@@ -162,7 +167,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val card = chat.card ?: return
         work(R.string.error_storage) {
             val bytes = withContext(Dispatchers.IO) { requireNotNull(readCardBytes(chat.conversation)) }
-            prepareCharacterChat(CardImport(bytes, card, chat.conversation.userName), showCompatibility = false)
+            prepareCharacterChat(
+                CardImport(bytes, card, chat.conversation.userName, chat.conversation.userPersona),
+                showCompatibility = false,
+            )
         }
     }
 
@@ -173,7 +181,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     fun newChatWithCharacter(source: Conversation) = work(R.string.error_storage) {
         val imported = withContext(Dispatchers.IO) {
             val bytes = requireNotNull(readCardBytes(source))
-            CardImport(bytes, CharacterCards.read(bytes), source.userName)
+            CardImport(bytes, CharacterCards.read(bytes), source.userName, source.userPersona)
         }
         prepareCharacterChat(imported, showCompatibility = false)
     }
@@ -194,7 +202,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val turns = if (opening.isBlank()) emptyList() else listOf(
             ChatTurn("assistant", addNames(opening, imported.card.chatName, imported.userName)),
         )
-        openCreatedChat(ChatBackup(imported.bytes, turns, userName = imported.userName), imported.card)
+        openCreatedChat(
+            ChatBackup(imported.bytes, turns, userName = imported.userName, userPersona = imported.userPersona),
+            imported.card,
+        )
     }
 
     fun startPlainChat() {
@@ -220,7 +231,11 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 } else {
                     val source = requireNotNull(storage.dao.conversation(cardConversationId))
                     ChatImports.readSillyTavern(input, filename, requireNotNull(readCardBytes(source)))
-                        .copy(userName = source.userName, worldInfo = storage.worldInfo(cardConversationId))
+                        .copy(
+                            userName = source.userName,
+                            worldInfo = storage.worldInfo(cardConversationId),
+                            userPersona = source.userPersona,
+                        )
                 }
                 backup to backup.originalCard?.let(CharacterCards::read)
             }
@@ -282,7 +297,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val turns = chat.messages.map { ChatTurn(it.role, it.content) }
         return ChatBackup(
             readCardBytes(conversation), turns, chat.backupAlternatives(), conversation.title,
-            conversation.userName, chat.worldInfo, conversation.memory,
+            conversation.userName, chat.worldInfo, conversation.memory, conversation.userPersona,
         )
     }
 
@@ -324,15 +339,18 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
-    fun changeUserName(value: String) {
+    fun changeUserRole(value: String, description: String, onSaved: () -> Unit) {
         val chat = ui.value.active ?: return
         val name = cleanConversationTitle(value)
-        if (chat.card == null || name == chat.conversation.userName) return
-        work(R.string.error_storage) {
+        val persona = description.trim()
+        if (chat.card == null || persona.length > MAX_USER_PERSONA_LENGTH) return
+        if (name == chat.conversation.userName && persona == chat.conversation.userPersona) return
+        work(R.string.error_roleplay_save) {
             val updatedAt = System.currentTimeMillis()
-            check(storage.dao.setUserName(chat.conversation.id, name, updatedAt) == 1)
-            val conversation = chat.conversation.copy(userName = name, updatedAt = updatedAt)
+            check(storage.dao.setUserRole(chat.conversation.id, name, persona, updatedAt) == 1)
+            val conversation = chat.conversation.copy(userName = name, userPersona = persona, updatedAt = updatedAt)
             mutable.update { it.copy(active = chat.copy(conversation = conversation)) }
+            onSaved()
             refreshConversations()
         }
     }
@@ -405,6 +423,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             chat.conversation.userName,
             chat.worldInfo,
             chat.conversation.memory,
+            chat.conversation.userPersona,
         )
     }
 
@@ -422,6 +441,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 ChatBackup(
                     bytes, turns, alternatives, userName = chat.conversation.userName,
                     worldInfo = chat.worldInfo, memory = chat.conversation.memory,
+                    userPersona = chat.conversation.userPersona,
                 ),
                 chat.card,
             )
@@ -625,6 +645,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     val turns = history.map { ChatTurn(it.role, it.content) }
                     val request = chatContext(
                         active.card, turns, active.conversation.userName, active.worldInfo?.lore, active.conversation.memory,
+                        userPersona = active.conversation.userPersona,
                     )
                     if (action == SendAction.Continue) request + continueReplyPrompt else request
                 }

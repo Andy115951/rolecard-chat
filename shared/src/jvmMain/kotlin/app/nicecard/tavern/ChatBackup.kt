@@ -19,6 +19,7 @@ data class ChatBackup(
     val userName: String = "",
     val worldInfo: WorldInfo? = null,
     val memory: String = "",
+    val userPersona: String = "",
 )
 
 fun replyVersions(current: String, saved: List<String>, replacement: String): List<String> =
@@ -41,6 +42,7 @@ object ChatBackups {
     private const val REPLY_VARIANTS_VERSION = 2
     private const val WORLD_INFO_VERSION = 3
     private const val MEMORY_VERSION = 4
+    private const val USER_PERSONA_VERSION = 5
     private const val MANIFEST = "conversation.json"
     private const val PNG = "card.png"
     private const val JSON = "card.json"
@@ -82,6 +84,8 @@ object ChatBackups {
 
     private fun encodeManifest(backup: ChatBackup, filename: String?): ByteArray {
         require(backup.memory.length <= MAX_CONVERSATION_MEMORY_LENGTH)
+        require(backup.userPersona.length <= MAX_USER_PERSONA_LENGTH)
+        require(filename != null || backup.userPersona.isBlank())
         require(backup.turns.size <= MAX_TURNS)
         val turns = JSONArray()
         require(backup.alternatives.keys.all { it in backup.turns.indices })
@@ -100,7 +104,9 @@ object ChatBackups {
             turns.put(message)
         }
         val memory = backup.memory.takeIf(String::isNotBlank)
+        val userPersona = backup.userPersona.takeIf(String::isNotBlank)
         val version = when {
+            userPersona != null -> USER_PERSONA_VERSION
             memory != null -> MEMORY_VERSION
             backup.worldInfo != null -> WORLD_INFO_VERSION
             else -> REPLY_VARIANTS_VERSION
@@ -115,6 +121,7 @@ object ChatBackups {
                 cleanConversationTitle(backup.userName).takeIf(String::isNotEmpty)?.let { put("userName", it) }
                 backup.worldInfo?.let { put("worldInfoName", it.name) }
                 memory?.let { put("memory", it) }
+                userPersona?.let { put("userPersona", it) }
             }
             .toString().encodeToByteArray()
         require(metadata.size <= MAX_METADATA)
@@ -144,11 +151,11 @@ object ChatBackups {
 
         val manifest = JSONObject(entries.getValue(MANIFEST).decodeToString(throwOnInvalidSequence = true))
         val version = manifest.get("version")
-        require(manifest.get("format") == FORMAT && version is Int && version in 1..MEMORY_VERSION)
-        val worldInfo = if (version == WORLD_INFO_VERSION || (version == MEMORY_VERSION && manifest.has("worldInfoName"))) {
+        require(manifest.get("format") == FORMAT && version is Int && version in 1..USER_PERSONA_VERSION)
+        val worldInfo = if (version == WORLD_INFO_VERSION || (version >= MEMORY_VERSION && manifest.has("worldInfoName"))) {
             WorldInfo.read(entries.remove(WORLD_INFO) ?: error("Missing world info"), manifest.get("worldInfoName") as String)
         } else null
-        val memory = if (version == MEMORY_VERSION) {
+        val memory = if (version == MEMORY_VERSION || (version == USER_PERSONA_VERSION && manifest.has("memory"))) {
             (manifest.get("memory") as String).also {
                 require(it.isNotBlank() && it.length <= MAX_CONVERSATION_MEMORY_LENGTH)
             }
@@ -167,6 +174,12 @@ object ChatBackups {
             }
             else -> error("Unknown card format")
         }
+        val userPersona = if (version == USER_PERSONA_VERSION) {
+            require(card != null)
+            (manifest.get("userPersona") as String).also {
+                require(it.isNotBlank() && it.length <= MAX_USER_PERSONA_LENGTH)
+            }
+        } else ""
         val messages = manifest.getJSONArray("messages")
         require(messages.length() <= MAX_TURNS)
         val alternatives = mutableMapOf<Int, List<String>>()
@@ -187,7 +200,7 @@ object ChatBackups {
         }
         val title = (manifest.opt("title") as? String)?.let(::cleanConversationTitle)?.ifBlank { null }
         val userName = (manifest.opt("userName") as? String)?.let(::cleanConversationTitle).orEmpty()
-        return ChatBackup(card, turns, alternatives, title, userName, worldInfo, memory)
+        return ChatBackup(card, turns, alternatives, title, userName, worldInfo, memory, userPersona)
     }
 
     private fun validateAlternatives(turn: ChatTurn, replies: List<String>) {

@@ -33,9 +33,11 @@
     <string name="world_info_removed">世界书已从此聊天移除。</string>
     <string name="world_info_limited">部分条目使用了高级规则或超出导入上限，已跳过。</string>
     <string name="error_world_info">无法导入。请选择不超过 512 KB 的 SillyTavern 世界书 JSON 文件。</string>
-    <string name="my_name">我的称呼</string>
-    <string name="roleplay_name">角色聊天称呼</string>
-    <string name="roleplay_name_hint">留空使用 User。此称呼会随之后的消息发给模型。</string>
+    <string name="my_role">我的角色</string>
+    <string name="roleplay_name">称呼（可选）</string>
+    <string name="roleplay_description">角色描述（可选）</string>
+    <string name="roleplay_hint">称呼和角色描述会随本会话发给模型。称呼留空时使用 User。</string>
+    <string name="error_roleplay_save">无法保存你的角色设定。</string>
     <string name="archive_chat">归档会话</string>
     <string name="unarchive_chat">移回会话列表</string>
     <string name="delete_chat">永久删除</string>

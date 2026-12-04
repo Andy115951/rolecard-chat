@@ -10,6 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 class ChatBackupsTest {
@@ -72,6 +73,7 @@ class ChatBackupsTest {
         )
         val restored = roundTrip(ChatBackup(null, history, worldInfo = world, memory = memory))
         assertEquals(memory, restored.memory)
+        assertEquals("", restored.userPersona)
         assertArrayEquals(raw, requireNotNull(restored.worldInfo).original)
         assertEquals(history, restored.turns)
         val context = chatContext(null, restored.turns, worldInfo = restored.worldInfo?.lore, memory = restored.memory)
@@ -80,6 +82,38 @@ class ChatBackupsTest {
         assertTrue(context.first().content.endsWith("Conversation memory\n$memory"))
         assertEquals(history.last(), context.last())
         assertFalse(context.any { it.content.contains("distant conversation") })
+    }
+
+    @Test
+    fun roleDescriptionUsesVersionFiveAndRoundTripsWithOtherChatSettings() {
+        val card = CharacterCards.create("Iona", "Keeps a fictional archive.", "Welcome, {{user}}.")
+        val raw = requireNotNull(javaClass.getResourceAsStream("/glass-garden-world.json")).use { it.readBytes() }
+        val world = WorldInfo.read(raw, "Glass garden")
+        val persona = "A mapmaker seeking the silver garden.\nKeeps a journal of fictional journeys."
+        val source = ChatBackup(card, turns, userName = "Mira", worldInfo = world, memory = "The gate is open.", userPersona = persona)
+        val output = ByteArrayOutputStream()
+        ChatBackups.write(output, source)
+        val archive = output.toByteArray()
+        ZipInputStream(archive.inputStream()).use { zip ->
+            assertEquals("conversation.json", zip.nextEntry.name)
+            assertEquals(5, JSONObject(zip.readBytes().decodeToString()).getInt("version"))
+        }
+
+        val restored = ChatBackups.read(archive.inputStream())
+        assertArrayEquals(card, restored.originalCard)
+        assertEquals(turns, restored.turns)
+        assertEquals("Mira", restored.userName)
+        assertEquals(persona, restored.userPersona)
+        assertEquals(source.memory, restored.memory)
+        assertArrayEquals(raw, requireNotNull(restored.worldInfo).original)
+        assertEquals(persona, roundTrip(ChatBackup(card, turns, userPersona = persona)).userPersona)
+        assertThrows(IllegalArgumentException::class.java) {
+            roundTrip(source.copy(userPersona = "a".repeat(MAX_USER_PERSONA_LENGTH + 1)))
+        }
+        val defaultName = chatContext(CharacterCards.read(card), turns, userPersona = persona)
+        assertTrue(defaultName.first().content.contains("User name: User"))
+        assertTrue(defaultName.first().content.contains("User persona\n$persona"))
+        assertEquals(turns, defaultName.drop(1))
     }
 
     @Test

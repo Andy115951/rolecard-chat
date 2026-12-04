@@ -33,9 +33,11 @@
     <string name="world_info_removed">World info removed from this chat.</string>
     <string name="world_info_limited">Some entries use advanced rules or exceed the import limit.</string>
     <string name="error_world_info">Couldn’t import this file. Choose a SillyTavern World Info JSON file up to 512 KB.</string>
-    <string name="my_name">My name</string>
-    <string name="roleplay_name">Roleplay name</string>
-    <string name="roleplay_name_hint">Leave blank to use User. This name is sent to the model with future messages.</string>
+    <string name="my_role">My role</string>
+    <string name="roleplay_name">Name (optional)</string>
+    <string name="roleplay_description">Role description (optional)</string>
+    <string name="roleplay_hint">Your name and role description are sent to the model in this chat. Leave the name blank to use User.</string>
+    <string name="error_roleplay_save">Couldn’t save your role.</string>
     <string name="archive_chat">Archive chat</string>
     <string name="unarchive_chat">Move to chats</string>
     <string name="delete_chat">Delete permanently</string>

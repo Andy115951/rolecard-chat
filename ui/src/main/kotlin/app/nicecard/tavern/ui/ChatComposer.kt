@@ -64,6 +64,7 @@ fun MessageInput(
     enabled: Boolean = true,
     maxLength: Int = MAX_CHAT_DRAFT_LENGTH,
     singleLine: Boolean = false,
+    trailingIcon: (@Composable () -> Unit)? = null,
 ) {
     var rejected by remember(value) { mutableStateOf(false) }
     val tooLong = rejected || value.length > maxLength
@@ -77,6 +78,7 @@ fun MessageInput(
         label = { Text(label) },
         singleLine = singleLine,
         maxLines = maxLines,
+        trailingIcon = trailingIcon,
         enabled = enabled,
         isError = tooLong,
         supportingText = if (tooLong) ({ Text(lengthWarning) }) else null,

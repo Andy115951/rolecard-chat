@@ -36,6 +36,7 @@ internal data class Conversation(
     @ColumnInfo(defaultValue = "0") val isArchived: Boolean = false,
     @ColumnInfo(defaultValue = "''") val userName: String = "",
     @ColumnInfo(defaultValue = "''") val memory: String = "",
+    @ColumnInfo(defaultValue = "''") val userPersona: String = "",
 )
 
 @Entity(
@@ -103,8 +104,8 @@ internal interface TavernDao {
     @Query("UPDATE Conversation SET title = :title WHERE id = :id")
     suspend fun rename(id: String, title: String): Int
 
-    @Query("UPDATE Conversation SET userName = :userName, updatedAt = :time WHERE id = :id AND isPlain = 0")
-    suspend fun setUserName(id: String, userName: String, time: Long): Int
+    @Query("UPDATE Conversation SET userName = :userName, userPersona = :userPersona, updatedAt = :time WHERE id = :id AND isPlain = 0")
+    suspend fun setUserRole(id: String, userName: String, userPersona: String, time: Long): Int
 
     @Query("UPDATE Conversation SET memory = :memory, updatedAt = :time WHERE id = :id")
     suspend fun setMemory(id: String, memory: String, time: Long): Int
@@ -158,7 +159,7 @@ internal interface TavernDao {
     suspend fun removeWorldInfo(id: String)
 }
 
-@Database(entities = [Conversation::class, Message::class, ReplyVariant::class, ChatWorldInfo::class], version = 7)
+@Database(entities = [Conversation::class, Message::class, ReplyVariant::class, ChatWorldInfo::class], version = 8)
 internal abstract class TavernDatabase : RoomDatabase() {
     abstract fun dao(): TavernDao
 
@@ -209,9 +210,18 @@ internal abstract class TavernDatabase : RoomDatabase() {
             }
         }
 
+        private val addUserPersona = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE Conversation ADD COLUMN userPersona TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun get(context: Context): TavernDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, TavernDatabase::class.java, "nicecard.db")
-                .addMigrations(addPlainConversations, addReplyVariants, addArchivedConversations, addUserNames, addWorldInfo, addMemory)
+                .addMigrations(
+                    addPlainConversations, addReplyVariants, addArchivedConversations, addUserNames,
+                    addWorldInfo, addMemory, addUserPersona,
+                )
                 .build().also { instance = it }
         }
     }
@@ -303,6 +313,7 @@ internal class ChatStorage(private val context: Context) {
             isArchived = archived,
             userName = backup.userName,
             memory = backup.memory,
+            userPersona = backup.userPersona,
         )
         require(conversation.isPlain == (bytes == null))
         val file = bytes?.let { originalCard(conversation) }

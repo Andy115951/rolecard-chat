@@ -43,7 +43,7 @@ Choose **More → Edit character** to change the name, description, or opening o
 
 In a character chat, choose **More → New chat with this character** to reuse the card in a fresh conversation. Choose an opening if the card offers several. The earlier conversation and its draft remain available.
 
-Choose **More → Chat settings → My name** in a character chat to set a roleplay name. The model receives it with future messages. A fresh chat from the same conversation uses it in the opening, and ZIP backups include it. Leave the field blank to use `User` in the card.
+Choose **More → Chat settings → My role** in a character chat to set an optional name and role description. The model receives these settings with future messages. A fresh chat with the same card carries the settings forward and uses the name in its opening. Leave the name blank to use `User`. Descriptions can contain up to 2,000 characters and are saved in version 5 ZIP backups, which can be restored in versions with **My role**.
 
 Choose **More → Chat settings → World info** to attach a standalone SillyTavern World Info JSON to a conversation, including a card-free chat. Matching entries are sent to your model. You can replace or remove the attachment from this menu. ZIP backups and conversation branches preserve the attached file.
 

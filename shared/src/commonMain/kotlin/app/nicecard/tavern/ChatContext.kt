@@ -127,6 +127,7 @@ private fun List<LoreEntry>.activeLore(history: List<ChatTurn>, scanDepth: Int, 
 
 private const val HISTORY_CHARACTER_LIMIT = 24_000
 const val MAX_CONVERSATION_MEMORY_LENGTH = 4_000
+const val MAX_USER_PERSONA_LENGTH = 2_000
 private const val OMITTED_PREFIX = "[Earlier part of this message omitted]\n"
 
 private data class RecentHistory(val turns: List<ChatTurn>, val shortenedFirst: Boolean = false)
@@ -160,6 +161,7 @@ fun chatContext(
     userName: String = "",
     worldInfo: LoreBook? = null,
     memory: String = "",
+    userPersona: String = "",
 ): List<ChatTurn> {
     val (recent, shortenedFirst) = recentHistory(history)
     val requestHistory = if (shortenedFirst) recent.toMutableList().apply {
@@ -182,7 +184,7 @@ fun chatContext(
         add(card.systemPrompt.ifBlank { "Roleplay as {{char}}. Stay in character and respond to the latest message." })
         add(lore(false))
         add("Character: {{char}}")
-        if (userName.isNotBlank()) add("User name: {{user}}")
+        if (userName.isNotBlank() || userPersona.isNotBlank()) add("User name: {{user}}")
         if (card.description.isNotBlank()) add(card.description)
         if (card.personality.isNotBlank()) add("Personality: ${card.personality}")
         if (card.scenario.isNotBlank()) add("Scenario: ${card.scenario}")
@@ -190,6 +192,9 @@ fun chatContext(
         if (card.examples.isNotBlank()) add("Example dialogue:\n${card.examples}")
         if (card.postHistory.isNotBlank()) add(card.postHistory)
     }.filter { it.isNotBlank() }.joinToString("\n\n")
-    val system = listOfNotNull(addNames(statement, card.chatName, userName), memoryBlock).joinToString("\n\n")
+    val personaBlock = userPersona.take(MAX_USER_PERSONA_LENGTH).takeIf(String::isNotBlank)
+        ?.let { "User persona\n$it" }
+    val system = listOfNotNull(addNames(statement, card.chatName, userName), personaBlock, memoryBlock)
+        .joinToString("\n\n")
     return listOf(ChatTurn("system", system)) + requestHistory
 }

@@ -15,6 +15,7 @@ import app.nicecard.tavern.ConnectionId
 import app.nicecard.tavern.ConnectionProfiles
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 import app.nicecard.tavern.MAX_CONVERSATION_MEMORY_LENGTH
+import app.nicecard.tavern.MAX_USER_PERSONA_LENGTH
 import app.nicecard.tavern.ModelClient
 import app.nicecard.tavern.ModelCatalog
 import app.nicecard.tavern.ModelConnection
@@ -49,7 +50,12 @@ import java.util.UUID
 
 internal enum class ReplyAction { Send, Retry, Regenerate, Continue }
 
-internal data class CardSelection(val bytes: ByteArray, val card: CharacterCard, val userName: String = "")
+internal data class CardSelection(
+    val bytes: ByteArray,
+    val card: CharacterCard,
+    val userName: String = "",
+    val userPersona: String = "",
+)
 
 internal data class DesktopState(
     val sessions: List<SessionSummary> = emptyList(),
@@ -176,7 +182,10 @@ internal class DesktopTavern(
         val bytes = session.backup.originalCard ?: return
         work(tr("Couldn’t start a chat with this character.", "无法和此角色新聊。")) {
             if (!drafts.flush()) return@work
-            prepareCharacterChat(CardSelection(bytes, card, session.backup.userName), showCompatibility = false)
+            prepareCharacterChat(
+                CardSelection(bytes, card, session.backup.userName, session.backup.userPersona),
+                showCompatibility = false,
+            )
         }
     }
 
@@ -190,7 +199,10 @@ internal class DesktopTavern(
         if (!drafts.flush()) return@work
         val selection = withContext(Dispatchers.IO) {
             val saved = storage.open(source.id)
-            CardSelection(requireNotNull(saved.backup.originalCard), requireNotNull(saved.card), saved.backup.userName)
+            CardSelection(
+                requireNotNull(saved.backup.originalCard), requireNotNull(saved.card),
+                saved.backup.userName, saved.backup.userPersona,
+            )
         }
         prepareCharacterChat(selection, showCompatibility = false)
     }
@@ -213,7 +225,7 @@ internal class DesktopTavern(
             addNames(it, selection.card.chatName, selection.userName)
         }
         val turns = opening?.let { listOf(ChatTurn("assistant", it)) }.orEmpty()
-        val backup = ChatBackup(selection.bytes, turns, userName = selection.userName)
+        val backup = ChatBackup(selection.bytes, turns, userName = selection.userName, userPersona = selection.userPersona)
         openNew(withContext(Dispatchers.IO) { storage.create(backup) })
         dismissCardSelection()
     }
@@ -243,6 +255,7 @@ internal class DesktopTavern(
                     val backup = if (card == null) ChatImports.read(input, name)
                     else ChatImports.readSillyTavern(input, name, card).copy(
                         userName = source?.userName.orEmpty(), worldInfo = source?.worldInfo,
+                        userPersona = source?.userPersona.orEmpty(),
                     )
                     storage.create(backup)
                 }
@@ -283,13 +296,18 @@ internal class DesktopTavern(
         }
     }
 
-    fun changeUserName(value: String) {
+    fun changeUserRole(value: String, description: String, onSaved: () -> Unit) {
         val session = state.value.active ?: return
         val name = cleanConversationTitle(value)
-        if (session.card == null || name == session.backup.userName) return
-        work(tr("Couldn’t save your name.", "无法保存称呼。")) {
-            val updated = withContext(Dispatchers.IO) { storage.save(session, session.backup.copy(userName = name)) }
+        val persona = description.trim()
+        if (session.card == null || persona.length > MAX_USER_PERSONA_LENGTH) return
+        if (name == session.backup.userName && persona == session.backup.userPersona) return
+        work(userRoleSaveError()) {
+            val updated = withContext(Dispatchers.IO) {
+                storage.save(session, session.backup.copy(userName = name, userPersona = persona))
+            }
             state.update { it.copy(active = updated) }
+            onSaved()
             refresh()
         }
     }
@@ -476,6 +494,7 @@ internal class DesktopTavern(
                     val history = if (action == ReplyAction.Regenerate) turns.dropLast(1) else turns
                     val request = chatContext(
                         session.card, history, session.backup.userName, session.backup.worldInfo?.lore, session.backup.memory,
+                        userPersona = session.backup.userPersona,
                     )
                     if (action == ReplyAction.Continue) request + continueReplyPrompt else request
                 }
@@ -641,6 +660,8 @@ internal fun worldInfoLimited() =
     tr("Some entries use advanced rules or exceed the import limit.", "部分条目使用了高级规则或超出导入上限，已跳过。")
 
 internal fun memorySaveError() = tr("Couldn’t save the conversation memory.", "无法保存会话记忆。")
+
+internal fun userRoleSaveError() = tr("Couldn’t save your role.", "无法保存你的角色设定。")
 
 internal fun characterCreateError() = tr("Couldn’t save the character. Try again.", "无法保存角色，请重试。")
 

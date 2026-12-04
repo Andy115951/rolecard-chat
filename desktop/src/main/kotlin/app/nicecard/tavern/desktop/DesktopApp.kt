@@ -70,6 +70,8 @@ import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ChatOption
 import app.nicecard.tavern.ui.ChatOptionsMenu
+import app.nicecard.tavern.ui.UserRoleDialog
+import app.nicecard.tavern.ui.UserRoleLabels
 import app.nicecard.tavern.ui.ChatMessageSearchDialog
 import app.nicecard.tavern.ui.ChatMessageSearchLabels
 import app.nicecard.tavern.ui.ConnectionMenuSettings
@@ -387,7 +389,7 @@ private fun ColumnScope.ChatPane(
     val interactive = !state.busy && state.partial == null
     var edit by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var renaming by remember(active.summary.id) { mutableStateOf(false) }
-    var editingName by remember(active.summary.id) { mutableStateOf(false) }
+    var editingRole by remember(active.summary.id) { mutableStateOf(false) }
     var editingCharacter by remember(active.summary.id) { mutableStateOf(false) }
     var worldInfoOpen by remember(active.summary.id) { mutableStateOf(false) }
     var memoryOpen by remember(active.summary.id) { mutableStateOf(false) }
@@ -443,7 +445,7 @@ private fun ColumnScope.ChatPane(
                         ChatOption.NewCharacterChat -> tavern.newChatWithCharacter()
                         ChatOption.EditCharacter -> { focus.clearFocus(); editingCharacter = true }
                         ChatOption.Rename -> renaming = true
-                        ChatOption.MyName -> editingName = true
+                        ChatOption.MyRole -> editingRole = true
                         ChatOption.Memory -> memoryOpen = true
                         ChatOption.WorldInfo -> worldInfoOpen = true
                         ChatOption.ToggleArchive -> tavern.setArchived(!active.summary.isArchived)
@@ -644,20 +646,26 @@ private fun ColumnScope.ChatPane(
         onDismiss = { renaming = false },
         onSave = { renaming = false; tavern.renameConversation(it) },
     )
-    if (editingName && active.card != null) EditChatLabelDialog(
-        initialValue = active.backup.userName,
-        heading = tr("My name", "我的称呼"),
-        fieldLabel = tr("Roleplay name", "角色聊天称呼"),
-        saveLabel = tr("Save", "保存"),
-        dismissLabel = tr("Cancel", "取消"),
-        onDismiss = { editingName = false },
-        onSave = { editingName = false; tavern.changeUserName(it) },
-        allowEmpty = true,
-        hint = tr(
-            "Leave blank to use User. This name is sent to the model with future messages.",
-            "留空使用 User。此称呼会随之后的消息发给模型。",
+    if (editingRole && active.card != null) UserRoleDialog(
+        currentName = active.backup.userName,
+        currentDescription = active.backup.userPersona,
+        labels = UserRoleLabels(
+            title = tr("My role", "我的角色"),
+            hint = tr(
+                "Your name and role description are sent to the model in this chat. Leave the name blank to use User.",
+                "称呼和角色描述会随本会话发给模型。称呼留空时使用 User。",
+            ),
+            name = tr("Name (optional)", "称呼（可选）"),
+            description = tr("Role description (optional)", "角色描述（可选）"),
+            lengthWarning = { tr("Use up to $it characters.", "请输入不超过 $it 个字符。") },
+            clearName = tr("Clear", "清除"),
+            save = tr("Save", "保存"),
+            cancel = tr("Cancel", "取消"),
         ),
-        clearLabel = tr("Clear", "清除"),
+        saving = state.busy,
+        error = state.feedback?.takeIf { it == userRoleSaveError() },
+        onDismiss = { editingRole = false },
+        onSave = { name, description -> tavern.changeUserRole(name, description) { editingRole = false } },
     )
     if (confirmingDeletion && active.summary.isArchived) ConfirmRemovalDialog(
         itemName = sessionTitle(active.summary),
@@ -905,7 +913,7 @@ private fun chatOptionLabel(option: ChatOption, archived: Boolean): String = whe
     ChatOption.NewCharacterChat -> tr("New chat with this character", "和此角色新聊")
     ChatOption.EditCharacter -> tr("Edit character", "编辑角色")
     ChatOption.Rename -> tr("Rename chat", "重命名会话")
-    ChatOption.MyName -> tr("My name", "我的称呼")
+    ChatOption.MyRole -> tr("My role", "我的角色")
     ChatOption.Memory -> tr("Conversation memory", "会话记忆")
     ChatOption.WorldInfo -> tr("World info", "世界书")
     ChatOption.ExportBackup -> tr("Export chat backup", "导出聊天备份")

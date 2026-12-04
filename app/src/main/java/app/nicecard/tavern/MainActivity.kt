@@ -100,6 +100,8 @@ import kotlinx.coroutines.withContext
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ChatOption
 import app.nicecard.tavern.ui.ChatOptionsMenu
+import app.nicecard.tavern.ui.UserRoleDialog
+import app.nicecard.tavern.ui.UserRoleLabels
 import app.nicecard.tavern.ui.ChatMessageSearchDialog
 import app.nicecard.tavern.ui.ChatMessageSearchLabels
 import app.nicecard.tavern.ui.CharacterOpenings
@@ -582,7 +584,7 @@ private fun ConversationScreen(
 ) {
     var editingId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var renaming by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
-    var editingName by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var editingRole by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var editingCharacter by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var worldInfoOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var memoryOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
@@ -653,7 +655,7 @@ private fun ConversationScreen(
                             ChatOption.NewCharacterChat -> tavern.newChatWithCharacter()
                             ChatOption.EditCharacter -> { focus.clearFocus(); editingCharacter = true }
                             ChatOption.Rename -> renaming = true
-                            ChatOption.MyName -> editingName = true
+                            ChatOption.MyRole -> editingRole = true
                             ChatOption.Memory -> memoryOpen = true
                             ChatOption.WorldInfo -> worldInfoOpen = true
                             ChatOption.ExportBackup -> export(ChatExportFormat.Backup)
@@ -834,18 +836,27 @@ private fun ConversationScreen(
         onDismiss = { renaming = false },
         onSave = { renaming = false; tavern.renameConversation(it) },
     )
-    if (editingName && chat.card != null) EditChatLabelDialog(
-        initialValue = chat.conversation.userName,
-        heading = stringResource(R.string.my_name),
-        fieldLabel = stringResource(R.string.roleplay_name),
-        saveLabel = stringResource(R.string.save_chat_title),
-        dismissLabel = stringResource(R.string.cancel),
-        onDismiss = { editingName = false },
-        onSave = { editingName = false; tavern.changeUserName(it) },
-        allowEmpty = true,
-        hint = stringResource(R.string.roleplay_name_hint),
-        clearLabel = stringResource(R.string.clear_search),
-    )
+    if (editingRole && chat.card != null) {
+        val context = LocalContext.current
+        UserRoleDialog(
+            currentName = chat.conversation.userName,
+            currentDescription = chat.conversation.userPersona,
+            labels = UserRoleLabels(
+                title = stringResource(R.string.my_role),
+                hint = stringResource(R.string.roleplay_hint),
+                name = stringResource(R.string.roleplay_name),
+                description = stringResource(R.string.roleplay_description),
+                lengthWarning = { context.getString(R.string.character_length_warning, it) },
+                clearName = stringResource(R.string.clear_search),
+                save = stringResource(R.string.save_chat_title),
+                cancel = stringResource(R.string.cancel),
+            ),
+            saving = state.working,
+            error = state.error?.takeIf { it == R.string.error_roleplay_save }?.let { stringResource(it) },
+            onDismiss = { editingRole = false },
+            onSave = { name, description -> tavern.changeUserRole(name, description) { editingRole = false } },
+        )
+    }
     if (confirmingDeletion && chat.conversation.isArchived) ConfirmRemovalDialog(
         itemName = title,
         heading = stringResource(R.string.confirm_delete_chat),
@@ -940,7 +951,7 @@ private fun chatOptionLabel(option: ChatOption, archived: Boolean): Int = when (
     ChatOption.NewCharacterChat -> R.string.new_character_chat
     ChatOption.EditCharacter -> R.string.edit_character
     ChatOption.Rename -> R.string.rename_chat
-    ChatOption.MyName -> R.string.my_name
+    ChatOption.MyRole -> R.string.my_role
     ChatOption.Memory -> R.string.conversation_memory
     ChatOption.WorldInfo -> R.string.world_info
     ChatOption.ExportBackup -> R.string.export_backup
