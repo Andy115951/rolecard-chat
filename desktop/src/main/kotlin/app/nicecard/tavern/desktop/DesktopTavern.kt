@@ -83,7 +83,7 @@ internal class DesktopTavern(
         state.update { it.copy(active = session, draft = draft) }
     }
 
-    fun importCard(path: Path) = work(tr("Choose a valid V2 PNG or JSON character card.", "请选择有效的 V2 PNG 或 JSON 角色卡。")) {
+    fun importCard(path: Path) = work(tr("Choose a V2 or V3 PNG or JSON character card.", "请选择 V2 或 V3 的 PNG 或 JSON 角色卡。")) {
         val selection = withContext(Dispatchers.IO) {
             val bytes = storage.readCard(path)
             CardSelection(bytes, CharacterCards.read(bytes))
@@ -101,7 +101,7 @@ internal class DesktopTavern(
     }
 
     private suspend fun createCharacterChat(selection: CardSelection, greeting: Int) {
-        val opening = selection.card.greetings.getOrNull(greeting)?.let { addNames(it, selection.card.name) }
+        val opening = selection.card.greetings.getOrNull(greeting)?.let { addNames(it, selection.card.chatName) }
         val turns = opening?.let { listOf(ChatTurn("assistant", it)) }.orEmpty()
         openNew(withContext(Dispatchers.IO) { storage.create(ChatBackup(selection.bytes, turns)) })
         dismissCardSelection()

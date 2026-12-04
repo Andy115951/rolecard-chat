@@ -1,0 +1,34 @@
+{
+  "spec": "chara_card_v3",
+  "spec_version": "3.0",
+  "data": {
+    "name": "Arden Vale",
+    "nickname": "Arden",
+    "description": "{{char}} keeps a fictional observatory.",
+    "first_mes": "Welcome, {{user}}. <bot> is keeping the observatory open.",
+    "alternate_greetings": ["<char> set a chart on the table."],
+    "group_only_greetings": ["Welcome, travelling astronomers."],
+    "character_book": {
+      "entries": [
+        {
+          "keys": ["comet"],
+          "content": "The cobalt comet crosses the north window.",
+          "enabled": true,
+          "use_regex": false
+        },
+        {
+          "keys": ["comet"],
+          "content": "A regex-only entry.",
+          "enabled": true,
+          "use_regex": true
+        },
+        {
+          "keys": ["comet"],
+          "content": "@@dont_activate\nThis decorated entry is inactive.",
+          "enabled": true,
+          "use_regex": false
+        }
+      ]
+    }
+  }
+}

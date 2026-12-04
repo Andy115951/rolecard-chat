@@ -2,7 +2,7 @@
     <string name="app_name">好人卡</string>
     <string name="home_title">最近会话</string>
     <string name="empty_title">聊点什么？</string>
-    <string name="empty_hint">有角色卡的话，也可以导入 V2 PNG 或 JSON 文件。</string>
+    <string name="empty_hint">有角色卡的话，可以导入 PNG 或 JSON 格式的 V2、V3 卡。</string>
     <string name="new_chat">开始聊天</string>
     <string name="plain_chat">自由聊天</string>
     <string name="search_chats">搜索会话标题</string>
@@ -50,7 +50,7 @@
     <string name="api_key">API Key</string>
     <string name="save">保存连接</string>
     <string name="save_send">保存并发送</string>
-    <string name="error_import">无法读取角色卡。请选择不超过 12 MB 的 V2 PNG 或 JSON 文件。</string>
+    <string name="error_import">无法读取角色卡。请选择 V2 或 V3 卡，PNG 最大 12 MB，JSON 最大 512 KB。</string>
     <string name="error_storage">无法读取或保存本机会话。</string>
     <string name="error_secure_storage">无法安全保存连接配置。</string>
     <string name="error_profile">请检查 HTTPS 服务地址、模型 ID 和 API Key。</string>

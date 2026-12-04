@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-NiceCard Tavern (好人卡) is an independent Android roleplay chat app inspired by SillyTavern. The project aims to bring SillyTavern V2 character cards to your phone, with a short setup flow and local chat history. You can also start a chat without a card.
+NiceCard Tavern (好人卡) is an independent roleplay chat app for Android and Apple silicon Macs, inspired by SillyTavern. It brings character cards into a short setup flow with local chat history. You can also start a chat without a card.
 
 **Status** · Android development preview. The first-chat flow is available in debug builds.
 
@@ -10,7 +10,7 @@ NiceCard Tavern (好人卡) is an independent Android roleplay chat app inspired
 
 ## First milestone
 
-- Import a Character Card V2 file in PNG or JSON format, with its greetings and basic keyword-triggered lore.
+- Import V2 and V3 character cards in PNG or JSON format, with solo greetings and basic keyword-triggered lore.
 - Connect to an OpenAI-compatible chat endpoint with a user-provided API key.
 - Stream a reply, save the conversation locally, and reopen it after restarting the app.
 

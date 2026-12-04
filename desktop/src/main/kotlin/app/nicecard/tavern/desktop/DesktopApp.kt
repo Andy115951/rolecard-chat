@@ -453,7 +453,7 @@ private fun CardDialog(
                 card.greetings.forEachIndexed { index, greeting ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (card.greetings.size > 1) RadioButton(selected == index, { selected = index }, enabled = !busy)
-                        Text(addNames(greeting, card.name), Modifier.padding(vertical = 12.dp))
+                        Text(addNames(greeting, card.chatName), Modifier.padding(vertical = 12.dp))
                     }
                 }
                 feedback?.let { Text(it, color = MaterialTheme.colorScheme.error) }

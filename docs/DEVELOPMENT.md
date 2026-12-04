@@ -7,7 +7,7 @@ NiceCard Tavern (NCT) is an independent, local-first Android client inspired by 
 ## Milestone 1 · First conversation
 
 - Start a card-free chat, pick up a recent conversation, or import a card from the Android file picker.
-- Read Character Card V2 in JSON and standard PNG metadata. Preserve the original card. Apply character, scenario, example dialogue, greetings, and basic keyword-triggered embedded lore to the conversation. More elaborate SillyTavern rules can produce different results.
+- Read Character Card V2 and V3 in JSON and standard PNG metadata. Preserve the original card. Apply character, scenario, example dialogue, solo greetings, and basic keyword-triggered embedded lore to the conversation. V3 cards can use a nickname in speech and prompts. [Character Card V3 specification](https://github.com/kwaroran/character-card-spec-v3/blob/main/SPEC_V3.md)
 - When the user needs to connect, offer provider presets with an editable model ID and a user-provided API key. Custom profiles let the user enter an OpenAI-compatible HTTPS endpoint. Send requests directly to the configured endpoint.
 - Stream responses and allow stopping or retrying. Persist the conversation on the device so it can be reopened after an app restart.
 
@@ -32,6 +32,7 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 - Preserve separate local drafts across conversation switches and restart. After sending, retain the sent turn for retries and keep any new text typed during the reply. Keep unsent drafts on the device.
 - Archive and unarchive a chat without altering its messages, card, reply alternatives, or draft. Keep the archive status after restart and on the originating device.
 - Verify that both platforms read older backup versions. Keep local data and credentials on each device.
+- Prefer valid V3 metadata in dual-format PNGs and recover a valid V2 copy when V3 metadata is unusable. Skip V3 lore that uses regular expressions or decorators and show the compatibility notice. Preserve the original card bytes during export and restore.
 
 ## Acceptance for an internal APK
 

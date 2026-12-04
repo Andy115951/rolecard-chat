@@ -2,7 +2,7 @@
     <string name="app_name">NiceCard Tavern</string>
     <string name="home_title">Your conversations</string>
     <string name="empty_title">What’s on your mind?</string>
-    <string name="empty_hint">Have a character card? You can also import a V2 PNG or JSON.</string>
+    <string name="empty_hint">Have a character card? You can import a V2 or V3 PNG or JSON file.</string>
     <string name="new_chat">New chat</string>
     <string name="plain_chat">Free chat</string>
     <string name="search_chats">Search chat titles</string>
@@ -50,7 +50,7 @@
     <string name="api_key">API key</string>
     <string name="save">Save connection</string>
     <string name="save_send">Save and send</string>
-    <string name="error_import">Couldn’t read this card. Choose a V2 PNG or JSON file under 12 MB.</string>
+    <string name="error_import">Couldn’t read this card. Choose a V2 or V3 card. PNG files can be up to 12 MB and JSON files up to 512 KB.</string>
     <string name="error_storage">Couldn’t read or save the conversation on this device.</string>
     <string name="error_secure_storage">Couldn’t save your connection securely.</string>
     <string name="error_profile">Check the HTTPS address, model ID and API key.</string>

@@ -12,6 +12,7 @@ data class CharacterCard(
     val lore: List<LoreEntry>,
     val scanDepth: Int,
     val hasUnsupportedFeatures: Boolean,
+    val chatName: String = name,
 )
 
 data class LoreEntry(
@@ -32,11 +33,11 @@ data class LoreEntry(
 
 data class ChatTurn(val role: String, val content: String)
 
-private val nameMacro = Regex("""\{\{(char|user)\}\}""", RegexOption.IGNORE_CASE)
+private val nameMacro = Regex("""\{\{(char|user)\}\}|<(?:char|bot)>""", RegexOption.IGNORE_CASE)
 
 fun addNames(text: String, name: String): String =
     nameMacro.replace(text) { match ->
-        if (match.groupValues[1].equals("char", true)) name else "User"
+        if (match.groupValues[1].equals("user", true)) "User" else name
     }
 
 fun chatContext(card: CharacterCard?, history: List<ChatTurn>): List<ChatTurn> {
@@ -62,5 +63,5 @@ fun chatContext(card: CharacterCard?, history: List<ChatTurn>): List<ChatTurn> {
         if (card.examples.isNotBlank()) add("Example dialogue:\n${card.examples}")
         if (card.postHistory.isNotBlank()) add(card.postHistory)
     }.filter { it.isNotBlank() }.joinToString("\n\n")
-    return listOf(ChatTurn("system", addNames(statement, card.name))) + recent
+    return listOf(ChatTurn("system", addNames(statement, card.chatName))) + recent
 }

@@ -34,7 +34,7 @@ class DesktopTavernTest {
         val root = temporary.newFolder().toPath()
         val source = root.resolve("android-backup.zip")
         val card = """
-            {"spec":"chara_card_v2","spec_version":"2.0","data":{"name":"Iona",
+            {"spec":"chara_card_v3","spec_version":"3.0","data":{"name":"Iona","nickname":"Keeper",
             "description":"A fictional archive keeper.",
             "first_mes":"Welcome to the archive.",
             "character_book":{"entries":[
@@ -61,6 +61,7 @@ class DesktopTavernTest {
                 tavern.renameConversation("  Lantern\n maps  ")
                 val renamed = withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.summary?.title == "Lantern maps" } }.active!!
                 assertEquals("Iona", renamed.card?.name)
+                assertEquals("Keeper", renamed.card?.chatName)
                 assertEquals("Lantern maps", store.open(restored.summary.id).summary.title)
 
                 server.enqueue(stream("First ", "reply"))
@@ -70,6 +71,7 @@ class DesktopTavernTest {
                 val firstRequest = JSONObject(server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8())
                     .getJSONArray("messages")
                 assertTrue(firstRequest.getJSONObject(0).getString("content").contains("A silver lantern lights the landing."))
+                assertTrue(firstRequest.getJSONObject(0).getString("content").contains("Character: Keeper"))
                 assertEquals("Where is the lantern?", firstRequest.getJSONObject(firstRequest.length() - 1).getString("content"))
 
                 server.enqueue(stream("Second ", "reply"))

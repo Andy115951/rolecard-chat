@@ -801,7 +801,7 @@ private fun ImportDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (card.hasUnsupportedFeatures) Text(stringResource(R.string.card_partial))
-                if (card.greetings.size == 1) Text(addNames(card.greetings.single(), card.name))
+                if (card.greetings.size == 1) Text(addNames(card.greetings.single(), card.chatName))
                 if (card.greetings.size > 1) card.greetings.forEachIndexed { index, opening ->
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 48.dp)
@@ -812,7 +812,7 @@ private fun ImportDialog(
                         RadioButton(selected == index, onClick = null)
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(stringResource(R.string.greeting_option, index + 1), style = MaterialTheme.typography.labelLarge)
-                            Text(addNames(opening, card.name), maxLines = if (selected == index) Int.MAX_VALUE else 3,
+                            Text(addNames(opening, card.chatName), maxLines = if (selected == index) Int.MAX_VALUE else 3,
                                 overflow = TextOverflow.Ellipsis)
                         }
                     }
