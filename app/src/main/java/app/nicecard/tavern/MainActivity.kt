@@ -104,6 +104,8 @@ import app.nicecard.tavern.ui.ConnectionTestControls
 import app.nicecard.tavern.ui.MessageBubble
 import app.nicecard.tavern.ui.MessageLabels
 import app.nicecard.tavern.ui.MessageInput
+import app.nicecard.tavern.ui.ModelCatalogLabels
+import app.nicecard.tavern.ui.ModelCatalogPicker
 import app.nicecard.tavern.ui.ConversationSearchField
 import app.nicecard.tavern.ui.RenameConversationDialog
 import app.nicecard.tavern.ui.SavedConnections
@@ -851,6 +853,20 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                     { Text(stringResource(R.string.saved_api_key)) }
                 } else null,
             )
+            ModelCatalogPicker(
+                labels = ModelCatalogLabels(
+                    browse = stringResource(R.string.find_models),
+                    title = stringResource(R.string.choose_model),
+                    loading = stringResource(R.string.loading_models),
+                    search = stringResource(R.string.search_models),
+                    noMatches = stringResource(R.string.no_matching_models),
+                    close = stringResource(R.string.close_models),
+                ),
+                enabled = !state.working && !checking,
+                load = { tavern.listModels(address, apiKey) },
+                failureText = { stringResource(it.message()) },
+                select = { model = it; tavern.resetConnectionTest() },
+            )
             state.error?.let { InlineError(it) }
             ConnectionTestControls(
                 buttonLabel = stringResource(if (checking) R.string.connection_testing else R.string.test_connection),
@@ -870,6 +886,17 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
         }
         if (state.working) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
+}
+
+private fun ModelCatalog.Failure.message(): Int = when (this) {
+    ModelCatalog.Failure.Invalid -> R.string.model_list_invalid
+    ModelCatalog.Failure.AccessDenied -> R.string.error_auth
+    ModelCatalog.Failure.Unavailable -> R.string.model_list_unavailable
+    ModelCatalog.Failure.Rate -> R.string.error_rate
+    ModelCatalog.Failure.Network -> R.string.error_network
+    ModelCatalog.Failure.Timeout -> R.string.model_list_timeout
+    ModelCatalog.Failure.Empty -> R.string.model_list_empty
+    ModelCatalog.Failure.Response -> R.string.model_list_response
 }
 
 private fun ConnectionTest.message(): Int = when (this) {

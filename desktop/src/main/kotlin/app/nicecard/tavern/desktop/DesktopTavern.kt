@@ -11,7 +11,9 @@ import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.ConnectionProfiles
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 import app.nicecard.tavern.ModelClient
+import app.nicecard.tavern.ModelCatalog
 import app.nicecard.tavern.ModelConnection
+import app.nicecard.tavern.ModelEndpoint
 import app.nicecard.tavern.ModelError
 import app.nicecard.tavern.addNames
 import app.nicecard.tavern.chatContext
@@ -231,6 +233,12 @@ internal class DesktopTavern(
         testingConnection?.cancel()
         testingConnection = null
         state.update { it.copy(connectionTest = null) }
+    }
+
+    suspend fun listModels(address: String, apiKey: String): ModelCatalog {
+        val endpoint = ModelEndpoint.parse(address, apiKey, state.value.profiles.forAddress(address))
+            ?: return ModelCatalog.Failure.Invalid
+        return model.listModels(endpoint)
     }
 
     fun saveConnection(address: String, modelId: String, key: String) {

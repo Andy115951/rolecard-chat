@@ -2,6 +2,7 @@ package app.nicecard.tavern
 
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.first
@@ -39,16 +40,10 @@ class ModelConnection(val address: HttpUrl, val model: String, val apiKey: Strin
             apiKey: String,
             saved: ModelConnection? = null,
         ): ModelConnection? {
-            val url = address.trim().toHttpUrlOrNull() ?: return null
-            if (!url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty() ||
-                url.query != null || url.fragment != null
-            ) return null
             val name = model.trim()
-            val key = apiKey.trim().ifEmpty { saved?.takeIf { it.address == url }?.apiKey.orEmpty() }
-            if (name.isEmpty() || name.length > 160 || key.isEmpty() || key.length > 2048 ||
-                key.any { it.code !in 33..126 }
-            ) return null
-            return ModelConnection(url, name, key)
+            if (name.isEmpty() || name.length > MAX_MODEL_ID_LENGTH) return null
+            val endpoint = ModelEndpoint.parse(address, apiKey, saved) ?: return null
+            return ModelConnection(endpoint.address, name, endpoint.apiKey)
         }
     }
 }
@@ -84,10 +79,33 @@ class ModelClient(
         }
     }
 
-    fun reply(
-        config: ModelConnection,
-        turns: List<ChatTurn>,
-    ) = callbackFlow {
+    suspend fun listModels(endpoint: ModelEndpoint): ModelCatalog {
+        val request = Request.Builder().url(endpoint.modelsUrl)
+            .header("Authorization", "Bearer ${endpoint.apiKey}")
+            .header("Accept", "application/json")
+            .get()
+            .build()
+        return try {
+            val ids = withTimeoutOrNull(25_000) {
+                execute<List<String>>(request) { response, emit -> emit(readModels(response)) }.first()
+            }
+            when {
+                ids == null -> ModelCatalog.Failure.Timeout
+                ids.isEmpty() -> ModelCatalog.Failure.Empty
+                else -> ModelCatalog.Listed(ids)
+            }
+        } catch (failure: ModelError) {
+            when (failure.reason) {
+                "auth" -> ModelCatalog.Failure.AccessDenied
+                "endpoint" -> ModelCatalog.Failure.Unavailable
+                "rate" -> ModelCatalog.Failure.Rate
+                "network" -> ModelCatalog.Failure.Network
+                else -> ModelCatalog.Failure.Response
+            }
+        }
+    }
+
+    fun reply(config: ModelConnection, turns: List<ChatTurn>): Flow<String> {
         val messages = JSONArray()
         turns.forEach { messages.put(JSONObject().put("role", it.role).put("content", it.content)) }
         val data = JSONObject().put("model", config.model).put("stream", true).put("messages", messages)
@@ -95,6 +113,10 @@ class ModelClient(
             .header("Authorization", "Bearer ${config.apiKey}")
             .header("Accept", "text/event-stream")
             .post(data.toString().toRequestBody("application/json".toMediaType())).build()
+        return execute(request, ::readReply).buffer(Channel.UNLIMITED)
+    }
+
+    private fun <T> execute(request: Request, read: (Response, (T) -> Unit) -> Unit) = callbackFlow<T> {
         val call = client.newCall(request)
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
@@ -103,7 +125,7 @@ class ModelClient(
 
             override fun onResponse(call: Call, response: Response) {
                 try {
-                    response.use { readReply(it) { delta -> trySend(delta) } }
+                    response.use { read(it) { value -> trySend(value) } }
                     close()
                 } catch (e: Exception) {
                     close(e as? ModelError ?: ModelError("stream"))
@@ -111,9 +133,23 @@ class ModelClient(
             }
         })
         awaitClose { call.cancel() }
-    }.buffer(Channel.UNLIMITED)
+    }
 
-    private fun readReply(response: Response, emit: (String) -> Unit) {
+    private fun readModels(response: Response): List<String> {
+        if (response.code == 405) throw ModelError("endpoint")
+        requireSuccess(response)
+        val source = response.body?.source() ?: throw ModelError("empty")
+        if (source.request(8 * 1024 * 1024 + 1L)) throw ModelError("model_list")
+        val records = JSONObject(source.readUtf8()).getJSONArray("data")
+        return buildSet {
+            repeat(records.length()) { index ->
+                val id = (records.optJSONObject(index)?.opt("id") as? String)?.trim() ?: return@repeat
+                if (id.length in 1..MAX_MODEL_ID_LENGTH && id.none { it.code < 32 || it.code == 127 }) add(id)
+            }
+        }.sorted()
+    }
+
+    private fun requireSuccess(response: Response) {
         if (!response.isSuccessful) throw ModelError(
             when (response.code) {
                 401, 403 -> "auth"
@@ -124,7 +160,10 @@ class ModelClient(
                 else -> "server"
             },
         )
+    }
 
+    private fun readReply(response: Response, emit: (String) -> Unit) {
+        requireSuccess(response)
         val body = response.body ?: throw ModelError("empty")
         if (body.contentType()?.subtype == "json") {
             val source = body.source()

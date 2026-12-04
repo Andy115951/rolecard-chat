@@ -56,6 +56,17 @@
     <string name="saved_api_key">留空可继续使用这个地址已保存的密钥。</string>
     <string name="api_url">HTTPS 服务地址</string>
     <string name="model_id">模型 ID</string>
+    <string name="find_models">查找模型</string>
+    <string name="choose_model">选择模型</string>
+    <string name="loading_models">正在从服务获取模型…</string>
+    <string name="search_models">搜索模型 ID</string>
+    <string name="no_matching_models">没有匹配的模型。</string>
+    <string name="close_models">关闭</string>
+    <string name="model_list_invalid">请先填写有效的 HTTPS 地址和 API Key。</string>
+    <string name="model_list_unavailable">这个地址没有提供模型列表，可以手动填写模型 ID。</string>
+    <string name="model_list_timeout">获取模型列表超时。可以重试或手动填写模型 ID。</string>
+    <string name="model_list_empty">服务没有返回模型 ID，可以手动填写。</string>
+    <string name="model_list_response">无法读取服务的模型列表。可以重试或手动填写模型 ID。</string>
     <string name="api_key">API Key</string>
     <string name="save">保存连接</string>
     <string name="save_send">保存并发送</string>

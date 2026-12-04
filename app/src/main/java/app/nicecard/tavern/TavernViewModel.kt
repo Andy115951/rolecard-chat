@@ -345,6 +345,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         mutable.update { it.copy(connectionTest = null) }
     }
 
+    suspend fun listModels(address: String, apiKey: String): ModelCatalog {
+        val endpoint = ModelEndpoint.parse(address, apiKey, ui.value.profiles.forAddress(address))
+            ?: return ModelCatalog.Failure.Invalid
+        return modelClient.listModels(endpoint)
+    }
+
     fun saveConnection(address: String, model: String, apiKey: String) {
         if (ui.value.connectionTest == ConnectionTest.Checking) return
         resetConnectionTest()

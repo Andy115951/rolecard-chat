@@ -58,6 +58,7 @@ import androidx.compose.ui.window.rememberWindowState
 import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
+import app.nicecard.tavern.ModelCatalog
 import app.nicecard.tavern.ModelPreset
 import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.addNames
@@ -68,6 +69,8 @@ import app.nicecard.tavern.ui.ConversationSearchField
 import app.nicecard.tavern.ui.MessageBubble
 import app.nicecard.tavern.ui.MessageLabels
 import app.nicecard.tavern.ui.MessageInput
+import app.nicecard.tavern.ui.ModelCatalogLabels
+import app.nicecard.tavern.ui.ModelCatalogPicker
 import app.nicecard.tavern.ui.RenameConversationDialog
 import app.nicecard.tavern.ui.SavedConnections
 import kotlinx.coroutines.launch
@@ -517,6 +520,20 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                 if (state.profiles.forAddress(address) != null && key.isBlank()) {
                     Text(tr("Leave blank to keep this address’s saved key.", "留空可继续使用这个地址已保存的密钥。"))
                 }
+                ModelCatalogPicker(
+                    labels = ModelCatalogLabels(
+                        browse = tr("Find models", "查找模型"),
+                        title = tr("Choose a model", "选择模型"),
+                        loading = tr("Loading models from the service…", "正在从服务获取模型…"),
+                        search = tr("Search model IDs", "搜索模型 ID"),
+                        noMatches = tr("No models match your search.", "没有匹配的模型。"),
+                        close = tr("Close", "关闭"),
+                    ),
+                    enabled = !state.busy && !checking,
+                    load = { tavern.listModels(address, key) },
+                    failureText = { it.message() },
+                    select = { model = it; tavern.resetConnectionTest() },
+                )
                 state.feedback?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 ConnectionTestControls(
                     buttonLabel = if (checking) tr("Testing…", "正在测试…") else tr("Test connection", "测试连接"),
@@ -537,6 +554,29 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
             }
         },
         dismissButton = { TextButton(onClick = tavern::cancelConfiguration, enabled = !state.busy) { Text(tr("Cancel", "取消")) } },
+    )
+}
+
+private fun ModelCatalog.Failure.message(): String = when (this) {
+    ModelCatalog.Failure.Invalid -> tr("Enter a valid HTTPS address and API key first.", "请先填写有效的 HTTPS 地址和 API Key。")
+    ModelCatalog.Failure.AccessDenied -> ConnectionTest.AccessDenied.message()
+    ModelCatalog.Failure.Unavailable -> tr(
+        "This address doesn’t offer a model list. You can enter the model ID manually.",
+        "这个地址没有提供模型列表，可以手动填写模型 ID。",
+    )
+    ModelCatalog.Failure.Rate -> ConnectionTest.Rate.message()
+    ModelCatalog.Failure.Network -> ConnectionTest.Network.message()
+    ModelCatalog.Failure.Timeout -> tr(
+        "The model list took too long to load. Try again or enter the model ID manually.",
+        "获取模型列表超时。可以重试或手动填写模型 ID。",
+    )
+    ModelCatalog.Failure.Empty -> tr(
+        "The service returned no model IDs. You can enter the model ID manually.",
+        "服务没有返回模型 ID，可以手动填写。",
+    )
+    ModelCatalog.Failure.Response -> tr(
+        "Couldn’t read the service’s model list. Try again or enter the model ID manually.",
+        "无法读取服务的模型列表。可以重试或手动填写模型 ID。",
     )
 }
 

@@ -51,6 +51,62 @@ class ModelClientTest {
     }
 
     @Test
+    fun listEndpointKeepsTheConfiguredHostPortAndServicePrefix() {
+        val base = "https://api.example.com:8443/team/v1"
+        val saved = requireNotNull(ModelConnection.parse(base, "fixture-model", "fake-saved-key"))
+        val endpoint = requireNotNull(ModelEndpoint.parse(base, "", saved))
+        assertEquals("fake-saved-key", endpoint.apiKey)
+        assertEquals("$base/models", endpoint.modelsUrl.toString())
+        for (address in listOf("$base/", "$base/chat/completions", "$base/chat/completions/")) {
+            assertEquals("$base/models", requireNotNull(ModelEndpoint.parse(address, "fake-key")).modelsUrl.toString())
+        }
+        assertEquals(
+            "https://api.deepseek.com/models",
+            requireNotNull(ModelEndpoint.parse(ModelPreset.DeepSeek.address, "fake-key")).modelsUrl.toString(),
+        )
+        assertNull(ModelEndpoint.parse("$base/chat/completions", "", saved))
+        assertNull(ModelEndpoint.parse("https://api.example.com/team/v1", "", saved))
+        assertNull(ModelEndpoint.parse("http://api.example.com/v1", "fake-key"))
+        assertNull(ModelEndpoint.parse("https://api.example.com/v1?mode=private", "fake-key"))
+    }
+
+    @Test
+    fun requestsModelIdsWithoutSendingAChatPrompt() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""{"data":[{"id":"beta"},{"id":"alpha"},{"id":"beta"},{"id":123},{}]}"""))
+            val endpoint = ModelEndpoint(server.url("/team/v1/chat/completions"), "fake-list-key")
+            assertEquals(ModelCatalog.Listed(listOf("alpha", "beta")), ModelClient().listModels(endpoint))
+            val request = server.takeRequest()
+            assertEquals("GET", request.method)
+            assertEquals("/team/v1/models", request.path)
+            assertEquals("Bearer fake-list-key", request.getHeader("Authorization"))
+            assertEquals(0L, request.bodySize)
+        }
+    }
+
+    @Test
+    fun distinguishesUnavailableAndEmptyListsAndDoesNotFollowRedirects() = runBlocking {
+        MockWebServer().use { server ->
+            MockWebServer().use { redirect ->
+                val endpoint = ModelEndpoint(server.url("/v1"), "fake-list-key")
+                val client = ModelClient()
+                server.enqueue(MockResponse().setResponseCode(405))
+                server.enqueue(MockResponse().setResponseCode(401))
+                server.enqueue(MockResponse().setBody("""{"data":[]}"""))
+                server.enqueue(MockResponse().setBody("""{"unexpected":true}"""))
+                server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", redirect.url("/models")))
+                assertEquals(ModelCatalog.Failure.Unavailable, client.listModels(endpoint))
+                assertEquals(ModelCatalog.Failure.AccessDenied, client.listModels(endpoint))
+                assertEquals(ModelCatalog.Failure.Empty, client.listModels(endpoint))
+                assertEquals(ModelCatalog.Failure.Response, client.listModels(endpoint))
+                assertEquals(ModelCatalog.Failure.Response, client.listModels(endpoint))
+                assertEquals(5, server.requestCount)
+                assertEquals(0, redirect.requestCount)
+            }
+        }
+    }
+
+    @Test
     fun connectionProfilesReadTheOldFormatAndRoundTripSeparateKeysAndTheActiveModel() {
         val old = """{"address":"https://one.example.test/v1","model":"first-model","key":"fake-first-key"}"""
         val legacy = ConnectionProfiles.decode(old.encodeToByteArray())
