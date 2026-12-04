@@ -67,6 +67,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -102,6 +103,7 @@ import app.nicecard.tavern.ui.ConnectionMenuSettings
 import app.nicecard.tavern.ui.ConnectionTestControls
 import app.nicecard.tavern.ui.MessageBubble
 import app.nicecard.tavern.ui.MessageLabels
+import app.nicecard.tavern.ui.MessageInput
 import app.nicecard.tavern.ui.ConversationSearchField
 import app.nicecard.tavern.ui.RenameConversationDialog
 import app.nicecard.tavern.ui.SavedConnections
@@ -632,17 +634,20 @@ private fun ConversationScreen(
                 Text(stringResource(R.string.retry))
             }
         }
-        ChatComposer(
-            state.draft,
-            tavern::setDraft,
-            generating = state.streaming,
-            working = state.working,
-            fieldLabel = stringResource(R.string.message_label),
-            actionLabel = stringResource(if (state.streaming) R.string.stop else R.string.send),
-            onAction = { if (state.streaming) tavern.stop() else tavern.send(SendAction.Send) },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            committingMessage = state.committingMessage,
-        )
+        key(chat.conversation.id) {
+            ChatComposer(
+                state.draft,
+                tavern::setDraft,
+                generating = state.streaming,
+                working = state.working,
+                fieldLabel = stringResource(R.string.message_label),
+                lengthWarning = stringResource(R.string.message_too_long, MAX_CHAT_DRAFT_LENGTH),
+                actionLabel = stringResource(if (state.streaming) R.string.stop else R.string.send),
+                onAction = { if (state.streaming) tavern.stop() else tavern.send(SendAction.Send) },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                committingMessage = state.committingMessage,
+            )
+        }
     }
     if (renaming) RenameConversationDialog(
         initialTitle = chat.conversation.title,
@@ -711,11 +716,12 @@ private fun EditMessageDialog(message: Message, onDismiss: () -> Unit, onSend: (
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(R.string.edit_message_hint))
-                OutlinedTextField(
+                MessageInput(
                     value = text,
-                    onValueChange = { if (it.length <= 8_000) text = it },
+                    onValueChange = { text = it },
+                    label = stringResource(R.string.message_label),
+                    lengthWarning = stringResource(R.string.message_too_long, MAX_CHAT_DRAFT_LENGTH),
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.message_label)) },
                     maxLines = 5,
                 )
             }
@@ -723,7 +729,7 @@ private fun EditMessageDialog(message: Message, onDismiss: () -> Unit, onSend: (
         confirmButton = {
             TextButton(
                 onClick = { onSend(text) },
-                enabled = text.isNotBlank() && text.trim() != message.content,
+                enabled = text.length <= MAX_CHAT_DRAFT_LENGTH && text.isNotBlank() && text.trim() != message.content,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
                 Text(stringResource(R.string.send_in_new_chat))

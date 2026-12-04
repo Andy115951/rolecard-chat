@@ -66,14 +66,41 @@ private fun CharacterCard.activeLore(history: String): List<LoreEntry> {
     return matches.filter { it.active }.map { it.entry }
 }
 
+private const val HISTORY_CHARACTER_LIMIT = 24_000
+private const val OMITTED_PREFIX = "[Earlier part of this message omitted]\n"
+
+private data class RecentHistory(val turns: List<ChatTurn>, val shortenedFirst: Boolean = false)
+
+private fun recentHistory(history: List<ChatTurn>): RecentHistory {
+    val latest = history.lastOrNull() ?: return RecentHistory(emptyList())
+    val turns = mutableListOf(latest)
+    var remaining = HISTORY_CHARACTER_LIMIT - latest.content.length
+    for (index in history.lastIndex - 1 downTo 0) {
+        if (remaining <= 0) break
+        val turn = history[index]
+        if (turn.content.length <= remaining) {
+            turns.add(turn)
+            remaining -= turn.content.length
+            continue
+        }
+        val excerptLength = remaining - OMITTED_PREFIX.length
+        if (excerptLength <= 0) break
+        var start = turn.content.length - excerptLength
+        if (turn.content[start].isLowSurrogate() && turn.content[start - 1].isHighSurrogate()) start++
+        if (start == turn.content.length) break
+        turns.add(turn.copy(content = turn.content.substring(start)))
+        return RecentHistory(turns.asReversed(), shortenedFirst = true)
+    }
+    return RecentHistory(turns.asReversed())
+}
+
 fun chatContext(card: CharacterCard?, history: List<ChatTurn>): List<ChatTurn> {
-    var remaining = 24_000
-    val recent = history.asReversed().takeWhile { turn ->
-        remaining -= turn.content.length
-        remaining >= 0
-    }.asReversed()
-    if (card == null) return recent
-    val scan = recent.takeLast(card.scanDepth).joinToString("\n") { it.content }
+    val (recent, shortenedFirst) = recentHistory(history)
+    val requestHistory = if (shortenedFirst) recent.toMutableList().apply {
+        this[0] = first().copy(content = OMITTED_PREFIX + first().content)
+    } else recent
+    if (card == null) return requestHistory
+    val scan = recent.takeLast(card.scanDepth).joinToString("\n") { it.content }.takeLast(HISTORY_CHARACTER_LIMIT)
     val activeLore = card.activeLore(scan)
     fun lore(after: Boolean) = activeLore.filter { it.afterCharacter == after }
         .joinToString("\n") { it.content }.take(6_000)
@@ -89,5 +116,5 @@ fun chatContext(card: CharacterCard?, history: List<ChatTurn>): List<ChatTurn> {
         if (card.examples.isNotBlank()) add("Example dialogue:\n${card.examples}")
         if (card.postHistory.isNotBlank()) add(card.postHistory)
     }.filter { it.isNotBlank() }.joinToString("\n\n")
-    return listOf(ChatTurn("system", addNames(statement, card.chatName))) + recent
+    return listOf(ChatTurn("system", addNames(statement, card.chatName))) + requestHistory
 }

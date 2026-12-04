@@ -119,6 +119,7 @@ class ModelClient(
                 401, 403 -> "auth"
                 402 -> "quota"
                 404 -> "endpoint"
+                413 -> "request_size"
                 429 -> "rate"
                 else -> "server"
             },

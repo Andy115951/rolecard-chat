@@ -1,6 +1,6 @@
 package app.nicecard.tavern
 
-const val MAX_CHAT_DRAFT_LENGTH = 8_000
+const val MAX_CHAT_DRAFT_LENGTH = 24_000
 
 // A committed user turn advances this position, consuming the draft even if the
 // app exits before the draft entry can be removed.

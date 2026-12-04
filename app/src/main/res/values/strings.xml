@@ -31,6 +31,7 @@
     <string name="card_partial">Some advanced card options aren’t applied. The original card stays on your device.</string>
     <string name="you">You</string>
     <string name="message_label">Message</string>
+    <string name="message_too_long">A message can be up to %1$d characters. Shorten it or send it in parts.</string>
     <string name="send">Send</string>
     <string name="stop">Stop</string>
     <string name="retry">Retry reply</string>
@@ -66,6 +67,7 @@
     <string name="error_auth">Access denied. Check your API key and model permissions.</string>
     <string name="error_quota">Check your provider balance or quota.</string>
     <string name="error_endpoint">The service or model was not found. Check the API address and model ID.</string>
+    <string name="error_request_size">This request is too large for the service. Shorten the message or try another model.</string>
     <string name="error_rate">The service is limiting requests. Try again later.</string>
     <string name="error_empty">The model returned an empty reply. Try again or change the model.</string>
     <string name="error_network">Couldn’t reach the service. Check your connection and API address.</string>

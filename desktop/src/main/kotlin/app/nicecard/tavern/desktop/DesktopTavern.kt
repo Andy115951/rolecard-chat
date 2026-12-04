@@ -312,6 +312,7 @@ internal class DesktopTavern(
                     "auth" -> tr("Check the API key and model access.", "请检查 API Key 和模型权限。")
                     "quota" -> tr("Check your provider balance or quota.", "请检查供应商余额或额度。")
                     "rate" -> tr("Request limit reached. Try again later.", "请求频率受限，请稍后重试。")
+                    "request_size" -> tr("This request is too large for the service. Shorten the message or try another model.", "请求超过服务的大小上限。请缩短消息，或试试其他模型。")
                     "endpoint" -> tr("Check the service address and model ID.", "请检查服务地址和模型 ID。")
                     "network" -> tr("Couldn’t reach the model service.", "无法连接模型服务。")
                     else -> tr("The reply didn’t finish. You can retry.", "回复未完成，可以重试。")
@@ -358,7 +359,7 @@ internal class DesktopTavern(
         val session = state.value.active ?: return
         val turn = session.backup.turns.getOrNull(index) ?: return
         val value = text.trim()
-        if (turn.role != "user" || value.isEmpty() || value.length > 8_000 || value == turn.content) return
+        if (turn.role != "user" || value.isEmpty() || value.length > MAX_CHAT_DRAFT_LENGTH || value == turn.content) return
         val backup = session.backup.copy(
             turns = session.backup.turns.take(index) + turn.copy(content = value),
             alternatives = session.backup.alternatives.filterKeys { it < index },

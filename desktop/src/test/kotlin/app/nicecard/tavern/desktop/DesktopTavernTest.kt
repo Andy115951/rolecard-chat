@@ -347,6 +347,53 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun retriesAnImportedOversizedTurnWithoutChangingItsText() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val store = DesktopStorage(root.resolve("conversations"))
+        val text = "Begin fixture\n" + "a".repeat(25_000) + "\nEnd fixture"
+        val source = root.resolve("Long note.jsonl")
+        Files.writeString(source, JSONObject().put("is_user", true).put("mes", text).toString())
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val connection = ModelConnection(server.url("/v1"), "fixture-model", "fake-fixture-key")
+                val tavern = DesktopTavern(scope, store, TestConnections(connection))
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                tavern.importConversation(source)
+                val imported = withTimeout(5_000) {
+                    tavern.state.first { !it.busy && it.active != null }
+                }.active!!
+
+                server.enqueue(MockResponse().setResponseCode(413))
+                tavern.send(ReplyAction.Retry)
+                val failed = withTimeout(5_000) { tavern.state.first { it.partial == null && it.feedback != null } }
+                assertEquals(
+                    tr("This request is too large for the service. Shorten the message or try another model.", "请求超过服务的大小上限。请缩短消息，或试试其他模型。"),
+                    failed.feedback,
+                )
+                assertEquals(listOf(ChatTurn("user", text)), failed.active?.backup?.turns)
+                val rejectedRequest = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+                val rejectedMessages = JSONObject(rejectedRequest.body.readUtf8()).getJSONArray("messages")
+                assertEquals(text, rejectedMessages.getJSONObject(0).getString("content"))
+
+                server.enqueue(stream("Received both ends."))
+                tavern.send(ReplyAction.Retry)
+                withTimeout(5_000) {
+                    tavern.state.first { it.partial == null && it.active?.backup?.turns?.size == 2 }
+                }
+                val retried = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+                assertEquals(text, JSONObject(retried.body.readUtf8()).getJSONArray("messages").getJSONObject(0).getString("content"))
+                assertEquals(
+                    listOf(ChatTurn("user", text), ChatTurn("assistant", "Received both ends.")),
+                    store.open(imported.summary.id).backup.turns,
+                )
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun archivesAndRestoresAConversationWithItsDraftAndReplyAlternatives() = runBlocking {
         val root = temporary.newFolder().toPath()
         val storage = DesktopStorage(root.resolve("conversations"))

@@ -7,9 +7,14 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 
 @Composable
 fun ChatComposer(
@@ -18,6 +23,7 @@ fun ChatComposer(
     generating: Boolean,
     working: Boolean,
     fieldLabel: String,
+    lengthWarning: String,
     actionLabel: String,
     onAction: () -> Unit,
     modifier: Modifier = Modifier,
@@ -28,10 +34,11 @@ fun ChatComposer(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        OutlinedTextField(
+        MessageInput(
             value = draft,
             onValueChange = changeDraft,
-            label = { Text(fieldLabel) },
+            label = fieldLabel,
+            lengthWarning = lengthWarning,
             modifier = Modifier.weight(1f),
             maxLines = 4,
             enabled = !working && !committingMessage,
@@ -44,4 +51,31 @@ fun ChatComposer(
             Text(actionLabel)
         }
     }
+}
+
+@Composable
+fun MessageInput(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    lengthWarning: String,
+    modifier: Modifier = Modifier,
+    maxLines: Int,
+    enabled: Boolean = true,
+) {
+    var rejected by remember(value) { mutableStateOf(false) }
+    val tooLong = rejected || value.length > MAX_CHAT_DRAFT_LENGTH
+    OutlinedTextField(
+        value = value,
+        onValueChange = { updated ->
+            rejected = updated.length > MAX_CHAT_DRAFT_LENGTH && updated.length >= value.length
+            if (!rejected) onValueChange(updated)
+        },
+        modifier = modifier,
+        label = { Text(label) },
+        maxLines = maxLines,
+        enabled = enabled,
+        isError = tooLong,
+        supportingText = if (tooLong) ({ Text(lengthWarning) }) else null,
+    )
 }

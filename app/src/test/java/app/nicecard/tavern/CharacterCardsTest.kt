@@ -137,6 +137,31 @@ class CharacterCardsTest {
         assertEquals(turns, chatContext(null, turns))
     }
 
+    @Test
+    fun keepsTheWholeLatestUserMessageWhenItExceedsTheHistoryWindow() {
+        val latest = ChatTurn("user", "Take this note.\n" + "a".repeat(25_000) + "\nWhat changed?")
+        val history = listOf(ChatTurn("assistant", "Earlier note."), latest)
+        assertEquals(listOf(latest), chatContext(null, history))
+        val cardRequest = chatContext(CharacterCards.read(fixture), history)
+        assertEquals("system", cardRequest.first().role)
+        assertEquals(listOf(latest), cardRequest.drop(1))
+    }
+
+    @Test
+    fun keepsTheUsefulTailOfAnOlderMessageWithoutSplittingAnEmoji() {
+        val marker = "[Earlier part of this message omitted]\n"
+        val tail = "The LANTERN is here."
+        val question = ChatTurn("user", "x".repeat(24_000 - marker.length - tail.length - 1))
+        val answer = ChatTurn("assistant", "There is an orchard. ".repeat(5) + "🗺" + tail)
+        val card = CharacterCards.read(fixture)
+        val request = chatContext(card, listOf(ChatTurn("user", "An older question."), answer, question))
+        assertEquals(3, request.size)
+        assertEquals(ChatTurn("assistant", marker + tail), request[1])
+        assertTrue(question == request[2])
+        assertTrue(request.first().content.contains("The silver lantern lights the stairs."))
+        assertFalse(request.first().content.contains("blue orchard"))
+    }
+
     private fun recursiveCard(version: Int, recursive: Boolean?): CharacterCard {
         val metadata = JSONObject(
             """

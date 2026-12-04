@@ -265,7 +265,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val chat = ui.value.active ?: return
         val index = chat.messages.indexOfFirst { it.id == messageId && it.role == "user" }
         val text = content.trim()
-        if (index == -1 || text.isEmpty() || text.length > 8_000 || text == chat.messages[index].content) return
+        if (index == -1 || text.isEmpty() || text.length > MAX_CHAT_DRAFT_LENGTH || text == chat.messages[index].content) return
         val preceding = chat.messages.take(index)
         val turns = preceding.map { ChatTurn(it.role, it.content) } + ChatTurn("user", text)
         val alternatives = chat.backupAlternatives(preceding)
@@ -433,6 +433,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         "auth" -> R.string.error_auth
                         "quota" -> R.string.error_quota
                         "endpoint" -> R.string.error_endpoint
+                        "request_size" -> R.string.error_request_size
                         "rate" -> R.string.error_rate
                         "empty" -> R.string.error_empty
                         "network" -> R.string.error_network

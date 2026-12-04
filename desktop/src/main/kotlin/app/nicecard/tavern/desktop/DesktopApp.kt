@@ -40,6 +40,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -56,6 +57,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.ConnectionTest
+import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 import app.nicecard.tavern.ModelPreset
 import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.addNames
@@ -65,6 +67,7 @@ import app.nicecard.tavern.ui.ConnectionTestControls
 import app.nicecard.tavern.ui.ConversationSearchField
 import app.nicecard.tavern.ui.MessageBubble
 import app.nicecard.tavern.ui.MessageLabels
+import app.nicecard.tavern.ui.MessageInput
 import app.nicecard.tavern.ui.RenameConversationDialog
 import app.nicecard.tavern.ui.SavedConnections
 import kotlinx.coroutines.launch
@@ -419,17 +422,20 @@ private fun ColumnScope.ChatPane(
     } else if (interactive && turns.lastOrNull()?.role == "user") {
         TextButton(onClick = { tavern.send(ReplyAction.Retry) }) { Text(tr("Retry reply", "重试回复")) }
     }
-    ChatComposer(
-        state.draft,
-        tavern::draft,
-        generating = state.partial != null,
-        working = state.busy,
-        fieldLabel = tr("Message", "消息"),
-        actionLabel = if (state.partial != null) tr("Stop", "停止") else tr("Send", "发送"),
-        onAction = { if (state.partial != null) tavern.stop() else tavern.send() },
-        modifier = Modifier.fillMaxWidth(),
-        committingMessage = state.committingMessage,
-    )
+    key(active.summary.id) {
+        ChatComposer(
+            state.draft,
+            tavern::draft,
+            generating = state.partial != null,
+            working = state.busy,
+            fieldLabel = tr("Message", "消息"),
+            lengthWarning = messageLengthWarning(),
+            actionLabel = if (state.partial != null) tr("Stop", "停止") else tr("Send", "发送"),
+            onAction = { if (state.partial != null) tavern.stop() else tavern.send() },
+            modifier = Modifier.fillMaxWidth(),
+            committingMessage = state.committingMessage,
+        )
+    }
     edit?.let { index ->
         turns.getOrNull(index)?.let { turn ->
             EditDialog(turn.content, { edit = null }) { text -> edit = null; tavern.edit(index, text) }
@@ -596,18 +602,28 @@ private fun EditDialog(before: String, close: () -> Unit, send: (String) -> Unit
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(tr("Send the edit in a new conversation and keep the current one.", "编辑后的消息会发到新会话，当前会话仍然保留。"))
-                OutlinedTextField(text, { if (it.length <= 8_000) text = it }, Modifier.fillMaxWidth(), maxLines = 6,
-                    label = { Text(tr("Message", "消息")) })
+                MessageInput(
+                    text, { text = it }, tr("Message", "消息"), messageLengthWarning(),
+                    modifier = Modifier.fillMaxWidth(), maxLines = 6,
+                )
             }
         },
         confirmButton = {
-            TextButton(onClick = { send(text) }, enabled = text.isNotBlank() && text.trim() != before) {
+            TextButton(
+                onClick = { send(text) },
+                enabled = text.length <= MAX_CHAT_DRAFT_LENGTH && text.isNotBlank() && text.trim() != before,
+            ) {
                 Text(tr("Send in new chat", "发到新会话"))
             }
         },
         dismissButton = { TextButton(onClick = close) { Text(tr("Cancel", "取消")) } },
     )
 }
+
+private fun messageLengthWarning() = tr(
+    "A message can be up to $MAX_CHAT_DRAFT_LENGTH characters. Shorten it or send it in parts.",
+    "每条消息最多 ${MAX_CHAT_DRAFT_LENGTH} 个字符，请缩短或分几条发送。",
+)
 
 private fun sessionTitle(session: SessionSummary) = session.title.ifBlank { tr("Free chat", "自由聊天") }
 private fun connectionName(profile: ModelConnection): String {
