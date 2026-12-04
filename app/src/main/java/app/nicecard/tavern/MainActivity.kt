@@ -198,6 +198,9 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
             tavern.exportChat(uri, id, cardOnly)
         }
     }
+    val createLibrary = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) tavern.exportLibrary(uri)
+    }
     fun export(conversation: Conversation, justCard: Boolean) {
         exportId = conversation.id
         cardOnly = justCard
@@ -234,6 +237,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
     val notice = state.notice?.let { stringResource(it) }
     LaunchedEffect(notice) {
         if (notice != null) {
+            if (state.notice == R.string.library_restored) showArchive(false)
             snackbar.showSnackbar(notice)
             tavern.dismissNotice()
         }
@@ -269,6 +273,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
                 { search = it },
                 { picker.launch(arrayOf("image/png", "application/json", "application/octet-stream", "text/plain")) },
                 { pickHistory() },
+                { createLibrary.launch("nicecard-library.zip") },
                 tavern,
             )
         }
@@ -288,6 +293,7 @@ private fun HomeScreen(
     changeSearch: (String) -> Unit,
     pickCard: () -> Unit,
     pickHistory: () -> Unit,
+    exportLibrary: () -> Unit,
     tavern: TavernViewModel,
 ) {
     Column(Modifier.fillMaxSize()) {
@@ -353,6 +359,11 @@ private fun HomeScreen(
                             }
                         }
                     }
+                    TextButton(
+                        onClick = exportLibrary,
+                        enabled = !state.working,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(stringResource(R.string.export_library)) }
                 }
                 if (conversations.isNotEmpty()) item {
                     ConversationSearchField(

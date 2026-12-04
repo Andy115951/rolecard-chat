@@ -5,15 +5,21 @@ import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.ChatBackup
 import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatDraft
+import app.nicecard.tavern.ChatLibrary
+import app.nicecard.tavern.LibraryChat
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 import app.nicecard.tavern.readBounded
 import app.nicecard.tavern.suggestedConversationTitle
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import java.io.InputStream
 import java.io.OutputStream
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.FileTime
 import java.util.UUID
 import kotlin.io.path.exists
 import kotlin.io.path.isDirectory
@@ -26,12 +32,12 @@ internal data class DesktopSession(val summary: SessionSummary, val backup: Chat
 internal class DesktopStorage(private val root: Path) {
     fun list(): List<SessionSummary> {
         if (!root.exists()) return emptyList()
-        return Files.list(root).use { directories ->
-            directories.filter { it.isDirectory() }.map { path ->
-                val id = runCatching { UUID.fromString(path.fileName.toString()) }.getOrNull()
-                id?.let { runCatching { summary(it) }.getOrNull() }
-            }.toList().filterNotNull().sortedByDescending { it.updatedAt }
-        }
+        val folders = directories(root)
+        val restored = folders.filter { it.isPublishedLibrary() }.flatMap(::directories)
+        return (folders + restored).mapNotNull { path ->
+            val id = runCatching { UUID.fromString(path.fileName.toString()) }.getOrNull()
+            id?.let { runCatching { summary(it, path) }.getOrNull() }
+        }.sortedByDescending { it.updatedAt }
     }
 
     fun open(id: UUID): DesktopSession {
@@ -39,7 +45,7 @@ internal class DesktopStorage(private val root: Path) {
         return DesktopSession(summary(id) { backup }, backup, backup.originalCard?.let(CharacterCards::read))
     }
 
-    fun create(backup: ChatBackup): DesktopSession {
+    fun create(backup: ChatBackup, restored: LibraryChat? = null): DesktopSession {
         val card = backup.originalCard?.let(CharacterCards::read)
         val title = backup.title ?: card?.name ?: suggestedConversationTitle(backup.turns)
         Files.createDirectories(root)
@@ -47,8 +53,13 @@ internal class DesktopStorage(private val root: Path) {
         Files.createDirectory(folder(id))
         try {
             writeTitle(id, title)
-            return save(id, backup, card)
+            val session = save(id, backup, card)
+            if (restored == null) return session
+            if (restored.archived) setArchived(session, true)
+            Files.setLastModifiedTime(archive(id), FileTime.fromMillis(restored.updatedAt))
+            return session.copy(summary = summary(id) { session.backup })
         } catch (failure: Exception) {
+            Files.deleteIfExists(archiveMarker(id))
             Files.deleteIfExists(titleFile(id))
             Files.deleteIfExists(archive(id))
             Files.deleteIfExists(folder(id))
@@ -83,7 +94,40 @@ internal class DesktopStorage(private val root: Path) {
         }
     }
 
-    private fun writeAtomically(file: Path, write: (OutputStream) -> Unit) {
+    suspend fun exportLibrary(file: Path) {
+        val sessions = list()
+        val index = sessions.map { LibraryChat(it.updatedAt, it.isArchived) }
+        writeAtomically(file) { output ->
+            ChatLibrary.write(output, index) { position ->
+                currentCoroutineContext().ensureActive()
+                val session = sessions[position]
+                readArchive(session.id).copy(title = session.title)
+            }
+        }
+    }
+
+    suspend fun restoreLibrary(source: InputStream) {
+        Files.createDirectories(root)
+        val staging = Files.createTempDirectory(root, ".library-restore-")
+        try {
+            val stagedStorage = DesktopStorage(staging)
+            ChatLibrary.read(source) { record, backup ->
+                currentCoroutineContext().ensureActive()
+                stagedStorage.create(backup, record)
+            }
+            currentCoroutineContext().ensureActive()
+            val published = root.resolve("library-" + UUID.randomUUID())
+            try {
+                Files.move(staging, published, StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(staging, published)
+            }
+        } finally {
+            staging.toFile().deleteRecursively()
+        }
+    }
+
+    private inline fun writeAtomically(file: Path, write: (OutputStream) -> Unit) {
         val temporary = Files.createTempFile(file.toAbsolutePath().parent, ".nicecard-", ".tmp")
         try {
             Files.newOutputStream(temporary).use(write)
@@ -117,15 +161,20 @@ internal class DesktopStorage(private val root: Path) {
         else writeAtomically(file) { it.write(draft.encode().encodeToByteArray()) }
     }
 
-    private fun summary(id: UUID, load: () -> ChatBackup = { readArchive(id) }): SessionSummary {
-        val updatedAt = Files.getLastModifiedTime(archive(id)).toMillis()
-        val title = Files.readString(titleFile(id)).ifBlank {
+    private fun summary(
+        id: UUID,
+        directory: Path = folder(id),
+        load: () -> ChatBackup = { ChatBackups.read(Files.newInputStream(directory.resolve("conversation.zip"))) },
+    ): SessionSummary {
+        val updatedAt = Files.getLastModifiedTime(directory.resolve("conversation.zip")).toMillis()
+        val titlePath = directory.resolve("title.txt")
+        val title = Files.readString(titlePath).ifBlank {
             val suggestion = suggestedConversationTitle(load().turns)
             // Older free chats have an empty title file. The message archive remains authoritative.
-            if (suggestion.isNotEmpty()) runCatching { writeTitle(id, suggestion) }
+            if (suggestion.isNotEmpty()) runCatching { writeAtomically(titlePath) { it.write(suggestion.encodeToByteArray()) } }
             suggestion
         }
-        return SessionSummary(id, title, updatedAt, archiveMarker(id).exists())
+        return SessionSummary(id, title, updatedAt, directory.resolve(".archived").exists())
     }
 
     private fun writeTitle(id: UUID, title: String) = writeAtomically(titleFile(id)) { it.write(title.encodeToByteArray()) }
@@ -134,5 +183,15 @@ internal class DesktopStorage(private val root: Path) {
     private fun draftFile(id: UUID) = folder(id).resolve("draft.txt")
     private fun archiveMarker(id: UUID) = folder(id).resolve(".archived")
     private fun archive(id: UUID) = folder(id).resolve("conversation.zip")
-    private fun folder(id: UUID) = root.resolve(id.toString())
+    private fun folder(id: UUID): Path {
+        val direct = root.resolve(id.toString())
+        if (direct.exists() || !root.exists()) return direct
+        return directories(root).asSequence().filter { it.isPublishedLibrary() }
+            .map { it.resolve(id.toString()) }.firstOrNull { it.exists() } ?: direct
+    }
+
+    private fun directories(parent: Path): List<Path> =
+        Files.list(parent).use { stream -> stream.filter { it.isDirectory() }.toList() }
+
+    private fun Path.isPublishedLibrary(): Boolean = fileName.toString().startsWith("library-")
 }

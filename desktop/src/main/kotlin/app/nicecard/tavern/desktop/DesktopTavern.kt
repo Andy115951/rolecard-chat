@@ -5,6 +5,7 @@ import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.ChatBackup
 import app.nicecard.tavern.ChatDraft
 import app.nicecard.tavern.ChatImports
+import app.nicecard.tavern.ChatLibrary
 import app.nicecard.tavern.ChatTurn
 import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.ConnectionProfiles
@@ -115,7 +116,7 @@ internal class DesktopTavern(
         dismissCardSelection()
     }
 
-    fun importConversation(path: Path, withCurrentCard: Boolean = false) {
+    fun importConversation(path: Path, withCurrentCard: Boolean = false, onOpened: () -> Unit = {}) {
         val card = if (withCurrentCard) state.value.active?.backup?.originalCard ?: return else null
         val error = if (card == null) {
             tr(
@@ -130,15 +131,31 @@ internal class DesktopTavern(
         }
         work(error) {
             val session = withContext(Dispatchers.IO) {
-                val input = Files.newInputStream(path)
                 val name = path.fileName.toString()
-                val backup = if (card == null) ChatImports.read(input, name)
-                else ChatImports.readSillyTavern(input, name, card)
-                storage.create(backup)
+                Files.newInputStream(path).buffered().use { input ->
+                    if (card == null && ChatLibrary.matches(input)) {
+                        storage.restoreLibrary(input)
+                        return@withContext null
+                    }
+                    val backup = if (card == null) ChatImports.read(input, name)
+                    else ChatImports.readSillyTavern(input, name, card)
+                    storage.create(backup)
+                }
+            }
+            if (session == null) {
+                refresh()
+                feedback(tr("Backup restored. Open Archived to find archived chats.", "备份已恢复。归档会话可以在「已归档」中找到。"))
+                return@work
             }
             openNew(session)
+            onOpened()
             feedback(tr("Opened as a new conversation.", "已导入为新会话。"))
         }
+    }
+
+    fun exportLibrary(path: Path) = work(tr("Couldn’t save the complete export.", "未能完整保存导出文件。")) {
+        withContext(Dispatchers.IO) { storage.exportLibrary(path) }
+        feedback(tr("Chat backup saved.", "聊天备份已保存。"))
     }
 
     fun export(path: Path, cardOnly: Boolean) {

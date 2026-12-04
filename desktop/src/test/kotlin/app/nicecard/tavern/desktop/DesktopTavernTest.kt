@@ -8,6 +8,7 @@ import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.ConnectionProfiles
 import app.nicecard.tavern.ModelClient
 import app.nicecard.tavern.ModelConnection
+import app.nicecard.tavern.LibraryChat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,10 +34,75 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import java.io.ByteArrayOutputStream
 
 class DesktopTavernTest {
     @get:Rule
     val temporary = TemporaryFolder()
+
+    @Test
+    fun restoresAnEntireBackupThroughTheChatImportAction() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val source = DesktopStorage(root.resolve("source"))
+        val card = """{"spec":"chara_card_v2","spec_version":"2.0","data":{"name":"Iona"}}""".encodeToByteArray()
+        val turns = listOf(ChatTurn("user", "Where is the map?"), ChatTurn("assistant", "At the desk."))
+        val replies = mapOf(1 to listOf("At the desk.", "In the cabinet."))
+        source.create(ChatBackup(card, turns, replies, "Maps"), LibraryChat(5000, true))
+        val freeChat = ChatBackup(null, listOf(ChatTurn("user", "Free chat fixture")), title = "Notes")
+        source.create(freeChat, LibraryChat(9000, false))
+        val archive = root.resolve("renamed-backup.zip")
+        source.exportLibrary(archive)
+
+        val target = DesktopStorage(root.resolve("target"))
+        val original = target.create(ChatBackup(null, emptyList(), title = "Existing chat"))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, target, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            tavern.importConversation(archive)
+            val restored = withTimeout(5_000) { tavern.state.first { !it.busy && it.sessions.size == 3 } }
+            assertEquals(original.summary, restored.sessions.single { it.title == "Existing chat" })
+            val maps = restored.sessions.single { it.title == "Maps" }
+            assertTrue(maps.isArchived)
+            assertEquals(5000L, maps.updatedAt)
+            val restoredCard = target.open(maps.id).backup
+            assertArrayEquals(card, restoredCard.originalCard)
+            assertEquals(turns, restoredCard.turns)
+            assertEquals(replies, restoredCard.alternatives)
+            val notes = restored.sessions.single { it.title == "Notes" }
+            assertFalse(notes.isArchived)
+            assertEquals(9000L, notes.updatedAt)
+            assertEquals(freeChat.copy(title = null), target.open(notes.id).backup)
+            assertNull(restored.active)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun missingConversationInLibraryLeavesTheTargetUnchanged() = runBlocking {
+        val desktop = DesktopStorage(temporary.newFolder().toPath())
+        val original = desktop.create(ChatBackup(null, emptyList(), title = "Existing chat"))
+        val firstChat = ByteArrayOutputStream().also {
+            ChatBackups.write(it, ChatBackup(null, emptyList(), title = "First chat"))
+        }.toByteArray()
+        val archive = ByteArrayOutputStream()
+        ZipOutputStream(archive).use {
+            it.putNextEntry(ZipEntry("library.json"))
+            it.write(
+                """{"format":"nicecard-library","version":1,"chats":[
+                   {"updatedAt":1000,"archived":false},{"updatedAt":2000,"archived":true}]}""".encodeToByteArray(),
+            )
+            it.closeEntry()
+            it.putNextEntry(ZipEntry("chats/1.zip"))
+            it.write(firstChat)
+            it.closeEntry()
+        }
+        assertTrue(runCatching { desktop.restoreLibrary(archive.toByteArray().inputStream()) }.isFailure)
+        assertEquals(listOf(original.summary), desktop.list())
+    }
 
     @Test
     fun restoreStreamRegenerateEditAndReopen() = runBlocking {

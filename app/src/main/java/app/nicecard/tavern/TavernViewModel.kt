@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.UUID
 
 internal data class ActiveChat(
     val conversation: Conversation,
@@ -129,24 +128,32 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     fun importConversation(uri: Uri, cardConversationId: String?) = work(
         if (cardConversationId == null) R.string.error_import_history else R.string.error_import_sillytavern_history,
     ) {
-        val (backup, card) = withContext(Dispatchers.IO) {
+        val imported = withContext(Dispatchers.IO) {
             val resolver = app.contentResolver
             val filename = runCatching {
                 resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                     ?.use { if (it.moveToFirst()) it.getString(0) else null }
             }.getOrNull()
-            val backup = if (cardConversationId == null) {
-                ChatImports.read(requireNotNull(resolver.openInputStream(uri)), filename)
-            } else {
-                val source = requireNotNull(storage.dao.conversation(cardConversationId))
-                require(!source.isPlain)
-                val cardBytes = storage.originalCard(source).inputStream().use {
-                    it.readBounded(CharacterCards.MAX_FILE_BYTES)
+            requireNotNull(resolver.openInputStream(uri)).buffered().use { input ->
+                if (cardConversationId == null && ChatLibrary.matches(input)) {
+                    storage.restoreLibrary(input)
+                    return@withContext null
                 }
-                ChatImports.readSillyTavern(requireNotNull(resolver.openInputStream(uri)), filename, cardBytes)
+                val backup = if (cardConversationId == null) {
+                    ChatImports.read(input, filename)
+                } else {
+                    val source = requireNotNull(storage.dao.conversation(cardConversationId))
+                    ChatImports.readSillyTavern(input, filename, requireNotNull(readCardBytes(source)))
+                }
+                backup to backup.originalCard?.let(CharacterCards::read)
             }
-            backup to backup.originalCard?.let(CharacterCards::read)
         }
+        if (imported == null) {
+            refreshConversations()
+            mutable.update { it.copy(notice = R.string.library_restored) }
+            return@work
+        }
+        val (backup, card) = imported
         openCreatedChat(backup.originalCard, card, backup.turns, backup.alternatives, backup.title)
         mutable.update { it.copy(notice = R.string.history_imported) }
     }
@@ -154,22 +161,45 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     fun exportChat(uri: Uri, id: String, cardOnly: Boolean) = work(R.string.error_export) {
         withContext(Dispatchers.IO) {
             val conversation = requireNotNull(storage.dao.conversation(id))
-            val card = if (conversation.isPlain) null
-            else storage.originalCard(conversation).inputStream().use {
-                it.readBounded(CharacterCards.MAX_FILE_BYTES)
-            }
-            if (cardOnly) requireNotNull(card)
             if (cardOnly) {
-                requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).use { it.write(requireNotNull(card)) }
+                val card = requireNotNull(readCardBytes(conversation))
+                requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).use { it.write(card) }
             } else {
-                val chat = readChat(conversation, null)
-                val turns = chat.messages.map { ChatTurn(it.role, it.content) }
+                val backup = readBackup(conversation)
                 requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).use {
-                    ChatBackups.write(it, ChatBackup(card, turns, chat.backupAlternatives(), conversation.title))
+                    ChatBackups.write(it, backup)
                 }
             }
         }
         mutable.update { it.copy(notice = if (cardOnly) R.string.card_exported else R.string.backup_exported) }
+    }
+
+    fun exportLibrary(uri: Uri) = work(R.string.error_export) {
+        withContext(Dispatchers.IO) {
+            val conversations = storage.dao.conversations()
+            val index = conversations.map { LibraryChat(it.updatedAt, it.isArchived) }
+            val staged = File.createTempFile("nicecard-library-", ".zip", app.cacheDir)
+            try {
+                ChatLibrary.write(staged.outputStream(), index) { position -> readBackup(conversations[position]) }
+                requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).use { destination ->
+                    staged.inputStream().use { it.copyTo(destination) }
+                }
+            } finally {
+                staged.delete()
+            }
+        }
+        mutable.update { it.copy(notice = R.string.backup_exported) }
+    }
+
+    private fun readCardBytes(conversation: Conversation): ByteArray? =
+        if (conversation.isPlain) null else storage.originalCard(conversation).inputStream().use {
+            it.readBounded(CharacterCards.MAX_FILE_BYTES)
+        }
+
+    private suspend fun readBackup(conversation: Conversation): ChatBackup {
+        val chat = readChat(conversation, null)
+        val turns = chat.messages.map { ChatTurn(it.role, it.content) }
+        return ChatBackup(readCardBytes(conversation), turns, chat.backupAlternatives(), conversation.title)
     }
 
     fun dismissNotice() = mutable.update { it.copy(notice = null) }
@@ -181,15 +211,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         alternatives: Map<Int, List<String>> = emptyMap(),
         title: String? = null,
     ) {
-        val conversation = Conversation(
-            id = UUID.randomUUID().toString(),
-            title = title ?: card?.name ?: suggestedConversationTitle(turns),
-            isPng = bytes?.let(CharacterCards::isPng) == true,
-            updatedAt = System.currentTimeMillis(),
-            isPlain = card == null,
-        )
+        val backup = ChatBackup(bytes, turns, alternatives, title)
         val active = withContext(NonCancellable + Dispatchers.IO) {
-            storage.create(conversation, bytes, turns, alternatives)
+            val conversation = storage.create(backup, card)
             readChat(conversation, card)
         }
         mutable.update { it.copy(active = active, imported = null, draft = "") }

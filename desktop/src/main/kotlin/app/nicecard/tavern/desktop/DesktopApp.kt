@@ -192,12 +192,23 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                 tr("Import chat", "导入聊天"),
                                 FileNameExtensionFilter(tr("Chat files (ZIP, JSONL)", "聊天文件（ZIP、JSONL）"), "zip", "jsonl"),
                             )?.let {
-                                showNewChat()
-                                tavern.importConversation(it)
+                                search = ""
+                                archivedOnly = false
+                                tavern.importConversation(it, onOpened = ::showNewChat)
                             }
                         },
                         enabled = interactive,
                     ) { Text(tr("Import chat", "导入聊天")) }
+                    if (state.sessions.isNotEmpty()) {
+                        TextButton(
+                            onClick = {
+                                chooseFile(tr("Back up all chats", "备份全部会话"), backupFileFilter(), "nicecard-library.zip")
+                                    ?.let(tavern::exportLibrary)
+                            },
+                            enabled = interactive,
+                        ) { Text(tr("Back up all chats", "备份全部会话")) }
+                    }
+                    if (!wide && state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     HorizontalDivider()
                     if (archivedOnly || state.sessions.any { it.isArchived }) {
                         FilterChip(

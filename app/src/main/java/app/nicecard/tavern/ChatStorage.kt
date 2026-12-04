@@ -15,7 +15,11 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.InputStream
+import java.util.UUID
 
 @Entity
 internal data class Conversation(
@@ -175,11 +179,20 @@ internal class ChatStorage(private val context: Context) {
     )
 
     suspend fun create(
-        conversation: Conversation,
-        bytes: ByteArray? = null,
-        turns: List<ChatTurn> = emptyList(),
-        alternatives: Map<Int, List<String>> = emptyMap(),
-    ) {
+        backup: ChatBackup,
+        card: CharacterCard?,
+        updatedAt: Long = System.currentTimeMillis(),
+        archived: Boolean = false,
+    ): Conversation {
+        val bytes = backup.originalCard
+        val conversation = Conversation(
+            id = UUID.randomUUID().toString(),
+            title = backup.title ?: card?.name ?: suggestedConversationTitle(backup.turns),
+            isPng = bytes?.let(CharacterCards::isPng) == true,
+            updatedAt = updatedAt,
+            isPlain = card == null,
+            isArchived = archived,
+        )
         require(conversation.isPlain == (bytes == null))
         val file = bytes?.let { originalCard(conversation) }
         try {
@@ -189,16 +202,33 @@ internal class ChatStorage(private val context: Context) {
             }
             db.withTransaction {
                 dao.insertConversation(conversation)
-                val ids = dao.insertMessages(turns.map {
+                val ids = dao.insertMessages(backup.turns.map {
                     Message(conversationId = conversation.id, role = it.role, content = it.content)
                 })
-                if (alternatives.isNotEmpty()) dao.insertVariants(alternatives.flatMap { (index, replies) ->
+                if (backup.alternatives.isNotEmpty()) dao.insertVariants(backup.alternatives.flatMap { (index, replies) ->
                     replies.map { ReplyVariant(messageId = ids[index], content = it) }
                 })
             }
         } catch (problem: Exception) {
             file?.delete()
             throw problem
+        }
+        return conversation
+    }
+
+    suspend fun restoreLibrary(source: InputStream) = withContext(NonCancellable) {
+        val importedCards = mutableListOf<File>()
+        try {
+            db.withTransaction {
+                ChatLibrary.read(source) { record, backup ->
+                    val card = backup.originalCard?.let(CharacterCards::read)
+                    val conversation = create(backup, card, record.updatedAt, record.archived)
+                    if (card != null) importedCards.add(originalCard(conversation))
+                }
+            }
+        } catch (failure: Exception) {
+            importedCards.forEach { it.delete() }
+            throw failure
         }
     }
 
