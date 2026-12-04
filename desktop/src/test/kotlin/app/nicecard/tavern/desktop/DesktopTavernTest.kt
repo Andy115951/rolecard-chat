@@ -855,6 +855,57 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun attachesWorldInfoToOneChatAndKeepsItThroughBranchAndRestore() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val source = Files.writeString(root.resolve("Glass garden.json"), """
+            {"entries":{"0":{"key":["gate"],"content":"The iron gate opens with a blue key."}}}
+        """.trimIndent())
+        val store = DesktopStorage(root.resolve("chats"))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val connection = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
+                val tavern = DesktopTavern(scope, store, TestConnections(connection))
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                tavern.newChat()?.join()
+                val id = requireNotNull(tavern.state.value.active).summary.id
+                tavern.draft("Where is the gate?")
+                tavern.importWorldInfo(id, source)
+                val attached = withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.worldInfo != null } }
+                assertEquals("Where is the gate?", attached.draft)
+                assertEquals(0, server.requestCount)
+                val invalid = Files.writeString(root.resolve("Invalid.json"), """{"entries":[]}""")
+                tavern.importWorldInfo(id, invalid)
+                withTimeout(5_000) { tavern.state.first { !it.busy && it.feedback != null } }
+                assertEquals("Glass garden", store.open(id).backup.worldInfo?.name)
+
+                server.enqueue(stream("Try the blue key."))
+                tavern.send()
+                withTimeout(5_000) { tavern.state.first { it.partial == null && it.active?.backup?.turns?.size == 2 } }
+                val payload = JSONObject(server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8()).getJSONArray("messages")
+                assertEquals("The iron gate opens with a blue key.", payload.getJSONObject(0).getString("content"))
+
+                tavern.branchFromMessage(0)
+                val branch = withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.summary?.id != id }.active!! }
+                val archive = root.resolve("branch.zip")
+                tavern.export(archive, ChatExportFormat.Backup)
+                withTimeout(5_000) { tavern.state.first { !it.busy && Files.exists(archive) } }
+                val restored = ChatBackups.read(Files.newInputStream(archive))
+                assertNull(restored.originalCard)
+                assertArrayEquals(Files.readAllBytes(source), requireNotNull(restored.worldInfo).original)
+                assertEquals(listOf(ChatTurn("user", "Where is the gate?")), restored.turns)
+
+                tavern.removeWorldInfo()
+                withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.worldInfo == null } }
+                assertNull(store.open(branch.summary.id).backup.worldInfo)
+                assertEquals("Glass garden", store.open(id).backup.worldInfo?.name)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun stopsAndContinuesAReplyWithoutAddingAnotherUserTurn() = runBlocking {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

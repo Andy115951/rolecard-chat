@@ -33,6 +33,8 @@ data class LoreEntry(
 
 enum class LoreSecondaryRule { Any, NotAll, None, All }
 
+data class LoreBook(val entries: List<LoreEntry>, val scanDepth: Int, val recursive: Boolean)
+
 data class ChatTurn(val role: String, val content: String)
 
 const val DEFAULT_USER_NAME = "User"
@@ -85,9 +87,9 @@ private fun containsLoreKey(text: String, key: String, caseSensitive: Boolean, w
 private fun Char?.isLoreWordCharacter(): Boolean = this != null &&
     (this in 'A'..'Z' || this in 'a'..'z' || this in '0'..'9' || this == '_')
 
-private fun CharacterCard.activeLore(history: List<ChatTurn>): List<LoreEntry> {
+private fun List<LoreEntry>.activeLore(history: List<ChatTurn>, scanDepth: Int, recursiveLore: Boolean): List<LoreEntry> {
     val historyByDepth = mutableMapOf<Int, String>()
-    val matches = lore.map { entry ->
+    val matches = map { entry ->
         val depth = entry.scanDepth ?: scanDepth
         val scanText = historyByDepth.getOrPut(depth) {
             history.takeLast(depth).joinToString("\n") { it.content }.takeLast(HISTORY_CHARACTER_LIMIT)
@@ -146,13 +148,23 @@ private fun recentHistory(history: List<ChatTurn>): RecentHistory {
     return RecentHistory(turns.asReversed())
 }
 
-fun chatContext(card: CharacterCard?, history: List<ChatTurn>, userName: String = ""): List<ChatTurn> {
+fun chatContext(
+    card: CharacterCard?,
+    history: List<ChatTurn>,
+    userName: String = "",
+    worldInfo: LoreBook? = null,
+): List<ChatTurn> {
     val (recent, shortenedFirst) = recentHistory(history)
     val requestHistory = if (shortenedFirst) recent.toMutableList().apply {
         this[0] = first().copy(content = OMITTED_PREFIX + first().content)
     } else recent
-    if (card == null) return requestHistory
-    val activeLore = card.activeLore(recent)
+    val attached = worldInfo?.let { it.entries.activeLore(recent, it.scanDepth, it.recursive) }.orEmpty()
+    if (card == null) {
+        val setting = attached.joinToString("\n") { it.content }.take(12_000)
+        return if (setting.isBlank()) requestHistory
+        else listOf(ChatTurn("system", addNames(setting, "Assistant", userName))) + requestHistory
+    }
+    val activeLore = (card.lore.activeLore(recent, card.scanDepth, card.recursiveLore) + attached).sortedBy { it.order }
     fun lore(after: Boolean) = activeLore.filter { it.afterCharacter == after }
         .joinToString("\n") { it.content }.take(6_000)
 

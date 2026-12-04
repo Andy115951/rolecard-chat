@@ -19,6 +19,15 @@
     <string name="clear_search">清除</string>
     <string name="no_matching_chats">没有匹配的会话，试试其他关键词。</string>
     <string name="rename_chat">重命名会话</string>
+    <string name="world_info">世界书</string>
+    <string name="world_info_prompt">选择 SillyTavern 导出的世界书 JSON。匹配到的条目会发给模型。</string>
+    <string name="world_info_import">导入 JSON</string>
+    <string name="world_info_replace">替换 JSON</string>
+    <string name="world_info_remove">从聊天移除</string>
+    <string name="world_info_attached">世界书已添加到此聊天。</string>
+    <string name="world_info_removed">世界书已从此聊天移除。</string>
+    <string name="world_info_limited">部分条目使用了高级规则或超出导入上限，已跳过。</string>
+    <string name="error_world_info">无法导入。请选择不超过 512 KB 的 SillyTavern 世界书 JSON 文件。</string>
     <string name="my_name">我的称呼</string>
     <string name="roleplay_name">角色聊天称呼</string>
     <string name="roleplay_name_hint">留空使用 User。此称呼会随之后的消息发给模型。</string>

@@ -83,6 +83,8 @@ import app.nicecard.tavern.ui.ModelCatalogLabels
 import app.nicecard.tavern.ui.ModelCatalogPicker
 import app.nicecard.tavern.ui.EditChatLabelDialog
 import app.nicecard.tavern.ui.SavedConnections
+import app.nicecard.tavern.ui.WorldInfoDialog
+import app.nicecard.tavern.ui.WorldInfoLabels
 import kotlinx.coroutines.launch
 import java.awt.Desktop
 import java.awt.Frame
@@ -348,6 +350,7 @@ private fun ColumnScope.ChatPane(
     var menu by remember(active.summary.id) { mutableStateOf(false) }
     var renaming by remember(active.summary.id) { mutableStateOf(false) }
     var editingName by remember(active.summary.id) { mutableStateOf(false) }
+    var worldInfoOpen by remember(active.summary.id) { mutableStateOf(false) }
     var confirmingDeletion by remember(active.summary.id) { mutableStateOf(false) }
     var searching by remember(active.summary.id) { mutableStateOf(false) }
     var searchQuery by remember(active.summary.id) { mutableStateOf("") }
@@ -407,6 +410,10 @@ private fun ColumnScope.ChatPane(
                 DropdownMenuItem(
                     text = { Text(tr("Rename chat", "重命名会话")) },
                     onClick = { menu = false; renaming = true },
+                )
+                DropdownMenuItem(
+                    text = { Text(tr("World info", "世界书")) },
+                    onClick = { menu = false; focus.clearFocus(); worldInfoOpen = true },
                 )
                 DropdownMenuItem(
                     text = {
@@ -557,6 +564,30 @@ private fun ColumnScope.ChatPane(
             val bottomItems = if (state.partial != null) 1 else 0
             scope.launch { messageList.scrollToItem(turns.lastIndex - index + bottomItems) }
         },
+    )
+    if (worldInfoOpen) WorldInfoDialog(
+        world = active.backup.worldInfo,
+        labels = WorldInfoLabels(
+            tr("World info", "世界书"),
+            tr(
+                "Choose a SillyTavern World Info JSON file. Matching entries are sent to your model.",
+                "选择 SillyTavern 导出的世界书 JSON。匹配到的条目会发给模型。",
+            ),
+            worldInfoLimited(),
+            tr("Import JSON", "导入 JSON"),
+            tr("Replace JSON", "替换 JSON"),
+            tr("Remove from chat", "从聊天移除"),
+            tr("Close", "关闭"),
+        ),
+        selectFile = {
+            worldInfoOpen = false
+            chooseFile(
+                tr("Import world info", "导入世界书"),
+                FileNameExtensionFilter(tr("World info (JSON)", "世界书（JSON）"), "json"),
+            )?.let { tavern.importWorldInfo(active.summary.id, it) }
+        },
+        remove = { worldInfoOpen = false; tavern.removeWorldInfo() },
+        close = { worldInfoOpen = false },
     )
     if (renaming) EditChatLabelDialog(
         initialValue = active.summary.title,

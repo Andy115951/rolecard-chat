@@ -115,6 +115,8 @@ import app.nicecard.tavern.ui.RecentCharacterLabels
 import app.nicecard.tavern.ui.RecentCharacterPicker
 import app.nicecard.tavern.ui.EditChatLabelDialog
 import app.nicecard.tavern.ui.SavedConnections
+import app.nicecard.tavern.ui.WorldInfoDialog
+import app.nicecard.tavern.ui.WorldInfoLabels
 import kotlinx.coroutines.launch
 import java.io.File
 import java.text.DateFormat
@@ -192,6 +194,12 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
         historyCardId = cardId
         // Document providers give .jsonl files several different MIME types.
         historyPicker.launch(arrayOf("*/*"))
+    }
+    var worldChatId by rememberSaveable { mutableStateOf<String?>(null) }
+    val worldPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val id = worldChatId
+        worldChatId = null
+        if (uri != null && id != null) tavern.importWorldInfo(id, uri)
     }
     var exportId by rememberSaveable { mutableStateOf<String?>(null) }
     var exportFormat by rememberSaveable { mutableStateOf(ChatExportFormat.Backup) }
@@ -275,6 +283,10 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
                 tavern,
                 copy = copyMessage,
                 importHistory = { pickHistory(active.conversation.id) },
+                selectWorldInfo = {
+                    worldChatId = active.conversation.id
+                    worldPicker.launch(arrayOf("*/*"))
+                },
                 export = { format -> export(active.conversation, format) },
             )
             else -> HomeScreen(
@@ -521,12 +533,14 @@ private fun ConversationScreen(
     tavern: TavernViewModel,
     copy: (String) -> Unit,
     importHistory: () -> Unit,
+    selectWorldInfo: () -> Unit,
     export: (ChatExportFormat) -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var editingId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var renaming by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var editingName by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var worldInfoOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var confirmingDeletion by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var searching by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var searchQuery by rememberSaveable(chat.conversation.id) { mutableStateOf("") }
@@ -607,6 +621,10 @@ private fun ConversationScreen(
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.rename_chat)) },
                         onClick = { menuOpen = false; renaming = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.world_info)) },
+                        onClick = { menuOpen = false; focus.clearFocus(); worldInfoOpen = true },
                     )
                     DropdownMenuItem(
                         text = {
@@ -752,6 +770,21 @@ private fun ConversationScreen(
             val bottomItems = if (state.streaming) 2 else 1
             scope.launch { messageList.scrollToItem(chat.messages.lastIndex - index + bottomItems) }
         },
+    )
+    if (worldInfoOpen) WorldInfoDialog(
+        world = chat.worldInfo,
+        labels = WorldInfoLabels(
+            stringResource(R.string.world_info),
+            stringResource(R.string.world_info_prompt),
+            stringResource(R.string.world_info_limited),
+            stringResource(R.string.world_info_import),
+            stringResource(R.string.world_info_replace),
+            stringResource(R.string.world_info_remove),
+            stringResource(R.string.close_models),
+        ),
+        selectFile = { worldInfoOpen = false; selectWorldInfo() },
+        remove = { worldInfoOpen = false; tavern.removeWorldInfo() },
+        close = { worldInfoOpen = false },
     )
     if (renaming) EditChatLabelDialog(
         initialValue = chat.conversation.title,

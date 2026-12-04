@@ -8,6 +8,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
@@ -64,6 +65,18 @@ internal data class ReplyVariant(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val messageId: Long,
     val content: String,
+)
+
+@Entity(foreignKeys = [ForeignKey(
+    entity = Conversation::class,
+    parentColumns = ["id"],
+    childColumns = ["conversationId"],
+    onDelete = ForeignKey.CASCADE,
+)])
+internal data class ChatWorldInfo(
+    @PrimaryKey val conversationId: String,
+    val name: String,
+    val bytes: ByteArray,
 )
 
 internal data class UntitledConversation(val id: String, val firstMessage: String?)
@@ -129,9 +142,18 @@ internal interface TavernDao {
 
     @Query("UPDATE Conversation SET updatedAt = :time WHERE id = :id")
     suspend fun touch(id: String, time: Long)
+
+    @Query("SELECT * FROM ChatWorldInfo WHERE conversationId = :id")
+    suspend fun worldInfo(id: String): ChatWorldInfo?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveWorldInfo(world: ChatWorldInfo)
+
+    @Query("DELETE FROM ChatWorldInfo WHERE conversationId = :id")
+    suspend fun removeWorldInfo(id: String)
 }
 
-@Database(entities = [Conversation::class, Message::class, ReplyVariant::class], version = 5)
+@Database(entities = [Conversation::class, Message::class, ReplyVariant::class, ChatWorldInfo::class], version = 6)
 internal abstract class TavernDatabase : RoomDatabase() {
     abstract fun dao(): TavernDao
 
@@ -166,9 +188,19 @@ internal abstract class TavernDatabase : RoomDatabase() {
             }
         }
 
+        private val addWorldInfo = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS ChatWorldInfo (conversationId TEXT NOT NULL PRIMARY KEY, " +
+                        "name TEXT NOT NULL, bytes BLOB NOT NULL, FOREIGN KEY(conversationId) " +
+                        "REFERENCES Conversation(id) ON UPDATE NO ACTION ON DELETE CASCADE)",
+                )
+            }
+        }
+
         fun get(context: Context): TavernDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, TavernDatabase::class.java, "nicecard.db")
-                .addMigrations(addPlainConversations, addReplyVariants, addArchivedConversations, addUserNames)
+                .addMigrations(addPlainConversations, addReplyVariants, addArchivedConversations, addUserNames, addWorldInfo)
                 .build().also { instance = it }
         }
     }
@@ -257,6 +289,7 @@ internal class ChatStorage(private val context: Context) {
             }
             db.withTransaction {
                 dao.insertConversation(conversation)
+                backup.worldInfo?.let { setWorldInfo(conversation.id, it) }
                 val ids = dao.insertMessages(backup.turns.map {
                     Message(conversationId = conversation.id, role = it.role, content = it.content)
                 })
@@ -302,6 +335,13 @@ internal class ChatStorage(private val context: Context) {
 
     suspend fun variants(id: String): Map<Long, List<String>> =
         dao.variants(id).groupBy({ it.messageId }, { it.content })
+
+    suspend fun worldInfo(id: String): WorldInfo? = dao.worldInfo(id)?.let { WorldInfo.read(it.bytes, it.name) }
+
+    suspend fun setWorldInfo(id: String, world: WorldInfo?) {
+        if (world == null) dao.removeWorldInfo(id)
+        else dao.saveWorldInfo(ChatWorldInfo(id, world.name, world.original))
+    }
 
     suspend fun regenerate(id: String, messageId: Long, reply: String) = db.withTransaction {
         val last = requireNotNull(dao.latestMessage(id))

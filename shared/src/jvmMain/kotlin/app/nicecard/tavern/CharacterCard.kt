@@ -133,12 +133,7 @@ object CharacterCards {
                         afterCharacter = position == "after_char",
                         scanDepth = extensions?.optInt("scan_depth", -1)?.takeIf { it >= 0 }?.coerceAtMost(MAX_LORE_SCAN_DEPTH),
                         matchWholeWords = extensions?.optBoolean("match_whole_words") == true,
-                        secondaryRule = when (selectiveLogic) {
-                            1 -> LoreSecondaryRule.NotAll
-                            2 -> LoreSecondaryRule.None
-                            3 -> LoreSecondaryRule.All
-                            else -> LoreSecondaryRule.Any
-                        },
+                        secondaryRule = secondaryLoreRule(selectiveLogic),
                         excludeRecursion = extensions?.optBoolean("exclude_recursion") == true,
                         preventRecursion = extensions?.optBoolean("prevent_recursion") == true,
                     ),

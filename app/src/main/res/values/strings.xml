@@ -19,6 +19,15 @@
     <string name="clear_search">Clear</string>
     <string name="no_matching_chats">No matching chats. Try another title.</string>
     <string name="rename_chat">Rename chat</string>
+    <string name="world_info">World info</string>
+    <string name="world_info_prompt">Choose a SillyTavern World Info JSON file. Matching entries are sent to your model.</string>
+    <string name="world_info_import">Import JSON</string>
+    <string name="world_info_replace">Replace JSON</string>
+    <string name="world_info_remove">Remove from chat</string>
+    <string name="world_info_attached">World info attached to this chat.</string>
+    <string name="world_info_removed">World info removed from this chat.</string>
+    <string name="world_info_limited">Some entries use advanced rules or exceed the import limit.</string>
+    <string name="error_world_info">Couldn’t import this file. Choose a SillyTavern World Info JSON file up to 512 KB.</string>
     <string name="my_name">My name</string>
     <string name="roleplay_name">Roleplay name</string>
     <string name="roleplay_name_hint">Leave blank to use User. This name is sent to the model with future messages.</string>

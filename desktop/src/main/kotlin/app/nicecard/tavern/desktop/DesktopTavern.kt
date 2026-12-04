@@ -19,12 +19,14 @@ import app.nicecard.tavern.recentCharacters
 import app.nicecard.tavern.ModelEndpoint
 import app.nicecard.tavern.ModelError
 import app.nicecard.tavern.ReplyStopped
+import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.addNames
 import app.nicecard.tavern.chatContext
 import app.nicecard.tavern.cleanConversationTitle
 import app.nicecard.tavern.canExtendReply
 import app.nicecard.tavern.continueReplyPrompt
 import app.nicecard.tavern.extendReply
+import app.nicecard.tavern.readBounded
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -114,6 +116,34 @@ internal class DesktopTavern(
         prepareCharacterChat(selection, showCompatibility = selection.card.hasUnsupportedFeatures)
     }
 
+    fun importWorldInfo(id: UUID, path: Path) {
+        val session = state.value.active?.takeIf { it.summary.id == id } ?: return
+        work(tr(
+            "Couldn’t import this file. Choose a SillyTavern World Info JSON file up to 512 KB.",
+            "无法导入。请选择不超过 512 KB 的 SillyTavern 世界书 JSON 文件。",
+        )) {
+            val updated = withContext(Dispatchers.IO) {
+                val bytes = Files.newInputStream(path).use { it.readBounded(WorldInfo.MAX_FILE_BYTES) }
+                val world = WorldInfo.read(bytes, path.fileName.toString().substringBeforeLast('.'))
+                storage.save(session, session.backup.copy(worldInfo = world))
+            }
+            state.update { it.copy(active = updated) }
+            feedback(if (updated.backup.worldInfo?.limited == true) worldInfoLimited()
+            else tr("World info attached to this chat.", "世界书已添加到此聊天。"))
+            refresh()
+        }
+    }
+
+    fun removeWorldInfo() {
+        val session = state.value.active?.takeIf { it.backup.worldInfo != null } ?: return
+        work(tr("Couldn’t save the conversation.", "无法保存会话。")) {
+            val updated = withContext(Dispatchers.IO) { storage.save(session, session.backup.copy(worldInfo = null)) }
+            state.update { it.copy(active = updated) }
+            feedback(tr("World info removed from this chat.", "世界书已从此聊天移除。"))
+            refresh()
+        }
+    }
+
     fun newChatWithCharacter() {
         val session = state.value.active ?: return
         val card = session.card ?: return
@@ -185,7 +215,9 @@ internal class DesktopTavern(
                         return@withContext null
                     }
                     val backup = if (card == null) ChatImports.read(input, name)
-                    else ChatImports.readSillyTavern(input, name, card).copy(userName = source?.userName.orEmpty())
+                    else ChatImports.readSillyTavern(input, name, card).copy(
+                        userName = source?.userName.orEmpty(), worldInfo = source?.worldInfo,
+                    )
                     storage.create(backup)
                 }
             }
@@ -412,7 +444,7 @@ internal class DesktopTavern(
                 val context = withContext(Dispatchers.Default) {
                     val turns = session.backup.turns
                     val history = if (action == ReplyAction.Regenerate) turns.dropLast(1) else turns
-                    val request = chatContext(session.card, history, session.backup.userName)
+                    val request = chatContext(session.card, history, session.backup.userName, session.backup.worldInfo?.lore)
                     if (action == ReplyAction.Continue) request + continueReplyPrompt else request
                 }
                 model.reply(connection, context).collect { delta ->
@@ -550,6 +582,9 @@ internal fun canRegenerate(turns: List<ChatTurn>): Boolean =
 
 private fun replySizeError() =
     tr("The continuation is too long to save. Your original reply is still here.", "续写太长，无法保存。原回复仍保留。")
+
+internal fun worldInfoLimited() =
+    tr("Some entries use advanced rules or exceed the import limit.", "部分条目使用了高级规则或超出导入上限，已跳过。")
 
 internal fun sessionTitle(session: SessionSummary) = session.title.ifBlank { tr("Free chat", "自由聊天") }
 

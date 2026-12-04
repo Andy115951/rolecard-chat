@@ -17,14 +17,17 @@ data class ChatBackup(
     val alternatives: Map<Int, List<String>> = emptyMap(),
     val title: String? = null,
     val userName: String = "",
+    val worldInfo: WorldInfo? = null,
 )
 
 object ChatBackups {
     private const val FORMAT = "nicecard-conversation"
-    private const val VERSION = 2
+    private const val REPLY_VARIANTS_VERSION = 2
+    private const val WORLD_INFO_VERSION = 3
     private const val MANIFEST = "conversation.json"
     private const val PNG = "card.png"
     private const val JSON = "card.json"
+    private const val WORLD_INFO = "world-info.json"
     private const val MAX_METADATA = 16 * 1024 * 1024
     internal const val MAX_TURNS = 20_000
     internal const val MAX_TURN_CHARS = 256 * 1024
@@ -38,6 +41,7 @@ object ChatBackups {
         ZipOutputStream(destination).use { zip ->
             zip.entry(MANIFEST, metadata)
             if (filename != null) zip.entry(filename, requireNotNull(card))
+            backup.worldInfo?.let { zip.entry(WORLD_INFO, it.original) }
         }
     }
 
@@ -79,12 +83,13 @@ object ChatBackups {
         }
         val metadata = JSONObject()
             .put("format", FORMAT)
-            .put("version", VERSION)
+            .put("version", if (backup.worldInfo == null) REPLY_VARIANTS_VERSION else WORLD_INFO_VERSION)
             .put("card", filename ?: JSONObject.NULL)
             .put("messages", turns)
             .apply {
                 backup.title?.let(::cleanConversationTitle)?.takeIf(String::isNotEmpty)?.let { put("title", it) }
                 cleanConversationTitle(backup.userName).takeIf(String::isNotEmpty)?.let { put("userName", it) }
+                backup.worldInfo?.let { put("worldInfoName", it.name) }
             }
             .toString().encodeToByteArray()
         require(metadata.size <= MAX_METADATA)
@@ -103,6 +108,7 @@ object ChatBackups {
                         require(PNG !in entries && JSON !in entries)
                         CharacterCards.MAX_FILE_BYTES
                     }
+                    WORLD_INFO -> WorldInfo.MAX_FILE_BYTES
                     else -> error("Unexpected backup entry")
                 }
                 require(entry.size in -1L..limit.toLong())
@@ -113,7 +119,10 @@ object ChatBackups {
 
         val manifest = JSONObject(entries.getValue(MANIFEST).decodeToString(throwOnInvalidSequence = true))
         val version = manifest.get("version")
-        require(manifest.get("format") == FORMAT && (version == 1 || version == VERSION))
+        require(manifest.get("format") == FORMAT && version is Int && version in 1..WORLD_INFO_VERSION)
+        val worldInfo = if (version == WORLD_INFO_VERSION) {
+            WorldInfo.read(entries.remove(WORLD_INFO) ?: error("Missing world info"), manifest.get("worldInfoName") as String)
+        } else null
         val cardName = manifest.get("card")
         val card = when (cardName) {
             JSONObject.NULL -> {
@@ -137,7 +146,7 @@ object ChatBackups {
             val content = message.get("content") as String
             require(role in roles && content.length <= MAX_TURN_CHARS)
             val turn = ChatTurn(role, content)
-            if (version == VERSION && message.has("alternatives")) {
+            if (version >= REPLY_VARIANTS_VERSION && message.has("alternatives")) {
                 val replies = message.getJSONArray("alternatives")
                 require(replies.length() >= 2)
                 val values = List(replies.length()) { replies.get(it) as String }
@@ -148,7 +157,7 @@ object ChatBackups {
         }
         val title = (manifest.opt("title") as? String)?.let(::cleanConversationTitle)?.ifBlank { null }
         val userName = (manifest.opt("userName") as? String)?.let(::cleanConversationTitle).orEmpty()
-        return ChatBackup(card, turns, alternatives, title, userName)
+        return ChatBackup(card, turns, alternatives, title, userName, worldInfo)
     }
 
     private fun validateAlternatives(turn: ChatTurn, replies: List<String>) {

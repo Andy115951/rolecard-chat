@@ -3,8 +3,10 @@ package app.nicecard.tavern
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
@@ -27,6 +29,54 @@ class ChatBackupsTest {
         assertNull(recovered.originalCard)
         assertEquals(turns, recovered.turns)
         assertEquals("Moonlit archive", recovered.title)
+    }
+
+    @Test
+    fun restoresAnIndependentWorldWithoutACharacterCard() {
+        val original = requireNotNull(javaClass.getResourceAsStream("/glass-garden-world.json")).use { it.readBytes() }
+        val world = WorldInfo.read(original, "  Glass\n garden  ")
+        val chat = listOf(ChatTurn("user", "Where is the gate?"), ChatTurn("assistant", "Look west."))
+        val alternatives = mapOf(1 to listOf("Look west.", "Use the map."))
+        val restored = roundTrip(ChatBackup(null, chat, alternatives, worldInfo = world))
+        val info = requireNotNull(restored.worldInfo)
+        assertNull(restored.originalCard)
+        assertEquals(chat, restored.turns)
+        assertEquals(alternatives, restored.alternatives)
+        assertEquals("Glass garden", info.name)
+        assertArrayEquals(original, info.original)
+        assertTrue(info.limited)
+
+        val context = chatContext(null, chat, worldInfo = info.lore)
+        assertEquals("system", context.first().role)
+        assertEquals(chat, context.drop(1))
+        assertTrue(context.first().content.contains("glass garden"))
+        assertTrue(context.first().content.contains("blue key"))
+        assertFalse(context.first().content.contains("red door"))
+        assertFalse(context.first().content.contains("silver door"))
+        for (text in listOf("The gatehouse is tall.", "Paint the gate.")) {
+            val request = chatContext(null, listOf(ChatTurn("user", text)), worldInfo = info.lore)
+            assertTrue(request.first().content.contains("glass garden"))
+            assertFalse(request.first().content.contains("blue key"))
+        }
+    }
+
+    @Test
+    fun standaloneRecursionUsesTheExplicitSourceBookPreference() {
+        val data = """{
+           "originalData":{"recursive_scanning":true,"scan_depth":0},
+           "entries":{
+               "0":{"key":[],"constant":true,"content":"The garden has a fountain."},
+               "1":{"key":["fountain"],"content":"There is a stone crab."},
+               "2":{"key":["fountain"],"content":"An excluded note.","excludeRecursion":true},
+               "3":{"key":["lantern"],"content":"A lantern on the steps."}
+           }
+        }""".encodeToByteArray()
+        val info = WorldInfo.read(data, "Garden")
+        val history = listOf(ChatTurn("user", "Find the lantern."))
+        val prompt = chatContext(null, history, worldInfo = info.lore).first().content
+        assertTrue(prompt.contains("stone crab"))
+        assertFalse(prompt.contains("excluded note"))
+        assertFalse(prompt.contains("lantern on the steps"))
     }
 
     @Test

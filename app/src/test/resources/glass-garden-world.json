@@ -1,0 +1,28 @@
+{
+  "entries": {
+    "0": {
+      "key": [],
+      "constant": true,
+      "content": "The glass garden opens at dusk.",
+      "order": 1
+    },
+    "1": {
+      "key": ["gate"],
+      "keysecondary": ["paint"],
+      "selective": true,
+      "selectiveLogic": 2,
+      "matchWholeWords": true,
+      "content": "The iron gate opens with a blue key.",
+      "order": 2
+    },
+    "2": {
+      "key": ["gate"],
+      "disable": true,
+      "content": "The disabled note mentions a red door."
+    },
+    "3": {
+      "key": ["/gate/i"],
+      "content": "The expression-only note mentions a silver door."
+    }
+  }
+}
