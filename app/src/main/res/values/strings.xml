@@ -38,6 +38,12 @@
     <string name="reply_stopped">Reply stopped. You can retry your last message.</string>
     <string name="first_message_hint">Send a message to begin.</string>
     <string name="connection_hint">Use an API key from the selected provider. Requests go directly to that service.</string>
+    <string name="test_connection">Test connection</string>
+    <string name="connection_testing">Testing…</string>
+    <string name="connection_test_hint">Sends a short test message and may use provider credits.</string>
+    <string name="connection_test_passed">The model returned a reply.</string>
+    <string name="connection_test_timeout">The model took too long to reply. Try again or choose another model.</string>
+    <string name="connection_test_reply">The service didn’t return a usable reply. Check the model ID or try again.</string>
     <string name="model_provider">Provider</string>
     <string name="provider_deepseek">DeepSeek</string>
     <string name="provider_openai">OpenAI</string>
@@ -55,6 +61,7 @@
     <string name="error_secure_storage">Couldn’t save your connection securely.</string>
     <string name="error_profile">Check the HTTPS address, model ID and API key.</string>
     <string name="error_auth">Access denied. Check your API key and model permissions.</string>
+    <string name="error_quota">Check your provider balance or quota.</string>
     <string name="error_endpoint">The service or model was not found. Check the API address and model ID.</string>
     <string name="error_rate">The service is limiting requests. Try again later.</string>
     <string name="error_empty">The model returned an empty reply. Try again or change the model.</string>

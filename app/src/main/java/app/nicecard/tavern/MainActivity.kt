@@ -60,6 +60,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -91,6 +92,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import app.nicecard.tavern.ui.ChatComposer
+import app.nicecard.tavern.ui.ConnectionTestControls
 import app.nicecard.tavern.ui.ConversationSearchField
 import app.nicecard.tavern.ui.RenameConversationDialog
 import java.io.File
@@ -724,6 +726,10 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
     var apiKey by remember { mutableStateOf("") }
     var menuOpen by remember { mutableStateOf(false) }
     val hasSavedKey = saved?.matchesAddress(address) == true
+    val checking = state.connectionTest == ConnectionTest.Checking
+    DisposableEffect(tavern) {
+        onDispose(tavern::resetConnectionTest)
+    }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -733,7 +739,7 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
         }
         Text(stringResource(R.string.model_settings), style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Serif))
         Text(stringResource(R.string.connection_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        val invalid = state.error == R.string.error_profile
+        val invalid = state.error == R.string.error_profile || state.connectionTest == ConnectionTest.Invalid
         ExposedDropdownMenuBox(
             expanded = menuOpen,
             onExpandedChange = { menuOpen = it },
@@ -759,6 +765,7 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                         onClick = {
                             menuOpen = false
                             if (provider != option) {
+                                tavern.resetConnectionTest()
                                 provider = option
                                 address = option.address
                                 model = option.model
@@ -772,18 +779,18 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
         }
         if (provider == ModelPreset.Custom) {
             OutlinedTextField(
-                address, { address = it }, Modifier.fillMaxWidth(),
+                address, { address = it; tavern.resetConnectionTest() }, Modifier.fillMaxWidth(),
                 label = { Text(stringResource(R.string.api_url)) }, singleLine = true, isError = invalid,
                 placeholder = { Text("https://api.example.com/v1") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             )
         }
         OutlinedTextField(
-            model, { model = it }, Modifier.fillMaxWidth(),
+            model, { model = it; tavern.resetConnectionTest() }, Modifier.fillMaxWidth(),
             label = { Text(stringResource(R.string.model_id)) }, singleLine = true, isError = invalid,
         )
         OutlinedTextField(
-            apiKey, { apiKey = it }, Modifier.fillMaxWidth(),
+            apiKey, { apiKey = it; tavern.resetConnectionTest() }, Modifier.fillMaxWidth(),
             label = { Text(stringResource(R.string.api_key)) }, singleLine = true, isError = invalid,
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -792,15 +799,36 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
             } else null,
         )
         state.error?.let { InlineError(it) }
+        ConnectionTestControls(
+            buttonLabel = stringResource(if (checking) R.string.connection_testing else R.string.test_connection),
+            hint = stringResource(R.string.connection_test_hint),
+            result = state.connectionTest?.takeUnless { checking }?.let { stringResource(it.message()) },
+            failed = state.connectionTest != ConnectionTest.Passed,
+            enabled = !state.working && !checking,
+            onTest = { tavern.testConnection(address, model, apiKey) },
+        )
         Button(
             onClick = { tavern.saveConnection(address, model, apiKey) },
-            enabled = !state.working,
+            enabled = !state.working && !checking,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         ) {
             Text(stringResource(if (state.pendingSend == null) R.string.save else R.string.save_send))
         }
         if (state.working) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
+}
+
+private fun ConnectionTest.message(): Int = when (this) {
+    ConnectionTest.Checking -> R.string.connection_testing
+    ConnectionTest.Passed -> R.string.connection_test_passed
+    ConnectionTest.Invalid -> R.string.error_profile
+    ConnectionTest.AccessDenied -> R.string.error_auth
+    ConnectionTest.Quota -> R.string.error_quota
+    ConnectionTest.Endpoint -> R.string.error_endpoint
+    ConnectionTest.Rate -> R.string.error_rate
+    ConnectionTest.Network -> R.string.error_network
+    ConnectionTest.Timeout -> R.string.connection_test_timeout
+    ConnectionTest.Reply -> R.string.connection_test_reply
 }
 
 @Composable

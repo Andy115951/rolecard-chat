@@ -6,6 +6,7 @@ import app.nicecard.tavern.ChatBackup
 import app.nicecard.tavern.ChatDraft
 import app.nicecard.tavern.ChatImports
 import app.nicecard.tavern.ChatTurn
+import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 import app.nicecard.tavern.ModelClient
 import app.nicecard.tavern.ModelConnection
@@ -35,6 +36,7 @@ internal data class DesktopState(
     val sessions: List<SessionSummary> = emptyList(),
     val active: DesktopSession? = null,
     val connection: ModelConnection? = null,
+    val connectionTest: ConnectionTest? = null,
     val configuring: Boolean = false,
     val cardSelection: CardSelection? = null,
     val pending: ReplyAction? = null,
@@ -56,6 +58,7 @@ internal class DesktopTavern(
         feedback(tr("Couldn’t save or read the draft.", "无法保存或读取草稿。"))
     }
     private var request: Job? = null
+    private var testingConnection: Job? = null
 
     init {
         scope.launch {
@@ -173,8 +176,12 @@ internal class DesktopTavern(
         }
     }
 
-    fun configure() = state.update { it.copy(configuring = true, feedback = null) }
-    fun cancelConfiguration() = state.update { it.copy(configuring = false, pending = null, feedback = null) }
+    fun configure() = state.update { it.copy(configuring = true, feedback = null, connectionTest = null) }
+    fun cancelConfiguration() {
+        if (state.value.busy) return
+        resetConnectionTest()
+        state.update { it.copy(configuring = false, pending = null, feedback = null) }
+    }
     fun draft(value: String) {
         val current = state.value
         val session = current.active ?: return
@@ -185,7 +192,30 @@ internal class DesktopTavern(
 
     suspend fun flushDrafts(): Boolean = drafts.flush()
 
+    fun testConnection(address: String, modelId: String, key: String) {
+        val current = state.value
+        if (!current.configuring || current.busy || current.connectionTest == ConnectionTest.Checking) return
+        val profile = ModelConnection.parse(address, modelId, key, current.connection)
+        state.update {
+            it.copy(connectionTest = if (profile == null) ConnectionTest.Invalid else ConnectionTest.Checking, feedback = null)
+        }
+        if (profile == null) return
+        testingConnection = scope.launch {
+            val result = model.testConnection(profile)
+            coroutineContext.ensureActive()
+            state.update { it.copy(connectionTest = result) }
+        }
+    }
+
+    fun resetConnectionTest() {
+        testingConnection?.cancel()
+        testingConnection = null
+        state.update { it.copy(connectionTest = null) }
+    }
+
     fun saveConnection(address: String, modelId: String, key: String) {
+        if (state.value.connectionTest == ConnectionTest.Checking) return
+        resetConnectionTest()
         val saved = state.value.connection
         val profile = ModelConnection.parse(address, modelId, key, saved)
         if (profile == null) {
@@ -251,6 +281,7 @@ internal class DesktopTavern(
             } catch (problem: ModelError) {
                 feedback(when (problem.reason) {
                     "auth" -> tr("Check the API key and model access.", "请检查 API Key 和模型权限。")
+                    "quota" -> tr("Check your provider balance or quota.", "请检查供应商余额或额度。")
                     "rate" -> tr("Request limit reached. Try again later.", "请求频率受限，请稍后重试。")
                     "endpoint" -> tr("Check the service address and model ID.", "请检查服务地址和模型 ID。")
                     "network" -> tr("Couldn’t reach the model service.", "无法连接模型服务。")

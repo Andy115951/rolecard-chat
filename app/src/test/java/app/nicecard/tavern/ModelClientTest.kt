@@ -84,4 +84,50 @@ class ModelClientTest {
             assertEquals("stream", error.reason)
         }
     }
+
+    @Test
+    fun testConnectionSendsOnlyTheTestPromptAndNeedsVisibleText() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().addHeader("Content-Type", "text/event-stream").setBody(
+                "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"internal\"}}]}\n\n" +
+                    "data: {\"choices\":[{\"delta\":{\"content\":\"OK\"}}]}\n\n",
+            ))
+            server.enqueue(MockResponse().addHeader("Content-Type", "text/event-stream").setBody(
+                "data: {\"choices\":[{\"delta\":{\"content\":\" \"}}]}\n\ndata: [DONE]\n\n",
+            ))
+            val config = ModelConnection(server.url("/v1"), "fixture-model", "fake-test-key")
+            val model = ModelClient()
+            assertEquals(ConnectionTest.Passed, model.testConnection(config))
+            val request = server.takeRequest()
+            assertEquals("/v1/chat/completions", request.path)
+            val payload = JSONObject(request.body.readUtf8())
+            assertEquals("fixture-model", payload.getString("model"))
+            assertEquals(true, payload.getBoolean("stream"))
+            val messages = payload.getJSONArray("messages")
+            assertEquals(1, messages.length())
+            assertEquals("user", messages.getJSONObject(0).getString("role"))
+            assertEquals("Reply with OK.", messages.getJSONObject(0).getString("content"))
+            assertEquals(ConnectionTest.Reply, model.testConnection(config))
+        }
+    }
+
+    @Test
+    fun testConnectionDistinguishesProviderFailures() = runBlocking {
+        MockWebServer().use { server ->
+            val config = ModelConnection(server.url("/v1"), "fixture-model", "fake-test-key")
+            val model = ModelClient()
+            val expectations = mapOf(
+                401 to ConnectionTest.AccessDenied,
+                402 to ConnectionTest.Quota,
+                403 to ConnectionTest.AccessDenied,
+                404 to ConnectionTest.Endpoint,
+                429 to ConnectionTest.Rate,
+                500 to ConnectionTest.Reply,
+            )
+            for ((code, expected) in expectations) {
+                server.enqueue(MockResponse().setResponseCode(code).setBody("private provider diagnostic"))
+                assertEquals(expected, model.testConnection(config))
+            }
+        }
+    }
 }

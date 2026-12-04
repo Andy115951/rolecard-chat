@@ -53,9 +53,11 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import app.nicecard.tavern.CharacterCards
+import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.ModelPreset
 import app.nicecard.tavern.addNames
 import app.nicecard.tavern.ui.ChatComposer
+import app.nicecard.tavern.ui.ConnectionTestControls
 import app.nicecard.tavern.ui.ConversationSearchField
 import app.nicecard.tavern.ui.RenameConversationDialog
 import kotlinx.coroutines.launch
@@ -408,6 +410,8 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
     var model by remember { mutableStateOf(saved?.model ?: preset.model) }
     var key by remember { mutableStateOf("") }
     var menu by remember { mutableStateOf(false) }
+    val checking = state.connectionTest == ConnectionTest.Checking
+    val invalid = state.connectionTest == ConnectionTest.Invalid
     AlertDialog(
         onDismissRequest = { if (!state.busy) tavern.cancelConfiguration() },
         title = { Text(tr("Model connection", "模型连接")) },
@@ -419,6 +423,7 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                         ModelPreset.entries.forEach { option ->
                             DropdownMenuItem(text = { Text(providerName(option)) }, onClick = {
                                 if (preset != option) {
+                                    tavern.resetConnectionTest()
                                     preset = option
                                     address = option.address
                                     model = option.model
@@ -429,25 +434,64 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                         }
                     }
                 }
-                if (preset == ModelPreset.Custom) OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(),
-                    singleLine = true, label = { Text(tr("HTTPS address", "HTTPS 地址")) })
+                if (preset == ModelPreset.Custom) OutlinedTextField(
+                    address, { address = it; tavern.resetConnectionTest() }, Modifier.fillMaxWidth(),
+                    enabled = !state.busy, isError = invalid, singleLine = true,
+                    label = { Text(tr("HTTPS address", "HTTPS 地址")) },
+                )
                 else Text(address, style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(model, { model = it }, Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text(tr("Model ID", "模型 ID")) })
-                OutlinedTextField(key, { key = it }, Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text("API Key") }, visualTransformation = PasswordVisualTransformation())
+                OutlinedTextField(
+                    model, { model = it; tavern.resetConnectionTest() }, Modifier.fillMaxWidth(),
+                    enabled = !state.busy, isError = invalid, singleLine = true,
+                    label = { Text(tr("Model ID", "模型 ID")) },
+                )
+                OutlinedTextField(
+                    key, { key = it; tavern.resetConnectionTest() }, Modifier.fillMaxWidth(),
+                    enabled = !state.busy, isError = invalid, singleLine = true,
+                    label = { Text("API Key") }, visualTransformation = PasswordVisualTransformation(),
+                )
                 if (saved?.matchesAddress(address) == true && key.isBlank()) {
                     Text(tr("Leave blank to keep this address’s saved key.", "留空可继续使用这个地址已保存的密钥。"))
                 }
                 state.feedback?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                ConnectionTestControls(
+                    buttonLabel = if (checking) tr("Testing…", "正在测试…") else tr("Test connection", "测试连接"),
+                    hint = tr(
+                        "Sends a short test message and may use provider credits.",
+                        "会发送一条短测试消息，可能消耗供应商额度。",
+                    ),
+                    result = state.connectionTest?.takeUnless { checking }?.message(),
+                    failed = state.connectionTest != ConnectionTest.Passed,
+                    enabled = !state.busy && !checking,
+                    onTest = { tavern.testConnection(address, model, key) },
+                )
             }
         },
         confirmButton = {
-            Button(onClick = { tavern.saveConnection(address, model, key) }, enabled = !state.busy) {
+            Button(onClick = { tavern.saveConnection(address, model, key) }, enabled = !state.busy && !checking) {
                 Text(if (state.pending == null) tr("Save connection", "保存连接") else tr("Save and send", "保存并发送"))
             }
         },
         dismissButton = { TextButton(onClick = tavern::cancelConfiguration, enabled = !state.busy) { Text(tr("Cancel", "取消")) } },
+    )
+}
+
+private fun ConnectionTest.message(): String = when (this) {
+    ConnectionTest.Checking -> tr("Testing…", "正在测试…")
+    ConnectionTest.Passed -> tr("The model returned a reply.", "模型已返回回复。")
+    ConnectionTest.Invalid -> tr("Check the HTTPS address, model ID and API key.", "请检查 HTTPS 地址、模型 ID 和 API Key。")
+    ConnectionTest.AccessDenied -> tr("Check the API key and model access.", "请检查 API Key 和模型权限。")
+    ConnectionTest.Quota -> tr("Check your provider balance or quota.", "请检查供应商余额或额度。")
+    ConnectionTest.Endpoint -> tr("Check the service address and model ID.", "请检查服务地址和模型 ID。")
+    ConnectionTest.Rate -> tr("Request limit reached. Try again later.", "请求频率受限，请稍后重试。")
+    ConnectionTest.Network -> tr("Couldn’t reach the model service.", "无法连接模型服务，请检查网络和服务地址。")
+    ConnectionTest.Timeout -> tr(
+        "The model took too long to reply. Try again or choose another model.",
+        "等待模型回复超时。可以重试或选择其他模型。",
+    )
+    ConnectionTest.Reply -> tr(
+        "The service didn’t return a usable reply. Check the model ID or try again.",
+        "服务没有返回可用的回复。请检查模型 ID 或重试。",
     )
 }
 

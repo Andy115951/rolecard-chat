@@ -4,6 +4,8 @@ import app.nicecard.tavern.ChatBackup
 import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatDraft
 import app.nicecard.tavern.ChatTurn
+import app.nicecard.tavern.ConnectionTest
+import app.nicecard.tavern.ModelClient
 import app.nicecard.tavern.ModelConnection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -14,10 +16,16 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -121,6 +129,45 @@ class DesktopTavernTest {
         Files.writeString(titleFile, "")
         assertEquals("Which map is next?", storage.list().single().title)
         assertEquals("Which map is next?", Files.readString(titleFile))
+    }
+
+    @Test
+    fun aConnectionTestLeavesTheDraftHistoryAndSavedProfileAlone() = runBlocking {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val original = listOf(ChatTurn("assistant", "Welcome to the archive."))
+        val session = store.create(ChatBackup(null, original))
+        val saved = ModelConnection.parse("https://api.example.test/v1", "saved-model", "synthetic-saved-key")!!
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        var saves = 0
+        val keys = object : DesktopConnectionStore {
+            override fun load() = saved
+            override fun save(connection: ModelConnection) { saves++ }
+        }
+        val client = ModelClient(OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body("""{"choices":[{"message":{"content":"OK"}}]}""".toResponseBody("application/json".toMediaType()))
+                .build()
+        }.build())
+        try {
+            val tavern = DesktopTavern(scope, store, keys, client)
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            tavern.open(session.summary.id)?.join()
+            tavern.draft("Which map is blue?")
+            tavern.configure()
+            tavern.testConnection("http://api.example.test/v1", "unsaved-model", "synthetic-draft-key")
+            assertEquals(ConnectionTest.Invalid, tavern.state.value.connectionTest)
+            tavern.testConnection("https://api.example.test/v1", "unsaved-model", "synthetic-draft-key")
+            withTimeout(5_000) { tavern.state.first { it.connectionTest == ConnectionTest.Passed } }
+            assertTrue(tavern.state.value.configuring)
+            assertEquals("saved-model", tavern.state.value.connection?.model)
+            assertEquals("Which map is blue?", tavern.state.value.draft)
+            assertEquals(original, store.open(session.summary.id).backup.turns)
+            assertEquals(0, saves)
+            tavern.cancelConfiguration()
+            assertNull(tavern.state.value.connectionTest)
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test

@@ -13,8 +13,8 @@ android {
         applicationId = "app.nicecard.tavern"
         minSdk = 26
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.1.9-dev"
+        versionCode = 11
+        versionName = "0.1.10-dev"
     }
 
     buildFeatures {

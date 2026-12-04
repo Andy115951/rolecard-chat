@@ -46,6 +46,7 @@ internal data class TavernState(
     val imported: CardImport? = null,
     val showConnection: Boolean = false,
     val connection: ModelConnection? = null,
+    val connectionTest: ConnectionTest? = null,
     val pendingSend: SendAction? = null,
     val draft: String = "",
     val streaming: Boolean = false,
@@ -63,6 +64,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     private val mutable = MutableStateFlow(TavernState())
     val ui = mutable.asStateFlow()
     private var reply: Job? = null
+    private var testingConnection: Job? = null
 
     init {
         viewModelScope.launch {
@@ -280,14 +282,39 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     }
 
     fun showConnection() = mutable.update {
-        it.copy(showConnection = true, error = null, pendingSend = null)
+        it.copy(showConnection = true, error = null, pendingSend = null, connectionTest = null)
     }
 
     fun dismissConnection() {
-        if (!ui.value.working) mutable.update { it.copy(showConnection = false, pendingSend = null, error = null) }
+        if (ui.value.working) return
+        resetConnectionTest()
+        mutable.update { it.copy(showConnection = false, pendingSend = null, error = null) }
+    }
+
+    fun testConnection(address: String, model: String, apiKey: String) {
+        val state = ui.value
+        if (!state.showConnection || state.working || state.connectionTest == ConnectionTest.Checking) return
+        val profile = ModelConnection.parse(address, model, apiKey, state.connection)
+        mutable.update {
+            it.copy(connectionTest = if (profile == null) ConnectionTest.Invalid else ConnectionTest.Checking, error = null)
+        }
+        if (profile == null) return
+        testingConnection = viewModelScope.launch {
+            val result = modelClient.testConnection(profile)
+            coroutineContext.ensureActive()
+            mutable.update { it.copy(connectionTest = result) }
+        }
+    }
+
+    fun resetConnectionTest() {
+        testingConnection?.cancel()
+        testingConnection = null
+        mutable.update { it.copy(connectionTest = null) }
     }
 
     fun saveConnection(address: String, model: String, apiKey: String) {
+        if (ui.value.connectionTest == ConnectionTest.Checking) return
+        resetConnectionTest()
         val profile = ModelConnection.parse(address, model, apiKey, saved = ui.value.connection)
         if (profile == null) {
             setError(R.string.error_profile)
@@ -362,6 +389,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 setError(
                     when (failure.reason) {
                         "auth" -> R.string.error_auth
+                        "quota" -> R.string.error_quota
                         "endpoint" -> R.string.error_endpoint
                         "rate" -> R.string.error_rate
                         "empty" -> R.string.error_empty

@@ -4,6 +4,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
@@ -53,6 +55,10 @@ class ModelConnection(val address: HttpUrl, val model: String, val apiKey: Strin
 
 class ModelError(val reason: String) : IOException()
 
+enum class ConnectionTest {
+    Checking, Passed, Invalid, AccessDenied, Quota, Endpoint, Rate, Network, Timeout, Reply,
+}
+
 class ModelClient(
     private val client: OkHttpClient = OkHttpClient.Builder()
         .followRedirects(false)
@@ -62,6 +68,22 @@ class ModelClient(
         .readTimeout(60, TimeUnit.SECONDS)
         .build(),
 ) {
+    suspend fun testConnection(config: ModelConnection): ConnectionTest = try {
+        val appeared = withTimeoutOrNull(25_000) {
+            reply(config, listOf(ChatTurn("user", "Reply with OK."))).first(String::isNotBlank)
+        }
+        if (appeared == null) ConnectionTest.Timeout else ConnectionTest.Passed
+    } catch (failure: ModelError) {
+        when (failure.reason) {
+            "auth" -> ConnectionTest.AccessDenied
+            "quota" -> ConnectionTest.Quota
+            "endpoint" -> ConnectionTest.Endpoint
+            "rate" -> ConnectionTest.Rate
+            "network" -> ConnectionTest.Network
+            else -> ConnectionTest.Reply
+        }
+    }
+
     fun reply(
         config: ModelConnection,
         turns: List<ChatTurn>,
@@ -95,6 +117,7 @@ class ModelClient(
         if (!response.isSuccessful) throw ModelError(
             when (response.code) {
                 401, 403 -> "auth"
+                402 -> "quota"
                 404 -> "endpoint"
                 429 -> "rate"
                 else -> "server"
