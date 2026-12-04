@@ -160,11 +160,11 @@ class ModelClientTest {
     }
 
     @Test
-    fun testConnectionSendsOnlyTheTestPromptAndNeedsVisibleText() = runBlocking {
+    fun testConnectionSendsOnlyTheTestPromptAndNeedsAUsableFinishedReply() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().addHeader("Content-Type", "text/event-stream").setBody(
                 "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"internal\"}}]}\n\n" +
-                    "data: {\"choices\":[{\"delta\":{\"content\":\"OK\"}}]}\n\n",
+                    "data: {\"choices\":[{\"delta\":{\"content\":\"OK\"}}]}\n\ndata: [DONE]\n\n",
             ))
             server.enqueue(MockResponse().addHeader("Content-Type", "text/event-stream").setBody(
                 "data: {\"choices\":[{\"delta\":{\"content\":\" \"}}]}\n\ndata: [DONE]\n\n",
@@ -182,6 +182,37 @@ class ModelClientTest {
             assertEquals("user", messages.getJSONObject(0).getString("role"))
             assertEquals("Reply with OK.", messages.getJSONObject(0).getString("content"))
             assertEquals(ConnectionTest.Reply, model.testConnection(config))
+
+            server.enqueue(MockResponse().addHeader("Content-Type", "text/event-stream").setBody(
+                "data: {\"choices\":[{\"delta\":{\"content\":\"OK\"}}]}\n\n",
+            ))
+            assertEquals(ConnectionTest.Reply, model.testConnection(config))
+
+            server.enqueue(MockResponse().addHeader("Content-Type", "text/event-stream").setBody(
+                "data: {\"choices\":[{\"delta\":{\"content\":\"OK\"},\"finish_reason\":\"stop\"}]}\n\n",
+            ))
+            assertEquals(ConnectionTest.Passed, model.testConnection(config))
+        }
+    }
+
+    @Test
+    fun rejectsProviderAbortReasonsForStreamedAndBufferedReplies() {
+        MockWebServer().use { server ->
+            val config = ModelConnection(server.url("/v1"), "fixture-model", "fake-test-key")
+            val turns = listOf(ChatTurn("user", "Hello!"))
+            val model = ModelClient()
+            for (reason in listOf("aborted", "insufficient_system_resource", "error")) {
+                server.enqueue(MockResponse().addHeader("Content-Type", "text/event-stream").setBody(
+                    "data: {\"choices\":[{\"delta\":{\"content\":\"Partial\"}}]}\n\n" +
+                        "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"$reason\"}]}\n\ndata: [DONE]\n\n",
+                ))
+                assertThrows(ModelError::class.java) { runBlocking { model.reply(config, turns).toList() } }
+
+                server.enqueue(MockResponse().addHeader("Content-Type", "application/json").setBody(
+                    """{"choices":[{"message":{"content":"Partial"},"finish_reason":"$reason"}]}""",
+                ))
+                assertEquals(ConnectionTest.Reply, runBlocking { model.testConnection(config) })
+            }
         }
     }
 

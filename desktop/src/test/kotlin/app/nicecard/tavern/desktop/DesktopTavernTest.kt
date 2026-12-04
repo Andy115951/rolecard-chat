@@ -275,6 +275,13 @@ class DesktopTavernTest {
                 val persisted = DesktopStorage(root.resolve("conversations")).open(restored.summary.id)
                 assertEquals(listOf("First reply", "Second reply"), persisted.backup.alternatives[2])
 
+                server.enqueue(stream("An unfinished replacement.", finishReason = "aborted"))
+                tavern.send(ReplyAction.Regenerate)
+                val interrupted = withTimeout(5_000) { tavern.state.first { it.partial == null && it.feedback != null } }
+                assertEquals("First reply", interrupted.active?.backup?.turns?.last()?.content)
+                assertEquals(persisted.backup.alternatives, store.open(restored.summary.id).backup.alternatives)
+                assertTrue(server.takeRequest(2, TimeUnit.SECONDS) != null)
+
                 server.enqueue(stream("Edited ", "reply"))
                 tavern.edit(1, "Which map is on the desk?")
                 val branch = withTimeout(5_000) { tavern.state.first {
@@ -637,7 +644,7 @@ class DesktopTavernTest {
                 val id = tavern.state.value.active!!.summary.id
                 val message = "Where is the archive?"
                 tavern.draft(message)
-                server.enqueue(MockResponse().setResponseCode(503).setHeadersDelay(250, TimeUnit.MILLISECONDS))
+                server.enqueue(stream("An unfinished answer.", finishReason = "aborted").setBodyDelay(250, TimeUnit.MILLISECONDS))
                 tavern.send()
                 withTimeout(5_000) { tavern.state.first { !it.committingMessage && it.active?.lastUserIndex == 0 } }
                 tavern.draft(message)
@@ -651,6 +658,10 @@ class DesktopTavernTest {
                 tavern.send(ReplyAction.Retry)
                 withTimeout(5_000) { tavern.state.first { it.partial == null && it.active?.backup?.turns?.size == 2 } }
                 assertEquals(message, tavern.state.value.draft)
+                assertEquals(
+                    listOf(ChatTurn("user", message), ChatTurn("assistant", "Past the lantern.")),
+                    store.open(id).backup.turns,
+                )
 
                 // Treat an unremoved pre-send draft as consumed when the user turn is already durable.
                 store.writeDraft(id, ChatDraft(-1, message))
@@ -662,11 +673,17 @@ class DesktopTavernTest {
         }
     }
 
-    private fun stream(vararg delta: String): MockResponse = MockResponse()
+    private fun stream(vararg delta: String, finishReason: String? = null): MockResponse = MockResponse()
         .addHeader("Content-Type", "text/event-stream")
-        .setBody(delta.joinToString("") { part ->
-            "data: {\"choices\":[{\"delta\":{\"content\":${JSONObject.quote(part)}}}]}\n\n"
-        } + "data: [DONE]\n\n")
+        .setBody(buildString {
+            for (part in delta) {
+                append("data: {\"choices\":[{\"delta\":{\"content\":${JSONObject.quote(part)}}}]}\n\n")
+            }
+            if (finishReason != null) {
+                append("data: {\"choices\":[{\"delta\":{},\"finish_reason\":${JSONObject.quote(finishReason)}}]}\n\n")
+            }
+            append("data: [DONE]\n\n")
+        })
 
     private class TestConnections(initial: ModelConnection? = null) : DesktopConnectionStore {
         private var profiles = ConnectionProfiles(listOfNotNull(initial))

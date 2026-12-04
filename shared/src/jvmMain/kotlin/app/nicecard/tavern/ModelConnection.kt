@@ -5,6 +5,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
@@ -64,10 +65,10 @@ class ModelClient(
         .build(),
 ) {
     suspend fun testConnection(config: ModelConnection): ConnectionTest = try {
-        val appeared = withTimeoutOrNull(25_000) {
-            reply(config, listOf(ChatTurn("user", "Reply with OK."))).first(String::isNotBlank)
-        }
-        if (appeared == null) ConnectionTest.Timeout else ConnectionTest.Passed
+        withTimeoutOrNull(25_000) {
+            reply(config, listOf(ChatTurn("user", "Reply with OK."))).collect()
+            ConnectionTest.Passed
+        } ?: ConnectionTest.Timeout
     } catch (failure: ModelError) {
         when (failure.reason) {
             "auth" -> ConnectionTest.AccessDenied
@@ -168,8 +169,7 @@ class ModelClient(
         if (body.contentType()?.subtype == "json") {
             val source = body.source()
             if (source.request(256 * 1024 + 1L)) throw ModelError("stream")
-            val message = JSONObject(source.readUtf8())
-                .optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
+            val message = checkedChoice(JSONObject(source.readUtf8()))?.optJSONObject("message")
             val text = message?.opt("content") as? String ?: throw ModelError("empty")
             if (text.isBlank()) throw ModelError("empty")
             emit(text)
@@ -185,9 +185,7 @@ class ModelClient(
             event.clear()
             if (payload == "[DONE]") return true
             if (payload.isBlank()) return false
-            val json = JSONObject(payload)
-            if (json.has("error")) throw ModelError("server")
-            val choice = json.optJSONArray("choices")?.optJSONObject(0) ?: return false
+            val choice = checkedChoice(JSONObject(payload)) ?: return false
             val content = choice.optJSONObject("delta")?.opt("content") as? String
             if (!content.isNullOrEmpty()) {
                 characters += content.length
@@ -213,5 +211,14 @@ class ModelClient(
         if (event.isNotEmpty() && handleEvent()) finished = true
         if (!hasOutput) throw ModelError("empty")
         if (!finished) throw ModelError("stream")
+    }
+
+    private fun checkedChoice(json: JSONObject): JSONObject? {
+        if (!json.isNull("error")) throw ModelError("server")
+        val choice = json.optJSONArray("choices")?.optJSONObject(0) ?: return null
+        when (choice.opt("finish_reason")) {
+            "aborted", "insufficient_system_resource", "error" -> throw ModelError("stream")
+        }
+        return choice
     }
 }

@@ -22,7 +22,7 @@ Use JDK 21 and Android SDK Platform 36. Run `./gradlew :app:assembleDebug :app:t
 
 Start a chat directly or try the [fictional V2 card](app/src/test/resources/moonlit-archive.json). Choose DeepSeek, OpenAI, OpenRouter, or SiliconFlow to prefill the endpoint and model. Bring your own API key, or select Custom to enter an OpenAI-compatible HTTPS endpoint.
 
-In **Model connection**, choose **Test connection** to see if the values you entered can receive a reply. The test sends one short prompt, which may use provider credits. Your saved settings and chats stay separate from the test.
+In **Model connection**, choose **Test connection** to check whether the model can return a usable reply and finish the response. The test sends one short prompt, which may use provider credits. Your saved settings and chats stay separate from the test.
 
 Once you enter a service address and key, **Find models** lets you search and select a model ID from the service’s list. The selection fills the form. Use **Save connection** to apply it. Services without a model list can use a manually entered model ID.
 
