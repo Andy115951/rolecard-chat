@@ -4,6 +4,7 @@
     <string name="empty_title">聊点什么？</string>
     <string name="empty_hint">有角色卡的话，可以导入 PNG 或 JSON 格式的 V2、V3 卡。</string>
     <string name="new_chat">开始聊天</string>
+    <string name="new_character_chat">和此角色新聊</string>
     <string name="plain_chat">自由聊天</string>
     <string name="search_chats">搜索会话标题</string>
     <string name="clear_search">清除</string>

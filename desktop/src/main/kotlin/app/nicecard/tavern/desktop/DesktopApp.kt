@@ -26,7 +26,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -61,7 +60,7 @@ import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 import app.nicecard.tavern.ModelCatalog
 import app.nicecard.tavern.ModelPreset
 import app.nicecard.tavern.ModelConnection
-import app.nicecard.tavern.addNames
+import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ConnectionMenuSettings
 import app.nicecard.tavern.ui.ConnectionTestControls
@@ -338,6 +337,12 @@ private fun ColumnScope.ChatPane(
         Column {
             TextButton(onClick = { menu = true }, enabled = interactive) { Text(tr("More", "更多")) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                if (active.card != null) {
+                    DropdownMenuItem(
+                        text = { Text(tr("New chat with this character", "和此角色新聊")) },
+                        onClick = { menu = false; tavern.newChatWithCharacter() },
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text(tr("Rename chat", "重命名会话")) },
                     onClick = { menu = false; renaming = true },
@@ -617,12 +622,11 @@ private fun CardDialog(
                 if (card.hasUnsupportedFeatures) {
                     Text(tr("Some advanced card options aren’t applied. The original card is preserved.", "部分高级卡片设置暂未生效。原始角色卡会保留。"))
                 }
-                card.greetings.forEachIndexed { index, greeting ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (card.greetings.size > 1) RadioButton(selected == index, { selected = index }, enabled = !busy)
-                        Text(addNames(greeting, card.chatName), Modifier.padding(vertical = 12.dp))
-                    }
-                }
+                CharacterOpenings(
+                    card = card, selected = selected, enabled = !busy,
+                    openingLabel = { tr("Opening $it", "开场白 $it") },
+                    select = { selected = it },
+                )
                 feedback?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },

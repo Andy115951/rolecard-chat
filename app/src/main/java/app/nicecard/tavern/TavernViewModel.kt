@@ -101,11 +101,22 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             }
             CardImport(bytes, CharacterCards.read(bytes))
         }
-        if (imported.card.greetings.size <= 1 && !imported.card.hasUnsupportedFeatures) {
-            createChat(imported, 0)
-        } else {
-            mutable.update { it.copy(imported = imported) }
+        prepareCharacterChat(imported, showCompatibility = imported.card.hasUnsupportedFeatures)
+    }
+
+    fun newChatWithCharacter() {
+        val chat = ui.value.active ?: return
+        val card = chat.card ?: return
+        work(R.string.error_storage) {
+            val bytes = withContext(Dispatchers.IO) { requireNotNull(readCardBytes(chat.conversation)) }
+            prepareCharacterChat(CardImport(bytes, card), showCompatibility = false)
         }
+    }
+
+    private suspend fun prepareCharacterChat(imported: CardImport, showCompatibility: Boolean) {
+        if (imported.card.greetings.size > 1 || showCompatibility) {
+            mutable.update { it.copy(imported = imported) }
+        } else createChat(imported, 0)
     }
 
     fun confirmImport(greeting: Int) {

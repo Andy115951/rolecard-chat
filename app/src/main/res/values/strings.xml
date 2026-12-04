@@ -4,6 +4,7 @@
     <string name="empty_title">What’s on your mind?</string>
     <string name="empty_hint">Have a character card? You can import a V2 or V3 PNG or JSON file.</string>
     <string name="new_chat">New chat</string>
+    <string name="new_character_chat">New chat with this character</string>
     <string name="plain_chat">Free chat</string>
     <string name="search_chats">Search chat titles</string>
     <string name="clear_search">Clear</string>

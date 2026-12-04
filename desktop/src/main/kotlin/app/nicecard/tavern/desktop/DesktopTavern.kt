@@ -99,7 +99,21 @@ internal class DesktopTavern(
             val bytes = storage.readCard(path)
             CardSelection(bytes, CharacterCards.read(bytes))
         }
-        if (selection.card.greetings.size > 1 || selection.card.hasUnsupportedFeatures) {
+        prepareCharacterChat(selection, showCompatibility = selection.card.hasUnsupportedFeatures)
+    }
+
+    fun newChatWithCharacter() {
+        val session = state.value.active ?: return
+        val card = session.card ?: return
+        val bytes = session.backup.originalCard ?: return
+        work(tr("Couldn’t start a chat with this character.", "无法和此角色新聊。")) {
+            if (!drafts.flush()) return@work
+            prepareCharacterChat(CardSelection(bytes, card), showCompatibility = false)
+        }
+    }
+
+    private suspend fun prepareCharacterChat(selection: CardSelection, showCompatibility: Boolean) {
+        if (selection.card.greetings.size > 1 || showCompatibility) {
             state.update { it.copy(cardSelection = selection) }
         } else createCharacterChat(selection, 0)
     }

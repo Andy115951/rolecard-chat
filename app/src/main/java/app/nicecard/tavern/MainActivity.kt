@@ -35,8 +35,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -55,7 +53,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -86,7 +83,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -99,6 +95,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import app.nicecard.tavern.ui.ChatComposer
+import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.ConnectionMenuSettings
 import app.nicecard.tavern.ui.ConnectionTestControls
 import app.nicecard.tavern.ui.MessageBubble
@@ -543,6 +540,12 @@ private fun ConversationScreen(
                     Text(stringResource(R.string.chat_options))
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    if (chat.card != null) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.new_character_chat)) },
+                            onClick = { menuOpen = false; tavern.newChatWithCharacter() },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.rename_chat)) },
                         onClick = { menuOpen = false; renaming = true },
@@ -926,26 +929,15 @@ private fun ImportDialog(
         title = { Text(if (card.greetings.size > 1) stringResource(R.string.select_greeting) else card.name) },
         text = {
             Column(
-                Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()).selectableGroup(),
+                Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (card.hasUnsupportedFeatures) Text(stringResource(R.string.card_partial))
-                if (card.greetings.size == 1) Text(addNames(card.greetings.single(), card.chatName))
-                if (card.greetings.size > 1) card.greetings.forEachIndexed { index, opening ->
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            .selectable(selected == index, role = Role.RadioButton, onClick = { selected = index })
-                            .padding(vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        RadioButton(selected == index, onClick = null)
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(stringResource(R.string.greeting_option, index + 1), style = MaterialTheme.typography.labelLarge)
-                            Text(addNames(opening, card.chatName), maxLines = if (selected == index) Int.MAX_VALUE else 3,
-                                overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
+                CharacterOpenings(
+                    card = card, selected = selected, enabled = !working,
+                    openingLabel = { stringResource(R.string.greeting_option, it) },
+                    select = { selected = it },
+                )
                 error?.let { InlineError(it) }
             }
         },

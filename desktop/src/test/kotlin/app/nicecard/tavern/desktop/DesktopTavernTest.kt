@@ -43,6 +43,57 @@ class DesktopTavernTest {
     val temporary = TemporaryFolder()
 
     @Test
+    fun startsAFreshCharacterChatWithoutChangingTheOriginal() = runBlocking {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val card = """
+            {"spec":"chara_card_v3","spec_version":"3.0","data":{"name":"Iona Vale","nickname":"Iona",
+             "first_mes":"{{char}} opens the archive.","alternate_greetings":["{{char}} offers {{user}} a map."]}}
+        """.trimIndent().encodeToByteArray()
+        val turns = listOf(ChatTurn("user", "Previous story"), ChatTurn("assistant", "An existing reply."))
+        val choices = mapOf(1 to listOf("An existing reply.", "An alternate reply."))
+        val original = store.create(ChatBackup(card, turns, choices, "Earlier adventure"), LibraryChat(1000, true))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, store, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            tavern.open(original.summary.id)?.join()
+            tavern.draft("Continue the earlier story")
+
+            tavern.newChatWithCharacter()
+            val selecting = withTimeout(5_000) { tavern.state.first { !it.busy && it.cardSelection != null } }
+            assertEquals(original.summary.id, selecting.active?.summary?.id)
+            tavern.dismissCardSelection()
+            assertEquals(listOf(original.summary), store.list())
+            assertEquals("Continue the earlier story", tavern.state.value.draft)
+
+            tavern.newChatWithCharacter()
+            withTimeout(5_000) { tavern.state.first { !it.busy && it.cardSelection != null } }
+            tavern.confirmCard(1)
+            val created = withTimeout(5_000) {
+                tavern.state.first { !it.busy && it.active?.summary?.id != original.summary.id }
+            }
+            val fresh = requireNotNull(created.active)
+            assertEquals("Iona Vale", fresh.summary.title)
+            assertFalse(fresh.summary.isArchived)
+            assertFalse(created.configuring)
+            assertEquals("", created.draft)
+            assertArrayEquals(card, fresh.backup.originalCard)
+            assertEquals(listOf(ChatTurn("assistant", "Iona offers User a map.")), fresh.backup.turns)
+            assertTrue(fresh.backup.alternatives.isEmpty())
+
+            tavern.open(original.summary.id)?.join()
+            val reopened = requireNotNull(tavern.state.value.active)
+            assertEquals(original.summary, reopened.summary)
+            assertEquals(turns, reopened.backup.turns)
+            assertEquals(choices, reopened.backup.alternatives)
+            assertEquals("Continue the earlier story", tavern.state.value.draft)
+            assertEquals("Continue the earlier story", store.readDraft(original.summary.id)?.text)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun restoresAnEntireBackupThroughTheChatImportAction() = runBlocking {
         val root = temporary.newFolder().toPath()
         val source = DesktopStorage(root.resolve("source"))
