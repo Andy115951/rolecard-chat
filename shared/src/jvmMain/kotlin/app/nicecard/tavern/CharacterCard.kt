@@ -12,6 +12,8 @@ object CharacterCards {
     const val MAX_FILE_BYTES = 12 * 1024 * 1024
     const val MAX_NAME_LENGTH = 100
     const val MAX_TEXT_LENGTH = 12_000
+    const val MAX_ALTERNATE_GREETINGS = 19
+    private const val MAX_GREETINGS = MAX_ALTERNATE_GREETINGS + 1
     private const val MAX_METADATA_BYTES = 512 * 1024
     private const val MAX_LORE_SCAN_DEPTH = 12
     private const val PNG_TEXT = 0x74455874
@@ -25,8 +27,14 @@ object CharacterCards {
     fun isPng(bytes: ByteArray) =
         bytes.size >= pngSignature.size && pngSignature.indices.all { bytes[it] == pngSignature[it] }
 
-    fun create(name: String, description: String, greeting: String): ByteArray {
+    fun create(
+        name: String,
+        description: String,
+        greeting: String,
+        alternateGreetings: List<String> = emptyList(),
+    ): ByteArray {
         val details = CharacterDetails(name, description, greeting).validated()
+        val alternatives = alternateGreetings.validatedGreetings(MAX_ALTERNATE_GREETINGS)
         require(details.description.isNotBlank())
         val data = JSONObject().apply {
             put("name", details.name)
@@ -38,7 +46,7 @@ object CharacterCards {
             put("creator_notes", "")
             put("system_prompt", "")
             put("post_history_instructions", "")
-            put("alternate_greetings", JSONArray())
+            put("alternate_greetings", JSONArray(alternatives))
             put("tags", JSONArray())
             put("creator", "")
             put("character_version", "")
@@ -50,23 +58,42 @@ object CharacterCards {
             .put("data", data)
             .toString(2)
             .encodeToByteArray()
+            .also { require(it.size <= MAX_METADATA_BYTES) }
     }
 
-    fun edit(bytes: ByteArray, details: CharacterDetails): ByteArray {
-        val before = read(bytes).details
+    fun edit(bytes: ByteArray, details: CharacterDetails, alternateGreetings: List<String>? = null): ByteArray {
+        val card = read(bytes)
+        val before = card.details
         val after = details.validated()
+        val alternatives = alternateGreetings
+            ?.validatedGreetings(maxOf(MAX_ALTERNATE_GREETINGS, card.alternateGreetings.size))
+            ?.takeUnless { it == card.alternateGreetings }
         val changes = buildMap {
             if (after.name != before.name.singleLineName()) put("name", after.name)
             if (after.description != before.description) put("description", after.description)
             if (after.opening != before.opening.ifBlank { "" }) put("first_mes", after.opening)
         }
-        if (changes.isEmpty()) return bytes
+        if (changes.isEmpty() && alternatives == null) return bytes
         fun update(metadata: String): ByteArray {
             val root = JSONObject(metadata)
             val data = root.getJSONObject("data")
             changes.forEach { (key, value) ->
                 if (root.has(key) && root.opt(key) == data.opt(key)) root.put(key, value)
                 data.put(key, value)
+            }
+            if (alternatives != null) {
+                val key = "alternate_greetings"
+                val previous = data.optJSONArray(key)
+                val edited = JSONArray(alternatives)
+                if (previous != null) {
+                    val editable = previous.editableGreetingIndices().toSet()
+                    // Leave imported entries outside the editor's limits in the card.
+                    for (index in 0 until previous.length()) {
+                        if (index !in editable) edited.put(previous.get(index))
+                    }
+                    if (root.optJSONArray(key)?.toString() == previous.toString()) root.put(key, edited)
+                }
+                data.put(key, edited)
             }
             return root.toString().encodeToByteArray().also { require(it.size <= MAX_METADATA_BYTES) }
         }
@@ -83,6 +110,15 @@ object CharacterCards {
     }
 
     private fun String.singleLineName() = lineSequence().joinToString(" ").trim()
+
+    private fun List<String>.validatedGreetings(limit: Int) = filter { it.isNotBlank() }.also { greetings ->
+        require(greetings.size <= limit && greetings.all { it.length <= MAX_TEXT_LENGTH })
+    }
+
+    private fun JSONArray.editableGreetingIndices(): List<Int> = (0 until minOf(length(), 64)).filter { index ->
+        val greeting = opt(index) as? String
+        greeting != null && greeting.isNotBlank() && greeting.length <= MAX_TEXT_LENGTH
+    }.take(MAX_GREETINGS)
 
     fun read(bytes: ByteArray): CharacterCard {
         require(bytes.size <= MAX_FILE_BYTES)
@@ -241,7 +277,7 @@ object CharacterCards {
         return CharacterCard(
             name = name,
             greetings = (listOf(opening) + data.strings("alternate_greetings"))
-                .filter { it.isNotBlank() }.distinct().take(20),
+                .filter { it.isNotBlank() }.distinct().take(MAX_GREETINGS),
             description = data.text("description"),
             personality = data.text("personality"),
             scenario = data.text("scenario"),
@@ -254,6 +290,9 @@ object CharacterCards {
             chatName = if (isV3) data.text("nickname").trim().take(MAX_NAME_LENGTH).ifBlank { name } else name,
             recursiveLore = book?.optBoolean("recursive_scanning") == true,
             opening = opening,
+            alternateGreetings = data.optJSONArray("alternate_greetings")?.let { array ->
+                array.editableGreetingIndices().map(array::getString)
+            }.orEmpty(),
         )
     }
 

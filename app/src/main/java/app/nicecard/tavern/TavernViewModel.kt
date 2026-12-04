@@ -117,20 +117,23 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         prepareCharacterChat(imported, showCompatibility = imported.card.hasUnsupportedFeatures)
     }
 
-    fun createCharacter(name: String, description: String, greeting: String) = work(R.string.error_character_create) {
+    fun createCharacter(
+        details: CharacterDetails,
+        alternateGreetings: List<String>,
+    ) = work(R.string.error_character_create) {
         val imported = withContext(Dispatchers.IO) {
-            val bytes = CharacterCards.create(name, description, greeting)
+            val bytes = CharacterCards.create(details.name, details.description, details.opening, alternateGreetings)
             CardImport(bytes, CharacterCards.read(bytes))
         }
-        createChat(imported, 0)
+        prepareCharacterChat(imported, showCompatibility = false)
     }
 
-    fun editCharacter(details: CharacterDetails, onSaved: () -> Unit) {
+    fun editCharacter(details: CharacterDetails, alternateGreetings: List<String>?, onSaved: () -> Unit) {
         val chat = ui.value.active?.takeIf { it.card != null } ?: return
         work(R.string.error_character_edit) {
             val card = withContext(NonCancellable + Dispatchers.IO) {
                 val original = requireNotNull(readCardBytes(chat.conversation))
-                val bytes = CharacterCards.edit(original, details)
+                val bytes = CharacterCards.edit(original, details, alternateGreetings)
                 if (bytes === original) requireNotNull(chat.card) else {
                     val updated = CharacterCards.read(bytes)
                     storage.replaceCard(chat.conversation, bytes)

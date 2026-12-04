@@ -41,9 +41,9 @@ Choose **Message actions → Delete message** and confirm to remove a single mes
 
 **Stop** saves the reply text already received. Choose **Message actions → Continue reply** on the latest model response to extend it. The original and extended replies are available as alternatives in the same message.
 
-Choose **Create character**, enter a name and description, and optionally write an opening message. **Create and chat** saves the character locally and opens its chat. The new V2 JSON card is available under **More → Import and export → Export character card** and is included in ZIP backups. [Character Card V2 specification](https://github.com/malfoyslastname/character-card-spec-v2/blob/main/spec_v2.md)
+Choose **Create character** and enter a name and description. Add an optional opening message or expand **Alternate openings** to write more. **Create and chat** lets you choose an opening if the card has several. The new V2 JSON card is available under **More → Import and export → Export character card** and is included in ZIP backups. [Character Card V2 specification](https://github.com/malfoyslastname/character-card-spec-v2/blob/main/spec_v2.md)
 
-Choose **More → Edit character** to change the name, description, or opening on this chat’s copy of a card. The next model request uses the updated settings. The edited opening is available when starting a fresh chat with that card. PNG cards keep their image, and cards keep their alternate openings and lore.
+Choose **More → Edit character** to update the name, description, opening, or alternate openings on this chat’s copy of a card. The next model request uses the updated settings. The edited openings are available when starting a fresh chat with that card. PNG cards keep their image and embedded lore.
 
 In a character chat, choose **More → New chat with this character** to reuse the card in a fresh conversation. Choose an opening if the card offers several. The earlier conversation and its draft remain available.
 

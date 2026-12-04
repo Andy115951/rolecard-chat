@@ -7,6 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
@@ -82,6 +83,43 @@ class CharacterCardsTest {
         assertEquals(details, fallbackCard.details)
         assertTrue(fallbackCard.hasUnsupportedFeatures)
         assertArrayEquals(pngWithCards("ccv3" to invalidV3, "chara" to CharacterCards.edit(fixture, details)), fallback)
+    }
+
+    @Test
+    fun changesSelectableOpeningsInBothPngRepresentationsWithoutDroppingOtherEntries() {
+        val root = JSONObject(v3Fixture.decodeToString())
+        val data = root.getJSONObject("data")
+        val tooLong = "x".repeat(CharacterCards.MAX_TEXT_LENGTH + 1)
+        val unsupportedEntry = JSONObject().put("fixture", true)
+        data.put("alternate_greetings", JSONArray(listOf("A spare chart awaits.", tooLong, unsupportedEntry)))
+        val source = root.toString().encodeToByteArray()
+        val alternatives = listOf("The tower is open.", "A map waits upstairs.")
+        val details = CharacterCards.read(source).details
+        val png = pngWithCards("note" to "A fictional image".encodeToByteArray(), "chara" to fixture, "ccv3" to source)
+        assertEquals(listOf("A spare chart awaits."), CharacterCards.read(png).alternateGreetings)
+
+        val edited = CharacterCards.edit(png, details, alternatives)
+        val editedCard = CharacterCards.read(edited)
+        assertEquals(details, editedCard.details)
+        assertEquals(alternatives, editedCard.alternateGreetings)
+        assertEquals(listOf(details.opening) + alternatives, editedCard.greetings.take(3))
+        val standalone = CharacterCards.edit(source, details, alternatives)
+        val editedData = JSONObject(standalone.decodeToString()).getJSONObject("data")
+        val editedArray = editedData.getJSONArray("alternate_greetings")
+        assertEquals(JSONArray(alternatives + listOf(tooLong, unsupportedEntry)).toString(), editedArray.toString())
+        assertEquals(data.getJSONArray("group_only_greetings").toString(), editedData.getJSONArray("group_only_greetings").toString())
+        assertArrayEquals(
+            pngWithCards(
+                "note" to "A fictional image".encodeToByteArray(),
+                "chara" to CharacterCards.edit(fixture, CharacterCards.read(fixture).details, alternatives),
+                "ccv3" to standalone,
+            ),
+            edited,
+        )
+
+        val removed = CharacterCards.read(CharacterCards.edit(edited, details, emptyList()))
+        assertTrue(removed.alternateGreetings.isEmpty())
+        assertEquals(details.opening, removed.greetings.first())
     }
 
     @Test

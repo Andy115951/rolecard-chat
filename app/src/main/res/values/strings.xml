@@ -86,6 +86,11 @@
     <string name="character_name">Character name</string>
     <string name="character_description">Character description</string>
     <string name="character_opening_optional">Opening message (optional)</string>
+    <string name="character_alternate_openings">Alternate openings (%1$d)</string>
+    <string name="character_hide_alternate_openings">Hide alternate openings (%1$d)</string>
+    <string name="character_alternate_opening">Alternate opening %1$d</string>
+    <string name="character_add_opening">Add alternate opening</string>
+    <string name="character_remove_opening">Remove alternate opening %1$d</string>
     <string name="character_length_warning">Use up to %1$d characters.</string>
     <string name="create_and_chat">Create and chat</string>
     <string name="error_character_create">Couldn’t save the character. Try again.</string>

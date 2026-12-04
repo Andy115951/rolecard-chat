@@ -120,9 +120,16 @@ class DesktopTavernTest {
                 withTimeout(5_000) { tavern.state.first { !it.busy } }
                 val description = "Keeps the fictional city maps."
                 val greeting = "Welcome, {{user}}. {{char}} saved you a map."
-                var opened = false
-                requireNotNull(tavern.createCharacter("Arden", description, greeting) { opened = true }).join()
-                assertTrue(opened)
+                val details = CharacterDetails("Arden", description, "The archive is open.")
+                requireNotNull(tavern.createCharacter(details, listOf(greeting))).join()
+                assertEquals(listOf(details.opening, greeting), tavern.state.value.cardSelection?.card?.greetings)
+                assertTrue(store.list().isEmpty())
+                tavern.dismissCardSelection()
+                assertNull(tavern.state.value.cardSelection)
+                assertTrue(store.list().isEmpty())
+                requireNotNull(tavern.createCharacter(details, listOf(greeting))).join()
+                tavern.confirmCard(1)
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
                 val session = requireNotNull(tavern.state.value.active)
                 assertEquals("Arden", session.summary.title)
                 val opening = ChatTurn("assistant", "Welcome, User. Arden saved you a map.")
@@ -516,7 +523,7 @@ class DesktopTavernTest {
             assertEquals(libraryCardExported(), tavern.state.value.feedback)
             assertTrue(store.list().isEmpty())
 
-            requireNotNull(tavern.createCharacter("Arden", "Collects blue maps.", "") {}).join()
+            requireNotNull(tavern.createCharacter(CharacterDetails("Arden", "Collects blue maps.", ""), emptyList())).join()
             val session = requireNotNull(tavern.state.value.active)
             val recent = tavern.listCharacters().single { it.name == "Arden" }
             assertFalse(recent.saved)

@@ -13,13 +13,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import app.nicecard.tavern.CharacterCard
 import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.CharacterDetails
 
@@ -28,6 +35,14 @@ data class CharacterLabels(
     val name: String,
     val description: String,
     val greeting: String,
+    val alternateOpenings: (Int, Boolean) -> String,
+    val alternateOpening: (Int) -> String,
+    val addOpening: String,
+    val removeOpening: (Int) -> String,
+    val chooseOpening: String,
+    val openingOption: (Int) -> String,
+    val startChat: String,
+    val back: String,
     val lengthWarning: (Int) -> String,
     val confirm: String,
     val cancel: String,
@@ -41,52 +56,110 @@ fun CharacterDialog(
     error: String?,
     onDismiss: () -> Unit,
     initial: CharacterDetails? = null,
-    onSave: (CharacterDetails) -> Unit,
+    initialAlternateGreetings: List<String> = emptyList(),
+    choosingFrom: CharacterCard? = null,
+    onBackToEdit: () -> Unit = {},
+    onStartChat: (Int) -> Unit = {},
+    onSave: (CharacterDetails, List<String>?) -> Unit,
 ) {
     var name by rememberSaveable(initial) { mutableStateOf(initial?.name.orEmpty()) }
     var description by rememberSaveable(initial) { mutableStateOf(initial?.description.orEmpty()) }
     var greeting by rememberSaveable(initial) { mutableStateOf(initial?.opening.orEmpty()) }
+    var alternates by rememberSaveable(initial, initialAlternateGreetings) {
+        mutableStateOf(ArrayList(initialAlternateGreetings))
+    }
+    var expanded by rememberSaveable(initial) { mutableStateOf(false) }
+    var focusOpening by remember { mutableIntStateOf(-1) }
+    val focusRequester = remember { FocusRequester() }
     val details = CharacterDetails(name, description, greeting)
-    val valid = name.isNotBlank() && if (initial == null) description.isNotBlank() else details != initial
+    val editedAlternates = alternates.filter { it.isNotBlank() }.takeUnless { it == initialAlternateGreetings }
+    val valid = name.isNotBlank() && if (initial == null) description.isNotBlank()
+        else details != initial || editedAlternates != null
     val textLimit = CharacterCards.MAX_TEXT_LENGTH
     val nameLimit = CharacterCards.MAX_NAME_LENGTH
+    var selected by rememberSaveable(choosingFrom) { mutableIntStateOf(0) }
+    val dismiss = if (choosingFrom == null) onDismiss else onBackToEdit
+    val editScroll = rememberScrollState()
+    val chooseScroll = rememberScrollState()
     AlertDialog(
-        onDismissRequest = { if (!saving) onDismiss() },
+        onDismissRequest = { if (!saving) dismiss() },
         modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f),
         properties = DialogProperties(usePlatformDefaultWidth = false),
-        title = { Text(labels.title) },
+        title = { Text(if (choosingFrom == null) labels.title else labels.chooseOpening) },
         text = {
+            val focusManager = LocalFocusManager.current
             Column(
-                Modifier.verticalScroll(rememberScrollState()),
+                Modifier.verticalScroll(if (choosingFrom == null) editScroll else chooseScroll),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                labels.hint?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                MessageInput(
-                    name, { name = it }, labels.name, labels.lengthWarning(nameLimit),
-                    modifier = Modifier.fillMaxWidth(), maxLines = 1, enabled = !saving, maxLength = nameLimit, singleLine = true,
-                )
-                MessageInput(
-                    description, { description = it }, labels.description, labels.lengthWarning(textLimit),
-                    modifier = Modifier.fillMaxWidth(), maxLines = 4, enabled = !saving, maxLength = textLimit,
-                )
-                MessageInput(
-                    greeting, { greeting = it }, labels.greeting, labels.lengthWarning(textLimit),
-                    modifier = Modifier.fillMaxWidth(), maxLines = 3, enabled = !saving, maxLength = textLimit,
-                )
+                if (choosingFrom != null) {
+                    CharacterOpenings(choosingFrom, selected, !saving, { labels.openingOption(it) }, { selected = it })
+                } else {
+                    labels.hint?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    MessageInput(
+                        name, { name = it }, labels.name, labels.lengthWarning(nameLimit),
+                        modifier = Modifier.fillMaxWidth(), maxLines = 1, enabled = !saving, maxLength = nameLimit, singleLine = true,
+                    )
+                    MessageInput(
+                        description, { description = it }, labels.description, labels.lengthWarning(textLimit),
+                        modifier = Modifier.fillMaxWidth(), maxLines = 4, enabled = !saving, maxLength = textLimit,
+                    )
+                    MessageInput(
+                        greeting, { greeting = it }, labels.greeting, labels.lengthWarning(textLimit),
+                        modifier = Modifier.fillMaxWidth(), maxLines = 3, enabled = !saving, maxLength = textLimit,
+                    )
+                    TextButton(
+                        onClick = { expanded = !expanded }, enabled = !saving,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(labels.alternateOpenings(alternates.count { it.isNotBlank() }, expanded)) }
+                    if (expanded) {
+                        alternates.forEachIndexed { index, opening ->
+                            Column {
+                                val fieldModifier = if (index == focusOpening) Modifier.focusRequester(focusRequester) else Modifier
+                                MessageInput(
+                                    opening, { alternates = ArrayList(alternates).apply { set(index, it) } },
+                                    labels.alternateOpening(index + 1), labels.lengthWarning(textLimit),
+                                    modifier = fieldModifier.fillMaxWidth(), maxLines = 3, enabled = !saving,
+                                    maxLength = textLimit,
+                                )
+                                if (index == focusOpening) LaunchedEffect(index) {
+                                    focusRequester.requestFocus()
+                                    focusOpening = -1
+                                }
+                                TextButton(
+                                    onClick = {
+                                        focusManager.clearFocus()
+                                        alternates = ArrayList(alternates).apply { removeAt(index) }
+                                    },
+                                    enabled = !saving,
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) { Text(labels.removeOpening(index + 1)) }
+                            }
+                        }
+                        if (alternates.size < CharacterCards.MAX_ALTERNATE_GREETINGS) TextButton(
+                            onClick = {
+                                focusOpening = alternates.size
+                                alternates = ArrayList(alternates).apply { add("") }
+                            },
+                            enabled = !saving,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(labels.addOpening) }
+                    }
+                }
                 if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(details) },
-                enabled = !saving && valid,
+                onClick = { if (choosingFrom == null) onSave(details, editedAlternates) else onStartChat(selected) },
+                enabled = !saving && (choosingFrom != null || valid),
                 modifier = Modifier.heightIn(min = 48.dp),
-            ) { Text(labels.confirm) }
+            ) { Text(if (choosingFrom == null) labels.confirm else labels.startChat) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(labels.cancel)
+            TextButton(onClick = dismiss, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(if (choosingFrom == null) labels.cancel else labels.back)
             }
         },
     )

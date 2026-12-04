@@ -15,6 +15,7 @@ data class CharacterCard(
     val chatName: String = name,
     val recursiveLore: Boolean = false,
     val opening: String = "",
+    val alternateGreetings: List<String> = emptyList(),
 ) {
     val details: CharacterDetails get() = CharacterDetails(name, description, opening)
 }

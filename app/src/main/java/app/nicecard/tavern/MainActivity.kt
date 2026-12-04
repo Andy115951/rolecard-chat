@@ -340,17 +340,25 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
-    if (showCreateCharacter && active == null) {
+    val creatingCharacter = showCreateCharacter && active == null
+    if (creatingCharacter) {
         CharacterDialog(
             labels = characterLabels(editing = false),
             saving = state.working,
-            error = state.error?.takeIf { it == R.string.error_character_create }?.let { stringResource(it) },
+            error = state.error?.takeIf { it == R.string.error_character_create || state.imported != null }
+                ?.let { stringResource(it) },
             onDismiss = { showCreateCharacter = false },
-            onSave = { tavern.createCharacter(it.name, it.description, it.opening) },
+            choosingFrom = state.imported?.card,
+            onBackToEdit = tavern::dismissImport,
+            onStartChat = tavern::confirmImport,
+            onSave = { details, alternatives ->
+                tavern.createCharacter(details, alternatives.orEmpty())
+            },
         )
-    }
-    state.imported?.let { imported ->
-        ImportDialog(imported, state.working, state.error, tavern::dismissImport, tavern::confirmImport)
+    } else {
+        state.imported?.let { imported ->
+            ImportDialog(imported, state.working, state.error, tavern::dismissImport, tavern::confirmImport)
+        }
     }
 }
 
@@ -362,6 +370,17 @@ private fun characterLabels(editing: Boolean): CharacterLabels {
         name = stringResource(R.string.character_name),
         description = stringResource(R.string.character_description),
         greeting = stringResource(R.string.character_opening_optional),
+        alternateOpenings = { count, expanded ->
+            val label = if (expanded) R.string.character_hide_alternate_openings else R.string.character_alternate_openings
+            context.getString(label, count)
+        },
+        alternateOpening = { context.getString(R.string.character_alternate_opening, it) },
+        addOpening = stringResource(R.string.character_add_opening),
+        removeOpening = { context.getString(R.string.character_remove_opening, it) },
+        chooseOpening = stringResource(R.string.select_greeting),
+        openingOption = { context.getString(R.string.greeting_option, it) },
+        startChat = stringResource(R.string.start_chat),
+        back = stringResource(R.string.back),
         lengthWarning = { context.getString(R.string.character_length_warning, it) },
         confirm = stringResource(if (editing) R.string.save_chat_title else R.string.create_and_chat),
         cancel = stringResource(R.string.cancel),
@@ -876,10 +895,11 @@ private fun ConversationScreen(
     if (editingCharacter && chat.card != null) CharacterDialog(
         labels = characterLabels(editing = true),
         initial = chat.card.details,
+        initialAlternateGreetings = chat.card.alternateGreetings,
         saving = state.working,
         error = state.error?.takeIf { it == R.string.error_character_edit }?.let { stringResource(it) },
         onDismiss = { editingCharacter = false },
-        onSave = { details -> tavern.editCharacter(details) { editingCharacter = false } },
+        onSave = { details, alternatives -> tavern.editCharacter(details, alternatives) { editingCharacter = false } },
     )
     if (memoryOpen) EditMessageDialog(
         before = chat.conversation.memory,

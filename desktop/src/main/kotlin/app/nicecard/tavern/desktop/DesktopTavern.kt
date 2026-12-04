@@ -131,20 +131,26 @@ internal class DesktopTavern(
         prepareCharacterChat(selection, showCompatibility = selection.card.hasUnsupportedFeatures)
     }
 
-    fun createCharacter(name: String, description: String, greeting: String, onOpened: () -> Unit) = work(characterCreateError()) {
+    fun createCharacter(
+        details: CharacterDetails,
+        alternateGreetings: List<String>,
+    ) = work(characterCreateError()) {
         val selection = withContext(Dispatchers.IO) {
-            val bytes = CharacterCards.create(name, description, greeting)
+            val bytes = CharacterCards.create(details.name, details.description, details.opening, alternateGreetings)
             CardSelection(bytes, CharacterCards.read(bytes))
         }
-        createCharacterChat(selection, 0)
-        onOpened()
+        prepareCharacterChat(selection, showCompatibility = false)
     }
 
-    fun editCharacter(details: CharacterDetails, onSaved: () -> Unit) = work(characterEditError()) {
+    fun editCharacter(
+        details: CharacterDetails,
+        alternateGreetings: List<String>? = null,
+        onSaved: () -> Unit,
+    ) = work(characterEditError()) {
         val session = state.value.active ?: return@work
         val original = session.backup.originalCard ?: return@work
         val edited = withContext(Dispatchers.IO) {
-            val bytes = CharacterCards.edit(original, details)
+            val bytes = CharacterCards.edit(original, details, alternateGreetings)
             if (bytes === original) session else storage.save(session, session.backup.copy(originalCard = bytes))
         }
         state.update { it.copy(active = edited) }
@@ -279,7 +285,6 @@ internal class DesktopTavern(
         val turns = opening?.let { listOf(ChatTurn("assistant", it)) }.orEmpty()
         val backup = ChatBackup(selection.bytes, turns, userName = selection.userName, userPersona = selection.userPersona)
         openNew(withContext(Dispatchers.IO) { storage.create(backup) })
-        dismissCardSelection()
     }
 
     fun importConversation(path: Path, withCurrentCard: Boolean = false, onOpened: () -> Unit = {}) {
@@ -723,7 +728,7 @@ internal class DesktopTavern(
     }
 
     private suspend fun openNew(session: DesktopSession) {
-        state.update { it.copy(active = session, draft = "") }
+        state.update { it.copy(active = session, draft = "", cardSelection = null) }
         refresh()
     }
 

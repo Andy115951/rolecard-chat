@@ -183,7 +183,10 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
     val interactive = !state.busy && state.partial == null
     val active = state.active
     LaunchedEffect(active?.summary?.id) {
-        if (active != null) showList = false
+        if (active != null) {
+            showList = false
+            showCreateCharacter = false
+        }
         if (archivedOnly && active?.summary?.isArchived == false) {
             archivedOnly = false
             search = ""
@@ -370,17 +373,18 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
         CharacterDialog(
             labels = characterLabels(editing = false),
             saving = state.busy,
-            error = state.feedback?.takeIf { it == characterCreateError() },
+            error = state.feedback?.takeIf { it == characterCreateError() || state.cardSelection != null },
             onDismiss = { showCreateCharacter = false },
-            onSave = { details ->
-                tavern.createCharacter(details.name, details.description, details.opening) {
-                    showCreateCharacter = false
-                    showNewChat()
-                }
+            choosingFrom = state.cardSelection?.card,
+            onBackToEdit = tavern::dismissCardSelection,
+            onStartChat = tavern::confirmCard,
+            onSave = { details, alternatives ->
+                tavern.createCharacter(details, alternatives.orEmpty())
             },
         )
+    } else {
+        state.cardSelection?.let { CardDialog(it, state.busy, state.feedback, tavern::dismissCardSelection, tavern::confirmCard) }
     }
-    state.cardSelection?.let { CardDialog(it, state.busy, state.feedback, tavern::dismissCardSelection, tavern::confirmCard) }
 }
 
 private fun characterLabels(editing: Boolean) = CharacterLabels(
@@ -388,6 +392,17 @@ private fun characterLabels(editing: Boolean) = CharacterLabels(
     name = tr("Character name", "角色名字"),
     description = tr("Character description", "角色设定"),
     greeting = tr("Opening message (optional)", "开场白（可选）"),
+    alternateOpenings = { count, expanded ->
+        if (expanded) tr("Hide alternate openings ($count)", "收起候选开场白（$count）")
+        else tr("Alternate openings ($count)", "候选开场白（$count）")
+    },
+    alternateOpening = { tr("Alternate opening $it", "候选开场白 $it") },
+    addOpening = tr("Add alternate opening", "添加候选开场白"),
+    removeOpening = { tr("Remove alternate opening $it", "移除候选开场白 $it") },
+    chooseOpening = tr("Choose an opening", "选择开场白"),
+    openingOption = { tr("Opening $it", "开场白 $it") },
+    startChat = tr("Start chat", "开始聊天"),
+    back = tr("Back", "返回"),
     lengthWarning = { tr("Use up to $it characters.", "请输入不超过 $it 个字符。") },
     confirm = if (editing) tr("Save", "保存") else tr("Create and chat", "创建并聊天"),
     cancel = tr("Cancel", "取消"),
@@ -633,10 +648,11 @@ private fun ColumnScope.ChatPane(
     if (editingCharacter && active.card != null) CharacterDialog(
         labels = characterLabels(editing = true),
         initial = active.card.details,
+        initialAlternateGreetings = active.card.alternateGreetings,
         saving = state.busy,
         error = state.feedback?.takeIf { it == characterEditError() },
         onDismiss = { editingCharacter = false },
-        onSave = { details -> tavern.editCharacter(details) { editingCharacter = false } },
+        onSave = { details, alternatives -> tavern.editCharacter(details, alternatives) { editingCharacter = false } },
     )
     if (memoryOpen) EditMessageDialog(
         before = active.backup.memory,
