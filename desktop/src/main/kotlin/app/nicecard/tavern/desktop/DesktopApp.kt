@@ -68,6 +68,7 @@ import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.canExtendReply
 import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.ChatComposer
+import app.nicecard.tavern.ui.ChatHistory
 import app.nicecard.tavern.ui.ChatOption
 import app.nicecard.tavern.ui.ChatOptionsMenu
 import app.nicecard.tavern.ui.UserRoleDialog
@@ -466,21 +467,22 @@ private fun ColumnScope.ChatPane(
         }
     }
     HorizontalDivider()
-    LazyColumn(
-        Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp),
+    ChatHistory(
         state = messageList,
-        reverseLayout = true,
+        generating = state.partial != null,
+        jumpLabel = tr("Jump to latest", "回到最新消息"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp),
     ) {
         state.partial?.let {
-            item {
+            item(key = "stream") {
                 MessageBubble(
                     assistant, it.ifBlank { tr("Waiting for a reply…", "正在等待回复…") },
                     own = false, labels = messageLabels, streaming = true,
                 )
             }
         }
-        itemsIndexed(turns.asReversed()) { reversed, turn ->
+        itemsIndexed(turns.asReversed(), key = { reversed, _ -> turns.lastIndex - reversed }) { reversed, turn ->
             val index = turns.lastIndex - reversed
             val own = turn.role == "user"
             MessageBubble(
@@ -585,7 +587,7 @@ private fun ColumnScope.ChatPane(
         select = { index ->
             searching = false
             highlightedMessage = index
-            val bottomItems = if (state.partial != null) 1 else 0
+            val bottomItems = if (state.partial != null) 2 else 1
             scope.launch { messageList.scrollToItem(turns.lastIndex - index + bottomItems) }
         },
     )

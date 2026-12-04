@@ -14,6 +14,7 @@
     <string name="search_chats">Search chat titles</string>
     <string name="find_in_chat">Find in chat</string>
     <string name="search_messages">Search messages</string>
+    <string name="jump_to_latest">Jump to latest</string>
     <string name="search_result">Search result</string>
     <string name="no_matching_messages">No messages match. Try another word or phrase.</string>
     <string name="clear_search">Clear</string>

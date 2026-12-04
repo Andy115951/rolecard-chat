@@ -98,6 +98,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import app.nicecard.tavern.ui.ChatComposer
+import app.nicecard.tavern.ui.ChatHistory
 import app.nicecard.tavern.ui.ChatOption
 import app.nicecard.tavern.ui.ChatOptionsMenu
 import app.nicecard.tavern.ui.UserRoleDialog
@@ -677,13 +678,13 @@ private fun ConversationScreen(
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         if (state.working) LinearProgressIndicator(Modifier.fillMaxWidth())
-        LazyColumn(
-            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),
+        ChatHistory(
             state = messageList,
+            generating = state.streaming,
+            jumpLabel = stringResource(R.string.jump_to_latest),
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            reverseLayout = true,
+            modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),
         ) {
-            item { Box(Modifier.size(4.dp)) }
             if (state.streaming) {
                 item(key = "stream") {
                     if (state.partial.isBlank()) {
