@@ -94,9 +94,11 @@
     <string name="import_history">Import chat</string>
     <string name="import_sillytavern_history">Import SillyTavern chat</string>
     <string name="export_backup">Export chat backup</string>
+    <string name="export_sillytavern_history">Export SillyTavern chat</string>
     <string name="export_card">Export original card</string>
     <string name="history_imported">Opened as a new conversation.</string>
     <string name="backup_exported">Chat backup saved.</string>
+    <string name="sillytavern_exported">SillyTavern chat saved.</string>
     <string name="export_library">Back up all chats</string>
     <string name="library_restored">Backup restored. Open Archived to find archived chats.</string>
     <string name="card_exported">Original character card saved.</string>

@@ -58,6 +58,8 @@ To move your whole conversation library, choose **Back up all chats** in the con
 
 **Import chat** also opens one-on-one SillyTavern JSONL files up to 8 MB, preserving message order and reply alternatives. To continue with a character, open a chat with that character and choose **More → Import SillyTavern chat**. The imported conversation uses the current card and the filename as its title. System rows, attachments, and per-chat overrides are skipped.
 
+To move a conversation to SillyTavern, choose **More → Export SillyTavern chat**, then import the JSONL under the intended character in SillyTavern. The file contains the message text, selected replies, and alternatives. Export the original character card separately if you need it there. [SillyTavern chat import](https://github.com/SillyTavern/SillyTavern/blob/release/src/endpoints/chats.js)
+
 Backups contain the conversation text. They omit the connection profile and API key. Keep them somewhere you trust.
 
 ## Repository and local data

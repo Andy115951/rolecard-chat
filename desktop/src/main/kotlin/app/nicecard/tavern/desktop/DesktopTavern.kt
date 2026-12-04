@@ -3,6 +3,7 @@ package app.nicecard.tavern.desktop
 import app.nicecard.tavern.CharacterCard
 import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.ChatBackup
+import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.ChatDraft
 import app.nicecard.tavern.ChatImports
 import app.nicecard.tavern.ChatLibrary
@@ -177,11 +178,11 @@ internal class DesktopTavern(
         feedback(tr("Chat backup saved.", "聊天备份已保存。"))
     }
 
-    fun export(path: Path, cardOnly: Boolean) {
+    fun export(path: Path, format: ChatExportFormat) {
         val session = state.value.active ?: return
         val backup = session.backup.copy(title = session.summary.title)
         work(tr("Couldn’t save the complete export.", "未能完整保存导出文件。")) {
-            withContext(Dispatchers.IO) { storage.export(path, backup, cardOnly) }
+            withContext(Dispatchers.IO) { storage.export(path, backup, format) }
             feedback(tr("Export saved.", "导出已保存。"))
         }
     }

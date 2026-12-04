@@ -94,9 +94,11 @@
     <string name="import_history">导入聊天</string>
     <string name="import_sillytavern_history">导入酒馆聊天</string>
     <string name="export_backup">导出聊天备份</string>
+    <string name="export_sillytavern_history">导出酒馆聊天</string>
     <string name="export_card">导出原始角色卡</string>
     <string name="history_imported">已导入为新会话。</string>
     <string name="backup_exported">聊天备份已保存。</string>
+    <string name="sillytavern_exported">酒馆聊天已保存。</string>
     <string name="export_library">备份全部会话</string>
     <string name="library_restored">备份已恢复。归档会话可以在「已归档」中找到。</string>
     <string name="card_exported">原始角色卡已保存。</string>

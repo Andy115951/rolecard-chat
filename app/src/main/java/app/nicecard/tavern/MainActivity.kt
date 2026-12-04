@@ -186,7 +186,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
         historyPicker.launch(arrayOf("*/*"))
     }
     var exportId by rememberSaveable { mutableStateOf<String?>(null) }
-    var cardOnly by rememberSaveable { mutableStateOf(false) }
+    var exportFormat by rememberSaveable { mutableStateOf(ChatExportFormat.Backup) }
     var search by rememberSaveable { mutableStateOf("") }
     var archivedOnly by rememberSaveable { mutableStateOf(false) }
     fun showArchive(show: Boolean) {
@@ -198,19 +198,20 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
         exportId = null
         val uri = result.data?.data
         if (result.resultCode == Activity.RESULT_OK && id != null && uri != null) {
-            tavern.exportChat(uri, id, cardOnly)
+            tavern.exportChat(uri, id, exportFormat)
         }
     }
     val createLibrary = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) tavern.exportLibrary(uri)
     }
-    fun export(conversation: Conversation, justCard: Boolean) {
+    fun export(conversation: Conversation, format: ChatExportFormat) {
         exportId = conversation.id
-        cardOnly = justCard
-        val (mime, filename) = when {
-            !justCard -> "application/zip" to "nicecard-conversation.zip"
-            conversation.isPng -> "image/png" to "nicecard-character.png"
-            else -> "application/json" to "nicecard-character.json"
+        exportFormat = format
+        val (mime, filename) = when (format) {
+            ChatExportFormat.Backup -> "application/zip" to "nicecard-conversation.zip"
+            ChatExportFormat.SillyTavern -> "application/octet-stream" to "nicecard-conversation.jsonl"
+            ChatExportFormat.OriginalCard -> if (conversation.isPng) "image/png" to "nicecard-character.png"
+                else "application/json" to "nicecard-character.json"
         }
         createDocument.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
@@ -266,7 +267,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
                 tavern,
                 copy = copyMessage,
                 importHistory = { pickHistory(active.conversation.id) },
-                export = { justCard -> export(active.conversation, justCard) },
+                export = { format -> export(active.conversation, format) },
             )
             else -> HomeScreen(
                 state,
@@ -488,7 +489,7 @@ private fun ConversationScreen(
     tavern: TavernViewModel,
     copy: (String) -> Unit,
     importHistory: () -> Unit,
-    export: (Boolean) -> Unit,
+    export: (ChatExportFormat) -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var editingId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
@@ -560,7 +561,12 @@ private fun ConversationScreen(
                     )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.export_backup)) },
-                        onClick = { menuOpen = false; export(false) },
+                        onClick = { menuOpen = false; export(ChatExportFormat.Backup) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.export_sillytavern_history)) },
+                        enabled = chat.messages.isNotEmpty(),
+                        onClick = { menuOpen = false; export(ChatExportFormat.SillyTavern) },
                     )
                     if (!chat.conversation.isPlain) {
                         DropdownMenuItem(
@@ -569,7 +575,7 @@ private fun ConversationScreen(
                         )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.export_card)) },
-                            onClick = { menuOpen = false; export(true) },
+                            onClick = { menuOpen = false; export(ChatExportFormat.OriginalCard) },
                         )
                     }
                     if (chat.conversation.isArchived) {

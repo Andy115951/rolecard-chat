@@ -55,6 +55,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import app.nicecard.tavern.CharacterCards
+import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 import app.nicecard.tavern.ModelCatalog
@@ -360,8 +361,20 @@ private fun ColumnScope.ChatPane(
                     onClick = {
                         menu = false
                         chooseFile(tr("Export chat backup", "导出聊天备份"), backupFileFilter(), "nicecard-conversation.zip")?.let {
-                            tavern.export(it, cardOnly = false)
+                            tavern.export(it, ChatExportFormat.Backup)
                         }
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(tr("Export SillyTavern chat", "导出酒馆聊天")) },
+                    enabled = turns.isNotEmpty(),
+                    onClick = {
+                        menu = false
+                        chooseFile(
+                            tr("Export SillyTavern chat", "导出酒馆聊天"),
+                            FileNameExtensionFilter(tr("Chat history (JSONL)", "聊天记录（JSONL）"), "jsonl"),
+                            "nicecard-conversation.jsonl",
+                        )?.let { tavern.export(it, ChatExportFormat.SillyTavern) }
                     },
                 )
                 val originalCard = active.backup.originalCard
@@ -386,7 +399,7 @@ private fun ColumnScope.ChatPane(
                                 FileNameExtensionFilter(tr("Character card", "角色卡"), extension),
                                 "nicecard-character.$extension",
                             )?.let {
-                                tavern.export(it, cardOnly = true)
+                                tavern.export(it, ChatExportFormat.OriginalCard)
                             }
                         },
                     )

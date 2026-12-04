@@ -1,5 +1,6 @@
 package app.nicecard.tavern
 
+import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -87,6 +88,33 @@ class ChatBackupsTest {
         assertEquals(recovered, roundTrip(recovered))
         val withBom = "\uFEFF\n".encodeToByteArray() + input
         assertEquals(recovered, ChatImports.read(withBom.inputStream(), "Moon chart.jsonl"))
+    }
+
+    @Test
+    fun exportsSillyTavernRowsWithTheSelectedSwipeAndOriginalText() {
+        val card = requireNotNull(javaClass.getResourceAsStream("/moonlit-archive.json")).use { it.readBytes() }
+        val selected = "夜空🌙\n\"The moon is up.\""
+        val messages = listOf(ChatTurn("user", "Where is the moon?"), ChatTurn("assistant", selected))
+        val alternatives = mapOf(1 to listOf("Look west.", selected))
+        val output = ByteArrayOutputStream()
+        ChatExports.write(output, ChatBackup(card, messages, alternatives), ChatExportFormat.SillyTavern)
+
+        val (header, user, reply) = output.toString(Charsets.UTF_8.name()).trimEnd().lines().map(::JSONObject)
+        val character = CharacterCards.read(card).chatName
+        assertEquals(character, header.getString("character_name"))
+        assertEquals(0, header.getJSONObject("chat_metadata").length())
+        assertEquals(true, user.getBoolean("is_user"))
+        assertEquals(false, reply.getBoolean("is_user"))
+        assertEquals(character, reply.getString("name"))
+        val swipes = reply.getJSONArray("swipes")
+        assertEquals(2, reply.getJSONArray("swipe_info").length())
+        assertEquals(1, reply.getInt("swipe_id"))
+        assertEquals(selected, swipes.getString(reply.getInt("swipe_id")))
+
+        val imported = ChatImports.read(output.toByteArray().inputStream(), "Moon chat.jsonl")
+        assertEquals(messages, imported.turns)
+        assertEquals(alternatives, imported.alternatives)
+        assertNull(imported.originalCard)
     }
 
     @Test

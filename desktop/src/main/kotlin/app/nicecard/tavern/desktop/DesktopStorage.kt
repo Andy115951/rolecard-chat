@@ -5,6 +5,8 @@ import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.ChatBackup
 import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatDraft
+import app.nicecard.tavern.ChatExportFormat
+import app.nicecard.tavern.ChatExports
 import app.nicecard.tavern.ChatLibrary
 import app.nicecard.tavern.LibraryChat
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
@@ -73,7 +75,7 @@ internal class DesktopStorage(private val root: Path) {
 
     private fun save(id: UUID, backup: ChatBackup, card: CharacterCard?): DesktopSession {
         val conversation = backup.copy(title = null)
-        export(archive(id), conversation, cardOnly = false)
+        export(archive(id), conversation, ChatExportFormat.Backup)
         return DesktopSession(summary(id) { conversation }, conversation, card)
     }
 
@@ -125,11 +127,8 @@ internal class DesktopStorage(private val root: Path) {
         entries.forEach { Files.deleteIfExists(it) }
     }.isSuccess
 
-    fun export(file: Path, backup: ChatBackup, cardOnly: Boolean) {
-        writeAtomically(file) { output ->
-            if (cardOnly) output.write(requireNotNull(backup.originalCard))
-            else ChatBackups.write(output, backup)
-        }
+    fun export(file: Path, backup: ChatBackup, format: ChatExportFormat) {
+        writeAtomically(file) { ChatExports.write(it, backup, format) }
     }
 
     suspend fun exportLibrary(file: Path) {

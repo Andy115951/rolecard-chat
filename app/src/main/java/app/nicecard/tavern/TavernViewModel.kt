@@ -170,20 +170,24 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         mutable.update { it.copy(notice = R.string.history_imported) }
     }
 
-    fun exportChat(uri: Uri, id: String, cardOnly: Boolean) = work(R.string.error_export) {
+    fun exportChat(uri: Uri, id: String, format: ChatExportFormat) = work(R.string.error_export) {
         withContext(Dispatchers.IO) {
             val conversation = requireNotNull(storage.dao.conversation(id))
-            if (cardOnly) {
-                val card = requireNotNull(readCardBytes(conversation))
-                requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).use { it.write(card) }
+            val backup = if (format == ChatExportFormat.OriginalCard) {
+                ChatBackup(requireNotNull(readCardBytes(conversation)), emptyList())
             } else {
-                val backup = readBackup(conversation)
-                requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).use {
-                    ChatBackups.write(it, backup)
-                }
+                readBackup(conversation)
+            }
+            requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).use {
+                ChatExports.write(it, backup, format)
             }
         }
-        mutable.update { it.copy(notice = if (cardOnly) R.string.card_exported else R.string.backup_exported) }
+        val notice = when (format) {
+            ChatExportFormat.Backup -> R.string.backup_exported
+            ChatExportFormat.SillyTavern -> R.string.sillytavern_exported
+            ChatExportFormat.OriginalCard -> R.string.card_exported
+        }
+        mutable.update { it.copy(notice = notice) }
     }
 
     fun exportLibrary(uri: Uri) = work(R.string.error_export) {

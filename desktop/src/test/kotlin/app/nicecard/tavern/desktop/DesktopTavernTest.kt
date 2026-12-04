@@ -3,6 +3,8 @@ package app.nicecard.tavern.desktop
 import app.nicecard.tavern.ChatBackup
 import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatDraft
+import app.nicecard.tavern.ChatExportFormat
+import app.nicecard.tavern.ChatImports
 import app.nicecard.tavern.ChatTurn
 import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.ConnectionProfiles
@@ -55,7 +57,7 @@ class DesktopTavernTest {
         val target = store.create(backup)
         val retained = store.create(backup.copy(title = "Fixture to keep"))
         val export = root.resolve("existing-export.zip")
-        store.export(export, backup, cardOnly = false)
+        store.export(export, backup, ChatExportFormat.Backup)
         assertThrows(IllegalStateException::class.java) { store.deleteArchived(target.summary.id) }
         assertEquals(turns, store.open(target.summary.id).backup.turns)
         store.setArchived(target, true)
@@ -285,13 +287,41 @@ class DesktopTavernTest {
                 assertEquals("First reply", store.open(restored.summary.id).backup.turns.last().content)
 
                 val exported = root.resolve("desktop-backup.zip")
-                tavern.export(exported, cardOnly = false)
+                tavern.export(exported, ChatExportFormat.Backup)
                 withTimeout(5_000) { tavern.state.first { !it.busy && it.feedback != null } }
                 val archive = ChatBackups.read(Files.newInputStream(exported))
                 assertArrayEquals(card, archive.originalCard)
                 assertEquals(branch.backup.turns, archive.turns)
                 assertEquals(branch.summary.title, archive.title)
             }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun exportsFromAnOpenChatWithoutIncludingItsDraft() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val store = DesktopStorage(root.resolve("chats"))
+        val turns = listOf(ChatTurn("user", "Where is the garden?"), ChatTurn("assistant", "Follow the stone path."))
+        val alternatives = mapOf(1 to listOf("Walk past the gate.", "Follow the stone path."))
+        val chat = store.create(ChatBackup(null, turns, alternatives))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, store, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            tavern.open(chat.summary.id)?.join()
+            tavern.draft("An unsent fictional draft")
+            val path = root.resolve("garden.jsonl")
+            tavern.export(path, ChatExportFormat.SillyTavern)
+            withTimeout(5_000) { tavern.state.first { !it.busy && Files.exists(path) } }
+
+            val imported = ChatImports.read(Files.newInputStream(path), path.fileName.toString())
+            assertEquals(turns, imported.turns)
+            assertEquals(alternatives, imported.alternatives)
+            assertNull(imported.originalCard)
+            assertEquals("An unsent fictional draft", tavern.state.value.draft)
+            assertEquals(chat.summary.id, tavern.state.value.active?.summary?.id)
         } finally {
             scope.cancel()
         }
@@ -533,7 +563,7 @@ class DesktopTavernTest {
             assertEquals("Ask about the brass key", reopened.state.value.draft)
             assertEquals(alternatives, reopened.state.value.active?.backup?.alternatives)
             val exported = root.resolve("archived-chat.zip")
-            reopened.export(exported, cardOnly = false)
+            reopened.export(exported, ChatExportFormat.Backup)
             withTimeout(5_000) { reopened.state.first { !it.busy } }
             val imported = reopenedStorage.importBackup(exported)
             assertFalse(imported.summary.isArchived)
@@ -574,7 +604,7 @@ class DesktopTavernTest {
             tavern.open(original)?.join()
             assertEquals("Moon map 20", tavern.state.value.draft)
             val zip = root.resolve("export.zip")
-            tavern.export(zip, cardOnly = false)
+            tavern.export(zip, ChatExportFormat.Backup)
             withTimeout(5_000) { tavern.state.first { !it.busy } }
             val imported = store.importBackup(zip)
             assertTrue(imported.backup.turns.isEmpty())
