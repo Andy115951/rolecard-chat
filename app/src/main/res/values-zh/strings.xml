@@ -130,6 +130,9 @@
     <string name="next_reply">下一个回复</string>
     <string name="reply_position">%1$d / %2$d</string>
     <string name="edit_message">编辑消息</string>
+    <string name="branch_from_message">从这里分支</string>
+    <string name="branch_title">分支 · %1$s</string>
+    <string name="error_branch_chat">无法从这条消息创建分支。</string>
     <string name="message_actions">消息操作</string>
     <string name="copy_message">复制消息</string>
     <string name="copy_code">复制代码</string>

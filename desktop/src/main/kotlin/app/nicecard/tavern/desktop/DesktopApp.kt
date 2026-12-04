@@ -361,6 +361,7 @@ private fun ColumnScope.ChatPane(
         tr("Copy message", "复制消息"),
         tr("Copy code", "复制代码"),
         tr("Edit message", "编辑消息"),
+        tr("Branch from here", "从这里分支"),
     )
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         if (back != null) TextButton(onClick = back) { Text(tr("Chats", "会话")) }
@@ -491,6 +492,10 @@ private fun ColumnScope.ChatPane(
                 turn.content, own, messageLabels, copy = copy,
                 edit = if (own && interactive) ({ edit = index }) else null,
                 searchResultLabel = if (highlightedMessage == index) tr("Search result", "搜索结果") else null,
+                branch = if (interactive) ({
+                    focus.clearFocus()
+                    tavern.branchFromMessage(index)
+                }) else null,
             )
         }
     }
@@ -811,7 +816,6 @@ private fun messageLengthWarning() = tr(
     "每条消息最多 ${MAX_CHAT_DRAFT_LENGTH} 个字符，请缩短或分几条发送。",
 )
 
-private fun sessionTitle(session: SessionSummary) = session.title.ifBlank { tr("Free chat", "自由聊天") }
 private fun connectionName(profile: ModelConnection): String {
     val address = profile.address.toString()
     val provider = ModelPreset.forAddress(address)

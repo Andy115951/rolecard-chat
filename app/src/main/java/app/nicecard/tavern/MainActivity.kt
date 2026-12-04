@@ -544,6 +544,7 @@ private fun ConversationScreen(
         stringResource(R.string.copy_message),
         stringResource(R.string.copy_code),
         stringResource(R.string.edit_message),
+        stringResource(R.string.branch_from_message),
     )
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -673,6 +674,10 @@ private fun ConversationScreen(
                         copy = copy,
                         edit = if (own && interactive) ({ editingId = message.id }) else null,
                         searchResultLabel = if (highlightedMessageId == message.id) stringResource(R.string.search_result) else null,
+                        branch = if (interactive) ({
+                            focus.clearFocus()
+                            tavern.branchFromMessage(message.id)
+                        }) else null,
                     )
                     if (latestReply?.id == message.id && !state.streaming) {
                         val replies = chat.alternatives[message.id].orEmpty()

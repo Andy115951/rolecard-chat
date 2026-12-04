@@ -48,6 +48,59 @@ class DesktopTavernTest {
     val temporary = TemporaryFolder()
 
     @Test
+    fun branchesThroughSelectedReplyAndKeepsOriginalArchiveAndDraft() = runBlocking {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val card = """{"spec":"chara_card_v2","spec_version":"2.0","data":{"name":"Iona"}}""".encodeToByteArray()
+        val turns = listOf(
+            ChatTurn("user", "Where is the garden?"),
+            ChatTurn("assistant", "Follow the stone path."),
+            ChatTurn("user", "Is the gate locked?"),
+            ChatTurn("assistant", "The gate is open."),
+        )
+        val alternatives = mapOf(
+            1 to listOf("Walk past the fountain.", turns[1].content),
+            3 to listOf(turns[3].content, "There is a lock on the gate."),
+        )
+        val source = store.create(ChatBackup(card, turns, alternatives, "Garden", "Mira"))
+        store.setArchived(source, true)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val connection = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
+                val tavern = DesktopTavern(scope, store, TestConnections(connection))
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                tavern.open(source.summary.id)?.join()
+                tavern.draft("A question for the original conversation")
+                tavern.branchFromMessage(1)
+
+                val state = withTimeout(5_000) {
+                    tavern.state.first { !it.busy && it.active?.summary?.id != source.summary.id }
+                }
+                val branch = store.open(requireNotNull(state.active).summary.id)
+                assertEquals(tr("Branch · Garden", "分支 · Garden"), branch.summary.title)
+                assertFalse(branch.summary.isArchived)
+                assertEquals(turns.take(2), branch.backup.turns)
+                assertEquals(mapOf(1 to alternatives.getValue(1)), branch.backup.alternatives)
+                assertArrayEquals(card, branch.backup.originalCard)
+                assertEquals("Mira", branch.backup.userName)
+                assertEquals("", state.draft)
+                assertNull(store.readDraft(branch.summary.id))
+                assertEquals(0, server.requestCount)
+
+                tavern.open(source.summary.id)?.join()
+                val original = requireNotNull(tavern.state.value.active)
+                assertTrue(original.summary.isArchived)
+                assertEquals("Garden", original.summary.title)
+                assertEquals(turns, original.backup.turns)
+                assertEquals(alternatives, original.backup.alternatives)
+                assertEquals("A question for the original conversation", tavern.state.value.draft)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun deletesOnlyTheChosenArchivedChatAndKeepsExportedBackups() = runBlocking {
         val root = temporary.newFolder().toPath()
         val store = DesktopStorage(root.resolve("chats"))

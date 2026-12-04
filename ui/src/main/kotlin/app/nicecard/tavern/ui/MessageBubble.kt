@@ -44,7 +44,13 @@ import app.nicecard.tavern.MessageStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-data class MessageLabels(val actions: String, val copy: String, val copyCode: String, val edit: String)
+data class MessageLabels(
+    val actions: String,
+    val copy: String,
+    val copyCode: String,
+    val edit: String,
+    val branch: String,
+)
 
 @Composable
 fun MessageBubble(
@@ -56,6 +62,7 @@ fun MessageBubble(
     edit: (() -> Unit)? = null,
     streaming: Boolean = false,
     searchResultLabel: String? = null,
+    branch: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (own) Alignment.End else Alignment.Start) {
@@ -78,8 +85,8 @@ fun MessageBubble(
                         style = MaterialTheme.typography.labelMedium,
                         color = if (own) scheme.onPrimaryContainer else scheme.primary,
                     )
-                    if (copy != null || edit != null) {
-                        MessageActions(labels, copy?.let { { it(content) } }, edit)
+                    if (copy != null || edit != null || branch != null) {
+                        MessageActions(labels, copy?.let { { it(content) } }, edit, branch)
                     }
                 }
                 if (streaming) {
@@ -96,7 +103,12 @@ fun MessageBubble(
 }
 
 @Composable
-private fun MessageActions(labels: MessageLabels, copy: (() -> Unit)?, edit: (() -> Unit)?) {
+private fun MessageActions(
+    labels: MessageLabels,
+    copy: (() -> Unit)?,
+    edit: (() -> Unit)?,
+    branch: (() -> Unit)?,
+) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(
@@ -113,6 +125,13 @@ private fun MessageActions(labels: MessageLabels, copy: (() -> Unit)?, edit: (()
             if (edit != null) DropdownMenuItem(
                 text = { Text(labels.edit) },
                 onClick = { open = false; edit() },
+            )
+            if (branch != null) DropdownMenuItem(
+                text = { Text(labels.branch) },
+                onClick = {
+                    open = false
+                    branch()
+                },
             )
         }
     }

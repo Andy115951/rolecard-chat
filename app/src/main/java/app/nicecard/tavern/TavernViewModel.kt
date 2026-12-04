@@ -312,6 +312,27 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
+    fun branchFromMessage(messageId: Long) {
+        val chat = ui.value.active ?: return
+        val index = chat.messages.indexOfFirst { it.id == messageId }
+        if (index == -1) return
+        val sourceTitle = chat.conversation.title.ifBlank { app.getString(R.string.plain_chat) }
+        val title = cleanConversationTitle(app.getString(R.string.branch_title, sourceTitle))
+        work(R.string.error_branch_chat) {
+            val backup = withContext(Dispatchers.IO) {
+                val messages = chat.messages.take(index + 1)
+                ChatBackup(
+                    readCardBytes(chat.conversation),
+                    messages.map { ChatTurn(it.role, it.content) },
+                    chat.backupAlternatives(messages),
+                    title,
+                    chat.conversation.userName,
+                )
+            }
+            openCreatedChat(backup, chat.card)
+        }
+    }
+
     fun editMessage(messageId: Long, content: String) {
         val chat = ui.value.active ?: return
         val index = chat.messages.indexOfFirst { it.id == messageId && it.role == "user" }
@@ -321,9 +342,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val turns = preceding.map { ChatTurn(it.role, it.content) } + ChatTurn("user", text)
         val alternatives = chat.backupAlternatives(preceding)
         work(R.string.error_storage) {
-            val bytes = if (chat.conversation.isPlain) null else withContext(Dispatchers.IO) {
-                storage.originalCard(chat.conversation).inputStream().use { it.readBounded(CharacterCards.MAX_FILE_BYTES) }
-            }
+            val bytes = withContext(Dispatchers.IO) { readCardBytes(chat.conversation) }
             openCreatedChat(ChatBackup(bytes, turns, alternatives, userName = chat.conversation.userName), chat.card)
         }?.invokeOnCompletion { cause ->
             if (cause == null && ui.value.active?.conversation?.id != chat.conversation.id) send(SendAction.Retry)

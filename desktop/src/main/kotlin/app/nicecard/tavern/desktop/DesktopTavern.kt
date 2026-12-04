@@ -453,6 +453,21 @@ internal class DesktopTavern(
         }
     }
 
+    fun branchFromMessage(index: Int) {
+        val session = state.value.active ?: return
+        if (index !in session.backup.turns.indices) return
+        val sourceTitle = sessionTitle(session.summary)
+        val backup = session.backup.copy(
+            turns = session.backup.turns.take(index + 1),
+            alternatives = session.backup.alternatives.filterKeys { it <= index },
+            title = cleanConversationTitle(tr("Branch · $sourceTitle", "分支 · $sourceTitle")),
+        )
+        work(tr("Couldn’t create a branch from this message.", "无法从这条消息创建分支。")) {
+            if (!drafts.flush()) return@work
+            openNew(withContext(Dispatchers.IO) { storage.create(backup) })
+        }
+    }
+
     fun edit(index: Int, text: String) {
         val session = state.value.active ?: return
         val turn = session.backup.turns.getOrNull(index) ?: return
@@ -499,6 +514,8 @@ internal class DesktopTavern(
 
 internal fun canRegenerate(turns: List<ChatTurn>): Boolean =
     turns.lastOrNull()?.role == "assistant" && turns.getOrNull(turns.size - 2)?.role == "user"
+
+internal fun sessionTitle(session: SessionSummary) = session.title.ifBlank { tr("Free chat", "自由聊天") }
 
 private val chinese = java.util.Locale.getDefault().language == "zh"
 internal fun tr(english: String, chineseText: String) = if (chinese) chineseText else english
