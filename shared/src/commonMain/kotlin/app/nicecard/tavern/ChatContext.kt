@@ -121,6 +121,7 @@ private fun List<LoreEntry>.activeLore(history: List<ChatTurn>, scanDepth: Int, 
 }
 
 private const val HISTORY_CHARACTER_LIMIT = 24_000
+const val MAX_CONVERSATION_MEMORY_LENGTH = 4_000
 private const val OMITTED_PREFIX = "[Earlier part of this message omitted]\n"
 
 private data class RecentHistory(val turns: List<ChatTurn>, val shortenedFirst: Boolean = false)
@@ -153,16 +154,20 @@ fun chatContext(
     history: List<ChatTurn>,
     userName: String = "",
     worldInfo: LoreBook? = null,
+    memory: String = "",
 ): List<ChatTurn> {
     val (recent, shortenedFirst) = recentHistory(history)
     val requestHistory = if (shortenedFirst) recent.toMutableList().apply {
         this[0] = first().copy(content = OMITTED_PREFIX + first().content)
     } else recent
     val attached = worldInfo?.let { it.entries.activeLore(recent, it.scanDepth, it.recursive) }.orEmpty()
+    val memoryBlock = memory.take(MAX_CONVERSATION_MEMORY_LENGTH).takeIf(String::isNotBlank)
+        ?.let { "Conversation memory\n$it" }
     if (card == null) {
         val setting = attached.joinToString("\n") { it.content }.take(12_000)
-        return if (setting.isBlank()) requestHistory
-        else listOf(ChatTurn("system", addNames(setting, "Assistant", userName))) + requestHistory
+        val system = listOfNotNull(setting.takeIf(String::isNotBlank)?.let { addNames(it, "Assistant", userName) }, memoryBlock)
+            .joinToString("\n\n")
+        return if (system.isEmpty()) requestHistory else listOf(ChatTurn("system", system)) + requestHistory
     }
     val activeLore = (card.lore.activeLore(recent, card.scanDepth, card.recursiveLore) + attached).sortedBy { it.order }
     fun lore(after: Boolean) = activeLore.filter { it.afterCharacter == after }
@@ -180,5 +185,6 @@ fun chatContext(
         if (card.examples.isNotBlank()) add("Example dialogue:\n${card.examples}")
         if (card.postHistory.isNotBlank()) add(card.postHistory)
     }.filter { it.isNotBlank() }.joinToString("\n\n")
-    return listOf(ChatTurn("system", addNames(statement, card.chatName, userName))) + requestHistory
+    val system = listOfNotNull(addNames(statement, card.chatName, userName), memoryBlock).joinToString("\n\n")
+    return listOf(ChatTurn("system", system)) + requestHistory
 }

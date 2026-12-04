@@ -542,6 +542,7 @@ private fun ConversationScreen(
     var renaming by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var editingName by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var worldInfoOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var memoryOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var confirmingDeletion by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var searching by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var searchQuery by rememberSaveable(chat.conversation.id) { mutableStateOf("") }
@@ -627,6 +628,14 @@ private fun ConversationScreen(
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.world_info)) },
                         onClick = { menuOpen = false; focus.clearFocus(); worldInfoOpen = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.conversation_memory)) },
+                        onClick = {
+                            menuOpen = false
+                            focus.clearFocus()
+                            memoryOpen = true
+                        },
                     )
                     DropdownMenuItem(
                         text = {
@@ -778,6 +787,24 @@ private fun ConversationScreen(
             val bottomItems = if (state.streaming) 2 else 1
             scope.launch { messageList.scrollToItem(chat.messages.lastIndex - index + bottomItems) }
         },
+    )
+    if (memoryOpen) EditMessageDialog(
+        before = chat.conversation.memory,
+        maxLength = MAX_CONVERSATION_MEMORY_LENGTH,
+        trimText = true,
+        labels = EditMessageLabels(
+            title = stringResource(R.string.conversation_memory),
+            hint = stringResource(R.string.memory_hint),
+            field = stringResource(R.string.memory_notes),
+            lengthWarning = stringResource(R.string.memory_limit, MAX_CONVERSATION_MEMORY_LENGTH),
+            confirm = stringResource(R.string.save_chat_title),
+            cancel = stringResource(R.string.cancel),
+        ),
+        onDismiss = { memoryOpen = false },
+        onSave = { text -> tavern.changeMemory(text) { memoryOpen = false } },
+        allowEmpty = true,
+        saving = state.working,
+        error = if (state.error == R.string.error_memory_save) stringResource(R.string.error_memory_save) else null,
     )
     if (worldInfoOpen) WorldInfoDialog(
         world = chat.worldInfo,

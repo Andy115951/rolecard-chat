@@ -13,6 +13,7 @@ import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.ConnectionId
 import app.nicecard.tavern.ConnectionProfiles
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
+import app.nicecard.tavern.MAX_CONVERSATION_MEMORY_LENGTH
 import app.nicecard.tavern.ModelClient
 import app.nicecard.tavern.ModelCatalog
 import app.nicecard.tavern.ModelConnection
@@ -271,6 +272,18 @@ internal class DesktopTavern(
         }
     }
 
+    fun changeMemory(value: String, onSaved: () -> Unit) {
+        val session = state.value.active ?: return
+        val memory = value.trim()
+        if (memory.length > MAX_CONVERSATION_MEMORY_LENGTH || memory == session.backup.memory) return
+        work(memorySaveError()) {
+            val saved = withContext(Dispatchers.IO) { storage.save(session, session.backup.copy(memory = memory)) }
+            state.update { it.copy(active = saved) }
+            refresh()
+            onSaved()
+        }
+    }
+
     fun setArchived(archived: Boolean) {
         val session = state.value.active ?: return
         if (session.summary.isArchived == archived) return
@@ -439,7 +452,9 @@ internal class DesktopTavern(
                 val context = withContext(Dispatchers.Default) {
                     val turns = session.backup.turns
                     val history = if (action == ReplyAction.Regenerate) turns.dropLast(1) else turns
-                    val request = chatContext(session.card, history, session.backup.userName, session.backup.worldInfo?.lore)
+                    val request = chatContext(
+                        session.card, history, session.backup.userName, session.backup.worldInfo?.lore, session.backup.memory,
+                    )
                     if (action == ReplyAction.Continue) request + continueReplyPrompt else request
                 }
                 model.reply(connection, context).collect { delta ->
@@ -602,6 +617,8 @@ private fun replySizeError() =
 
 internal fun worldInfoLimited() =
     tr("Some entries use advanced rules or exceed the import limit.", "部分条目使用了高级规则或超出导入上限，已跳过。")
+
+internal fun memorySaveError() = tr("Couldn’t save the conversation memory.", "无法保存会话记忆。")
 
 internal fun sessionTitle(session: SessionSummary) = session.title.ifBlank { tr("Free chat", "自由聊天") }
 

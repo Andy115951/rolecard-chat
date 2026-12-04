@@ -57,7 +57,9 @@ To remove a chat from this device, open it under **Archived**, choose **More →
 
 Unsent text is saved on this device for each conversation, including when you switch chats or reopen the app. If a reply fails after you send a message, use **Retry reply** to retry it. Unsent drafts stay on the device when you export a backup.
 
-New messages and edits support up to 24,000 characters. In long conversations, the model receives the full latest message and a recent slice of older history. Any shortened history is marked in the request. The original messages stay in your conversation and exports.
+New messages and edits to user messages support up to 24,000 characters. In long conversations, the model receives the full latest message and a recent slice of older history. Any shortened history is marked in the request. The original messages stay in your conversation and exports.
+
+Open **More → Conversation memory** to keep important notes in the model’s context as the chat grows. You can save up to 4,000 characters in each chat. Save an empty field to clear the notes. ZIP backups include them, and a conversation branch starts with its own copy.
 
 ## Run the macOS preview
 

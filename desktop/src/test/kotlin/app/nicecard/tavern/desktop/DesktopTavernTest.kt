@@ -910,6 +910,57 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun conversationMemoryIsLocalUntilSendAndIsIndependentInBranches() = runBlocking {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val history = listOf(
+            ChatTurn("user", "The older orchard story"),
+            ChatTurn("assistant", "x".repeat(25_000)),
+        )
+        val source = store.create(ChatBackup(null, history, title = "Archive"))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val connection = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
+                val tavern = DesktopTavern(scope, store, TestConnections(connection))
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                tavern.open(source.summary.id)?.join()
+                tavern.draft("Where is the map?")
+                val memory = "Mira has the blue lantern."
+                tavern.changeMemory(memory) {}
+                withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.memory == memory } }
+                assertEquals(memory, store.open(source.summary.id).backup.memory)
+                assertEquals(0, server.requestCount)
+
+                tavern.branchFromMessage(0)
+                val branch = withTimeout(5_000) {
+                    tavern.state.first { !it.busy && it.active?.summary?.id != source.summary.id }.active!!
+                }
+                assertEquals(memory, branch.backup.memory)
+                tavern.changeMemory("") {}
+                withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.memory == "" } }
+                assertEquals("", store.open(branch.summary.id).backup.memory)
+                assertEquals(memory, store.open(source.summary.id).backup.memory)
+                assertEquals(0, server.requestCount)
+
+                tavern.open(source.summary.id)?.join()
+                assertEquals("Where is the map?", tavern.state.value.draft)
+                server.enqueue(stream("On the desk."))
+                tavern.send()
+                withTimeout(5_000) {
+                    tavern.state.first { it.partial == null && it.active?.backup?.turns?.lastOrNull()?.content == "On the desk." }
+                }
+                val request = server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8()
+                val messages = JSONObject(request).getJSONArray("messages")
+                assertEquals("Conversation memory\n$memory", messages.getJSONObject(0).getString("content"))
+                assertFalse(request.contains("older orchard story"))
+                assertEquals(history, store.open(source.summary.id).backup.turns.take(history.size))
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun editReplyKeepsLatestVersionsAndBranchesEarlierRepliesWithoutSending() = runBlocking {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val card = """{"spec":"chara_card_v2","spec_version":"2.0","data":{"name":"Iona"}}""".encodeToByteArray()

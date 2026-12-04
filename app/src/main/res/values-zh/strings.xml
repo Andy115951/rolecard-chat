@@ -20,6 +20,11 @@
     <string name="no_matching_chats">没有匹配的会话，试试其他关键词。</string>
     <string name="rename_chat">重命名会话</string>
     <string name="world_info">世界书</string>
+    <string name="conversation_memory">会话记忆</string>
+    <string name="memory_hint">这些笔记会随本会话的每次模型请求发送。留空并保存即可清除。</string>
+    <string name="memory_notes">记忆笔记</string>
+    <string name="memory_limit">会话记忆最多 %1$d 个字符。</string>
+    <string name="error_memory_save">无法保存会话记忆。</string>
     <string name="world_info_prompt">选择 SillyTavern 导出的世界书 JSON。匹配到的条目会发给模型。</string>
     <string name="world_info_import">导入 JSON</string>
     <string name="world_info_replace">替换 JSON</string>

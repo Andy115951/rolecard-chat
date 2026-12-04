@@ -61,6 +61,7 @@ import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
+import app.nicecard.tavern.MAX_CONVERSATION_MEMORY_LENGTH
 import app.nicecard.tavern.ModelCatalog
 import app.nicecard.tavern.ModelPreset
 import app.nicecard.tavern.ModelConnection
@@ -353,6 +354,7 @@ private fun ColumnScope.ChatPane(
     var renaming by remember(active.summary.id) { mutableStateOf(false) }
     var editingName by remember(active.summary.id) { mutableStateOf(false) }
     var worldInfoOpen by remember(active.summary.id) { mutableStateOf(false) }
+    var memoryOpen by remember(active.summary.id) { mutableStateOf(false) }
     var confirmingDeletion by remember(active.summary.id) { mutableStateOf(false) }
     var searching by remember(active.summary.id) { mutableStateOf(false) }
     var searchQuery by remember(active.summary.id) { mutableStateOf("") }
@@ -417,6 +419,14 @@ private fun ColumnScope.ChatPane(
                 DropdownMenuItem(
                     text = { Text(tr("World info", "世界书")) },
                     onClick = { menu = false; focus.clearFocus(); worldInfoOpen = true },
+                )
+                DropdownMenuItem(
+                    text = { Text(tr("Conversation memory", "会话记忆")) },
+                    onClick = {
+                        menu = false
+                        focus.clearFocus()
+                        memoryOpen = true
+                    },
                 )
                 DropdownMenuItem(
                     text = {
@@ -604,6 +614,30 @@ private fun ColumnScope.ChatPane(
             val bottomItems = if (state.partial != null) 1 else 0
             scope.launch { messageList.scrollToItem(turns.lastIndex - index + bottomItems) }
         },
+    )
+    if (memoryOpen) EditMessageDialog(
+        before = active.backup.memory,
+        maxLength = MAX_CONVERSATION_MEMORY_LENGTH,
+        trimText = true,
+        labels = EditMessageLabels(
+            title = tr("Conversation memory", "会话记忆"),
+            hint = tr(
+                "These notes are sent with each model request in this chat. Save an empty field to clear them.",
+                "这些笔记会随本会话的每次模型请求发送。留空并保存即可清除。",
+            ),
+            field = tr("Memory notes", "记忆笔记"),
+            lengthWarning = tr(
+                "Memory can contain up to $MAX_CONVERSATION_MEMORY_LENGTH characters.",
+                "会话记忆最多 $MAX_CONVERSATION_MEMORY_LENGTH 个字符。",
+            ),
+            confirm = tr("Save", "保存"),
+            cancel = tr("Cancel", "取消"),
+        ),
+        onDismiss = { memoryOpen = false },
+        onSave = { text -> tavern.changeMemory(text) { memoryOpen = false } },
+        allowEmpty = true,
+        saving = state.busy,
+        error = state.feedback?.takeIf { it == memorySaveError() },
     )
     if (worldInfoOpen) WorldInfoDialog(
         world = active.backup.worldInfo,

@@ -257,7 +257,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val turns = chat.messages.map { ChatTurn(it.role, it.content) }
         return ChatBackup(
             readCardBytes(conversation), turns, chat.backupAlternatives(), conversation.title,
-            conversation.userName, chat.worldInfo,
+            conversation.userName, chat.worldInfo, conversation.memory,
         )
     }
 
@@ -309,6 +309,20 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             val conversation = chat.conversation.copy(userName = name, updatedAt = updatedAt)
             mutable.update { it.copy(active = chat.copy(conversation = conversation)) }
             refreshConversations()
+        }
+    }
+
+    fun changeMemory(value: String, onSaved: () -> Unit) {
+        val chat = ui.value.active ?: return
+        val memory = value.trim()
+        if (memory.length > MAX_CONVERSATION_MEMORY_LENGTH || memory == chat.conversation.memory) return
+        work(R.string.error_memory_save) {
+            val updatedAt = System.currentTimeMillis()
+            check(storage.dao.setMemory(chat.conversation.id, memory, updatedAt) == 1)
+            val conversation = chat.conversation.copy(memory = memory, updatedAt = updatedAt)
+            mutable.update { it.copy(active = chat.copy(conversation = conversation)) }
+            refreshConversations()
+            onSaved()
         }
     }
 
@@ -365,6 +379,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             cleanConversationTitle(app.getString(R.string.branch_title, sourceTitle)),
             chat.conversation.userName,
             chat.worldInfo,
+            chat.conversation.memory,
         )
     }
 
@@ -379,7 +394,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         work(R.string.error_storage) {
             val bytes = withContext(Dispatchers.IO) { readCardBytes(chat.conversation) }
             openCreatedChat(
-                ChatBackup(bytes, turns, alternatives, userName = chat.conversation.userName, worldInfo = chat.worldInfo),
+                ChatBackup(
+                    bytes, turns, alternatives, userName = chat.conversation.userName,
+                    worldInfo = chat.worldInfo, memory = chat.conversation.memory,
+                ),
                 chat.card,
             )
         }?.invokeOnCompletion { cause ->
@@ -580,7 +598,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 val context = withContext(Dispatchers.Default) {
                     val history = if (action == SendAction.Regenerate) messages.dropLast(1) else messages
                     val turns = history.map { ChatTurn(it.role, it.content) }
-                    val request = chatContext(active.card, turns, active.conversation.userName, active.worldInfo?.lore)
+                    val request = chatContext(
+                        active.card, turns, active.conversation.userName, active.worldInfo?.lore, active.conversation.memory,
+                    )
                     if (action == SendAction.Continue) request + continueReplyPrompt else request
                 }
                 modelClient.reply(connection, context).collect { delta ->

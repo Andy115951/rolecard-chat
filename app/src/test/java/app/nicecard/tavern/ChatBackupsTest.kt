@@ -61,6 +61,28 @@ class ChatBackupsTest {
     }
 
     @Test
+    fun conversationMemoryRoundTripsWithWorldInfoAndSurvivesHistoryTrimming() {
+        val raw = requireNotNull(javaClass.getResourceAsStream("/glass-garden-world.json")).use { it.readBytes() }
+        val world = WorldInfo.read(raw, "Glass garden")
+        val memory = "Mira is looking for the moon key. Keep {{char}} literal.\nThe clock is stopped."
+        val history = listOf(
+            ChatTurn("user", "A distant conversation about the orchard."),
+            ChatTurn("assistant", "x".repeat(25_000)),
+            ChatTurn("user", "Where is the gate?"),
+        )
+        val restored = roundTrip(ChatBackup(null, history, worldInfo = world, memory = memory))
+        assertEquals(memory, restored.memory)
+        assertArrayEquals(raw, requireNotNull(restored.worldInfo).original)
+        assertEquals(history, restored.turns)
+        val context = chatContext(null, restored.turns, worldInfo = restored.worldInfo?.lore, memory = restored.memory)
+        assertEquals("system", context.first().role)
+        assertTrue(context.first().content.contains("blue key"))
+        assertTrue(context.first().content.endsWith("Conversation memory\n$memory"))
+        assertEquals(history.last(), context.last())
+        assertFalse(context.any { it.content.contains("distant conversation") })
+    }
+
+    @Test
     fun standaloneRecursionUsesTheExplicitSourceBookPreference() {
         val data = """{
            "originalData":{"recursive_scanning":true,"scan_depth":0},

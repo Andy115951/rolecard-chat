@@ -20,6 +20,11 @@
     <string name="no_matching_chats">No matching chats. Try another title.</string>
     <string name="rename_chat">Rename chat</string>
     <string name="world_info">World info</string>
+    <string name="conversation_memory">Conversation memory</string>
+    <string name="memory_hint">These notes are sent with each model request in this chat. Save an empty field to clear them.</string>
+    <string name="memory_notes">Memory notes</string>
+    <string name="memory_limit">Memory can contain up to %1$d characters.</string>
+    <string name="error_memory_save">Couldn’t save the conversation memory.</string>
     <string name="world_info_prompt">Choose a SillyTavern World Info JSON file. Matching entries are sent to your model.</string>
     <string name="world_info_import">Import JSON</string>
     <string name="world_info_replace">Replace JSON</string>

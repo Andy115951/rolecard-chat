@@ -34,6 +34,7 @@ internal data class Conversation(
     @ColumnInfo(defaultValue = "0") val isPlain: Boolean = false,
     @ColumnInfo(defaultValue = "0") val isArchived: Boolean = false,
     @ColumnInfo(defaultValue = "''") val userName: String = "",
+    @ColumnInfo(defaultValue = "''") val memory: String = "",
 )
 
 @Entity(
@@ -104,6 +105,9 @@ internal interface TavernDao {
     @Query("UPDATE Conversation SET userName = :userName, updatedAt = :time WHERE id = :id AND isPlain = 0")
     suspend fun setUserName(id: String, userName: String, time: Long): Int
 
+    @Query("UPDATE Conversation SET memory = :memory, updatedAt = :time WHERE id = :id")
+    suspend fun setMemory(id: String, memory: String, time: Long): Int
+
     @Query("UPDATE Conversation SET isArchived = :archived WHERE id = :id")
     suspend fun setArchived(id: String, archived: Boolean): Int
 
@@ -153,7 +157,7 @@ internal interface TavernDao {
     suspend fun removeWorldInfo(id: String)
 }
 
-@Database(entities = [Conversation::class, Message::class, ReplyVariant::class, ChatWorldInfo::class], version = 6)
+@Database(entities = [Conversation::class, Message::class, ReplyVariant::class, ChatWorldInfo::class], version = 7)
 internal abstract class TavernDatabase : RoomDatabase() {
     abstract fun dao(): TavernDao
 
@@ -198,9 +202,15 @@ internal abstract class TavernDatabase : RoomDatabase() {
             }
         }
 
+        private val addMemory = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE Conversation ADD COLUMN memory TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun get(context: Context): TavernDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, TavernDatabase::class.java, "nicecard.db")
-                .addMigrations(addPlainConversations, addReplyVariants, addArchivedConversations, addUserNames, addWorldInfo)
+                .addMigrations(addPlainConversations, addReplyVariants, addArchivedConversations, addUserNames, addWorldInfo, addMemory)
                 .build().also { instance = it }
         }
     }
@@ -279,6 +289,7 @@ internal class ChatStorage(private val context: Context) {
             isPlain = card == null,
             isArchived = archived,
             userName = backup.userName,
+            memory = backup.memory,
         )
         require(conversation.isPlain == (bytes == null))
         val file = bytes?.let { originalCard(conversation) }

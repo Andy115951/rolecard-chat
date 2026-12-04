@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,30 +33,34 @@ fun EditMessageDialog(
     labels: EditMessageLabels,
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
+    allowEmpty: Boolean = false,
+    saving: Boolean = false,
+    error: String? = null,
 ) {
     var text by rememberSaveable(before) { mutableStateOf(before) }
     val edited = if (trimText) text.trim() else text
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!saving) onDismiss() },
         title = { Text(labels.title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(labels.hint)
                 MessageInput(
                     text, { text = it }, labels.field, labels.lengthWarning,
-                    modifier = Modifier.fillMaxWidth(), maxLines = 5, maxLength = maxLength,
+                    modifier = Modifier.fillMaxWidth(), maxLines = 5, enabled = !saving, maxLength = maxLength,
                 )
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
             TextButton(
                 onClick = { onSave(edited) },
-                enabled = text.length <= maxLength && edited.isNotBlank() && edited != before,
+                enabled = !saving && text.length <= maxLength && (allowEmpty || edited.isNotBlank()) && edited != before,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) { Text(labels.confirm) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.cancel) }
+            TextButton(onClick = onDismiss, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.cancel) }
         },
     )
 }
