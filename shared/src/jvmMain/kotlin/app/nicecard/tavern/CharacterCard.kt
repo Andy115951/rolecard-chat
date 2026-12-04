@@ -99,7 +99,6 @@ object CharacterCards {
         val entries = book?.optJSONArray("entries")
         var unsupported = (isV3 && v3Version != 3.0) ||
             data.optJSONObject("extensions")?.length()?.let { it > 0 } == true ||
-            book?.optBoolean("recursive_scanning") == true ||
             (entries?.length() ?: 0) > 128
         val lore = buildList {
             repeat(minOf(entries?.length() ?: 0, 128)) { index ->
@@ -142,6 +141,7 @@ object CharacterCards {
             scanDepth = (book?.optInt("scan_depth", 4) ?: 4).coerceIn(1, 12),
             hasUnsupportedFeatures = unsupported,
             chatName = if (isV3) data.text("nickname").trim().take(100).ifBlank { name } else name,
+            recursiveLore = book?.optBoolean("recursive_scanning") == true,
         )
     }
 

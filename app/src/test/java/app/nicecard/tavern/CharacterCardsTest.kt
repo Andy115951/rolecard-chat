@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.util.Base64
@@ -85,6 +86,48 @@ class CharacterCardsTest {
     }
 
     @Test
+    fun recursiveLoreFollowsActiveEntriesOnceAndKeepsPromptOrder() {
+        val turns = listOf(
+            ChatTurn("user", "I saw an hourglass earlier."),
+            ChatTurn("assistant", "Welcome."),
+            ChatTurn("user", "Where is the LANTERN at moonrise?"),
+        )
+
+        for (version in listOf(2, 3)) {
+            val card = recursiveCard(version, true)
+            val prompt = chatContext(card, turns).first().content
+            assertTrue(card.recursiveLore)
+            assertFalse(card.hasUnsupportedFeatures)
+            assertTrue(prompt.contains("A Brass Key is on the landing."))
+            assertTrue(prompt.contains("The silver gate leads to the lantern."))
+            assertTrue(prompt.contains("The gate opens onto the observatory."))
+            assertTrue(prompt.contains("The midnight bell keeps time."))
+            assertEquals(1, prompt.lines().count { it == "A Brass Key is on the landing." })
+            assertTrue(prompt.indexOf("The gate opens onto the observatory.") < prompt.indexOf("A Brass Key is on the landing."))
+            assertFalse(prompt.contains("The hourglass has stopped."))
+            assertFalse(prompt.contains("The disabled entry must stay out."))
+        }
+    }
+
+    @Test
+    fun recursiveLoreRequiresAnExplicitOptInAndRespectsSecondaryKeys() {
+        val withSecondary = listOf(ChatTurn("user", "Find the lantern at moonrise."))
+        for (setting in listOf(null, false)) {
+            val card = recursiveCard(3, setting)
+            val prompt = chatContext(card, withSecondary).first().content
+            assertFalse(card.recursiveLore)
+            assertTrue(prompt.contains("A Brass Key is on the landing."))
+            assertFalse(prompt.contains("The silver gate leads to the lantern."))
+            assertFalse(prompt.contains("The midnight bell keeps time."))
+        }
+
+        val withoutSecondary = listOf(ChatTurn("user", "Find the lantern."))
+        val prompt = chatContext(recursiveCard(3, true), withoutSecondary).first().content
+        assertTrue(prompt.contains("A Brass Key is on the landing."))
+        assertFalse(prompt.contains("The silver gate leads to the lantern."))
+    }
+
+    @Test
     fun plainChatKeepsConversationWithoutAddingCharacterInstructions() {
         val turns = listOf(
             ChatTurn("user", "Hello!"),
@@ -92,6 +135,56 @@ class CharacterCardsTest {
             ChatTurn("user", "Can you help me brainstorm?"),
         )
         assertEquals(turns, chatContext(null, turns))
+    }
+
+    private fun recursiveCard(version: Int, recursive: Boolean?): CharacterCard {
+        val metadata = JSONObject(
+            """
+            {
+              "data": {
+                "name": "Iona",
+                "character_book": {
+                  "scan_depth": 1,
+                  "entries": [
+                    {
+                      "keys": ["lantern"], "content": "A Brass Key is on the landing.",
+                      "enabled": true, "use_regex": false, "insertion_order": 4
+                    },
+                    {
+                      "keys": ["Brass Key"], "content": "The silver gate leads to the lantern.",
+                      "enabled": true, "use_regex": false, "insertion_order": 2,
+                      "case_sensitive": true, "selective": true, "secondary_keys": ["moonrise"]
+                    },
+                    {
+                      "keys": ["silver gate"], "content": "The gate opens onto the observatory.",
+                      "enabled": true, "use_regex": false, "insertion_order": 1
+                    },
+                    {
+                      "keys": [], "content": "The bell rings in the tower.",
+                      "enabled": true, "use_regex": false, "insertion_order": 0, "constant": true
+                    },
+                    {
+                      "keys": ["tower"], "content": "The midnight bell keeps time.",
+                      "enabled": true, "use_regex": false, "insertion_order": 3
+                    },
+                    {
+                      "keys": ["hourglass"], "content": "The hourglass has stopped.",
+                      "enabled": true, "use_regex": false, "insertion_order": 5
+                    },
+                    {
+                      "keys": ["silver gate"], "content": "The disabled entry must stay out.",
+                      "enabled": false, "use_regex": false, "insertion_order": 6
+                    }
+                  ]
+                }
+              }
+            }
+            """.trimIndent(),
+        ).put("spec", "chara_card_v" + version).put("spec_version", version.toString() + ".0")
+        if (recursive != null) {
+            metadata.getJSONObject("data").getJSONObject("character_book").put("recursive_scanning", recursive)
+        }
+        return CharacterCards.fromJson(metadata.toString())
     }
 
     private fun pngWithCards(vararg cards: Pair<String, ByteArray>): ByteArray {

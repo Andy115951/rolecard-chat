@@ -13,6 +13,7 @@ data class CharacterCard(
     val scanDepth: Int,
     val hasUnsupportedFeatures: Boolean,
     val chatName: String = name,
+    val recursiveLore: Boolean = false,
 )
 
 data class LoreEntry(
@@ -23,13 +24,7 @@ data class LoreEntry(
     val caseSensitive: Boolean,
     val order: Int,
     val afterCharacter: Boolean,
-) {
-    fun isActive(history: String): Boolean {
-        if (alwaysOn) return true
-        fun includes(key: String) = history.contains(key, ignoreCase = !caseSensitive)
-        return keywords.any(::includes) && (secondary.isEmpty() || secondary.any(::includes))
-    }
-}
+)
 
 data class ChatTurn(val role: String, val content: String)
 
@@ -40,6 +35,37 @@ fun addNames(text: String, name: String): String =
         if (match.groupValues[1].equals("user", true)) "User" else name
     }
 
+private class LoreMatch(val entry: LoreEntry) {
+    private var primaryFound = false
+    private var secondaryFound = entry.secondary.isEmpty()
+    val active get() = entry.alwaysOn || (primaryFound && secondaryFound)
+
+    fun scan(text: String): Boolean {
+        if (active) return true
+        fun contains(key: String) = text.contains(key, ignoreCase = !entry.caseSensitive)
+        primaryFound = primaryFound || entry.keywords.any(::contains)
+        secondaryFound = secondaryFound || entry.secondary.any(::contains)
+        return active
+    }
+}
+
+private fun CharacterCard.activeLore(history: String): List<LoreEntry> {
+    val matches = lore.map(::LoreMatch)
+    val pending = matches.toMutableList()
+    val sources = ArrayDeque(listOf(history))
+    while (sources.isNotEmpty() && pending.isNotEmpty()) {
+        val source = sources.removeFirst()
+        val candidates = pending.iterator()
+        while (candidates.hasNext()) {
+            val match = candidates.next()
+            if (!match.scan(source)) continue
+            candidates.remove()
+            if (recursiveLore && match.entry.content.isNotBlank()) sources.addLast(match.entry.content)
+        }
+    }
+    return matches.filter { it.active }.map { it.entry }
+}
+
 fun chatContext(card: CharacterCard?, history: List<ChatTurn>): List<ChatTurn> {
     var remaining = 24_000
     val recent = history.asReversed().takeWhile { turn ->
@@ -48,7 +74,7 @@ fun chatContext(card: CharacterCard?, history: List<ChatTurn>): List<ChatTurn> {
     }.asReversed()
     if (card == null) return recent
     val scan = recent.takeLast(card.scanDepth).joinToString("\n") { it.content }
-    val activeLore = card.lore.filter { it.isActive(scan) }
+    val activeLore = card.activeLore(scan)
     fun lore(after: Boolean) = activeLore.filter { it.afterCharacter == after }
         .joinToString("\n") { it.content }.take(6_000)
 
