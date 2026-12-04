@@ -50,6 +50,7 @@ data class MessageLabels(
     val copyCode: String,
     val edit: String,
     val branch: String,
+    val continueReply: String,
 )
 
 @Composable
@@ -63,6 +64,7 @@ fun MessageBubble(
     streaming: Boolean = false,
     searchResultLabel: String? = null,
     branch: (() -> Unit)? = null,
+    continueReply: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (own) Alignment.End else Alignment.Start) {
@@ -85,8 +87,8 @@ fun MessageBubble(
                         style = MaterialTheme.typography.labelMedium,
                         color = if (own) scheme.onPrimaryContainer else scheme.primary,
                     )
-                    if (copy != null || edit != null || branch != null) {
-                        MessageActions(labels, copy?.let { { it(content) } }, edit, branch)
+                    if (copy != null || edit != null || branch != null || continueReply != null) {
+                        MessageActions(labels, copy?.let { { it(content) } }, edit, branch, continueReply)
                     }
                 }
                 if (streaming) {
@@ -108,6 +110,7 @@ private fun MessageActions(
     copy: (() -> Unit)?,
     edit: (() -> Unit)?,
     branch: (() -> Unit)?,
+    continueReply: (() -> Unit)?,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
@@ -125,6 +128,13 @@ private fun MessageActions(
             if (edit != null) DropdownMenuItem(
                 text = { Text(labels.edit) },
                 onClick = { open = false; edit() },
+            )
+            if (continueReply != null) DropdownMenuItem(
+                text = { Text(labels.continueReply) },
+                onClick = {
+                    open = false
+                    continueReply()
+                },
             )
             if (branch != null) DropdownMenuItem(
                 text = { Text(labels.branch) },

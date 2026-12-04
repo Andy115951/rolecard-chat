@@ -18,11 +18,16 @@ import app.nicecard.tavern.RecentCharacter
 import app.nicecard.tavern.recentCharacters
 import app.nicecard.tavern.ModelEndpoint
 import app.nicecard.tavern.ModelError
+import app.nicecard.tavern.ReplyStopped
 import app.nicecard.tavern.addNames
 import app.nicecard.tavern.chatContext
 import app.nicecard.tavern.cleanConversationTitle
+import app.nicecard.tavern.canExtendReply
+import app.nicecard.tavern.continueReplyPrompt
+import app.nicecard.tavern.extendReply
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -35,7 +40,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
 
-internal enum class ReplyAction { Send, Retry, Regenerate }
+internal enum class ReplyAction { Send, Retry, Regenerate, Continue }
 
 internal data class CardSelection(val bytes: ByteArray, val card: CharacterCard, val userName: String = "")
 
@@ -366,7 +371,10 @@ internal class DesktopTavern(
         val message = before.draft.trim()
         if (action == ReplyAction.Send && message.isBlank()) return
         if (action == ReplyAction.Retry && turns.lastOrNull()?.role != "user") return
-        if (action == ReplyAction.Regenerate && !canRegenerate(turns)) return
+        val replacesReply = action == ReplyAction.Regenerate || action == ReplyAction.Continue
+        if (replacesReply && !canRegenerate(turns)) return
+        val previousText = if (action == ReplyAction.Continue) turns.last().content else null
+        if (previousText != null && !canExtendReply(previousText)) return
         val connection = before.connection
         if (connection == null) {
             state.update { it.copy(configuring = true, pending = action, feedback = null) }
@@ -374,7 +382,25 @@ internal class DesktopTavern(
         }
 
         state.update { it.copy(partial = "", committingMessage = action == ReplyAction.Send, feedback = null) }
-        request = scope.launch {
+        request = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val result = StringBuilder()
+            var savedReply = false
+            suspend fun saveReply() = withContext(NonCancellable) {
+                val fragment = result.toString()
+                val reply = ChatTurn("assistant", previousText?.let { extendReply(it, fragment) } ?: fragment)
+                val backup = if (replacesReply) {
+                    val index = turns.lastIndex
+                    val choices = (session.backup.alternatives[index].orEmpty().ifEmpty { listOf(turns[index].content) } +
+                        reply.content).distinct()
+                    session.backup.copy(
+                        turns = turns.dropLast(1) + reply,
+                        alternatives = if (choices.size > 1) session.backup.alternatives + (index to choices)
+                        else session.backup.alternatives,
+                    )
+                } else session.backup.copy(turns = session.backup.turns + reply)
+                session = withContext(Dispatchers.IO) { storage.save(session, backup) }
+                savedReply = true
+            }
             try {
                 if (action == ReplyAction.Send) {
                     session = withContext(Dispatchers.IO + NonCancellable) {
@@ -383,27 +409,33 @@ internal class DesktopTavern(
                     drafts.update(session.summary.id, ChatDraft(-1, ""))
                     state.update { it.copy(active = session, draft = "", committingMessage = false) }
                 }
-                val history = session.backup.turns.let { if (action == ReplyAction.Regenerate) it.dropLast(1) else it }
-                val result = StringBuilder()
-                model.reply(connection, chatContext(session.card, history, session.backup.userName)).collect { delta ->
+                val context = withContext(Dispatchers.Default) {
+                    val turns = session.backup.turns
+                    val history = if (action == ReplyAction.Regenerate) turns.dropLast(1) else turns
+                    val request = chatContext(session.card, history, session.backup.userName)
+                    if (action == ReplyAction.Continue) request + continueReplyPrompt else request
+                }
+                model.reply(connection, context).collect { delta ->
                     result.append(delta)
                     state.update { it.copy(partial = result.toString()) }
                 }
                 coroutineContext.ensureActive()
-                val reply = ChatTurn("assistant", result.toString())
-                val backup = if (action == ReplyAction.Regenerate) {
-                    val index = turns.lastIndex
-                    val choices = (session.backup.alternatives[index].orEmpty().ifEmpty { listOf(turns[index].content) } +
-                        reply.content).distinct()
-                    session.backup.copy(
-                        turns = history + reply,
-                        alternatives = if (choices.size > 1) session.backup.alternatives + (index to choices)
-                        else session.backup.alternatives,
-                    )
-                } else session.backup.copy(turns = history + reply)
-                session = withContext(Dispatchers.IO + NonCancellable) { storage.save(session, backup) }
+                saveReply()
             } catch (cancelled: CancellationException) {
-                feedback(tr("Reply stopped.", "已停止生成。"))
+                if (cancelled is ReplyStopped && !savedReply) {
+                    if (result.isBlank()) {
+                        feedback(tr("Reply stopped.", "已停止生成。"))
+                    } else {
+                        try {
+                            saveReply()
+                            feedback(tr("Stopped. The text received so far was saved.", "已停止，收到的回复已保存。"))
+                        } catch (_: ModelError) {
+                            feedback(replySizeError())
+                        } catch (_: Exception) {
+                            feedback(tr("Couldn’t save the conversation.", "无法保存会话。"))
+                        }
+                    }
+                }
                 throw cancelled
             } catch (problem: ModelError) {
                 feedback(when (problem.reason) {
@@ -411,6 +443,7 @@ internal class DesktopTavern(
                     "quota" -> tr("Check your provider balance or quota.", "请检查供应商余额或额度。")
                     "rate" -> tr("Request limit reached. Try again later.", "请求频率受限，请稍后重试。")
                     "request_size" -> tr("This request is too large for the service. Shorten the message or try another model.", "请求超过服务的大小上限。请缩短消息，或试试其他模型。")
+                    "reply_size" -> replySizeError()
                     "endpoint" -> tr("Check the service address and model ID.", "请检查服务地址和模型 ID。")
                     "network" -> tr("Couldn’t reach the model service.", "无法连接模型服务。")
                     else -> tr("The reply didn’t finish. You can retry.", "回复未完成，可以重试。")
@@ -437,7 +470,7 @@ internal class DesktopTavern(
         }
     }
 
-    fun stop() { request?.cancel() }
+    fun stop() { request?.cancel(ReplyStopped()) }
 
     fun switchReply(direction: Int) {
         val session = state.value.active ?: return
@@ -514,6 +547,9 @@ internal class DesktopTavern(
 
 internal fun canRegenerate(turns: List<ChatTurn>): Boolean =
     turns.lastOrNull()?.role == "assistant" && turns.getOrNull(turns.size - 2)?.role == "user"
+
+private fun replySizeError() =
+    tr("The continuation is too long to save. Your original reply is still here.", "续写太长，无法保存。原回复仍保留。")
 
 internal fun sessionTitle(session: SessionSummary) = session.title.ifBlank { tr("Free chat", "自由聊天") }
 

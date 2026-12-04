@@ -545,6 +545,7 @@ private fun ConversationScreen(
         stringResource(R.string.copy_code),
         stringResource(R.string.edit_message),
         stringResource(R.string.branch_from_message),
+        stringResource(R.string.continue_reply),
     )
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -677,6 +678,10 @@ private fun ConversationScreen(
                         branch = if (interactive) ({
                             focus.clearFocus()
                             tavern.branchFromMessage(message.id)
+                        }) else null,
+                        continueReply = if (interactive && latestReply?.id == message.id && canExtendReply(message.content)) ({
+                            focus.clearFocus()
+                            tavern.send(SendAction.Continue)
                         }) else null,
                     )
                     if (latestReply?.id == message.id && !state.streaming) {

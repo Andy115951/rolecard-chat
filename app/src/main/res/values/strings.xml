@@ -56,6 +56,9 @@
     <string name="retry">Retry reply</string>
     <string name="waiting_reply">Waiting for a reply…</string>
     <string name="reply_stopped">Reply stopped. You can retry your last message.</string>
+    <string name="partial_reply_saved">Stopped. The text received so far was saved.</string>
+    <string name="continue_reply">Continue reply</string>
+    <string name="error_reply_size">The continuation is too long to save. Your original reply is still here.</string>
     <string name="first_message_hint">Send a message to begin.</string>
     <string name="connection_hint">Use an API key from the selected provider. Requests go directly to that service.</string>
     <string name="test_connection">Test connection</string>

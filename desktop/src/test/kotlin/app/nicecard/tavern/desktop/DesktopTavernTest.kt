@@ -6,6 +6,7 @@ import app.nicecard.tavern.ChatDraft
 import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.ChatImports
 import app.nicecard.tavern.ChatTurn
+import app.nicecard.tavern.continueReplyPrompt
 import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.ConnectionProfiles
 import app.nicecard.tavern.ModelClient
@@ -847,6 +848,80 @@ class DesktopTavernTest {
                 store.writeDraft(id, ChatDraft(-1, message))
                 tavern.open(id)?.join()
                 assertEquals("", tavern.state.value.draft)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun stopsAndContinuesAReplyWithoutAddingAnotherUserTurn() = runBlocking {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                server.start(java.net.InetAddress.getByName("127.0.0.1"), 0)
+                val url = server.url("/v1").newBuilder().host("127.0.0.1").build()
+                val connection = ModelConnection(url, "fixture-model", "synthetic-test-key")
+                val tavern = DesktopTavern(scope, store, TestConnections(connection))
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                tavern.newChat()?.join()
+                val id = requireNotNull(tavern.state.value.active).summary.id
+                val originalQuestion = "Where is the archive?"
+                val partial = "It is past"
+                val body = "data: {\"choices\":[{\"delta\":{\"content\":${JSONObject.quote(partial)}}}]}\n\n"
+                server.enqueue(stream("A late reply.").addHeader("Connection", "close")
+                    .setBodyDelay(2, TimeUnit.SECONDS))
+                tavern.draft(originalQuestion)
+                tavern.send()
+                assertTrue(server.takeRequest(2, TimeUnit.SECONDS) != null)
+                tavern.stop()
+                withTimeout(5_000) { tavern.state.first { it.partial == null } }
+                assertEquals(listOf(ChatTurn("user", originalQuestion)), store.open(id).backup.turns)
+
+                server.enqueue(stream(partial).addHeader("Connection", "close")
+                    .throttleBody(body.length.toLong(), 2, TimeUnit.SECONDS))
+                tavern.send(ReplyAction.Retry)
+                val receiving = withTimeout(5_000) { tavern.state.first { it.partial == partial || it.partial == null } }
+                assertEquals(receiving.feedback, partial, receiving.partial)
+                assertTrue(server.takeRequest(2, TimeUnit.SECONDS) != null)
+                tavern.draft("A separate unsent question.")
+                tavern.stop()
+                withTimeout(5_000) { tavern.state.first { it.partial == null } }
+                assertEquals(
+                    listOf(ChatTurn("user", originalQuestion), ChatTurn("assistant", partial)),
+                    store.open(id).backup.turns,
+                )
+                assertEquals("A separate unsent question.", tavern.state.value.draft)
+
+                server.enqueue(stream(" the fountain."))
+                tavern.send(ReplyAction.Continue)
+                val continued = withTimeout(5_000) { tavern.state.first { it.partial == null } }
+                val request = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)) {
+                    "Expected a continuation request. Feedback: ${continued.feedback}"
+                }.body.readUtf8()
+                val messages = JSONObject(request).getJSONArray("messages")
+                assertEquals(3, messages.length())
+                assertEquals(partial, messages.getJSONObject(1).getString("content"))
+                assertEquals(continueReplyPrompt.role, messages.getJSONObject(2).getString("role"))
+                assertEquals(continueReplyPrompt.content, messages.getJSONObject(2).getString("content"))
+                assertFalse(request.contains("A separate unsent question."))
+                val completed = "It is past the fountain."
+                val persisted = store.open(id).backup
+                assertEquals(listOf(ChatTurn("user", originalQuestion), ChatTurn("assistant", completed)), persisted.turns)
+                assertEquals(mapOf(1 to listOf(partial, completed)), persisted.alternatives)
+                assertEquals("A separate unsent question.", continued.draft)
+
+                server.enqueue(stream(" An unfinished continuation.", finishReason = "aborted"))
+                tavern.send(ReplyAction.Continue)
+                withTimeout(5_000) { tavern.state.first { it.partial == null } }
+                assertTrue(server.takeRequest(2, TimeUnit.SECONDS) != null)
+                assertEquals(persisted.turns, store.open(id).backup.turns)
+                assertEquals(persisted.alternatives, store.open(id).backup.alternatives)
+
+                tavern.switchReply(-1)
+                withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.turns?.last()?.content == partial } }
+                assertEquals(partial, store.open(id).backup.turns.last().content)
             }
         } finally {
             scope.cancel()

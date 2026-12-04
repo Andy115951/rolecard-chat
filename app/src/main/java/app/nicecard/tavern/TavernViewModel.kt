@@ -7,6 +7,7 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
@@ -37,7 +38,7 @@ internal data class ActiveChat(
 
 internal data class CardImport(val bytes: ByteArray, val card: CharacterCard, val userName: String = "")
 
-internal enum class SendAction { Send, Retry, Regenerate }
+internal enum class SendAction { Send, Retry, Regenerate, Continue }
 
 internal data class TavernState(
     val conversations: List<Conversation> = emptyList(),
@@ -460,7 +461,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     }
 
     fun stop() {
-        reply?.cancel()
+        reply?.cancel(ReplyStopped())
     }
 
     fun send(action: SendAction) {
@@ -470,17 +471,35 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val draft = state.draft.trim()
         if (action == SendAction.Send && draft.isEmpty()) return
         if (action == SendAction.Retry && active.messages.lastOrNull()?.role != "user") return
-        val replacedReply = if (action == SendAction.Regenerate) active.latestReply ?: return else null
+        val replacedReply = when (action) {
+            SendAction.Regenerate, SendAction.Continue -> active.latestReply ?: return
+            else -> null
+        }
+        val previousText = if (action == SendAction.Continue) requireNotNull(replacedReply).content else null
+        if (previousText != null && !canExtendReply(previousText)) return
         val connection = state.connection
         if (connection == null) {
             mutable.update { it.copy(showConnection = true, pendingSend = action, error = null) }
             return
         }
 
-        mutable.update { it.copy(streaming = true, committingMessage = action == SendAction.Send, partial = "", error = null) }
-        reply = viewModelScope.launch {
+        mutable.update {
+            it.copy(streaming = true, committingMessage = action == SendAction.Send, partial = "", error = null, notice = null)
+        }
+        reply = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             val id = active.conversation.id
             var sent = false
+            var savedReply = false
+            val response = StringBuilder()
+            suspend fun saveReply() = withContext(NonCancellable) {
+                val result = response.toString()
+                val content = previousText?.let { extendReply(it, result) } ?: result
+                withContext(Dispatchers.IO) {
+                    if (replacedReply == null) storage.append(id, ChatTurn("assistant", content))
+                    else storage.regenerate(id, replacedReply.id, content)
+                }
+                savedReply = true
+            }
             try {
                 var messages = active.messages
                 if (action == SendAction.Send) {
@@ -499,21 +518,32 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     }
                 }
                 val context = withContext(Dispatchers.Default) {
-                    val turns = messages.filterNot { it.id == replacedReply?.id }.map { ChatTurn(it.role, it.content) }
-                    chatContext(active.card, turns, active.conversation.userName)
+                    val history = if (action == SendAction.Regenerate) messages.dropLast(1) else messages
+                    val turns = history.map { ChatTurn(it.role, it.content) }
+                    val request = chatContext(active.card, turns, active.conversation.userName)
+                    if (action == SendAction.Continue) request + continueReplyPrompt else request
                 }
-                val response = StringBuilder()
                 modelClient.reply(connection, context).collect { delta ->
                     response.append(delta)
                     mutable.update { it.copy(partial = response.toString()) }
                 }
                 coroutineContext.ensureActive()
-                withContext(NonCancellable + Dispatchers.IO) {
-                    if (replacedReply == null) storage.append(id, ChatTurn("assistant", response.toString()))
-                    else storage.regenerate(id, replacedReply.id, response.toString())
-                }
+                saveReply()
             } catch (cancelled: CancellationException) {
-                setError(if (replacedReply == null) R.string.reply_stopped else R.string.regenerate_stopped)
+                if (cancelled is ReplyStopped && !savedReply) {
+                    if (response.isBlank()) {
+                        setError(if (replacedReply == null) R.string.reply_stopped else R.string.regenerate_stopped)
+                    } else {
+                        try {
+                            saveReply()
+                            mutable.update { it.copy(notice = R.string.partial_reply_saved) }
+                        } catch (_: ModelError) {
+                            setError(R.string.error_reply_size)
+                        } catch (_: Exception) {
+                            setError(R.string.error_storage)
+                        }
+                    }
+                }
                 throw cancelled
             } catch (failure: ModelError) {
                 setError(
@@ -522,6 +552,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         "quota" -> R.string.error_quota
                         "endpoint" -> R.string.error_endpoint
                         "request_size" -> R.string.error_request_size
+                        "reply_size" -> R.string.error_reply_size
                         "rate" -> R.string.error_rate
                         "empty" -> R.string.error_empty
                         "network" -> R.string.error_network

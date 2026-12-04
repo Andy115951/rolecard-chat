@@ -63,6 +63,7 @@ import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 import app.nicecard.tavern.ModelCatalog
 import app.nicecard.tavern.ModelPreset
 import app.nicecard.tavern.ModelConnection
+import app.nicecard.tavern.canExtendReply
 import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ChatMessageSearchDialog
@@ -362,6 +363,7 @@ private fun ColumnScope.ChatPane(
         tr("Copy code", "复制代码"),
         tr("Edit message", "编辑消息"),
         tr("Branch from here", "从这里分支"),
+        tr("Continue reply", "继续写"),
     )
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         if (back != null) TextButton(onClick = back) { Text(tr("Chats", "会话")) }
@@ -495,6 +497,10 @@ private fun ColumnScope.ChatPane(
                 branch = if (interactive) ({
                     focus.clearFocus()
                     tavern.branchFromMessage(index)
+                }) else null,
+                continueReply = if (interactive && index == turns.lastIndex && canRegenerate(turns) && canExtendReply(turn.content)) ({
+                    focus.clearFocus()
+                    tavern.send(ReplyAction.Continue)
                 }) else null,
             )
         }
