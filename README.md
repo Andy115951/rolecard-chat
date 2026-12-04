@@ -28,6 +28,8 @@ Once you enter a service address and key, **Find models** lets you search and se
 
 Each HTTPS address keeps its own model ID and API key. In a chat, select the model name under the title and choose a saved connection. It becomes the default for your next message and future chats. Open **Model connection** to add or edit an address. Leave the key blank to use the one saved for that address.
 
+To remove a saved address and its key from this device, open **Model connection**, choose the address, and select **Remove saved connection**. If you remove the default, the confirmation shows which saved connection will take its place. After removing the last connection, set up a connection again before sending a message.
+
 In a conversation, use **Regenerate reply** to try another version of the latest model response. You can switch between the available replies. **Edit message** sends an edited user message in a new conversation using the preceding context, while the original history stays available.
 
 In a character chat, choose **More → New chat with this character** to reuse the card in a fresh conversation. Choose an opening if the card offers several. The earlier conversation and its draft remain available.

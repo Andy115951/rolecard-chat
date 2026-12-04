@@ -104,7 +104,9 @@ import app.nicecard.tavern.ui.MessageInput
 import app.nicecard.tavern.ui.ModelCatalogLabels
 import app.nicecard.tavern.ui.ModelCatalogPicker
 import app.nicecard.tavern.ui.ConversationSearchField
-import app.nicecard.tavern.ui.DeleteConversationDialog
+import app.nicecard.tavern.ui.ConfirmRemovalDialog
+import app.nicecard.tavern.ui.ConnectionRemovalLabels
+import app.nicecard.tavern.ui.RemoveSavedConnection
 import app.nicecard.tavern.ui.RenameConversationDialog
 import app.nicecard.tavern.ui.SavedConnections
 import kotlinx.coroutines.launch
@@ -677,14 +679,14 @@ private fun ConversationScreen(
         onDismiss = { renaming = false },
         onSave = { renaming = false; tavern.renameConversation(it) },
     )
-    if (confirmingDeletion && chat.conversation.isArchived) DeleteConversationDialog(
-        conversationTitle = title,
+    if (confirmingDeletion && chat.conversation.isArchived) ConfirmRemovalDialog(
+        itemName = title,
         heading = stringResource(R.string.confirm_delete_chat),
         message = stringResource(R.string.delete_chat_message),
-        deleteLabel = stringResource(R.string.delete_chat),
+        removeLabel = stringResource(R.string.delete_chat),
         dismissLabel = stringResource(R.string.cancel),
         onDismiss = { confirmingDeletion = false },
-        onDelete = { confirmingDeletion = false; tavern.deleteArchivedChat(chat.conversation.id) },
+        onRemove = { confirmingDeletion = false; tavern.deleteArchivedChat(chat.conversation.id) },
     )
     val message = chat.messages.firstOrNull { it.id == editingId && it.role == "user" }
     if (message != null) EditMessageDialog(
@@ -878,6 +880,21 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                 supportingText = if (hasSavedKey && apiKey.isBlank()) {
                     { Text(stringResource(R.string.saved_api_key)) }
                 } else null,
+            )
+            RemoveSavedConnection(
+                profiles = state.profiles,
+                address = address,
+                enabled = !state.working && !checking,
+                labels = ConnectionRemovalLabels(
+                    action = stringResource(R.string.remove_connection),
+                    heading = stringResource(R.string.confirm_remove_connection),
+                    message = stringResource(R.string.remove_connection_message),
+                    remove = stringResource(R.string.remove),
+                    cancel = stringResource(R.string.cancel),
+                ),
+                connectionName = { connectionName(it) },
+                fallbackMessage = { stringResource(R.string.remove_connection_fallback, it) },
+                remove = tavern::removeConnection,
             )
             ModelCatalogPicker(
                 labels = ModelCatalogLabels(

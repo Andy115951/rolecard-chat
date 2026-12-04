@@ -125,6 +125,27 @@ class ModelClientTest {
     }
 
     @Test
+    fun removingAConnectionPreservesTheOrderAndKeysOfTheOtherAddresses() {
+        val first = ModelConnection.parse("https://api.example.test/v1", "default", "fake-first-key")!!
+        val second = ModelConnection.parse("https://api.example.test/team/v1", "next", "fake-second-key")!!
+        val third = ModelConnection.parse("https://other.example.test/v1", "other", "fake-third-key")!!
+        val profiles = ConnectionProfiles(listOf(first, second, third))
+
+        val withoutInactive = profiles.remove(second.address.toString())
+        assertEquals(listOf(first, third), withoutInactive.entries)
+        assertNull(withoutInactive.forAddress(second.address.toString()))
+
+        val withoutDefault = profiles.remove(" https://API.example.test/v1 ")
+        val reloaded = ConnectionProfiles.decode(withoutDefault.encode())
+        assertEquals(listOf(second.address, third.address), reloaded.entries.map { it.address })
+        assertEquals("fake-second-key", reloaded.active?.apiKey)
+        assertEquals("fake-third-key", reloaded.forAddress(third.address.toString())?.apiKey)
+        assertNull(reloaded.forAddress(first.address.toString()))
+        val empty = reloaded.remove(third.address.toString()).remove(second.address.toString())
+        assertNull(ConnectionProfiles.decode(empty.encode()).active)
+    }
+
+    @Test
     fun sendsContextAndStreamsDeltasInOrder() {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().addHeader("Content-Type", "text/event-stream").setBody(

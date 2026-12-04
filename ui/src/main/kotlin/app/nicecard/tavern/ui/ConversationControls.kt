@@ -81,14 +81,14 @@ fun RenameConversationDialog(
 }
 
 @Composable
-fun DeleteConversationDialog(
-    conversationTitle: String,
+fun ConfirmRemovalDialog(
+    itemName: String,
     heading: String,
     message: String,
-    deleteLabel: String,
+    removeLabel: String,
     dismissLabel: String,
     onDismiss: () -> Unit,
-    onDelete: () -> Unit,
+    onRemove: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -101,7 +101,7 @@ fun DeleteConversationDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    conversationTitle,
+                    itemName,
                     style = MaterialTheme.typography.titleSmall,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -111,10 +111,10 @@ fun DeleteConversationDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = onDelete,
+                onClick = onRemove,
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 modifier = Modifier.heightIn(min = 48.dp),
-            ) { Text(deleteLabel) }
+            ) { Text(removeLabel) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text(dismissLabel) }

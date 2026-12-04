@@ -409,6 +409,18 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
+    fun removeConnection(address: String) {
+        val current = ui.value
+        if (!current.showConnection || current.working || current.connectionTest == ConnectionTest.Checking ||
+            current.profiles.forAddress(address) == null
+        ) return
+        resetConnectionTest()
+        work(R.string.error_remove_connection) {
+            val profiles = withContext(Dispatchers.IO) { connections.remove(address) }
+            mutable.update { it.copy(profiles = profiles, notice = R.string.connection_removed) }
+        }
+    }
+
     fun stop() {
         reply?.cancel()
     }

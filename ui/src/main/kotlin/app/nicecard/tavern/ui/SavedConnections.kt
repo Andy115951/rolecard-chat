@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.selected
@@ -73,5 +74,51 @@ fun SavedConnections(
                 DropdownMenuItem(text = { Text(settings.label) }, onClick = { open = false; settings.open() })
             }
         }
+    }
+}
+
+data class ConnectionRemovalLabels(
+    val action: String,
+    val heading: String,
+    val message: String,
+    val remove: String,
+    val cancel: String,
+)
+
+@Composable
+fun RemoveSavedConnection(
+    profiles: ConnectionProfiles,
+    address: String,
+    enabled: Boolean,
+    labels: ConnectionRemovalLabels,
+    connectionName: @Composable (ModelConnection) -> String,
+    fallbackMessage: @Composable (String) -> String,
+    remove: (String) -> Unit,
+) {
+    val profile = profiles.forAddress(address) ?: return
+    val savedAddress = profile.address.toString()
+    var confirming by rememberSaveable(savedAddress) { mutableStateOf(false) }
+    TextButton(
+        onClick = { confirming = true },
+        enabled = enabled,
+        modifier = Modifier.heightIn(min = 48.dp),
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+    ) { Text(labels.action) }
+
+    if (confirming) {
+        val fallback = if (profiles.active?.address == profile.address) profiles.entries.getOrNull(1) else null
+        val message = if (fallback == null) labels.message else {
+            val next = "${connectionName(fallback)} · ${fallback.model}"
+            labels.message + "\n\n" + fallbackMessage(next)
+        }
+        ConfirmRemovalDialog(
+            itemName = "${connectionName(profile)} · ${profile.model}",
+            heading = labels.heading,
+            message = message,
+            removeLabel = labels.remove,
+            dismissLabel = labels.cancel,
+            onDismiss = { confirming = false },
+            onRemove = { confirming = false; remove(savedAddress) },
+        )
     }
 }

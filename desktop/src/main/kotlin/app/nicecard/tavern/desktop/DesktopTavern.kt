@@ -42,6 +42,7 @@ internal data class DesktopState(
     val active: DesktopSession? = null,
     val profiles: ConnectionProfiles = ConnectionProfiles(),
     val connectionTest: ConnectionTest? = null,
+    val connectionNotice: String? = null,
     val configuring: Boolean = false,
     val cardSelection: CardSelection? = null,
     val pending: ReplyAction? = null,
@@ -239,7 +240,7 @@ internal class DesktopTavern(
         }
     }
 
-    fun configure() = state.update { it.copy(configuring = true, feedback = null, connectionTest = null) }
+    fun configure() = state.update { it.copy(configuring = true, feedback = null, connectionTest = null, connectionNotice = null) }
     fun cancelConfiguration() {
         if (state.value.busy) return
         resetConnectionTest()
@@ -260,7 +261,11 @@ internal class DesktopTavern(
         if (!current.configuring || current.busy || current.connectionTest == ConnectionTest.Checking) return
         val profile = ModelConnection.parse(address, modelId, key, current.profiles.forAddress(address))
         state.update {
-            it.copy(connectionTest = if (profile == null) ConnectionTest.Invalid else ConnectionTest.Checking, feedback = null)
+            it.copy(
+                connectionTest = if (profile == null) ConnectionTest.Invalid else ConnectionTest.Checking,
+                connectionNotice = null,
+                feedback = null,
+            )
         }
         if (profile == null) return
         testingConnection = scope.launch {
@@ -273,7 +278,7 @@ internal class DesktopTavern(
     fun resetConnectionTest() {
         testingConnection?.cancel()
         testingConnection = null
-        state.update { it.copy(connectionTest = null) }
+        state.update { it.copy(connectionTest = null, connectionNotice = null) }
     }
 
     suspend fun listModels(address: String, apiKey: String): ModelCatalog {
@@ -306,6 +311,18 @@ internal class DesktopTavern(
         work(tr("Couldn’t save the model connection securely.", "无法安全保存模型连接。")) {
             val profiles = withContext(Dispatchers.IO) { connections.select(address) }
             state.update { it.copy(profiles = profiles) }
+        }
+    }
+
+    fun removeConnection(address: String) {
+        val current = state.value
+        if (!current.configuring || current.busy || current.connectionTest == ConnectionTest.Checking ||
+            current.profiles.forAddress(address) == null
+        ) return
+        resetConnectionTest()
+        work(tr("Couldn’t remove the saved connection.", "无法移除已保存的连接。")) {
+            val profiles = withContext(Dispatchers.IO) { connections.remove(address) }
+            state.update { it.copy(profiles = profiles, connectionNotice = tr("Connection removed.", "已移除连接。")) }
         }
     }
 

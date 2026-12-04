@@ -30,6 +30,8 @@ internal class ConnectionStore(context: Context) {
 
     fun select(address: String): ConnectionProfiles = update { it.select(address) }
 
+    fun remove(address: String): ConnectionProfiles = update { it.remove(address) }
+
     private fun update(change: (ConnectionProfiles) -> ConnectionProfiles): ConnectionProfiles = synchronized(prefs) {
         val updated = change(load())
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")

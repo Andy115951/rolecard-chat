@@ -44,6 +44,7 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 - Find models for a fictional HTTPS connection with an empty model field. Verify the request uses the matching service’s models path and exact-address credentials. Select an ID and verify it only fills the form. Verify manual entry is still available if the list request fails.
 - Upgrade a stored single connection, save a second address, and switch back with a blank key. Reopen the app and verify that both encrypted profiles remain available and that key reuse matches the exact HTTPS address.
 - Switch to a saved connection from a chat with an unsent draft. Verify that selection makes no model request, that the next send uses the selected model and its saved key, and that the active connection persists after restart.
+- Remove a fictional saved connection from model settings. Verify cancellation, the new default after removing the active connection, and the empty state after removing the last connection. Reopen the app and verify the removed keys are unavailable and existing chats and drafts are still present.
 - Display common Markdown in completed replies and keep the original turn text for storage, export, and full-message copying. Verify selection and code copying on a narrow screen. Use the CommonMark parser and render local text nodes. [CommonMark parser](https://github.com/commonmark/commonmark-java)
 
 ## Acceptance for an internal APK

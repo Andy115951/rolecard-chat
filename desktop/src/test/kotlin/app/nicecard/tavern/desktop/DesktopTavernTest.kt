@@ -447,6 +447,41 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun removingSavedConnectionsKeepsTheChatAndDraftAndPersistsTheNextDefault() = runBlocking {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val history = listOf(ChatTurn("assistant", "Welcome to the archive."))
+        val chat = store.create(ChatBackup(null, history))
+        val next = ModelConnection.parse("https://next.example.test/v1", "next-model", "fake-next-key")!!
+        val active = ModelConnection.parse("https://active.example.test/v1", "active-model", "fake-active-key")!!
+        val keys = TestConnections(next).apply { save(active) }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, store, keys)
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            tavern.open(chat.summary.id)?.join()
+            tavern.draft("An unsent message")
+            tavern.configure()
+            tavern.removeConnection(active.address.toString())
+            val updated = withTimeout(5_000) { tavern.state.first { !it.busy && it.connection?.model == next.model } }
+            assertTrue(updated.configuring)
+            assertEquals("An unsent message", updated.draft)
+            assertEquals(history, updated.active?.backup?.turns)
+            assertNull(keys.load().forAddress(active.address.toString()))
+            assertEquals("fake-next-key", keys.load().active?.apiKey)
+
+            val restarted = DesktopTavern(scope, store, keys)
+            val loaded = withTimeout(5_000) { restarted.state.first { !it.busy } }
+            assertEquals(next.model, loaded.connection?.model)
+            restarted.configure()
+            restarted.removeConnection(next.address.toString())
+            withTimeout(5_000) { restarted.state.first { !it.busy && it.connection == null } }
+            assertTrue(keys.load().entries.isEmpty())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun continuesImportedSillyTavernHistoryWithTheSelectedCard() = runBlocking {
         val root = temporary.newFolder().toPath()
         val store = DesktopStorage(root.resolve("conversations"))
@@ -700,6 +735,11 @@ class DesktopTavernTest {
 
         override fun select(address: String): ConnectionProfiles {
             profiles = profiles.select(address)
+            return profiles
+        }
+
+        override fun remove(address: String): ConnectionProfiles {
+            profiles = profiles.remove(address)
             return profiles
         }
     }

@@ -16,6 +16,9 @@ class ConnectionProfiles(val entries: List<ModelConnection> = emptyList()) {
 
     fun select(address: String): ConnectionProfiles = activate(requireNotNull(forAddress(address)))
 
+    fun remove(address: String): ConnectionProfiles =
+        ConnectionProfiles(entries.filterNot { it.matchesAddress(address) })
+
     fun encode(): ByteArray {
         val profiles = JSONArray()
         for (profile in entries) {

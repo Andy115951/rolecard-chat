@@ -54,6 +54,13 @@
     <string name="connection_test_reply">The service didn’t return a usable reply. Check the model ID or try again.</string>
     <string name="model_provider">Provider</string>
     <string name="saved_connections">Saved connections</string>
+    <string name="remove_connection">Remove saved connection</string>
+    <string name="confirm_remove_connection">Remove this connection?</string>
+    <string name="remove_connection_message">This removes the saved API key from this device.</string>
+    <string name="remove_connection_fallback">The default connection will switch to %1$s.</string>
+    <string name="remove">Remove</string>
+    <string name="connection_removed">Connection removed.</string>
+    <string name="error_remove_connection">Couldn’t remove the saved connection.</string>
     <string name="active_connection">Current</string>
     <string name="provider_deepseek">DeepSeek</string>
     <string name="provider_openai">OpenAI</string>

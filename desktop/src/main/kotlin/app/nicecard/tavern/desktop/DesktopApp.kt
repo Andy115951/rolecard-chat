@@ -66,7 +66,9 @@ import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ConnectionMenuSettings
 import app.nicecard.tavern.ui.ConnectionTestControls
 import app.nicecard.tavern.ui.ConversationSearchField
-import app.nicecard.tavern.ui.DeleteConversationDialog
+import app.nicecard.tavern.ui.ConfirmRemovalDialog
+import app.nicecard.tavern.ui.ConnectionRemovalLabels
+import app.nicecard.tavern.ui.RemoveSavedConnection
 import app.nicecard.tavern.ui.MessageBubble
 import app.nicecard.tavern.ui.MessageLabels
 import app.nicecard.tavern.ui.MessageInput
@@ -479,17 +481,17 @@ private fun ColumnScope.ChatPane(
         onDismiss = { renaming = false },
         onSave = { renaming = false; tavern.renameConversation(it) },
     )
-    if (confirmingDeletion && active.summary.isArchived) DeleteConversationDialog(
-        conversationTitle = sessionTitle(active.summary),
+    if (confirmingDeletion && active.summary.isArchived) ConfirmRemovalDialog(
+        itemName = sessionTitle(active.summary),
         heading = tr("Delete this chat permanently?", "永久删除此会话？"),
         message = tr(
             "You can’t undo this. The chat and its draft will be removed from this device.",
             "此操作无法撤销。会话和草稿将从此设备删除。",
         ),
-        deleteLabel = tr("Delete permanently", "永久删除"),
+        removeLabel = tr("Delete permanently", "永久删除"),
         dismissLabel = tr("Cancel", "取消"),
         onDismiss = { confirmingDeletion = false },
-        onDelete = { confirmingDeletion = false; tavern.deleteArchivedChat(active.summary.id) },
+        onRemove = { confirmingDeletion = false; tavern.deleteArchivedChat(active.summary.id) },
     )
 }
 
@@ -558,6 +560,22 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                 if (state.profiles.forAddress(address) != null && key.isBlank()) {
                     Text(tr("Leave blank to keep this address’s saved key.", "留空可继续使用这个地址已保存的密钥。"))
                 }
+                RemoveSavedConnection(
+                    profiles = state.profiles,
+                    address = address,
+                    enabled = !state.busy && !checking,
+                    labels = ConnectionRemovalLabels(
+                        action = tr("Remove saved connection", "移除已保存的连接"),
+                        heading = tr("Remove this connection?", "移除此连接？"),
+                        message = tr("This removes the saved API key from this device.", "此操作会从本机移除保存的 API Key。"),
+                        remove = tr("Remove", "移除"),
+                        cancel = tr("Cancel", "取消"),
+                    ),
+                    connectionName = { connectionName(it) },
+                    fallbackMessage = { tr("The default connection will switch to $it.", "默认连接将切换为 $it。") },
+                    remove = tavern::removeConnection,
+                )
+                state.connectionNotice?.let { Text(it) }
                 ModelCatalogPicker(
                     labels = ModelCatalogLabels(
                         browse = tr("Find models", "查找模型"),
