@@ -218,6 +218,16 @@ internal class DesktopTavern(
         onCharacterSaved()
     }
 
+    suspend fun loadLibraryCharacterEditor(id: String) = withContext(Dispatchers.IO) {
+        storage.savedCharacters.readForEditing(id)
+    }
+
+    fun editSavedLibraryCharacter(id: String, contentId: String, details: CharacterDetails, alternateGreetings: List<String>?) =
+        work(characterEditError()) {
+            withContext(Dispatchers.IO) { storage.savedCharacters.edit(id, contentId, details, alternateGreetings) }
+            onCharacterSaved()
+        }
+
     fun saveRecentLibraryCharacter(character: LibraryCharacter<SessionSummary>) = work(libraryCardSaveError()) {
         withContext(Dispatchers.IO) {
             val source = requireNotNull(character.source)
@@ -266,17 +276,10 @@ internal class DesktopTavern(
     ) {
         if (!drafts.flush()) return@work
         val selection = withContext(Dispatchers.IO) {
-            val source = character.source
-            if (source == null) {
-                val bytes = storage.savedCharacters.read(character.id)
-                CardSelection(bytes, CharacterCards.read(bytes))
-            } else {
-                val saved = storage.open(source.id)
-                CardSelection(
-                    requireNotNull(saved.backup.originalCard), requireNotNull(saved.card),
-                    saved.backup.userName, saved.backup.userPersona,
-                )
-            }
+            val source = character.source?.let { storage.open(it.id) }
+            val bytes = if (character.saved) storage.savedCharacters.read(character.id)
+            else requireNotNull(source?.backup?.originalCard)
+            CardSelection(bytes, CharacterCards.read(bytes), source?.backup?.userName.orEmpty(), source?.backup?.userPersona.orEmpty())
         }
         prepareCharacterChat(selection, showCompatibility = false)
     }

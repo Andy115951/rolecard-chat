@@ -241,6 +241,10 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                 error = tr("Couldn’t update the character library.", "无法更新角色库。"),
                             ),
                             creationLabels = characterLabels(editing = false).copy(confirm = tr("Save", "保存")),
+                            editLabels = characterLabels(editing = true).copy(hint = tr(
+                                "Save changes to the library card. New chats started from it use these settings.",
+                                "改动保存到角色库。从这张卡开启的新会话会使用新设定。",
+                            )),
                             enabled = interactive,
                             revision = state.characterLibraryRevision,
                             transferNotice = state.feedback?.takeIf { it == libraryCardSaved() || it == libraryCardExported() },
@@ -248,7 +252,9 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                 it == libraryCardImportError() || it == libraryCardExportError() || it == libraryCardSaveError()
                             },
                             creationError = state.feedback?.takeIf { it == characterCreateError() },
+                            editError = state.feedback?.takeIf { it == characterEditError() },
                             load = tavern::listCharacters,
+                            loadEditor = tavern::loadLibraryCharacterEditor,
                             sourceLabel = { recent ->
                                 val activity = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(recent.updatedAt)
                                 "${sessionTitle(recent)} · $activity"
@@ -265,6 +271,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                             },
                             saveRecentCard = tavern::saveRecentLibraryCharacter,
                             createCard = tavern::saveNewLibraryCharacter,
+                            editCard = tavern::editSavedLibraryCharacter,
                             remove = tavern::removeSavedCharacter,
                         )
                     }

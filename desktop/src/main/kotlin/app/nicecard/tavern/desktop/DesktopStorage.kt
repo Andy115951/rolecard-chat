@@ -2,7 +2,6 @@ package app.nicecard.tavern.desktop
 
 import app.nicecard.tavern.CharacterCard
 import app.nicecard.tavern.CharacterCards
-import app.nicecard.tavern.characterCardId
 import app.nicecard.tavern.ChatBackup
 import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatDraft
@@ -180,11 +179,12 @@ internal class DesktopStorage(private val root: Path) {
         val staging = Files.createTempDirectory(root, ".library-restore-")
         try {
             val stagedStorage = DesktopStorage(staging)
+            val restoreCard = savedCharacters.restoredCardWriter { stagedStorage.savedCharacters }
             val importedChats = ChatLibrary.read(
                 source,
                 restoreCard = { bytes ->
                     currentCoroutineContext().ensureActive()
-                    if (!savedCharacters.contains(characterCardId(bytes))) stagedStorage.savedCharacters.save(bytes)
+                    restoreCard(bytes)
                 },
             ) { record, backup ->
                 currentCoroutineContext().ensureActive()

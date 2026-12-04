@@ -415,11 +415,12 @@ internal class ChatStorage(private val context: Context) {
             Files.createTempDirectory(restoredCardRoot, "import-")
         }
         val stagedCards = lazy { SavedCharacterCards(staging.value) }
+        val restoreCard = savedCharacters.restoredCardWriter { stagedCards.value }
         try {
             db.withTransaction {
                 ChatLibrary.read(
                     source,
-                    restoreCard = { bytes -> if (!savedCharacters.contains(characterCardId(bytes))) stagedCards.value.save(bytes) },
+                    restoreCard = { bytes -> restoreCard(bytes) },
                 ) { record, backup ->
                     val card = backup.originalCard?.let(CharacterCards::read)
                     val conversation = create(

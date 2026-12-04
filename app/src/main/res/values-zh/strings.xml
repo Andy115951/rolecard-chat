@@ -82,6 +82,7 @@
     <string name="create_character">创建角色</string>
     <string name="edit_character">编辑角色</string>
     <string name="edit_character_hint">改动保存在当前会话的角色卡中。用这张卡新聊时可以使用新的开场白。</string>
+    <string name="edit_saved_character_hint">改动保存到角色库。从这张卡开启的新会话会使用新设定。</string>
     <string name="error_character_edit">无法保存角色改动。</string>
     <string name="character_name">角色名字</string>
     <string name="character_description">角色设定</string>

@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.nicecard.tavern.CharacterDetails
 import app.nicecard.tavern.LibraryCharacter
+import app.nicecard.tavern.SavedCharacterEditor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -65,18 +66,22 @@ internal data class CharacterLibraryLabels(
 internal fun <T : Any> CharacterLibraryPicker(
     labels: CharacterLibraryLabels,
     creationLabels: CharacterLabels,
+    editLabels: CharacterLabels,
     enabled: Boolean,
     revision: Int,
     transferNotice: String?,
     transferError: String?,
     creationError: String?,
+    editError: String?,
     load: suspend () -> List<LibraryCharacter<T>>,
+    loadEditor: suspend (String) -> SavedCharacterEditor,
     sourceLabel: @Composable (T) -> String,
     select: (LibraryCharacter<T>) -> Unit,
     importCard: () -> Unit,
     exportCard: (LibraryCharacter<T>) -> Unit,
     saveRecentCard: (LibraryCharacter<T>) -> Unit,
     createCard: (CharacterDetails, List<String>) -> Unit,
+    editCard: (String, String, CharacterDetails, List<String>?) -> Unit,
     remove: suspend (String) -> Unit,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
@@ -87,22 +92,55 @@ internal fun <T : Any> CharacterLibraryPicker(
 
     var search by rememberSaveable { mutableStateOf("") }
     var creating by rememberSaveable { mutableStateOf(false) }
+    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var submittedAtRevision by rememberSaveable { mutableStateOf<Int?>(null) }
-    if (creating) {
+    val savedId = editingId
+    if (creating || savedId != null) {
+        val closeEditor = {
+            creating = false
+            editingId = null
+        }
         LaunchedEffect(revision, submittedAtRevision) {
             if (submittedAtRevision?.let { revision > it } == true) {
                 search = ""
-                creating = false
+                closeEditor()
+            }
+        }
+        val editor = if (savedId == null) null else {
+            val result by produceState<Result<SavedCharacterEditor>?>(null, savedId) {
+                value = try {
+                    Result.success(loadEditor(savedId))
+                } catch (failure: Exception) {
+                    if (failure is CancellationException) throw failure
+                    Result.failure(failure)
+                }
+            }
+            result?.getOrNull() ?: run {
+                AlertDialog(
+                    onDismissRequest = closeEditor,
+                    title = { Text(editLabels.title) },
+                    text = {
+                        if (result == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        else Text(labels.error, color = MaterialTheme.colorScheme.error)
+                    },
+                    confirmButton = {
+                        TextButton(onClick = closeEditor, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.cancel) }
+                    },
+                )
+                return
             }
         }
         CharacterDialog(
-            labels = creationLabels,
+            labels = if (editor == null) creationLabels else editLabels,
             saving = !enabled,
-            error = creationError.takeIf { submittedAtRevision != null },
-            onDismiss = { creating = false },
+            error = (if (editor == null) creationError else editError).takeIf { submittedAtRevision != null },
+            onDismiss = closeEditor,
+            initial = editor?.card?.details,
+            initialAlternateGreetings = editor?.card?.alternateGreetings.orEmpty(),
             onSave = { details, alternatives ->
                 submittedAtRevision = revision
-                createCard(details, alternatives.orEmpty())
+                if (savedId == null || editor == null) createCard(details, alternatives.orEmpty())
+                else editCard(savedId, editor.contentId, details, alternatives)
             },
         )
         return
@@ -158,7 +196,7 @@ internal fun <T : Any> CharacterLibraryPicker(
                         val matching = loaded.filter { it.name.contains(search.trim(), ignoreCase = true) }
                         if (matching.isEmpty()) Text(labels.noMatches)
                         else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 256.dp)) {
-                            items(matching, key = { it.id }) { character ->
+                            items(matching, key = { if (it.saved) "saved:${it.id}" else "recent:${it.id}" }) { character ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     DropdownMenuItem(
                                         text = {
@@ -179,6 +217,11 @@ internal fun <T : Any> CharacterLibraryPicker(
                                         labels = labels,
                                         enabled = enabled && !removing,
                                         export = { removalFailed = false; exportCard(character) },
+                                        editLabel = editLabels.title,
+                                        edit = if (character.saved) ({
+                                            submittedAtRevision = null
+                                            editingId = character.id
+                                        }) else null,
                                         save = if (character.saved) null else ({
                                             removalFailed = false
                                             saveRecentCard(character)
@@ -240,6 +283,8 @@ private fun CharacterFileMenu(
     labels: CharacterLibraryLabels,
     enabled: Boolean,
     export: () -> Unit,
+    editLabel: String,
+    edit: (() -> Unit)?,
     save: (() -> Unit)?,
     remove: (() -> Unit)?,
 ) {
@@ -253,6 +298,11 @@ private fun CharacterFileMenu(
             Text("⋯", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.headlineSmall)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (edit != null) DropdownMenuItem(
+                text = { Text(editLabel) },
+                enabled = enabled,
+                onClick = { open = false; edit() },
+            )
             if (save != null) DropdownMenuItem(
                 text = { Text(labels.saveCard) },
                 enabled = enabled,

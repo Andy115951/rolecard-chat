@@ -82,6 +82,7 @@
     <string name="create_character">Create character</string>
     <string name="edit_character">Edit character</string>
     <string name="edit_character_hint">Save changes to this chat’s card. The opening is used when you start a new chat with it.</string>
+    <string name="edit_saved_character_hint">Save changes to the library card. New chats started from it use these settings.</string>
     <string name="error_character_edit">Couldn’t save the character changes.</string>
     <string name="character_name">Character name</string>
     <string name="character_description">Character description</string>

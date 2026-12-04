@@ -3,11 +3,14 @@ package app.nicecard.tavern
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import java.io.BufferedInputStream
+import java.io.DataInputStream
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.util.UUID
 
 data class LibraryCharacter<T : Any>(
     val id: String,
@@ -17,21 +20,70 @@ data class LibraryCharacter<T : Any>(
     val isPng: Boolean,
 )
 
+data class SavedCharacterEditor(val card: CharacterCard, val contentId: String)
+
 class SavedCharacterCards(
     private val directory: Path,
     private val restoredDirectories: () -> List<Path> = { emptyList() },
 ) {
     private val cardIdPattern = Regex("[A-Za-z0-9_-]{43}")
+    private data class StoredCard(val file: Path, val bytes: ByteArray, val contentId: String)
 
+    @Synchronized
     fun save(bytes: ByteArray) {
         CharacterCards.read(bytes)
-        val id = characterCardId(bytes)
-        if (contains(id)) return
-        val target = directory.resolve(cardFilename(id))
-        Files.createDirectories(directory)
-        val temporary = Files.createTempFile(directory, ".saving-", ".tmp")
+        val contentId = characterCardId(bytes)
+        if (containsContent(contentId, contentIndex())) return
+        writeNew(bytes, contentId)
+    }
+
+    fun restoredCardWriter(destination: () -> SavedCharacterCards): (ByteArray) -> Unit {
+        val existing by lazy { contentIndex() }
+        val occupiedSlots by lazy { ids().toSet() }
+        val imported = mutableSetOf<String>()
+        return { bytes ->
+            val contentId = characterCardId(bytes)
+            if (imported.add(contentId) && !containsContent(contentId, existing)) {
+                destination().writeNew(bytes, contentId, occupiedSlots)
+            }
+        }
+    }
+
+    fun readForEditing(id: String): SavedCharacterEditor {
+        val stored = readRecord(id)
+        return SavedCharacterEditor(CharacterCards.read(stored.bytes), stored.contentId)
+    }
+
+    @Synchronized
+    fun edit(id: String, expectedContentId: String, details: CharacterDetails, alternateGreetings: List<String>?) {
+        val stored = readRecord(id)
+        require(stored.contentId == expectedContentId)
+        val updated = CharacterCards.edit(stored.bytes, details, alternateGreetings)
+        if (updated === stored.bytes) return
+        val contentId = characterCardId(updated)
+        require(!containsContent(contentId, contentIndex()))
+        write(stored.file, updated, contentId = contentId)
+    }
+
+    private fun writeNew(bytes: ByteArray, contentId: String, occupiedSlots: Set<String> = emptySet()) {
+        var id = contentId
+        while (id in occupiedSlots || filesFor(id).any { Files.exists(it, LinkOption.NOFOLLOW_LINKS) }) {
+            id = characterCardId(UUID.randomUUID().toString().encodeToByteArray())
+        }
+        write(directory.resolve(cardFilename(id)), bytes, contentId = contentId.takeUnless { it == id })
+    }
+
+    private fun write(target: Path, bytes: ByteArray, contentId: String?) {
+        Files.createDirectories(target.parent)
+        val temporary = Files.createTempFile(target.parent, ".saving-", ".tmp")
         try {
-            Files.write(temporary, bytes)
+            Files.newOutputStream(temporary).use { output ->
+                if (contentId != null) {
+                    output.write(EDITED_CARD_HEADER)
+                    output.write(contentId.encodeToByteArray())
+                }
+                output.write(bytes)
+            }
             try {
                 Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
             } catch (_: AtomicMoveNotSupportedException) {
@@ -42,24 +94,51 @@ class SavedCharacterCards(
         }
     }
 
-    fun read(id: String): ByteArray {
-        val filename = cardFilename(id)
-        for (folder in directories()) {
-            val file = folder.resolve(filename)
+    fun read(id: String): ByteArray = readRecord(id).bytes
+
+    private fun readRecord(id: String): StoredCard {
+        for (file in filesFor(id)) {
             if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) continue
-            val bytes = runCatching {
-                Files.newInputStream(file).use { it.readBounded(CharacterCards.MAX_FILE_BYTES) }
+            val stored = runCatching {
+                Files.newInputStream(file).buffered().use { input ->
+                    val contentId = input.storedContentId(id)
+                    val bytes = input.readBounded(CharacterCards.MAX_FILE_BYTES)
+                    require(characterCardId(bytes) == contentId)
+                    StoredCard(file, bytes, contentId)
+                }
             }.getOrNull()
-            if (bytes != null && characterCardId(bytes) == id) return bytes
+            if (stored != null) return stored
         }
         error("Saved character card is unavailable.")
     }
 
-    fun contains(id: String): Boolean = runCatching { read(id) }.isSuccess
+    // Unedited files use their slot name as the hash. Edited files carry the hash in a header.
+    private fun BufferedInputStream.storedContentId(id: String): String {
+        mark(EDITED_CARD_HEADER.size)
+        val input = DataInputStream(this)
+        val marker = ByteArray(EDITED_CARD_HEADER.size)
+        input.readFully(marker)
+        if (!marker.contentEquals(EDITED_CARD_HEADER)) {
+            reset()
+            return id
+        }
+        val hash = ByteArray(id.length)
+        input.readFully(hash)
+        return hash.decodeToString().also { require(cardIdPattern.matches(it)) }
+    }
 
+    private fun contentIndex(): Map<String, List<String>> = storedFiles().mapNotNull { (id, file) ->
+        runCatching {
+            Files.newInputStream(file).buffered(EDITED_CARD_HEADER.size + id.length).use { it.storedContentId(id) } to id
+        }.getOrNull()
+    }.groupBy({ it.first }, { it.second })
+
+    private fun containsContent(contentId: String, index: Map<String, List<String>>): Boolean =
+        index[contentId].orEmpty().any { id -> runCatching { readRecord(id).contentId == contentId }.getOrDefault(false) }
+
+    @Synchronized
     fun remove(id: String) {
-        val filename = cardFilename(id)
-        directories().forEach { Files.deleteIfExists(it.resolve(filename)) }
+        filesFor(id).forEach { Files.deleteIfExists(it) }
     }
 
     suspend fun <T : Any> list(sources: List<T>, readCard: (T) -> ByteArray?): List<LibraryCharacter<T>> {
@@ -67,11 +146,10 @@ class SavedCharacterCards(
         val saved = ids().mapNotNull { id ->
             currentCoroutineContext().ensureActive()
             try {
-                val previous = recent[id]
-                val bytes = read(id)
-                val name = CharacterCards.read(bytes).name
-                recent.remove(id)
-                LibraryCharacter(id, name, previous?.source, saved = true, isPng = CharacterCards.isPng(bytes))
+                val stored = readRecord(id)
+                val name = CharacterCards.read(stored.bytes).name
+                val previous = recent.remove(stored.contentId)
+                LibraryCharacter(id, name, previous?.source, saved = true, isPng = CharacterCards.isPng(stored.bytes))
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
                 null
@@ -80,19 +158,31 @@ class SavedCharacterCards(
         return saved + recent.values.map { LibraryCharacter(it.id, it.name, it.source, saved = false, isPng = it.isPng) }
     }
 
-    fun ids(): List<String> = directories().flatMap { folder ->
+    fun ids(): List<String> = storedFiles().sortedByDescending { Files.getLastModifiedTime(it.second).toMillis() }
+        .map { it.first }.distinct()
+
+    private fun storedFiles(): List<Pair<String, Path>> = directories().flatMap { folder ->
         if (!Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS)) emptyList() else {
             Files.newDirectoryStream(folder, "*.card").use { files ->
                 files.filter { Files.isRegularFile(it, LinkOption.NOFOLLOW_LINKS) }
-                    .map { it.fileName.toString().removeSuffix(".card") to Files.getLastModifiedTime(it).toMillis() }
+                    .map { it.fileName.toString().removeSuffix(".card") to it }
             }
         }
-    }.filter { cardIdPattern.matches(it.first) }.sortedByDescending { it.second }.map { it.first }.distinct()
+    }.filter { cardIdPattern.matches(it.first) }
 
     private fun directories(): List<Path> = listOf(directory) + restoredDirectories()
+
+    private fun filesFor(id: String): List<Path> {
+        val filename = cardFilename(id)
+        return directories().map { it.resolve(filename) }
+    }
 
     private fun cardFilename(id: String): String {
         require(cardIdPattern.matches(id))
         return "$id.card"
+    }
+
+    private companion object {
+        val EDITED_CARD_HEADER = "\u0000NCTCARD1".encodeToByteArray()
     }
 }

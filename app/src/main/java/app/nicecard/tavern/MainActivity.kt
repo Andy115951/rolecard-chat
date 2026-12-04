@@ -582,6 +582,7 @@ private fun CharacterLibraryAction(
             error = stringResource(R.string.error_character_library),
         ),
         creationLabels = characterLabels(editing = false).copy(confirm = stringResource(R.string.save_chat_title)),
+        editLabels = characterLabels(editing = true).copy(hint = stringResource(R.string.edit_saved_character_hint)),
         enabled = !state.working,
         revision = state.characterLibraryRevision,
         transferNotice = state.notice?.takeIf { it == R.string.character_saved || it == R.string.card_exported }
@@ -591,7 +592,9 @@ private fun CharacterLibraryAction(
         }
             ?.let { stringResource(it) },
         creationError = state.error?.takeIf { it == R.string.error_character_create }?.let { stringResource(it) },
+        editError = state.error?.takeIf { it == R.string.error_character_edit }?.let { stringResource(it) },
         load = tavern::listCharacters,
+        loadEditor = tavern::loadLibraryCharacterEditor,
         sourceLabel = { recent ->
             val activity = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(recent.updatedAt)
             "${conversationTitle(recent)} · $activity"
@@ -601,6 +604,7 @@ private fun CharacterLibraryAction(
         exportCard = exportCard,
         saveRecentCard = tavern::saveRecentLibraryCharacter,
         createCard = tavern::saveNewLibraryCharacter,
+        editCard = tavern::editSavedLibraryCharacter,
         remove = tavern::removeSavedCharacter,
     )
 }

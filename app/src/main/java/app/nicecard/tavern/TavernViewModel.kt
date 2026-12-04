@@ -201,6 +201,16 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         onCharacterSaved()
     }
 
+    suspend fun loadLibraryCharacterEditor(id: String) = withContext(Dispatchers.IO) {
+        savedCharacters.readForEditing(id)
+    }
+
+    fun editSavedLibraryCharacter(id: String, contentId: String, details: CharacterDetails, alternateGreetings: List<String>?) =
+        work(R.string.error_character_edit) {
+            withContext(Dispatchers.IO) { savedCharacters.edit(id, contentId, details, alternateGreetings) }
+            onCharacterSaved()
+        }
+
     fun saveRecentLibraryCharacter(character: LibraryCharacter<Conversation>) = work(R.string.error_save_character) {
         withContext(Dispatchers.IO) {
             val source = requireNotNull(storage.dao.conversation(requireNotNull(character.source).id))
@@ -252,7 +262,8 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     fun newChatWithCharacter(character: LibraryCharacter<Conversation>) = work(R.string.error_storage) {
         val imported = withContext(Dispatchers.IO) {
             val source = character.source
-            val bytes = if (source == null) savedCharacters.read(character.id) else requireNotNull(readCardBytes(source))
+            val bytes = if (character.saved) savedCharacters.read(character.id)
+            else requireNotNull(readCardBytes(requireNotNull(source)))
             CardImport(bytes, CharacterCards.read(bytes), source?.userName.orEmpty(), source?.userPersona.orEmpty())
         }
         prepareCharacterChat(imported, showCompatibility = false)

@@ -574,6 +574,66 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun editsAnIndependentCardAndKeepsOlderChatCopiesAndBackupVersions() = runBlocking<Unit> {
+        val root = temporary.newFolder().toPath()
+        val store = DesktopStorage(root.resolve("library"))
+        val original = CharacterCards.create("Lantern Keeper", "Keeps fictional charts.", "The harbor is quiet.")
+        val opening = ChatTurn("assistant", "The harbor is quiet.")
+        val source = store.create(ChatBackup(original, listOf(opening)))
+        store.savedCharacters.save(original)
+        val oldArchive = root.resolve("before-edit.zip")
+        store.exportLibrary(oldArchive)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, store, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            val saved = tavern.listCharacters().single()
+            val editor = tavern.loadLibraryCharacterEditor(saved.id)
+            val details = editor.card.details.copy(name = "Harbor Keeper", opening = "The light is on.")
+            val alternateOpenings = listOf("The bridge is clear.")
+            requireNotNull(tavern.editSavedLibraryCharacter(saved.id, editor.contentId, details, alternateOpenings)).join()
+            val updated = tavern.listCharacters().single { it.saved }
+            assertEquals(saved.id, updated.id)
+            assertEquals(details.name, updated.name)
+            assertEquals(editor.card.name, tavern.listCharacters().single { !it.saved }.name)
+            assertEquals(listOf(opening), store.open(source.summary.id).backup.turns)
+            assertArrayEquals(original, store.open(source.summary.id).backup.originalCard)
+
+            val edited = DesktopStorage(root.resolve("library")).savedCharacters.read(saved.id)
+            val exported = root.resolve("edited-card.json")
+            requireNotNull(tavern.exportLibraryCard(exported, updated)).join()
+            assertArrayEquals(edited, Files.readAllBytes(exported))
+            assertEquals(details, CharacterCards.read(edited).details)
+            requireNotNull(tavern.editSavedLibraryCharacter(saved.id, editor.contentId, editor.card.details, null)).join()
+            assertEquals(characterEditError(), tavern.state.value.feedback)
+            assertArrayEquals(edited, store.savedCharacters.read(saved.id))
+
+            requireNotNull(tavern.newChatWithCharacter(updated)).join()
+            assertEquals(listOf(details.opening) + alternateOpenings, tavern.state.value.cardSelection?.card?.greetings)
+            tavern.confirmCard(1)
+            val started = withTimeout(5_000) { tavern.state.first { !it.busy } }.active!!
+            assertEquals(listOf(ChatTurn("assistant", alternateOpenings.single())), started.backup.turns)
+
+            val updatedArchive = root.resolve("after-edit.zip")
+            store.exportLibrary(updatedArchive)
+            val receiver = DesktopStorage(root.resolve("receiver"))
+            repeat(2) { Files.newInputStream(updatedArchive).use { receiver.restoreLibrary(it) } }
+            assertEquals(1, receiver.savedCharacters.ids().size)
+            assertArrayEquals(edited, receiver.savedCharacters.read(receiver.savedCharacters.ids().single()))
+
+            Files.newInputStream(oldArchive).use { store.restoreLibrary(it) }
+            assertEquals(2, store.savedCharacters.ids().size)
+            assertArrayEquals(edited, store.savedCharacters.read(saved.id))
+            val restoredOriginal = store.savedCharacters.ids().single { it != saved.id }
+            assertArrayEquals(original, store.savedCharacters.read(restoredOriginal))
+            store.savedCharacters.remove(saved.id)
+            assertEquals(listOf(restoredOriginal), store.savedCharacters.ids())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun restoresAnEntireBackupThroughTheChatImportAction() = runBlocking {
         val root = temporary.newFolder().toPath()
         val source = DesktopStorage(root.resolve("source"))
