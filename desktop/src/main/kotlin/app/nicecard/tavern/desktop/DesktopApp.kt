@@ -57,6 +57,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import app.nicecard.tavern.CharacterCards
+import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
@@ -78,7 +79,8 @@ import app.nicecard.tavern.ui.RecentCharacterLabels
 import app.nicecard.tavern.ui.RecentCharacterPicker
 import app.nicecard.tavern.ui.MessageBubble
 import app.nicecard.tavern.ui.MessageLabels
-import app.nicecard.tavern.ui.MessageInput
+import app.nicecard.tavern.ui.EditMessageDialog
+import app.nicecard.tavern.ui.EditMessageLabels
 import app.nicecard.tavern.ui.ModelCatalogLabels
 import app.nicecard.tavern.ui.ModelCatalogPicker
 import app.nicecard.tavern.ui.EditChatLabelDialog
@@ -365,6 +367,7 @@ private fun ColumnScope.ChatPane(
         tr("Copy message", "复制消息"),
         tr("Copy code", "复制代码"),
         tr("Edit message", "编辑消息"),
+        tr("Edit reply", "编辑回复"),
         tr("Branch from here", "从这里分支"),
         tr("Continue reply", "继续写"),
     )
@@ -499,7 +502,10 @@ private fun ColumnScope.ChatPane(
             MessageBubble(
                 if (own) user else assistant,
                 turn.content, own, messageLabels, copy = copy,
-                edit = if (own && interactive) ({ edit = index }) else null,
+                edit = if (interactive) ({
+                    focus.clearFocus()
+                    edit = index
+                }) else null,
                 searchResultLabel = if (highlightedMessage == index) tr("Search result", "搜索结果") else null,
                 branch = if (interactive) ({
                     focus.clearFocus()
@@ -512,16 +518,21 @@ private fun ColumnScope.ChatPane(
             )
         }
     }
-    if (interactive && canRegenerate(turns)) {
+    val regenerate = canRegenerate(turns)
+    if (interactive && turns.lastOrNull()?.role == "assistant") {
         val replies = active.backup.alternatives[turns.lastIndex].orEmpty()
         val selected = replies.indexOf(turns.last().content)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (selected >= 0) {
-                TextButton(onClick = { tavern.switchReply(-1) }, enabled = selected > 0) { Text(tr("Previous", "上一个")) }
-                Text("${selected + 1} / ${replies.size}")
-                TextButton(onClick = { tavern.switchReply(1) }, enabled = selected < replies.lastIndex) { Text(tr("Next", "下一个")) }
+        if (selected >= 0 || regenerate) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (selected >= 0) {
+                    TextButton(onClick = { tavern.switchReply(-1) }, enabled = selected > 0) { Text(tr("Previous", "上一个")) }
+                    Text("${selected + 1} / ${replies.size}")
+                    TextButton(onClick = { tavern.switchReply(1) }, enabled = selected < replies.lastIndex) { Text(tr("Next", "下一个")) }
+                }
+                if (regenerate) {
+                    TextButton(onClick = { tavern.send(ReplyAction.Regenerate) }) { Text(tr("Regenerate", "重新生成")) }
+                }
             }
-            TextButton(onClick = { tavern.send(ReplyAction.Regenerate) }) { Text(tr("Regenerate", "重新生成")) }
         }
     } else if (interactive && turns.lastOrNull()?.role == "user") {
         TextButton(onClick = { tavern.send(ReplyAction.Retry) }) { Text(tr("Retry reply", "重试回复")) }
@@ -542,7 +553,36 @@ private fun ColumnScope.ChatPane(
     }
     edit?.let { index ->
         turns.getOrNull(index)?.let { turn ->
-            EditDialog(turn.content, { edit = null }) { text -> edit = null; tavern.edit(index, text) }
+            val own = turn.role == "user"
+            val latest = index == turns.lastIndex
+            val limit = if (own) MAX_CHAT_DRAFT_LENGTH else ChatBackups.MAX_TURN_CHARS
+            EditMessageDialog(
+                before = turn.content,
+                maxLength = limit,
+                trimText = own,
+                labels = EditMessageLabels(
+                    title = if (own) tr("Edit message", "编辑消息") else tr("Edit reply", "编辑回复"),
+                    hint = when {
+                        own -> tr("Send the edit in a new conversation and keep the current one.", "编辑后的消息会发到新会话，当前会话仍然保留。")
+                        latest -> tr("Save your changes as another version of this reply.", "将改动保存为这条回复的另一个版本。")
+                        else -> tr("Start a new branch at this edited reply. You can still open the original conversation.", "从编辑后的回复开启新分支，原会话仍可打开。")
+                    },
+                    field = if (own) tr("Message", "消息") else tr("Reply", "回复"),
+                    lengthWarning = if (own) messageLengthWarning()
+                    else tr("An edited reply can be up to $limit characters.", "编辑后的回复最多 $limit 个字符。"),
+                    confirm = when {
+                        own -> tr("Send in new chat", "发到新会话")
+                        latest -> tr("Save version", "保存版本")
+                        else -> tr("Save to new branch", "保存到新分支")
+                    },
+                    cancel = tr("Cancel", "取消"),
+                ),
+                onDismiss = { edit = null },
+                onSave = {
+                    edit = null
+                    if (own) tavern.edit(index, it) else tavern.editReply(index, it)
+                },
+            )
         }
     }
     if (searching) ChatMessageSearchDialog(
@@ -832,33 +872,6 @@ private fun CardDialog(
             Button(onClick = { confirm(selected) }, enabled = !busy) { Text(tr("Start chat", "开始聊天")) }
         },
         dismissButton = { TextButton(onClick = close, enabled = !busy) { Text(tr("Cancel", "取消")) } },
-    )
-}
-
-@Composable
-private fun EditDialog(before: String, close: () -> Unit, send: (String) -> Unit) {
-    var text by remember { mutableStateOf(before) }
-    AlertDialog(
-        onDismissRequest = close,
-        title = { Text(tr("Edit message", "编辑消息")) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(tr("Send the edit in a new conversation and keep the current one.", "编辑后的消息会发到新会话，当前会话仍然保留。"))
-                MessageInput(
-                    text, { text = it }, tr("Message", "消息"), messageLengthWarning(),
-                    modifier = Modifier.fillMaxWidth(), maxLines = 6,
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { send(text) },
-                enabled = text.length <= MAX_CHAT_DRAFT_LENGTH && text.isNotBlank() && text.trim() != before,
-            ) {
-                Text(tr("Send in new chat", "发到新会话"))
-            }
-        },
-        dismissButton = { TextButton(onClick = close) { Text(tr("Cancel", "取消")) } },
     )
 }
 

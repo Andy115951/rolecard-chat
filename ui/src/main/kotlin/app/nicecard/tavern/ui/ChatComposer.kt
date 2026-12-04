@@ -62,13 +62,14 @@ fun MessageInput(
     modifier: Modifier = Modifier,
     maxLines: Int,
     enabled: Boolean = true,
+    maxLength: Int = MAX_CHAT_DRAFT_LENGTH,
 ) {
     var rejected by remember(value) { mutableStateOf(false) }
-    val tooLong = rejected || value.length > MAX_CHAT_DRAFT_LENGTH
+    val tooLong = rejected || value.length > maxLength
     OutlinedTextField(
         value = value,
         onValueChange = { updated ->
-            rejected = updated.length > MAX_CHAT_DRAFT_LENGTH && updated.length >= value.length
+            rejected = updated.length > maxLength && updated.length >= value.length
             if (!rejected) onValueChange(updated)
         },
         modifier = modifier,

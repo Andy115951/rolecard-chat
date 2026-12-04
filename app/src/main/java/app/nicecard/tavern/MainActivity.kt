@@ -104,7 +104,8 @@ import app.nicecard.tavern.ui.ConnectionMenuSettings
 import app.nicecard.tavern.ui.ConnectionTestControls
 import app.nicecard.tavern.ui.MessageBubble
 import app.nicecard.tavern.ui.MessageLabels
-import app.nicecard.tavern.ui.MessageInput
+import app.nicecard.tavern.ui.EditMessageDialog
+import app.nicecard.tavern.ui.EditMessageLabels
 import app.nicecard.tavern.ui.ModelCatalogLabels
 import app.nicecard.tavern.ui.ModelCatalogPicker
 import app.nicecard.tavern.ui.ConversationSearchField
@@ -558,6 +559,7 @@ private fun ConversationScreen(
         stringResource(R.string.copy_message),
         stringResource(R.string.copy_code),
         stringResource(R.string.edit_message),
+        stringResource(R.string.edit_reply),
         stringResource(R.string.branch_from_message),
         stringResource(R.string.continue_reply),
     )
@@ -691,7 +693,10 @@ private fun ConversationScreen(
                         own,
                         labels = messageLabels,
                         copy = copy,
-                        edit = if (own && interactive) ({ editingId = message.id }) else null,
+                        edit = if (interactive) ({
+                            focus.clearFocus()
+                            editingId = message.id
+                        }) else null,
                         searchResultLabel = if (highlightedMessageId == message.id) stringResource(R.string.search_result) else null,
                         branch = if (interactive) ({
                             focus.clearFocus()
@@ -702,15 +707,18 @@ private fun ConversationScreen(
                             tavern.send(SendAction.Continue)
                         }) else null,
                     )
-                    if (latestReply?.id == message.id && !state.streaming) {
+                    if (chat.lastAssistantMessage?.id == message.id && !state.streaming) {
                         val replies = chat.alternatives[message.id].orEmpty()
-                        ReplyActions(
-                            replies.indexOf(message.content),
-                            replies.size,
-                            interactive,
-                            regenerate = { tavern.send(SendAction.Regenerate) },
-                            switchReply = tavern::switchReply,
-                        )
+                        val regenerate = if (latestReply?.id == message.id) ({ tavern.send(SendAction.Regenerate) }) else null
+                        if (regenerate != null || replies.size > 1) {
+                            ReplyActions(
+                                replies.indexOf(message.content),
+                                replies.size,
+                                interactive,
+                                regenerate,
+                                tavern::switchReply,
+                            )
+                        }
                     }
                 }
             }
@@ -816,15 +824,37 @@ private fun ConversationScreen(
         onDismiss = { confirmingDeletion = false },
         onRemove = { confirmingDeletion = false; tavern.deleteArchivedChat(chat.conversation.id) },
     )
-    val message = chat.messages.firstOrNull { it.id == editingId && it.role == "user" }
-    if (message != null) EditMessageDialog(
-        message,
-        onDismiss = { editingId = null },
-        onSend = {
-            editingId = null
-            tavern.editMessage(message.id, it)
-        },
-    )
+    chat.messages.firstOrNull { it.id == editingId }?.let { message ->
+        val own = message.role == "user"
+        val latest = message.id == chat.lastAssistantMessage?.id
+        val limit = if (own) MAX_CHAT_DRAFT_LENGTH else ChatBackups.MAX_TURN_CHARS
+        EditMessageDialog(
+            before = message.content,
+            maxLength = limit,
+            trimText = own,
+            labels = EditMessageLabels(
+                title = stringResource(if (own) R.string.edit_message else R.string.edit_reply),
+                hint = stringResource(when {
+                    own -> R.string.edit_message_hint
+                    latest -> R.string.edit_latest_reply_hint
+                    else -> R.string.edit_older_reply_hint
+                }),
+                field = stringResource(if (own) R.string.message_label else R.string.reply_label),
+                lengthWarning = stringResource(if (own) R.string.message_too_long else R.string.edited_reply_too_long, limit),
+                confirm = stringResource(when {
+                    own -> R.string.send_in_new_chat
+                    latest -> R.string.save_reply_version
+                    else -> R.string.save_edited_branch
+                }),
+                cancel = stringResource(R.string.cancel),
+            ),
+            onDismiss = { editingId = null },
+            onSave = {
+                editingId = null
+                if (own) tavern.editMessage(message.id, it) else tavern.editReply(message.id, it)
+            },
+        )
+    }
 }
 
 @Composable
@@ -832,7 +862,7 @@ private fun ReplyActions(
     selected: Int,
     count: Int,
     enabled: Boolean,
-    regenerate: () -> Unit,
+    regenerate: (() -> Unit)?,
     switchReply: (Int) -> Unit,
 ) {
     Column(Modifier.padding(start = 4.dp)) {
@@ -859,46 +889,12 @@ private fun ReplyActions(
                 }
             }
         }
-        TextButton(onClick = regenerate, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(stringResource(R.string.regenerate))
+        if (regenerate != null) {
+            TextButton(onClick = regenerate, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.regenerate))
+            }
         }
     }
-}
-
-@Composable
-private fun EditMessageDialog(message: Message, onDismiss: () -> Unit, onSend: (String) -> Unit) {
-    var text by rememberSaveable(message.id) { mutableStateOf(message.content) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.edit_message)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.edit_message_hint))
-                MessageInput(
-                    value = text,
-                    onValueChange = { text = it },
-                    label = stringResource(R.string.message_label),
-                    lengthWarning = stringResource(R.string.message_too_long, MAX_CHAT_DRAFT_LENGTH),
-                    modifier = Modifier.fillMaxWidth(),
-                    maxLines = 5,
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onSend(text) },
-                enabled = text.length <= MAX_CHAT_DRAFT_LENGTH && text.isNotBlank() && text.trim() != message.content,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(stringResource(R.string.send_in_new_chat))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.cancel))
-            }
-        },
-    )
 }
 
 @Composable

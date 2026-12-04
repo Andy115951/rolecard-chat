@@ -20,6 +20,21 @@ data class ChatBackup(
     val worldInfo: WorldInfo? = null,
 )
 
+fun replyVersions(current: String, saved: List<String>, replacement: String): List<String> =
+    (saved.ifEmpty { listOf(current) } + replacement).filter(String::isNotBlank).distinct()
+
+fun ChatBackup.withReplyVersion(content: String): ChatBackup {
+    val last = turns.last()
+    require(last.role == "assistant")
+    require(content.isNotBlank() && content.length <= ChatBackups.MAX_TURN_CHARS)
+    val index = turns.lastIndex
+    val versions = replyVersions(last.content, alternatives[index].orEmpty(), content)
+    return copy(
+        turns = turns.dropLast(1) + last.copy(content = content),
+        alternatives = if (versions.size > 1) alternatives + (index to versions) else alternatives - index,
+    )
+}
+
 object ChatBackups {
     private const val FORMAT = "nicecard-conversation"
     private const val REPLY_VARIANTS_VERSION = 2
@@ -30,7 +45,7 @@ object ChatBackups {
     private const val WORLD_INFO = "world-info.json"
     private const val MAX_METADATA = 16 * 1024 * 1024
     internal const val MAX_TURNS = 20_000
-    internal const val MAX_TURN_CHARS = 256 * 1024
+    const val MAX_TURN_CHARS = 256 * 1024
     private val roles = setOf("user", "assistant")
 
     fun write(destination: OutputStream, backup: ChatBackup) {

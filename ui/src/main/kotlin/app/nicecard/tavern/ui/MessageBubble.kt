@@ -49,6 +49,7 @@ data class MessageLabels(
     val copy: String,
     val copyCode: String,
     val edit: String,
+    val editReply: String,
     val branch: String,
     val continueReply: String,
 )
@@ -88,7 +89,10 @@ fun MessageBubble(
                         color = if (own) scheme.onPrimaryContainer else scheme.primary,
                     )
                     if (copy != null || edit != null || branch != null || continueReply != null) {
-                        MessageActions(labels, copy?.let { { it(content) } }, edit, branch, continueReply)
+                        MessageActions(
+                            labels, if (own) labels.edit else labels.editReply,
+                            copy?.let { { it(content) } }, edit, branch, continueReply,
+                        )
                     }
                 }
                 if (streaming) {
@@ -107,6 +111,7 @@ fun MessageBubble(
 @Composable
 private fun MessageActions(
     labels: MessageLabels,
+    editLabel: String,
     copy: (() -> Unit)?,
     edit: (() -> Unit)?,
     branch: (() -> Unit)?,
@@ -126,7 +131,7 @@ private fun MessageActions(
                 onClick = { open = false; copy() },
             )
             if (edit != null) DropdownMenuItem(
-                text = { Text(labels.edit) },
+                text = { Text(editLabel) },
                 onClick = { open = false; edit() },
             )
             if (continueReply != null) DropdownMenuItem(

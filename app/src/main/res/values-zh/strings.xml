@@ -154,4 +154,11 @@
     <string name="copy_failed">无法复制到剪贴板。</string>
     <string name="edit_message_hint">编辑后的消息会发到新会话，当前会话仍然保留。</string>
     <string name="send_in_new_chat">发到新会话</string>
+    <string name="edit_reply">编辑回复</string>
+    <string name="reply_label">回复</string>
+    <string name="edit_latest_reply_hint">将改动保存为这条回复的另一个版本。</string>
+    <string name="edit_older_reply_hint">从编辑后的回复开启新分支，原会话仍可打开。</string>
+    <string name="save_reply_version">保存版本</string>
+    <string name="save_edited_branch">保存到新分支</string>
+    <string name="edited_reply_too_long">编辑后的回复最多 %1$d 个字符。</string>
 </resources>

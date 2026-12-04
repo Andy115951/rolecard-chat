@@ -28,10 +28,10 @@ internal data class ActiveChat(
 ) {
     val lastUserIndex: Int get() = messages.indexOfLast { it.role == "user" }
 
+    val lastAssistantMessage: Message? get() = messages.lastOrNull()?.takeIf { it.role == "assistant" }
+
     val latestReply: Message?
-        get() = messages.lastOrNull()?.takeIf {
-            it.role == "assistant" && messages.getOrNull(messages.size - 2)?.role == "user"
-        }
+        get() = lastAssistantMessage?.takeIf { messages.getOrNull(messages.size - 2)?.role == "user" }
 
     fun backupAlternatives(upTo: List<Message> = messages): Map<Int, List<String>> =
         upTo.mapIndexedNotNull { index, message -> alternatives[message.id]?.let { index to it } }.toMap()
@@ -349,22 +349,23 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val chat = ui.value.active ?: return
         val index = chat.messages.indexOfFirst { it.id == messageId }
         if (index == -1) return
-        val sourceTitle = chat.conversation.title.ifBlank { app.getString(R.string.plain_chat) }
-        val title = cleanConversationTitle(app.getString(R.string.branch_title, sourceTitle))
         work(R.string.error_branch_chat) {
-            val backup = withContext(Dispatchers.IO) {
-                val messages = chat.messages.take(index + 1)
-                ChatBackup(
-                    readCardBytes(chat.conversation),
-                    messages.map { ChatTurn(it.role, it.content) },
-                    chat.backupAlternatives(messages),
-                    title,
-                    chat.conversation.userName,
-                    chat.worldInfo,
-                )
-            }
+            val backup = withContext(Dispatchers.IO) { prefixBackup(chat, index) }
             openCreatedChat(backup, chat.card)
         }
+    }
+
+    private fun prefixBackup(chat: ActiveChat, index: Int): ChatBackup {
+        val messages = chat.messages.take(index + 1)
+        val sourceTitle = chat.conversation.title.ifBlank { app.getString(R.string.plain_chat) }
+        return ChatBackup(
+            readCardBytes(chat.conversation),
+            messages.map { ChatTurn(it.role, it.content) },
+            chat.backupAlternatives(messages),
+            cleanConversationTitle(app.getString(R.string.branch_title, sourceTitle)),
+            chat.conversation.userName,
+            chat.worldInfo,
+        )
     }
 
     fun editMessage(messageId: Long, content: String) {
@@ -386,9 +387,32 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
+    fun editReply(messageId: Long, content: String) {
+        val chat = ui.value.active ?: return
+        val index = chat.messages.indexOfFirst { it.id == messageId && it.role == "assistant" }
+        if (index == -1 || content.isBlank() || content.length > ChatBackups.MAX_TURN_CHARS ||
+            content == chat.messages[index].content
+        ) return
+        if (index != chat.messages.lastIndex) {
+            work(R.string.error_branch_chat) {
+                val backup = withContext(Dispatchers.IO) { prefixBackup(chat, index).withReplyVersion(content) }
+                openCreatedChat(backup, chat.card)
+            }
+        } else {
+            work(R.string.error_storage) {
+                val active = withContext(Dispatchers.IO) {
+                    storage.regenerate(chat.conversation.id, messageId, content)
+                    readChat(chat.conversation, chat.card)
+                }
+                mutable.update { it.copy(active = active) }
+                refreshConversations()
+            }
+        }
+    }
+
     fun switchReply(direction: Int) {
         val chat = ui.value.active ?: return
-        val last = chat.latestReply ?: return
+        val last = chat.lastAssistantMessage ?: return
         val replies = chat.alternatives[last.id] ?: return
         val selection = replies.indexOf(last.content)
         if (selection < 0) return

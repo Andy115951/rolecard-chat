@@ -3,6 +3,7 @@ package app.nicecard.tavern.desktop
 import app.nicecard.tavern.CharacterCard
 import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.ChatBackup
+import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.ChatDraft
 import app.nicecard.tavern.ChatImports
@@ -28,6 +29,7 @@ import app.nicecard.tavern.canExtendReply
 import app.nicecard.tavern.continueReplyPrompt
 import app.nicecard.tavern.extendReply
 import app.nicecard.tavern.readBounded
+import app.nicecard.tavern.withReplyVersion
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -420,17 +422,9 @@ internal class DesktopTavern(
             var savedReply = false
             suspend fun saveReply() = withContext(NonCancellable) {
                 val fragment = result.toString()
-                val reply = ChatTurn("assistant", previousText?.let { extendReply(it, fragment) } ?: fragment)
-                val backup = if (replacesReply) {
-                    val index = turns.lastIndex
-                    val choices = (session.backup.alternatives[index].orEmpty().ifEmpty { listOf(turns[index].content) } +
-                        reply.content).distinct()
-                    session.backup.copy(
-                        turns = turns.dropLast(1) + reply,
-                        alternatives = if (choices.size > 1) session.backup.alternatives + (index to choices)
-                        else session.backup.alternatives,
-                    )
-                } else session.backup.copy(turns = session.backup.turns + reply)
+                val content = previousText?.let { extendReply(it, fragment) } ?: fragment
+                val backup = if (replacesReply) session.backup.withReplyVersion(content)
+                else session.backup.copy(turns = session.backup.turns + ChatTurn("assistant", content))
                 session = withContext(Dispatchers.IO) { storage.save(session, backup) }
                 savedReply = true
             }
@@ -522,12 +516,19 @@ internal class DesktopTavern(
     fun branchFromMessage(index: Int) {
         val session = state.value.active ?: return
         if (index !in session.backup.turns.indices) return
+        createBranch(prefixBackup(session, index))
+    }
+
+    private fun prefixBackup(session: DesktopSession, index: Int): ChatBackup {
         val sourceTitle = sessionTitle(session.summary)
-        val backup = session.backup.copy(
+        return session.backup.copy(
             turns = session.backup.turns.take(index + 1),
             alternatives = session.backup.alternatives.filterKeys { it <= index },
             title = cleanConversationTitle(tr("Branch · $sourceTitle", "分支 · $sourceTitle")),
         )
+    }
+
+    private fun createBranch(backup: ChatBackup) {
         work(tr("Couldn’t create a branch from this message.", "无法从这条消息创建分支。")) {
             if (!drafts.flush()) return@work
             openNew(withContext(Dispatchers.IO) { storage.create(backup) })
@@ -547,6 +548,21 @@ internal class DesktopTavern(
             openNew(withContext(Dispatchers.IO) { storage.create(backup) })
         }?.invokeOnCompletion { cause ->
             if (cause == null && state.value.active?.summary?.id != session.summary.id) send(ReplyAction.Retry)
+        }
+    }
+
+    fun editReply(index: Int, content: String) {
+        val session = state.value.active ?: return
+        val turn = session.backup.turns.getOrNull(index) ?: return
+        if (turn.role != "assistant" || content.isBlank() || content.length > ChatBackups.MAX_TURN_CHARS || content == turn.content) return
+        if (index != session.backup.turns.lastIndex) {
+            createBranch(prefixBackup(session, index).withReplyVersion(content))
+        } else {
+            work(tr("Couldn’t save the edited reply.", "无法保存编辑后的回复。")) {
+                val saved = withContext(Dispatchers.IO) { storage.save(session, session.backup.withReplyVersion(content)) }
+                state.update { it.copy(active = saved) }
+                refresh()
+            }
         }
     }
 

@@ -13,6 +13,7 @@ import app.nicecard.tavern.ConnectionProfiles
 import app.nicecard.tavern.ModelClient
 import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.LibraryChat
+import app.nicecard.tavern.WorldInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -902,6 +903,77 @@ class DesktopTavernTest {
                 withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.worldInfo == null } }
                 assertNull(store.open(branch.summary.id).backup.worldInfo)
                 assertEquals("Glass garden", store.open(id).backup.worldInfo?.name)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun editReplyKeepsLatestVersionsAndBranchesEarlierRepliesWithoutSending() = runBlocking {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val card = """{"spec":"chara_card_v2","spec_version":"2.0","data":{"name":"Iona"}}""".encodeToByteArray()
+        val world = WorldInfo.read(
+            """{"entries":{"0":{"key":[],"constant":true,"content":"The archive has a clock tower."}}}""".encodeToByteArray(),
+            "Archive world",
+        )
+        val original = listOf(
+            ChatTurn("assistant", "Welcome to the archive."),
+            ChatTurn("user", "Is the map room open?"),
+            ChatTurn("assistant", "The map room is locked."),
+        )
+        val source = store.create(ChatBackup(card, original, title = "Archive", userName = "Mira", worldInfo = world))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val connection = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
+                val tavern = DesktopTavern(scope, store, TestConnections(connection))
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                tavern.open(source.summary.id)?.join()
+                tavern.draft("Keep this draft.")
+
+                val corrected = "  The map room is open.\n"
+                tavern.editReply(2, corrected)
+                val revised = withTimeout(5_000) {
+                    tavern.state.first { !it.busy && it.active?.backup?.turns?.last()?.content == corrected }
+                }
+                assertEquals(source.summary.id, revised.active?.summary?.id)
+                assertEquals("Keep this draft.", revised.draft)
+                val saved = store.open(source.summary.id).backup
+                assertEquals(original.dropLast(1) + ChatTurn("assistant", corrected), saved.turns)
+                assertEquals(mapOf(2 to listOf(original.last().content, corrected)), saved.alternatives)
+
+                val newOpening = "Mira, welcome to the archive."
+                tavern.editReply(0, newOpening)
+                val branch = withTimeout(5_000) {
+                    tavern.state.first { !it.busy && it.active?.summary?.id != source.summary.id }.active!!
+                }
+                assertEquals(listOf(ChatTurn("assistant", newOpening)), branch.backup.turns)
+                assertEquals(mapOf(0 to listOf(original.first().content, newOpening)), branch.backup.alternatives)
+                assertArrayEquals(card, branch.backup.originalCard)
+                assertArrayEquals(world.original, requireNotNull(branch.backup.worldInfo).original)
+                assertEquals("Mira", branch.backup.userName)
+                assertEquals("", tavern.state.value.draft)
+                assertEquals("Keep this draft.", store.readDraft(source.summary.id)?.text)
+                assertEquals(saved.turns, store.open(source.summary.id).backup.turns)
+                assertEquals(0, server.requestCount)
+
+                tavern.switchReply(-1)
+                withTimeout(5_000) {
+                    tavern.state.first { !it.busy && it.active?.backup?.turns?.singleOrNull()?.content == original.first().content }
+                }
+                tavern.switchReply(1)
+                withTimeout(5_000) {
+                    tavern.state.first { !it.busy && it.active?.backup?.turns?.singleOrNull()?.content == newOpening }
+                }
+                server.enqueue(stream("The map is on the desk."))
+                tavern.draft("Where is the map?")
+                tavern.send()
+                withTimeout(5_000) {
+                    tavern.state.first { it.partial == null && it.active?.backup?.turns?.size == 3 }
+                }
+                val request = JSONObject(server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8()).getJSONArray("messages")
+                assertEquals(newOpening, request.getJSONObject(1).getString("content"))
             }
         } finally {
             scope.cancel()

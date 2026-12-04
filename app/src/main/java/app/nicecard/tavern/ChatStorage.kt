@@ -347,7 +347,7 @@ internal class ChatStorage(private val context: Context) {
         val last = requireNotNull(dao.latestMessage(id))
         check(last.id == messageId && last.role == "assistant")
         val existing = dao.variantsForMessage(messageId)
-        val replies = (existing.ifEmpty { listOf(last.content) } + reply).distinct()
+        val replies = replyVersions(last.content, existing, reply)
         if (replies.size > 1) {
             dao.insertVariants(replies.filterNot { it in existing }.map {
                 ReplyVariant(messageId = messageId, content = it)
