@@ -403,6 +403,32 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
+    fun deleteMessage(messageId: Long) {
+        val current = ui.value
+        val chat = current.active ?: return
+        val remaining = chat.messages.filterNot { it.id == messageId }
+        if (remaining.size == chat.messages.size) return
+        val id = chat.conversation.id
+        val before = chat.lastUserIndex
+        val after = remaining.indexOfLast { it.role == "user" }
+        work(R.string.error_delete_message) {
+            val updatedAt = System.currentTimeMillis()
+            withContext(NonCancellable + Dispatchers.IO) {
+                if (after != before) {
+                    storage.saveDraft(id, ChatDraft(after, current.draft, beforeDeletion = before), durable = true)
+                }
+                storage.deleteMessage(id, messageId, updatedAt)
+            }
+            val updated = chat.copy(
+                conversation = chat.conversation.copy(updatedAt = updatedAt),
+                messages = remaining,
+                alternatives = chat.alternatives - messageId,
+            )
+            mutable.update { it.copy(active = updated, notice = R.string.message_deleted) }
+            refreshConversations()
+        }
+    }
+
     fun branchFromMessage(messageId: Long) {
         val chat = ui.value.active ?: return
         val index = chat.messages.indexOfFirst { it.id == messageId }
@@ -638,6 +664,8 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 var messages = active.messages
                 if (action == SendAction.Send) {
                     messages = withContext(NonCancellable + Dispatchers.IO) {
+                        // Remove any deletion fallback before a committed send advances the position.
+                        storage.saveDraft(id, ChatDraft(active.lastUserIndex, state.draft), durable = true)
                         storage.append(id, ChatTurn("user", draft))
                         sent = true
                         storage.saveDraft(id, ChatDraft(-1, ""))

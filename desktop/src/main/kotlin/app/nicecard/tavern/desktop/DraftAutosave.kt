@@ -39,7 +39,14 @@ internal class DraftAutosave(
             onError()
             null
         }
-        return draft?.takeIf { it.afterUserTurn == afterUserTurn }?.text.orEmpty()
+        return draft?.takeIf { it.matches(afterUserTurn) }?.text.orEmpty()
+    }
+
+    suspend fun commit(id: UUID, draft: ChatDraft): Unit = withContext(Dispatchers.IO) {
+        writer.withLock {
+            storage.writeDraft(id, draft)
+            pending.remove(id)
+        }
     }
 
     suspend fun forget(id: UUID) {

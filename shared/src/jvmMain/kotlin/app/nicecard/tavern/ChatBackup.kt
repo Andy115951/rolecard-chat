@@ -37,6 +37,16 @@ fun ChatBackup.withReplyVersion(content: String): ChatBackup {
     )
 }
 
+fun ChatBackup.withoutTurn(index: Int): ChatBackup {
+    val remaining = turns.toMutableList().apply { removeAt(index) }
+    val remainingAlternatives = buildMap {
+        for ((position, versions) in alternatives) {
+            if (position != index) put(if (position < index) position else position - 1, versions)
+        }
+    }
+    return copy(turns = remaining, alternatives = remainingAlternatives)
+}
+
 object ChatBackups {
     private const val FORMAT = "nicecard-conversation"
     private const val REPLY_VARIANTS_VERSION = 2

@@ -33,6 +33,7 @@ import app.nicecard.tavern.continueReplyPrompt
 import app.nicecard.tavern.extendReply
 import app.nicecard.tavern.readBounded
 import app.nicecard.tavern.withReplyVersion
+import app.nicecard.tavern.withoutTurn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -489,6 +490,8 @@ internal class DesktopTavern(
             try {
                 if (action == ReplyAction.Send) {
                     session = withContext(Dispatchers.IO + NonCancellable) {
+                        // Remove any deletion fallback before a committed send advances the position.
+                        drafts.commit(session.summary.id, ChatDraft(session.lastUserIndex, before.draft))
                         storage.save(session, session.backup.copy(turns = turns + ChatTurn("user", message)))
                     }
                     drafts.update(session.summary.id, ChatDraft(-1, ""))
@@ -570,6 +573,26 @@ internal class DesktopTavern(
             val backup = session.backup.copy(turns = session.backup.turns.dropLast(1) + current.copy(content = next))
             val saved = withContext(Dispatchers.IO) { storage.save(session, backup) }
             state.update { it.copy(active = saved) }
+            refresh()
+        }
+    }
+
+    fun deleteMessage(index: Int, onDeleted: () -> Unit = {}): Job? {
+        val current = state.value
+        val session = current.active ?: return null
+        if (index !in session.backup.turns.indices) return null
+        return work(tr("Couldn’t delete the message.", "无法删除消息。")) {
+            val backup = session.backup.withoutTurn(index)
+            val before = session.lastUserIndex
+            val after = backup.turns.indexOfLast { it.role == "user" }
+            val saved = withContext(NonCancellable + Dispatchers.IO) {
+                if (after != before) {
+                    drafts.commit(session.summary.id, ChatDraft(after, current.draft, beforeDeletion = before))
+                }
+                storage.save(session, backup)
+            }
+            state.update { it.copy(active = saved, feedback = tr("Message deleted.", "消息已删除。")) }
+            onDeleted()
             refresh()
         }
     }

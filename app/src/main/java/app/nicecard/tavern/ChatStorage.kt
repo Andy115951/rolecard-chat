@@ -138,6 +138,9 @@ internal interface TavernDao {
     @Query("UPDATE Message SET content = :content WHERE id = :messageId")
     suspend fun selectReply(messageId: Long, content: String)
 
+    @Query("DELETE FROM Message WHERE conversationId = :id AND id = :messageId")
+    suspend fun deleteMessage(id: String, messageId: Long): Int
+
     @Insert
     suspend fun insertVariants(variants: List<ReplyVariant>)
 
@@ -245,12 +248,12 @@ internal class ChatStorage(private val context: Context) {
 
     fun loadDraft(id: String, afterUserTurn: Int): String =
         drafts.getString(id, null)?.let(ChatDraft::decode)
-            ?.takeIf { it.afterUserTurn == afterUserTurn }?.text.orEmpty()
+            ?.takeIf { it.matches(afterUserTurn) }?.text.orEmpty()
 
-    fun saveDraft(id: String, draft: ChatDraft) {
+    fun saveDraft(id: String, draft: ChatDraft, durable: Boolean = false) {
         val edit = drafts.edit()
         if (draft.text.isEmpty()) edit.remove(id) else edit.putString(id, draft.encode())
-        edit.apply()
+        if (durable) check(edit.commit()) else edit.apply()
     }
 
     fun originalCard(conversation: Conversation): File = File(
@@ -371,6 +374,11 @@ internal class ChatStorage(private val context: Context) {
         dao.insertMessage(Message(conversationId = id, role = turn.role, content = turn.content))
         if (turn.role == "user") dao.namePlainChat(id, cleanConversationTitle(turn.content))
         dao.touch(id, System.currentTimeMillis())
+    }
+
+    suspend fun deleteMessage(id: String, messageId: Long, updatedAt: Long) = db.withTransaction {
+        check(dao.deleteMessage(id, messageId) == 1)
+        dao.touch(id, updatedAt)
     }
 
     suspend fun fillMissingTitles() = db.withTransaction {

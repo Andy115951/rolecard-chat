@@ -585,6 +585,7 @@ private fun ConversationScreen(
     export: (ChatExportFormat) -> Unit,
 ) {
     var editingId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
+    var deletingMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var renaming by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var editingRole by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var editingCharacter by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
@@ -610,6 +611,7 @@ private fun ConversationScreen(
         stringResource(R.string.edit_reply),
         stringResource(R.string.branch_from_message),
         stringResource(R.string.continue_reply),
+        stringResource(R.string.delete_message),
     )
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -719,6 +721,10 @@ private fun ConversationScreen(
                         continueReply = if (interactive && latestReply?.id == message.id && canExtendReply(message.content)) ({
                             focus.clearFocus()
                             tavern.send(SendAction.Continue)
+                        }) else null,
+                        delete = if (interactive) ({
+                            focus.clearFocus()
+                            deletingMessageId = message.id
                         }) else null,
                     )
                     if (chat.lastAssistantMessage?.id == message.id && !state.streaming) {
@@ -862,6 +868,20 @@ private fun ConversationScreen(
             error = state.error?.takeIf { it == R.string.error_roleplay_save }?.let { stringResource(it) },
             onDismiss = { editingRole = false },
             onSave = { name, description -> tavern.changeUserRole(name, description) { editingRole = false } },
+        )
+    }
+    deletingMessageId?.let { id -> chat.messages.firstOrNull { it.id == id } }?.let { message ->
+        ConfirmRemovalDialog(
+            itemName = cleanConversationTitle(message.content).ifBlank { if (message.role == "user") user else assistant },
+            heading = stringResource(R.string.confirm_delete_message),
+            message = stringResource(R.string.delete_message_explanation),
+            removeLabel = stringResource(R.string.delete_message),
+            dismissLabel = stringResource(R.string.cancel),
+            onDismiss = { deletingMessageId = null },
+            onRemove = {
+                deletingMessageId = null
+                tavern.deleteMessage(message.id)
+            },
         )
     }
     if (confirmingDeletion && chat.conversation.isArchived) ConfirmRemovalDialog(

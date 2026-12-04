@@ -66,6 +66,7 @@ import app.nicecard.tavern.ModelCatalog
 import app.nicecard.tavern.ModelPreset
 import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.canExtendReply
+import app.nicecard.tavern.cleanConversationTitle
 import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ChatHistory
@@ -390,6 +391,7 @@ private fun ColumnScope.ChatPane(
     val turns = active.backup.turns
     val interactive = !state.busy && state.partial == null
     var edit by remember(active.summary.id) { mutableStateOf<Int?>(null) }
+    var deletingMessage by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var renaming by remember(active.summary.id) { mutableStateOf(false) }
     var editingRole by remember(active.summary.id) { mutableStateOf(false) }
     var editingCharacter by remember(active.summary.id) { mutableStateOf(false) }
@@ -412,6 +414,7 @@ private fun ColumnScope.ChatPane(
         tr("Edit reply", "编辑回复"),
         tr("Branch from here", "从这里分支"),
         tr("Continue reply", "继续写"),
+        tr("Delete message", "删除消息"),
     )
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         if (back != null) TextButton(onClick = back) { Text(tr("Chats", "会话")) }
@@ -500,6 +503,10 @@ private fun ColumnScope.ChatPane(
                 continueReply = if (interactive && index == turns.lastIndex && canRegenerate(turns) && canExtendReply(turn.content)) ({
                     focus.clearFocus()
                     tavern.send(ReplyAction.Continue)
+                }) else null,
+                delete = if (interactive) ({
+                    focus.clearFocus()
+                    deletingMessage = index
                 }) else null,
             )
         }
@@ -677,6 +684,32 @@ private fun ColumnScope.ChatPane(
         onDismiss = { editingRole = false },
         onSave = { name, description -> tavern.changeUserRole(name, description) { editingRole = false } },
     )
+    deletingMessage?.let { index ->
+        turns.getOrNull(index)?.let { turn ->
+            ConfirmRemovalDialog(
+                itemName = cleanConversationTitle(turn.content).ifBlank { if (turn.role == "user") user else assistant },
+                heading = tr("Delete this message?", "删除这条消息？"),
+                message = tr(
+                    "This removes the message and any saved versions from this chat. You can’t undo this.",
+                    "这条消息和它的所有候选回复都会从本会话删除。此操作无法撤销。",
+                ),
+                removeLabel = messageLabels.delete,
+                dismissLabel = tr("Cancel", "取消"),
+                onDismiss = { deletingMessage = null },
+                onRemove = {
+                    deletingMessage = null
+                    tavern.deleteMessage(index) {
+                        highlightedMessage = null
+                        val removedRow = turns.lastIndex - index + 1
+                        val first = messageList.firstVisibleItemIndex
+                        val nextFirst = if (removedRow < first) first - 1 else first
+                        val offset = if (removedRow == first) 0 else messageList.firstVisibleItemScrollOffset
+                        messageList.requestScrollToItem(nextFirst.coerceAtMost(turns.lastIndex), offset)
+                    }
+                },
+            )
+        }
+    }
     if (confirmingDeletion && active.summary.isArchived) ConfirmRemovalDialog(
         itemName = sessionTitle(active.summary),
         heading = tr("Delete this chat permanently?", "永久删除此会话？"),

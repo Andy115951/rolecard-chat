@@ -37,6 +37,8 @@ To explore another path, open a message’s menu and choose **Branch from here**
 
 Use **Edit reply** in the assistant message menu to save a correction. Editing the latest reply creates another version in the current chat. Editing an earlier reply starts a new branch using the corrected text. Both edits are saved locally.
 
+Choose **Message actions → Delete message** and confirm to remove a single message and all its saved versions. The other messages and your draft stay in the conversation.
+
 **Stop** saves the reply text already received. Choose **Message actions → Continue reply** on the latest model response to extend it. The original and extended replies are available as alternatives in the same message.
 
 Choose **Create character**, enter a name and description, and optionally write an opening message. **Create and chat** saves the character locally and opens its chat. The new V2 JSON card is available under **More → Import and export → Export character card** and is included in ZIP backups. [Character Card V2 specification](https://github.com/malfoyslastname/character-card-spec-v2/blob/main/spec_v2.md)
