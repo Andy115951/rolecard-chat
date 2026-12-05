@@ -61,6 +61,8 @@ Open **Characters** from the conversation list to start with a card from an exis
 
 In **Characters**, choose **Create character** to write and save a card for later, or **Import cards** to add PNG or JSON files. Select several files at once to import a batch. The library reports how many cards were added, skipped as duplicates, or failed to import. The menu beside each character lets you export its card or open **Card details** to read the character settings and creator notes before starting a chat. In a character chat, open **More → Card details** to read them again.
 
+On Android, share a single PNG or JSON character card from your file manager to **NiceCard Tavern**. The preview lets you save it to **Characters** or start a chat.
+
 Choose **Save character to library** from a recent character’s menu, or from **More → Chat settings** in a character chat. Saved cards appear at the top of **Characters** and can start a conversation after the original chat is deleted. Use **Remove** in a saved character’s menu to remove that copy.
 
 Open a saved card’s menu in **Characters** and choose **Edit character**. The changes apply to the saved card, its exports, and new conversations started from it. Existing conversations keep their own card settings and history.

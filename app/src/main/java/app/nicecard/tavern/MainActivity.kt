@@ -5,6 +5,8 @@ import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Intent
+import android.net.Uri
+import android.os.BadParcelableException
 import android.os.Bundle
 import android.os.PersistableBundle
 import androidx.activity.ComponentActivity
@@ -87,6 +89,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ChatHistory
@@ -140,9 +143,12 @@ import java.text.DateFormat
 
 class MainActivity : ComponentActivity() {
     private val tavern by viewModels<TavernViewModel>()
+    private var pendingSharedCard by mutableStateOf<Uri?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) receiveSharedCard(intent)
+        else pendingSharedCard = savedInstanceState.getString(PENDING_SHARED_CARD)?.let(Uri::parse)
         enableEdgeToEdge()
         setContent {
             val state by tavern.ui.collectAsStateWithLifecycle()
@@ -153,12 +159,42 @@ class MainActivity : ComponentActivity() {
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Box(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
-                            Tavern(state, tavern)
+                            Tavern(state, tavern, pendingSharedCard) { pendingSharedCard = null }
                         }
                     }
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        receiveSharedCard(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(PENDING_SHARED_CARD, pendingSharedCard?.toString())
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun receiveSharedCard(intent: Intent) {
+        if (intent.action != Intent.ACTION_SEND) return
+        if (intent.type != "image/png" && intent.type != "application/json") return
+        val uri = try {
+            IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                ?: intent.clipData?.takeIf { it.itemCount == 1 }?.getItemAt(0)?.uri
+        } catch (_: BadParcelableException) {
+            null
+        }
+        if (uri?.scheme == "content" && !uri.authority.isNullOrBlank()) {
+            pendingSharedCard = uri
+        } else {
+            tavern.reportUnavailableSharedCard()
+        }
+    }
+
+    private companion object {
+        const val PENDING_SHARED_CARD = "pending-shared-card"
     }
 }
 
@@ -197,7 +233,7 @@ private val NightPalette = darkColorScheme(
 )
 
 @Composable
-private fun Tavern(state: TavernState, tavern: TavernViewModel) {
+private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingSharedCard: Uri?, consumeSharedCard: () -> Unit) {
     val cardTypes = remember { arrayOf("image/png", "application/json", "application/octet-stream", "text/plain") }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) tavern.importCard(uri)
@@ -237,6 +273,13 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
     var search by rememberSaveable { mutableStateOf("") }
     var archivedOnly by rememberSaveable { mutableStateOf(false) }
     var showCreateCharacter by rememberSaveable { mutableStateOf(false) }
+    val readyForShare = !state.working && !state.streaming && !state.showConnection &&
+        state.imported == null && !showCreateCharacter
+    LaunchedEffect(pendingSharedCard, readyForShare) {
+        if (pendingSharedCard != null && readyForShare && tavern.importCard(pendingSharedCard, shared = true) != null) {
+            consumeSharedCard()
+        }
+    }
     fun showArchive(show: Boolean) {
         archivedOnly = show
         search = ""
@@ -389,7 +432,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
         state.imported?.let { selection ->
             ImportDialog(
                 selection, state.working, state.error, state.savedUserRoles,
-                tavern::chooseOpeningRole, tavern::dismissImport, tavern::confirmImport,
+                tavern::chooseOpeningRole, tavern::dismissImport, tavern::confirmImport, tavern::saveImportedCard,
             )
         }
     }
@@ -1527,17 +1570,36 @@ private fun ImportDialog(
     chooseRole: (UserRole) -> Unit,
     onDismiss: () -> Unit,
     onConfirm: (Int) -> Unit,
+    onSaveCard: () -> Unit,
 ) {
     val card = imported.card
     var selected by remember(imported.bytes) { mutableIntStateOf(0) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (card.greetings.size > 1) stringResource(R.string.select_greeting) else card.name) },
+        title = {
+            if (!imported.fromFile) {
+                Text(if (card.greetings.size > 1) stringResource(R.string.select_greeting) else card.name)
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val portrait = imported.bytes.takeIf(CharacterCards::isPng)
+                    CharacterAvatar(card.name, imageKey = portrait) { portrait?.let(::decodeCardPortrait) }
+                    Text(card.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        },
         text = {
             Column(
                 Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (imported.fromFile) {
+                    if (card.description.isNotBlank()) {
+                        Text(card.description, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                    }
+                    TextButton(onClick = onSaveCard, enabled = !working, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.save_character))
+                    }
+                }
                 if (card.hasUnsupportedFeatures) Text(stringResource(R.string.card_partial))
                 OpeningRolePicker(
                     savedRoles = savedRoles,

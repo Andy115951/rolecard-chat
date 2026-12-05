@@ -1,7 +1,10 @@
 package app.nicecard.tavern
 
 import android.app.Application
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Process
 import android.provider.OpenableColumns
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
@@ -43,6 +46,7 @@ internal data class CardImport(
     val card: CharacterCard,
     val initialRole: UserRole = UserRole(),
     val openingRole: UserRole = initialRole,
+    val fromFile: Boolean = false,
 )
 
 internal enum class SendAction { Send, Retry, Regenerate, Continue }
@@ -120,14 +124,33 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     fun imageFile(conversation: Conversation): File? =
         if (conversation.isPng) storage.originalCard(conversation) else null
 
-    fun importCard(uri: Uri) = work(R.string.error_import) {
+    fun importCard(uri: Uri, shared: Boolean = false) = work(R.string.error_import) {
         val imported = withContext(Dispatchers.IO) {
+            if (shared) {
+                val permission = app.checkUriPermission(uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                if (permission != PackageManager.PERMISSION_GRANTED) return@withContext null
+            }
             val bytes = requireNotNull(app.contentResolver.openInputStream(uri)).use {
                 it.readBounded(CharacterCards.MAX_FILE_BYTES)
             }
-            CardImport(bytes, CharacterCards.read(bytes))
+            CardImport(bytes, CharacterCards.read(bytes), fromFile = true)
         }
-        prepareCharacterChat(imported, showCompatibility = imported.card.hasUnsupportedFeatures)
+        if (imported == null) {
+            reportUnavailableSharedCard()
+            return@work
+        }
+        prepareCharacterChat(imported, showPreview = shared || imported.card.hasUnsupportedFeatures)
+    }
+
+    fun reportUnavailableSharedCard() = mutable.update { it.copy(notice = R.string.error_shared_card) }
+
+    fun saveImportedCard() {
+        val imported = ui.value.imported?.takeIf { it.fromFile } ?: return
+        work(R.string.error_save_character) {
+            withContext(Dispatchers.IO) { savedCharacters.save(imported.bytes) }
+            mutable.update { it.copy(imported = null) }
+            onCharacterSaved()
+        }
     }
 
     fun createCharacter(
@@ -138,7 +161,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             val bytes = CharacterCards.create(details, alternateGreetings)
             CardImport(bytes, CharacterCards.read(bytes))
         }
-        prepareCharacterChat(imported, showCompatibility = false)
+        prepareCharacterChat(imported, showPreview = false)
     }
 
     fun editCharacter(details: CharacterDetails, alternateGreetings: List<String>?, onSaved: () -> Unit) {
@@ -234,7 +257,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             val bytes = withContext(Dispatchers.IO) { requireNotNull(readCardBytes(chat.conversation)) }
             prepareCharacterChat(
                 CardImport(bytes, card, UserRole(chat.conversation.userName, chat.conversation.userPersona)),
-                showCompatibility = false,
+                showPreview = false,
             )
         }
     }
@@ -344,11 +367,11 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             val bytes = readLibraryCardBytes(character)
             CardImport(bytes, CharacterCards.read(bytes), UserRole(source?.userName.orEmpty(), source?.userPersona.orEmpty()))
         }
-        prepareCharacterChat(imported, showCompatibility = false)
+        prepareCharacterChat(imported, showPreview = false)
     }
 
-    private suspend fun prepareCharacterChat(imported: CardImport, showCompatibility: Boolean) {
-        if (imported.card.greetings.size > 1 || showCompatibility || ui.value.savedUserRoles.isNotEmpty()) {
+    private suspend fun prepareCharacterChat(imported: CardImport, showPreview: Boolean) {
+        if (imported.card.greetings.size > 1 || showPreview || ui.value.savedUserRoles.isNotEmpty()) {
             mutable.update { it.copy(imported = imported) }
         } else createChat(imported, 0)
     }
