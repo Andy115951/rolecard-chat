@@ -213,14 +213,18 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
     val libraryPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         tavern.importLibraryCards(uris)
     }
-    var historyCardId by rememberSaveable { mutableStateOf<String?>(null) }
+    var historySourceId by rememberSaveable { mutableStateOf<String?>(null) }
+    var historyLibraryId by rememberSaveable { mutableStateOf<String?>(null) }
     val historyPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val cardId = historyCardId
-        historyCardId = null
-        if (uri != null) tavern.importConversation(uri, cardId)
+        val sourceId = historySourceId
+        val libraryId = historyLibraryId
+        historySourceId = null
+        historyLibraryId = null
+        if (uri != null) tavern.importConversation(uri, sourceId, libraryId)
     }
-    fun pickHistory(cardId: String? = null) {
-        historyCardId = cardId
+    fun pickHistory(sourceId: String? = null, libraryId: String? = null) {
+        historySourceId = sourceId
+        historyLibraryId = libraryId
         // Document providers give .jsonl files several different MIME types.
         historyPicker.launch(arrayOf("*/*"))
     }
@@ -355,6 +359,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
                 pickHistory = { pickHistory() },
                 exportLibrary = { createLibrary.launch("nicecard-library.zip") },
                 pickLibraryCard = { libraryPicker.launch(cardTypes) },
+                pickLibraryHistory = { character -> pickHistory(character.source?.id, character.id) },
                 exportLibraryCard = ::exportLibraryCard,
                 tavern = tavern,
             )
@@ -462,10 +467,13 @@ private fun HomeScreen(
     pickHistory: () -> Unit,
     exportLibrary: () -> Unit,
     pickLibraryCard: () -> Unit,
+    pickLibraryHistory: (LibraryCharacter<Conversation>) -> Unit,
     exportLibraryCard: (LibraryCharacter<Conversation>) -> Unit,
     tavern: TavernViewModel,
 ) {
-    val characters: @Composable () -> Unit = { CharacterLibraryAction(tavern, state, pickLibraryCard, exportLibraryCard) }
+    val characters: @Composable () -> Unit = {
+        CharacterLibraryAction(tavern, state, pickLibraryCard, pickLibraryHistory, exportLibraryCard)
+    }
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
@@ -654,6 +662,7 @@ private fun CharacterLibraryAction(
     tavern: TavernViewModel,
     state: TavernState,
     importCard: () -> Unit,
+    importHistory: (LibraryCharacter<Conversation>) -> Unit,
     exportCard: (LibraryCharacter<Conversation>) -> Unit,
 ) {
     CharacterLibraryPicker(
@@ -667,6 +676,7 @@ private fun CharacterLibraryAction(
             close = stringResource(R.string.close_models),
             saved = stringResource(R.string.saved_character),
             importCard = stringResource(R.string.import_library_card),
+            importHistory = stringResource(R.string.import_sillytavern_history),
             importing = stringResource(R.string.importing_library_cards),
             savedRoles = stringResource(R.string.saved_roles),
             exportCard = stringResource(R.string.export_card),
@@ -688,7 +698,8 @@ private fun CharacterLibraryAction(
         } ?: state.notice?.takeIf { it == R.string.character_saved || it == R.string.card_exported }
             ?.let { stringResource(it) },
         transferError = state.error?.takeIf {
-            it == R.string.error_import_library_card || it == R.string.error_export_library_card || it == R.string.error_save_character
+            it == R.string.error_import_library_card || it == R.string.error_export_library_card ||
+                it == R.string.error_save_character || it == R.string.error_import_sillytavern_history
         }
             ?.let { stringResource(it) },
         creationError = state.error?.takeIf { it == R.string.error_character_create }?.let { stringResource(it) },
@@ -704,6 +715,7 @@ private fun CharacterLibraryAction(
         },
         select = { tavern.newChatWithCharacter(it) },
         importCard = importCard,
+        importHistory = { character, _ -> importHistory(character) },
         exportCard = exportCard,
         saveRecentCard = tavern::saveRecentLibraryCharacter,
         createCard = tavern::saveNewLibraryCharacter,

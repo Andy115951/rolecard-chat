@@ -374,9 +374,11 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         work(R.string.error_storage) { openCreatedChat(ChatBackup(null, emptyList()), null) }
     }
 
-    fun importConversation(uri: Uri, cardConversationId: String?) = work(
-        if (cardConversationId == null) R.string.error_import_history else R.string.error_import_sillytavern_history,
+    fun importConversation(uri: Uri, cardConversationId: String?, libraryCardId: String?) = work(
+        if (cardConversationId == null && libraryCardId == null) R.string.error_import_history
+        else R.string.error_import_sillytavern_history,
     ) {
+        val withCharacter = cardConversationId != null || libraryCardId != null
         val imported = withContext(Dispatchers.IO) {
             val resolver = app.contentResolver
             val filename = runCatching {
@@ -384,20 +386,23 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     ?.use { if (it.moveToFirst()) it.getString(0) else null }
             }.getOrNull()
             requireNotNull(resolver.openInputStream(uri)).buffered().use { input ->
-                if (cardConversationId == null && ChatLibrary.matches(input)) {
+                if (!withCharacter && ChatLibrary.matches(input)) {
                     storage.restoreLibrary(input)
                     return@withContext null
                 }
-                val backup = if (cardConversationId == null) {
+                val backup = if (!withCharacter) {
                     ChatImports.read(input, filename)
                 } else {
-                    val source = requireNotNull(storage.dao.conversation(cardConversationId))
-                    ChatImports.readSillyTavern(input, filename, requireNotNull(readCardBytes(source)))
-                        .copy(
-                            userName = source.userName,
-                            worldInfo = storage.worldInfo(cardConversationId),
-                            userPersona = source.userPersona,
-                        )
+                    val source = cardConversationId?.let { requireNotNull(storage.dao.conversation(it)) }
+                    val bytes = if (source == null) savedCharacters.read(requireNotNull(libraryCardId))
+                    else requireNotNull(readCardBytes(source)).also {
+                        if (libraryCardId != null) check(characterCardId(it) == libraryCardId)
+                    }
+                    ChatImports.readSillyTavern(input, filename, bytes).copy(
+                        userName = source?.userName.orEmpty(),
+                        worldInfo = source?.let { storage.worldInfo(it.id) },
+                        userPersona = source?.userPersona.orEmpty(),
+                    )
                 }
                 backup to backup.originalCard?.let(CharacterCards::read)
             }

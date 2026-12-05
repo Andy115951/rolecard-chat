@@ -1445,6 +1445,64 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun importsHistoryFromSavedAndRecentCharactersWithoutCreatingAnOpeningChat() = runBlocking<Unit> {
+        val root = temporary.newFolder().toPath()
+        val store = DesktopStorage(root.resolve("conversations"))
+        val savedCard = CharacterCards.create("Iona", "Keeps fictional maps.", "The archive is open.")
+        val recentCard = CharacterCards.create("Arden", "Draws fictional maps.", "Welcome to the tower.")
+        store.savedCharacters.save(savedCard)
+        val world = WorldInfo.create("Tower lore")
+        val source = store.create(
+            ChatBackup(recentCard, listOf(ChatTurn("assistant", "The tower is open.")),
+                userName = "Mira", userPersona = "A fictional visitor.", worldInfo = world),
+            LibraryChat(1000, archived = true),
+        )
+        val file = Files.writeString(root.resolve("Old maps.jsonl"), """
+            {"chat_metadata":{}}
+            {"is_user":true,"mes":"Where is the atlas?"}
+            {"name":"Archivist","is_user":false,"mes":"Upstairs.","swipe_id":1,"swipes":["On the desk.","Upstairs."]}
+        """.trimIndent())
+        val invalid = Files.writeString(root.resolve("Wrong file.json"), savedCard.decodeToString())
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, store, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            val cards = tavern.listCharacters()
+            val saved = cards.single { it.saved }
+            requireNotNull(tavern.importLibraryHistory(invalid, saved)).join()
+            assertEquals(sillyTavernHistoryImportError(), tavern.state.value.feedback)
+            assertNull(tavern.state.value.active)
+            assertEquals(listOf(source.summary), store.list())
+
+            requireNotNull(tavern.importLibraryHistory(file, saved)).join()
+            val imported = requireNotNull(tavern.state.value.active)
+            assertEquals("Old maps", imported.summary.title)
+            assertArrayEquals(savedCard, imported.backup.originalCard)
+            assertEquals(listOf(ChatTurn("user", "Where is the atlas?"), ChatTurn("assistant", "Upstairs.")), imported.backup.turns)
+            assertEquals(listOf("On the desk.", "Upstairs."), imported.backup.alternatives[1])
+            assertEquals(2, store.list().size)
+            assertNull(imported.backup.worldInfo)
+
+            tavern.draft("Keep the draft in the first import.")
+            requireNotNull(tavern.importLibraryHistory(file, cards.single { !it.saved })).join()
+            val recentImport = requireNotNull(tavern.state.value.active)
+            assertArrayEquals(recentCard, recentImport.backup.originalCard)
+            assertEquals(imported.backup.turns, recentImport.backup.turns)
+            assertEquals("Mira", recentImport.backup.userName)
+            assertEquals("A fictional visitor.", recentImport.backup.userPersona)
+            assertEquals(world.name, recentImport.backup.worldInfo?.name)
+            assertArrayEquals(world.original, recentImport.backup.worldInfo?.original)
+            assertEquals(3, store.list().size)
+            assertEquals(source.summary, store.open(source.summary.id).summary)
+            assertEquals(source.backup.turns, store.open(source.summary.id).backup.turns)
+            requireNotNull(tavern.open(imported.summary.id)).join()
+            assertEquals("Keep the draft in the first import.", tavern.state.value.draft)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun retriesAnImportedOversizedTurnWithoutChangingItsText() = runBlocking {
         val root = temporary.newFolder().toPath()
         val store = DesktopStorage(root.resolve("conversations"))

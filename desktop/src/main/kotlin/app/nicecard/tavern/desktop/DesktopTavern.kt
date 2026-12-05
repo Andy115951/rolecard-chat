@@ -398,32 +398,43 @@ internal class DesktopTavern(
         openNew(withContext(Dispatchers.IO) { storage.create(backup) })
     }
 
-    fun importConversation(path: Path, withCurrentCard: Boolean = false, onOpened: () -> Unit = {}) {
-        val source = if (withCurrentCard) state.value.active?.backup ?: return else null
-        val card = if (source != null) source.originalCard ?: return else null
-        val error = if (card == null) {
+    fun importConversation(path: Path, withCurrentCard: Boolean = false, onOpened: () -> Unit = {}): Job? {
+        val source = if (withCurrentCard) {
+            state.value.active?.backup?.takeIf { it.originalCard != null } ?: return null
+        } else null
+        return importFromFile(path, source?.let { { it } }, onOpened)
+    }
+
+    fun importLibraryHistory(path: Path, character: LibraryCharacter<SessionSummary>, onOpened: () -> Unit = {}) =
+        importFromFile(path, readCharacterSource = {
+            if (character.saved) ChatBackup(storage.savedCharacters.read(character.id), emptyList())
+            else storage.open(requireNotNull(character.source).id).backup.also {
+                check(characterCardId(requireNotNull(it.originalCard)) == character.id)
+            }
+        }, onOpened = onOpened)
+
+    private fun importFromFile(path: Path, readCharacterSource: (() -> ChatBackup)?, onOpened: () -> Unit): Job? {
+        val error = if (readCharacterSource == null) {
             tr(
                 "Couldn’t import this chat. Choose a NiceCard ZIP backup or a one-on-one SillyTavern JSONL file up to 8 MB.",
                 "无法导入。请选择好人卡 ZIP 备份，或不超过 8 MB 的酒馆单聊 JSONL 文件。",
             )
         } else {
-            tr(
-                "Couldn’t import this chat. Choose a one-on-one SillyTavern JSONL file up to 8 MB.",
-                "无法导入。请选择不超过 8 MB 的酒馆单聊 JSONL 文件。",
-            )
+            sillyTavernHistoryImportError()
         }
-        work(error) {
+        return work(error) {
+            if (!drafts.flush()) return@work
             val session = withContext(Dispatchers.IO) {
                 val name = path.fileName.toString()
                 Files.newInputStream(path).buffered().use { input ->
-                    if (card == null && ChatLibrary.matches(input)) {
+                    if (readCharacterSource == null && ChatLibrary.matches(input)) {
                         storage.restoreLibrary(input)
                         return@withContext null
                     }
-                    val backup = if (card == null) ChatImports.read(input, name)
-                    else ChatImports.readSillyTavern(input, name, card).copy(
-                        userName = source?.userName.orEmpty(), worldInfo = source?.worldInfo,
-                        userPersona = source?.userPersona.orEmpty(),
+                    val source = readCharacterSource?.invoke()
+                    val backup = if (source == null) ChatImports.read(input, name)
+                    else ChatImports.readSillyTavern(input, name, requireNotNull(source.originalCard)).copy(
+                        userName = source.userName, worldInfo = source.worldInfo, userPersona = source.userPersona,
                     )
                     storage.create(backup)
                 }
@@ -946,6 +957,11 @@ internal fun canRegenerate(turns: List<ChatTurn>): Boolean =
 
 private fun replySizeError() =
     tr("The continuation is too long to save. Your original reply is still here.", "续写太长，无法保存。原回复仍保留。")
+
+internal fun sillyTavernHistoryImportError() = tr(
+    "Couldn’t import this chat. Choose a one-on-one SillyTavern JSONL file up to 8 MB.",
+    "无法导入。请选择不超过 8 MB 的酒馆单聊 JSONL 文件。",
+)
 
 internal fun libraryCardImportError() = tr("Couldn’t import this card. Choose a V2 or V3 PNG or JSON card.", "无法导入此角色卡。请选择 V2 或 V3 的 PNG 或 JSON 格式。")
 internal fun libraryCardExportError() = tr("Couldn’t export this character card.", "无法导出此角色卡。")

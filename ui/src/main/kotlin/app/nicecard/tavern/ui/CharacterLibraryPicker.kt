@@ -55,6 +55,7 @@ internal data class CharacterLibraryLabels(
     val close: String,
     val saved: String,
     val importCard: String,
+    val importHistory: String,
     val importing: String,
     val savedRoles: String,
     val exportCard: String,
@@ -87,6 +88,7 @@ internal fun <T : Any> CharacterLibraryPicker(
     sourceLabel: @Composable (T) -> String,
     select: (LibraryCharacter<T>) -> Unit,
     importCard: () -> Unit,
+    importHistory: (LibraryCharacter<T>, onOpened: () -> Unit) -> Unit,
     exportCard: (LibraryCharacter<T>) -> Unit,
     saveRecentCard: (LibraryCharacter<T>) -> Unit,
     createCard: (CharacterDetails, List<String>) -> Unit,
@@ -286,6 +288,10 @@ internal fun <T : Any> CharacterLibraryPicker(
                                         enabled = enabled && !removing,
                                         detailsLabel = infoLabels.action,
                                         showDetails = { viewingKey = character.libraryKey },
+                                        importHistory = {
+                                            removalFailed = false
+                                            importHistory(character) { open = false }
+                                        },
                                         export = { removalFailed = false; exportCard(character) },
                                         editLabel = editLabels.title,
                                         edit = if (character.saved) ({
@@ -357,6 +363,7 @@ private fun CharacterFileMenu(
     enabled: Boolean,
     detailsLabel: String,
     showDetails: () -> Unit,
+    importHistory: () -> Unit,
     export: () -> Unit,
     editLabel: String,
     edit: (() -> Unit)?,
@@ -387,6 +394,11 @@ private fun CharacterFileMenu(
                 text = { Text(labels.saveCard) },
                 enabled = enabled,
                 onClick = { open = false; save() },
+            )
+            DropdownMenuItem(
+                text = { Text(labels.importHistory) },
+                enabled = enabled,
+                onClick = { open = false; importHistory() },
             )
             DropdownMenuItem(
                 text = { Text(labels.exportCard) },

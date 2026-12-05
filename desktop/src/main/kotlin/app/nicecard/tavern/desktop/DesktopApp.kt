@@ -248,6 +248,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                 close = tr("Close", "关闭"),
                                 saved = tr("Saved to library", "已保存到角色库"),
                                 importCard = tr("Import cards", "导入卡片"),
+                                importHistory = tr("Import SillyTavern chat", "导入酒馆聊天"),
                                 importing = tr("Importing cards…", "正在导入卡片…"),
                                 savedRoles = tr("Saved roles", "常用身份"),
                                 exportCard = tr("Export character card", "导出角色卡"),
@@ -275,7 +276,8 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                 )
                             } ?: state.feedback?.takeIf { it == libraryCardSaved() || it == libraryCardExported() },
                             transferError = state.feedback?.takeIf {
-                                it == libraryCardImportError() || it == libraryCardExportError() || it == libraryCardSaveError()
+                                it == libraryCardImportError() || it == libraryCardExportError() ||
+                                    it == libraryCardSaveError() || it == sillyTavernHistoryImportError()
                             },
                             creationError = state.feedback?.takeIf { it == characterCreateError() },
                             editError = state.feedback?.takeIf { it == characterEditError() },
@@ -293,6 +295,14 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                 tavern.importLibraryCards(
                                     choosePaths(tr("Import character cards", "导入角色卡"), characterCardFilter(), multiple = true),
                                 )
+                            },
+                            importHistory = { character, onOpened ->
+                                chooseFile(tr("Import SillyTavern chat", "导入酒馆聊天"), sillyTavernHistoryFilter())?.let { path ->
+                                    tavern.importLibraryHistory(path, character) {
+                                        onOpened()
+                                        showNewChat()
+                                    }
+                                }
                             },
                             exportCard = { character ->
                                 val filename = if (character.isPng) "nicecard-character.png" else "nicecard-character.json"
@@ -1320,17 +1330,16 @@ private fun worldInfoLabels() = WorldInfoLabels(
 
 private fun transferChat(option: ChatOption, tavern: DesktopTavern, active: DesktopSession) {
     val title = chatOptionLabel(option, active.summary)
-    val jsonlFilter = FileNameExtensionFilter(tr("Chat history (JSONL)", "聊天记录（JSONL）"), "jsonl")
     when (option) {
         ChatOption.ExportBackup -> chooseFile(title, backupFileFilter(), "nicecard-conversation.zip")
             ?.let { tavern.export(it, ChatExportFormat.Backup) }
-        ChatOption.ExportSillyTavern -> chooseFile(title, jsonlFilter, "nicecard-conversation.jsonl")
+        ChatOption.ExportSillyTavern -> chooseFile(title, sillyTavernHistoryFilter(), "nicecard-conversation.jsonl")
             ?.let { tavern.export(it, ChatExportFormat.SillyTavern) }
         ChatOption.ExportMarkdown -> chooseFile(
             title, FileNameExtensionFilter("Markdown", "md", "markdown"),
             ChatExports.markdownFilename(active.summary.title),
         )?.let { tavern.export(it, ChatExportFormat.Markdown) }
-        ChatOption.ImportSillyTavern -> chooseFile(title, jsonlFilter)
+        ChatOption.ImportSillyTavern -> chooseFile(title, sillyTavernHistoryFilter())
             ?.let { tavern.importConversation(it, withCurrentCard = true) }
         ChatOption.ExportCard -> {
             val bytes = active.backup.originalCard ?: return
@@ -1341,6 +1350,8 @@ private fun transferChat(option: ChatOption, tavern: DesktopTavern, active: Desk
         else -> error("Invalid chat transfer option")
     }
 }
+
+private fun sillyTavernHistoryFilter() = FileNameExtensionFilter(tr("Chat history (JSONL)", "聊天记录（JSONL）"), "jsonl")
 
 private fun chooseFile(title: String, filter: FileNameExtensionFilter, saveName: String? = null): Path? =
     choosePaths(title, filter, saveName).singleOrNull()
