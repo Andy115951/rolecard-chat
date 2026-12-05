@@ -65,6 +65,7 @@ internal data class CardSelection(
     val card: CharacterCard,
     val initialRole: UserRole = UserRole(),
     val openingRole: UserRole = initialRole,
+    val canSaveToLibrary: Boolean = false,
 )
 
 internal data class DesktopState(
@@ -162,6 +163,24 @@ internal class DesktopTavern(
             CardSelection(bytes, CharacterCards.read(bytes))
         }
         prepareCharacterChat(selection, showCompatibility = selection.card.hasUnsupportedFeatures)
+    }
+
+    fun pasteCard(text: String?, onPreview: () -> Unit) = work(pasteCardError()) {
+        val selection = withContext(Dispatchers.Default) {
+            val (bytes, card) = CharacterCards.readPastedJson(requireNotNull(text))
+            CardSelection(bytes, card, canSaveToLibrary = true)
+        }
+        prepareCharacterChat(selection, showCompatibility = true)
+        onPreview()
+    }
+
+    fun saveImportedCard(): Job? {
+        val selection = state.value.cardSelection?.takeIf { it.canSaveToLibrary } ?: return null
+        return work(libraryCardSaveError()) {
+            withContext(Dispatchers.IO) { storage.savedCharacters.save(selection.bytes) }
+            state.update { it.copy(cardSelection = null) }
+            onCharacterSaved()
+        }
     }
 
     fun createCharacter(
@@ -1036,6 +1055,10 @@ internal fun sillyTavernHistoryImportError() = tr(
 )
 
 internal fun libraryCardImportError() = tr("Couldn’t import this card. Choose a V2 or V3 PNG or JSON card.", "无法导入此角色卡。请选择 V2 或 V3 的 PNG 或 JSON 格式。")
+internal fun pasteCardError() = tr(
+    "Copy a valid V2 or V3 character card as JSON, then try again.",
+    "请先复制有效的 V2 或 V3 角色卡 JSON，再试一次。",
+)
 internal fun libraryCardExportError() = tr("Couldn’t export this character card.", "无法导出此角色卡。")
 internal fun libraryCardSaveError() = tr("Couldn’t save the character.", "无法保存角色。")
 internal fun libraryCardSaved() = tr("Character saved to the library.", "角色已保存到角色库。")

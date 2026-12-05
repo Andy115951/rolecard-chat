@@ -64,7 +64,7 @@ internal data class CardImport(
     val card: CharacterCard,
     val initialRole: UserRole = UserRole(),
     val openingRole: UserRole = initialRole,
-    val fromFile: Boolean = false,
+    val canSaveToLibrary: Boolean = false,
 )
 
 internal enum class SendAction(val generation: ChatGeneration = ChatGeneration.Normal) {
@@ -150,6 +150,15 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         prepareCharacterChat(imported, showPreview = imported.card.hasUnsupportedFeatures)
     }
 
+    fun pasteCard(text: CharSequence?, onPreview: () -> Unit) = work(R.string.error_paste_card) {
+        val imported = withContext(Dispatchers.Default) {
+            val (bytes, card) = CharacterCards.readPastedJson(requireNotNull(text))
+            CardImport(bytes, card, canSaveToLibrary = true)
+        }
+        prepareCharacterChat(imported, showPreview = true)
+        onPreview()
+    }
+
     fun importSharedDocument(uri: Uri, mimeType: String?) = work(R.string.error_shared_document) {
         val (filename, kind) = withContext(Dispatchers.IO) {
             val permission = app.checkUriPermission(uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -171,7 +180,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val bytes = requireNotNull(app.contentResolver.openInputStream(uri)).use {
             it.readBounded(CharacterCards.MAX_FILE_BYTES)
         }
-        return CardImport(bytes, CharacterCards.read(bytes), fromFile = true)
+        return CardImport(bytes, CharacterCards.read(bytes), canSaveToLibrary = true)
     }
 
     private fun documentName(uri: Uri): String? = runCatching {
@@ -182,7 +191,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     fun reportUnavailableSharedDocument() = mutable.update { it.copy(notice = R.string.error_shared_document) }
 
     fun saveImportedCard() {
-        val imported = ui.value.imported?.takeIf { it.fromFile } ?: return
+        val imported = ui.value.imported?.takeIf { it.canSaveToLibrary } ?: return
         work(R.string.error_save_character) {
             withContext(Dispatchers.IO) { savedCharacters.save(imported.bytes) }
             mutable.update { it.copy(imported = null) }

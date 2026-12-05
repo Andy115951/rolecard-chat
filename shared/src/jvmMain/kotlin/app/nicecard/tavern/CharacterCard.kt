@@ -2,6 +2,7 @@ package app.nicecard.tavern
 
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.util.zip.CRC32
@@ -132,6 +133,24 @@ object CharacterCards {
         return fromJson(decodeMetadata(bytes))
     }
 
+    fun readPastedJson(text: CharSequence): Pair<ByteArray, CharacterCard> {
+        require(text.length <= MAX_METADATA_BYTES)
+        val copied = text.trim().toString().removePrefix("\uFEFF").trimStart()
+        val json = if (copied.startsWith("```")) {
+            val firstLineEnd = copied.indexOf('\n')
+            require(firstLineEnd >= 3 && copied.endsWith("\n```") && firstLineEnd < copied.length - 4)
+            val language = copied.substring(3, firstLineEnd).trim()
+            require(language.isEmpty() || language.equals("json", ignoreCase = true))
+            copied.substring(firstLineEnd + 1, copied.length - 3).trim()
+        } else copied
+        val bytes = json.encodeToByteArray(throwOnInvalidSequence = true)
+        require(bytes.size <= MAX_METADATA_BYTES && '\u0000' !in json)
+        val parser = JSONTokener(json)
+        val root = parser.nextValue() as JSONObject
+        require(parser.nextClean() == '\u0000')
+        return bytes to parseJson(root, requireV3 = false)
+    }
+
     private fun readPngCard(bytes: ByteArray): CharacterCard {
         val chunks = findPngCards(bytes)
         val first = chunks.first()
@@ -228,8 +247,9 @@ object CharacterCards {
 
     fun fromJson(metadata: String): CharacterCard = parseJson(metadata, requireV3 = false)
 
-    private fun parseJson(metadata: String, requireV3: Boolean): CharacterCard {
-        val root = JSONObject(metadata)
+    private fun parseJson(metadata: String, requireV3: Boolean): CharacterCard = parseJson(JSONObject(metadata), requireV3)
+
+    private fun parseJson(root: JSONObject, requireV3: Boolean): CharacterCard {
         val spec = root.optString("spec")
         val version = root.optString("spec_version")
         val isV3 = spec == "chara_card_v3"

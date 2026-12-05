@@ -19,6 +19,22 @@ class CharacterCardsTest {
     private val v3Fixture = requireNotNull(javaClass.getResourceAsStream("/cobalt-observatory-v3.json")).readBytes()
 
     @Test
+    fun readsPastedV2AndV3JsonWithOrWithoutCodeFences() {
+        for (fixtureBytes in listOf(fixture, v3Fixture)) {
+            val json = fixtureBytes.decodeToString().trim()
+            val original = CharacterCards.read(fixtureBytes)
+            for (copied in listOf(" \uFEFF$json ", "```JSON\r\n$json\r\n```", "```\n$json\n```")) {
+                val (bytes, card) = CharacterCards.readPastedJson(copied)
+                assertEquals(json, bytes.decodeToString())
+                assertEquals(original.name, card.name)
+                assertEquals(original.greetings, card.greetings)
+            }
+            assertThrows(IllegalArgumentException::class.java) { CharacterCards.readPastedJson("$json\n{}") }
+        }
+        assertThrows(IllegalArgumentException::class.java) { CharacterCards.readPastedJson("```text\n{}\n```") }
+    }
+
+    @Test
     fun createsV2CardWithOptionalOpeningAndPreservesDescription() {
         val description = "守着一座虚构档案馆。\nKeeps \"the map\" folded."
         val bytes = CharacterCards.create(" Iona\nVale ", description, " ")

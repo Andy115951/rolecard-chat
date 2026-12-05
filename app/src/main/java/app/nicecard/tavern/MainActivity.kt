@@ -90,6 +90,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ChatHistory
@@ -562,7 +563,9 @@ private fun HomeScreen(
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         if (state.working) LinearProgressIndicator(Modifier.fillMaxWidth())
-        state.error?.let { InlineError(it, Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) }
+        state.error?.takeUnless { it == R.string.error_paste_card }?.let {
+            InlineError(it, Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+        }
         if (state.conversations.isEmpty()) {
             Column(
                 Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
@@ -753,12 +756,14 @@ private fun CharacterLibraryAction(
     importHistory: (LibraryCharacter<Conversation>) -> Unit,
     exportCard: (LibraryCharacter<Conversation>) -> Unit,
 ) {
+    val context = LocalContext.current
     CharacterLibraryPicker(
         labels = CharacterLibraryLabels(
             title = stringResource(R.string.character_library),
             list = characterListLabels(),
             close = stringResource(R.string.close_models),
             importCard = stringResource(R.string.import_library_card),
+            pasteCard = stringResource(R.string.paste_card),
             importHistory = stringResource(R.string.import_sillytavern_history),
             importing = stringResource(R.string.importing_library_cards),
             savedRoles = stringResource(R.string.saved_roles),
@@ -781,7 +786,7 @@ private fun CharacterLibraryAction(
             ?.let { stringResource(it) },
         transferError = state.error?.takeIf {
             it == R.string.error_import_library_card || it == R.string.error_export_library_card ||
-                it == R.string.error_save_character || it == R.string.error_import_sillytavern_history
+                it == R.string.error_save_character || it == R.string.error_import_sillytavern_history || it == R.string.error_paste_card
         }
             ?.let { stringResource(it) },
         creationError = state.error?.takeIf { it == R.string.error_character_create }?.let { stringResource(it) },
@@ -795,6 +800,13 @@ private fun CharacterLibraryAction(
         sourceLabel = { librarySourceLabel(it) },
         select = { tavern.newChatWithCharacter(it) },
         importCard = importCard,
+        pasteCard = { onPreview ->
+            val text = runCatching {
+                context.getSystemService(ClipboardManager::class.java)?.primaryClip
+                    ?.takeIf { it.itemCount == 1 }?.getItemAt(0)?.text
+            }.getOrNull()
+            tavern.pasteCard(text, onPreview)
+        },
         importHistory = { character, _ -> importHistory(character) },
         exportCard = exportCard,
         saveRecentCard = tavern::saveRecentLibraryCharacter,
@@ -1779,9 +1791,11 @@ private fun ImportDialog(
     val card = imported.card
     var selected by remember(imported.bytes) { mutableIntStateOf(0) }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!working) onDismiss() },
+        modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(0.92f),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
         title = {
-            if (!imported.fromFile) {
+            if (!imported.canSaveToLibrary) {
                 Text(if (card.greetings.size > 1) stringResource(R.string.select_greeting) else card.name)
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1796,7 +1810,7 @@ private fun ImportDialog(
                 Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (imported.fromFile) {
+                if (imported.canSaveToLibrary) {
                     if (card.description.isNotBlank()) {
                         Text(card.description, maxLines = 4, overflow = TextOverflow.Ellipsis)
                     }

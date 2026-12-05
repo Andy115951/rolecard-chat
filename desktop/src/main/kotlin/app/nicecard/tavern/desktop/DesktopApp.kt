@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -57,6 +58,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import app.nicecard.tavern.CharacterCards
@@ -142,6 +144,7 @@ import java.awt.Frame
 import java.awt.KeyboardFocusManager
 import java.awt.Window
 import java.awt.Toolkit
+import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
 import java.io.File
 import java.nio.file.Path
@@ -262,6 +265,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                 list = characterListLabels(),
                                 close = tr("Close", "关闭"),
                                 importCard = tr("Import cards", "导入卡片"),
+                                pasteCard = tr("Paste card JSON", "粘贴角色卡 JSON"),
                                 importHistory = tr("Import SillyTavern chat", "导入酒馆聊天"),
                                 importing = tr("Importing cards…", "正在导入卡片…"),
                                 savedRoles = tr("Saved roles", "常用身份"),
@@ -290,7 +294,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                             } ?: state.feedback?.takeIf { it == libraryCardSaved() || it == libraryCardExported() },
                             transferError = state.feedback?.takeIf {
                                 it == libraryCardImportError() || it == libraryCardExportError() ||
-                                    it == libraryCardSaveError() || it == sillyTavernHistoryImportError()
+                                    it == libraryCardSaveError() || it == sillyTavernHistoryImportError() || it == pasteCardError()
                             },
                             creationError = state.feedback?.takeIf { it == characterCreateError() },
                             editError = state.feedback?.takeIf { it == characterEditError() },
@@ -306,6 +310,12 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                 tavern.importLibraryCards(
                                     choosePaths(tr("Import character cards", "导入角色卡"), characterCardFilter(), multiple = true),
                                 )
+                            },
+                            pasteCard = { onPreview ->
+                                val text = runCatching {
+                                    Toolkit.getDefaultToolkit().systemClipboard.getData(DataFlavor.stringFlavor) as? String
+                                }.getOrNull()
+                                tavern.pasteCard(text, onPreview)
                             },
                             importHistory = { character, onOpened ->
                                 chooseFile(tr("Import SillyTavern chat", "导入酒馆聊天"), sillyTavernHistoryFilter())?.let { path ->
@@ -451,7 +461,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                             }
                         }
                     }
-                    if (!wide && !state.configuring) state.feedback?.let {
+                    if (!wide && !state.configuring) state.feedback?.takeUnless { it == pasteCardError() }?.let {
                         Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     TextButton(onClick = tavern::configure, enabled = interactive) {
@@ -468,7 +478,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                         ChatPane(tavern, state, active, copy, if (wide) null else { { showList = true } })
                     }
                     if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    state.feedback?.takeUnless { state.configuring }?.let {
+                    state.feedback?.takeUnless { state.configuring || it == pasteCardError() }?.let {
                         Text(
                             it, Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
                             style = MaterialTheme.typography.bodyMedium,
@@ -525,7 +535,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
         state.cardSelection?.let { selection ->
             CardDialog(
                 selection, state.busy, state.feedback, state.savedUserRoles,
-                tavern::chooseOpeningRole, tavern::dismissCardSelection, tavern::confirmCard,
+                tavern::chooseOpeningRole, tavern::dismissCardSelection, tavern::confirmCard, { tavern.saveImportedCard() },
             )
         }
     }
@@ -1372,14 +1382,25 @@ private fun CardDialog(
     chooseRole: (UserRole) -> Unit,
     close: () -> Unit,
     confirm: (Int) -> Unit,
+    saveCard: () -> Unit,
 ) {
     var selected by remember(selection.bytes) { mutableStateOf(0) }
     val card = selection.card
     AlertDialog(
         onDismissRequest = { if (!busy) close() },
+        modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(0.92f),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
         title = { Text(card.name) },
         text = {
             Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                if (selection.canSaveToLibrary) {
+                    if (card.description.isNotBlank()) {
+                        Text(card.description, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                    }
+                    TextButton(onClick = saveCard, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(tr("Save character to library", "保存角色到角色库"))
+                    }
+                }
                 if (card.hasUnsupportedFeatures) {
                     Text(tr("Some advanced card options aren’t applied. The original card is preserved.", "部分高级卡片设置暂未生效。原始角色卡会保留。"))
                 }

@@ -61,6 +61,7 @@ internal data class CharacterLibraryLabels(
     val list: CharacterListLabels,
     val close: String,
     val importCard: String,
+    val pasteCard: String,
     val importHistory: String,
     val importing: String,
     val savedRoles: String,
@@ -94,6 +95,7 @@ internal fun <T : Any> CharacterLibraryPicker(
     sourceLabel: @Composable (T) -> String,
     select: (LibraryCharacter<T>) -> Unit,
     importCard: () -> Unit,
+    pasteCard: (onPreview: () -> Unit) -> Unit,
     importHistory: (LibraryCharacter<T>, onOpened: () -> Unit) -> Unit,
     exportCard: (LibraryCharacter<T>) -> Unit,
     saveRecentCard: (LibraryCharacter<T>) -> Unit,
@@ -240,6 +242,11 @@ internal fun <T : Any> CharacterLibraryPicker(
                         enabled = enabled && !removing,
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(labels.importCard) }
+                    TextButton(
+                        onClick = { removalFailed = false; pasteCard { open = false } },
+                        enabled = enabled && !removing,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(labels.pasteCard) }
                     TextButton(
                         onClick = { managingRoles = true },
                         enabled = enabled && !removing,

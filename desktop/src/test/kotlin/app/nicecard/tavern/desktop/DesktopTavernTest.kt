@@ -687,6 +687,41 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun previewsPastedCardsBeforeSavingThemToTheLibrary() = runBlocking {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, store, TestConnections(null))
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            val original = CharacterCards.create("Iona", "A fictional keeper of maps.", "Welcome to the archive.")
+            var previewOpened = false
+            requireNotNull(tavern.pasteCard("This is ordinary copied text.") { previewOpened = true }).join()
+            assertFalse(previewOpened)
+            assertNull(tavern.state.value.cardSelection)
+            assertEquals(pasteCardError(), tavern.state.value.feedback)
+
+            val fenced = "```json\n${original.decodeToString()}\n```"
+            requireNotNull(tavern.pasteCard(fenced) { previewOpened = true }).join()
+            assertTrue(previewOpened)
+            val selection = requireNotNull(tavern.state.value.cardSelection)
+            assertEquals("Iona", selection.card.name)
+            assertTrue(selection.canSaveToLibrary)
+            assertTrue(store.savedCharacters.ids().isEmpty())
+
+            tavern.dismissCardSelection()
+            assertTrue(store.savedCharacters.ids().isEmpty())
+            requireNotNull(tavern.pasteCard(fenced) {}).join()
+            requireNotNull(tavern.saveImportedCard()).join()
+            val id = store.savedCharacters.ids().single()
+            assertArrayEquals(original, store.savedCharacters.read(id))
+            assertNull(tavern.state.value.cardSelection)
+            assertTrue(store.list().isEmpty())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun createsAndSavesCardsFromTheLibraryWithoutOpeningChats() = runBlocking<Unit> {
         val root = temporary.newFolder().toPath()
         val store = DesktopStorage(root)
