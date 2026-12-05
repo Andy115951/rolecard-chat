@@ -163,7 +163,7 @@ private fun MessageActions(
 }
 
 @Composable
-private fun FormattedReply(content: String, copy: ((String) -> Unit)?, copyLabel: String) {
+internal fun FormattedReply(content: String, copy: ((String) -> Unit)? = null, copyLabel: String = "") {
     val blocks by key(content) {
         produceState(listOf<MessageBlock>(MessageBlock.Text(content))) {
             value = withContext(Dispatchers.Default) {

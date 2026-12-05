@@ -1,0 +1,96 @@
+package app.nicecard.tavern.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import app.nicecard.tavern.CharacterCard
+
+internal data class CharacterCardInfoLabels(
+    val action: String,
+    val creator: (String) -> String,
+    val version: (String) -> String,
+    val notes: String,
+    val description: String,
+    val empty: String,
+    val unavailable: String,
+    val startChat: String,
+    val close: String,
+)
+
+@Composable
+internal fun CharacterCardInfoDialog(
+    title: String,
+    card: CharacterCard?,
+    language: String,
+    labels: CharacterCardInfoLabels,
+    loading: Boolean = false,
+    startChat: (() -> Unit)? = null,
+    close: () -> Unit,
+) {
+    val closeButton: @Composable () -> Unit = {
+        TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.close) }
+    }
+    AlertDialog(
+        onDismissRequest = close,
+        modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        title = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        text = {
+            when {
+                loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                card == null -> Text(labels.unavailable, color = MaterialTheme.colorScheme.error)
+                else -> {
+                    val notes = card.creatorNotesFor(language)
+                    SelectionContainer {
+                        Column(
+                            modifier = Modifier.verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            if (card.creator.isNotBlank() || card.characterVersion.isNotBlank()) {
+                                Column {
+                                    if (card.creator.isNotBlank()) {
+                                        Text(labels.creator(card.creator), style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    if (card.characterVersion.isNotBlank()) {
+                                        Text(labels.version(card.characterVersion), style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                            if (notes.isNotBlank()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(labels.notes, style = MaterialTheme.typography.titleSmall)
+                                FormattedReply(notes)
+                            }
+                            if (card.description.isNotBlank()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(labels.description, style = MaterialTheme.typography.titleSmall)
+                                Text(card.description)
+                            }
+                            if (notes.isBlank() && card.description.isBlank() &&
+                                card.creator.isBlank() && card.characterVersion.isBlank()
+                            ) Text(labels.empty)
+                        }
+                    }
+                }
+            }
+        },
+        dismissButton = closeButton.takeIf { startChat != null },
+        confirmButton = {
+            if (startChat == null) closeButton()
+            else TextButton(onClick = startChat, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.startChat) }
+        },
+    )
+}

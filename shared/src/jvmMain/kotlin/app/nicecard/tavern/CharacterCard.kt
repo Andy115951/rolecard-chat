@@ -298,7 +298,23 @@ object CharacterCards {
                     (array.opt(index) as? String)?.trim()?.takeIf(String::isNotEmpty)
                 }.distinctBy(String::lowercase)
             }.orEmpty(),
+            creator = cleanConversationTitle(data.text("creator")),
+            characterVersion = cleanConversationTitle(data.text("character_version")),
+            creatorNotes = data.text("creator_notes"),
+            localizedCreatorNotes = if (isV3) data.localizedNotes() else emptyMap(),
         )
+    }
+
+    private fun JSONObject.localizedNotes(): Map<String, String> {
+        val notes = optJSONObject("creator_notes_multilingual") ?: return emptyMap()
+        return buildMap {
+            for (key in notes.keys().asSequence().sorted()) {
+                val language = key.lowercase()
+                if (language.length != 2 || language.any { it !in 'a'..'z' }) continue
+                val text = notes.text(key)
+                if (text.isNotBlank()) putIfAbsent(language, text)
+            }
+        }
     }
 
     private fun JSONObject.text(key: String): String = (opt(key) as? String).orEmpty().take(MAX_TEXT_LENGTH)

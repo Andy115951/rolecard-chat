@@ -118,6 +118,8 @@ import app.nicecard.tavern.ui.ChatModelLabels
 import app.nicecard.tavern.ui.ChatModelPicker
 import app.nicecard.tavern.ui.ConnectionTestControls
 import app.nicecard.tavern.ui.CharacterDialog
+import app.nicecard.tavern.ui.CharacterCardInfoDialog
+import app.nicecard.tavern.ui.CharacterCardInfoLabels
 import app.nicecard.tavern.ui.CharacterLabels
 import app.nicecard.tavern.ui.MessageBubble
 import app.nicecard.tavern.ui.BranchReplyDialog
@@ -397,6 +399,22 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
 }
 
 @Composable
+private fun characterCardInfoLabels(): CharacterCardInfoLabels {
+    val context = LocalContext.current
+    return CharacterCardInfoLabels(
+        action = stringResource(R.string.card_details),
+        creator = { context.getString(R.string.card_details_creator, it) },
+        version = { context.getString(R.string.card_details_version, it) },
+        notes = stringResource(R.string.card_details_notes),
+        description = stringResource(R.string.card_details_description),
+        empty = stringResource(R.string.card_details_empty),
+        unavailable = stringResource(R.string.card_details_unavailable),
+        startChat = stringResource(R.string.start_chat),
+        close = stringResource(R.string.close_models),
+    )
+}
+
+@Composable
 private fun characterLabels(editing: Boolean): CharacterLabels {
     val context = LocalContext.current
     return CharacterLabels(
@@ -665,7 +683,10 @@ private fun CharacterLibraryAction(
             ?.let { stringResource(it) },
         creationError = state.error?.takeIf { it == R.string.error_character_create }?.let { stringResource(it) },
         editError = state.error?.takeIf { it == R.string.error_character_edit }?.let { stringResource(it) },
+        infoLabels = characterCardInfoLabels(),
+        language = LocalConfiguration.current.locales[0]?.language.orEmpty(),
         load = tavern::listCharacters,
+        loadCard = tavern::loadLibraryCard,
         loadEditor = tavern::loadLibraryCharacterEditor,
         sourceLabel = { recent ->
             val activity = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(recent.updatedAt)
@@ -781,6 +802,7 @@ private fun ConversationScreen(
     var branchingMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var renaming by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var editingRole by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var showCardDetails by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var editingCharacter by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var worldInfoOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var memoryOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
@@ -867,6 +889,7 @@ private fun ConversationScreen(
                         when (option) {
                             ChatOption.FindMessages -> { focus.clearFocus(); searching = true }
                             ChatOption.NewCharacterChat -> tavern.newChatWithCharacter()
+                            ChatOption.CardDetails -> { focus.clearFocus(); showCardDetails = true }
                             ChatOption.EditCharacter -> { focus.clearFocus(); editingCharacter = true }
                             ChatOption.Rename -> renaming = true
                             ChatOption.TogglePin -> tavern.setPinned(!chat.conversation.isPinned)
@@ -1027,6 +1050,14 @@ private fun ConversationScreen(
             scope.launch { messageList.scrollToItem(chat.messages.lastIndex - index + bottomItems) }
         },
     )
+    if (showCardDetails && chat.card != null) CharacterCardInfoDialog(
+        title = chat.card.name,
+        card = chat.card,
+        language = LocalConfiguration.current.locales[0]?.language.orEmpty(),
+        labels = characterCardInfoLabels(),
+        close = { showCardDetails = false },
+    )
+
     if (editingCharacter && chat.card != null) CharacterDialog(
         labels = characterLabels(editing = true),
         initial = chat.card.details,
@@ -1226,6 +1257,7 @@ private fun connectionName(profile: ModelConnection): String {
 private fun chatOptionLabel(option: ChatOption, conversation: Conversation): Int = when (option) {
     ChatOption.FindMessages -> R.string.find_in_chat
     ChatOption.NewCharacterChat -> R.string.new_character_chat
+    ChatOption.CardDetails -> R.string.card_details
     ChatOption.EditCharacter -> R.string.edit_character
     ChatOption.Rename -> R.string.rename_chat
     ChatOption.TogglePin -> if (conversation.isPinned) R.string.unpin_chat else R.string.pin_chat

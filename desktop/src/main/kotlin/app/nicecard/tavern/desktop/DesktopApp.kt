@@ -91,6 +91,8 @@ import app.nicecard.tavern.ui.ChatModelLabels
 import app.nicecard.tavern.ui.ChatModelPicker
 import app.nicecard.tavern.ui.ConnectionTestControls
 import app.nicecard.tavern.ui.CharacterDialog
+import app.nicecard.tavern.ui.CharacterCardInfoDialog
+import app.nicecard.tavern.ui.CharacterCardInfoLabels
 import app.nicecard.tavern.ui.CharacterLabels
 import app.nicecard.tavern.ui.ConversationSearchField
 import app.nicecard.tavern.ui.ConfirmRemovalDialog
@@ -277,7 +279,10 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                             },
                             creationError = state.feedback?.takeIf { it == characterCreateError() },
                             editError = state.feedback?.takeIf { it == characterEditError() },
+                            infoLabels = characterCardInfoLabels(),
+                            language = java.util.Locale.getDefault().language,
                             load = tavern::listCharacters,
+                            loadCard = tavern::loadLibraryCard,
                             loadEditor = tavern::loadLibraryCharacterEditor,
                             sourceLabel = { recent ->
                                 val activity = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(recent.updatedAt)
@@ -480,6 +485,18 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
     }
 }
 
+private fun characterCardInfoLabels() = CharacterCardInfoLabels(
+    action = tr("Card details", "查看角色卡"),
+    creator = { tr("Creator: $it", "作者：$it") },
+    version = { tr("Version: $it", "版本：$it") },
+    notes = tr("Creator notes", "作者备注"),
+    description = tr("Description", "角色设定"),
+    empty = tr("No additional details.", "暂无其他详情。"),
+    unavailable = tr("Couldn’t open this character card.", "无法打开这张角色卡。"),
+    startChat = tr("Start chat", "开始聊天"),
+    close = tr("Close", "关闭"),
+)
+
 private fun characterLabels(editing: Boolean) = CharacterLabels(
     title = if (editing) tr("Edit character", "编辑角色") else tr("Create character", "创建角色"),
     name = tr("Character name", "角色名字"),
@@ -533,6 +550,7 @@ private fun ColumnScope.ChatPane(
     var branchingMessage by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var renaming by remember(active.summary.id) { mutableStateOf(false) }
     var editingRole by remember(active.summary.id) { mutableStateOf(false) }
+    var showCardDetails by remember(active.summary.id) { mutableStateOf(false) }
     var editingCharacter by remember(active.summary.id) { mutableStateOf(false) }
     var worldInfoOpen by remember(active.summary.id) { mutableStateOf(false) }
     var memoryOpen by remember(active.summary.id) { mutableStateOf(false) }
@@ -605,6 +623,7 @@ private fun ColumnScope.ChatPane(
                     when (option) {
                         ChatOption.FindMessages -> { focus.clearFocus(); searching = true }
                         ChatOption.NewCharacterChat -> tavern.newChatWithCharacter()
+                        ChatOption.CardDetails -> { focus.clearFocus(); showCardDetails = true }
                         ChatOption.EditCharacter -> { focus.clearFocus(); editingCharacter = true }
                         ChatOption.Rename -> renaming = true
                         ChatOption.TogglePin -> tavern.setPinned(!active.summary.isPinned)
@@ -762,6 +781,14 @@ private fun ColumnScope.ChatPane(
             scope.launch { messageList.scrollToItem(turns.lastIndex - index + bottomItems) }
         },
     )
+    if (showCardDetails && active.card != null) CharacterCardInfoDialog(
+        title = active.card.name,
+        card = active.card,
+        language = java.util.Locale.getDefault().language,
+        labels = characterCardInfoLabels(),
+        close = { showCardDetails = false },
+    )
+
     if (editingCharacter && active.card != null) CharacterDialog(
         labels = characterLabels(editing = true),
         initial = active.card.details,
@@ -1208,6 +1235,7 @@ private fun backupFileFilter() = FileNameExtensionFilter(tr("Chat backup (ZIP)",
 private fun chatOptionLabel(option: ChatOption, session: SessionSummary): String = when (option) {
     ChatOption.FindMessages -> tr("Find in chat", "查找消息")
     ChatOption.NewCharacterChat -> tr("New chat with this character", "和此角色新聊")
+    ChatOption.CardDetails -> tr("Card details", "查看角色卡")
     ChatOption.EditCharacter -> tr("Edit character", "编辑角色")
     ChatOption.Rename -> tr("Rename chat", "重命名会话")
     ChatOption.TogglePin -> if (session.isPinned) tr("Unpin chat", "取消置顶") else tr("Pin chat", "置顶会话")

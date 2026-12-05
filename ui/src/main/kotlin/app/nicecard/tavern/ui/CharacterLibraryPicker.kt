@@ -20,6 +20,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -36,6 +37,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.nicecard.tavern.CharacterCard
 import app.nicecard.tavern.CharacterDetails
 import app.nicecard.tavern.LibraryCharacter
 import app.nicecard.tavern.SavedCharacterEditor
@@ -70,6 +72,8 @@ internal fun <T : Any> CharacterLibraryPicker(
     labels: CharacterLibraryLabels,
     creationLabels: CharacterLabels,
     editLabels: CharacterLabels,
+    infoLabels: CharacterCardInfoLabels,
+    language: String,
     enabled: Boolean,
     revision: Int,
     importing: Boolean,
@@ -78,6 +82,7 @@ internal fun <T : Any> CharacterLibraryPicker(
     creationError: String?,
     editError: String?,
     load: suspend () -> List<LibraryCharacter<T>>,
+    loadCard: suspend (LibraryCharacter<T>) -> CharacterCard,
     loadEditor: suspend (String) -> SavedCharacterEditor,
     sourceLabel: @Composable (T) -> String,
     select: (LibraryCharacter<T>) -> Unit,
@@ -96,6 +101,7 @@ internal fun <T : Any> CharacterLibraryPicker(
     if (!open) return
 
     var search by rememberSaveable { mutableStateOf("") }
+    var viewingKey by rememberSaveable { mutableStateOf<String?>(null) }
     var creating by rememberSaveable { mutableStateOf(false) }
     var managingRoles by rememberSaveable { mutableStateOf(false) }
     if (managingRoles) {
@@ -171,6 +177,35 @@ internal fun <T : Any> CharacterLibraryPicker(
         }
     }
 
+    val cardKey = viewingKey
+    if (cardKey != null) {
+        val character = result?.getOrNull()?.firstOrNull { it.libraryKey == cardKey }
+        val details by key(character) {
+            produceState<Result<CharacterCard>?>(null) {
+                if (character != null) value = try {
+                    Result.success(loadCard(character))
+                } catch (failure: Exception) {
+                    if (failure is CancellationException) throw failure
+                    Result.failure(failure)
+                }
+            }
+        }
+        CharacterCardInfoDialog(
+            title = character?.name ?: infoLabels.action,
+            card = details?.getOrNull(),
+            language = language,
+            labels = infoLabels,
+            loading = result == null || (character != null && details == null),
+            startChat = if (character != null && details?.isSuccess == true && enabled) ({
+                viewingKey = null
+                open = false
+                select(character)
+            }) else null,
+            close = { viewingKey = null },
+        )
+        return
+    }
+
     AlertDialog(
         onDismissRequest = { if (!removing) open = false },
         title = { Text(labels.title) },
@@ -219,7 +254,7 @@ internal fun <T : Any> CharacterLibraryPicker(
                         }
                         if (matching.isEmpty()) Text(labels.noMatches)
                         else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 256.dp)) {
-                            items(matching, key = { if (it.saved) "saved:${it.id}" else "recent:${it.id}" }) { character ->
+                            items(matching, key = { it.libraryKey }) { character ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     DropdownMenuItem(
                                         text = {
@@ -249,6 +284,8 @@ internal fun <T : Any> CharacterLibraryPicker(
                                         title = labels.cardActions(character.name),
                                         labels = labels,
                                         enabled = enabled && !removing,
+                                        detailsLabel = infoLabels.action,
+                                        showDetails = { viewingKey = character.libraryKey },
                                         export = { removalFailed = false; exportCard(character) },
                                         editLabel = editLabels.title,
                                         edit = if (character.saved) ({
@@ -310,11 +347,16 @@ internal fun <T : Any> CharacterLibraryPicker(
     }
 }
 
+private val LibraryCharacter<*>.libraryKey: String
+    get() = if (saved) "saved:$id" else "recent:$id"
+
 @Composable
 private fun CharacterFileMenu(
     title: String,
     labels: CharacterLibraryLabels,
     enabled: Boolean,
+    detailsLabel: String,
+    showDetails: () -> Unit,
     export: () -> Unit,
     editLabel: String,
     edit: (() -> Unit)?,
@@ -331,6 +373,11 @@ private fun CharacterFileMenu(
             Text("⋯", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.headlineSmall)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(detailsLabel) },
+                enabled = enabled,
+                onClick = { open = false; showDetails() },
+            )
             if (edit != null) DropdownMenuItem(
                 text = { Text(editLabel) },
                 enabled = enabled,

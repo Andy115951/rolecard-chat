@@ -619,6 +619,7 @@ class DesktopTavernTest {
         val source = CharacterCards.create("Iona", "Catalogues the fictional archive.", "Welcome.")
         val imported = JSONObject(source.decodeToString()).apply {
             getJSONObject("data").put("tags", org.json.JSONArray(listOf("Archive", "Mystery")))
+                .put("creator_notes", "The fictional maps are arranged by color.")
         }.toString().encodeToByteArray()
         val cardFile = Files.write(folder.resolve("archive-card.json"), imported)
         val invalid = Files.writeString(folder.resolve("invalid-card.json"), "{}")
@@ -636,6 +637,7 @@ class DesktopTavernTest {
             assertEquals(setOf("Iona", "Atlas"), cards.map { it.name }.toSet())
             val saved = cards.single { it.name == "Iona" }
             assertEquals(listOf("Archive", "Mystery"), saved.tags)
+            assertEquals("The fictional maps are arranged by color.", tavern.loadLibraryCard(saved).creatorNotesFor("en"))
             assertTrue(saved.saved)
             assertFalse(saved.isPng)
             assertNull(saved.source)
@@ -657,6 +659,7 @@ class DesktopTavernTest {
             val session = requireNotNull(tavern.state.value.active)
             val recent = tavern.listCharacters().single { it.name == "Arden" }
             assertFalse(recent.saved)
+            assertEquals("Collects blue maps.", tavern.loadLibraryCard(recent).description)
             val recentExport = folder.resolve("recent-export.json")
             requireNotNull(tavern.exportLibraryCard(recentExport, recent)).join()
             assertArrayEquals(session.backup.originalCard, Files.readAllBytes(recentExport))

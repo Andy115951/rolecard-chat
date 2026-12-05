@@ -17,8 +17,18 @@ data class CharacterCard(
     val opening: String = "",
     val alternateGreetings: List<String> = emptyList(),
     val tags: List<String> = emptyList(),
+    val creator: String = "",
+    val characterVersion: String = "",
+    val creatorNotes: String = "",
+    val localizedCreatorNotes: Map<String, String> = emptyMap(),
 ) {
     val details: CharacterDetails get() = CharacterDetails(name, description, opening)
+
+    fun creatorNotesFor(language: String): String =
+        localizedCreatorNotes[language.lowercase()]
+            ?: localizedCreatorNotes["en"]
+            ?: creatorNotes.takeIf(String::isNotBlank)
+            ?: localizedCreatorNotes.values.firstOrNull().orEmpty()
 }
 
 data class CharacterDetails(val name: String, val description: String, val opening: String)

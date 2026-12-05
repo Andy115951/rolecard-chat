@@ -327,11 +327,18 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         mutable.update { it.copy(hasSavedCharacters = hasSavedCharacters) }
     }
 
+    suspend fun loadLibraryCard(character: LibraryCharacter<Conversation>): CharacterCard = withContext(Dispatchers.IO) {
+        CharacterCards.read(readLibraryCardBytes(character))
+    }
+
+    private fun readLibraryCardBytes(character: LibraryCharacter<Conversation>): ByteArray =
+        if (character.saved) savedCharacters.read(character.id)
+        else requireNotNull(readCardBytes(requireNotNull(character.source))).also { check(characterCardId(it) == character.id) }
+
     fun newChatWithCharacter(character: LibraryCharacter<Conversation>) = work(R.string.error_storage) {
         val imported = withContext(Dispatchers.IO) {
             val source = character.source
-            val bytes = if (character.saved) savedCharacters.read(character.id)
-            else requireNotNull(readCardBytes(requireNotNull(source)))
+            val bytes = readLibraryCardBytes(character)
             CardImport(bytes, CharacterCards.read(bytes), UserRole(source?.userName.orEmpty(), source?.userPersona.orEmpty()))
         }
         prepareCharacterChat(imported, showCompatibility = false)

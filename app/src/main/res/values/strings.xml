@@ -164,6 +164,13 @@
     <string name="cancel">Cancel</string>
     <string name="select_greeting">Choose an opening</string>
     <string name="greeting_option">Opening %1$d</string>
+    <string name="card_details">Card details</string>
+    <string name="card_details_creator">Creator: %1$s</string>
+    <string name="card_details_version">Version: %1$s</string>
+    <string name="card_details_notes">Creator notes</string>
+    <string name="card_details_description">Description</string>
+    <string name="card_details_empty">No additional details.</string>
+    <string name="card_details_unavailable">Couldn’t open this character card.</string>
     <string name="start_chat">Start chat</string>
     <string name="card_partial">Some advanced card options aren’t applied. The original card stays on your device.</string>
     <string name="you">You</string>

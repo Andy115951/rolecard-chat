@@ -152,6 +152,34 @@ class CharacterCardsTest {
     }
 
     @Test
+    fun parsesCreatorNotesForDisplayWithoutChangingChatContext() {
+        val legacyNotes = "The red map is a fictional prop."
+        val localizedNotes = JSONObject().put("EN", "Read the blue chart.").put("zh", "请看虚构地图。")
+            .put("fr", " ").put("de", 27)
+        val sourceV2 = JSONObject(fixture.decodeToString()).apply {
+            getJSONObject("data").put("creator", "Fictional Archivist").put("character_version", "2.1")
+                .put("creator_notes", legacyNotes)
+        }.toString().encodeToByteArray()
+        val v2 = CharacterCards.read(sourceV2)
+        assertEquals("Fictional Archivist", v2.creator)
+        assertEquals("2.1", v2.characterVersion)
+        assertEquals(legacyNotes, v2.creatorNotesFor("zh"))
+        assertEquals(chatContext(CharacterCards.read(fixture), emptyList()), chatContext(v2, emptyList()))
+
+        val sourceV3 = JSONObject(v3Fixture.decodeToString())
+        sourceV3.getJSONObject("data")
+            .put("creator_notes", legacyNotes).put("creator_notes_multilingual", localizedNotes)
+        val v3 = CharacterCards.read(pngWithCards("ccv3" to sourceV3.toString().encodeToByteArray()))
+        assertEquals("请看虚构地图。", v3.creatorNotesFor("zh"))
+        assertEquals("Read the blue chart.", v3.creatorNotesFor("fr"))
+        assertEquals(setOf("en", "zh"), v3.localizedCreatorNotes.keys)
+        assertEquals(chatContext(CharacterCards.read(v3Fixture), emptyList()), chatContext(v3, emptyList()))
+
+        localizedNotes.remove("EN")
+        assertEquals(legacyNotes, CharacterCards.read(sourceV3.toString().encodeToByteArray()).creatorNotesFor("de"))
+    }
+
+    @Test
     fun recentCharactersKeepTheNewestCopyAndDifferentCardsWithTheSameName() = runBlocking {
         val variant = JSONObject(fixture.decodeToString()).apply {
             getJSONObject("data").put("description", "A fictional keeper from a different archive.")
