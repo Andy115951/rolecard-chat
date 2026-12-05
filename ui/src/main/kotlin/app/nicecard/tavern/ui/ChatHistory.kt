@@ -15,13 +15,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import app.nicecard.tavern.ChatReadingPosition
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 @Composable
@@ -37,12 +44,30 @@ internal fun PendingReply(label: String) {
 internal fun ChatHistory(
     state: LazyListState,
     generating: Boolean,
+    messageCount: Int,
+    recordReadingPosition: Boolean,
+    saveReadingPosition: (ChatReadingPosition?) -> Unit,
     jumpLabel: String,
     verticalArrangement: Arrangement.Vertical,
     modifier: Modifier = Modifier,
     content: LazyListScope.() -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val currentMessageCount by rememberUpdatedState(messageCount)
+    val savePosition by rememberUpdatedState(saveReadingPosition)
+    LaunchedEffect(state, recordReadingPosition) {
+        if (!recordReadingPosition) return@LaunchedEffect
+        snapshotFlow {
+            if (state.isScrollInProgress) return@snapshotFlow null
+            val first = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == state.firstVisibleItemIndex }
+                ?: return@snapshotFlow null
+            val messageKey = (first.key as? Number)?.toLong()?.takeIf { state.canScrollBackward }
+            Triple(messageKey, state.firstVisibleItemScrollOffset, currentMessageCount)
+        }.filterNotNull().map { (key, offset, count) ->
+            // The newest edge and the temporary streaming row use string keys.
+            key?.takeIf { count > 0 }?.let { ChatReadingPosition(it, offset, count) }
+        }.distinctUntilChanged().collect { savePosition(it) }
+    }
     LaunchedEffect(state, generating) {
         if (generating) state.scrollToItem(0)
     }

@@ -30,6 +30,7 @@ internal data class ActiveChat(
     val replyVariants: Map<Long, List<ReplyVersion>>,
     val worldInfo: WorldInfo? = null,
     val openingMessageId: Long? = null,
+    val readingPosition: ChatReadingPosition? = null,
 ) {
     val alternatives = replyVariants.mapValues { (_, replies) -> replies.map { it.content } }
 
@@ -651,6 +652,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         ActiveChat(
             conversation, card, storage.dao.messages(conversation.id), storage.variants(conversation.id),
             storage.worldInfo(conversation.id),
+            readingPosition = storage.loadReadingPosition(conversation.id),
         )
 
     fun renameConversation(value: String) {
@@ -975,6 +977,14 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     fun dismissImport() {
         if (!ui.value.working) mutable.update { it.copy(imported = null) }
+    }
+
+    fun rememberReadingPosition(chatId: String, position: ChatReadingPosition?) {
+        val current = ui.value
+        val chat = current.active?.takeIf { it.conversation.id == chatId } ?: return
+        if (current.working || chat.readingPosition == position) return
+        storage.saveReadingPosition(chatId, position)
+        mutable.update { it.copy(active = chat.copy(readingPosition = position)) }
     }
 
     fun setDraft(value: String) {

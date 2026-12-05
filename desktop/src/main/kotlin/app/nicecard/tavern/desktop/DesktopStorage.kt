@@ -4,6 +4,7 @@ import app.nicecard.tavern.CharacterCard
 import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.ChatBackup
 import app.nicecard.tavern.ChatPrompt
+import app.nicecard.tavern.ChatReadingPosition
 import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatDraft
 import app.nicecard.tavern.ChatExportFormat
@@ -51,6 +52,7 @@ internal data class DesktopSession(
     val card: CharacterCard?,
     val modelOverride: String? = null,
     val openingMessageIndex: Int? = null,
+    val readingPosition: ChatReadingPosition? = null,
 ) {
     val lastUserIndex: Int get() = backup.turns.indexOfLast { it.role == "user" }
 
@@ -114,7 +116,10 @@ internal class DesktopStorage(private val root: Path) {
 
     fun open(id: UUID): DesktopSession {
         val backup = readArchive(id)
-        return DesktopSession(summary(id) { backup }, backup, backup.originalCard?.let(CharacterCards::read), readModelOverride(id))
+        return DesktopSession(
+            summary(id) { backup }, backup, backup.originalCard?.let(CharacterCards::read), readModelOverride(id),
+            readingPosition = readReadingPosition(id),
+        )
     }
 
     fun create(backup: ChatBackup, restored: LibraryChat? = null, modelOverride: String? = null): DesktopSession {
@@ -146,7 +151,7 @@ internal class DesktopStorage(private val root: Path) {
     fun save(session: DesktopSession, backup: ChatBackup): DesktopSession {
         val card = if (backup.originalCard === session.backup.originalCard) session.card
         else backup.originalCard?.let(CharacterCards::read)
-        return save(session.summary.id, backup, card, session.modelOverride)
+        return save(session.summary.id, backup, card, session.modelOverride).copy(readingPosition = session.readingPosition)
     }
 
     private fun save(id: UUID, backup: ChatBackup, card: CharacterCard?, modelOverride: String?): DesktopSession {
@@ -306,6 +311,20 @@ internal class DesktopStorage(private val root: Path) {
 
     fun readOriginalCard(id: UUID, pngOnly: Boolean = false): ByteArray? =
         ChatBackups.readOriginalCard(archive(id).toFile(), pngOnly)
+
+    private fun readReadingPosition(id: UUID): ChatReadingPosition? = runCatching {
+        val file = folder(id).resolve("reading-position")
+        Files.newInputStream(file).use { ChatReadingPosition.decode(it.readBounded(128).decodeToString()) }
+    }.getOrNull()
+
+    @Synchronized
+    fun writeReadingPosition(id: UUID, position: ChatReadingPosition?) {
+        val directory = folder(id)
+        if (!Files.isDirectory(directory)) return
+        val file = directory.resolve("reading-position")
+        if (position == null) Files.deleteIfExists(file)
+        else writeAtomically(file) { it.write(position.encode().encodeToByteArray()) }
+    }
 
     fun readDraft(id: UUID): ChatDraft? = try {
         Files.newInputStream(draftFile(id)).use {

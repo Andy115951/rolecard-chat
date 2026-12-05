@@ -7,6 +7,7 @@ import app.nicecard.tavern.CharacterDetails
 import app.nicecard.tavern.ChatBackup
 import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatDraft
+import app.nicecard.tavern.ChatReadingPosition
 import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.ChatImports
 import app.nicecard.tavern.ChatPreviewAction
@@ -1832,6 +1833,44 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun readingPositionsSurviveSwitchingAndRestartAndCanBeReset() = runBlocking {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val history = listOf(
+            ChatTurn("user", "Where is the map?"),
+            ChatTurn("assistant", "Look under the lantern."),
+            ChatTurn("user", "I found it."),
+        )
+        val atlas = store.create(ChatBackup(null, history, title = "Atlas"))
+        val journal = store.create(ChatBackup(null, history, title = "Journal"))
+        val atlasPosition = ChatReadingPosition(1, 40, history.size)
+        val journalPosition = ChatReadingPosition(0, 12, history.size)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, store, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            requireNotNull(tavern.open(atlas.summary.id)).join()
+            tavern.rememberReadingPosition(atlas.summary.id, atlasPosition)
+            requireNotNull(tavern.open(journal.summary.id)).join()
+            assertNull(tavern.state.value.active?.readingPosition)
+            tavern.rememberReadingPosition(journal.summary.id, journalPosition)
+            requireNotNull(tavern.open(atlas.summary.id)).join()
+            assertEquals(atlasPosition, tavern.state.value.active?.readingPosition)
+            assertTrue(tavern.flushLocalChanges())
+
+            val reopened = DesktopTavern(scope, store, TestConnections())
+            withTimeout(5_000) { reopened.state.first { !it.busy } }
+            requireNotNull(reopened.open(journal.summary.id)).join()
+            assertEquals(journalPosition, reopened.state.value.active?.readingPosition)
+            reopened.rememberReadingPosition(journal.summary.id, null)
+            assertTrue(reopened.flushLocalChanges())
+            assertNull(store.open(journal.summary.id).readingPosition)
+            assertEquals(atlasPosition, store.open(atlas.summary.id).readingPosition)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun draftsSurviveRapidSwitchingAndRestartButStayOffTheBackup() = runBlocking {
         val root = temporary.newFolder().toPath()
         val store = DesktopStorage(root.resolve("conversations"))
@@ -1856,7 +1895,7 @@ class DesktopTavernTest {
             val imported = store.importBackup(zip)
             assertTrue(imported.backup.turns.isEmpty())
             assertEquals(null, store.readDraft(imported.summary.id))
-            assertTrue(tavern.flushDrafts())
+            assertTrue(tavern.flushLocalChanges())
             firstScope.cancel()
             val restarted = DesktopTavern(secondScope, DesktopStorage(root.resolve("conversations")), keys)
             withTimeout(5_000) { restarted.state.first { !it.busy } }
@@ -1959,7 +1998,7 @@ class DesktopTavernTest {
                 withTimeout(5_000) { tavern.state.first { it.partial == null } }
                 assertEquals(message, tavern.state.value.draft)
                 assertEquals(listOf(ChatTurn("user", message)), store.open(id).backup.turns)
-                assertTrue(tavern.flushDrafts())
+                assertTrue(tavern.flushLocalChanges())
                 assertEquals(ChatDraft(0, message), store.readDraft(id))
 
                 server.enqueue(stream("Past the lantern."))

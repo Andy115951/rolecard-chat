@@ -999,7 +999,16 @@ private fun ConversationScreen(
     var searching by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var searchQuery by rememberSaveable(chat.conversation.id) { mutableStateOf("") }
     var highlightedMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
-    val messageList = key(chat.conversation.id) { rememberLazyListState() }
+    val messageList = key(chat.conversation.id) {
+        val initial = remember {
+            val saved = chat.readingPosition
+            val messageId = chat.openingMessageId ?: saved?.messageKey
+            val index = chat.messages.indexOfFirst { it.id == messageId }
+            if (index < 0) 0 to 0
+            else (chat.messages.size - index) to (saved?.scrollOffset?.takeIf { chat.openingMessageId == null } ?: 0)
+        }
+        rememberLazyListState(initial.first, initial.second)
+    }
     LaunchedEffect(chat.conversation.id, chat.openingMessageId) {
         val messageId = chat.openingMessageId ?: return@LaunchedEffect
         val index = chat.messages.indexOfFirst { it.id == messageId }
@@ -1138,6 +1147,9 @@ private fun ConversationScreen(
         ChatHistory(
             state = messageList,
             generating = state.streaming,
+            messageCount = chat.messages.size,
+            recordReadingPosition = !state.working,
+            saveReadingPosition = { tavern.rememberReadingPosition(chat.conversation.id, it) },
             jumpLabel = stringResource(R.string.jump_to_latest),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),

@@ -363,6 +363,7 @@ internal class ChatStorage(private val context: Context) {
     private val db = TavernDatabase.get(context)
     private val settings = context.getSharedPreferences("nicecard-settings", Context.MODE_PRIVATE)
     private val drafts = context.getSharedPreferences("nicecard-drafts", Context.MODE_PRIVATE)
+    private val readingPositions = context.getSharedPreferences("nicecard-reading-positions", Context.MODE_PRIVATE)
     private val cards = File(context.filesDir, "cards")
     private val restoredCardRoot = context.filesDir.toPath().resolve("restored-character-cards")
     @Volatile private var restoredCardFolders = emptyList<Path>()
@@ -397,6 +398,13 @@ internal class ChatStorage(private val context: Context) {
 
     fun saveNewChatGeneration(generation: GenerationSettings) {
         check(settings.edit().putString("new-chat-generation", generation.toJson().toString()).commit())
+    }
+
+    fun loadReadingPosition(id: String): ChatReadingPosition? =
+        readingPositions.getString(id, null)?.let(ChatReadingPosition::decode)
+
+    fun saveReadingPosition(id: String, position: ChatReadingPosition?) {
+        readingPositions.edit().putString(id, position?.encode()).apply()
     }
 
     fun loadDraft(id: String, afterUserTurn: Int): String =
@@ -446,6 +454,7 @@ internal class ChatStorage(private val context: Context) {
     private fun cleanDeletedConversation(id: String): Boolean = runCatching {
         Files.deleteIfExists(File(cards, "$id.png").toPath())
         Files.deleteIfExists(File(cards, "$id.json").toPath())
+        check(readingPositions.edit().remove(id).commit())
         updatePendingDeletion(id, pending = false, removeDraft = true)
     }.getOrDefault(false)
 

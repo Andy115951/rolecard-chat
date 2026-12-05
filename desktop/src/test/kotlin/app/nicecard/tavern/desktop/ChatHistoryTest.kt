@@ -13,10 +13,12 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import app.nicecard.tavern.ChatReadingPosition
 import app.nicecard.tavern.ui.ChatHistory
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -26,12 +28,16 @@ class ChatHistoryTest {
         val list = LazyListState(firstVisibleItemIndex = 20)
         var partial by mutableStateOf<String?>(null)
         var messageCount by mutableStateOf(50)
+        var savedPosition: ChatReadingPosition? = null
         val scene = ImageComposeScene(400, 600, coroutineContext = Dispatchers.Unconfined) {
             val count = messageCount
             MaterialTheme {
                 ChatHistory(
                     state = list,
                     generating = partial != null,
+                    messageCount = count,
+                    recordReadingPosition = true,
+                    saveReadingPosition = { savedPosition = it },
                     jumpLabel = "Jump to latest",
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize(),
@@ -61,6 +67,7 @@ class ChatHistoryTest {
             list.requestScrollToItem(18, 12)
             draw()
             val readingPosition = firstVisibleMessage()
+            assertEquals(ChatReadingPosition((readingPosition as Int).toLong(), 12, messageCount), savedPosition)
             partial = "A reply begins.\nMore text arrives.\nThe streamed reply grows."
             draw()
             assertEquals(readingPosition, firstVisibleMessage())
@@ -71,6 +78,7 @@ class ChatHistoryTest {
             draw()
             assertEquals(readingPosition, firstVisibleMessage())
             assertEquals(12, list.firstVisibleItemScrollOffset)
+            assertEquals(ChatReadingPosition((readingPosition as Int).toLong(), 12, messageCount), savedPosition)
 
             list.requestScrollToItem(0)
             partial = "Another reply begins."
@@ -80,6 +88,7 @@ class ChatHistoryTest {
             partial = null
             draw()
             assertFalse(list.canScrollBackward)
+            assertNull(savedPosition)
         } finally {
             scene.close()
         }

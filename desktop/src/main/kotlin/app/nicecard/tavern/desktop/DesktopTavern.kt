@@ -12,6 +12,7 @@ import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.ChatGeneration
 import app.nicecard.tavern.ChatDraft
+import app.nicecard.tavern.ChatReadingPosition
 import app.nicecard.tavern.ChatImports
 import app.nicecard.tavern.ChatLibrary
 import app.nicecard.tavern.ChatTurn
@@ -112,6 +113,7 @@ internal class DesktopTavern(
     }
     private var request: Job? = null
     private var testingConnection: Job? = null
+    private var readingPositionWrite: Job? = null
 
     init {
         scope.launch {
@@ -156,6 +158,7 @@ internal class DesktopTavern(
     }
 
     fun open(id: UUID, revealMessageIndex: Int? = null) = work(tr("Couldn’t open this chat.", "无法打开此会话。")) {
+        readingPositionWrite?.join()
         val (session, draft) = withContext(Dispatchers.IO) {
             val chat = storage.open(id).copy(openingMessageIndex = revealMessageIndex)
             chat to drafts.load(id, chat.lastUserIndex)
@@ -720,7 +723,22 @@ internal class DesktopTavern(
         state.update { it.copy(draft = value) }
     }
 
-    suspend fun flushDrafts(): Boolean = drafts.flush()
+    fun rememberReadingPosition(id: UUID, position: ChatReadingPosition?) {
+        val current = state.value
+        val session = current.active?.takeIf { it.summary.id == id } ?: return
+        if (current.busy || session.readingPosition == position) return
+        state.update { it.copy(active = session.copy(readingPosition = position)) }
+        val previous = readingPositionWrite
+        readingPositionWrite = scope.launch {
+            previous?.join()
+            withContext(Dispatchers.IO) { runCatching { storage.writeReadingPosition(id, position) } }
+        }
+    }
+
+    suspend fun flushLocalChanges(): Boolean {
+        readingPositionWrite?.join()
+        return drafts.flush()
+    }
 
     fun testConnection(address: String, modelId: String, key: String) {
         val current = state.value

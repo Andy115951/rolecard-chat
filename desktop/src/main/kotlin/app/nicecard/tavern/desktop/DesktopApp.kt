@@ -178,13 +178,13 @@ fun main() = application {
         val quitEvents = desktop?.takeIf { it.isSupported(Desktop.Action.APP_QUIT_HANDLER) }
         quitEvents?.setQuitHandler { _, response ->
             scope.launch {
-                if (tavern.flushDrafts()) response.performQuit() else response.cancelQuit()
+                if (tavern.flushLocalChanges()) response.performQuit() else response.cancelQuit()
             }
         }
         onDispose { quitEvents?.setQuitHandler(null) }
     }
     Window(
-        onCloseRequest = { scope.launch { if (tavern.flushDrafts()) exitApplication() } },
+        onCloseRequest = { scope.launch { if (tavern.flushLocalChanges()) exitApplication() } },
         title = tr("NiceCard Tavern", "好人卡"),
         state = rememberWindowState(width = 1040.dp, height = 720.dp),
     ) {
@@ -700,7 +700,17 @@ private fun ColumnScope.ChatPane(
     var searching by remember(active.summary.id) { mutableStateOf(false) }
     var searchQuery by remember(active.summary.id) { mutableStateOf("") }
     var highlightedMessage by remember(active.summary.id) { mutableStateOf<Int?>(null) }
-    val messageList = key(active.summary.id) { rememberLazyListState() }
+    val messageList = key(active.summary.id) {
+        val initial = remember {
+            val saved = active.readingPosition?.takeIf {
+                it.messageCount == turns.size && it.messageKey in 0L until turns.size.toLong()
+            }
+            val index = active.openingMessageIndex ?: saved?.messageKey?.toInt()
+            if (index == null || index !in turns.indices) 0 to 0
+            else (turns.size - index) to (saved?.scrollOffset?.takeIf { active.openingMessageIndex == null } ?: 0)
+        }
+        rememberLazyListState(initial.first, initial.second)
+    }
     LaunchedEffect(active.summary.id, active.openingMessageIndex) {
         val index = active.openingMessageIndex ?: return@LaunchedEffect
         if (index in turns.indices) {
@@ -829,6 +839,9 @@ private fun ColumnScope.ChatPane(
     ChatHistory(
         state = messageList,
         generating = state.partial != null,
+        messageCount = turns.size,
+        recordReadingPosition = !state.busy,
+        saveReadingPosition = { tavern.rememberReadingPosition(active.summary.id, it) },
         jumpLabel = tr("Jump to latest", "回到最新消息"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp),
