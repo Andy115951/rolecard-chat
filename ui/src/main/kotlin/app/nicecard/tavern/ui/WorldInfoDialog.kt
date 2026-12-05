@@ -272,14 +272,15 @@ internal fun WorldInfoDialog(
 }
 
 @Composable
-private fun WorldInfoEntryDialog(
+internal fun WorldInfoEntryDialog(
     entry: WorldInfoEntry?,
     labels: WorldInfoEntryLabels,
     saving: Boolean,
     error: String?,
     onDismiss: () -> Unit,
     onSave: (WorldInfoEntryDetails) -> Unit,
-    onRemove: (String) -> Unit,
+    onRemove: ((String) -> Unit)? = null,
+    embedded: Boolean = false,
 ) {
     val initial = entry?.details
     val initialKeywords = initial?.keywords.orEmpty().joinToString("\n")
@@ -348,7 +349,7 @@ private fun WorldInfoEntryDialog(
     val invalidKeywords = keys.exceedsKeywordLimit(initial?.keywords)
     val missingKeywords = enabled && !alwaysOn && keys.none { it.isNotBlank() }
 
-    if (removing && entry != null) {
+    if (removing && entry != null && onRemove != null) {
         ConfirmRemovalDialog(
             itemName = entry.displayTitle(), heading = labels.confirmRemove, message = labels.removeMessage,
             removeLabel = labels.remove, dismissLabel = labels.cancel,
@@ -381,7 +382,7 @@ private fun WorldInfoEntryDialog(
                 )
                 WorldInfoToggle(labels.alwaysOn, alwaysOn, !saving) { alwaysOn = it }
                 WorldInfoToggle(labels.enabled, enabled, !saving) { enabled = it }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!embedded) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(
                         onClick = { focus.clearFocus(); showMatching = !showMatching },
                         enabled = !saving && (!showMatching || !invalidScanDepth && !invalidSecondary),
@@ -393,7 +394,7 @@ private fun WorldInfoEntryDialog(
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(if (showRules) labels.rules.hide else labels.rules.show) }
                 }
-                if (showMatching) {
+                if (!embedded && showMatching) {
                     val matchLabels = labels.matching
                     val anchor = remember { BringIntoViewRequester() }
                     OutlinedTextField(
@@ -417,7 +418,7 @@ private fun WorldInfoEntryDialog(
                         )
                     }
                 }
-                if (showRules) {
+                if (!embedded && showRules) {
                     val ruleLabels = labels.rules
                     val anchor = remember { BringIntoViewRequester() }
                     Text(ruleLabels.position, Modifier.bringIntoViewRequester(anchor), style = MaterialTheme.typography.titleSmall)
@@ -453,7 +454,7 @@ private fun WorldInfoEntryDialog(
                         }
                     }
                 }
-                if (entry != null) TextButton(
+                if (entry != null && onRemove != null) TextButton(
                     onClick = { removing = true }, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp),
                 ) { Text(labels.remove) }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }

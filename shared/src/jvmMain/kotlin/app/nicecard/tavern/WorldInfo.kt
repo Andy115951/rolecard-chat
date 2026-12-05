@@ -46,6 +46,9 @@ data class WorldInfoMatching(
 private fun List<String>.validKeywords(previous: List<String>?): Boolean =
     this == previous || size <= WorldInfo.MAX_ENTRY_KEYWORDS && all { it.length <= WorldInfo.MAX_ENTRY_TEXT }
 
+fun EmbeddedLoreEntry.editableDetails(): WorldInfoEntryDetails =
+    WorldInfoEntryDetails(title, keywords, content, enabled, alwaysOn)
+
 data class WorldInfoEntry(val id: String, val details: WorldInfoEntryDetails)
 
 data class WorldInfoSource(

@@ -79,7 +79,7 @@ In the standalone world info editor, open an entry’s **Advanced rules** to cho
 
 Open **Matching rules** on an entry to set whole-word matching, case sensitivity, the number of messages to scan, and a secondary keyword condition. A blank scan count uses the book’s default. Set it to 0 to skip chat messages. Clear the secondary keywords to remove their condition.
 
-In a character chat, open **World info → Card world info** to search or read entries embedded in its character card. Choose an entry to enable or disable it. The change applies to this chat’s card copy and is included in card exports, conversation branches, and ZIP backups.
+In a character chat, open **World info → Card world info** to search or read entries embedded in its character card. Choose an entry to edit its title, main keywords, text, or activation settings. The changes apply to this chat’s card copy and are included in card exports, conversation branches, and ZIP backups.
 
 In **More character settings**, you can edit the card’s system prompt and reply instructions. A blank system prompt uses the app’s roleplay prompt. Include `{{original}}` in a custom system prompt to insert that default. Card details show the saved text, and **Request preview** shows how it will be sent with any per-chat reply instructions. [Character Card V2 specification](https://github.com/malfoyslastname/character-card-spec-v2/blob/main/spec_v2.md#system_prompt)
 

@@ -112,30 +112,67 @@ object CharacterCards {
         return updated
     }
 
-    fun setEmbeddedLoreEnabled(bytes: ByteArray, index: Int, enabled: Boolean): ByteArray {
+    fun setEmbeddedLoreEnabled(bytes: ByteArray, index: Int, enabled: Boolean): ByteArray =
+        updateEmbeddedLore(bytes, index) { entry ->
+            if (entry.enabled == enabled) emptyMap() else mapOf("enabled" to enabled)
+        }
+
+    fun editEmbeddedLore(bytes: ByteArray, index: Int, details: WorldInfoEntryDetails): ByteArray =
+        updateEmbeddedLore(bytes, index) { entry ->
+            val before = entry.editableDetails()
+            require(details.rules == before.rules && details.validFor(before))
+            buildMap {
+                if (details.title != before.title) put("name", details.title)
+                if (details.keywords != before.keywords) put("keys", JSONArray(details.keywords))
+                if (details.content != before.content) put("content", details.content)
+                if (details.enabled != before.enabled) put("enabled", details.enabled)
+                if (details.alwaysOn != before.alwaysOn) put("constant", details.alwaysOn)
+            }
+        }
+
+    private fun updateEmbeddedLore(
+        bytes: ByteArray,
+        index: Int,
+        changesFor: (EmbeddedLoreEntry) -> Map<String, Any>,
+    ): ByteArray {
         require(bytes.size <= MAX_FILE_BYTES && index in 0 until MAX_EMBEDDED_LORE_ENTRIES)
         val png = if (isPng(bytes)) readPrimaryPngCard(bytes) else null
         if (png == null) require(bytes.size <= MAX_METADATA_BYTES)
         val root = JSONObject(png?.metadata ?: decodeMetadata(bytes))
-        if (png == null) parseJson(root, requireV3 = false)
+        val card = png?.card ?: parseJson(root, requireV3 = false)
         val entries = requireNotNull(root.embeddedEntries())
         val selected = entries.getJSONObject(index)
-        if (selected.optBoolean("enabled", true) == enabled) return bytes
-        selected.put("enabled", enabled)
+        val changes = changesFor(card.embeddedLore.first { it.index == index })
+        if (changes.isEmpty()) return bytes
+
+        // Match the entry before editing content or keywords, which are also used to identify it.
+        val alternateSource = if (png != null && entries.matchingEmbeddedEntries(selected).count() == 1) {
+            JSONObject(selected.toString())
+        } else null
+        selected.applyEmbeddedChanges(changes)
         val changed = root.encodedMetadata()
         if (png == null) return changed
 
-        // Alternate representations can have different ordering or different books.
-        val uniqueInPrimary = entries.matchingEmbeddedEntries(selected).count() == 1
         return updatePng(bytes) { metadata, chunk ->
             if (chunk == png.chunk) return@updatePng changed
-            if (!uniqueInPrimary) return@updatePng null
+            val source = alternateSource ?: return@updatePng null
             val alternate = JSONObject(metadata)
-            val match = alternate.embeddedEntries()?.matchingEmbeddedEntries(selected)?.singleOrNull()
-            if (match == null || match.optBoolean("enabled", true) == enabled) return@updatePng null
-            match.put("enabled", enabled)
-            alternate.encodedMetadata()
+            val match = alternate.embeddedEntries()?.matchingEmbeddedEntries(source)?.singleOrNull() ?: return@updatePng null
+            val previous = match.toString()
+            match.applyEmbeddedChanges(changes)
+            if (match.toString() == previous) null else alternate.encodedMetadata()
         }.also { require(it.size <= MAX_FILE_BYTES) }
+    }
+
+    private fun JSONObject.applyEmbeddedChanges(changes: Map<String, Any>) {
+        changes.forEach { (field, value) ->
+            if (field == "name") {
+                if (has("name")) put("name", value)
+                put("comment", value)
+            } else if (field != "enabled" || optBoolean("enabled", true) != value) {
+                put(field, value)
+            }
+        }
     }
 
     private fun JSONObject.encodedMetadata(): ByteArray =

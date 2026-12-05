@@ -1306,7 +1306,10 @@ private fun ColumnScope.ChatPane(
         remove = { worldInfoOpen = false; tavern.removeWorldInfo() },
         close = { worldInfoOpen = false },
         embedded = active.card?.embeddedLore?.takeIf { it.isNotEmpty() }?.let {
-            EmbeddedWorldInfoControls(it, state.feedback?.takeIf { it == embeddedWorldInfoSaveError() }, tavern::setEmbeddedLoreEnabled)
+            EmbeddedWorldInfoControls(
+                it, state.feedback?.takeIf { it == embeddedWorldInfoSaveError() },
+                tavern::setEmbeddedLoreEnabled, tavern::editEmbeddedLore,
+            )
         },
     )
     if (renaming) RenameChatDialog(

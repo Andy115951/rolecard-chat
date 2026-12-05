@@ -1587,6 +1587,7 @@ private fun ConversationScreen(
                 it,
                 state.error?.takeIf { it == R.string.error_embedded_world_info_save }?.let { stringResource(it) },
                 tavern::setEmbeddedLoreEnabled,
+                tavern::editEmbeddedLore,
             )
         },
     )

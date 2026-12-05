@@ -25,6 +25,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.EmbeddedLoreEntry
+import app.nicecard.tavern.WorldInfoEntry
+import app.nicecard.tavern.WorldInfoEntryDetails
+import app.nicecard.tavern.editableDetails
 
 internal data class EmbeddedWorldInfoLabels(
     val title: String,
@@ -39,6 +42,7 @@ internal data class EmbeddedWorldInfoControls(
     val entries: List<EmbeddedLoreEntry>,
     val error: String?,
     val setEnabled: (Int, Boolean) -> Unit,
+    val edit: (Int, WorldInfoEntryDetails, () -> Unit) -> Unit,
 )
 
 @Composable
@@ -50,8 +54,21 @@ internal fun EmbeddedWorldInfoDialog(
 ) {
     var search by rememberSaveable { mutableStateOf("") }
     var selectedIndex by rememberSaveable { mutableStateOf<Int?>(null) }
+    var editing by rememberSaveable { mutableStateOf(false) }
     val embedded = labels.embedded
     val selected = controls.entries.firstOrNull { it.index == selectedIndex }
+    if (editing && selected != null) {
+        WorldInfoEntryDialog(
+            entry = WorldInfoEntry(selected.index.toString(), selected.editableDetails()),
+            labels = labels.entry,
+            saving = saving,
+            error = controls.error,
+            onDismiss = { editing = false },
+            onSave = { details -> controls.edit(selected.index, details) { editing = false } },
+            embedded = true,
+        )
+        return
+    }
     val dismiss = { if (selected != null) selectedIndex = null else back() }
     AlertDialog(
         onDismissRequest = { if (!saving) dismiss() },
@@ -102,6 +119,11 @@ internal fun EmbeddedWorldInfoDialog(
                         Modifier.verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        TextButton(
+                            onClick = { editing = true },
+                            enabled = !saving,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(labels.entry.edit) }
                         Text(if (selected.enabled) labels.entry.enabled else labels.entry.disabled)
                         if (selected.skipped) Text(embedded.limited, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (selected.alwaysOn) Text(labels.entry.alwaysOn)

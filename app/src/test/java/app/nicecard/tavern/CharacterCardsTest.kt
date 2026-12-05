@@ -148,6 +148,48 @@ class CharacterCardsTest {
     }
 
     @Test
+    fun editsEmbeddedLoreInDualCardsAndUsesTheNewTriggerAfterBackupRestore() {
+        val gate = JSONObject("""
+            {"id":8,"keys":["gate"],"secondary_keys":["moon"],"selective":true,
+             "content":"The gate opens at dusk.","name":"Gate note","comment":"Gate memo","insertion_order":17,
+             "extensions":{"scan_depth":2,"selectiveLogic":0,"fixture_rule":"preserve"}}
+        """.trimIndent())
+        val other = JSONObject("""{"id":9,"keys":["harbor"],"content":"The harbor is quiet."}""")
+        val v2 = withEmbeddedEntries(fixture, other, gate)
+        val v3 = withEmbeddedEntries(v3Fixture, gate, other)
+        val note = "Synthetic image metadata".encodeToByteArray()
+        val source = pngWithCards("note" to note, "chara" to v2, "ccv3" to v3)
+        val original = CharacterCards.read(source)
+        val edit = original.embeddedLore.first().editableDetails().copy(
+            title = "Archive pier", keywords = listOf("pier"), content = "The lantern is kept at the pier.",
+        )
+        val edited = CharacterCards.editEmbeddedLore(source, 0, edit)
+        val editedV2 = CharacterCards.editEmbeddedLore(v2, 1, edit)
+        val editedV3 = CharacterCards.editEmbeddedLore(v3, 0, edit)
+        assertArrayEquals(pngWithCards("note" to note, "chara" to editedV2, "ccv3" to editedV3), edited)
+        assertSame(edited, CharacterCards.editEmbeddedLore(edited, 0, edit))
+        val stored = JSONObject(editedV3.decodeToString()).getJSONObject("data")
+            .getJSONObject("character_book").getJSONArray("entries").getJSONObject(0)
+        assertEquals(edit.title, stored.getString("name"))
+        assertEquals(edit.title, stored.getString("comment"))
+        assertEquals(17, stored.getInt("insertion_order"))
+        assertEquals(gate.getJSONObject("extensions").toString(), stored.getJSONObject("extensions").toString())
+
+        val backedUp = java.io.ByteArrayOutputStream().also {
+            ChatBackups.write(it, ChatBackup(edited, listOf(ChatTurn("user", "Look for the pier by moon."))))
+        }.toByteArray()
+        val restored = ChatBackups.read(backedUp.inputStream())
+        assertArrayEquals(edited, restored.originalCard)
+        val card = CharacterCards.read(requireNotNull(restored.originalCard))
+        assertEquals(listOf("moon"), card.embeddedLore.first().secondaryKeywords)
+        assertEquals(original.embeddedLore.last(), card.embeddedLore.last())
+        assertTrue(chatContext(card, restored.turns).any { edit.content in it.content })
+        assertFalse(chatContext(card, listOf(ChatTurn("user", "Look for the gate by moon."))).any { edit.content in it.content })
+        assertFalse(chatContext(card, listOf(ChatTurn("user", "Look for the pier."))).any { edit.content in it.content })
+        assertEquals(listOf("gate"), CharacterCards.read(source).embeddedLore.first().keywords)
+    }
+
+    @Test
     fun createsV2CardWithOptionalOpeningAndPreservesDescription() {
         val description = "守着一座虚构档案馆。\nKeeps \"the map\" folded."
         val bytes = CharacterCards.create(" Iona\nVale ", description, " ")
