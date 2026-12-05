@@ -37,7 +37,7 @@ Use **More → Chat settings → Generation settings** to adjust temperature and
 To remove a configuration, choose it from **Saved models** in **Model connection**, then select **Remove saved model**. The API key is removed when you remove the final model at that address. If you remove the default, the confirmation shows which saved model will take its place.
 
 In a conversation, use **Regenerate reply** to try another version of the latest model response. You can switch between the available replies. **Edit message** sends an edited user message in a new conversation using the preceding context, while the original history stays available.
-To explore another path, open a message’s menu and choose **Branch from here**. The new chat includes the selected message and everything before it. You can continue either conversation.
+To explore another path, open a message’s menu and choose **Branch from here**. The new chat includes the selected message and its preceding context. If the message has several reply versions, preview them and choose which one to use. You can continue either conversation.
 
 Use **Edit reply** in the assistant message menu to save a correction. Editing the latest reply creates another version in the current chat. Editing an earlier reply starts a new branch using the corrected text. Both edits are saved locally.
 

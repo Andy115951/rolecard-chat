@@ -120,6 +120,9 @@ import app.nicecard.tavern.ui.ConnectionTestControls
 import app.nicecard.tavern.ui.CharacterDialog
 import app.nicecard.tavern.ui.CharacterLabels
 import app.nicecard.tavern.ui.MessageBubble
+import app.nicecard.tavern.ui.BranchReplyDialog
+import app.nicecard.tavern.ui.BranchReplyLabels
+import app.nicecard.tavern.ui.ReplyVersionPager
 import app.nicecard.tavern.ui.MessageLabels
 import app.nicecard.tavern.ui.EditMessageDialog
 import app.nicecard.tavern.ui.EditMessageLabels
@@ -775,6 +778,7 @@ private fun ConversationScreen(
 ) {
     var editingId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var deletingMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
+    var branchingMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var renaming by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var editingRole by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var editingCharacter by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
@@ -907,6 +911,7 @@ private fun ConversationScreen(
             }
             items(chat.messages.asReversed(), key = { it.id }) { message ->
                 val own = message.role == "user"
+                val replies = chat.alternatives[message.id].orEmpty()
                 Column {
                     MessageBubble(
                         if (own) user else assistant,
@@ -921,7 +926,8 @@ private fun ConversationScreen(
                         searchResultLabel = if (highlightedMessageId == message.id) stringResource(R.string.search_result) else null,
                         branch = if (interactive) ({
                             focus.clearFocus()
-                            tavern.branchFromMessage(message.id)
+                            if (replies.size > 1 && message.content in replies) branchingMessageId = message.id
+                            else tavern.branchFromMessage(message.id)
                         }) else null,
                         continueReply = if (interactive && latestReply?.id == message.id && canExtendReply(message.content)) ({
                             focus.clearFocus()
@@ -933,7 +939,6 @@ private fun ConversationScreen(
                         }) else null,
                     )
                     if (chat.lastAssistantMessage?.id == message.id && !state.streaming) {
-                        val replies = chat.alternatives[message.id].orEmpty()
                         val regenerate = if (latestReply?.id == message.id) ({ tavern.send(SendAction.Regenerate) }) else null
                         if (regenerate != null || replies.size > 1) {
                             ReplyActions(
@@ -1126,6 +1131,29 @@ private fun ConversationScreen(
         onDismiss = { confirmingDeletion = false },
         onRemove = { confirmingDeletion = false; tavern.deleteArchivedChat(chat.conversation.id) },
     )
+    chat.messages.firstOrNull { it.id == branchingMessageId }?.let { message ->
+        val replies = chat.alternatives[message.id].orEmpty()
+        if (replies.size > 1 && message.content in replies) {
+            val context = LocalContext.current
+            BranchReplyDialog(
+                replies = replies,
+                current = message.content,
+                labels = BranchReplyLabels(
+                    title = stringResource(R.string.choose_branch_reply),
+                    current = stringResource(R.string.current_reply_version),
+                    previous = stringResource(R.string.previous_reply_short),
+                    next = stringResource(R.string.next_reply_short),
+                    position = { selected, count -> context.getString(R.string.reply_position, selected, count) },
+                    create = stringResource(R.string.create_reply_branch),
+                    cancel = stringResource(R.string.cancel),
+                ),
+                creating = state.working,
+                error = state.error?.takeIf { it == R.string.error_branch_chat }?.let { stringResource(it) },
+                close = { branchingMessageId = null },
+                create = { tavern.branchFromMessage(message.id, it) },
+            )
+        }
+    }
     chat.messages.firstOrNull { it.id == editingId }?.let { message ->
         val own = message.role == "user"
         val latest = message.id == chat.lastAssistantMessage?.id
@@ -1169,27 +1197,13 @@ private fun ReplyActions(
 ) {
     Column(Modifier.padding(start = 4.dp)) {
         if (selected >= 0 && count > 1) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(
-                    onClick = { switchReply(-1) },
-                    enabled = enabled && selected > 0,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(R.string.previous_reply))
-                }
-                Text(
-                    stringResource(R.string.reply_position, selected + 1, count),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                TextButton(
-                    onClick = { switchReply(1) },
-                    enabled = enabled && selected < count - 1,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(R.string.next_reply))
-                }
-            }
+            ReplyVersionPager(
+                selected, count, enabled,
+                previous = stringResource(R.string.previous_reply),
+                next = stringResource(R.string.next_reply),
+                position = stringResource(R.string.reply_position, selected + 1, count),
+                switchReply = switchReply,
+            )
         }
         if (regenerate != null) {
             TextButton(onClick = regenerate, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {

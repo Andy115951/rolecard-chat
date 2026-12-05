@@ -98,6 +98,9 @@ import app.nicecard.tavern.ui.RemoveSavedConnection
 import app.nicecard.tavern.ui.CharacterLibraryLabels
 import app.nicecard.tavern.ui.CharacterLibraryPicker
 import app.nicecard.tavern.ui.MessageBubble
+import app.nicecard.tavern.ui.BranchReplyDialog
+import app.nicecard.tavern.ui.BranchReplyLabels
+import app.nicecard.tavern.ui.ReplyVersionPager
 import app.nicecard.tavern.ui.MessageLabels
 import app.nicecard.tavern.ui.EditMessageDialog
 import app.nicecard.tavern.ui.EditMessageLabels
@@ -517,6 +520,7 @@ private fun ColumnScope.ChatPane(
     val interactive = !state.busy && state.partial == null
     var edit by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var deletingMessage by remember(active.summary.id) { mutableStateOf<Int?>(null) }
+    var branchingMessage by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var renaming by remember(active.summary.id) { mutableStateOf(false) }
     var editingRole by remember(active.summary.id) { mutableStateOf(false) }
     var editingCharacter by remember(active.summary.id) { mutableStateOf(false) }
@@ -627,6 +631,7 @@ private fun ColumnScope.ChatPane(
         itemsIndexed(turns.asReversed(), key = { reversed, _ -> turns.lastIndex - reversed }) { reversed, turn ->
             val index = turns.lastIndex - reversed
             val own = turn.role == "user"
+            val replies = active.backup.alternatives[index].orEmpty()
             MessageBubble(
                 if (own) user else assistant,
                 turn.content, own, messageLabels, copy = copy,
@@ -637,7 +642,8 @@ private fun ColumnScope.ChatPane(
                 searchResultLabel = if (highlightedMessage == index) tr("Search result", "搜索结果") else null,
                 branch = if (interactive) ({
                     focus.clearFocus()
-                    tavern.branchFromMessage(index)
+                    if (replies.size > 1 && turn.content in replies) branchingMessage = index
+                    else tavern.branchFromMessage(index)
                 }) else null,
                 continueReply = if (interactive && index == turns.lastIndex && canRegenerate(turns) && canExtendReply(turn.content)) ({
                     focus.clearFocus()
@@ -657,9 +663,13 @@ private fun ColumnScope.ChatPane(
         if (selected >= 0 || regenerate) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (selected >= 0) {
-                    TextButton(onClick = { tavern.switchReply(-1) }, enabled = selected > 0) { Text(tr("Previous", "上一个")) }
-                    Text("${selected + 1} / ${replies.size}")
-                    TextButton(onClick = { tavern.switchReply(1) }, enabled = selected < replies.lastIndex) { Text(tr("Next", "下一个")) }
+                    ReplyVersionPager(
+                        selected, replies.size, interactive,
+                        previous = tr("Previous", "上一个"),
+                        next = tr("Next", "下一个"),
+                        position = "${selected + 1} / ${replies.size}",
+                        switchReply = tavern::switchReply,
+                    )
                 }
                 if (regenerate) {
                     TextButton(onClick = { tavern.send(ReplyAction.Regenerate) }) { Text(tr("Regenerate", "重新生成")) }
@@ -843,6 +853,29 @@ private fun ColumnScope.ChatPane(
         onRemoveRole = { tavern.removeUserRole(it) },
         onSave = { role -> tavern.changeUserRole(role.name, role.description) { editingRole = false } },
     )
+    branchingMessage?.let { index ->
+        val current = turns.getOrNull(index)?.content
+        val replies = active.backup.alternatives[index].orEmpty()
+        if (current != null && replies.size > 1 && current in replies) {
+            BranchReplyDialog(
+                replies = replies,
+                current = current,
+                labels = BranchReplyLabels(
+                    title = tr("Choose a reply for the branch", "选择分支回复"),
+                    current = tr("Current", "当前"),
+                    previous = tr("Previous", "上一个"),
+                    next = tr("Next", "下一个"),
+                    position = { selected, count -> "$selected / $count" },
+                    create = tr("Create branch", "创建分支"),
+                    cancel = tr("Cancel", "取消"),
+                ),
+                creating = state.busy,
+                error = state.feedback?.takeIf { it == branchChatError() },
+                close = { branchingMessage = null },
+                create = { tavern.branchFromMessage(index, it) },
+            )
+        }
+    }
     deletingMessage?.let { index ->
         turns.getOrNull(index)?.let { turn ->
             ConfirmRemovalDialog(

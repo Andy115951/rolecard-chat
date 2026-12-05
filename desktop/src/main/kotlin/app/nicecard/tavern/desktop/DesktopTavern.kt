@@ -819,10 +819,12 @@ internal class DesktopTavern(
         }
     }
 
-    fun branchFromMessage(index: Int) {
+    fun branchFromMessage(index: Int, reply: String? = null) {
         val session = state.value.active ?: return
-        if (index !in session.backup.turns.indices) return
-        createBranch(prefixBackup(session, index), session.modelOverride)
+        val message = session.backup.turns.getOrNull(index) ?: return
+        if (reply != null && (message.role != "assistant" || reply !in session.backup.alternatives[index].orEmpty())) return
+        val prefix = prefixBackup(session, index)
+        createBranch(if (reply != null) prefix.withReplyVersion(reply) else prefix, session.modelOverride)
     }
 
     private fun prefixBackup(session: DesktopSession, index: Int): ChatBackup {
@@ -835,7 +837,7 @@ internal class DesktopTavern(
     }
 
     private fun createBranch(backup: ChatBackup, modelOverride: String?) {
-        work(tr("Couldn’t create a branch from this message.", "无法从这条消息创建分支。")) {
+        work(branchChatError()) {
             if (!drafts.flush()) return@work
             openNew(withContext(Dispatchers.IO) { storage.create(backup, modelOverride = modelOverride) })
         }
@@ -934,6 +936,8 @@ internal fun outputLimitError() = tr(
 )
 
 private fun chatModelSaveError() = tr("Couldn’t save this chat’s model.", "无法保存此会话的模型。")
+
+internal fun branchChatError() = tr("Couldn’t create a branch from this message.", "无法从这条消息创建分支。")
 
 internal fun userRoleSaveError() = tr("Couldn’t save your role.", "无法保存你的角色设定。")
 

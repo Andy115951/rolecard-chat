@@ -252,6 +252,11 @@
     <string name="reply_position">%1$d / %2$d</string>
     <string name="edit_message">Edit message</string>
     <string name="branch_from_message">Branch from here</string>
+    <string name="choose_branch_reply">Choose a reply for the branch</string>
+    <string name="current_reply_version">Current</string>
+    <string name="previous_reply_short">Previous</string>
+    <string name="next_reply_short">Next</string>
+    <string name="create_reply_branch">Create branch</string>
     <string name="branch_title">Branch · %1$s</string>
     <string name="error_branch_chat">Couldn’t create a branch from this message.</string>
     <string name="message_actions">Message actions</string>

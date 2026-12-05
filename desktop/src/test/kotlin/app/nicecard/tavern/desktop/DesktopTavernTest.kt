@@ -175,7 +175,7 @@ class DesktopTavernTest {
     }
 
     @Test
-    fun branchesThroughSelectedReplyAndKeepsOriginalArchiveAndDraft() = runBlocking {
+    fun branchesThroughAnAlternateReplyAndKeepsOriginalArchiveAndDraft() = runBlocking {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val card = """{"spec":"chara_card_v2","spec_version":"2.0","data":{"name":"Iona"}}""".encodeToByteArray()
         val turns = listOf(
@@ -198,7 +198,11 @@ class DesktopTavernTest {
                 withTimeout(5_000) { tavern.state.first { !it.busy } }
                 tavern.open(source.summary.id)?.join()
                 tavern.draft("A question for the original conversation")
-                tavern.branchFromMessage(1)
+                tavern.branchFromMessage(1, "A reply outside the saved versions.")
+                assertEquals(source.summary.id, tavern.state.value.active?.summary?.id)
+                assertFalse(tavern.state.value.busy)
+                val selected = alternatives.getValue(1).first()
+                tavern.branchFromMessage(1, selected)
 
                 val state = withTimeout(5_000) {
                     tavern.state.first { !it.busy && it.active?.summary?.id != source.summary.id }
@@ -206,13 +210,24 @@ class DesktopTavernTest {
                 val branch = store.open(requireNotNull(state.active).summary.id)
                 assertEquals(tr("Branch · Garden", "分支 · Garden"), branch.summary.title)
                 assertFalse(branch.summary.isArchived)
-                assertEquals(turns.take(2), branch.backup.turns)
+                assertEquals(listOf(turns.first(), ChatTurn("assistant", selected)), branch.backup.turns)
                 assertEquals(mapOf(1 to alternatives.getValue(1)), branch.backup.alternatives)
                 assertArrayEquals(card, branch.backup.originalCard)
                 assertEquals("Mira", branch.backup.userName)
                 assertEquals("", state.draft)
                 assertNull(store.readDraft(branch.summary.id))
                 assertEquals(0, server.requestCount)
+
+                server.enqueue(stream("Beyond the fountain."))
+                tavern.draft("Where does that lead?")
+                tavern.send()
+                withTimeout(5_000) {
+                    tavern.state.first { it.partial == null && it.active?.backup?.turns?.lastOrNull()?.content == "Beyond the fountain." }
+                }
+                val request = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8()
+                assertTrue(request.contains(selected))
+                assertFalse(request.contains(turns[1].content))
+                assertFalse(request.contains(turns[3].content))
 
                 tavern.open(source.summary.id)?.join()
                 val original = requireNotNull(tavern.state.value.active)

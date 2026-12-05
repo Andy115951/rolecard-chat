@@ -641,12 +641,16 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
-    fun branchFromMessage(messageId: Long) {
+    fun branchFromMessage(messageId: Long, reply: String? = null) {
         val chat = ui.value.active ?: return
         val index = chat.messages.indexOfFirst { it.id == messageId }
-        if (index == -1) return
+        val message = chat.messages.getOrNull(index) ?: return
+        if (reply != null && (message.role != "assistant" || reply !in chat.alternatives[messageId].orEmpty())) return
         work(R.string.error_branch_chat) {
-            val backup = withContext(Dispatchers.IO) { prefixBackup(chat, index) }
+            val backup = withContext(Dispatchers.IO) {
+                val prefix = prefixBackup(chat, index)
+                if (reply != null) prefix.withReplyVersion(reply) else prefix
+            }
             openCreatedChat(backup, chat.card, chat.conversation.modelOverride)
         }
     }

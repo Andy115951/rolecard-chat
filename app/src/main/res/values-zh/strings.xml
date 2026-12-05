@@ -252,6 +252,11 @@
     <string name="reply_position">%1$d / %2$d</string>
     <string name="edit_message">编辑消息</string>
     <string name="branch_from_message">从这里分支</string>
+    <string name="choose_branch_reply">选择分支回复</string>
+    <string name="current_reply_version">当前</string>
+    <string name="previous_reply_short">上一个</string>
+    <string name="next_reply_short">下一个</string>
+    <string name="create_reply_branch">创建分支</string>
     <string name="branch_title">分支 · %1$s</string>
     <string name="error_branch_chat">无法从这条消息创建分支。</string>
     <string name="message_actions">消息操作</string>
