@@ -48,6 +48,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -84,6 +86,7 @@ import app.nicecard.tavern.UserRole
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.canExtendReply
 import app.nicecard.tavern.cleanConversationTitle
+import app.nicecard.tavern.chatDraftWithQuote
 import app.nicecard.tavern.memoryDraftWithMessage
 import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.ChatComposer
@@ -664,6 +667,7 @@ private fun ColumnScope.ChatPane(
     var worldInfoOpen by remember(active.summary.id) { mutableStateOf(false) }
     var memoryOpen by remember(active.summary.id) { mutableStateOf(false) }
     var memoryMessageIndex by remember(active.summary.id) { mutableStateOf<Int?>(null) }
+    var quoteMessageIndex by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var replyInstructionsOpen by remember(active.summary.id) { mutableStateOf(false) }
     var generationOpen by remember(active.summary.id) { mutableStateOf(false) }
     var requestPreviewOpen by remember(active.summary.id) { mutableStateOf(false) }
@@ -681,12 +685,26 @@ private fun ColumnScope.ChatPane(
         tavern.clearOpeningMessage(active.summary.id, index)
     }
     val focus = LocalFocusManager.current
+    val composerFocus = remember { FocusRequester() }
+    var focusDraft by remember { mutableStateOf(false) }
+    LaunchedEffect(focusDraft) {
+        if (focusDraft) {
+            composerFocus.requestFocus()
+            focusDraft = false
+        }
+    }
+    val saveQuotedDraft: (String) -> Unit = { draft ->
+        tavern.draft(draft)
+        quoteMessageIndex = null
+        focusDraft = true
+    }
     val scope = rememberCoroutineScope()
     val assistant = active.card?.name ?: tr("Assistant", "助手")
     val user = active.backup.userName.ifBlank { tr("You", "你") }
     val messageLabels = MessageLabels(
         tr("Message actions", "消息操作"),
         tr("Copy message", "复制消息"),
+        tr("Quote message", "引用消息"),
         tr("Add to memory", "加入会话记忆"),
         tr("Copy code", "复制代码"),
         tr("Edit message", "编辑消息"),
@@ -793,9 +811,10 @@ private fun ColumnScope.ChatPane(
         itemsIndexed(turns.asReversed(), key = { reversed, _ -> turns.lastIndex - reversed }) { reversed, turn ->
             val index = turns.lastIndex - reversed
             val own = turn.role == "user"
+            val speaker = turn.speakerName ?: if (own) user else assistant
             val replies = active.backup.alternatives[index].orEmpty()
             MessageBubble(
-                turn.speakerName ?: if (own) user else assistant,
+                speaker,
                 turn.content, own, messageLabels, copy = copy,
                 edit = if (interactive) ({
                     focus.clearFocus()
@@ -823,6 +842,14 @@ private fun ColumnScope.ChatPane(
                     focus.clearFocus()
                     memoryMessageIndex = index
                     memoryOpen = true
+                }) else null,
+                quote = if (interactive && !state.committingMessage && turn.content.isNotBlank()) ({
+                    val draft = chatDraftWithQuote(tavern.state.value.draft, speaker, turn.content)
+                    if (draft.length <= MAX_CHAT_DRAFT_LENGTH) saveQuotedDraft(draft)
+                    else {
+                        focus.clearFocus()
+                        quoteMessageIndex = index
+                    }
                 }) else null,
             )
         }
@@ -862,12 +889,34 @@ private fun ColumnScope.ChatPane(
             onAction = { if (state.partial != null) tavern.stop() else tavern.send() },
             modifier = Modifier.fillMaxWidth(),
             committingMessage = state.committingMessage,
+            inputModifier = Modifier.focusRequester(composerFocus),
         )
     }
     if (interactive && state.feedback in listOf(generationRejectedError(), outputLimitError(), requestSizeError())) {
         TextButton(onClick = { focus.clearFocus(); generationOpen = true }, modifier = Modifier.heightIn(min = 48.dp)) {
             Text(tr("Generation settings", "生成设置"))
         }
+    }
+    quoteMessageIndex?.let { turns.getOrNull(it) }?.let { turn ->
+        val speaker = turn.speakerName ?: if (turn.role == "user") user else assistant
+        EditMessageDialog(
+            before = state.draft,
+            initialText = chatDraftWithQuote(state.draft, speaker, turn.content),
+            maxLength = MAX_CHAT_DRAFT_LENGTH,
+            trimText = false,
+            labels = EditMessageLabels(
+                title = tr("Shorten quoted draft", "缩减引用草稿"),
+                hint = tr("Shorten the quote or your reply, then save it to the chat draft.", "缩短引用或回复内容，然后保存到聊天草稿。"),
+                field = tr("Message", "消息"),
+                lengthWarning = messageLengthWarning(),
+                confirm = tr("Save", "保存"),
+                cancel = tr("Cancel", "取消"),
+            ),
+            saving = !interactive || state.committingMessage,
+            scrollable = true,
+            onDismiss = { quoteMessageIndex = null },
+            onSave = saveQuotedDraft,
+        )
     }
     edit?.let { index ->
         turns.getOrNull(index)?.let { turn ->

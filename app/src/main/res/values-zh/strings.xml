@@ -380,6 +380,9 @@
     <string name="error_branch_chat">无法从这条消息创建分支。</string>
     <string name="message_actions">消息操作</string>
     <string name="copy_message">复制消息</string>
+    <string name="quote_message">引用消息</string>
+    <string name="quote_draft_title">缩减引用草稿</string>
+    <string name="quote_draft_hint">缩短引用或回复内容，然后保存到聊天草稿。</string>
     <string name="add_message_to_memory">加入会话记忆</string>
     <string name="open_external_link">打开外部链接？</string>
     <string name="open_link">打开链接</string>

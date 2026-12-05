@@ -77,6 +77,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -965,6 +967,7 @@ private fun ConversationScreen(
     var worldInfoOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var memoryOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var memoryMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
+    var quoteMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var replyInstructionsOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var generationOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var requestPreviewOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
@@ -983,6 +986,19 @@ private fun ConversationScreen(
         tavern.clearOpeningMessage(chat.conversation.id, messageId)
     }
     val focus = LocalFocusManager.current
+    val composerFocus = remember { FocusRequester() }
+    var focusDraft by remember { mutableStateOf(false) }
+    LaunchedEffect(focusDraft) {
+        if (focusDraft) {
+            composerFocus.requestFocus()
+            focusDraft = false
+        }
+    }
+    val saveQuotedDraft: (String) -> Unit = { draft ->
+        tavern.setDraft(draft)
+        quoteMessageId = null
+        focusDraft = true
+    }
     val scope = rememberCoroutineScope()
     val latestReply = chat.latestReply
     val interactive = !state.working && !state.streaming
@@ -992,6 +1008,7 @@ private fun ConversationScreen(
     val messageLabels = MessageLabels(
         stringResource(R.string.message_actions),
         stringResource(R.string.copy_message),
+        stringResource(R.string.quote_message),
         stringResource(R.string.add_message_to_memory),
         stringResource(R.string.copy_code),
         stringResource(R.string.edit_message),
@@ -1103,10 +1120,11 @@ private fun ConversationScreen(
             }
             items(chat.messages.asReversed(), key = { it.id }) { message ->
                 val own = message.role == "user"
+                val speaker = message.speakerName ?: if (own) user else assistant
                 val replies = chat.alternatives[message.id].orEmpty()
                 Column {
                     MessageBubble(
-                        message.speakerName ?: if (own) user else assistant,
+                        speaker,
                         message.content,
                         own,
                         labels = messageLabels,
@@ -1137,6 +1155,14 @@ private fun ConversationScreen(
                             focus.clearFocus()
                             memoryMessageId = message.id
                             memoryOpen = true
+                        }) else null,
+                        quote = if (interactive && !state.committingMessage && message.content.isNotBlank()) ({
+                            val draft = chatDraftWithQuote(tavern.ui.value.draft, speaker, message.content)
+                            if (draft.length <= MAX_CHAT_DRAFT_LENGTH) saveQuotedDraft(draft)
+                            else {
+                                focus.clearFocus()
+                                quoteMessageId = message.id
+                            }
                         }) else null,
                     )
                     if (chat.lastAssistantMessage?.id == message.id && !state.streaming) {
@@ -1217,8 +1243,30 @@ private fun ConversationScreen(
                 onAction = { if (state.streaming) tavern.stop() else tavern.send(SendAction.Send) },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 committingMessage = state.committingMessage,
+                inputModifier = Modifier.focusRequester(composerFocus),
             )
         }
+    }
+    quoteMessageId?.let { id -> chat.messages.firstOrNull { it.id == id } }?.let { message ->
+        val speaker = message.speakerName ?: if (message.role == "user") user else assistant
+        EditMessageDialog(
+            before = state.draft,
+            initialText = chatDraftWithQuote(state.draft, speaker, message.content),
+            maxLength = MAX_CHAT_DRAFT_LENGTH,
+            trimText = false,
+            labels = EditMessageLabels(
+                title = stringResource(R.string.quote_draft_title),
+                hint = stringResource(R.string.quote_draft_hint),
+                field = stringResource(R.string.message_label),
+                lengthWarning = stringResource(R.string.message_too_long, MAX_CHAT_DRAFT_LENGTH),
+                confirm = stringResource(R.string.save_chat_title),
+                cancel = stringResource(R.string.cancel),
+            ),
+            saving = !interactive || state.committingMessage,
+            scrollable = true,
+            onDismiss = { quoteMessageId = null },
+            onSave = saveQuotedDraft,
+        )
     }
     if (searching) ChatMessageSearchDialog(
         labels = ChatMessageSearchLabels(

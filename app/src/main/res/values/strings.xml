@@ -380,6 +380,9 @@
     <string name="error_branch_chat">Couldn’t create a branch from this message.</string>
     <string name="message_actions">Message actions</string>
     <string name="copy_message">Copy message</string>
+    <string name="quote_message">Quote message</string>
+    <string name="quote_draft_title">Shorten quoted draft</string>
+    <string name="quote_draft_hint">Shorten the quote or your reply, then save it to the chat draft.</string>
     <string name="add_message_to_memory">Add to memory</string>
     <string name="open_external_link">Open external link?</string>
     <string name="open_link">Open link</string>

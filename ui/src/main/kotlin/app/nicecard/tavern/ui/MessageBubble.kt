@@ -48,6 +48,7 @@ import kotlinx.coroutines.withContext
 data class MessageLabels(
     val actions: String,
     val copy: String,
+    val quote: String,
     val addToMemory: String,
     val copyCode: String,
     val edit: String,
@@ -74,6 +75,7 @@ fun MessageBubble(
     nextReply: (() -> Unit)? = null,
     delete: (() -> Unit)? = null,
     addToMemory: (() -> Unit)? = null,
+    quote: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val destination = remember(content) { mutableStateOf<String?>(null) }
@@ -99,11 +101,11 @@ fun MessageBubble(
                         color = if (own) scheme.onPrimaryContainer else scheme.primary,
                     )
                     if (copy != null || edit != null || branch != null || continueReply != null ||
-                        nextReply != null || delete != null || addToMemory != null
+                        nextReply != null || delete != null || addToMemory != null || quote != null
                     ) {
                         MessageActions(
                             labels, if (own) labels.edit else labels.editReply,
-                            copy?.let { { it(content) } }, edit, branch, continueReply, nextReply, delete, addToMemory,
+                            copy?.let { { it(content) } }, edit, branch, continueReply, nextReply, delete, addToMemory, quote,
                         )
                     }
                 }
@@ -134,6 +136,7 @@ private fun MessageActions(
     nextReply: (() -> Unit)?,
     delete: (() -> Unit)?,
     addToMemory: (() -> Unit)?,
+    quote: (() -> Unit)?,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
@@ -147,6 +150,10 @@ private fun MessageActions(
             if (copy != null) DropdownMenuItem(
                 text = { Text(labels.copy) },
                 onClick = { open = false; copy() },
+            )
+            if (quote != null) DropdownMenuItem(
+                text = { Text(labels.quote) },
+                onClick = { open = false; quote() },
             )
             if (addToMemory != null) DropdownMenuItem(
                 text = { Text(labels.addToMemory) },

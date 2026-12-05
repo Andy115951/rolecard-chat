@@ -28,6 +28,7 @@ fun ChatComposer(
     onAction: () -> Unit,
     modifier: Modifier = Modifier,
     committingMessage: Boolean = false,
+    inputModifier: Modifier = Modifier,
 ) {
     Row(
         modifier,
@@ -39,7 +40,7 @@ fun ChatComposer(
             onValueChange = changeDraft,
             label = fieldLabel,
             lengthWarning = lengthWarning,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).then(inputModifier),
             maxLines = 4,
             enabled = !working && !committingMessage,
         )

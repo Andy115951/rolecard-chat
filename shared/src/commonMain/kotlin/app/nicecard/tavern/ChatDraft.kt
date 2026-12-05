@@ -2,6 +2,15 @@ package app.nicecard.tavern
 
 const val MAX_CHAT_DRAFT_LENGTH = 24_000
 
+fun chatDraftWithQuote(draft: String, speaker: String, content: String): String = buildString {
+    append(draft)
+    append("\n\n> [").append(cleanConversationTitle(speaker)).append("]\n>")
+    content.trimEnd().lineSequence().forEach { line ->
+        append("\n>")
+        if (line.isNotEmpty()) append(' ').append(line)
+    }
+}
+
 // A committed user turn advances this position, consuming the draft even if the
 // app exits before the draft entry can be removed.
 data class ChatDraft(
