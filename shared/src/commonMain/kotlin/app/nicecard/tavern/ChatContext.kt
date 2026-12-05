@@ -149,22 +149,33 @@ private const val LORE_SCAN_CHARACTER_LIMIT = 24_000
 const val MAX_CONVERSATION_MEMORY_LENGTH = 4_000
 const val MAX_USER_PERSONA_LENGTH = 2_000
 private const val OMITTED_PREFIX = "[Earlier part of this message omitted]\n"
+private const val SPEAKER_GUIDANCE =
+    "A leading [Speaker: …] line identifies who spoke an earlier assistant message. Use the current role for new replies. " +
+        "When continuing a marked reply from where it ended, write in its original speaker's voice."
+
+internal fun ChatTurn.historicalSpeakerPrefix(): String {
+    if (role != "assistant") return ""
+    val name = speakerName?.let(::cleanConversationTitle).orEmpty()
+    return if (name.isEmpty()) "" else "[Speaker: $name]\n"
+}
 
 private data class RecentHistory(val turns: List<ChatTurn>, val shortenedFirst: Boolean = false)
 
 private fun recentHistory(history: List<ChatTurn>, characterLimit: Int): RecentHistory {
     val latest = history.lastOrNull() ?: return RecentHistory(emptyList())
     val turns = mutableListOf(latest)
-    var remaining = characterLimit - latest.content.length
+    var remaining = characterLimit - latest.content.length - latest.historicalSpeakerPrefix().length
     for (index in history.lastIndex - 1 downTo 0) {
         if (remaining <= 0) break
         val turn = history[index]
-        if (turn.content.length <= remaining) {
+        val prefixLength = turn.historicalSpeakerPrefix().length
+        val length = turn.content.length + prefixLength
+        if (length <= remaining) {
             turns.add(turn)
-            remaining -= turn.content.length
+            remaining -= length
             continue
         }
-        val excerptLength = remaining - OMITTED_PREFIX.length
+        val excerptLength = remaining - prefixLength - OMITTED_PREFIX.length
         if (excerptLength <= 0) break
         var start = turn.content.length - excerptLength
         if (turn.content[start].isLowSurrogate() && turn.content[start - 1].isHighSurrogate()) start++
@@ -185,9 +196,14 @@ fun chatContext(
     historyLength: HistoryLength = HistoryLength.Standard,
 ): List<ChatTurn> {
     val (recent, shortenedFirst) = recentHistory(history, historyLength.characters)
-    val requestHistory = if (shortenedFirst) recent.toMutableList().apply {
-        this[0] = first().copy(content = OMITTED_PREFIX + first().content)
-    } else recent
+    var hasHistoricalSpeaker = false
+    val requestHistory = recent.mapIndexed { index, turn ->
+        val speaker = turn.historicalSpeakerPrefix()
+        if (speaker.isNotEmpty()) hasHistoricalSpeaker = true
+        val omitted = if (shortenedFirst && index == 0) OMITTED_PREFIX else ""
+        if (speaker.isEmpty() && omitted.isEmpty()) turn else turn.copy(content = speaker + omitted + turn.content)
+    }
+    val speakerGuidance = SPEAKER_GUIDANCE.takeIf { hasHistoricalSpeaker }
     val attached = worldInfo?.let { it.entries.activeLore(recent, it.scanDepth, it.recursive) }.orEmpty()
     val memoryBlock = memory.take(MAX_CONVERSATION_MEMORY_LENGTH).takeIf(String::isNotBlank)
         ?.let { "Conversation memory\n$it" }
@@ -199,7 +215,7 @@ fun chatContext(
         val name = if (hasUserRole) "User name: ${userName.ifBlank { DEFAULT_USER_NAME }}" else null
         val system = listOfNotNull(
             setting.takeIf(String::isNotBlank)?.let { addNames(it, "Assistant", userName) },
-            name, personaBlock, memoryBlock,
+            name, personaBlock, memoryBlock, speakerGuidance,
         ).joinToString("\n\n")
         return if (system.isEmpty()) requestHistory else listOf(ChatTurn("system", system)) + requestHistory
     }
@@ -219,7 +235,7 @@ fun chatContext(
         if (card.examples.isNotBlank()) add("Example dialogue:\n${card.examples}")
         if (card.postHistory.isNotBlank()) add(card.postHistory)
     }.filter { it.isNotBlank() }.joinToString("\n\n")
-    val system = listOfNotNull(addNames(statement, card.chatName, userName), personaBlock, memoryBlock)
+    val system = listOfNotNull(addNames(statement, card.chatName, userName), personaBlock, memoryBlock, speakerGuidance)
         .joinToString("\n\n")
     return listOf(ChatTurn("system", system)) + requestHistory
 }

@@ -776,7 +776,7 @@ internal class DesktopTavern(
                         userPersona = session.backup.userPersona,
                         historyLength = session.backup.generationSettings.historyLength,
                     )
-                    if (action == ReplyAction.Continue) request + continueReplyPrompt else request
+                    if (action == ReplyAction.Continue) request + continueReplyPrompt(history.last()) else request
                 }
                 model.reply(connection, context, session.backup.generationSettings).collect { delta ->
                     result.append(delta)

@@ -10,7 +10,6 @@ import app.nicecard.tavern.ChatDraft
 import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.ChatImports
 import app.nicecard.tavern.ChatTurn
-import app.nicecard.tavern.continueReplyPrompt
 import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.ConnectionId
 import app.nicecard.tavern.ConnectionProfiles
@@ -1509,26 +1508,43 @@ class DesktopTavernTest {
                 }.active!!
                 assertNull(regenerated.backup.turns.last().speakerName)
                 assertEquals(listOf(formerSpeaker, formerSpeaker, null), regenerated.backup.versionsAt(1).map { it.speakerName })
-                requireNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+                val regeneration = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8()
+                assertFalse(regeneration.contains("[Speaker:"))
                 tavern.switchReply(-1)
                 withTimeout(5_000) {
                     tavern.state.first { !it.busy && it.active?.backup?.turns == frozen }
                 }
 
+                val extendedReply = "On the blue shelf. Beside the lantern."
+                server.enqueue(stream(" Beside the lantern."))
+                tavern.send(ReplyAction.Continue)
+                val continued = withTimeout(5_000) {
+                    tavern.state.first { it.partial == null && it.active?.backup?.turns?.lastOrNull()?.content == extendedReply }
+                }.active!!
+                assertEquals(ChatTurn("assistant", extendedReply, formerSpeaker), continued.backup.turns.last())
+                val continuation = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8()
+                val continuationMessages = JSONObject(continuation).getJSONArray("messages")
+                assertEquals("[Speaker: $formerSpeaker]\n${turns[1].content}", continuationMessages.getJSONObject(2).getString("content"))
+                assertEquals("user", continuationMessages.getJSONObject(3).getString("role"))
+                assertTrue(continuationMessages.getJSONObject(3).getString("content").contains("marked speaker's voice"))
+
                 server.enqueue(stream("Follow the steps."))
                 tavern.draft("Which way now?")
                 tavern.send()
-                withTimeout(5_000) {
+                val sent = withTimeout(5_000) {
                     tavern.state.first { it.partial == null && it.active?.backup?.turns?.lastOrNull()?.content == "Follow the steps." }
-                }
+                }.active!!
+                assertNull(sent.backup.turns.last().speakerName)
                 val request = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8()
                 val messages = JSONObject(request).getJSONArray("messages")
                 val prompt = messages.getJSONObject(0).getString("content")
                 assertTrue(prompt.contains("Character: Arden"))
                 assertTrue(prompt.contains("Keeps the second archive."))
                 assertFalse(prompt.contains("Keeps the first archive."))
+                assertTrue(prompt.contains("leading [Speaker: …]"))
                 assertEquals(turns[0].content, messages.getJSONObject(1).getString("content"))
-                assertEquals(turns[1].content, messages.getJSONObject(2).getString("content"))
+                assertEquals("assistant", messages.getJSONObject(2).getString("role"))
+                assertEquals("[Speaker: $formerSpeaker]\n$extendedReply", messages.getJSONObject(2).getString("content"))
 
                 requireNotNull(tavern.open(source.summary.id)).join()
                 assertNull(tavern.state.value.active?.card)
@@ -2162,8 +2178,8 @@ class DesktopTavernTest {
                 val messages = JSONObject(request).getJSONArray("messages")
                 assertEquals(3, messages.length())
                 assertEquals(partial, messages.getJSONObject(1).getString("content"))
-                assertEquals(continueReplyPrompt.role, messages.getJSONObject(2).getString("role"))
-                assertEquals(continueReplyPrompt.content, messages.getJSONObject(2).getString("content"))
+                assertEquals("user", messages.getJSONObject(2).getString("role"))
+                assertTrue(messages.getJSONObject(2).getString("content").startsWith("Continue your last reply from where it ended."))
                 assertFalse(request.contains("A separate unsent question."))
                 val completed = "It is past the fountain."
                 val persisted = store.open(id).backup

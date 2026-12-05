@@ -495,6 +495,32 @@ class CharacterCardsTest {
         assertFalse(request.first().content.contains("blue orchard"))
     }
 
+    @Test
+    fun budgetsHistoricalSpeakerLabelsWithoutScanningThemForLore() {
+        val speaker = "[Speaker: Orchard Keeper]\n"
+        val marker = "[Earlier part of this message omitted]\n"
+        val tail = "The LANTERN is here."
+        val limit = HistoryLength.Short.characters
+        val question = ChatTurn("user", "x".repeat(limit - speaker.length - marker.length - tail.length))
+        val answer = ChatTurn("assistant", "a".repeat(limit) + tail, speakerName = "Orchard\nKeeper")
+        val card = CharacterCards.read(fixture)
+
+        val request = chatContext(card, listOf(answer, question), historyLength = HistoryLength.Short)
+        assertEquals(3, request.size)
+        assertEquals(answer.copy(content = speaker + marker + tail), request[1])
+        assertEquals(question, request.last())
+        assertEquals(limit, request.drop(1).sumOf { it.content.length })
+        assertTrue(request.first().content.contains("leading [Speaker: …]"))
+        assertTrue(request.first().content.contains("The silver lantern lights the stairs."))
+        assertFalse(request.first().content.contains("blue orchard"))
+
+        val latest = ChatTurn("user", "a".repeat(limit))
+        assertEquals(listOf(latest), chatContext(null, listOf(answer, latest), historyLength = HistoryLength.Short))
+        val latestReply = chatContext(null, listOf(question, answer), historyLength = HistoryLength.Short)
+        assertEquals(2, latestReply.size)
+        assertEquals(answer.copy(content = speaker + answer.content), latestReply[1])
+    }
+
     private fun recursiveCard(version: Int, recursive: Boolean?): CharacterCard {
         val metadata = JSONObject(
             """

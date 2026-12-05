@@ -1033,7 +1033,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         userPersona = active.conversation.userPersona,
                         historyLength = generation.historyLength,
                     )
-                    if (action == SendAction.Continue) request + continueReplyPrompt else request
+                    if (action == SendAction.Continue) request + continueReplyPrompt(turns.last()) else request
                 }
                 modelClient.reply(connection, context, generation).collect { delta ->
                     response.append(delta)
