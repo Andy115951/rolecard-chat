@@ -143,6 +143,7 @@ import app.nicecard.tavern.ui.RemoveSavedConnection
 import app.nicecard.tavern.ui.CharacterLibraryLabels
 import app.nicecard.tavern.ui.CardLinkDialog
 import app.nicecard.tavern.ui.CardLinkLabels
+import app.nicecard.tavern.ui.CharacterChatSummary
 import app.nicecard.tavern.ui.CharacterLibraryPicker
 import app.nicecard.tavern.ui.CharacterListLabels
 import app.nicecard.tavern.ui.ContinueCharacterDialog
@@ -816,9 +817,16 @@ private fun characterListLabels() = CharacterListLabels(
 )
 
 @Composable
-private fun librarySourceLabel(recent: Conversation): String {
+private fun libraryChatSummary(recent: Conversation): CharacterChatSummary {
     val activity = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(recent.updatedAt)
-    return "${conversationTitle(recent)} · $activity"
+    val detail = if (recent.isArchived) "${stringResource(R.string.view_archived)} · $activity" else activity
+    return CharacterChatSummary(conversationTitle(recent), detail)
+}
+
+@Composable
+private fun librarySourceLabel(recent: Conversation): String {
+    val summary = libraryChatSummary(recent)
+    return "${summary.title} · ${summary.activity}"
 }
 
 @Composable
@@ -840,6 +848,9 @@ private fun CharacterLibraryAction(
             pasteCard = stringResource(R.string.paste_card),
             cardLink = cardLinkLabels(),
             importHistory = stringResource(R.string.import_sillytavern_history),
+            chatHistory = stringResource(R.string.character_chat_history),
+            chatsWith = { context.getString(R.string.character_chats_with, it) },
+            noChats = stringResource(R.string.character_chats_empty),
             importing = stringResource(R.string.importing_library_cards),
             savedRoles = stringResource(R.string.saved_roles),
             exportCard = stringResource(R.string.export_card),
@@ -874,6 +885,8 @@ private fun CharacterLibraryAction(
         loadPortrait = { character -> tavern.readLibraryPortrait(character)?.let(::decodeCardPortrait) },
         loadEditor = tavern::loadLibraryCharacterEditor,
         sourceLabel = { librarySourceLabel(it) },
+        describeChat = { libraryChatSummary(it) },
+        openChat = { tavern.open(it) },
         select = { tavern.newChatWithCharacter(it) },
         importCard = importCard,
         pasteCard = { onPreview ->

@@ -532,7 +532,9 @@ class DesktopTavernTest {
         """.trimIndent().encodeToByteArray()
         val story = listOf(ChatTurn("user", "A fictional question"), ChatTurn("assistant", "An earlier answer"))
         val source = store.create(ChatBackup(card, story, title = "Earlier adventure"), LibraryChat(5000, true))
-        store.create(ChatBackup(card, emptyList()), LibraryChat(1000, false))
+        val older = store.create(ChatBackup(card, emptyList()), LibraryChat(1000, false))
+        val archivedDraft = "Continue the earlier adventure."
+        store.writeDraft(source.summary.id, ChatDraft(0, archivedDraft))
         val free = store.create(ChatBackup(null, emptyList(), title = "Free chat"))
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
@@ -542,6 +544,7 @@ class DesktopTavernTest {
             tavern.draft("A draft in another chat")
             val listed = tavern.listCharacters().single()
             assertEquals(source.summary, listed.source)
+            assertEquals(listOf(source.summary, older.summary), listed.sources)
             assertEquals("Iona", listed.name)
 
             tavern.newChatWithCharacter(listed)?.join()
@@ -560,6 +563,16 @@ class DesktopTavernTest {
             assertEquals(story, store.open(source.summary.id).backup.turns)
             assertTrue(store.open(source.summary.id).summary.isArchived)
             assertEquals("A draft in another chat", store.readDraft(free.summary.id)?.text)
+
+            store.savedCharacters.save(card)
+            val saved = tavern.listCharacters().single()
+            assertTrue(saved.saved)
+            assertEquals(listOf(fresh.summary.id, source.summary.id, older.summary.id), saved.sources.map { it.id })
+            val archived = saved.sources.single { it.isArchived }
+            requireNotNull(tavern.open(archived.id)).join()
+            assertEquals(source.summary.id, tavern.state.value.active?.summary?.id)
+            assertEquals(story, tavern.state.value.active?.backup?.turns)
+            assertEquals(archivedDraft, tavern.state.value.draft)
         } finally {
             scope.cancel()
         }

@@ -15,11 +15,13 @@ import java.util.UUID
 data class LibraryCharacter<T : Any>(
     val id: String,
     val name: String,
-    val source: T?,
+    val sources: List<T>,
     val saved: Boolean,
     val isPng: Boolean,
     val tags: List<String> = emptyList(),
-)
+) {
+    val source: T? get() = sources.firstOrNull()
+}
 
 data class SavedCharacterEditor(val card: CharacterCard, val contentId: String)
 
@@ -182,7 +184,7 @@ class SavedCharacterCards(
                 val card = CharacterCards.read(stored.bytes)
                 val previous = recent.remove(stored.contentId)
                 LibraryCharacter(
-                    id, card.name, previous?.source,
+                    id, card.name, previous?.sources.orEmpty(),
                     saved = true, isPng = CharacterCards.isPng(stored.bytes), tags = card.tags,
                 )
             } catch (failure: Exception) {
@@ -191,7 +193,7 @@ class SavedCharacterCards(
             }
         }
         return saved + recent.values.map {
-            LibraryCharacter(it.id, it.name, it.source, saved = false, isPng = it.isPng, tags = it.tags)
+            LibraryCharacter(it.id, it.name, it.sources, saved = false, isPng = it.isPng, tags = it.tags)
         }
     }
 

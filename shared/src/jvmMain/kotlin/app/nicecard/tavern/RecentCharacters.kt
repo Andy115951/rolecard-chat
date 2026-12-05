@@ -7,12 +7,14 @@ import java.security.MessageDigest
 import java.util.Base64
 
 data class RecentCharacter<T>(
-    val source: T,
+    val sources: List<T>,
     val name: String,
     val id: String,
     val isPng: Boolean,
     val tags: List<String> = emptyList(),
-)
+) {
+    val source: T get() = sources.first()
+}
 
 fun characterCardId(bytes: ByteArray): String {
     val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
@@ -21,18 +23,26 @@ fun characterCardId(bytes: ByteArray): String {
 
 // Sources arrive in activity order, so the first copy of a card supplies the list entry.
 suspend fun <T> recentCharacters(sources: List<T>, readCard: (T) -> ByteArray?): List<RecentCharacter<T>> {
-    val seen = mutableSetOf<String>()
-    return sources.mapNotNull { source ->
-        currentCoroutineContext().ensureActive()
+    val matches = mutableMapOf<String, MutableList<T>>()
+    val characters = mutableListOf<RecentCharacter<T>>()
+    val context = currentCoroutineContext()
+    for (source in sources) {
+        context.ensureActive()
         try {
-            val bytes = readCard(source) ?: return@mapNotNull null
+            val bytes = readCard(source) ?: continue
             val id = characterCardId(bytes)
-            if (!seen.add(id)) return@mapNotNull null
-            val card = CharacterCards.read(bytes)
-            RecentCharacter(source, card.name, id, CharacterCards.isPng(bytes), card.tags)
+            val existing = matches[id]
+            if (existing != null) {
+                existing.add(source)
+            } else {
+                val card = CharacterCards.read(bytes)
+                val group = mutableListOf(source)
+                matches[id] = group
+                characters.add(RecentCharacter(group, card.name, id, CharacterCards.isPng(bytes), card.tags))
+            }
         } catch (failure: Exception) {
             if (failure is CancellationException) throw failure
-            null
         }
     }
+    return characters
 }

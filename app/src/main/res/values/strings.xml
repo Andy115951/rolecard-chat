@@ -22,6 +22,9 @@
     <string name="error_import_library_card">Couldn’t import this card. Choose a V2 or V3 PNG or JSON card.</string>
     <string name="error_export_library_card">Couldn’t export this character card.</string>
     <string name="character_library">Characters</string>
+    <string name="character_chat_history">Chat history</string>
+    <string name="character_chats_with">Chats with %1$s</string>
+    <string name="character_chats_empty">No chats use this card yet.</string>
     <string name="loading_character_library">Loading characters…</string>
     <string name="no_characters">Create a character or import a card to see it here.</string>
     <string name="saved_character">Saved to library</string>

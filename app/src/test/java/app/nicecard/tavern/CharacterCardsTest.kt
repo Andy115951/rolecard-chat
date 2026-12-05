@@ -359,6 +359,7 @@ class CharacterCardsTest {
         val listed = recentCharacters(cards.keys.toList(), cards::get)
         assertEquals(listOf("recent" to "Iona", "variant" to "Iona"), listed.map { it.source to it.name })
         assertEquals(2, listed.map { it.id }.toSet().size)
+        assertEquals(listOf(listOf("recent", "older copy"), listOf("variant")), listed.map { it.sources })
     }
 
     @Test

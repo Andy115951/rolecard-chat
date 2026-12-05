@@ -69,6 +69,9 @@ internal data class CharacterLibraryLabels(
     val pasteCard: String,
     val cardLink: CardLinkLabels,
     val importHistory: String,
+    val chatHistory: String,
+    val chatsWith: (String) -> String,
+    val noChats: String,
     val importing: String,
     val savedRoles: String,
     val exportCard: String,
@@ -79,6 +82,8 @@ internal data class CharacterLibraryLabels(
     val removeMessage: String,
     val cancel: String,
 )
+
+internal data class CharacterChatSummary(val title: String, val activity: String)
 
 @Composable
 internal fun <T : Any> CharacterLibraryPicker(
@@ -100,6 +105,8 @@ internal fun <T : Any> CharacterLibraryPicker(
     loadPortrait: (LibraryCharacter<T>) -> ImageBitmap?,
     loadEditor: suspend (String) -> SavedCharacterEditor,
     sourceLabel: @Composable (T) -> String,
+    describeChat: @Composable (T) -> CharacterChatSummary,
+    openChat: (T) -> Unit,
     select: (LibraryCharacter<T>) -> Unit,
     importCard: () -> Unit,
     pasteCard: (onPreview: () -> Unit) -> Unit,
@@ -132,6 +139,7 @@ internal fun <T : Any> CharacterLibraryPicker(
         )
         return
     }
+    var chatHistoryKey by rememberSaveable { mutableStateOf<String?>(null) }
     var viewingKey by rememberSaveable { mutableStateOf<String?>(null) }
     var creating by rememberSaveable { mutableStateOf(false) }
     var managingRoles by rememberSaveable { mutableStateOf(false) }
@@ -206,6 +214,28 @@ internal fun <T : Any> CharacterLibraryPicker(
             if (failure is CancellationException) throw failure
             Result.failure(failure)
         }
+    }
+
+    val historyKey = chatHistoryKey
+    if (historyKey != null) {
+        val character = result?.getOrNull()?.firstOrNull { it.libraryKey == historyKey }
+        CharacterChatHistoryDialog(
+            title = character?.let { labels.chatsWith(it.name) } ?: labels.chatHistory,
+            chats = character?.sources.orEmpty(),
+            enabled = enabled,
+            loading = result == null,
+            empty = labels.noChats,
+            error = labels.list.error.takeIf { result?.isFailure == true },
+            describe = describeChat,
+            closeLabel = labels.close,
+            close = { chatHistoryKey = null },
+            open = { chat ->
+                chatHistoryKey = null
+                open = false
+                openChat(chat)
+            },
+        )
+        return
     }
 
     val cardKey = viewingKey
@@ -307,6 +337,9 @@ internal fun <T : Any> CharacterLibraryPicker(
                         enabled = enabled && !removing,
                         detailsLabel = infoLabels.action,
                         showDetails = { viewingKey = character.libraryKey },
+                        showChatHistory = if (character.sources.isNotEmpty()) ({
+                            chatHistoryKey = character.libraryKey
+                        }) else null,
                         importHistory = {
                             removalFailed = false
                             importHistory(character) { open = false }
@@ -440,6 +473,60 @@ internal fun <T : Any> CharacterCardList(
     }
 }
 
+@Composable
+private fun <T> CharacterChatHistoryDialog(
+    title: String,
+    chats: List<T>,
+    enabled: Boolean,
+    loading: Boolean,
+    empty: String,
+    error: String?,
+    describe: @Composable (T) -> CharacterChatSummary,
+    closeLabel: String,
+    close: () -> Unit,
+    open: (T) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = close,
+        modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(0.92f),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        title = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        text = {
+            when {
+                loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                error != null -> Text(error, color = MaterialTheme.colorScheme.error)
+                chats.isEmpty() -> Text(empty)
+                else -> LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(chats) { chat ->
+                        val summary = describe(chat)
+                        DropdownMenuItem(
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(summary.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        summary.activity,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            },
+                            enabled = enabled,
+                            onClick = { open(chat) },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text(closeLabel) }
+        },
+    )
+}
+
 private val LibraryCharacter<*>.libraryKey: String
     get() = if (saved) "saved:$id" else "recent:$id"
 
@@ -450,6 +537,7 @@ private fun CharacterFileMenu(
     enabled: Boolean,
     detailsLabel: String,
     showDetails: () -> Unit,
+    showChatHistory: (() -> Unit)?,
     importHistory: () -> Unit,
     export: () -> Unit,
     editLabel: String,
@@ -467,6 +555,11 @@ private fun CharacterFileMenu(
             Text("⋯", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.headlineSmall)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (showChatHistory != null) DropdownMenuItem(
+                text = { Text(labels.chatHistory) },
+                enabled = enabled,
+                onClick = { open = false; showChatHistory() },
+            )
             DropdownMenuItem(
                 text = { Text(detailsLabel) },
                 enabled = enabled,

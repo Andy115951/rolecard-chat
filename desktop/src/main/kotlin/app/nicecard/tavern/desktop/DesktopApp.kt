@@ -125,6 +125,7 @@ import app.nicecard.tavern.ui.ConnectionRemovalLabels
 import app.nicecard.tavern.ui.RemoveSavedConnection
 import app.nicecard.tavern.ui.CharacterLibraryLabels
 import app.nicecard.tavern.ui.CardLinkLabels
+import app.nicecard.tavern.ui.CharacterChatSummary
 import app.nicecard.tavern.ui.CharacterLibraryPicker
 import app.nicecard.tavern.ui.CharacterListLabels
 import app.nicecard.tavern.ui.ContinueCharacterDialog
@@ -289,6 +290,9 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                     downloading = tr("Downloading card…", "正在下载角色卡…"),
                                 ),
                                 importHistory = tr("Import SillyTavern chat", "导入酒馆聊天"),
+                                chatHistory = tr("Chat history", "会话记录"),
+                                chatsWith = { tr("Chats with $it", "与${it}的会话") },
+                                noChats = tr("No chats use this card yet.", "还没有使用这张卡片的会话。"),
                                 importing = tr("Importing cards…", "正在导入卡片…"),
                                 savedRoles = tr("Saved roles", "常用身份"),
                                 exportCard = tr("Export character card", "导出角色卡"),
@@ -328,6 +332,11 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                             loadPortrait = { character -> tavern.readLibraryPortrait(character)?.let(::decodeCardPortrait) },
                             loadEditor = tavern::loadLibraryCharacterEditor,
                             sourceLabel = { librarySourceLabel(it) },
+                            describeChat = { libraryChatSummary(it) },
+                            openChat = {
+                                showList = false
+                                tavern.open(it.id)
+                            },
                             select = { tavern.newChatWithCharacter(it) },
                             importCard = {
                                 tavern.importLibraryCards(
@@ -582,9 +591,15 @@ private fun characterListLabels() = CharacterListLabels(
     error = tr("Couldn’t update the character library.", "无法更新角色库。"),
 )
 
-private fun librarySourceLabel(recent: SessionSummary): String {
+private fun libraryChatSummary(recent: SessionSummary): CharacterChatSummary {
     val activity = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(recent.updatedAt)
-    return "${sessionTitle(recent)} · $activity"
+    val detail = if (recent.isArchived) tr("Archived · $activity", "已归档 · $activity") else activity
+    return CharacterChatSummary(sessionTitle(recent), detail)
+}
+
+private fun librarySourceLabel(recent: SessionSummary): String {
+    val summary = libraryChatSummary(recent)
+    return "${summary.title} · ${summary.activity}"
 }
 
 private fun characterCardInfoLabels() = CharacterCardInfoLabels(
