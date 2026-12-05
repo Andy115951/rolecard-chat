@@ -4,6 +4,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,6 +33,60 @@ class CharacterCardsTest {
             assertThrows(IllegalArgumentException::class.java) { CharacterCards.readPastedJson("$json\n{}") }
         }
         assertThrows(IllegalArgumentException::class.java) { CharacterCards.readPastedJson("```text\n{}\n```") }
+    }
+
+    @Test
+    fun togglesAnEmbeddedEntryWithoutLosingItsRules() {
+        val entry = JSONObject("""
+            {"id":8,"keys":["gate"],"secondary_keys":["moon"],"selective":true,
+             "content":"The gate opens at dusk.","comment":"Archive gate",
+             "extensions":{"fixture_rule":"preserve"}}
+        """.trimIndent())
+        val json = withEmbeddedEntries(fixture, entry)
+        val original = CharacterCards.read(json)
+        val turn = listOf(ChatTurn("user", "The gate under the moon."))
+        val detail = original.embeddedLore.single()
+        assertEquals("Archive gate", detail.title)
+        assertEquals(listOf("moon"), detail.secondaryKeywords)
+        assertTrue(detail.enabled)
+        assertTrue(chatContext(original, turn).any { detail.content in it.content })
+        assertSame(json, CharacterCards.setEmbeddedLoreEnabled(json, detail.index, true))
+
+        val disabledJson = CharacterCards.setEmbeddedLoreEnabled(json, detail.index, false)
+        val disabled = CharacterCards.read(disabledJson)
+        assertEquals(detail.copy(enabled = false), disabled.embeddedLore.single())
+        assertTrue(disabled.lore.isEmpty())
+        assertFalse(chatContext(disabled, turn).any { detail.content in it.content })
+        assertTrue(CharacterCards.read(json).embeddedLore.single().enabled)
+        val saved = JSONObject(disabledJson.decodeToString()).getJSONObject("data")
+            .getJSONObject("character_book").getJSONArray("entries").getJSONObject(0)
+        assertEquals("preserve", saved.getJSONObject("extensions").getString("fixture_rule"))
+        assertEquals(original.lore, CharacterCards.read(CharacterCards.setEmbeddedLoreEnabled(disabledJson, 0, true)).lore)
+    }
+
+    @Test
+    fun changesOnlyTheMatchingEntryInEachPngRepresentation() {
+        val gate = JSONObject("""{"id":8,"keys":["gate"],"content":"The gate opens at dusk."}""")
+        val other = JSONObject("""{"id":9,"keys":["gate"],"content":"The side gate stays shut."}""")
+        val v2 = withEmbeddedEntries(fixture, other, gate)
+        val v3 = withEmbeddedEntries(v3Fixture, gate, other)
+        val note = "Synthetic image metadata".encodeToByteArray()
+        val source = pngWithCards("note" to note, "chara" to v2, "ccv3" to v3)
+        val updatedV3 = CharacterCards.setEmbeddedLoreEnabled(v3, 0, false)
+        assertArrayEquals(
+            pngWithCards("note" to note, "chara" to CharacterCards.setEmbeddedLoreEnabled(v2, 1, false), "ccv3" to updatedV3),
+            CharacterCards.setEmbeddedLoreEnabled(source, 0, false),
+        )
+        val ambiguous = withEmbeddedEntries(fixture, gate, gate)
+        assertArrayEquals(
+            pngWithCards("chara" to ambiguous, "ccv3" to updatedV3),
+            CharacterCards.setEmbeddedLoreEnabled(pngWithCards("chara" to ambiguous, "ccv3" to v3), 0, false),
+        )
+        val badV3 = pngWithCards("ccv3" to v2, "chara" to v2)
+        assertArrayEquals(
+            pngWithCards("ccv3" to v2, "chara" to CharacterCards.setEmbeddedLoreEnabled(v2, 1, false)),
+            CharacterCards.setEmbeddedLoreEnabled(badV3, 1, false),
+        )
     }
 
     @Test
@@ -689,6 +744,12 @@ class CharacterCardsTest {
             .put("data", JSONObject().put("name", "Iona").put("character_book", JSONObject(book)))
             .toString(),
     )
+
+    private fun withEmbeddedEntries(bytes: ByteArray, vararg entries: JSONObject): ByteArray {
+        val root = JSONObject(bytes.decodeToString())
+        root.getJSONObject("data").put("character_book", JSONObject().put("entries", JSONArray(entries.toList())))
+        return root.toString().encodeToByteArray()
+    }
 
     private fun pngWithCards(vararg cards: Pair<String, ByteArray>): ByteArray {
         val container = ByteArrayOutputStream()

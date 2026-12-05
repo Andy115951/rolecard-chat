@@ -56,6 +56,13 @@
     <string name="chat_pinned">会话已置顶。</string>
     <string name="chat_unpinned">已取消置顶。</string>
     <string name="world_info">世界书</string>
+    <string name="embedded_world_info">卡内世界书</string>
+    <string name="embedded_world_info_scope">改动应用于当前会话的角色卡副本。</string>
+    <string name="embedded_world_info_entry">条目 %1$d</string>
+    <string name="embedded_world_info_limited">含有应用会跳过的匹配规则。</string>
+    <string name="embedded_world_info_enable">启用条目</string>
+    <string name="embedded_world_info_disable">停用条目</string>
+    <string name="error_embedded_world_info_save">无法更新卡内世界书条目。</string>
     <string name="conversation_memory">会话记忆</string>
     <string name="memory_hint">保存的笔记用于后续回复。留空并保存即可清除。</string>
     <string name="reply_instructions">回复要求</string>

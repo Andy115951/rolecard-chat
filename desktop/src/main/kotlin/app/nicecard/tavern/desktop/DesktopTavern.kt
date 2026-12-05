@@ -213,11 +213,16 @@ internal class DesktopTavern(
         details: CharacterDetails,
         alternateGreetings: List<String>? = null,
         onSaved: () -> Unit,
-    ) = work(characterEditError()) {
+    ) = changeCharacterCard(characterEditError(), onSaved) { CharacterCards.edit(it, details, alternateGreetings) }
+
+    fun setEmbeddedLoreEnabled(index: Int, enabled: Boolean) =
+        changeCharacterCard(embeddedWorldInfoSaveError()) { CharacterCards.setEmbeddedLoreEnabled(it, index, enabled) }
+
+    private fun changeCharacterCard(error: String, onSaved: () -> Unit = {}, change: (ByteArray) -> ByteArray) = work(error) {
         val session = state.value.active ?: return@work
         val original = session.backup.originalCard ?: return@work
         val edited = withContext(Dispatchers.IO) {
-            val bytes = CharacterCards.edit(original, details, alternateGreetings)
+            val bytes = change(original)
             if (bytes === original) session else storage.save(session, session.backup.copy(originalCard = bytes))
         }
         state.update { it.copy(active = edited) }
@@ -1091,6 +1096,7 @@ internal fun worldInfoLimited() =
     tr("Some entries use advanced rules or exceed the import limit.", "部分条目使用了高级规则或超出导入上限，已跳过。")
 
 internal fun worldInfoSaveError() = tr("Couldn’t save the world info entry.", "无法保存世界书条目。")
+internal fun embeddedWorldInfoSaveError() = tr("Couldn’t update the card’s world info entry.", "无法更新卡内世界书条目。")
 
 internal fun memorySaveError() = tr("Couldn’t save the conversation memory.", "无法保存会话记忆。")
 

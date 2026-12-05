@@ -136,6 +136,8 @@ import app.nicecard.tavern.ui.ModelCatalogPicker
 import app.nicecard.tavern.ui.EditChatLabelDialog
 import app.nicecard.tavern.ui.SavedConnections
 import app.nicecard.tavern.ui.WorldInfoDialog
+import app.nicecard.tavern.ui.EmbeddedWorldInfoControls
+import app.nicecard.tavern.ui.EmbeddedWorldInfoLabels
 import app.nicecard.tavern.ui.WorldInfoEntryLabels
 import app.nicecard.tavern.ui.WorldInfoLabels
 import app.nicecard.tavern.ui.WorldInfoMatchingLabels
@@ -1122,6 +1124,9 @@ private fun ColumnScope.ChatPane(
         copyError = state.feedback?.takeIf { it == worldInfoCopyError() },
         remove = { worldInfoOpen = false; tavern.removeWorldInfo() },
         close = { worldInfoOpen = false },
+        embedded = active.card?.embeddedLore?.takeIf { it.isNotEmpty() }?.let {
+            EmbeddedWorldInfoControls(it, state.feedback?.takeIf { it == embeddedWorldInfoSaveError() }, tavern::setEmbeddedLoreEnabled)
+        },
     )
     if (renaming) EditChatLabelDialog(
         initialValue = active.summary.title,
@@ -1519,6 +1524,14 @@ private fun chatOptionLabel(option: ChatOption, session: SessionSummary): String
 
 private fun worldInfoLabels() = WorldInfoLabels(
     title = tr("World info", "世界书"),
+    embedded = EmbeddedWorldInfoLabels(
+        title = tr("Card world info", "卡内世界书"),
+        scope = tr("Changes apply to this chat’s copy of the character card.", "改动应用于当前会话的角色卡副本。"),
+        untitled = { tr("Entry $it", "条目 $it") },
+        limited = tr("Uses matching rules skipped by this app.", "含有应用会跳过的匹配规则。"),
+        enable = tr("Enable entry", "启用条目"),
+        disable = tr("Disable entry", "停用条目"),
+    ),
     prompt = tr(
         "Add an entry or import a SillyTavern world info file. Matching entries guide model replies.",
         "可以添加条目或导入 SillyTavern 世界书。匹配到的条目会用于模型回复。",

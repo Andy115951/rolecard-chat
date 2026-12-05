@@ -67,6 +67,7 @@ internal data class WorldInfoLabels(
     val close: String,
     val entry: WorldInfoEntryLabels,
     val source: WorldInfoSourceLabels,
+    val embedded: EmbeddedWorldInfoLabels,
 )
 
 internal data class WorldInfoEntryLabels(
@@ -140,12 +141,18 @@ internal fun WorldInfoDialog(
     copyError: String?,
     remove: () -> Unit,
     close: () -> Unit,
+    embedded: EmbeddedWorldInfoControls? = null,
 ) {
     var search by rememberSaveable { mutableStateOf("") }
     var editing by rememberSaveable { mutableStateOf(false) }
     var entryId by rememberSaveable { mutableStateOf<String?>(null) }
     var removing by rememberSaveable { mutableStateOf(false) }
     var choosingSource by rememberSaveable { mutableStateOf(false) }
+    var viewingEmbedded by rememberSaveable { mutableStateOf(false) }
+    if (viewingEmbedded && embedded != null) {
+        EmbeddedWorldInfoDialog(embedded, labels, saving) { viewingEmbedded = false }
+        return
+    }
     if (choosingSource) {
         WorldInfoSourcePicker(
             labels = labels.source,
@@ -193,6 +200,11 @@ internal fun WorldInfoDialog(
         text = {
             LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
+                    if (embedded != null) TextButton(
+                        onClick = { viewingEmbedded = true },
+                        enabled = !saving,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(labels.embedded.title) }
                     Text(world?.name ?: labels.prompt)
                     if (world?.limited == true) Text(labels.limited, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (world?.canAddEntry == false) Text(labels.atLimit, color = MaterialTheme.colorScheme.onSurfaceVariant)

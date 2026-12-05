@@ -22,6 +22,7 @@ data class CharacterCard(
     val creatorNotes: String = "",
     val localizedCreatorNotes: Map<String, String> = emptyMap(),
     val depthNote: String = "",
+    val embeddedLore: List<EmbeddedLoreEntry> = emptyList(),
 ) {
     val details: CharacterDetails get() = CharacterDetails(name, description, opening, personality, scenario, examples)
 
@@ -31,6 +32,17 @@ data class CharacterCard(
             ?: creatorNotes.takeIf(String::isNotBlank)
             ?: localizedCreatorNotes.values.firstOrNull().orEmpty()
 }
+
+data class EmbeddedLoreEntry(
+    val index: Int,
+    val title: String,
+    val keywords: List<String>,
+    val secondaryKeywords: List<String>,
+    val content: String,
+    val enabled: Boolean,
+    val alwaysOn: Boolean,
+    val skipped: Boolean,
+)
 
 data class CharacterDetails(
     val name: String,

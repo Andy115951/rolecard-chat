@@ -232,12 +232,18 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         prepareCharacterChat(imported, showPreview = false)
     }
 
-    fun editCharacter(details: CharacterDetails, alternateGreetings: List<String>?, onSaved: () -> Unit) {
+    fun editCharacter(details: CharacterDetails, alternateGreetings: List<String>?, onSaved: () -> Unit) =
+        changeCharacterCard(R.string.error_character_edit, onSaved) { CharacterCards.edit(it, details, alternateGreetings) }
+
+    fun setEmbeddedLoreEnabled(index: Int, enabled: Boolean) =
+        changeCharacterCard(R.string.error_embedded_world_info_save) { CharacterCards.setEmbeddedLoreEnabled(it, index, enabled) }
+
+    private fun changeCharacterCard(@StringRes error: Int, onSaved: () -> Unit = {}, change: (ByteArray) -> ByteArray) {
         val chat = ui.value.active?.takeIf { it.card != null } ?: return
-        work(R.string.error_character_edit) {
+        work(error) {
             val card = withContext(NonCancellable + Dispatchers.IO) {
                 val original = requireNotNull(readCardBytes(chat.conversation))
-                val bytes = CharacterCards.edit(original, details, alternateGreetings)
+                val bytes = change(original)
                 if (bytes === original) requireNotNull(chat.card) else {
                     val updated = CharacterCards.read(bytes)
                     storage.replaceCard(chat.conversation, bytes)

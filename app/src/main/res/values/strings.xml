@@ -56,6 +56,13 @@
     <string name="chat_pinned">Chat pinned.</string>
     <string name="chat_unpinned">Chat unpinned.</string>
     <string name="world_info">World info</string>
+    <string name="embedded_world_info">Card world info</string>
+    <string name="embedded_world_info_scope">Changes apply to this chat’s copy of the character card.</string>
+    <string name="embedded_world_info_entry">Entry %1$d</string>
+    <string name="embedded_world_info_limited">Uses matching rules skipped by this app.</string>
+    <string name="embedded_world_info_enable">Enable entry</string>
+    <string name="embedded_world_info_disable">Disable entry</string>
+    <string name="error_embedded_world_info_save">Couldn’t update the card’s world info entry.</string>
     <string name="conversation_memory">Conversation memory</string>
     <string name="memory_hint">Saved notes guide future replies. To clear them, empty the field and save.</string>
     <string name="reply_instructions">Reply instructions</string>

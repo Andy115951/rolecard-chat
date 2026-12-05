@@ -145,6 +145,8 @@ import app.nicecard.tavern.ui.ContinueCharacterDialog
 import app.nicecard.tavern.ui.EditChatLabelDialog
 import app.nicecard.tavern.ui.SavedConnections
 import app.nicecard.tavern.ui.WorldInfoDialog
+import app.nicecard.tavern.ui.EmbeddedWorldInfoControls
+import app.nicecard.tavern.ui.EmbeddedWorldInfoLabels
 import app.nicecard.tavern.ui.WorldInfoEntryLabels
 import app.nicecard.tavern.ui.WorldInfoLabels
 import app.nicecard.tavern.ui.WorldInfoMatchingLabels
@@ -1405,6 +1407,13 @@ private fun ConversationScreen(
         copyError = state.error?.takeIf { it == R.string.error_world_info_copy }?.let { stringResource(it) },
         remove = { worldInfoOpen = false; tavern.removeWorldInfo() },
         close = { worldInfoOpen = false },
+        embedded = chat.card?.embeddedLore?.takeIf { it.isNotEmpty() }?.let {
+            EmbeddedWorldInfoControls(
+                it,
+                state.error?.takeIf { it == R.string.error_embedded_world_info_save }?.let { stringResource(it) },
+                tavern::setEmbeddedLoreEnabled,
+            )
+        },
     )
     if (renaming) EditChatLabelDialog(
         initialValue = chat.conversation.title,
@@ -1569,6 +1578,14 @@ private fun worldInfoLabels(): WorldInfoLabels {
     val context = LocalContext.current
     return WorldInfoLabels(
         title = stringResource(R.string.world_info),
+        embedded = EmbeddedWorldInfoLabels(
+            title = stringResource(R.string.embedded_world_info),
+            scope = stringResource(R.string.embedded_world_info_scope),
+            untitled = { context.getString(R.string.embedded_world_info_entry, it) },
+            limited = stringResource(R.string.embedded_world_info_limited),
+            enable = stringResource(R.string.embedded_world_info_enable),
+            disable = stringResource(R.string.embedded_world_info_disable),
+        ),
         prompt = stringResource(R.string.world_info_prompt),
         empty = stringResource(R.string.world_info_empty),
         limited = stringResource(R.string.world_info_limited),

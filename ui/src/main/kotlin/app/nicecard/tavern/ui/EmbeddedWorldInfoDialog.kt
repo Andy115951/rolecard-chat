@@ -1,0 +1,145 @@
+package app.nicecard.tavern.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import app.nicecard.tavern.EmbeddedLoreEntry
+
+internal data class EmbeddedWorldInfoLabels(
+    val title: String,
+    val scope: String,
+    val untitled: (Int) -> String,
+    val limited: String,
+    val enable: String,
+    val disable: String,
+)
+
+internal data class EmbeddedWorldInfoControls(
+    val entries: List<EmbeddedLoreEntry>,
+    val error: String?,
+    val setEnabled: (Int, Boolean) -> Unit,
+)
+
+@Composable
+internal fun EmbeddedWorldInfoDialog(
+    controls: EmbeddedWorldInfoControls,
+    labels: WorldInfoLabels,
+    saving: Boolean,
+    back: () -> Unit,
+) {
+    var search by rememberSaveable { mutableStateOf("") }
+    var selectedIndex by rememberSaveable { mutableStateOf<Int?>(null) }
+    val embedded = labels.embedded
+    val selected = controls.entries.firstOrNull { it.index == selectedIndex }
+    val dismiss = { if (selected != null) selectedIndex = null else back() }
+    AlertDialog(
+        onDismissRequest = { if (!saving) dismiss() },
+        modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(0.92f),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        title = { Text(selected?.displayTitle(embedded) ?: embedded.title) },
+        text = {
+            if (selected == null) {
+                val query = search.trim()
+                val matching = controls.entries.filter { entry ->
+                    entry.displayTitle(embedded).contains(query, ignoreCase = true) ||
+                        entry.content.contains(query, ignoreCase = true) ||
+                        entry.keywords.any { it.contains(query, ignoreCase = true) } ||
+                        entry.secondaryKeywords.any { it.contains(query, ignoreCase = true) }
+                }
+                LazyColumn(Modifier.heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item { Text(embedded.scope, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    if (controls.entries.size > 1 || search.isNotEmpty()) item {
+                        ConversationSearchField(search, { search = it }, labels.search, labels.clear)
+                    }
+                    if (matching.isEmpty()) item { Text(labels.noMatches) }
+                    items(matching, key = { it.index }) { entry ->
+                        DropdownMenuItem(
+                            text = {
+                                Column {
+                                    Text(entry.displayTitle(embedded), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    val subtitle = when {
+                                        !entry.enabled -> labels.entry.disabled
+                                        entry.skipped -> embedded.limited
+                                        entry.alwaysOn -> labels.entry.alwaysOn
+                                        else -> entry.keywords.joinToString(", ")
+                                    }
+                                    if (subtitle.isNotBlank()) Text(
+                                        subtitle, style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            },
+                            onClick = { selectedIndex = entry.index },
+                            enabled = !saving,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        )
+                    }
+                }
+            } else {
+                SelectionContainer {
+                    Column(
+                        Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(if (selected.enabled) labels.entry.enabled else labels.entry.disabled)
+                        if (selected.skipped) Text(embedded.limited, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (selected.alwaysOn) Text(labels.entry.alwaysOn)
+                        if (selected.keywords.isNotEmpty()) {
+                            Text(labels.entry.keywords, style = MaterialTheme.typography.titleSmall)
+                            Text(selected.keywords.joinToString(", "))
+                        }
+                        if (selected.secondaryKeywords.isNotEmpty()) {
+                            Text(labels.entry.matching.secondaryKeywords, style = MaterialTheme.typography.titleSmall)
+                            Text(selected.secondaryKeywords.joinToString(", "))
+                        }
+                        Text(selected.content)
+                        controls.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (selected == null) {
+                TextButton(onClick = back, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.source.back) }
+            } else {
+                TextButton(
+                    onClick = { controls.setEnabled(selected.index, !selected.enabled) },
+                    enabled = !saving,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(if (selected.enabled) embedded.disable else embedded.enable) }
+            }
+        },
+        dismissButton = if (selected == null) null else {
+            {
+                TextButton(onClick = dismiss, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(labels.source.back)
+                }
+            }
+        },
+    )
+}
+
+private fun EmbeddedLoreEntry.displayTitle(labels: EmbeddedWorldInfoLabels): String = title.ifBlank {
+    keywords.firstOrNull { it.isNotBlank() } ?: labels.untitled(index + 1)
+}

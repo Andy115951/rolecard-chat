@@ -17,6 +17,7 @@ object CharacterCards {
     private const val MAX_GREETINGS = MAX_ALTERNATE_GREETINGS + 1
     private const val MAX_METADATA_BYTES = 512 * 1024
     private const val MAX_LORE_SCAN_DEPTH = 12
+    private const val MAX_EMBEDDED_LORE_ENTRIES = 128
     private const val PNG_TEXT = 0x74455874
     private val pngSignature = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10)
     private val supportedLoreExtensions = setOf(
@@ -24,6 +25,7 @@ object CharacterCards {
         "exclude_recursion", "prevent_recursion", "position", "depth", "role", "triggers",
     ) + embeddedLoreSources.keys
     private data class TextChunk(val start: Int, val payload: Int, val end: Int, val requireV3: Boolean)
+    private data class PngCard(val chunk: TextChunk, val metadata: String, val card: CharacterCard)
 
     fun isPng(bytes: ByteArray) =
         bytes.size >= pngSignature.size && pngSignature.indices.all { bytes[it] == pngSignature[it] }
@@ -103,10 +105,60 @@ object CharacterCards {
             }
             return root.toString().encodeToByteArray().also { require(it.size <= MAX_METADATA_BYTES) }
         }
-        val updated = if (isPng(bytes)) updatePng(bytes, ::update) else update(decodeMetadata(bytes))
+        val updated = if (isPng(bytes)) updatePng(bytes) { metadata, _ -> update(metadata) } else update(decodeMetadata(bytes))
         require(updated.size <= MAX_FILE_BYTES)
         return updated
     }
+
+    fun setEmbeddedLoreEnabled(bytes: ByteArray, index: Int, enabled: Boolean): ByteArray {
+        require(bytes.size <= MAX_FILE_BYTES && index in 0 until MAX_EMBEDDED_LORE_ENTRIES)
+        val png = if (isPng(bytes)) readPrimaryPngCard(bytes) else null
+        if (png == null) require(bytes.size <= MAX_METADATA_BYTES)
+        val root = JSONObject(png?.metadata ?: decodeMetadata(bytes))
+        if (png == null) parseJson(root, requireV3 = false)
+        val entries = requireNotNull(root.embeddedEntries())
+        val selected = entries.getJSONObject(index)
+        if (selected.optBoolean("enabled", true) == enabled) return bytes
+        selected.put("enabled", enabled)
+        val changed = root.encodedMetadata()
+        if (png == null) return changed
+
+        // Alternate representations can have different ordering or different books.
+        val uniqueInPrimary = entries.matchingEmbeddedEntries(selected).count() == 1
+        return updatePng(bytes) { metadata, chunk ->
+            if (chunk == png.chunk) return@updatePng changed
+            if (!uniqueInPrimary) return@updatePng null
+            val alternate = JSONObject(metadata)
+            val match = alternate.embeddedEntries()?.matchingEmbeddedEntries(selected)?.singleOrNull()
+            if (match == null || match.optBoolean("enabled", true) == enabled) return@updatePng null
+            match.put("enabled", enabled)
+            alternate.encodedMetadata()
+        }.also { require(it.size <= MAX_FILE_BYTES) }
+    }
+
+    private fun JSONObject.encodedMetadata(): ByteArray =
+        toString().encodeToByteArray().also { require(it.size <= MAX_METADATA_BYTES) }
+
+    private fun JSONObject.embeddedEntries() =
+        getJSONObject("data").optJSONObject("character_book")?.optJSONArray("entries")
+
+    private fun JSONArray.matchingEmbeddedEntries(source: JSONObject): Sequence<JSONObject> {
+        val sourceId = source.embeddedEntryId()
+        val content = source.opt("content")
+        val keys = source.optJSONArray("keys")?.toString().orEmpty()
+        val secondary = source.optJSONArray("secondary_keys")?.toString() ?: "[]"
+        return (0 until length()).asSequence().mapNotNull(::optJSONObject).filter { entry ->
+            val id = entry.embeddedEntryId()
+            (id == null || sourceId == null || id == sourceId) &&
+                entry.opt("content") == content && entry.optJSONArray("keys")?.toString().orEmpty() == keys &&
+                (entry.optJSONArray("secondary_keys")?.toString() ?: "[]") == secondary &&
+                entry.optBoolean("selective") == source.optBoolean("selective") &&
+                entry.optBoolean("constant") == source.optBoolean("constant")
+        }
+    }
+
+    private fun JSONObject.embeddedEntryId(): String? =
+        opt("id").takeIf { it is Number || it is String }?.toString()
 
     private fun CharacterDetails.validated(): CharacterDetails {
         val title = name.singleLineName()
@@ -151,14 +203,19 @@ object CharacterCards {
         return bytes to parseJson(root, requireV3 = false)
     }
 
-    private fun readPngCard(bytes: ByteArray): CharacterCard {
+    private fun readPngCard(bytes: ByteArray): CharacterCard = readPrimaryPngCard(bytes).card
+
+    private fun readPrimaryPngCard(bytes: ByteArray): PngCard {
         val chunks = findPngCards(bytes)
         val first = chunks.first()
         try {
-            return parseJson(chunkMetadata(bytes, first), first.requireV3)
+            val metadata = chunkMetadata(bytes, first)
+            return PngCard(first, metadata, parseJson(metadata, first.requireV3))
         } catch (failure: Exception) {
             if (chunks.size < 2) throw failure
-            return parseJson(chunkMetadata(bytes, chunks[1]), requireV3 = false).copy(hasUnsupportedFeatures = true)
+            val fallback = chunks[1]
+            val metadata = chunkMetadata(bytes, fallback)
+            return PngCard(fallback, metadata, parseJson(metadata, requireV3 = false).copy(hasUnsupportedFeatures = true))
         }
     }
 
@@ -216,7 +273,7 @@ object CharacterCards {
     private fun decodeMetadata(bytes: ByteArray) = bytes.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
 
     @OptIn(ExperimentalEncodingApi::class)
-    private fun updatePng(bytes: ByteArray, update: (String) -> ByteArray): ByteArray {
+    private fun updatePng(bytes: ByteArray, update: (String, TextChunk) -> ByteArray?): ByteArray {
         val output = ByteArrayOutputStream(bytes.size)
         var start = 0
         for (chunk in findPngCards(bytes).sortedBy { it.start }) {
@@ -226,7 +283,8 @@ object CharacterCards {
                 // The other representation is valid. Keep this unreadable chunk as supplied.
                 continue
             }
-            val encoded = Base64.encodeToByteArray(update(metadata))
+            val updated = update(metadata, chunk) ?: continue
+            val encoded = Base64.encodeToByteArray(updated)
             val keywordSize = chunk.payload - chunk.start
             val header = ByteBuffer.allocate(8).putInt(keywordSize + encoded.size).putInt(PNG_TEXT).array()
             val crc = CRC32().apply {
@@ -263,18 +321,27 @@ object CharacterCards {
         val cardExtensions = data.optJSONObject("extensions")
         var unsupported = (isV3 && v3Version != 3.0) ||
             cardExtensions?.length()?.let { it > 0 } == true ||
-            (entries?.length() ?: 0) > 128
+            (entries?.length() ?: 0) > MAX_EMBEDDED_LORE_ENTRIES
+        val embeddedLore = mutableListOf<EmbeddedLoreEntry>()
         val lore = buildList {
-            repeat(minOf(entries?.length() ?: 0, 128)) { index ->
+            repeat(minOf(entries?.length() ?: 0, MAX_EMBEDDED_LORE_ENTRIES)) { index ->
                 val item = entries?.optJSONObject(index) ?: return@repeat
-                if (!item.optBoolean("enabled", true)) return@repeat
+                val enabled = item.optBoolean("enabled", true)
+                val keywords = item.strings("keys")
+                val secondary = if (item.optBoolean("selective")) item.strings("secondary_keys") else emptyList()
                 val content = item.text("content")
-                if (isV3 && (item.optBoolean("use_regex") || content.lineSequence().any { it.trimStart().startsWith("@@") })) {
+                val skipped = isV3 && (item.optBoolean("use_regex") || content.lineSequence().any { it.trimStart().startsWith("@@") })
+                val alwaysOn = item.optBoolean("constant")
+                embeddedLore += EmbeddedLoreEntry(
+                    index, item.text("name").ifBlank { item.text("comment") }.take(MAX_NAME_LENGTH),
+                    keywords, secondary, content, enabled, alwaysOn, skipped,
+                )
+                if (!enabled) return@repeat
+                if (skipped) {
                     unsupported = true
                     return@repeat
                 }
                 val position = item.text("position")
-                val secondary = if (item.optBoolean("selective")) item.strings("secondary_keys") else emptyList()
                 val extensions = item.optJSONObject("extensions")
                 val selectiveLogic = extensions?.optInt("selectiveLogic", 0) ?: 0
                 val standardPosition = if (position == "after_char") LorePosition.AfterCharacter else LorePosition.BeforeCharacter
@@ -288,10 +355,10 @@ object CharacterCards {
                 ) unsupported = true
                 add(
                     LoreEntry(
-                        keywords = item.strings("keys"),
+                        keywords = keywords,
                         secondary = secondary,
                         content = content,
-                        alwaysOn = item.optBoolean("constant"),
+                        alwaysOn = alwaysOn,
                         caseSensitive = (extensions?.opt("case_sensitive") as? Boolean) ?: item.optBoolean("case_sensitive"),
                         order = item.optInt("insertion_order"),
                         position = extendedPosition ?: standardPosition,
@@ -336,6 +403,7 @@ object CharacterCards {
             creatorNotes = data.text("creator_notes"),
             depthNote = cardExtensions?.optJSONObject("depth_prompt")?.text("prompt").orEmpty(),
             localizedCreatorNotes = if (isV3) data.localizedNotes() else emptyMap(),
+            embeddedLore = embeddedLore,
         )
     }
 
