@@ -36,6 +36,7 @@ import app.nicecard.tavern.canExtendReply
 import app.nicecard.tavern.continueReplyPrompt
 import app.nicecard.tavern.extendReply
 import app.nicecard.tavern.readBounded
+import app.nicecard.tavern.freezeAssistantSpeakers
 import app.nicecard.tavern.withReplyVersion
 import app.nicecard.tavern.withoutTurn
 import kotlinx.coroutines.CancellationException
@@ -750,8 +751,10 @@ internal class DesktopTavern(
             suspend fun saveReply() = withContext(NonCancellable) {
                 val fragment = result.toString()
                 val content = previousText?.let { extendReply(it, fragment) } ?: fragment
-                val backup = if (replacesReply) session.backup.withReplyVersion(content)
-                else session.backup.copy(turns = session.backup.turns + ChatTurn("assistant", content))
+                val backup = if (replacesReply) {
+                    val speaker = session.backup.turns.last().speakerName.takeIf { action == ReplyAction.Continue }
+                    session.backup.withReplyVersion(content, speaker)
+                } else session.backup.copy(turns = session.backup.turns + ChatTurn("assistant", content))
                 session = withContext(Dispatchers.IO) { storage.save(session, backup) }
                 savedReply = true
             }
@@ -848,7 +851,7 @@ internal class DesktopTavern(
         val alternatives = session.backup.alternatives[index] ?: return
         val next = alternatives.getOrNull(alternatives.indexOf(current.content) + direction) ?: return
         work(tr("Couldn’t switch replies.", "无法切换回复。")) {
-            val backup = session.backup.copy(turns = session.backup.turns.dropLast(1) + current.copy(content = next))
+            val backup = session.backup.withReplyVersion(next)
             val saved = withContext(Dispatchers.IO) { storage.save(session, backup) }
             state.update { it.copy(active = saved) }
             refresh()
@@ -888,7 +891,9 @@ internal class DesktopTavern(
             val bytes = loadCard()
             val card = CharacterCards.read(bytes)
             val title = cleanConversationTitle("${card.name} · ${sessionTitle(source.summary)}")
-            storage.create(source.backup.copy(originalCard = bytes, title = title), modelOverride = source.modelOverride)
+            val formerSpeaker = source.card?.name ?: tr("Assistant", "助手")
+            val backup = source.backup.freezeAssistantSpeakers(formerSpeaker).copy(originalCard = bytes, title = title)
+            storage.create(backup, modelOverride = source.modelOverride)
         }
         openNew(continuation)
     }
@@ -906,6 +911,7 @@ internal class DesktopTavern(
         return session.backup.copy(
             turns = session.backup.turns.take(index + 1),
             alternatives = session.backup.alternatives.filterKeys { it <= index },
+            alternativeSpeakers = session.backup.alternativeSpeakers.filterKeys { it <= index },
             title = cleanConversationTitle(tr("Branch · $sourceTitle", "分支 · $sourceTitle")),
         )
     }
@@ -925,6 +931,7 @@ internal class DesktopTavern(
         val backup = session.backup.copy(
             turns = session.backup.turns.take(index) + turn.copy(content = value),
             alternatives = session.backup.alternatives.filterKeys { it < index },
+            alternativeSpeakers = session.backup.alternativeSpeakers.filterKeys { it < index },
         )
         work(tr("Couldn’t create the edited chat.", "无法创建编辑后的会话。")) {
             openNew(withContext(Dispatchers.IO) { storage.create(backup, modelOverride = session.modelOverride) })

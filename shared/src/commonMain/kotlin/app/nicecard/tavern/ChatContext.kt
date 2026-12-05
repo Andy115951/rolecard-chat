@@ -60,7 +60,7 @@ enum class LoreSecondaryRule { Any, NotAll, None, All }
 
 data class LoreBook(val entries: List<LoreEntry>, val scanDepth: Int, val recursive: Boolean)
 
-data class ChatTurn(val role: String, val content: String)
+data class ChatTurn(val role: String, val content: String, val speakerName: String? = null)
 
 const val DEFAULT_USER_NAME = "User"
 

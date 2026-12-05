@@ -995,7 +995,7 @@ private fun ConversationScreen(
                 val replies = chat.alternatives[message.id].orEmpty()
                 Column {
                     MessageBubble(
-                        if (own) user else assistant,
+                        message.speakerName ?: if (own) user else assistant,
                         message.content,
                         own,
                         labels = messageLabels,
@@ -1098,7 +1098,10 @@ private fun ConversationScreen(
             close = stringResource(R.string.close_models),
         ),
         messages = remember(chat.messages) { chat.messages.map { it.content } },
-        speaker = { if (chat.messages[it].role == "user") user else assistant },
+        speaker = { index ->
+            val message = chat.messages[index]
+            message.speakerName ?: if (message.role == "user") user else assistant
+        },
         query = searchQuery,
         changeQuery = { searchQuery = it },
         close = { searching = false },

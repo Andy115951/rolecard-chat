@@ -26,10 +26,12 @@ internal data class ActiveChat(
     val conversation: Conversation,
     val card: CharacterCard?,
     val messages: List<Message>,
-    val alternatives: Map<Long, List<String>>,
+    val replyVariants: Map<Long, List<ReplyVersion>>,
     val worldInfo: WorldInfo? = null,
     val openingMessageId: Long? = null,
 ) {
+    val alternatives = replyVariants.mapValues { (_, replies) -> replies.map { it.content } }
+
     val lastUserIndex: Int get() = messages.indexOfLast { it.role == "user" }
 
     val lastAssistantMessage: Message? get() = messages.lastOrNull()?.takeIf { it.role == "assistant" }
@@ -39,6 +41,12 @@ internal data class ActiveChat(
 
     fun backupAlternatives(upTo: List<Message> = messages): Map<Int, List<String>> =
         upTo.mapIndexedNotNull { index, message -> alternatives[message.id]?.let { index to it } }.toMap()
+
+    fun backupAlternativeSpeakers(upTo: List<Message> = messages): Map<Int, List<String?>> =
+        upTo.mapIndexedNotNull { index, message ->
+            replyVariants[message.id]?.map { it.speakerName }
+                ?.takeIf { names -> names.any { it != message.speakerName } }?.let { index to it }
+        }.toMap()
 }
 
 internal data class CardImport(
@@ -512,11 +520,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     private suspend fun readBackup(conversation: Conversation, originalCard: ByteArray? = readCardBytes(conversation)): ChatBackup {
         val chat = readChat(conversation, null)
-        val turns = chat.messages.map { ChatTurn(it.role, it.content) }
+        val turns = chat.messages.map(Message::toTurn)
         return ChatBackup(
             originalCard, turns, chat.backupAlternatives(), conversation.title,
             conversation.userName, chat.worldInfo, conversation.memory, conversation.userPersona,
             conversation.generationSettings(),
+            chat.backupAlternativeSpeakers(),
         )
     }
 
@@ -704,7 +713,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             val updated = chat.copy(
                 conversation = chat.conversation.copy(updatedAt = updatedAt),
                 messages = remaining,
-                alternatives = chat.alternatives - messageId,
+                replyVariants = chat.replyVariants - messageId,
             )
             mutable.update { it.copy(active = updated, notice = R.string.message_deleted) }
             refreshConversations()
@@ -725,7 +734,11 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             val bytes = loadCard()
             val card = CharacterCards.read(bytes)
             val title = source.conversation.title.ifBlank { app.getString(R.string.plain_chat) }
-            readBackup(source.conversation, bytes).copy(title = cleanConversationTitle("${card.name} · $title")) to card
+            val formerSpeaker = source.card?.name ?: app.getString(R.string.assistant)
+            val backup = readBackup(source.conversation, bytes)
+                .freezeAssistantSpeakers(formerSpeaker)
+                .copy(title = cleanConversationTitle("${card.name} · $title"))
+            backup to card
         }
         openCreatedChat(backup, card, source.conversation.modelOverride)
     }
@@ -749,7 +762,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val sourceTitle = chat.conversation.title.ifBlank { app.getString(R.string.plain_chat) }
         return ChatBackup(
             readCardBytes(chat.conversation),
-            messages.map { ChatTurn(it.role, it.content) },
+            messages.map(Message::toTurn),
             chat.backupAlternatives(messages),
             cleanConversationTitle(app.getString(R.string.branch_title, sourceTitle)),
             chat.conversation.userName,
@@ -757,6 +770,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             chat.conversation.memory,
             chat.conversation.userPersona,
             chat.conversation.generationSettings(),
+            chat.backupAlternativeSpeakers(messages),
         )
     }
 
@@ -766,7 +780,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val text = content.trim()
         if (index == -1 || text.isEmpty() || text.length > MAX_CHAT_DRAFT_LENGTH || text == chat.messages[index].content) return
         val preceding = chat.messages.take(index)
-        val turns = preceding.map { ChatTurn(it.role, it.content) } + ChatTurn("user", text)
+        val turns = preceding.map(Message::toTurn) + ChatTurn("user", text)
         val alternatives = chat.backupAlternatives(preceding)
         work(R.string.error_storage) {
             val bytes = withContext(Dispatchers.IO) { readCardBytes(chat.conversation) }
@@ -776,6 +790,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     worldInfo = chat.worldInfo, memory = chat.conversation.memory,
                     userPersona = chat.conversation.userPersona,
                     generationSettings = chat.conversation.generationSettings(),
+                    alternativeSpeakers = chat.backupAlternativeSpeakers(preceding),
                 ),
                 chat.card,
                 chat.conversation.modelOverride,
@@ -986,7 +1001,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 val content = previousText?.let { extendReply(it, result) } ?: result
                 withContext(Dispatchers.IO) {
                     if (replacedReply == null) storage.append(id, ChatTurn("assistant", content))
-                    else storage.regenerate(id, replacedReply.id, content)
+                    else storage.regenerate(id, replacedReply.id, content, useCurrentSpeaker = action == SendAction.Regenerate)
                 }
                 savedReply = true
             }
@@ -1012,7 +1027,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 val generation = active.conversation.generationSettings()
                 val context = withContext(Dispatchers.Default) {
                     val history = if (action == SendAction.Regenerate) messages.dropLast(1) else messages
-                    val turns = history.map { ChatTurn(it.role, it.content) }
+                    val turns = history.map(Message::toTurn)
                     val request = chatContext(
                         active.card, turns, active.conversation.userName, active.worldInfo?.lore, active.conversation.memory,
                         userPersona = active.conversation.userPersona,

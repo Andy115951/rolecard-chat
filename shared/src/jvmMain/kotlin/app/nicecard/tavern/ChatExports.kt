@@ -38,7 +38,7 @@ object ChatExports {
         destination.bufferedWriter(Charsets.UTF_8).use { writer ->
             writer.append("# ").append(title.markdownLabel()).appendLine()
             for (turn in backup.turns) {
-                val speaker = if (turn.role == "user") user else assistant
+                val speaker = turn.speakerName ?: if (turn.role == "user") user else assistant
                 writer.appendLine().append("**").append(speaker.markdownLabel()).append("**").appendLine().appendLine()
                 // Quoting each turn keeps an unclosed code fence inside its own message.
                 for (line in turn.content.lineSequence()) {

@@ -16,6 +16,7 @@ import app.nicecard.tavern.ConnectionId
 import app.nicecard.tavern.ConnectionProfiles
 import app.nicecard.tavern.GenerationSettings
 import app.nicecard.tavern.HistoryLength
+import app.nicecard.tavern.versionsAt
 import app.nicecard.tavern.ModelClient
 import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.LibraryChat
@@ -1450,6 +1451,8 @@ class DesktopTavernTest {
         val folder = temporary.newFolder().toPath()
         val store = DesktopStorage(folder.resolve("conversations"))
         val turns = listOf(ChatTurn("user", "Where is the atlas?"), ChatTurn("assistant", "On the blue shelf."))
+        val formerSpeaker = tr("Assistant", "助手")
+        val frozen = listOf(turns[0], turns[1].copy(speakerName = formerSpeaker))
         val replies = mapOf(1 to listOf("In the tower.", "On the blue shelf."))
         val world = WorldInfo.create("Archive lore")
         val generation = GenerationSettings(historyLength = HistoryLength.Extended)
@@ -1476,7 +1479,7 @@ class DesktopTavernTest {
                 val first = requireNotNull(tavern.state.value.active)
                 assertEquals("Iona · Old maps", first.summary.title)
                 assertArrayEquals(card, first.backup.originalCard)
-                assertEquals(turns, first.backup.turns)
+                assertEquals(frozen, first.backup.turns)
                 assertEquals(replies, first.backup.alternatives)
                 assertEquals("", tavern.state.value.draft)
 
@@ -1488,7 +1491,7 @@ class DesktopTavernTest {
                 requireNotNull(tavern.continueWithCard(first.summary.id, otherFile)).join()
                 val second = requireNotNull(tavern.state.value.active)
                 assertArrayEquals(otherCard, second.backup.originalCard)
-                assertEquals(turns, second.backup.turns)
+                assertEquals(frozen, second.backup.turns)
                 assertEquals(replies, second.backup.alternatives)
                 assertEquals("Mira", second.backup.userName)
                 assertEquals("A fictional visitor.", second.backup.userPersona)
@@ -1498,6 +1501,19 @@ class DesktopTavernTest {
                 assertEquals(connection.storageKey, second.modelOverride)
                 assertEquals(3, store.list().size)
                 assertEquals(0, server.requestCount)
+
+                server.enqueue(stream("On the second shelf."))
+                tavern.send(ReplyAction.Regenerate)
+                val regenerated = withTimeout(5_000) {
+                    tavern.state.first { it.partial == null && it.active?.backup?.turns?.lastOrNull()?.content == "On the second shelf." }
+                }.active!!
+                assertNull(regenerated.backup.turns.last().speakerName)
+                assertEquals(listOf(formerSpeaker, formerSpeaker, null), regenerated.backup.versionsAt(1).map { it.speakerName })
+                requireNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+                tavern.switchReply(-1)
+                withTimeout(5_000) {
+                    tavern.state.first { !it.busy && it.active?.backup?.turns == frozen }
+                }
 
                 server.enqueue(stream("Follow the steps."))
                 tavern.draft("Which way now?")

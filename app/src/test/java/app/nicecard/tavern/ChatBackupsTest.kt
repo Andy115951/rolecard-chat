@@ -316,6 +316,35 @@ class ChatBackupsTest {
     }
 
     @Test
+    fun branchSpeakersSurviveReplySelectionAndExports() {
+        val earlier = ChatTurn("assistant", "The first archive is open.")
+        val question = ChatTurn("user", "Where is the atlas?")
+        val source = ChatBackup(
+            CharacterCards.create("Iona", "Keeps the first archive.", ""),
+            listOf(question, earlier),
+            alternatives = mapOf(1 to listOf("Check at the end of the hall.", earlier.content)),
+        )
+        val changed = source.freezeAssistantSpeakers("Iona")
+            .copy(originalCard = CharacterCards.create("Arden", "Keeps the second archive.", ""))
+            .withReplyVersion("The atlas is upstairs now.", speakerName = null)
+        val restored = roundTrip(changed)
+        assertEquals(changed.turns, restored.turns)
+        assertEquals(changed.alternatives, restored.alternatives)
+        assertEquals(listOf("Iona", "Iona", null), restored.versionsAt(1).map(ReplyVersion::speakerName))
+        assertNull(restored.turns.last().speakerName)
+
+        val selected = restored.withReplyVersion(earlier.content)
+        assertEquals(earlier.copy(speakerName = "Iona"), selected.turns.last())
+        val rebranched = selected.freezeAssistantSpeakers("Arden").withoutTurn(0)
+        assertEquals(listOf("Iona", "Iona", "Arden"), roundTrip(rebranched).versionsAt(0).map(ReplyVersion::speakerName))
+        assertEquals("Arden", rebranched.withReplyVersion("The atlas is upstairs now.").turns.last().speakerName)
+        val output = ByteArrayOutputStream()
+        ChatExports.write(output, selected, ChatExportFormat.Markdown)
+        assertTrue(output.toString(Charsets.UTF_8.name()).contains("**Iona**"))
+        assertFalse(output.toString(Charsets.UTF_8.name()).contains("**Arden**"))
+    }
+
+    @Test
     fun exportsReadableMarkdownWithSelectedRepliesAndSeparateTurns() {
         val card = requireNotNull(javaClass.getResourceAsStream("/moonlit-archive.json")).use { it.readBytes() }
         val selected = "~~~text\nMoon coordinates"

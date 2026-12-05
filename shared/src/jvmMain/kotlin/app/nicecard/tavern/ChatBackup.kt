@@ -23,31 +23,62 @@ data class ChatBackup(
     val memory: String = "",
     val userPersona: String = "",
     val generationSettings: GenerationSettings = GenerationSettings(),
+    val alternativeSpeakers: Map<Int, List<String?>> = emptyMap(),
 )
 
-fun replyVersions(current: String, saved: List<String>, replacement: String): List<String> =
-    (saved.ifEmpty { listOf(current) } + replacement).filter(String::isNotBlank).distinct()
+data class ReplyVersion(val content: String, val speakerName: String? = null)
 
-fun ChatBackup.withReplyVersion(content: String): ChatBackup {
+fun replyVersions(current: ReplyVersion, saved: List<ReplyVersion>, replacement: ReplyVersion): List<ReplyVersion> =
+    (saved.ifEmpty { listOf(current) } + replacement).filter { it.content.isNotBlank() }.distinctBy { it.content }
+
+fun ChatBackup.versionsAt(index: Int): List<ReplyVersion> {
+    val names = alternativeSpeakers[index]
+    return alternatives[index].orEmpty().mapIndexed { position, content ->
+        ReplyVersion(content, if (names == null) turns[index].speakerName else names[position])
+    }
+}
+
+fun ChatBackup.freezeAssistantSpeakers(currentName: String): ChatBackup {
+    val name = cleanConversationTitle(currentName)
+    require(name.isNotEmpty())
+    val frozenTurns = turns.map { turn ->
+        if (turn.role == "assistant" && turn.speakerName == null) turn.copy(speakerName = name) else turn
+    }
+    val frozenVariants = buildMap {
+        for (index in alternatives.keys) {
+            val names = versionsAt(index).map { it.speakerName ?: name }
+            if (names.any { it != frozenTurns[index].speakerName }) put(index, names)
+        }
+    }
+    return copy(turns = frozenTurns, alternativeSpeakers = frozenVariants)
+}
+
+fun ChatBackup.withReplyVersion(content: String, speakerName: String? = turns.last().speakerName): ChatBackup {
     val last = turns.last()
     require(last.role == "assistant")
     require(content.isNotBlank() && content.length <= ChatBackups.MAX_TURN_CHARS)
     val index = turns.lastIndex
-    val versions = replyVersions(last.content, alternatives[index].orEmpty(), content)
+    val versions = replyVersions(ReplyVersion(last.content, last.speakerName), versionsAt(index), ReplyVersion(content, speakerName))
+    val selectedName = versions.first { it.content == content }.speakerName
+    val names = versions.map { it.speakerName }
     return copy(
-        turns = turns.dropLast(1) + last.copy(content = content),
-        alternatives = if (versions.size > 1) alternatives + (index to versions) else alternatives - index,
+        turns = turns.dropLast(1) + last.copy(content = content, speakerName = selectedName),
+        alternatives = if (versions.size > 1) alternatives + (index to versions.map { it.content }) else alternatives - index,
+        alternativeSpeakers = if (names.any { it != selectedName }) alternativeSpeakers + (index to names)
+        else alternativeSpeakers - index,
     )
 }
 
-fun ChatBackup.withoutTurn(index: Int): ChatBackup {
-    val remaining = turns.toMutableList().apply { removeAt(index) }
-    val remainingAlternatives = buildMap {
-        for ((position, versions) in alternatives) {
-            if (position != index) put(if (position < index) position else position - 1, versions)
-        }
+fun ChatBackup.withoutTurn(index: Int): ChatBackup = copy(
+    turns = turns.toMutableList().apply { removeAt(index) },
+    alternatives = alternatives.withoutPosition(index),
+    alternativeSpeakers = alternativeSpeakers.withoutPosition(index),
+)
+
+private fun <T> Map<Int, T>.withoutPosition(index: Int): Map<Int, T> = buildMap {
+    for ((position, value) in this@withoutPosition) {
+        if (position != index) put(if (position < index) position else position - 1, value)
     }
-    return copy(turns = remaining, alternatives = remainingAlternatives)
 }
 
 object ChatBackups {
@@ -125,17 +156,25 @@ object ChatBackups {
         require(backup.turns.size <= MAX_TURNS)
         val turns = JSONArray()
         require(backup.alternatives.keys.all { it in backup.turns.indices })
+        require(backup.alternativeSpeakers.keys.all { it in backup.alternatives })
         var contentLength = 0L
         backup.turns.forEachIndexed { index, turn ->
             require(turn.role in roles && turn.content.length <= MAX_TURN_CHARS)
             contentLength += turn.content.length
             require(contentLength <= MAX_METADATA)
+            require(turn.speakerName == null || turn.role == "assistant" && turn.speakerName == normalizedSpeaker(turn.speakerName))
             val message = JSONObject().put("role", turn.role).put("content", turn.content)
+                .put("speakerName", turn.speakerName)
             backup.alternatives[index]?.let { replies ->
                 validateAlternatives(turn, replies)
                 contentLength += replies.sumOf { it.length.toLong() }
                 require(contentLength <= MAX_METADATA)
                 message.put("alternatives", JSONArray(replies))
+                backup.alternativeSpeakers[index]?.let { names ->
+                    require(names.size == replies.size && names[replies.indexOf(turn.content)] == turn.speakerName)
+                    require(names.all { it == normalizedSpeaker(it) })
+                    message.put("alternativeSpeakers", JSONArray(names.map { it ?: JSONObject.NULL }))
+                }
             }
             turns.put(message)
         }
@@ -225,6 +264,7 @@ object ChatBackups {
         } else ""
         val messages = readMessages(manifest)
         val alternatives = mutableMapOf<Int, List<String>>()
+        val alternativeSpeakers = mutableMapOf<Int, List<String?>>()
         val turns = List(messages.length()) { index ->
             val message = messages.getJSONObject(index)
             val turn = readTurn(message)
@@ -234,6 +274,13 @@ object ChatBackups {
                 val values = List(replies.length()) { replies.get(it) as String }
                 validateAlternatives(turn, values)
                 alternatives[index] = values
+                if (message.has("alternativeSpeakers")) {
+                    val names = message.getJSONArray("alternativeSpeakers")
+                    require(names.length() == replies.length())
+                    val speakers = List(names.length()) { normalizedSpeaker(names.opt(it)) }
+                    require(speakers[values.indexOf(turn.content)] == turn.speakerName)
+                    alternativeSpeakers[index] = speakers
+                }
             }
             turn
         }
@@ -247,7 +294,7 @@ object ChatBackups {
                 historyLength = HistoryLength.fromId(settings.opt("historyLength") as? String),
             )
         } else GenerationSettings()
-        return ChatBackup(card, turns, alternatives, title, userName, worldInfo, memory, userPersona, generation)
+        return ChatBackup(card, turns, alternatives, title, userName, worldInfo, memory, userPersona, generation, alternativeSpeakers)
     }
 
     private fun ZipFile.manifest(): JSONObject {
@@ -270,8 +317,12 @@ object ChatBackups {
         val role = message.getString("role")
         val content = message.get("content") as String
         require(role in roles && content.length <= MAX_TURN_CHARS)
-        return ChatTurn(role, content)
+        val speakerName = if (role == "assistant") normalizedSpeaker(message.opt("speakerName")) else null
+        return ChatTurn(role, content, speakerName)
     }
+
+    private fun normalizedSpeaker(value: Any?): String? =
+        (value as? String)?.let(::cleanConversationTitle)?.ifBlank { null }
 
     private fun validateAlternatives(turn: ChatTurn, replies: List<String>) {
         require(turn.role == "assistant" && replies.size >= 2 && turn.content in replies)

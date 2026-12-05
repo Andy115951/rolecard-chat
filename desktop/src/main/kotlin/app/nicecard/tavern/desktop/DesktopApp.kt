@@ -712,7 +712,7 @@ private fun ColumnScope.ChatPane(
             val own = turn.role == "user"
             val replies = active.backup.alternatives[index].orEmpty()
             MessageBubble(
-                if (own) user else assistant,
+                turn.speakerName ?: if (own) user else assistant,
                 turn.content, own, messageLabels, copy = copy,
                 edit = if (interactive) ({
                     focus.clearFocus()
@@ -820,7 +820,10 @@ private fun ColumnScope.ChatPane(
             close = tr("Close", "关闭"),
         ),
         messages = remember(turns) { turns.map { it.content } },
-        speaker = { if (turns[it].role == "user") user else assistant },
+        speaker = { index ->
+            val turn = turns[index]
+            turn.speakerName ?: if (turn.role == "user") user else assistant
+        },
         query = searchQuery,
         changeQuery = { searchQuery = it },
         close = { searching = false },
