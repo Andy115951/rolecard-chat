@@ -51,6 +51,8 @@ Choose **More → Edit character** to update this chat’s copy of a card, inclu
 
 In a character chat, choose **More → New chat with this character** to reuse the card in a fresh conversation. Choose an opening if the card offers several. The earlier conversation and its draft remain available.
 
+In a conversation with messages, choose **More → Continue with a character card** and select a card from **Characters** or open a card file. The app creates a new branch with the existing history and the selected card. Reply alternatives, the player role, chat memory, standalone world info, and model settings carry over. The branch uses the selected character’s name for assistant messages. The original conversation keeps its draft.
+
 In any chat, choose **More → Chat settings → My role** to set an optional name and role description. The model receives these settings with future messages. A fresh chat with the same card carries the settings forward and uses the name in its opening. Leave the name blank to use `User`. Descriptions can contain up to 2,000 characters. ZIP backups store them in version 5 for character chats and version 6 for free chats. Restore a version 6 backup with a build that supports roles in free chats.
 
 Open **Characters → Saved roles** to create, edit, or remove reusable roles. In a chat, **Save as reusable role** adds a role to the same on-device list. Edits in the list apply the next time you choose that role. Choose a saved role before starting a character chat to preview its greeting with that name. In an existing chat, choose **Saved roles**, then **Apply to chat**. Conversation ZIP backups carry the role applied to each chat.

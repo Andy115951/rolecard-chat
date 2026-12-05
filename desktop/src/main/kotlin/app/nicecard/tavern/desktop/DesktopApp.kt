@@ -102,6 +102,8 @@ import app.nicecard.tavern.ui.ConnectionRemovalLabels
 import app.nicecard.tavern.ui.RemoveSavedConnection
 import app.nicecard.tavern.ui.CharacterLibraryLabels
 import app.nicecard.tavern.ui.CharacterLibraryPicker
+import app.nicecard.tavern.ui.CharacterListLabels
+import app.nicecard.tavern.ui.ContinueCharacterDialog
 import app.nicecard.tavern.ui.MessageBubble
 import app.nicecard.tavern.ui.BranchReplyDialog
 import app.nicecard.tavern.ui.BranchReplyLabels
@@ -240,16 +242,8 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                         CharacterLibraryPicker(
                             labels = CharacterLibraryLabels(
                                 title = tr("Characters", "角色库"),
-                                loading = tr("Loading characters…", "正在加载角色…"),
-                                search = tr("Search names and tags", "搜索名字和标签"),
-                                clear = tr("Clear", "清除"),
-                                empty = tr(
-                                    "Create a character or import a card to see it here.",
-                                    "创建角色或导入角色卡后，可在这里找到该角色。",
-                                ),
-                                noMatches = tr("No characters match your search.", "没有匹配的角色。"),
+                                list = characterListLabels(),
                                 close = tr("Close", "关闭"),
-                                saved = tr("Saved to library", "已保存到角色库"),
                                 importCard = tr("Import cards", "导入卡片"),
                                 importHistory = tr("Import SillyTavern chat", "导入酒馆聊天"),
                                 importing = tr("Importing cards…", "正在导入卡片…"),
@@ -262,7 +256,6 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                 removeMessage = tr("This removes the saved card from the library. Existing chats keep their own cards.",
                                     "这会从角色库移除已保存的角色卡。已有会话保留各自的角色卡。"),
                                 cancel = tr("Cancel", "取消"),
-                                error = tr("Couldn’t update the character library.", "无法更新角色库。"),
                             ),
                             creationLabels = characterLabels(editing = false).copy(confirm = tr("Save", "保存")),
                             editLabels = characterLabels(editing = true).copy(hint = tr(
@@ -290,10 +283,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                             loadCard = tavern::loadLibraryCard,
                             loadPortrait = { character -> tavern.readLibraryPortrait(character)?.let(::decodeCardPortrait) },
                             loadEditor = tavern::loadLibraryCharacterEditor,
-                            sourceLabel = { recent ->
-                                val activity = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(recent.updatedAt)
-                                "${sessionTitle(recent)} · $activity"
-                            },
+                            sourceLabel = { librarySourceLabel(it) },
                             select = { tavern.newChatWithCharacter(it) },
                             importCard = {
                                 tavern.importLibraryCards(
@@ -510,6 +500,21 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
     }
 }
 
+private fun characterListLabels() = CharacterListLabels(
+    loading = tr("Loading characters…", "正在加载角色…"),
+    search = tr("Search names and tags", "搜索名字和标签"),
+    clear = tr("Clear", "清除"),
+    empty = tr("Create a character or import a card to see it here.", "创建角色或导入角色卡后，可在这里找到该角色。"),
+    noMatches = tr("No characters match your search.", "没有匹配的角色。"),
+    saved = tr("Saved to library", "已保存到角色库"),
+    error = tr("Couldn’t update the character library.", "无法更新角色库。"),
+)
+
+private fun librarySourceLabel(recent: SessionSummary): String {
+    val activity = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(recent.updatedAt)
+    return "${sessionTitle(recent)} · $activity"
+}
+
 private fun characterCardInfoLabels() = CharacterCardInfoLabels(
     action = tr("Card details", "查看角色卡"),
     creator = { tr("Creator: $it", "作者：$it") },
@@ -585,6 +590,7 @@ private fun ColumnScope.ChatPane(
     var branchingMessage by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var renaming by remember(active.summary.id) { mutableStateOf(false) }
     var editingRole by remember(active.summary.id) { mutableStateOf(false) }
+    var continueCharacter by remember(active.summary.id) { mutableStateOf(false) }
     var showCardDetails by remember(active.summary.id) { mutableStateOf(false) }
     var editingCharacter by remember(active.summary.id) { mutableStateOf(false) }
     var worldInfoOpen by remember(active.summary.id) { mutableStateOf(false) }
@@ -665,6 +671,7 @@ private fun ColumnScope.ChatPane(
                 onSelect = { option ->
                     when (option) {
                         ChatOption.FindMessages -> { focus.clearFocus(); searching = true }
+                        ChatOption.ContinueCharacter -> { focus.clearFocus(); continueCharacter = true }
                         ChatOption.NewCharacterChat -> tavern.newChatWithCharacter()
                         ChatOption.CardDetails -> { focus.clearFocus(); showCardDetails = true }
                         ChatOption.EditCharacter -> { focus.clearFocus(); editingCharacter = true }
@@ -824,6 +831,29 @@ private fun ColumnScope.ChatPane(
             scope.launch { messageList.scrollToItem(turns.lastIndex - index + bottomItems) }
         },
     )
+    if (continueCharacter) ContinueCharacterDialog(
+        title = tr("Continue with a character card", "用角色卡续聊"),
+        hint = tr(
+            "Choose a card to continue this history in a new branch.",
+            "选择一张角色卡，在新分支中接着聊。",
+        ),
+        importLabel = tr("Choose card file", "选择角色卡文件"),
+        closeLabel = tr("Cancel", "取消"),
+        listLabels = characterListLabels().copy(empty = tr("The character library is empty.", "角色库里还没有卡片。")),
+        enabled = interactive,
+        error = state.feedback?.takeIf { it == continueCharacterError() },
+        revision = state.characterLibraryRevision,
+        load = tavern::listCharacters,
+        loadPortrait = { tavern.readLibraryPortrait(it)?.let(::decodeCardPortrait) },
+        sourceLabel = { librarySourceLabel(it) },
+        choose = { tavern.continueWithCard(active.summary.id, it) },
+        importCard = {
+            chooseFile(tr("Choose card file", "选择角色卡文件"), characterCardFilter())
+                ?.let { tavern.continueWithCard(active.summary.id, it) }
+        },
+        close = { continueCharacter = false },
+    )
+
     if (showCardDetails && active.card != null) CharacterCardInfoDialog(
         title = active.card.name,
         card = active.card,
@@ -1292,6 +1322,7 @@ private fun backupFileFilter() = FileNameExtensionFilter(tr("Chat backup (ZIP)",
 
 private fun chatOptionLabel(option: ChatOption, session: SessionSummary): String = when (option) {
     ChatOption.FindMessages -> tr("Find in chat", "查找消息")
+    ChatOption.ContinueCharacter -> tr("Continue with a character card", "用角色卡续聊")
     ChatOption.NewCharacterChat -> tr("New chat with this character", "和此角色新聊")
     ChatOption.CardDetails -> tr("Card details", "查看角色卡")
     ChatOption.EditCharacter -> tr("Edit character", "编辑角色")

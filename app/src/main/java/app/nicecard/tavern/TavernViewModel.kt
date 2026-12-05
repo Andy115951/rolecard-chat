@@ -510,11 +510,11 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             it.readBounded(CharacterCards.MAX_FILE_BYTES)
         }
 
-    private suspend fun readBackup(conversation: Conversation): ChatBackup {
+    private suspend fun readBackup(conversation: Conversation, originalCard: ByteArray? = readCardBytes(conversation)): ChatBackup {
         val chat = readChat(conversation, null)
         val turns = chat.messages.map { ChatTurn(it.role, it.content) }
         return ChatBackup(
-            readCardBytes(conversation), turns, chat.backupAlternatives(), conversation.title,
+            originalCard, turns, chat.backupAlternatives(), conversation.title,
             conversation.userName, chat.worldInfo, conversation.memory, conversation.userPersona,
             conversation.generationSettings(),
         )
@@ -709,6 +709,25 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             mutable.update { it.copy(active = updated, notice = R.string.message_deleted) }
             refreshConversations()
         }
+    }
+
+    fun continueWithCard(chatId: String, uri: Uri) = continueWithCard(chatId) {
+        requireNotNull(app.contentResolver.openInputStream(uri)).use { it.readBounded(CharacterCards.MAX_FILE_BYTES) }
+    }
+
+    fun continueWithCard(chatId: String, character: LibraryCharacter<Conversation>) = continueWithCard(chatId) {
+        readLibraryCardBytes(character)
+    }
+
+    private fun continueWithCard(chatId: String, loadCard: () -> ByteArray) = work(R.string.error_continue_character) {
+        val source = ui.value.active?.takeIf { it.conversation.id == chatId && it.messages.isNotEmpty() } ?: return@work
+        val (backup, card) = withContext(Dispatchers.IO) {
+            val bytes = loadCard()
+            val card = CharacterCards.read(bytes)
+            val title = source.conversation.title.ifBlank { app.getString(R.string.plain_chat) }
+            readBackup(source.conversation, bytes).copy(title = cleanConversationTitle("${card.name} · $title")) to card
+        }
+        openCreatedChat(backup, card, source.conversation.modelOverride)
     }
 
     fun branchFromMessage(messageId: Long, reply: String? = null) {

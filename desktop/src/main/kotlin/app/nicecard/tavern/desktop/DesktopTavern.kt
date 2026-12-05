@@ -875,6 +875,24 @@ internal class DesktopTavern(
         }
     }
 
+    fun continueWithCard(chatId: UUID, path: Path) = continueWithCard(chatId) { storage.readCard(path) }
+
+    fun continueWithCard(chatId: UUID, character: LibraryCharacter<SessionSummary>) = continueWithCard(chatId) {
+        readLibraryCardBytes(character)
+    }
+
+    private fun continueWithCard(chatId: UUID, loadCard: () -> ByteArray) = work(continueCharacterError()) {
+        val source = state.value.active?.takeIf { it.summary.id == chatId && it.backup.turns.isNotEmpty() } ?: return@work
+        if (!drafts.flush()) return@work
+        val continuation = withContext(Dispatchers.IO) {
+            val bytes = loadCard()
+            val card = CharacterCards.read(bytes)
+            val title = cleanConversationTitle("${card.name} · ${sessionTitle(source.summary)}")
+            storage.create(source.backup.copy(originalCard = bytes, title = title), modelOverride = source.modelOverride)
+        }
+        openNew(continuation)
+    }
+
     fun branchFromMessage(index: Int, reply: String? = null) {
         val session = state.value.active ?: return
         val message = session.backup.turns.getOrNull(index) ?: return
@@ -985,6 +1003,11 @@ internal fun worldInfoSaveError() = tr("Couldn’t save the world info entry.", 
 internal fun memorySaveError() = tr("Couldn’t save the conversation memory.", "无法保存会话记忆。")
 
 internal fun generationSaveError() = tr("Couldn’t save generation settings.", "无法保存生成设置。")
+
+internal fun continueCharacterError() = tr(
+    "Couldn’t continue with this character. Choose a V2 or V3 PNG or JSON card.",
+    "无法用此角色卡续聊。请选择 V2 或 V3 的 PNG 或 JSON 角色卡。",
+)
 
 internal fun requestSizeError() = tr(
     "This request exceeds the service’s size limit. Choose a shorter chat history or shorten the message.",

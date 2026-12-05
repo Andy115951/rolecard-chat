@@ -1,0 +1,89 @@
+package app.nicecard.tavern.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import app.nicecard.tavern.LibraryCharacter
+import kotlinx.coroutines.CancellationException
+
+@Composable
+internal fun <T : Any> ContinueCharacterDialog(
+    title: String,
+    hint: String,
+    importLabel: String,
+    closeLabel: String,
+    listLabels: CharacterListLabels,
+    enabled: Boolean,
+    error: String?,
+    revision: Int,
+    load: suspend () -> List<LibraryCharacter<T>>,
+    loadPortrait: (LibraryCharacter<T>) -> ImageBitmap?,
+    sourceLabel: @Composable (T) -> String,
+    choose: (LibraryCharacter<T>) -> Unit,
+    importCard: () -> Unit,
+    close: () -> Unit,
+) {
+    var search by rememberSaveable { mutableStateOf("") }
+    val cards by produceState<Result<List<LibraryCharacter<T>>>?>(null, revision) {
+        value = null
+        value = try {
+            Result.success(load())
+        } catch (failure: Exception) {
+            if (failure is CancellationException) throw failure
+            Result.failure(failure)
+        }
+    }
+    AlertDialog(
+        onDismissRequest = { if (enabled) close() },
+        modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(hint)
+                TextButton(onClick = importCard, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(importLabel)
+                }
+                if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
+                error?.let {
+                    Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
+                }
+                CharacterCardList(
+                    result = cards,
+                    labels = listLabels,
+                    search = search,
+                    onSearch = { search = it },
+                    enabled = enabled,
+                    loadPortrait = loadPortrait,
+                    sourceLabel = sourceLabel,
+                    choose = choose,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = close, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(closeLabel)
+            }
+        },
+    )
+}

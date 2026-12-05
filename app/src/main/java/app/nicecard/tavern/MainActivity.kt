@@ -131,6 +131,8 @@ import app.nicecard.tavern.ui.ConnectionRemovalLabels
 import app.nicecard.tavern.ui.RemoveSavedConnection
 import app.nicecard.tavern.ui.CharacterLibraryLabels
 import app.nicecard.tavern.ui.CharacterLibraryPicker
+import app.nicecard.tavern.ui.CharacterListLabels
+import app.nicecard.tavern.ui.ContinueCharacterDialog
 import app.nicecard.tavern.ui.EditChatLabelDialog
 import app.nicecard.tavern.ui.SavedConnections
 import app.nicecard.tavern.ui.WorldInfoDialog
@@ -240,6 +242,12 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingSharedCar
     }
     val libraryPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         tavern.importLibraryCards(uris)
+    }
+    var continuationSourceId by rememberSaveable { mutableStateOf<String?>(null) }
+    val continuationPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val id = continuationSourceId
+        continuationSourceId = null
+        if (uri != null && id != null) tavern.continueWithCard(id, uri)
     }
     var historySourceId by rememberSaveable { mutableStateOf<String?>(null) }
     var historyLibraryId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -373,6 +381,10 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingSharedCar
                 tavern,
                 copy = copyMessage,
                 importHistory = { pickHistory(active.conversation.id) },
+                chooseContinuationCard = {
+                    continuationSourceId = active.conversation.id
+                    continuationPicker.launch(cardTypes)
+                },
                 selectWorldInfo = {
                     worldChatId = active.conversation.id
                     worldPicker.launch(arrayOf("*/*"))
@@ -693,6 +705,23 @@ private fun userRoleLabels(editingPreset: Boolean = false): UserRoleLabels {
 }
 
 @Composable
+private fun characterListLabels() = CharacterListLabels(
+    loading = stringResource(R.string.loading_character_library),
+    search = stringResource(R.string.search_characters),
+    clear = stringResource(R.string.clear_search),
+    empty = stringResource(R.string.no_characters),
+    noMatches = stringResource(R.string.no_matching_characters),
+    saved = stringResource(R.string.saved_character),
+    error = stringResource(R.string.error_character_library),
+)
+
+@Composable
+private fun librarySourceLabel(recent: Conversation): String {
+    val activity = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(recent.updatedAt)
+    return "${conversationTitle(recent)} · $activity"
+}
+
+@Composable
 private fun CharacterLibraryAction(
     tavern: TavernViewModel,
     state: TavernState,
@@ -703,13 +732,8 @@ private fun CharacterLibraryAction(
     CharacterLibraryPicker(
         labels = CharacterLibraryLabels(
             title = stringResource(R.string.character_library),
-            loading = stringResource(R.string.loading_character_library),
-            search = stringResource(R.string.search_characters),
-            clear = stringResource(R.string.clear_search),
-            empty = stringResource(R.string.no_characters),
-            noMatches = stringResource(R.string.no_matching_characters),
+            list = characterListLabels(),
             close = stringResource(R.string.close_models),
-            saved = stringResource(R.string.saved_character),
             importCard = stringResource(R.string.import_library_card),
             importHistory = stringResource(R.string.import_sillytavern_history),
             importing = stringResource(R.string.importing_library_cards),
@@ -721,7 +745,6 @@ private fun CharacterLibraryAction(
             confirmRemove = stringResource(R.string.confirm_remove_saved_character),
             removeMessage = stringResource(R.string.remove_saved_character_message),
             cancel = stringResource(R.string.cancel),
-            error = stringResource(R.string.error_character_library),
         ),
         creationLabels = characterLabels(editing = false).copy(confirm = stringResource(R.string.save_chat_title)),
         editLabels = characterLabels(editing = true).copy(hint = stringResource(R.string.edit_saved_character_hint)),
@@ -745,10 +768,7 @@ private fun CharacterLibraryAction(
         loadCard = tavern::loadLibraryCard,
         loadPortrait = { character -> tavern.readLibraryPortrait(character)?.let(::decodeCardPortrait) },
         loadEditor = tavern::loadLibraryCharacterEditor,
-        sourceLabel = { recent ->
-            val activity = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(recent.updatedAt)
-            "${conversationTitle(recent)} · $activity"
-        },
+        sourceLabel = { librarySourceLabel(it) },
         select = { tavern.newChatWithCharacter(it) },
         importCard = importCard,
         importHistory = { character, _ -> importHistory(character) },
@@ -828,6 +848,7 @@ private fun ConversationScreen(
     tavern: TavernViewModel,
     copy: (String) -> Unit,
     importHistory: () -> Unit,
+    chooseContinuationCard: () -> Unit,
     selectWorldInfo: () -> Unit,
     exportWorldInfo: () -> Unit,
     export: (ChatExportFormat) -> Unit,
@@ -837,6 +858,7 @@ private fun ConversationScreen(
     var branchingMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var renaming by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var editingRole by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var continueCharacter by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var showCardDetails by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var editingCharacter by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var worldInfoOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
@@ -923,6 +945,7 @@ private fun ConversationScreen(
                     onSelect = { option ->
                         when (option) {
                             ChatOption.FindMessages -> { focus.clearFocus(); searching = true }
+                            ChatOption.ContinueCharacter -> { focus.clearFocus(); continueCharacter = true }
                             ChatOption.NewCharacterChat -> tavern.newChatWithCharacter()
                             ChatOption.CardDetails -> { focus.clearFocus(); showCardDetails = true }
                             ChatOption.EditCharacter -> { focus.clearFocus(); editingCharacter = true }
@@ -1086,6 +1109,23 @@ private fun ConversationScreen(
             scope.launch { messageList.scrollToItem(chat.messages.lastIndex - index + bottomItems) }
         },
     )
+    if (continueCharacter) ContinueCharacterDialog(
+        title = stringResource(R.string.continue_character),
+        hint = stringResource(R.string.continue_character_hint),
+        importLabel = stringResource(R.string.continue_character_file),
+        closeLabel = stringResource(R.string.cancel),
+        listLabels = characterListLabels().copy(empty = stringResource(R.string.continue_character_empty)),
+        enabled = interactive,
+        error = state.error?.takeIf { it == R.string.error_continue_character }?.let { stringResource(it) },
+        revision = state.characterLibraryRevision,
+        load = tavern::listCharacters,
+        loadPortrait = { tavern.readLibraryPortrait(it)?.let(::decodeCardPortrait) },
+        sourceLabel = { librarySourceLabel(it) },
+        choose = { tavern.continueWithCard(chat.conversation.id, it) },
+        importCard = chooseContinuationCard,
+        close = { continueCharacter = false },
+    )
+
     if (showCardDetails && chat.card != null) CharacterCardInfoDialog(
         title = chat.card.name,
         card = chat.card,
@@ -1303,6 +1343,7 @@ private fun connectionName(profile: ModelConnection): String {
 
 private fun chatOptionLabel(option: ChatOption, conversation: Conversation): Int = when (option) {
     ChatOption.FindMessages -> R.string.find_in_chat
+    ChatOption.ContinueCharacter -> R.string.continue_character
     ChatOption.NewCharacterChat -> R.string.new_character_chat
     ChatOption.CardDetails -> R.string.card_details
     ChatOption.EditCharacter -> R.string.edit_character

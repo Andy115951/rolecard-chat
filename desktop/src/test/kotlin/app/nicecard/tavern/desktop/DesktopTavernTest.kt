@@ -1446,6 +1446,85 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun continuesAChatWithAnotherCardAndKeepsTheSourceConversation() = runBlocking<Unit> {
+        val folder = temporary.newFolder().toPath()
+        val store = DesktopStorage(folder.resolve("conversations"))
+        val turns = listOf(ChatTurn("user", "Where is the atlas?"), ChatTurn("assistant", "On the blue shelf."))
+        val replies = mapOf(1 to listOf("In the tower.", "On the blue shelf."))
+        val world = WorldInfo.create("Archive lore")
+        val generation = GenerationSettings(historyLength = HistoryLength.Extended)
+        val original = ChatBackup(
+            null, turns, replies, "Old maps", "Mira", world, "The bridge is closed.",
+            "A fictional visitor.", generation,
+        )
+        val card = CharacterCards.create("Iona", "Keeps the first archive.", "A new greeting.")
+        store.savedCharacters.save(card)
+        val otherCard = CharacterCards.create("Arden", "Keeps the second archive.", "Another new greeting.")
+        val otherFile = Files.write(folder.resolve("arden.json"), otherCard)
+        val invalid = Files.writeString(folder.resolve("invalid-card.json"), "{}")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val connection = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
+                val source = store.create(original, modelOverride = connection.storageKey)
+                val tavern = DesktopTavern(scope, store, TestConnections(connection))
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(source.summary.id)).join()
+                tavern.draft("Keep the source draft.")
+                val selected = tavern.listCharacters().single()
+                requireNotNull(tavern.continueWithCard(source.summary.id, selected)).join()
+                val first = requireNotNull(tavern.state.value.active)
+                assertEquals("Iona · Old maps", first.summary.title)
+                assertArrayEquals(card, first.backup.originalCard)
+                assertEquals(turns, first.backup.turns)
+                assertEquals(replies, first.backup.alternatives)
+                assertEquals("", tavern.state.value.draft)
+
+                requireNotNull(tavern.continueWithCard(first.summary.id, invalid)).join()
+                assertEquals(continueCharacterError(), tavern.state.value.feedback)
+                assertEquals(first.summary.id, tavern.state.value.active?.summary?.id)
+                assertEquals(2, store.list().size)
+
+                requireNotNull(tavern.continueWithCard(first.summary.id, otherFile)).join()
+                val second = requireNotNull(tavern.state.value.active)
+                assertArrayEquals(otherCard, second.backup.originalCard)
+                assertEquals(turns, second.backup.turns)
+                assertEquals(replies, second.backup.alternatives)
+                assertEquals("Mira", second.backup.userName)
+                assertEquals("A fictional visitor.", second.backup.userPersona)
+                assertEquals("The bridge is closed.", second.backup.memory)
+                assertArrayEquals(world.original, second.backup.worldInfo?.original)
+                assertEquals(generation, second.backup.generationSettings)
+                assertEquals(connection.storageKey, second.modelOverride)
+                assertEquals(3, store.list().size)
+                assertEquals(0, server.requestCount)
+
+                server.enqueue(stream("Follow the steps."))
+                tavern.draft("Which way now?")
+                tavern.send()
+                withTimeout(5_000) {
+                    tavern.state.first { it.partial == null && it.active?.backup?.turns?.lastOrNull()?.content == "Follow the steps." }
+                }
+                val request = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8()
+                val messages = JSONObject(request).getJSONArray("messages")
+                val prompt = messages.getJSONObject(0).getString("content")
+                assertTrue(prompt.contains("Character: Arden"))
+                assertTrue(prompt.contains("Keeps the second archive."))
+                assertFalse(prompt.contains("Keeps the first archive."))
+                assertEquals(turns[0].content, messages.getJSONObject(1).getString("content"))
+                assertEquals(turns[1].content, messages.getJSONObject(2).getString("content"))
+
+                requireNotNull(tavern.open(source.summary.id)).join()
+                assertNull(tavern.state.value.active?.card)
+                assertEquals(turns, tavern.state.value.active?.backup?.turns)
+                assertEquals("Keep the source draft.", tavern.state.value.draft)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun importsHistoryFromSavedAndRecentCharactersWithoutCreatingAnOpeningChat() = runBlocking<Unit> {
         val root = temporary.newFolder().toPath()
         val store = DesktopStorage(root.resolve("conversations"))

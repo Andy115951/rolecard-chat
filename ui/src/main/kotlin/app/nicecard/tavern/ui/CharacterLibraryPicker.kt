@@ -46,15 +46,20 @@ import app.nicecard.tavern.cleanConversationTitle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-internal data class CharacterLibraryLabels(
-    val title: String,
+internal data class CharacterListLabels(
     val loading: String,
     val search: String,
     val clear: String,
     val empty: String,
     val noMatches: String,
-    val close: String,
     val saved: String,
+    val error: String,
+)
+
+internal data class CharacterLibraryLabels(
+    val title: String,
+    val list: CharacterListLabels,
+    val close: String,
     val importCard: String,
     val importHistory: String,
     val importing: String,
@@ -66,7 +71,6 @@ internal data class CharacterLibraryLabels(
     val confirmRemove: String,
     val removeMessage: String,
     val cancel: String,
-    val error: String,
 )
 
 @Composable
@@ -141,7 +145,7 @@ internal fun <T : Any> CharacterLibraryPicker(
                     title = { Text(editLabels.title) },
                     text = {
                         if (result == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-                        else Text(labels.error, color = MaterialTheme.colorScheme.error)
+                        else Text(labels.list.error, color = MaterialTheme.colorScheme.error)
                     },
                     confirmButton = {
                         TextButton(onClick = closeEditor, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.cancel) }
@@ -246,86 +250,40 @@ internal fun <T : Any> CharacterLibraryPicker(
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text(labels.importing, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 }
-                val loaded = result?.getOrNull()
-                when {
-                    result == null -> {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                        Text(labels.loading, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                    }
-                    loaded == null -> Text(labels.error, color = MaterialTheme.colorScheme.error)
-                    loaded.isEmpty() -> Text(labels.empty)
-                    else -> {
-                        if (loaded.size > 1 || search.isNotBlank() || loaded.any { it.tags.isNotEmpty() }) {
-                            ConversationSearchField(search, { search = it }, labels.search, labels.clear)
-                        }
-                        val query = search.trim()
-                        val matching = loaded.filter { character ->
-                            character.name.contains(query, ignoreCase = true) ||
-                                character.tags.any { it.contains(query, ignoreCase = true) }
-                        }
-                        if (matching.isEmpty()) Text(labels.noMatches)
-                        else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 256.dp)) {
-                            items(matching, key = { it.libraryKey }) { character ->
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    DropdownMenuItem(
-                                        leadingIcon = {
-                                            CharacterAvatar(
-                                                character.name,
-                                                imageKey = character.takeIf { it.isPng },
-                                                size = 36.dp,
-                                            ) { loadPortrait(character) }
-                                        },
-                                        text = {
-                                            Column {
-                                                Text(character.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                                val subtitle = if (character.saved) labels.saved
-                                                else character.source?.let { sourceLabel(it) }.orEmpty()
-                                                Text(subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 2,
-                                                    overflow = TextOverflow.Ellipsis)
-                                                if (character.tags.isNotEmpty()) {
-                                                    val tags = character.tags.sortedByDescending { it.contains(query, ignoreCase = true) }
-                                                    Text(
-                                                        tags.take(3).joinToString(" · ") { cleanConversationTitle(it) },
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                    )
-                                                }
-                                            }
-                                        },
-                                        enabled = enabled && !removing,
-                                        onClick = { open = false; select(character) },
-                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                    )
-                                    CharacterFileMenu(
-                                        title = labels.cardActions(character.name),
-                                        labels = labels,
-                                        enabled = enabled && !removing,
-                                        detailsLabel = infoLabels.action,
-                                        showDetails = { viewingKey = character.libraryKey },
-                                        importHistory = {
-                                            removalFailed = false
-                                            importHistory(character) { open = false }
-                                        },
-                                        export = { removalFailed = false; exportCard(character) },
-                                        editLabel = editLabels.title,
-                                        edit = if (character.saved) ({
-                                            submittedAtRevision = null
-                                            editingId = character.id
-                                        }) else null,
-                                        save = if (character.saved) null else ({
-                                            removalFailed = false
-                                            saveRecentCard(character)
-                                        }),
-                                        remove = if (character.saved) ({ pendingRemoval = character }) else null,
-                                    )
-                                }
-                            }
-                        }
-                    }
+                CharacterCardList(
+                    result = result,
+                    labels = labels.list,
+                    search = search,
+                    onSearch = { search = it },
+                    enabled = enabled && !removing,
+                    loadPortrait = loadPortrait,
+                    sourceLabel = sourceLabel,
+                    choose = { character -> open = false; select(character) },
+                ) { character ->
+                    CharacterFileMenu(
+                        title = labels.cardActions(character.name),
+                        labels = labels,
+                        enabled = enabled && !removing,
+                        detailsLabel = infoLabels.action,
+                        showDetails = { viewingKey = character.libraryKey },
+                        importHistory = {
+                            removalFailed = false
+                            importHistory(character) { open = false }
+                        },
+                        export = { removalFailed = false; exportCard(character) },
+                        editLabel = editLabels.title,
+                        edit = if (character.saved) ({
+                            submittedAtRevision = null
+                            editingId = character.id
+                        }) else null,
+                        save = if (character.saved) null else ({
+                            removalFailed = false
+                            saveRecentCard(character)
+                        }),
+                        remove = if (character.saved) ({ pendingRemoval = character }) else null,
+                    )
                 }
-                val error = if (removalFailed) labels.error else transferError
+                val error = if (removalFailed) labels.list.error else transferError
                 val feedback = error ?: transferNotice
                 if (feedback != null) Text(
                     feedback,
@@ -366,6 +324,78 @@ internal fun <T : Any> CharacterLibraryPicker(
                 }
             },
         )
+    }
+}
+
+@Composable
+internal fun <T : Any> CharacterCardList(
+    result: Result<List<LibraryCharacter<T>>>?,
+    labels: CharacterListLabels,
+    search: String,
+    onSearch: (String) -> Unit,
+    enabled: Boolean,
+    loadPortrait: (LibraryCharacter<T>) -> ImageBitmap?,
+    sourceLabel: @Composable (T) -> String,
+    choose: (LibraryCharacter<T>) -> Unit,
+    actions: (@Composable (LibraryCharacter<T>) -> Unit)? = null,
+) {
+    val loaded = result?.getOrNull()
+    when {
+        result == null -> {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(labels.loading, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        }
+        loaded == null -> Text(labels.error, color = MaterialTheme.colorScheme.error)
+        loaded.isEmpty() -> Text(labels.empty)
+        else -> {
+            if (loaded.size > 1 || search.isNotBlank() || loaded.any { it.tags.isNotEmpty() }) {
+                ConversationSearchField(search, onSearch, labels.search, labels.clear)
+            }
+            val query = search.trim()
+            val matching = loaded.filter { character ->
+                character.name.contains(query, ignoreCase = true) ||
+                    character.tags.any { it.contains(query, ignoreCase = true) }
+            }
+            if (matching.isEmpty()) Text(labels.noMatches)
+            else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 256.dp)) {
+                items(matching, key = { it.libraryKey }) { character ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        DropdownMenuItem(
+                            leadingIcon = {
+                                CharacterAvatar(
+                                    character.name,
+                                    imageKey = character.takeIf { it.isPng },
+                                    size = 36.dp,
+                                ) { loadPortrait(character) }
+                            },
+                            text = {
+                                Column {
+                                    Text(character.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    val subtitle = if (character.saved) labels.saved
+                                    else character.source?.let { sourceLabel(it) }.orEmpty()
+                                    Text(subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis)
+                                    if (character.tags.isNotEmpty()) {
+                                        val tags = character.tags.sortedByDescending { it.contains(query, ignoreCase = true) }
+                                        Text(
+                                            tags.take(3).joinToString(" · ") { cleanConversationTitle(it) },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            },
+                            enabled = enabled,
+                            onClick = { choose(character) },
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        )
+                        actions?.invoke(character)
+                    }
+                }
+            }
+        }
     }
 }
 

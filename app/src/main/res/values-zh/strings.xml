@@ -22,6 +22,11 @@
     <string name="error_save_character">无法保存角色。</string>
     <string name="search_characters">搜索名字和标签</string>
     <string name="no_matching_characters">没有匹配的角色。</string>
+    <string name="continue_character">用角色卡续聊</string>
+    <string name="continue_character_hint">选择一张角色卡，在新分支中接着聊。</string>
+    <string name="continue_character_file">选择角色卡文件</string>
+    <string name="continue_character_empty">角色库里还没有卡片。</string>
+    <string name="error_continue_character">无法用此角色卡续聊。请选择 V2 或 V3 的 PNG 或 JSON 角色卡。</string>
     <string name="new_character_chat">和此角色新聊</string>
     <string name="plain_chat">自由聊天</string>
     <string name="search_chats">搜索会话和消息</string>

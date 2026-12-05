@@ -22,6 +22,11 @@
     <string name="error_save_character">Couldn’t save the character.</string>
     <string name="search_characters">Search names and tags</string>
     <string name="no_matching_characters">No characters match your search.</string>
+    <string name="continue_character">Continue with a character card</string>
+    <string name="continue_character_hint">Choose a card to continue this history in a new branch.</string>
+    <string name="continue_character_file">Choose card file</string>
+    <string name="continue_character_empty">The character library is empty.</string>
+    <string name="error_continue_character">Couldn’t continue with this character. Choose a V2 or V3 PNG or JSON card.</string>
     <string name="new_character_chat">New chat with this character</string>
     <string name="plain_chat">Free chat</string>
     <string name="search_chats">Search chats and messages</string>
