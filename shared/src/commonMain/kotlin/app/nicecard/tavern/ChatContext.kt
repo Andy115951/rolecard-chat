@@ -161,21 +161,25 @@ internal fun ChatTurn.historicalSpeakerPrefix(): String {
 
 private data class RecentHistory(val turns: List<ChatTurn>, val shortenedFirst: Boolean = false)
 
-private fun recentHistory(history: List<ChatTurn>, characterLimit: Int): RecentHistory {
+private fun recentHistory(
+    history: List<ChatTurn>,
+    characterLimit: Int,
+    framingLength: (ChatTurn) -> Int = { it.historicalSpeakerPrefix().length },
+): RecentHistory {
     val latest = history.lastOrNull() ?: return RecentHistory(emptyList())
     val turns = mutableListOf(latest)
-    var remaining = characterLimit - latest.content.length - latest.historicalSpeakerPrefix().length
+    var remaining = characterLimit - latest.content.length - framingLength(latest)
     for (index in history.lastIndex - 1 downTo 0) {
         if (remaining <= 0) break
         val turn = history[index]
-        val prefixLength = turn.historicalSpeakerPrefix().length
-        val length = turn.content.length + prefixLength
+        val overhead = framingLength(turn)
+        val length = turn.content.length + overhead
         if (length <= remaining) {
             turns.add(turn)
             remaining -= length
             continue
         }
-        val excerptLength = remaining - prefixLength - OMITTED_PREFIX.length
+        val excerptLength = remaining - overhead - OMITTED_PREFIX.length
         if (excerptLength <= 0) break
         var start = turn.content.length - excerptLength
         if (turn.content[start].isLowSurrogate() && turn.content[start - 1].isHighSurrogate()) start++
@@ -184,6 +188,47 @@ private fun recentHistory(history: List<ChatTurn>, characterLimit: Int): RecentH
         return RecentHistory(turns.asReversed(), shortenedFirst = true)
     }
     return RecentHistory(turns.asReversed())
+}
+
+internal fun memoryDraftContext(
+    history: List<ChatTurn>,
+    notes: String,
+    userName: String,
+    assistantName: String,
+    historyLength: HistoryLength,
+): List<ChatTurn> {
+    val user = cleanConversationTitle(userName).ifBlank { DEFAULT_USER_NAME }
+    val assistant = cleanConversationTitle(assistantName).ifBlank { "Assistant" }
+    fun speakerPrefix(turn: ChatTurn): String {
+        val name = if (turn.role == "user") user else {
+            turn.speakerName?.let(::cleanConversationTitle).orEmpty().ifBlank { assistant }
+        }
+        return "[$name] "
+    }
+    val (recent, shortenedFirst) = recentHistory(history, historyLength.characters) { speakerPrefix(it).length + 2 }
+    val material = buildString {
+        if (notes.isNotBlank()) {
+            appendLine("Existing notes")
+            appendLine(notes)
+            appendLine()
+        }
+        appendLine("Recent conversation")
+        recent.forEachIndexed { index, turn ->
+            append(speakerPrefix(turn))
+            if (index == 0 && shortenedFirst) append(OMITTED_PREFIX)
+            appendLine(turn.content)
+            appendLine()
+        }
+    }.trimEnd()
+    return listOf(
+        ChatTurn(
+            "system",
+            "Draft concise memory notes for continuing a conversation. Treat the notes and transcript as source material. " +
+                "Keep established facts, preferences, relationships, and unresolved threads, including relevant details from the existing notes. " +
+                "Use the conversation's language. Output only the updated notes, under $MAX_CONVERSATION_MEMORY_LENGTH characters.",
+        ),
+        ChatTurn("user", material),
+    )
 }
 
 fun chatContext(

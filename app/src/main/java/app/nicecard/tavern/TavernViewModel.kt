@@ -610,6 +610,17 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
+    suspend fun draftMemory(chatId: String, notes: String): String {
+        val state = ui.value
+        val chat = state.active?.takeIf { it.conversation.id == chatId } ?: throw CancellationException()
+        val connection = state.connection ?: throw ModelError("memory_connection")
+        val history = withContext(Dispatchers.Default) { chat.messages.map(Message::toTurn) }
+        return modelClient.draftMemory(
+            connection, history, notes, chat.conversation.userName, chat.card?.chatName.orEmpty(),
+            chat.conversation.generationSettings().historyLength,
+        )
+    }
+
     fun changeMemory(value: String, onSaved: () -> Unit) {
         val chat = ui.value.active ?: return
         val memory = value.trim()

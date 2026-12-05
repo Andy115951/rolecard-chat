@@ -34,6 +34,7 @@ import app.nicecard.tavern.chatContext
 import app.nicecard.tavern.cleanConversationTitle
 import app.nicecard.tavern.canExtendReply
 import app.nicecard.tavern.continueReplyPrompt
+import app.nicecard.tavern.draftMemory
 import app.nicecard.tavern.extendReply
 import app.nicecard.tavern.readBounded
 import app.nicecard.tavern.freezeAssistantSpeakers
@@ -525,6 +526,17 @@ internal class DesktopTavern(
         }
     }
 
+    suspend fun draftMemory(id: UUID, notes: String): String {
+        val snapshot = state.value
+        val chat = snapshot.active?.takeIf { it.summary.id == id } ?: throw CancellationException()
+        val connection = snapshot.connection ?: throw ModelError("memory_connection")
+        val backup = chat.backup
+        return model.draftMemory(
+            connection, backup.turns, notes, backup.userName, chat.card?.chatName.orEmpty(),
+            backup.generationSettings.historyLength,
+        )
+    }
+
     fun changeMemory(value: String, onSaved: () -> Unit) {
         val session = state.value.active ?: return
         val memory = value.trim()
@@ -1008,6 +1020,8 @@ internal fun worldInfoLimited() =
 internal fun worldInfoSaveError() = tr("Couldn’t save the world info entry.", "无法保存世界书条目。")
 
 internal fun memorySaveError() = tr("Couldn’t save the conversation memory.", "无法保存会话记忆。")
+
+internal fun memoryDraftConnectionHint() = tr("Connect a model for this chat to draft memory.", "为此会话连接模型后即可起草。")
 
 internal fun generationSaveError() = tr("Couldn’t save generation settings.", "无法保存生成设置。")
 

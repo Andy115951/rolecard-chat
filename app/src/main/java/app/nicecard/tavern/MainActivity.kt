@@ -123,6 +123,7 @@ import app.nicecard.tavern.ui.ReplyVersionPager
 import app.nicecard.tavern.ui.MessageLabels
 import app.nicecard.tavern.ui.EditMessageDialog
 import app.nicecard.tavern.ui.EditMessageLabels
+import app.nicecard.tavern.ui.EditMessageSuggestion
 import app.nicecard.tavern.ui.ModelCatalogLabels
 import app.nicecard.tavern.ui.ModelCatalogPicker
 import app.nicecard.tavern.ui.ConversationSearchField
@@ -1177,6 +1178,7 @@ private fun ConversationScreen(
         onDismiss = { generationOpen = false },
         onSave = { settings -> tavern.changeGenerationSettings(settings) { generationOpen = false } },
     )
+    val context = LocalContext.current
     if (memoryOpen) EditMessageDialog(
         before = chat.conversation.memory,
         maxLength = MAX_CONVERSATION_MEMORY_LENGTH,
@@ -1194,6 +1196,31 @@ private fun ConversationScreen(
         allowEmpty = true,
         saving = state.working,
         error = if (state.error == R.string.error_memory_save) stringResource(R.string.error_memory_save) else null,
+        suggestion = if (chat.messages.isEmpty()) null else EditMessageSuggestion(
+            action = stringResource(R.string.memory_draft),
+            stop = stringResource(R.string.memory_draft_stop),
+            pending = stringResource(R.string.memory_draft_pending),
+            ready = stringResource(R.string.memory_draft_ready),
+            hint = stringResource(if (state.connection == null) R.string.memory_draft_connection else R.string.memory_draft_hint),
+            enabled = state.connection != null,
+            request = { notes -> tavern.draftMemory(chat.conversation.id, notes) },
+            errorText = { reason ->
+                context.getString(
+                    when (reason) {
+                        "memory_connection" -> R.string.memory_draft_connection
+                        "memory_size" -> R.string.memory_draft_size
+                        "memory_timeout" -> R.string.memory_draft_timeout
+                        "auth" -> R.string.error_auth
+                        "quota" -> R.string.error_quota
+                        "rate" -> R.string.error_rate
+                        "network" -> R.string.error_network
+                        "endpoint" -> R.string.error_endpoint
+                        "request_size" -> R.string.error_request_size
+                        else -> R.string.memory_draft_error
+                    },
+                )
+            },
+        ),
     )
     if (worldInfoOpen) WorldInfoDialog(
         world = chat.worldInfo,

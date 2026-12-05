@@ -111,6 +111,7 @@ import app.nicecard.tavern.ui.ReplyVersionPager
 import app.nicecard.tavern.ui.MessageLabels
 import app.nicecard.tavern.ui.EditMessageDialog
 import app.nicecard.tavern.ui.EditMessageLabels
+import app.nicecard.tavern.ui.EditMessageSuggestion
 import app.nicecard.tavern.ui.ModelCatalogLabels
 import app.nicecard.tavern.ui.ModelCatalogPicker
 import app.nicecard.tavern.ui.EditChatLabelDialog
@@ -919,8 +920,8 @@ private fun ColumnScope.ChatPane(
         labels = EditMessageLabels(
             title = tr("Conversation memory", "会话记忆"),
             hint = tr(
-                "These notes are sent with each model request in this chat. Save an empty field to clear them.",
-                "这些笔记会随本会话的每次模型请求发送。留空并保存即可清除。",
+                "Saved notes guide future replies. To clear them, empty the field and save.",
+                "保存的笔记用于后续回复。留空并保存即可清除。",
             ),
             field = tr("Memory notes", "记忆笔记"),
             lengthWarning = tr(
@@ -935,6 +936,32 @@ private fun ColumnScope.ChatPane(
         allowEmpty = true,
         saving = state.busy,
         error = state.feedback?.takeIf { it == memorySaveError() },
+        suggestion = if (turns.isEmpty()) null else EditMessageSuggestion(
+            action = tr("Draft from chat", "根据对话起草"),
+            stop = tr("Stop drafting", "停止起草"),
+            pending = tr("Drafting memory…", "正在起草会话记忆…"),
+            ready = tr("Draft ready. Review it before saving.", "草稿已生成，可修改后保存。"),
+            hint = if (state.connection == null) memoryDraftConnectionHint() else tr(
+                "Uses this chat’s model, recent messages, and the notes above.",
+                "使用本会话的模型、近期消息和上方笔记。",
+            ),
+            enabled = state.connection != null,
+            request = { notes -> tavern.draftMemory(active.summary.id, notes) },
+            errorText = { reason ->
+                when (reason) {
+                    "memory_connection" -> memoryDraftConnectionHint()
+                    "memory_size" -> tr("The draft was too long. Try again.", "生成的草稿过长，请重试。")
+                    "memory_timeout" -> tr("Drafting took too long. Try again.", "起草超时，请重试。")
+                    "auth" -> tr("Check the API key and model access.", "请检查 API Key 和模型权限。")
+                    "quota" -> tr("Check your provider balance or quota.", "请检查供应商余额或额度。")
+                    "rate" -> tr("Request limit reached. Try again later.", "请求频率受限，请稍后重试。")
+                    "network" -> tr("Couldn’t reach the model service.", "无法连接模型服务。")
+                    "endpoint" -> tr("Check the service address and model ID.", "请检查服务地址和模型 ID。")
+                    "request_size" -> requestSizeError()
+                    else -> tr("Couldn’t draft memory. Try again.", "无法起草会话记忆，请重试。")
+                }
+            },
+        ),
     )
     if (worldInfoOpen) WorldInfoDialog(
         world = active.backup.worldInfo,

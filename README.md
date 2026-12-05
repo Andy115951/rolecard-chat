@@ -87,7 +87,7 @@ New messages and edits to user messages support up to 24,000 characters. Any sho
 
 In **More → Chat settings → Generation settings**, choose Short, Standard, or Extended to send up to 12,000, 24,000, or 48,000 characters of recent chat history. Standard is the default. The latest message is sent in full even when it exceeds the selected range. The choice carries over to branches and ZIP backups. Longer history can use more input tokens.
 
-Open **More → Chat settings → Conversation memory** to keep important notes in the model’s context as the chat grows. You can save up to 4,000 characters in each chat. Save an empty field to clear the notes. ZIP backups include them, and a conversation branch starts with its own copy.
+Open **More → Chat settings → Conversation memory** to keep important notes in the model’s context as the chat grows. **Draft from chat** sends recent messages and the notes in the editor to this chat’s model in a separate request. Review and edit the result, then choose **Save** to use it. You can save up to 4,000 characters in each chat. Save an empty field to clear the notes. ZIP backups include them, and a conversation branch starts with its own copy.
 
 ## Run the macOS preview
 

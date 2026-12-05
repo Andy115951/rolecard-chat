@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -11,10 +14,23 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import app.nicecard.tavern.ModelError
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 
 data class EditMessageLabels(
     val title: String,
@@ -23,6 +39,17 @@ data class EditMessageLabels(
     val lengthWarning: String,
     val confirm: String,
     val cancel: String,
+)
+
+data class EditMessageSuggestion(
+    val action: String,
+    val stop: String,
+    val pending: String,
+    val ready: String,
+    val hint: String,
+    val enabled: Boolean,
+    val request: suspend (String) -> String,
+    val errorText: (String?) -> String,
 )
 
 @Composable
@@ -36,26 +63,91 @@ fun EditMessageDialog(
     allowEmpty: Boolean = false,
     saving: Boolean = false,
     error: String? = null,
+    suggestion: EditMessageSuggestion? = null,
 ) {
     var text by rememberSaveable(before) { mutableStateOf(before) }
+    val scope = rememberCoroutineScope()
+    var request by remember { mutableStateOf<Job?>(null) }
+    var suggestionError by remember { mutableStateOf<String?>(null) }
+    var suggestionReady by remember { mutableStateOf(false) }
+    val drafting = request != null
     val edited = if (trimText) text.trim() else text
+    val dialogWidth = if (suggestion != null) Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f) else Modifier
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
+        modifier = dialogWidth,
+        properties = DialogProperties(usePlatformDefaultWidth = suggestion == null),
         title = { Text(labels.title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(labels.hint)
+            val modifier = if (suggestion != null) Modifier.verticalScroll(rememberScrollState()) else Modifier
+            Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (suggestion == null) Text(labels.hint)
                 MessageInput(
-                    text, { text = it }, labels.field, labels.lengthWarning,
-                    modifier = Modifier.fillMaxWidth(), maxLines = 5, enabled = !saving, maxLength = maxLength,
+                    text,
+                    {
+                        text = it
+                        suggestionReady = false
+                    },
+                    labels.field,
+                    labels.lengthWarning,
+                    modifier = Modifier.fillMaxWidth(), maxLines = 5, enabled = !saving && !drafting, maxLength = maxLength,
                 )
+                if (suggestion != null) {
+                    val focus = LocalFocusManager.current
+                    Column {
+                        TextButton(
+                            onClick = {
+                                val pending = request
+                                if (pending != null) {
+                                    request = null
+                                    pending.cancel()
+                                } else {
+                                    suggestionError = null
+                                    suggestionReady = false
+                                    focus.clearFocus()
+                                    val job = scope.launch(start = CoroutineStart.LAZY) {
+                                        try {
+                                            val replacement = suggestion.request(edited)
+                                            ensureActive()
+                                            text = replacement
+                                            suggestionReady = true
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (failure: Exception) {
+                                            ensureActive()
+                                            suggestionError = suggestion.errorText((failure as? ModelError)?.reason)
+                                        } finally {
+                                            if (request == coroutineContext[Job]) request = null
+                                        }
+                                    }
+                                    request = job
+                                    job.start()
+                                }
+                            },
+                            enabled = drafting || (!saving && suggestion.enabled && text.length <= maxLength),
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(if (drafting) suggestion.stop else suggestion.action) }
+                        Text(
+                            when {
+                                drafting -> suggestion.pending
+                                suggestionError != null -> suggestionError.orEmpty()
+                                suggestionReady -> suggestion.ready
+                                else -> suggestion.hint
+                            },
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            color = if (suggestionError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Text(labels.hint, style = MaterialTheme.typography.bodySmall)
+                }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
             TextButton(
                 onClick = { onSave(edited) },
-                enabled = !saving && text.length <= maxLength && (allowEmpty || edited.isNotBlank()) && edited != before,
+                enabled = !saving && !drafting && text.length <= maxLength && (allowEmpty || edited.isNotBlank()) && edited != before,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) { Text(labels.confirm) }
         },

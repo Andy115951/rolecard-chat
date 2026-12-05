@@ -18,6 +18,7 @@ import app.nicecard.tavern.HistoryLength
 import app.nicecard.tavern.versionsAt
 import app.nicecard.tavern.ModelClient
 import app.nicecard.tavern.ModelConnection
+import app.nicecard.tavern.ModelError
 import app.nicecard.tavern.LibraryChat
 import app.nicecard.tavern.UserRole
 import app.nicecard.tavern.WorldInfo
@@ -2053,6 +2054,77 @@ class DesktopTavernTest {
                 assertEquals(history[1].content, messages.getJSONObject(2).getString("content"))
                 assertFalse(payload.has("historyLength"))
                 assertEquals(history, store.open(source.summary.id).backup.turns.take(history.size))
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun draftsMemoryWithTheChatModelAndAppliesItOnlyAfterSaving() = runBlocking {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val card = CharacterCards.create("Iona", "Unsent fictional card setting.", "")
+        val history = listOf(
+            ChatTurn("user", "Unsent older fictional history."),
+            ChatTurn("assistant", "x".repeat(13_000) + "I left the atlas on the desk.", "Arden"),
+            ChatTurn("user", "Where is the key?"),
+        )
+        val backup = ChatBackup(
+            card, history, memory = "Saved original notes.", userName = "Mira",
+            generationSettings = GenerationSettings(maxOutputTokens = 64, historyLength = HistoryLength.Short),
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val default = ModelConnection(server.url("/v1"), "default-model", "synthetic-test-key")
+                val chosen = ModelConnection(server.url("/v1"), "memory-fixture", "synthetic-test-key")
+                val connections = TestConnections(default).apply { save(chosen, makeDefault = false) }
+                val session = store.create(backup, modelOverride = chosen.storageKey)
+                val tavern = DesktopTavern(scope, store, connections)
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                tavern.open(session.summary.id)?.join()
+                tavern.draft("A separate unsent chat draft.")
+
+                server.enqueue(stream("a".repeat(4_001)))
+                val failure = runCatching { tavern.draftMemory(session.summary.id, "Current edited notes.") }.exceptionOrNull()
+                assertEquals("memory_size", (failure as? ModelError)?.reason)
+                requireNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+                assertEquals(backup.memory, store.open(session.summary.id).backup.memory)
+
+                val proposed = "Arden left the atlas on the desk. Mira is looking for the key."
+                server.enqueue(stream(proposed))
+                val result = tavern.draftMemory(session.summary.id, "Keep the atlas safe.")
+                assertEquals(proposed, result)
+                val payload = JSONObject(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
+                assertEquals(chosen.model, payload.getString("model"))
+                assertFalse(payload.has("max_tokens"))
+                val messages = payload.getJSONArray("messages")
+                assertEquals(2, messages.length())
+                val material = messages.getJSONObject(1).getString("content")
+                assertTrue(material.contains("Keep the atlas safe."))
+                assertTrue(material.contains("[Arden] [Earlier part of this message omitted]"))
+                assertTrue(material.contains("I left the atlas on the desk."))
+                assertTrue(material.contains("[Mira] Where is the key?"))
+                assertFalse(material.contains("Unsent"))
+                assertFalse(material.contains("Saved original notes."))
+                assertFalse(material.contains("A separate unsent chat draft."))
+                assertEquals(backup.memory, store.open(session.summary.id).backup.memory)
+                assertEquals(history, store.open(session.summary.id).backup.turns)
+                assertEquals("A separate unsent chat draft.", tavern.state.value.draft)
+
+                val approved = "$result The lamp is lit."
+                tavern.changeMemory(approved) {}
+                withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.memory == approved } }
+                assertEquals(approved, store.open(session.summary.id).backup.memory)
+                assertEquals(history, store.open(session.summary.id).backup.turns)
+                assertEquals("A separate unsent chat draft.", tavern.state.value.draft)
+                assertEquals(2, server.requestCount)
+
+                server.enqueue(stream("Under the lamp."))
+                tavern.send()
+                withTimeout(5_000) { tavern.state.first { it.partial == null && it.active?.backup?.turns?.last()?.content == "Under the lamp." } }
+                val next = JSONObject(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
+                assertTrue(next.getJSONArray("messages").getJSONObject(0).getString("content").contains(approved))
             }
         } finally {
             scope.cancel()
