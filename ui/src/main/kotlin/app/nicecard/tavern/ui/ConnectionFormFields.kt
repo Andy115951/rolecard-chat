@@ -1,0 +1,114 @@
+package app.nicecard.tavern.ui
+
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import app.nicecard.tavern.ConnectionField
+import app.nicecard.tavern.ConnectionInputError
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+internal class ConnectionFormValidation(private val scope: CoroutineScope) {
+    private val anchors = ConnectionField.entries.associateWith { BringIntoViewRequester() }
+    private var scroll: Job? = null
+
+    var error by mutableStateOf<ConnectionInputError?>(null)
+        private set
+
+    fun anchor(field: ConnectionField) = Modifier.bringIntoViewRequester(anchors.getValue(field))
+
+    fun show(next: ConnectionInputError?): Boolean {
+        scroll?.cancel()
+        error = next
+        scroll = next?.let { scope.launch { anchors.getValue(it.field).bringIntoView() } }
+        return next == null
+    }
+}
+
+@Composable
+internal fun rememberConnectionFormValidation(): ConnectionFormValidation {
+    val scope = rememberCoroutineScope()
+    return remember(scope) { ConnectionFormValidation(scope) }
+}
+
+@Composable
+internal fun ConnectionFormFields(
+    address: String,
+    model: String,
+    apiKey: String,
+    customAddress: Boolean,
+    enabled: Boolean,
+    validation: ConnectionFormValidation,
+    addressLabel: String,
+    modelLabel: String,
+    keyLabel: String,
+    keyHint: String?,
+    errorText: @Composable (ConnectionInputError) -> String,
+    changeAddress: (String) -> Unit,
+    changeModel: (String) -> Unit,
+    changeKey: (String) -> Unit,
+) {
+    @Composable
+    fun support(field: ConnectionField, hint: String? = null): (@Composable () -> Unit)? {
+        val error = validation.error?.takeIf { it.field == field }
+        return when {
+            error != null -> {
+                val message = errorText(error)
+                ({ Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) })
+            }
+            hint != null -> ({ Text(hint) })
+            else -> null
+        }
+    }
+
+    if (customAddress) OutlinedTextField(
+        value = address,
+        onValueChange = changeAddress,
+        modifier = validation.anchor(ConnectionField.Address).fillMaxWidth(),
+        enabled = enabled,
+        singleLine = true,
+        label = { Text(addressLabel) },
+        placeholder = { Text("https://api.example.com/v1") },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+        isError = validation.error?.field == ConnectionField.Address,
+        supportingText = support(ConnectionField.Address),
+    )
+    OutlinedTextField(
+        value = model,
+        onValueChange = changeModel,
+        modifier = validation.anchor(ConnectionField.Model).fillMaxWidth(),
+        enabled = enabled,
+        singleLine = true,
+        label = { Text(modelLabel) },
+        isError = validation.error?.field == ConnectionField.Model,
+        supportingText = support(ConnectionField.Model),
+    )
+    OutlinedTextField(
+        value = apiKey,
+        onValueChange = changeKey,
+        modifier = validation.anchor(ConnectionField.ApiKey).fillMaxWidth(),
+        enabled = enabled,
+        singleLine = true,
+        label = { Text(keyLabel) },
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        isError = validation.error?.field == ConnectionField.ApiKey,
+        supportingText = support(ConnectionField.ApiKey, keyHint),
+    )
+}

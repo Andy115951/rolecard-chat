@@ -347,6 +347,11 @@
     <string name="error_storage">无法读取或保存本机会话。</string>
     <string name="error_secure_storage">无法安全保存连接配置。</string>
     <string name="error_load_connection">无法读取已保存的模型连接。</string>
+    <string name="connection_address_invalid">请输入 HTTPS 地址，移除地址里的凭据、查询参数或片段。</string>
+    <string name="connection_model_required">请填写模型 ID，或点「查找模型」选择。</string>
+    <string name="connection_model_too_long">模型 ID 太长了。</string>
+    <string name="connection_key_required">请填写此服务的 API Key。</string>
+    <string name="connection_key_invalid">请只复制 API Key 本身，去掉其中的空格。</string>
     <string name="error_profile">请检查 HTTPS 服务地址、模型 ID 和 API Key。</string>
     <string name="error_auth">访问被拒绝。请检查 API Key 和模型权限。</string>
     <string name="error_quota">请检查供应商余额或额度。</string>

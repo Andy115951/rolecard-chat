@@ -40,7 +40,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -88,8 +87,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -123,6 +120,7 @@ import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.ChatModelLabels
 import app.nicecard.tavern.ui.ChatModelPicker
 import app.nicecard.tavern.ui.DefaultModelPicker
+import app.nicecard.tavern.ui.ConnectionFormFields
 import app.nicecard.tavern.ui.ConnectionTestControls
 import app.nicecard.tavern.ui.CharacterDialog
 import app.nicecard.tavern.ui.CharacterAvatar
@@ -140,6 +138,7 @@ import app.nicecard.tavern.ui.EditMessageLabels
 import app.nicecard.tavern.ui.EditMessageSuggestion
 import app.nicecard.tavern.ui.ModelCatalogLabels
 import app.nicecard.tavern.ui.ModelCatalogPicker
+import app.nicecard.tavern.ui.rememberConnectionFormValidation
 import app.nicecard.tavern.ui.ConversationActionsMenu
 import app.nicecard.tavern.ui.ConversationSearchField
 import app.nicecard.tavern.ui.ConfirmRemovalDialog
@@ -1910,7 +1909,13 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
     var apiKey by remember { mutableStateOf("") }
     var menuOpen by remember { mutableStateOf(false) }
     var defaultsOpen by rememberSaveable { mutableStateOf(false) }
-    val hasSavedKey = state.profiles.forAddress(address) != null
+    val validation = rememberConnectionFormValidation()
+    val existingKey = state.profiles.forAddress(address)
+    fun resetValidation() {
+        validation.show(null)
+        tavern.resetConnectionTest()
+    }
+    fun validateModel() = validation.show(ModelConnection.inputError(address, model, apiKey, existingKey))
     val checking = state.connectionTest == ConnectionTest.Checking
     DisposableEffect(tavern) {
         onDispose(tavern::resetConnectionTest)
@@ -1936,7 +1941,6 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                 enabled = !state.working && !checking,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) { Text(stringResource(R.string.new_chat_generation)) }
-            val invalid = state.error == R.string.error_profile || state.connectionTest == ConnectionTest.Invalid
             ExposedDropdownMenuBox(
                 expanded = menuOpen,
                 onExpandedChange = { menuOpen = it },
@@ -1962,7 +1966,7 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                             onClick = {
                                 menuOpen = false
                                 if (provider != option) {
-                                    tavern.resetConnectionTest()
+                                    resetValidation()
                                     provider = option
                                     val existing = state.profiles.forPreset(option)
                                     address = existing?.address?.toString() ?: option.address
@@ -1981,33 +1985,30 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                 enabled = !state.working,
                 connectionName = { connectionName(it) },
                 select = { profile ->
-                    tavern.resetConnectionTest()
+                    resetValidation()
                     address = profile.address.toString()
                     provider = ModelPreset.forAddress(address)
                     model = profile.model
                     apiKey = ""
                 },
             )
-            if (provider == ModelPreset.Custom) {
-                OutlinedTextField(
-                    address, { address = it; tavern.resetConnectionTest() }, Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.api_url)) }, singleLine = true, isError = invalid,
-                    placeholder = { Text("https://api.example.com/v1") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                )
-            }
-            OutlinedTextField(
-                model, { model = it; tavern.resetConnectionTest() }, Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.model_id)) }, singleLine = true, isError = invalid,
-            )
-            OutlinedTextField(
-                apiKey, { apiKey = it; tavern.resetConnectionTest() }, Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.api_key)) }, singleLine = true, isError = invalid,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                supportingText = if (hasSavedKey) {
-                    { Text(stringResource(if (apiKey.isBlank()) R.string.saved_api_key else R.string.replace_api_key)) }
-                } else null,
+            ConnectionFormFields(
+                address = address,
+                model = model,
+                apiKey = apiKey,
+                customAddress = provider == ModelPreset.Custom,
+                enabled = !state.working,
+                validation = validation,
+                addressLabel = stringResource(R.string.api_url),
+                modelLabel = stringResource(R.string.model_id),
+                keyLabel = stringResource(R.string.api_key),
+                keyHint = existingKey?.let {
+                    stringResource(if (apiKey.isBlank()) R.string.saved_api_key else R.string.replace_api_key)
+                },
+                errorText = { stringResource(it.message()) },
+                changeAddress = { address = it; resetValidation() },
+                changeModel = { model = it; resetValidation() },
+                changeKey = { apiKey = it; resetValidation() },
             )
             RemoveSavedConnection(
                 profiles = state.profiles,
@@ -2036,9 +2037,10 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                     close = stringResource(R.string.close_models),
                 ),
                 enabled = !state.working && !checking,
+                canOpen = { validation.show(ModelEndpoint.inputError(address, apiKey, existingKey)) },
                 load = { tavern.listModels(address, apiKey) },
                 failureText = { stringResource(it.message()) },
-                select = { model = it; tavern.resetConnectionTest() },
+                select = { model = it; resetValidation() },
             )
             state.error?.let { InlineError(it) }
             ConnectionTestControls(
@@ -2047,11 +2049,11 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                 result = state.connectionTest?.takeUnless { checking }?.let { stringResource(it.message()) },
                 failed = state.connectionTest != ConnectionTest.Passed,
                 enabled = !state.working && !checking,
-                onTest = { tavern.testConnection(address, model, apiKey) },
+                onTest = { if (validateModel()) tavern.testConnection(address, model, apiKey) },
             )
         }
         Button(
-            onClick = { tavern.saveConnection(address, model, apiKey) },
+            onClick = { if (validateModel()) tavern.saveConnection(address, model, apiKey) },
             enabled = !state.working && !checking,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         ) {
@@ -2072,6 +2074,14 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
         onDismiss = { defaultsOpen = false },
         onSave = { settings -> tavern.changeNewChatGeneration(settings) { defaultsOpen = false } },
     )
+}
+
+private fun ConnectionInputError.message(): Int = when (this) {
+    ConnectionInputError.Address -> R.string.connection_address_invalid
+    ConnectionInputError.ModelRequired -> R.string.connection_model_required
+    ConnectionInputError.ModelTooLong -> R.string.connection_model_too_long
+    ConnectionInputError.KeyRequired -> R.string.connection_key_required
+    ConnectionInputError.KeyFormat -> R.string.connection_key_invalid
 }
 
 private fun ModelCatalog.Failure.message(): Int = when (this) {

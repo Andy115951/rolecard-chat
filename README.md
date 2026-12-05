@@ -24,7 +24,7 @@ Start a chat directly or try the [fictional V2 card](app/src/test/resources/moon
 
 In **Model connection**, choose **Test connection** to check whether the model can return a usable reply and finish the response. The test sends one short prompt, which may use provider credits. Your saved settings and chats stay separate from the test.
 
-Once you enter a service address and key, **Find models** lets you search and select a model ID from the service’s list. The selection fills the form. Use **Save connection** to apply it. Services without a model list can use a manually entered model ID.
+Once you enter a service address and key, **Find models** lets you search and select a model ID from the service’s list. Correct any address, model ID, or key errors shown beside the corresponding field. The selection fills the form. Use **Save connection** to apply it. Services without a model list can use a manually entered model ID.
 
 You can save multiple model IDs under one HTTPS address. In **Model connection**, enter or pick another model ID and save it as the app’s default. Models at that exact address share one API key. Leave the key blank to reuse it, or enter a new key to update the address.
 

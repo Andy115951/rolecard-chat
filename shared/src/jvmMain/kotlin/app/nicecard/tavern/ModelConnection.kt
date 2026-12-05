@@ -48,6 +48,17 @@ class ModelConnection(val address: HttpUrl, val model: String, val apiKey: Strin
     fun matchesAddress(input: String): Boolean = address == input.trim().toHttpUrlOrNull()
 
     companion object {
+        fun inputError(
+            address: String,
+            model: String,
+            apiKey: String,
+            saved: ModelConnection? = null,
+        ): ConnectionInputError? {
+            val endpointError = ModelEndpoint.inputError(address, apiKey, saved)
+            return if (endpointError == ConnectionInputError.Address) endpointError
+            else modelError(model.trim()) ?: endpointError
+        }
+
         fun parse(
             address: String,
             model: String,
@@ -55,9 +66,15 @@ class ModelConnection(val address: HttpUrl, val model: String, val apiKey: Strin
             saved: ModelConnection? = null,
         ): ModelConnection? {
             val name = model.trim()
-            if (name.isEmpty() || name.length > MAX_MODEL_ID_LENGTH) return null
+            if (modelError(name) != null) return null
             val endpoint = ModelEndpoint.parse(address, apiKey, saved) ?: return null
             return ModelConnection(endpoint.address, name, endpoint.apiKey)
+        }
+
+        private fun modelError(name: String): ConnectionInputError? = when {
+            name.isEmpty() -> ConnectionInputError.ModelRequired
+            name.length > MAX_MODEL_ID_LENGTH -> ConnectionInputError.ModelTooLong
+            else -> null
         }
     }
 }

@@ -61,6 +61,23 @@ class ModelClientTest {
     }
 
     @Test
+    fun checksConnectionFieldsBeforeARequestAndLetsDiscoveryOmitTheModel() {
+        val address = "https://api.example.test/v1"
+        val saved = requireNotNull(ModelConnection.parse(address, "fixture-model", "fake-key"))
+
+        assertEquals(ConnectionInputError.Address, ModelConnection.inputError("http://api.example.test/v1", "", ""))
+        assertEquals(ConnectionInputError.Address, ModelEndpoint.inputError("$address?token=placeholder", "fake-key"))
+        assertEquals(ConnectionInputError.ModelRequired, ModelConnection.inputError(address, " ", "", saved))
+        assertEquals(ConnectionInputError.ModelTooLong, ModelConnection.inputError(address, "a".repeat(161), "fake-key"))
+        assertEquals(ConnectionInputError.KeyRequired, ModelEndpoint.inputError("$address/other", "", saved))
+        assertEquals(ConnectionInputError.KeyFormat, ModelEndpoint.inputError(address, "fake key", saved))
+        assertEquals(ConnectionInputError.KeyFormat, ModelEndpoint.inputError(address, "a".repeat(2049)))
+        assertNull(ModelEndpoint.inputError(address, " ", saved))
+        assertEquals("fake-key", requireNotNull(ModelEndpoint.parse(address, " ", saved)).apiKey)
+        assertNull(ModelConnection.inputError(address, "fixture-model", " ", saved))
+    }
+
+    @Test
     fun listEndpointKeepsTheConfiguredHostPortAndServicePrefix() {
         val base = "https://api.example.com:8443/team/v1"
         val saved = requireNotNull(ModelConnection.parse(base, "fixture-model", "fake-saved-key"))

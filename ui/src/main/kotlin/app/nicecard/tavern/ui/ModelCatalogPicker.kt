@@ -39,12 +39,17 @@ data class ModelCatalogLabels(
 fun ModelCatalogPicker(
     labels: ModelCatalogLabels,
     enabled: Boolean,
+    canOpen: () -> Boolean,
     load: suspend () -> ModelCatalog,
     failureText: @Composable (ModelCatalog.Failure) -> String,
     select: (String) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
-    TextButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+    TextButton(
+        onClick = { if (canOpen()) open = true },
+        enabled = enabled,
+        modifier = Modifier.heightIn(min = 48.dp),
+    ) {
         Text(labels.browse)
     }
     if (!open) return

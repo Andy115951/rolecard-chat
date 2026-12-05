@@ -347,6 +347,11 @@
     <string name="error_storage">Couldn’t read or save the conversation on this device.</string>
     <string name="error_secure_storage">Couldn’t save your connection securely.</string>
     <string name="error_load_connection">Couldn’t read the saved model connections.</string>
+    <string name="connection_address_invalid">Enter an HTTPS address without credentials, a query, or a fragment.</string>
+    <string name="connection_model_required">Enter a model ID or choose one with Find models.</string>
+    <string name="connection_model_too_long">The model ID is too long.</string>
+    <string name="connection_key_required">Enter the API key for this service.</string>
+    <string name="connection_key_invalid">Check that you copied only the API key, without spaces.</string>
     <string name="error_profile">Check the HTTPS address, model ID and API key.</string>
     <string name="error_auth">Access denied. Check your API key and model permissions.</string>
     <string name="error_quota">Check your provider balance or quota.</string>

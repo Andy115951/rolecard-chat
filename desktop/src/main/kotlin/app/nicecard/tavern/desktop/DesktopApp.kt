@@ -57,7 +57,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
@@ -71,6 +70,7 @@ import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.ChatExports
 import app.nicecard.tavern.ChatGeneration
 import app.nicecard.tavern.ChatPreviewAction
+import app.nicecard.tavern.ConnectionInputError
 import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.HistoryLength
 import app.nicecard.tavern.DeepSeekThinking
@@ -83,6 +83,7 @@ import app.nicecard.tavern.MAX_REPLY_INSTRUCTIONS_LENGTH
 import app.nicecard.tavern.ModelCatalog
 import app.nicecard.tavern.ModelPreset
 import app.nicecard.tavern.ModelConnection
+import app.nicecard.tavern.ModelEndpoint
 import app.nicecard.tavern.UserRole
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.canExtendReply
@@ -117,6 +118,7 @@ import app.nicecard.tavern.ui.ChatMessageSearchLabels
 import app.nicecard.tavern.ui.ChatModelLabels
 import app.nicecard.tavern.ui.ChatModelPicker
 import app.nicecard.tavern.ui.DefaultModelPicker
+import app.nicecard.tavern.ui.ConnectionFormFields
 import app.nicecard.tavern.ui.ConnectionTestControls
 import app.nicecard.tavern.ui.CharacterDialog
 import app.nicecard.tavern.ui.CharacterAvatar
@@ -145,6 +147,7 @@ import app.nicecard.tavern.ui.EditMessageLabels
 import app.nicecard.tavern.ui.EditMessageSuggestion
 import app.nicecard.tavern.ui.ModelCatalogLabels
 import app.nicecard.tavern.ui.ModelCatalogPicker
+import app.nicecard.tavern.ui.rememberConnectionFormValidation
 import app.nicecard.tavern.ui.EditChatLabelDialog
 import app.nicecard.tavern.ui.SavedConnections
 import app.nicecard.tavern.ui.WorldInfoDialog
@@ -1445,7 +1448,13 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
     var menu by remember { mutableStateOf(false) }
     var defaultsOpen by remember { mutableStateOf(false) }
     val checking = state.connectionTest == ConnectionTest.Checking
-    val invalid = state.connectionTest == ConnectionTest.Invalid
+    val validation = rememberConnectionFormValidation()
+    val existingKey = state.profiles.forAddress(address)
+    fun resetValidation() {
+        validation.show(null)
+        tavern.resetConnectionTest()
+    }
+    fun validateModel() = validation.show(ModelConnection.inputError(address, model, key, existingKey))
     AlertDialog(
         onDismissRequest = { if (!state.busy) tavern.cancelConfiguration() },
         title = { Text(if (forChat) tr("Model connection for this chat", "此会话的模型连接") else tr("Model connection", "模型连接")) },
@@ -1473,7 +1482,7 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                         ModelPreset.entries.forEach { option ->
                             DropdownMenuItem(text = { Text(providerName(option)) }, onClick = {
                                 if (preset != option) {
-                                    tavern.resetConnectionTest()
+                                    resetValidation()
                                     preset = option
                                     val existing = state.profiles.forPreset(option)
                                     address = existing?.address?.toString() ?: option.address
@@ -1491,38 +1500,38 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                     enabled = !state.busy,
                     connectionName = { connectionName(it) },
                     select = { profile ->
-                        tavern.resetConnectionTest()
+                        resetValidation()
                         address = profile.address.toString()
                         preset = ModelPreset.forAddress(address)
                         model = profile.model
                         key = ""
                     },
                 )
-                if (preset == ModelPreset.Custom) OutlinedTextField(
-                    address, { address = it; tavern.resetConnectionTest() }, Modifier.fillMaxWidth(),
-                    enabled = !state.busy, isError = invalid, singleLine = true,
-                    label = { Text(tr("HTTPS address", "HTTPS 地址")) },
+                if (preset != ModelPreset.Custom) Text(address, style = MaterialTheme.typography.bodySmall)
+                ConnectionFormFields(
+                    address = address,
+                    model = model,
+                    apiKey = key,
+                    customAddress = preset == ModelPreset.Custom,
+                    enabled = !state.busy,
+                    validation = validation,
+                    addressLabel = tr("HTTPS address", "HTTPS 地址"),
+                    modelLabel = tr("Model ID", "模型 ID"),
+                    keyLabel = "API Key",
+                    keyHint = existingKey?.let {
+                        if (key.isBlank()) tr(
+                            "Models at this address share a key. Leave blank to keep it.",
+                            "同一地址下的模型共用密钥。留空可继续使用已保存的密钥。",
+                        ) else tr(
+                            "Saving a new key updates all models at this address.",
+                            "保存新密钥时，该地址下所有模型都会更新。",
+                        )
+                    },
+                    errorText = { it.message() },
+                    changeAddress = { address = it; resetValidation() },
+                    changeModel = { model = it; resetValidation() },
+                    changeKey = { key = it; resetValidation() },
                 )
-                else Text(address, style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(
-                    model, { model = it; tavern.resetConnectionTest() }, Modifier.fillMaxWidth(),
-                    enabled = !state.busy, isError = invalid, singleLine = true,
-                    label = { Text(tr("Model ID", "模型 ID")) },
-                )
-                OutlinedTextField(
-                    key, { key = it; tavern.resetConnectionTest() }, Modifier.fillMaxWidth(),
-                    enabled = !state.busy, isError = invalid, singleLine = true,
-                    label = { Text("API Key") }, visualTransformation = PasswordVisualTransformation(),
-                )
-                if (state.profiles.forAddress(address) != null) {
-                    Text(if (key.isBlank()) tr(
-                        "Models at this address share a key. Leave blank to keep it.",
-                        "同一地址下的模型共用密钥。留空可继续使用已保存的密钥。",
-                    ) else tr(
-                        "Saving a new key updates all models at this address.",
-                        "保存新密钥时，该地址下所有模型都会更新。",
-                    ))
-                }
                 RemoveSavedConnection(
                     profiles = state.profiles,
                     address = address,
@@ -1557,9 +1566,10 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                         close = tr("Close", "关闭"),
                     ),
                     enabled = !state.busy && !checking,
+                    canOpen = { validation.show(ModelEndpoint.inputError(address, key, existingKey)) },
                     load = { tavern.listModels(address, key) },
                     failureText = { it.message() },
-                    select = { model = it; tavern.resetConnectionTest() },
+                    select = { model = it; resetValidation() },
                 )
                 state.feedback?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 ConnectionTestControls(
@@ -1571,12 +1581,15 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                     result = state.connectionTest?.takeUnless { checking }?.message(),
                     failed = state.connectionTest != ConnectionTest.Passed,
                     enabled = !state.busy && !checking,
-                    onTest = { tavern.testConnection(address, model, key) },
+                    onTest = { if (validateModel()) tavern.testConnection(address, model, key) },
                 )
             }
         },
         confirmButton = {
-            Button(onClick = { tavern.saveConnection(address, model, key) }, enabled = !state.busy && !checking) {
+            Button(
+                onClick = { if (validateModel()) tavern.saveConnection(address, model, key) },
+                enabled = !state.busy && !checking,
+            ) {
                 Text(when {
                     forChat -> tr("Save for this chat", "保存到此会话")
                     state.pending != null -> tr("Save and send", "保存并发送")
@@ -1594,6 +1607,17 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
         onDismiss = { defaultsOpen = false },
         onSave = { settings -> tavern.changeNewChatGeneration(settings) { defaultsOpen = false } },
     )
+}
+
+private fun ConnectionInputError.message(): String = when (this) {
+    ConnectionInputError.Address -> tr(
+        "Enter an HTTPS address without credentials, a query, or a fragment.",
+        "请输入 HTTPS 地址，移除地址里的凭据、查询参数或片段。",
+    )
+    ConnectionInputError.ModelRequired -> tr("Enter a model ID or choose one with Find models.", "请填写模型 ID，或点「查找模型」选择。")
+    ConnectionInputError.ModelTooLong -> tr("The model ID is too long.", "模型 ID 太长了。")
+    ConnectionInputError.KeyRequired -> tr("Enter the API key for this service.", "请填写此服务的 API Key。")
+    ConnectionInputError.KeyFormat -> tr("Check that you copied only the API key, without spaces.", "请只复制 API Key 本身，去掉其中的空格。")
 }
 
 private fun ModelCatalog.Failure.message(): String = when (this) {
