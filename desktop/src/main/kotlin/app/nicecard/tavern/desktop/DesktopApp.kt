@@ -57,6 +57,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import app.nicecard.tavern.CharacterCards
+import app.nicecard.tavern.CardImportStatus
 import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.ChatExports
@@ -244,7 +245,8 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                 noMatches = tr("No characters match your search.", "没有匹配的角色。"),
                                 close = tr("Close", "关闭"),
                                 saved = tr("Saved to library", "已保存到角色库"),
-                                importCard = tr("Import card", "导入卡片"),
+                                importCard = tr("Import cards", "导入卡片"),
+                                importing = tr("Importing cards…", "正在导入卡片…"),
                                 savedRoles = tr("Saved roles", "常用身份"),
                                 exportCard = tr("Export character card", "导出角色卡"),
                                 saveCard = tr("Save character to library", "保存角色到角色库"),
@@ -263,7 +265,13 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                             )),
                             enabled = interactive,
                             revision = state.characterLibraryRevision,
-                            transferNotice = state.feedback?.takeIf { it == libraryCardSaved() || it == libraryCardExported() },
+                            importing = state.cardImport == CardImportStatus.Importing,
+                            transferNotice = (state.cardImport as? CardImportStatus.Complete)?.let {
+                                tr(
+                                    "Added ${it.added} · Duplicates ${it.duplicates} · Failed ${it.failed}",
+                                    "新增 ${it.added} 张 · 重复 ${it.duplicates} 张 · 失败 ${it.failed} 张",
+                                )
+                            } ?: state.feedback?.takeIf { it == libraryCardSaved() || it == libraryCardExported() },
                             transferError = state.feedback?.takeIf {
                                 it == libraryCardImportError() || it == libraryCardExportError() || it == libraryCardSaveError()
                             },
@@ -277,8 +285,9 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                             },
                             select = { tavern.newChatWithCharacter(it) },
                             importCard = {
-                                chooseFile(tr("Import character card", "导入角色卡"), characterCardFilter())
-                                    ?.let(tavern::importLibraryCard)
+                                tavern.importLibraryCards(
+                                    choosePaths(tr("Import character cards", "导入角色卡"), characterCardFilter(), multiple = true),
+                                )
                             },
                             exportCard = { character ->
                                 val filename = if (character.isPng) "nicecard-character.png" else "nicecard-character.json"
@@ -1295,7 +1304,15 @@ private fun transferChat(option: ChatOption, tavern: DesktopTavern, active: Desk
     }
 }
 
-private fun chooseFile(title: String, filter: FileNameExtensionFilter, saveName: String? = null): Path? {
+private fun chooseFile(title: String, filter: FileNameExtensionFilter, saveName: String? = null): Path? =
+    choosePaths(title, filter, saveName).singleOrNull()
+
+private fun choosePaths(
+    title: String,
+    filter: FileNameExtensionFilter,
+    saveName: String? = null,
+    multiple: Boolean = false,
+): List<Path> {
     val focused = KeyboardFocusManager.getCurrentKeyboardFocusManager().activeWindow
     val owner = generateSequence(focused) { it.owner }.firstOrNull { it.isShowing && it.type != Window.Type.POPUP }
         ?: Frame.getFrames().firstOrNull { it.isShowing }
@@ -1313,9 +1330,12 @@ private fun chooseFile(title: String, filter: FileNameExtensionFilter, saveName:
     }
     picker.dialogTitle = title
     picker.fileFilter = filter
+    picker.isMultiSelectionEnabled = multiple
     val result = if (saveName == null) picker.showOpenDialog(owner) else {
         picker.selectedFile = File(picker.currentDirectory, saveName)
         picker.showSaveDialog(owner)
     }
-    return if (result == JFileChooser.APPROVE_OPTION) picker.selectedFile.toPath() else null
+    if (result != JFileChooser.APPROVE_OPTION) return emptyList()
+    val selected = if (multiple) picker.selectedFiles.map(File::toPath) else emptyList()
+    return selected.ifEmpty { listOfNotNull(picker.selectedFile?.toPath()) }
 }

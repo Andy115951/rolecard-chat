@@ -1,6 +1,7 @@
 package app.nicecard.tavern.desktop
 
 import app.nicecard.tavern.CharacterCards
+import app.nicecard.tavern.CardImportStatus
 import app.nicecard.tavern.characterCardId
 import app.nicecard.tavern.CharacterDetails
 import app.nicecard.tavern.ChatBackup
@@ -612,30 +613,35 @@ class DesktopTavernTest {
     }
 
     @Test
-    fun importsAndExportsLibraryCardsIndependentlyOfChats() = runBlocking<Unit> {
+    fun importsMultipleCardsAndReportsDuplicatesAndFailuresIndependentlyOfChats() = runBlocking<Unit> {
         val folder = temporary.newFolder().toPath()
         val store = DesktopStorage(folder.resolve("chats"))
         val imported = CharacterCards.create("Iona", "Catalogues the fictional archive.", "Welcome.")
         val cardFile = Files.write(folder.resolve("archive-card.json"), imported)
         val invalid = Files.writeString(folder.resolve("invalid-card.json"), "{}")
+        val duplicate = Files.write(folder.resolve("duplicate-card.json"), imported)
+        val otherCard = CharacterCards.create("Atlas", "Keeps fictional charts.", "The chart is open.")
+        val otherFile = Files.write(folder.resolve("atlas-card.json"), otherCard)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             val tavern = DesktopTavern(scope, store, TestConnections())
             withTimeout(5_000) { tavern.state.first { !it.busy } }
-            requireNotNull(tavern.importLibraryCard(cardFile)).join()
+            requireNotNull(tavern.importLibraryCards(listOf(cardFile, invalid, duplicate, otherFile))).join()
             assertEquals(1, tavern.state.value.characterLibraryRevision)
-            assertEquals(libraryCardSaved(), tavern.state.value.feedback)
-            val saved = tavern.listCharacters().single()
+            assertEquals(CardImportStatus.Complete(2, 1, 1), tavern.state.value.cardImport)
+            val cards = tavern.listCharacters()
+            assertEquals(setOf("Iona", "Atlas"), cards.map { it.name }.toSet())
+            val saved = cards.single { it.name == "Iona" }
             assertTrue(saved.saved)
             assertFalse(saved.isPng)
             assertNull(saved.source)
             assertNull(tavern.state.value.active)
             assertTrue(store.list().isEmpty())
 
-            requireNotNull(tavern.importLibraryCard(invalid)).join()
-            assertEquals(libraryCardImportError(), tavern.state.value.feedback)
+            requireNotNull(tavern.importLibraryCards(listOf(duplicate, invalid))).join()
+            assertEquals(CardImportStatus.Complete(0, 1, 1), tavern.state.value.cardImport)
             assertEquals(1, tavern.state.value.characterLibraryRevision)
-            assertEquals(listOf(saved), tavern.listCharacters())
+            assertEquals(cards, tavern.listCharacters())
 
             val savedExport = folder.resolve("saved-export.json")
             requireNotNull(tavern.exportLibraryCard(savedExport, saved)).join()
@@ -652,7 +658,7 @@ class DesktopTavernTest {
             assertArrayEquals(session.backup.originalCard, Files.readAllBytes(recentExport))
             assertEquals(session.summary.id, tavern.state.value.active?.summary?.id)
             assertEquals(1, store.list().size)
-            assertEquals(listOf(saved.id), tavern.listCharacters().filter { it.saved }.map { it.id })
+            assertEquals(cards.map { it.id }.toSet(), tavern.listCharacters().filter { it.saved }.map { it.id }.toSet())
         } finally {
             scope.cancel()
         }

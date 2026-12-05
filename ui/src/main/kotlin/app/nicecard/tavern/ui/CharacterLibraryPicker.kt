@@ -52,6 +52,7 @@ internal data class CharacterLibraryLabels(
     val close: String,
     val saved: String,
     val importCard: String,
+    val importing: String,
     val savedRoles: String,
     val exportCard: String,
     val saveCard: String,
@@ -70,6 +71,7 @@ internal fun <T : Any> CharacterLibraryPicker(
     editLabels: CharacterLabels,
     enabled: Boolean,
     revision: Int,
+    importing: Boolean,
     transferNotice: String?,
     transferError: String?,
     creationError: String?,
@@ -192,6 +194,10 @@ internal fun <T : Any> CharacterLibraryPicker(
                         enabled = enabled && !removing,
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(labels.savedRoles) }
+                }
+                if (importing) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text(labels.importing, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 }
                 val loaded = result?.getOrNull()
                 when {

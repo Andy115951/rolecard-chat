@@ -59,7 +59,7 @@ Choose **More → Chat settings → World info** to add an entry or import a sta
 
 Open **Characters** from the conversation list to start with a card from an existing chat, including an archived chat. Identical card files appear once, using the most recently updated chat.
 
-In **Characters**, choose **Create character** to write and save a card for later, or **Import card** to add a PNG or JSON file. The menu beside each character can export its card. Select the character when you want to start a chat.
+In **Characters**, choose **Create character** to write and save a card for later, or **Import cards** to add PNG or JSON files. Select several files at once to import a batch. The library reports how many cards were added, skipped as duplicates, or failed to import. The menu beside each character can export its card. Select the character when you want to start a chat.
 
 Choose **Save character to library** from a recent character’s menu, or from **More → Chat settings** in a character chat. Saved cards appear at the top of **Characters** and can start a conversation after the original chat is deleted. Use **Remove** in a saved character’s menu to remove that copy.
 

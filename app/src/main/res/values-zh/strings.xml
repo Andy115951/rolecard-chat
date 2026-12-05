@@ -5,6 +5,8 @@
     <string name="empty_hint">可以直接聊天，也可以创建角色或导入角色卡。</string>
     <string name="new_chat">开始聊天</string>
     <string name="import_library_card">导入卡片</string>
+    <string name="importing_library_cards">正在导入卡片…</string>
+    <string name="library_card_import_result">新增 %1$d 张 · 重复 %2$d 张 · 失败 %3$d 张</string>
     <string name="library_card_actions">%1$s 的卡片操作</string>
     <string name="error_import_library_card">无法导入此角色卡。请选择 V2 或 V3 的 PNG 或 JSON 格式。</string>
     <string name="error_export_library_card">无法导出此角色卡。</string>

@@ -63,6 +63,7 @@ internal data class TavernState(
     val partial: String = "",
     val working: Boolean = true,
     val characterLibraryRevision: Int = 0,
+    val cardImport: CardImportStatus? = null,
     val hasSavedCharacters: Boolean = false,
     @param:StringRes val error: Int? = null,
     @param:StringRes val notice: Int? = null,
@@ -276,14 +277,25 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         onCharacterSaved()
     }
 
-    fun importLibraryCard(uri: Uri) = work(R.string.error_import_library_card) {
-        withContext(Dispatchers.IO) {
-            val bytes = requireNotNull(app.contentResolver.openInputStream(uri)).use {
-                it.readBounded(CharacterCards.MAX_FILE_BYTES)
+    fun importLibraryCards(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        work(R.string.error_import_library_card) {
+            mutable.update { it.copy(cardImport = CardImportStatus.Importing) }
+            val result = withContext(Dispatchers.IO) {
+                savedCharacters.importCards(uris) { uri ->
+                    requireNotNull(app.contentResolver.openInputStream(uri)).use {
+                        it.readBounded(CharacterCards.MAX_FILE_BYTES)
+                    }
+                }
             }
-            savedCharacters.save(bytes)
+            mutable.update {
+                it.copy(
+                    characterLibraryRevision = it.characterLibraryRevision + if (result.added > 0) 1 else 0,
+                    hasSavedCharacters = it.hasSavedCharacters || result.added > 0 || result.duplicates > 0,
+                    cardImport = result,
+                )
+            }
         }
-        onCharacterSaved()
     }
 
     fun exportLibraryCard(uri: Uri, cardId: String, sourceId: String?) = work(R.string.error_export_library_card) {
@@ -1015,7 +1027,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     private fun work(@StringRes error: Int, action: suspend () -> Unit): Job? {
         if (ui.value.working || ui.value.streaming) return null
-        mutable.update { it.copy(working = true, error = null, notice = null) }
+        mutable.update { it.copy(working = true, error = null, notice = null, cardImport = null) }
         return viewModelScope.launch {
             try {
                 action()
@@ -1023,7 +1035,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 if (failure is CancellationException) throw failure
                 setError(error)
             } finally {
-                mutable.update { it.copy(working = false) }
+                mutable.update { it.copy(working = false, cardImport = it.cardImport as? CardImportStatus.Complete) }
             }
         }
     }

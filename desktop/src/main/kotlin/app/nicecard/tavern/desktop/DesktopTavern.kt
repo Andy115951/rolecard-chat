@@ -2,6 +2,7 @@ package app.nicecard.tavern.desktop
 
 import app.nicecard.tavern.CharacterCard
 import app.nicecard.tavern.CharacterCards
+import app.nicecard.tavern.CardImportStatus
 import app.nicecard.tavern.characterCardId
 import app.nicecard.tavern.CharacterDetails
 import app.nicecard.tavern.ChatBackup
@@ -77,6 +78,7 @@ internal data class DesktopState(
     val partial: String? = null,
     val busy: Boolean = true,
     val characterLibraryRevision: Int = 0,
+    val cardImport: CardImportStatus? = null,
     val hasSavedCharacters: Boolean = false,
     val feedback: String? = null,
     val canRepairConnection: Boolean = false,
@@ -303,9 +305,21 @@ internal class DesktopTavern(
         onCharacterSaved()
     }
 
-    fun importLibraryCard(path: Path) = work(libraryCardImportError()) {
-        withContext(Dispatchers.IO) { storage.savedCharacters.save(storage.readCard(path)) }
-        onCharacterSaved()
+    fun importLibraryCards(paths: List<Path>): Job? {
+        if (paths.isEmpty()) return null
+        return work(libraryCardImportError()) {
+            state.update { it.copy(cardImport = CardImportStatus.Importing) }
+            val result = withContext(Dispatchers.IO) {
+                storage.savedCharacters.importCards(paths, storage::readCard)
+            }
+            state.update {
+                it.copy(
+                    characterLibraryRevision = it.characterLibraryRevision + if (result.added > 0) 1 else 0,
+                    hasSavedCharacters = it.hasSavedCharacters || result.added > 0 || result.duplicates > 0,
+                    cardImport = result,
+                )
+            }
+        }
     }
 
     fun exportLibraryCard(path: Path, character: LibraryCharacter<SessionSummary>) = work(libraryCardExportError()) {
@@ -905,7 +919,7 @@ internal class DesktopTavern(
 
     private fun work(error: String, operation: suspend () -> Unit): Job? {
         if (state.value.busy || state.value.partial != null) return null
-        state.update { it.copy(busy = true, feedback = null, canRepairConnection = false) }
+        state.update { it.copy(busy = true, feedback = null, canRepairConnection = false, cardImport = null) }
         return scope.launch {
             try {
                 operation()
@@ -913,7 +927,7 @@ internal class DesktopTavern(
                 if (failure is CancellationException) throw failure
                 feedback(error)
             } finally {
-                state.update { it.copy(busy = false) }
+                state.update { it.copy(busy = false, cardImport = it.cardImport as? CardImportStatus.Complete) }
             }
         }
     }

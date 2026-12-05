@@ -22,6 +22,11 @@ data class LibraryCharacter<T : Any>(
 
 data class SavedCharacterEditor(val card: CharacterCard, val contentId: String)
 
+sealed interface CardImportStatus {
+    data object Importing : CardImportStatus
+    data class Complete(val added: Int, val duplicates: Int, val failed: Int) : CardImportStatus
+}
+
 class SavedCharacterCards(
     private val directory: Path,
     private val restoredDirectories: () -> List<Path> = { emptyList() },
@@ -31,10 +36,36 @@ class SavedCharacterCards(
 
     @Synchronized
     fun save(bytes: ByteArray) {
+        saveIfNew(bytes) { containsContent(it, contentIndex()) }
+    }
+
+    private fun saveIfNew(bytes: ByteArray, exists: (String) -> Boolean): String? {
         CharacterCards.read(bytes)
         val contentId = characterCardId(bytes)
-        if (containsContent(contentId, contentIndex())) return
+        if (exists(contentId)) return null
         writeNew(bytes, contentId)
+        return contentId
+    }
+
+    suspend fun <T> importCards(sources: List<T>, readCard: (T) -> ByteArray): CardImportStatus.Complete {
+        val context = currentCoroutineContext()
+        return synchronized(this) {
+            val existing = contentIndex()
+            val added = mutableSetOf<String>()
+            var duplicates = 0
+            var failed = 0
+            for (source in sources) {
+                context.ensureActive()
+                try {
+                    val id = saveIfNew(readCard(source)) { it in added || containsContent(it, existing) }
+                    if (id == null) duplicates++ else added.add(id)
+                } catch (failure: Exception) {
+                    if (failure is CancellationException) throw failure
+                    failed++
+                }
+            }
+            CardImportStatus.Complete(added.size, duplicates, failed)
+        }
     }
 
     fun restoredCardWriter(destination: () -> SavedCharacterCards): (ByteArray) -> Unit {

@@ -204,17 +204,12 @@ private val NightPalette = darkColorScheme(
 
 @Composable
 private fun Tavern(state: TavernState, tavern: TavernViewModel) {
-    var intoCharacterLibrary by rememberSaveable { mutableStateOf(false) }
+    val cardTypes = remember { arrayOf("image/png", "application/json", "application/octet-stream", "text/plain") }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val intoLibrary = intoCharacterLibrary
-        intoCharacterLibrary = false
-        if (uri != null) {
-            if (intoLibrary) tavern.importLibraryCard(uri) else tavern.importCard(uri)
-        }
+        if (uri != null) tavern.importCard(uri)
     }
-    fun pickCard(intoLibrary: Boolean) {
-        intoCharacterLibrary = intoLibrary
-        picker.launch(arrayOf("image/png", "application/json", "application/octet-stream", "text/plain"))
+    val libraryPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        tavern.importLibraryCards(uris)
     }
     var historyCardId by rememberSaveable { mutableStateOf<String?>(null) }
     val historyPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -354,10 +349,10 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
                 search,
                 { search = it },
                 { showCreateCharacter = true },
-                pickCard = { pickCard(false) },
+                pickCard = { picker.launch(cardTypes) },
                 pickHistory = { pickHistory() },
                 exportLibrary = { createLibrary.launch("nicecard-library.zip") },
-                pickLibraryCard = { pickCard(true) },
+                pickLibraryCard = { libraryPicker.launch(cardTypes) },
                 exportLibraryCard = ::exportLibraryCard,
                 tavern = tavern,
             )
@@ -644,6 +639,7 @@ private fun CharacterLibraryAction(
             close = stringResource(R.string.close_models),
             saved = stringResource(R.string.saved_character),
             importCard = stringResource(R.string.import_library_card),
+            importing = stringResource(R.string.importing_library_cards),
             savedRoles = stringResource(R.string.saved_roles),
             exportCard = stringResource(R.string.export_card),
             saveCard = stringResource(R.string.save_character),
@@ -658,7 +654,10 @@ private fun CharacterLibraryAction(
         editLabels = characterLabels(editing = true).copy(hint = stringResource(R.string.edit_saved_character_hint)),
         enabled = !state.working,
         revision = state.characterLibraryRevision,
-        transferNotice = state.notice?.takeIf { it == R.string.character_saved || it == R.string.card_exported }
+        importing = state.cardImport == CardImportStatus.Importing,
+        transferNotice = (state.cardImport as? CardImportStatus.Complete)?.let {
+            stringResource(R.string.library_card_import_result, it.added, it.duplicates, it.failed)
+        } ?: state.notice?.takeIf { it == R.string.character_saved || it == R.string.card_exported }
             ?.let { stringResource(it) },
         transferError = state.error?.takeIf {
             it == R.string.error_import_library_card || it == R.string.error_export_library_card || it == R.string.error_save_character

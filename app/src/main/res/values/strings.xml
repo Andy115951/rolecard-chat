@@ -4,7 +4,9 @@
     <string name="empty_title">What’s on your mind?</string>
     <string name="empty_hint">Start a free chat, create a character, or import a card.</string>
     <string name="new_chat">New chat</string>
-    <string name="import_library_card">Import card</string>
+    <string name="import_library_card">Import cards</string>
+    <string name="importing_library_cards">Importing cards…</string>
+    <string name="library_card_import_result">Added %1$d · Duplicates %2$d · Failed %3$d</string>
     <string name="library_card_actions">Card actions for %1$s</string>
     <string name="error_import_library_card">Couldn’t import this card. Choose a V2 or V3 PNG or JSON card.</string>
     <string name="error_export_library_card">Couldn’t export this character card.</string>
