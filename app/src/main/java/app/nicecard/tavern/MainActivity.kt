@@ -279,6 +279,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
         val (mime, filename) = when (format) {
             ChatExportFormat.Backup -> "application/zip" to "nicecard-conversation.zip"
             ChatExportFormat.SillyTavern -> "application/octet-stream" to "nicecard-conversation.jsonl"
+            ChatExportFormat.Markdown -> "text/markdown" to ChatExports.markdownFilename(conversation.title)
             ChatExportFormat.OriginalCard -> cardExportTarget(conversation.isPng)
         }
         createDocument.launch(exportDocument(mime, filename))
@@ -872,6 +873,7 @@ private fun ConversationScreen(
                             ChatOption.WorldInfo -> { focus.clearFocus(); worldInfoOpen = true }
                             ChatOption.ExportBackup -> export(ChatExportFormat.Backup)
                             ChatOption.ExportSillyTavern -> export(ChatExportFormat.SillyTavern)
+                            ChatOption.ExportMarkdown -> export(ChatExportFormat.Markdown)
                             ChatOption.ExportCard -> export(ChatExportFormat.OriginalCard)
                             ChatOption.ImportSillyTavern -> importHistory()
                             ChatOption.ToggleArchive -> tavern.setArchived(!chat.conversation.isArchived)
@@ -1217,6 +1219,7 @@ private fun chatOptionLabel(option: ChatOption, conversation: Conversation): Int
     ChatOption.WorldInfo -> R.string.world_info
     ChatOption.ExportBackup -> R.string.export_backup
     ChatOption.ExportSillyTavern -> R.string.export_sillytavern_history
+    ChatOption.ExportMarkdown -> R.string.export_markdown
     ChatOption.ExportCard -> R.string.export_card
     ChatOption.ImportSillyTavern -> R.string.import_sillytavern_history
     ChatOption.ToggleArchive -> if (conversation.isArchived) R.string.unarchive_chat else R.string.archive_chat

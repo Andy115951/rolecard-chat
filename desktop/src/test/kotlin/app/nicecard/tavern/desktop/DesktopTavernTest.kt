@@ -1039,6 +1039,14 @@ class DesktopTavernTest {
             assertEquals(turns, imported.turns)
             assertEquals(alternatives, imported.alternatives)
             assertNull(imported.originalCard)
+
+            val markdownPath = root.resolve("garden.md")
+            tavern.export(markdownPath, ChatExportFormat.Markdown)
+            withTimeout(5_000) { tavern.state.first { !it.busy && Files.exists(markdownPath) } }
+            val markdown = Files.readString(markdownPath)
+            assertTrue(markdown.contains("> Where is the garden?") && markdown.contains("> Follow the stone path."))
+            assertFalse("Walk past the gate." in markdown)
+            assertFalse("An unsent fictional draft" in markdown)
             assertEquals("An unsent fictional draft", tavern.state.value.draft)
             assertEquals(chat.summary.id, tavern.state.value.active?.summary?.id)
         } finally {

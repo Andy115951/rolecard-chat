@@ -280,6 +280,36 @@ class ChatBackupsTest {
     }
 
     @Test
+    fun exportsReadableMarkdownWithSelectedRepliesAndSeparateTurns() {
+        val card = requireNotNull(javaClass.getResourceAsStream("/moonlit-archive.json")).use { it.readBytes() }
+        val selected = "~~~text\nMoon coordinates"
+        val backup = ChatBackup(
+            card, listOf(ChatTurn("user", "**星图** 🌙"), ChatTurn("assistant", selected), ChatTurn("user", "The next turn.")),
+            mapOf(1 to listOf(selected, "An unused alternative")),
+            title = "Moon [chart]", userName = "Mira *Moon*", memory = "Private fictional note",
+        )
+        val output = ByteArrayOutputStream()
+        ChatExports.write(output, backup, ChatExportFormat.Markdown)
+        val markdown = output.toString(Charsets.UTF_8.name())
+        assertTrue(markdown.startsWith("# Moon \\[chart\\]\n"))
+        assertTrue("> **星图** 🌙" in markdown)
+        assertFalse("An unused alternative" in markdown)
+        assertFalse("Private fictional note" in markdown)
+
+        val blocks = MessageMarkdown.render(markdown)
+        assertEquals(
+            listOf(
+                "Moon [chart]", "Mira *Moon*", "› 星图 🌙",
+                CharacterCards.read(card).name, "Mira *Moon*", "› The next turn.",
+            ),
+            blocks.filterIsInstance<MessageBlock.Text>().map { it.content },
+        )
+        assertEquals(listOf(MessageBlock.CodeSnippet("Moon coordinates")), blocks.filterIsInstance<MessageBlock.CodeSnippet>())
+        assertEquals("Moon _ Star_ Night.md", ChatExports.markdownFilename("Moon / Star: Night"))
+        assertEquals("nicecard-conversation.md", ChatExports.markdownFilename(" ... "))
+    }
+
+    @Test
     fun rejectsMalformedAndMultipleCharacterHistoryWithoutReturningPartialMessages() {
         val first = """{"name":"Arden","is_user":false,"mes":"First"}"""
         val other = """{"name":"Iona","is_user":false,"mes":"Second"}"""

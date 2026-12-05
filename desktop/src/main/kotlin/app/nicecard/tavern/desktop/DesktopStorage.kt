@@ -9,6 +9,7 @@ import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.ChatExports
 import app.nicecard.tavern.ChatLibrary
 import app.nicecard.tavern.LibraryChat
+import app.nicecard.tavern.MarkdownExportLabels
 import app.nicecard.tavern.MessageSearchMatch
 import app.nicecard.tavern.SavedCharacterCards
 import app.nicecard.tavern.SavedUserRoles
@@ -179,7 +180,12 @@ internal class DesktopStorage(private val root: Path) {
     }.isSuccess
 
     fun export(file: Path, backup: ChatBackup, format: ChatExportFormat) {
-        writeAtomically(file) { ChatExports.write(it, backup, format) }
+        val markdownLabels = MarkdownExportLabels(
+            title = tr("Free chat", "自由聊天"),
+            user = tr("You", "你"),
+            assistant = tr("Assistant", "助手"),
+        )
+        writeAtomically(file) { ChatExports.write(it, backup, format, markdownLabels) }
     }
 
     fun exportWorldInfo(file: Path, world: WorldInfo) {

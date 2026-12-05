@@ -4,14 +4,56 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.OutputStream
 
-enum class ChatExportFormat { Backup, SillyTavern, OriginalCard }
+enum class ChatExportFormat { Backup, SillyTavern, Markdown, OriginalCard }
+
+data class MarkdownExportLabels(val title: String = "Chat", val user: String = "You", val assistant: String = "Assistant")
 
 object ChatExports {
-    fun write(destination: OutputStream, backup: ChatBackup, format: ChatExportFormat) {
+    fun write(
+        destination: OutputStream,
+        backup: ChatBackup,
+        format: ChatExportFormat,
+        markdownLabels: MarkdownExportLabels = MarkdownExportLabels(),
+    ) {
         when (format) {
             ChatExportFormat.Backup -> ChatBackups.write(destination, backup)
             ChatExportFormat.SillyTavern -> writeSillyTavern(destination, backup)
+            ChatExportFormat.Markdown -> writeMarkdown(destination, backup, markdownLabels)
             ChatExportFormat.OriginalCard -> destination.write(requireNotNull(backup.originalCard))
+        }
+    }
+
+    fun markdownFilename(title: String): String {
+        val name = cleanConversationTitle(title).map {
+            if (it in "\\/:*?\"<>|" || it.isISOControl()) '_' else it
+        }.joinToString("").trim('.', ' ')
+        return name.ifBlank { "nicecard-conversation" } + ".md"
+    }
+
+    private fun writeMarkdown(destination: OutputStream, backup: ChatBackup, labels: MarkdownExportLabels) {
+        require(backup.turns.isNotEmpty())
+        val title = backup.title.orEmpty().ifBlank { labels.title }
+        val assistant = backup.originalCard?.let { CharacterCards.read(it).name }.orEmpty().ifBlank { labels.assistant }
+        val user = backup.userName.ifBlank { labels.user }
+        destination.bufferedWriter(Charsets.UTF_8).use { writer ->
+            writer.append("# ").append(title.markdownLabel()).appendLine()
+            for (turn in backup.turns) {
+                val speaker = if (turn.role == "user") user else assistant
+                writer.appendLine().append("**").append(speaker.markdownLabel()).append("**").appendLine().appendLine()
+                // Quoting each turn keeps an unclosed code fence inside its own message.
+                for (line in turn.content.lineSequence()) {
+                    writer.append('>')
+                    if (line.isNotEmpty()) writer.append(' ').append(line)
+                    writer.appendLine()
+                }
+            }
+        }
+    }
+
+    private fun String.markdownLabel(): String = buildString {
+        for (character in this@markdownLabel.lineSequence().joinToString(" ").trim()) {
+            if (character in "\\*_[]`~<>&#") append('\\')
+            append(character)
         }
     }
 

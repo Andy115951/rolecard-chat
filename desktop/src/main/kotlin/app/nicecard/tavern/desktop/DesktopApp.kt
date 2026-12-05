@@ -59,6 +59,7 @@ import androidx.compose.ui.window.rememberWindowState
 import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatExportFormat
+import app.nicecard.tavern.ChatExports
 import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 import app.nicecard.tavern.MAX_CONVERSATION_MEMORY_LENGTH
@@ -600,7 +601,7 @@ private fun ColumnScope.ChatPane(
                         ChatOption.WorldInfo -> { focus.clearFocus(); worldInfoOpen = true }
                         ChatOption.ToggleArchive -> tavern.setArchived(!active.summary.isArchived)
                         ChatOption.Delete -> confirmingDeletion = true
-                        ChatOption.ExportBackup, ChatOption.ExportSillyTavern,
+                        ChatOption.ExportBackup, ChatOption.ExportMarkdown, ChatOption.ExportSillyTavern,
                         ChatOption.ExportCard, ChatOption.ImportSillyTavern -> transferChat(option, tavern, active)
                     }
                 },
@@ -1171,6 +1172,7 @@ private fun chatOptionLabel(option: ChatOption, session: SessionSummary): String
     ChatOption.WorldInfo -> tr("World info", "世界书")
     ChatOption.ExportBackup -> tr("Export chat backup", "导出聊天备份")
     ChatOption.ExportSillyTavern -> tr("Export SillyTavern chat", "导出酒馆聊天")
+    ChatOption.ExportMarkdown -> tr("Export Markdown", "导出 Markdown")
     ChatOption.ExportCard -> tr("Export character card", "导出角色卡")
     ChatOption.ImportSillyTavern -> tr("Import SillyTavern chat", "导入酒馆聊天")
     ChatOption.ToggleArchive -> if (session.isArchived) tr("Move to chats", "移回会话列表") else tr("Archive chat", "归档会话")
@@ -1228,6 +1230,10 @@ private fun transferChat(option: ChatOption, tavern: DesktopTavern, active: Desk
             ?.let { tavern.export(it, ChatExportFormat.Backup) }
         ChatOption.ExportSillyTavern -> chooseFile(title, jsonlFilter, "nicecard-conversation.jsonl")
             ?.let { tavern.export(it, ChatExportFormat.SillyTavern) }
+        ChatOption.ExportMarkdown -> chooseFile(
+            title, FileNameExtensionFilter("Markdown", "md", "markdown"),
+            ChatExports.markdownFilename(active.summary.title),
+        )?.let { tavern.export(it, ChatExportFormat.Markdown) }
         ChatOption.ImportSillyTavern -> chooseFile(title, jsonlFilter)
             ?.let { tavern.importConversation(it, withCurrentCard = true) }
         ChatOption.ExportCard -> {

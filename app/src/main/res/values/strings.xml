@@ -233,10 +233,12 @@
     <string name="import_sillytavern_history">Import SillyTavern chat</string>
     <string name="export_backup">Export chat backup</string>
     <string name="export_sillytavern_history">Export SillyTavern chat</string>
+    <string name="export_markdown">Export Markdown</string>
     <string name="export_card">Export character card</string>
     <string name="history_imported">Opened as a new conversation.</string>
     <string name="backup_exported">Chat backup saved.</string>
     <string name="sillytavern_exported">SillyTavern chat saved.</string>
+    <string name="markdown_exported">Markdown file saved.</string>
     <string name="export_library">Export library backup</string>
     <string name="library_restored">Backup restored.</string>
     <string name="card_exported">Character card saved.</string>

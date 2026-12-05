@@ -233,10 +233,12 @@
     <string name="import_sillytavern_history">导入酒馆聊天</string>
     <string name="export_backup">导出聊天备份</string>
     <string name="export_sillytavern_history">导出酒馆聊天</string>
+    <string name="export_markdown">导出 Markdown</string>
     <string name="export_card">导出角色卡</string>
     <string name="history_imported">已导入为新会话。</string>
     <string name="backup_exported">聊天备份已保存。</string>
     <string name="sillytavern_exported">酒馆聊天已保存。</string>
+    <string name="markdown_exported">Markdown 文件已保存。</string>
     <string name="export_library">导出整库备份</string>
     <string name="library_restored">备份已恢复。</string>
     <string name="card_exported">角色卡已保存。</string>
