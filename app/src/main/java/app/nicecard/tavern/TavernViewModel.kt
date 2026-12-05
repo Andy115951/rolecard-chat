@@ -598,10 +598,13 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         work(R.string.error_generation_save) {
             val updatedAt = System.currentTimeMillis()
             check(storage.dao.setGenerationSettings(
-                chat.conversation.id, settings.temperature, settings.maxOutputTokens, updatedAt,
+                chat.conversation.id, settings.temperature, settings.maxOutputTokens, settings.historyLength.storedId, updatedAt,
             ) == 1)
             val conversation = chat.conversation.copy(
-                generationTemperature = settings.temperature, maxOutputTokens = settings.maxOutputTokens, updatedAt = updatedAt,
+                generationTemperature = settings.temperature,
+                maxOutputTokens = settings.maxOutputTokens,
+                historyLength = settings.historyLength.storedId,
+                updatedAt = updatedAt,
             )
             mutable.update { it.copy(active = chat.copy(conversation = conversation)) }
             refreshConversations()
@@ -964,16 +967,18 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         )
                     }
                 }
+                val generation = active.conversation.generationSettings()
                 val context = withContext(Dispatchers.Default) {
                     val history = if (action == SendAction.Regenerate) messages.dropLast(1) else messages
                     val turns = history.map { ChatTurn(it.role, it.content) }
                     val request = chatContext(
                         active.card, turns, active.conversation.userName, active.worldInfo?.lore, active.conversation.memory,
                         userPersona = active.conversation.userPersona,
+                        historyLength = generation.historyLength,
                     )
                     if (action == SendAction.Continue) request + continueReplyPrompt else request
                 }
-                modelClient.reply(connection, context, active.conversation.generationSettings()).collect { delta ->
+                modelClient.reply(connection, context, generation).collect { delta ->
                     response.append(delta)
                     mutable.update { it.copy(partial = response.toString()) }
                 }

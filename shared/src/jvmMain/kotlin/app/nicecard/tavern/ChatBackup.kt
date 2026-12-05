@@ -160,9 +160,11 @@ object ChatBackups {
                 memory?.let { put("memory", it) }
                 userPersona?.let { put("userPersona", it) }
                 val generation = backup.generationSettings
-                if (!generation.usesModelDefaults) {
-                    put("generationSettings", JSONObject().put("temperature", generation.temperature)
-                        .put("maxOutputTokens", generation.maxOutputTokens))
+                if (generation != GenerationSettings()) {
+                    put("generationSettings", JSONObject()
+                        .put("temperature", generation.temperature)
+                        .put("maxOutputTokens", generation.maxOutputTokens)
+                        .put("historyLength", generation.historyLength.storedId))
                 }
             }
             .toString().encodeToByteArray()
@@ -242,6 +244,7 @@ object ChatBackups {
             GenerationSettings(
                 temperature = settings.opt("temperature")?.let { (it as Number).toDouble() },
                 maxOutputTokens = settings.opt("maxOutputTokens")?.let { it as Int },
+                historyLength = HistoryLength.fromId(settings.opt("historyLength") as? String),
             )
         } else GenerationSettings()
         return ChatBackup(card, turns, alternatives, title, userName, worldInfo, memory, userPersona, generation)

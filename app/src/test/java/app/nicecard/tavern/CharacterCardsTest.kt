@@ -455,6 +455,32 @@ class CharacterCardsTest {
     }
 
     @Test
+    fun historyLengthControlsWhichEarlierTurnsReachTheRequest() {
+        val distant = ChatTurn("user", "Tell me about the fictional orchard.")
+        val pastAnswer = ChatTurn("assistant", "a".repeat(13_000))
+        val recent = ChatTurn("user", "Where did we put the map?")
+        val recentAnswer = ChatTurn("assistant", "b".repeat(13_000))
+        val latest = ChatTurn("user", "What was beside it?")
+        val history = listOf(distant, pastAnswer, recent, recentAnswer, latest)
+
+        val short = chatContext(null, history, historyLength = HistoryLength.Short)
+        assertEquals(2, short.size)
+        assertTrue(short.first().content.startsWith("[Earlier part of this message omitted]"))
+        assertTrue(short.sumOf { it.content.length } <= HistoryLength.Short.characters)
+        assertEquals(latest, short.last())
+        val standard = chatContext(null, history)
+        assertEquals(listOf(recent, recentAnswer, latest), standard.takeLast(3))
+        assertFalse(distant in standard)
+        assertTrue(standard.sumOf { it.content.length } <= HistoryLength.Standard.characters)
+        assertEquals(history, chatContext(null, history, historyLength = HistoryLength.Extended))
+        val oversizedLatest = ChatTurn("user", "z".repeat(HistoryLength.Short.characters + 1))
+        assertEquals(
+            listOf(oversizedLatest),
+            chatContext(null, history + oversizedLatest, historyLength = HistoryLength.Short),
+        )
+    }
+
+    @Test
     fun keepsTheUsefulTailOfAnOlderMessageWithoutSplittingAnEmoji() {
         val marker = "[Earlier part of this message omitted]\n"
         val tail = "The LANTERN is here."

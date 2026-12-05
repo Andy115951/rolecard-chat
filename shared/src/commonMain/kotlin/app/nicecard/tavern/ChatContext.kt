@@ -117,7 +117,7 @@ private fun List<LoreEntry>.activeLore(history: List<ChatTurn>, scanDepth: Int, 
     val matches = map { entry ->
         val depth = entry.scanDepth ?: scanDepth
         val scanText = historyByDepth.getOrPut(depth) {
-            history.takeLast(depth).joinToString("\n") { it.content }.takeLast(HISTORY_CHARACTER_LIMIT)
+            history.takeLast(depth).joinToString("\n") { it.content }.takeLast(LORE_SCAN_CHARACTER_LIMIT)
         }
         LoreMatch(entry).apply { scan(scanText) }
     }
@@ -145,17 +145,17 @@ private fun List<LoreEntry>.activeLore(history: List<ChatTurn>, scanDepth: Int, 
     return matches.filter { it.active }.map { it.entry }
 }
 
-private const val HISTORY_CHARACTER_LIMIT = 24_000
+private const val LORE_SCAN_CHARACTER_LIMIT = 24_000
 const val MAX_CONVERSATION_MEMORY_LENGTH = 4_000
 const val MAX_USER_PERSONA_LENGTH = 2_000
 private const val OMITTED_PREFIX = "[Earlier part of this message omitted]\n"
 
 private data class RecentHistory(val turns: List<ChatTurn>, val shortenedFirst: Boolean = false)
 
-private fun recentHistory(history: List<ChatTurn>): RecentHistory {
+private fun recentHistory(history: List<ChatTurn>, characterLimit: Int): RecentHistory {
     val latest = history.lastOrNull() ?: return RecentHistory(emptyList())
     val turns = mutableListOf(latest)
-    var remaining = HISTORY_CHARACTER_LIMIT - latest.content.length
+    var remaining = characterLimit - latest.content.length
     for (index in history.lastIndex - 1 downTo 0) {
         if (remaining <= 0) break
         val turn = history[index]
@@ -182,8 +182,9 @@ fun chatContext(
     worldInfo: LoreBook? = null,
     memory: String = "",
     userPersona: String = "",
+    historyLength: HistoryLength = HistoryLength.Standard,
 ): List<ChatTurn> {
-    val (recent, shortenedFirst) = recentHistory(history)
+    val (recent, shortenedFirst) = recentHistory(history, historyLength.characters)
     val requestHistory = if (shortenedFirst) recent.toMutableList().apply {
         this[0] = first().copy(content = OMITTED_PREFIX + first().content)
     } else recent

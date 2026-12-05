@@ -15,6 +15,7 @@ import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.ConnectionId
 import app.nicecard.tavern.ConnectionProfiles
 import app.nicecard.tavern.GenerationSettings
+import app.nicecard.tavern.HistoryLength
 import app.nicecard.tavern.ModelClient
 import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.LibraryChat
@@ -1523,15 +1524,17 @@ class DesktopTavernTest {
                 server.enqueue(MockResponse().setResponseCode(413))
                 tavern.send(ReplyAction.Retry)
                 val failed = withTimeout(5_000) { tavern.state.first { it.partial == null && it.feedback != null } }
-                assertEquals(
-                    tr("This request is too large for the service. Shorten the message or try another model.", "请求超过服务的大小上限。请缩短消息，或试试其他模型。"),
-                    failed.feedback,
-                )
+                assertEquals(requestSizeError(), failed.feedback)
                 assertEquals(listOf(ChatTurn("user", text)), failed.active?.backup?.turns)
                 val rejectedRequest = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS))
                 val rejectedMessages = JSONObject(rejectedRequest.body.readUtf8()).getJSONArray("messages")
                 assertEquals(text, rejectedMessages.getJSONObject(0).getString("content"))
 
+                val shortHistory = GenerationSettings(historyLength = HistoryLength.Short)
+                tavern.changeGenerationSettings(shortHistory) {}
+                withTimeout(5_000) {
+                    tavern.state.first { !it.busy && it.active?.backup?.generationSettings == shortHistory }
+                }
                 server.enqueue(stream("Received both ends."))
                 tavern.send(ReplyAction.Retry)
                 withTimeout(5_000) {
@@ -1899,7 +1902,7 @@ class DesktopTavernTest {
                 val memory = "Mira has the blue lantern."
                 tavern.changeMemory(memory) {}
                 withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.memory == memory } }
-                val generation = GenerationSettings(temperature = 0.0, maxOutputTokens = 768)
+                val generation = GenerationSettings(temperature = 0.0, maxOutputTokens = 768, historyLength = HistoryLength.Extended)
                 tavern.changeGenerationSettings(generation) {}
                 withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.generationSettings == generation } }
                 assertEquals(memory, store.open(source.summary.id).backup.memory)
@@ -1917,7 +1920,7 @@ class DesktopTavernTest {
                 assertEquals("", store.open(branch.summary.id).backup.memory)
                 assertEquals(memory, store.open(source.summary.id).backup.memory)
                 tavern.changeGenerationSettings(GenerationSettings()) {}
-                withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.generationSettings?.usesModelDefaults == true } }
+                withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.generationSettings == GenerationSettings() } }
                 assertEquals(generation, store.open(source.summary.id).backup.generationSettings)
                 assertEquals(0, server.requestCount)
 
@@ -1934,7 +1937,9 @@ class DesktopTavernTest {
                 assertEquals(generation.maxOutputTokens, payload.getInt("max_tokens"))
                 val messages = payload.getJSONArray("messages")
                 assertEquals("Conversation memory\n$memory", messages.getJSONObject(0).getString("content"))
-                assertFalse(request.contains("older orchard story"))
+                assertEquals(history[0].content, messages.getJSONObject(1).getString("content"))
+                assertEquals(history[1].content, messages.getJSONObject(2).getString("content"))
+                assertFalse(payload.has("historyLength"))
                 assertEquals(history, store.open(source.summary.id).backup.turns.take(history.size))
             }
         } finally {

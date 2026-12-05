@@ -2,15 +2,20 @@ package app.nicecard.tavern.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -18,11 +23,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.GenerationSettings
+import app.nicecard.tavern.HistoryLength
 
 internal data class GenerationSettingsLabels(
     val title: String,
@@ -34,6 +42,9 @@ internal data class GenerationSettingsLabels(
     val maxOutputTokensHint: String,
     val invalidMaxOutputTokens: String,
     val defaults: String,
+    val historyLength: String,
+    val historyLengthHint: String,
+    val historyOption: @Composable (HistoryLength) -> String,
     val save: String,
     val cancel: String,
 )
@@ -49,11 +60,12 @@ internal fun GenerationSettingsDialog(
 ) {
     var temperature by rememberSaveable(initial) { mutableStateOf(initial.temperature?.toString().orEmpty()) }
     var maxOutputTokens by rememberSaveable(initial) { mutableStateOf(initial.maxOutputTokens?.toString().orEmpty()) }
+    var historyLength by rememberSaveable(initial) { mutableStateOf(initial.historyLength) }
     val sampling = temperature.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..2.0 }
     val tokenLimit = maxOutputTokens.trim().toIntOrNull()?.takeIf { it > 0 }
     val invalidTemperature = temperature.isNotBlank() && sampling == null
     val invalidTokenLimit = maxOutputTokens.isNotBlank() && tokenLimit == null
-    val updated = if (invalidTemperature || invalidTokenLimit) null else GenerationSettings(sampling, tokenLimit)
+    val updated = if (invalidTemperature || invalidTokenLimit) null else GenerationSettings(sampling, tokenLimit, historyLength)
 
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
@@ -81,6 +93,23 @@ internal fun GenerationSettingsDialog(
                     onClick = { temperature = ""; maxOutputTokens = "" }, enabled = !saving,
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) { Text(labels.defaults) }
+                Column(Modifier.selectableGroup()) {
+                    Text(labels.historyLength, style = MaterialTheme.typography.titleSmall)
+                    Text(labels.historyLengthHint, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    for (length in HistoryLength.entries) {
+                        val selected = historyLength == length
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
+                                selected = selected, enabled = !saving, role = Role.RadioButton,
+                                onClick = { historyLength = length },
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = selected, onClick = null, enabled = !saving)
+                            Text(labels.historyOption(length), Modifier.padding(start = 12.dp))
+                        }
+                    }
+                }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },

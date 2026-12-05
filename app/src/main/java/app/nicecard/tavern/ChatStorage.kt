@@ -45,8 +45,9 @@ internal data class Conversation(
     @ColumnInfo(defaultValue = "0") val isPinned: Boolean = false,
     val generationTemperature: Double? = null,
     val maxOutputTokens: Int? = null,
+    val historyLength: String? = null,
 ) {
-    fun generationSettings() = GenerationSettings(generationTemperature, maxOutputTokens)
+    fun generationSettings() = GenerationSettings(generationTemperature, maxOutputTokens, HistoryLength.fromId(historyLength))
 }
 
 @Entity(
@@ -126,8 +127,11 @@ internal interface TavernDao {
     @Query("UPDATE Conversation SET memory = :memory, updatedAt = :time WHERE id = :id")
     suspend fun setMemory(id: String, memory: String, time: Long): Int
 
-    @Query("UPDATE Conversation SET generationTemperature = :temperature, maxOutputTokens = :maxOutputTokens, updatedAt = :time WHERE id = :id")
-    suspend fun setGenerationSettings(id: String, temperature: Double?, maxOutputTokens: Int?, time: Long): Int
+    @Query(
+        "UPDATE Conversation SET generationTemperature = :temperature, maxOutputTokens = :maxOutputTokens, " +
+            "historyLength = :historyLength, updatedAt = :time WHERE id = :id",
+    )
+    suspend fun setGenerationSettings(id: String, temperature: Double?, maxOutputTokens: Int?, historyLength: String?, time: Long): Int
 
     @Query("UPDATE Conversation SET isArchived = :archived WHERE id = :id")
     suspend fun setArchived(id: String, archived: Boolean): Int
@@ -208,7 +212,7 @@ internal interface TavernDao {
 
 @Database(
     entities = [Conversation::class, Message::class, ReplyVariant::class, ChatWorldInfo::class, RestoredCardBatch::class],
-    version = 12,
+    version = 13,
 )
 internal abstract class TavernDatabase : RoomDatabase() {
     abstract fun dao(): TavernDao
@@ -291,12 +295,18 @@ internal abstract class TavernDatabase : RoomDatabase() {
             }
         }
 
+        private val addHistoryLength = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE Conversation ADD COLUMN historyLength TEXT")
+            }
+        }
+
         fun get(context: Context): TavernDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, TavernDatabase::class.java, "nicecard.db")
                 .addMigrations(
                     addPlainConversations, addReplyVariants, addArchivedConversations, addUserNames,
                     addWorldInfo, addMemory, addUserPersona, addModelOverride, addPinnedChat, addRestoredCardBatches,
-                    addGenerationSettings,
+                    addGenerationSettings, addHistoryLength,
                 )
                 .build().also { instance = it }
         }
@@ -421,6 +431,7 @@ internal class ChatStorage(private val context: Context) {
             modelOverride = modelOverride,
             generationTemperature = backup.generationSettings.temperature,
             maxOutputTokens = backup.generationSettings.maxOutputTokens,
+            historyLength = backup.generationSettings.historyLength.storedId,
         )
         require(conversation.isPlain == (bytes == null))
         val file = bytes?.let { originalCard(conversation) }

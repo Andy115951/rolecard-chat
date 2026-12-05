@@ -62,6 +62,7 @@ import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.ChatExports
 import app.nicecard.tavern.ConnectionTest
+import app.nicecard.tavern.HistoryLength
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 import app.nicecard.tavern.MAX_CONVERSATION_MEMORY_LENGTH
 import app.nicecard.tavern.ModelCatalog
@@ -126,6 +127,7 @@ import java.awt.datatransfer.StringSelection
 import java.io.File
 import java.nio.file.Path
 import java.text.DateFormat
+import java.text.NumberFormat
 import javax.swing.JFileChooser
 import javax.swing.JOptionPane
 import javax.swing.filechooser.FileNameExtensionFilter
@@ -763,7 +765,7 @@ private fun ColumnScope.ChatPane(
             committingMessage = state.committingMessage,
         )
     }
-    if (interactive && (state.feedback == generationRejectedError() || state.feedback == outputLimitError())) {
+    if (interactive && state.feedback in listOf(generationRejectedError(), outputLimitError(), requestSizeError())) {
         TextButton(onClick = { focus.clearFocus(); generationOpen = true }, modifier = Modifier.heightIn(min = 48.dp)) {
             Text(tr("Generation settings", "生成设置"))
         }
@@ -845,8 +847,8 @@ private fun ColumnScope.ChatPane(
         labels = GenerationSettingsLabels(
             title = tr("Generation settings", "生成设置"),
             hint = tr(
-                "Leave either field blank to use the model default. Supported settings vary by model.",
-                "留空的字段会使用模型默认值。不同模型支持的参数各不相同。",
+                "Leave temperature or output limit blank to use the model default.",
+                "温度或输出上限留空时，使用模型默认值。",
             ),
             temperature = tr("Temperature", "温度"),
             temperatureHint = tr("Higher values can make replies more varied.", "值越高，回复通常越多变。"),
@@ -855,6 +857,20 @@ private fun ColumnScope.ChatPane(
             maxOutputTokensHint = tr("This limit can include reasoning tokens.", "这个上限可能包含推理 Token。"),
             invalidMaxOutputTokens = tr("Enter a positive whole number.", "请输入正整数。"),
             defaults = tr("Use model defaults", "使用模型默认值"),
+            historyLength = tr("Chat history sent to the model", "发送给模型的聊天历史"),
+            historyLengthHint = tr(
+                "Longer history can use more input tokens. The latest message is always sent in full.",
+                "历史越长，可能消耗更多输入 Token。最近一条消息始终发送全文。",
+            ),
+            historyOption = { length ->
+                val title = when (length) {
+                    HistoryLength.Short -> tr("Short", "短")
+                    HistoryLength.Standard -> tr("Standard", "标准")
+                    HistoryLength.Extended -> tr("Extended", "长")
+                }
+                val characters = NumberFormat.getIntegerInstance().format(length.characters)
+                tr("$title · $characters chars", "$title · $characters 字符")
+            },
             save = tr("Save", "保存"),
             cancel = tr("Cancel", "取消"),
         ),

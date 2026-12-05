@@ -771,6 +771,7 @@ internal class DesktopTavern(
                     val request = chatContext(
                         session.card, history, session.backup.userName, session.backup.worldInfo?.lore, session.backup.memory,
                         userPersona = session.backup.userPersona,
+                        historyLength = session.backup.generationSettings.historyLength,
                     )
                     if (action == ReplyAction.Continue) request + continueReplyPrompt else request
                 }
@@ -801,7 +802,7 @@ internal class DesktopTavern(
                     "auth" -> tr("Check the API key and model access.", "请检查 API Key 和模型权限。")
                     "quota" -> tr("Check your provider balance or quota.", "请检查供应商余额或额度。")
                     "rate" -> tr("Request limit reached. Try again later.", "请求频率受限，请稍后重试。")
-                    "request_size" -> tr("This request is too large for the service. Shorten the message or try another model.", "请求超过服务的大小上限。请缩短消息，或试试其他模型。")
+                    "request_size" -> requestSizeError()
                     "reply_size" -> replySizeError()
                     "generation_settings" -> generationRejectedError()
                     "output_limit" -> outputLimitError()
@@ -984,6 +985,11 @@ internal fun worldInfoSaveError() = tr("Couldn’t save the world info entry.", 
 internal fun memorySaveError() = tr("Couldn’t save the conversation memory.", "无法保存会话记忆。")
 
 internal fun generationSaveError() = tr("Couldn’t save generation settings.", "无法保存生成设置。")
+
+internal fun requestSizeError() = tr(
+    "This request exceeds the service’s size limit. Choose a shorter chat history or shorten the message.",
+    "请求超过服务的大小上限。可以缩短聊天历史范围，或缩短消息。",
+)
 
 internal fun generationRejectedError() = tr(
     "The model rejected the request. Check which generation settings it supports, or use model defaults.",

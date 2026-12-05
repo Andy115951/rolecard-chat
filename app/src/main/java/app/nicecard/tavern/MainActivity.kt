@@ -982,7 +982,8 @@ private fun ConversationScreen(
         state.error?.let { error ->
             val repairable = error == R.string.error_auth || error == R.string.error_endpoint ||
                 error == R.string.error_network || error == R.string.error_chat_model_unavailable
-            val adjustGeneration = error == R.string.error_generation_rejected || error == R.string.error_output_limit
+            val adjustGeneration = error == R.string.error_generation_rejected || error == R.string.error_output_limit ||
+                error == R.string.error_request_size
             InlineError(
                 error, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 action = if ((repairable || adjustGeneration) && interactive) ({
@@ -1072,6 +1073,16 @@ private fun ConversationScreen(
             maxOutputTokensHint = stringResource(R.string.generation_max_output_hint),
             invalidMaxOutputTokens = stringResource(R.string.generation_invalid_output_limit),
             defaults = stringResource(R.string.generation_defaults),
+            historyLength = stringResource(R.string.generation_history_length),
+            historyLengthHint = stringResource(R.string.generation_history_hint),
+            historyOption = { length ->
+                val label = when (length) {
+                    HistoryLength.Short -> R.string.generation_history_short
+                    HistoryLength.Standard -> R.string.generation_history_standard
+                    HistoryLength.Extended -> R.string.generation_history_extended
+                }
+                stringResource(label, length.characters)
+            },
             save = stringResource(R.string.save_chat_title),
             cancel = stringResource(R.string.cancel),
         ),

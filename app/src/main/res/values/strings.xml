@@ -46,7 +46,7 @@
     <string name="memory_limit">Memory can contain up to %1$d characters.</string>
     <string name="error_memory_save">Couldn’t save the conversation memory.</string>
     <string name="generation_settings">Generation settings</string>
-    <string name="generation_hint">Leave either field blank to use the model default. Supported settings vary by model.</string>
+    <string name="generation_hint">Leave temperature or output limit blank to use the model default.</string>
     <string name="generation_temperature">Temperature</string>
     <string name="generation_temperature_hint">Higher values can make replies more varied.</string>
     <string name="generation_invalid_temperature">Enter a number from 0 to 2.</string>
@@ -54,6 +54,11 @@
     <string name="generation_max_output_hint">This limit can include reasoning tokens.</string>
     <string name="generation_invalid_output_limit">Enter a positive whole number.</string>
     <string name="generation_defaults">Use model defaults</string>
+    <string name="generation_history_length">Chat history sent to the model</string>
+    <string name="generation_history_hint">Longer history can use more input tokens. The latest message is always sent in full.</string>
+    <string name="generation_history_short">Short · %1$,d chars</string>
+    <string name="generation_history_standard">Standard · %1$,d chars</string>
+    <string name="generation_history_extended">Extended · %1$,d chars</string>
     <string name="error_generation_save">Couldn’t save generation settings.</string>
     <string name="error_generation_rejected">The model rejected the request. Check which generation settings it supports, or use model defaults.</string>
     <string name="error_output_limit">The model reached the output limit before returning text. Increase the limit or use model defaults.</string>
@@ -243,7 +248,7 @@
     <string name="error_auth">Access denied. Check your API key and model permissions.</string>
     <string name="error_quota">Check your provider balance or quota.</string>
     <string name="error_endpoint">The service or model was not found. Check the API address and model ID.</string>
-    <string name="error_request_size">This request is too large for the service. Shorten the message or try another model.</string>
+    <string name="error_request_size">This request exceeds the service’s size limit. Choose a shorter chat history or shorten the message.</string>
     <string name="error_rate">The service is limiting requests. Try again later.</string>
     <string name="error_empty">The model returned an empty reply. Try again or change the model.</string>
     <string name="error_network">Couldn’t reach the service. Check your connection and API address.</string>

@@ -46,7 +46,7 @@
     <string name="memory_limit">会话记忆最多 %1$d 个字符。</string>
     <string name="error_memory_save">无法保存会话记忆。</string>
     <string name="generation_settings">生成设置</string>
-    <string name="generation_hint">留空的字段会使用模型默认值。不同模型支持的参数各不相同。</string>
+    <string name="generation_hint">温度或输出上限留空时，使用模型默认值。</string>
     <string name="generation_temperature">温度</string>
     <string name="generation_temperature_hint">值越高，回复通常越多变。</string>
     <string name="generation_invalid_temperature">请输入 0 到 2 之间的数字。</string>
@@ -54,6 +54,11 @@
     <string name="generation_max_output_hint">这个上限可能包含推理 Token。</string>
     <string name="generation_invalid_output_limit">请输入正整数。</string>
     <string name="generation_defaults">使用模型默认值</string>
+    <string name="generation_history_length">发送给模型的聊天历史</string>
+    <string name="generation_history_hint">历史越长，可能消耗更多输入 Token。最近一条消息始终发送全文。</string>
+    <string name="generation_history_short">短 · %1$,d 字符</string>
+    <string name="generation_history_standard">标准 · %1$,d 字符</string>
+    <string name="generation_history_extended">长 · %1$,d 字符</string>
     <string name="error_generation_save">无法保存生成设置。</string>
     <string name="error_generation_rejected">模型拒绝了请求。请检查它支持的生成参数，或使用模型默认值。</string>
     <string name="error_output_limit">模型达到输出上限时还未返回正文。请提高上限，或使用模型默认值。</string>
@@ -243,7 +248,7 @@
     <string name="error_auth">访问被拒绝。请检查 API Key 和模型权限。</string>
     <string name="error_quota">请检查供应商余额或额度。</string>
     <string name="error_endpoint">未找到接口或模型。请检查服务地址和模型 ID。</string>
-    <string name="error_request_size">请求超过服务的大小上限。请缩短消息，或试试其他模型。</string>
+    <string name="error_request_size">请求超过服务的大小上限。可以缩短聊天历史范围，或缩短消息。</string>
     <string name="error_rate">服务限制了请求频率，请稍后重试。</string>
     <string name="error_empty">模型没有返回内容，可以重试或更换模型。</string>
     <string name="error_network">无法连接服务，请检查网络和服务地址。</string>
