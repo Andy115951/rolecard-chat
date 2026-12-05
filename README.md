@@ -95,6 +95,8 @@ In **More → Chat settings → Generation settings**, choose Short, Standard, o
 
 Open **More → Chat settings → Conversation memory** to keep important notes in the model’s context as the chat grows. **Draft from chat** sends recent messages and the notes in the editor to this chat’s model in a separate request. Review and edit the result, then choose **Save** to use it. You can save up to 4,000 characters in each chat. Save an empty field to clear the notes. ZIP backups include them, and a conversation branch starts with its own copy.
 
+Choose **More → Chat settings → Reply instructions** to set the language, tone, or format of replies in a free chat or character chat. The saved instructions apply to future replies in this chat. You can enter up to 2,000 characters or save an empty field to clear them. Branches and ZIP backups carry their own copy.
+
 ## Run the macOS preview
 
 On Apple silicon macOS, install a full JDK 21 and run `./gradlew :desktop:runLocal`. The task builds and launches the app hidden so your current window keeps focus. Click NiceCard Tavern in the Dock to show it. For an existing bundle, use `open -gj "NiceCard Tavern.app"`. Run `./gradlew :desktop:run` for interactive debugging. Run `./gradlew :desktop:createDistributable` to build the bundle under `desktop/build/compose/binaries/main/app` without launching it.

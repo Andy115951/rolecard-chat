@@ -18,6 +18,7 @@ import app.nicecard.tavern.ConnectionId
 import app.nicecard.tavern.ConnectionProfiles
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 import app.nicecard.tavern.MAX_CONVERSATION_MEMORY_LENGTH
+import app.nicecard.tavern.MAX_REPLY_INSTRUCTIONS_LENGTH
 import app.nicecard.tavern.MAX_USER_PERSONA_LENGTH
 import app.nicecard.tavern.ModelClient
 import app.nicecard.tavern.ModelCatalog
@@ -447,6 +448,7 @@ internal class DesktopTavern(
                     val backup = if (source == null) ChatImports.read(input, name)
                     else ChatImports.readSillyTavern(input, name, requireNotNull(source.originalCard)).copy(
                         userName = source.userName, worldInfo = source.worldInfo, userPersona = source.userPersona,
+                        replyInstructions = source.replyInstructions,
                     )
                     storage.create(backup)
                 }
@@ -546,6 +548,18 @@ internal class DesktopTavern(
         if (memory.length > MAX_CONVERSATION_MEMORY_LENGTH || memory == session.backup.memory) return
         work(memorySaveError()) {
             val saved = withContext(Dispatchers.IO) { storage.save(session, session.backup.copy(memory = memory)) }
+            state.update { it.copy(active = saved) }
+            refresh()
+            onSaved()
+        }
+    }
+
+    fun changeReplyInstructions(value: String, onSaved: () -> Unit) {
+        val session = state.value.active ?: return
+        val instructions = value.trim()
+        if (instructions.length > MAX_REPLY_INSTRUCTIONS_LENGTH || instructions == session.backup.replyInstructions) return
+        work(replyInstructionsSaveError()) {
+            val saved = withContext(Dispatchers.IO) { storage.save(session, session.backup.copy(replyInstructions = instructions)) }
             state.update { it.copy(active = saved) }
             refresh()
             onSaved()
@@ -791,6 +805,7 @@ internal class DesktopTavern(
                         userPersona = session.backup.userPersona,
                         historyLength = session.backup.generationSettings.historyLength,
                         generation = action.generation,
+                        replyInstructions = session.backup.replyInstructions,
                     )
                     if (action == ReplyAction.Continue) request + continueReplyPrompt(history.last()) else request
                 }
@@ -1024,6 +1039,8 @@ internal fun worldInfoLimited() =
 internal fun worldInfoSaveError() = tr("Couldn’t save the world info entry.", "无法保存世界书条目。")
 
 internal fun memorySaveError() = tr("Couldn’t save the conversation memory.", "无法保存会话记忆。")
+
+internal fun replyInstructionsSaveError() = tr("Couldn’t save reply instructions.", "无法保存回复要求。")
 
 internal fun memoryDraftConnectionHint() = tr("Connect a model for this chat to draft memory.", "为此会话连接模型后即可起草。")
 

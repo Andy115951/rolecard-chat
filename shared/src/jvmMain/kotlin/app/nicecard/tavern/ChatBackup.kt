@@ -24,6 +24,7 @@ data class ChatBackup(
     val userPersona: String = "",
     val generationSettings: GenerationSettings = GenerationSettings(),
     val alternativeSpeakers: Map<Int, List<String?>> = emptyMap(),
+    val replyInstructions: String = "",
 )
 
 data class ReplyVersion(val content: String, val speakerName: String? = null)
@@ -156,6 +157,7 @@ object ChatBackups {
     private fun encodeManifest(backup: ChatBackup, filename: String?): ByteArray {
         require(backup.memory.length <= MAX_CONVERSATION_MEMORY_LENGTH)
         require(backup.userPersona.length <= MAX_USER_PERSONA_LENGTH)
+        require(backup.replyInstructions.length <= MAX_REPLY_INSTRUCTIONS_LENGTH)
         require(backup.turns.size <= MAX_TURNS)
         val turns = JSONArray()
         require(backup.alternatives.keys.all { it in backup.turns.indices })
@@ -201,6 +203,7 @@ object ChatBackups {
                 backup.worldInfo?.let { put("worldInfoName", it.name) }
                 memory?.let { put("memory", it) }
                 userPersona?.let { put("userPersona", it) }
+                backup.replyInstructions.takeIf(String::isNotBlank)?.let { put("replyInstructions", it) }
                 val generation = backup.generationSettings
                 if (generation != GenerationSettings()) {
                     put("generationSettings", JSONObject()
@@ -297,7 +300,12 @@ object ChatBackups {
                 historyLength = HistoryLength.fromId(settings.opt("historyLength") as? String),
             )
         } else GenerationSettings()
-        return ChatBackup(card, turns, alternatives, title, userName, worldInfo, memory, userPersona, generation, alternativeSpeakers)
+        val replyInstructions = if (manifest.has("replyInstructions")) {
+            (manifest.get("replyInstructions") as String).also { require(it.length <= MAX_REPLY_INSTRUCTIONS_LENGTH) }
+        } else ""
+        return ChatBackup(
+            card, turns, alternatives, title, userName, worldInfo, memory, userPersona, generation, alternativeSpeakers, replyInstructions,
+        )
     }
 
     private fun ZipFile.manifest(): JSONObject {

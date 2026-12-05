@@ -95,6 +95,8 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 在「更多 → 会话设置 → 会话记忆」里，可以记录长聊中希望模型继续记得的设定。点「根据对话起草」会用本会话的模型，根据近期消息和编辑栏里的笔记单独生成一份草稿。可检查并修改，再点「保存」让它生效。每条会话可保存最多 4,000 个字符。留空并保存即可清除。ZIP 备份会一起保存记忆，会话分支会得到一份可以独立编辑的副本。
 
+在「更多 → 会话设置 → 回复要求」里，可以为自由聊天或角色会话设置回复语言、语气和格式。保存后用于此会话的后续回复，最多可写 2,000 个字符，留空保存即可清除。会话分支和 ZIP 备份会保留这份设置。
+
 ## 运行 macOS 预览版
 
 在 Apple 芯片 Mac 上安装完整的 JDK 21，再运行 `./gradlew :desktop:runLocal`。好人卡会以隐藏窗口的方式启动，当前窗口保持焦点。需要使用时，点击 Dock 上的好人卡图标。已有应用包时，可以用 `open -gj "NiceCard Tavern.app"` 启动。交互调试可用 `./gradlew :desktop:run`。只构建应用包可用 `./gradlew :desktop:createDistributable`，输出位于 `desktop/build/compose/binaries/main/app`。

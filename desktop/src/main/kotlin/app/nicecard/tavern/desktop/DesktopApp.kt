@@ -68,6 +68,7 @@ import app.nicecard.tavern.LoreRole
 import app.nicecard.tavern.LoreSource
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 import app.nicecard.tavern.MAX_CONVERSATION_MEMORY_LENGTH
+import app.nicecard.tavern.MAX_REPLY_INSTRUCTIONS_LENGTH
 import app.nicecard.tavern.ModelCatalog
 import app.nicecard.tavern.ModelPreset
 import app.nicecard.tavern.ModelConnection
@@ -602,6 +603,7 @@ private fun ColumnScope.ChatPane(
     var editingCharacter by remember(active.summary.id) { mutableStateOf(false) }
     var worldInfoOpen by remember(active.summary.id) { mutableStateOf(false) }
     var memoryOpen by remember(active.summary.id) { mutableStateOf(false) }
+    var replyInstructionsOpen by remember(active.summary.id) { mutableStateOf(false) }
     var generationOpen by remember(active.summary.id) { mutableStateOf(false) }
     var confirmingDeletion by remember(active.summary.id) { mutableStateOf(false) }
     var searching by remember(active.summary.id) { mutableStateOf(false) }
@@ -687,6 +689,7 @@ private fun ColumnScope.ChatPane(
                         ChatOption.SaveCharacter -> tavern.saveActiveCharacter()
                         ChatOption.MyRole -> editingRole = true
                         ChatOption.Memory -> memoryOpen = true
+                        ChatOption.ReplyInstructions -> replyInstructionsOpen = true
                         ChatOption.Generation -> { focus.clearFocus(); generationOpen = true }
                         ChatOption.WorldInfo -> { focus.clearFocus(); worldInfoOpen = true }
                         ChatOption.ToggleArchive -> tavern.setArchived(!active.summary.isArchived)
@@ -918,6 +921,28 @@ private fun ColumnScope.ChatPane(
         error = state.feedback?.takeIf { it == generationSaveError() },
         onDismiss = { generationOpen = false },
         onSave = { settings -> tavern.changeGenerationSettings(settings) { generationOpen = false } },
+    )
+    if (replyInstructionsOpen) EditMessageDialog(
+        before = active.backup.replyInstructions,
+        maxLength = MAX_REPLY_INSTRUCTIONS_LENGTH,
+        trimText = true,
+        labels = EditMessageLabels(
+            title = tr("Reply instructions", "回复要求"),
+            hint = tr(
+                "Set the language, tone, or format for replies in this chat. Save an empty field to clear the instructions.",
+                "设置此会话的回复语言、语气或格式。留空并保存即可清除。",
+            ),
+            field = tr("How to reply", "回复方式"),
+            lengthWarning = tr("Use up to $MAX_REPLY_INSTRUCTIONS_LENGTH characters.", "请输入不超过 $MAX_REPLY_INSTRUCTIONS_LENGTH 个字符。"),
+            confirm = tr("Save", "保存"),
+            cancel = tr("Cancel", "取消"),
+        ),
+        onDismiss = { replyInstructionsOpen = false },
+        onSave = { text -> tavern.changeReplyInstructions(text) { replyInstructionsOpen = false } },
+        allowEmpty = true,
+        saving = state.busy,
+        error = state.feedback?.takeIf { it == replyInstructionsSaveError() },
+        scrollable = true,
     )
     if (memoryOpen) EditMessageDialog(
         before = active.backup.memory,
@@ -1367,6 +1392,7 @@ private fun chatOptionLabel(option: ChatOption, session: SessionSummary): String
     ChatOption.SaveCharacter -> tr("Save character to library", "保存角色到角色库")
     ChatOption.MyRole -> tr("My role", "我的角色")
     ChatOption.Memory -> tr("Conversation memory", "会话记忆")
+    ChatOption.ReplyInstructions -> tr("Reply instructions", "回复要求")
     ChatOption.Generation -> tr("Generation settings", "生成设置")
     ChatOption.WorldInfo -> tr("World info", "世界书")
     ChatOption.ExportBackup -> tr("Export chat backup", "导出聊天备份")

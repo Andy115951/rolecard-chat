@@ -47,6 +47,11 @@
     <string name="world_info">World info</string>
     <string name="conversation_memory">Conversation memory</string>
     <string name="memory_hint">Saved notes guide future replies. To clear them, empty the field and save.</string>
+    <string name="reply_instructions">Reply instructions</string>
+    <string name="reply_instructions_field">How to reply</string>
+    <string name="reply_instructions_hint">Set the language, tone, or format for replies in this chat. Save an empty field to clear the instructions.</string>
+    <string name="reply_instructions_limit">Use up to %1$d characters.</string>
+    <string name="error_reply_instructions_save">Couldn’t save reply instructions.</string>
     <string name="memory_notes">Memory notes</string>
     <string name="memory_limit">Memory can contain up to %1$d characters.</string>
     <string name="memory_draft">Draft from chat</string>

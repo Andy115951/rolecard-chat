@@ -2018,7 +2018,7 @@ class DesktopTavernTest {
     }
 
     @Test
-    fun conversationMemoryAndGenerationSettingsAreIndependentInBranches() = runBlocking {
+    fun conversationMemoryReplyInstructionsAndGenerationSettingsAreIndependentInBranches() = runBlocking {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val history = listOf(
             ChatTurn("user", "The older orchard story"),
@@ -2036,10 +2036,14 @@ class DesktopTavernTest {
                 val memory = "Mira has the blue lantern."
                 tavern.changeMemory(memory) {}
                 withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.memory == memory } }
+                val instructions = "Reply in short paragraphs."
+                tavern.changeReplyInstructions("  $instructions  ") {}
+                withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.replyInstructions == instructions } }
                 val generation = GenerationSettings(temperature = 0.0, maxOutputTokens = 768, historyLength = HistoryLength.Extended)
                 tavern.changeGenerationSettings(generation) {}
                 withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.generationSettings == generation } }
                 assertEquals(memory, store.open(source.summary.id).backup.memory)
+                assertEquals(instructions, store.open(source.summary.id).backup.replyInstructions)
                 assertEquals(generation, store.open(source.summary.id).backup.generationSettings)
                 assertEquals(0, server.requestCount)
 
@@ -2048,11 +2052,16 @@ class DesktopTavernTest {
                     tavern.state.first { !it.busy && it.active?.summary?.id != source.summary.id }.active!!
                 }
                 assertEquals(memory, branch.backup.memory)
+                assertEquals(instructions, branch.backup.replyInstructions)
                 assertEquals(generation, branch.backup.generationSettings)
                 tavern.changeMemory("") {}
                 withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.memory == "" } }
                 assertEquals("", store.open(branch.summary.id).backup.memory)
                 assertEquals(memory, store.open(source.summary.id).backup.memory)
+                tavern.changeReplyInstructions("") {}
+                withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.replyInstructions == "" } }
+                assertEquals("", store.open(branch.summary.id).backup.replyInstructions)
+                assertEquals(instructions, store.open(source.summary.id).backup.replyInstructions)
                 tavern.changeGenerationSettings(GenerationSettings()) {}
                 withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.generationSettings == GenerationSettings() } }
                 assertEquals(generation, store.open(source.summary.id).backup.generationSettings)
@@ -2070,7 +2079,7 @@ class DesktopTavernTest {
                 assertEquals(generation.temperature, payload.getDouble("temperature"))
                 assertEquals(generation.maxOutputTokens, payload.getInt("max_tokens"))
                 val messages = payload.getJSONArray("messages")
-                assertEquals("Conversation memory\n$memory", messages.getJSONObject(0).getString("content"))
+                assertEquals("Conversation memory\n$memory\n\nReply instructions\n$instructions", messages.getJSONObject(0).getString("content"))
                 assertEquals(history[0].content, messages.getJSONObject(1).getString("content"))
                 assertEquals(history[1].content, messages.getJSONObject(2).getString("content"))
                 assertFalse(payload.has("historyLength"))

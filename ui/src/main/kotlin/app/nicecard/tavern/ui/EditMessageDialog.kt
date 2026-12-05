@@ -64,6 +64,7 @@ fun EditMessageDialog(
     saving: Boolean = false,
     error: String? = null,
     suggestion: EditMessageSuggestion? = null,
+    scrollable: Boolean = suggestion != null,
 ) {
     var text by rememberSaveable(before) { mutableStateOf(before) }
     val scope = rememberCoroutineScope()
@@ -72,16 +73,16 @@ fun EditMessageDialog(
     var suggestionReady by remember { mutableStateOf(false) }
     val drafting = request != null
     val edited = if (trimText) text.trim() else text
-    val dialogWidth = if (suggestion != null) Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f) else Modifier
+    val dialogWidth = if (scrollable) Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f) else Modifier
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         modifier = dialogWidth,
-        properties = DialogProperties(usePlatformDefaultWidth = suggestion == null),
+        properties = DialogProperties(usePlatformDefaultWidth = !scrollable),
         title = { Text(labels.title) },
         text = {
-            val modifier = if (suggestion != null) Modifier.verticalScroll(rememberScrollState()) else Modifier
+            val modifier = if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier
             Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (suggestion == null) Text(labels.hint)
+                if (!scrollable && suggestion == null) Text(labels.hint)
                 MessageInput(
                     text,
                     {
@@ -139,8 +140,8 @@ fun EditMessageDialog(
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
-                    Text(labels.hint, style = MaterialTheme.typography.bodySmall)
                 }
+                if (scrollable || suggestion != null) Text(labels.hint, style = MaterialTheme.typography.bodySmall)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },

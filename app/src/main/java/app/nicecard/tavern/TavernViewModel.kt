@@ -457,6 +457,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         userName = source?.userName.orEmpty(),
                         worldInfo = source?.let { storage.worldInfo(it.id) },
                         userPersona = source?.userPersona.orEmpty(),
+                        replyInstructions = source?.replyInstructions.orEmpty(),
                     )
                 }
                 backup to backup.originalCard?.let(CharacterCards::read)
@@ -539,16 +540,19 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             it.readBounded(CharacterCards.MAX_FILE_BYTES)
         }
 
-    private suspend fun readBackup(conversation: Conversation, originalCard: ByteArray? = readCardBytes(conversation)): ChatBackup {
-        val chat = readChat(conversation, null)
-        val turns = chat.messages.map(Message::toTurn)
-        return ChatBackup(
-            originalCard, turns, chat.backupAlternatives(), conversation.title,
-            conversation.userName, chat.worldInfo, conversation.memory, conversation.userPersona,
-            conversation.generationSettings(),
-            chat.backupAlternativeSpeakers(),
-        )
-    }
+    private suspend fun readBackup(conversation: Conversation, originalCard: ByteArray? = readCardBytes(conversation)): ChatBackup =
+        readChat(conversation, null).toBackup(originalCard)
+
+    private fun ActiveChat.toBackup(
+        originalCard: ByteArray?,
+        title: String? = conversation.title,
+        included: List<Message> = messages,
+    ): ChatBackup = ChatBackup(
+        originalCard, included.map(Message::toTurn), backupAlternatives(included), title,
+        conversation.userName, worldInfo, conversation.memory, conversation.userPersona,
+        conversation.generationSettings(), backupAlternativeSpeakers(included),
+        replyInstructions = conversation.replyInstructions,
+    )
 
     fun dismissNotice() = mutable.update { it.copy(notice = null) }
 
@@ -650,6 +654,20 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             val updatedAt = System.currentTimeMillis()
             check(storage.dao.setMemory(chat.conversation.id, memory, updatedAt) == 1)
             val conversation = chat.conversation.copy(memory = memory, updatedAt = updatedAt)
+            mutable.update { it.copy(active = chat.copy(conversation = conversation)) }
+            refreshConversations()
+            onSaved()
+        }
+    }
+
+    fun changeReplyInstructions(value: String, onSaved: () -> Unit) {
+        val chat = ui.value.active ?: return
+        val instructions = value.trim()
+        if (instructions.length > MAX_REPLY_INSTRUCTIONS_LENGTH || instructions == chat.conversation.replyInstructions) return
+        work(R.string.error_reply_instructions_save) {
+            val updatedAt = System.currentTimeMillis()
+            check(storage.dao.setReplyInstructions(chat.conversation.id, instructions, updatedAt) == 1)
+            val conversation = chat.conversation.copy(replyInstructions = instructions, updatedAt = updatedAt)
             mutable.update { it.copy(active = chat.copy(conversation = conversation)) }
             refreshConversations()
             onSaved()
@@ -790,19 +808,11 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     }
 
     private fun prefixBackup(chat: ActiveChat, index: Int): ChatBackup {
-        val messages = chat.messages.take(index + 1)
         val sourceTitle = chat.conversation.title.ifBlank { app.getString(R.string.plain_chat) }
-        return ChatBackup(
+        return chat.toBackup(
             readCardBytes(chat.conversation),
-            messages.map(Message::toTurn),
-            chat.backupAlternatives(messages),
-            cleanConversationTitle(app.getString(R.string.branch_title, sourceTitle)),
-            chat.conversation.userName,
-            chat.worldInfo,
-            chat.conversation.memory,
-            chat.conversation.userPersona,
-            chat.conversation.generationSettings(),
-            chat.backupAlternativeSpeakers(messages),
+            title = cleanConversationTitle(app.getString(R.string.branch_title, sourceTitle)),
+            included = chat.messages.take(index + 1),
         )
     }
 
@@ -812,18 +822,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val text = content.trim()
         if (index == -1 || text.isEmpty() || text.length > MAX_CHAT_DRAFT_LENGTH || text == chat.messages[index].content) return
         val preceding = chat.messages.take(index)
-        val turns = preceding.map(Message::toTurn) + ChatTurn("user", text)
-        val alternatives = chat.backupAlternatives(preceding)
         work(R.string.error_storage) {
-            val bytes = withContext(Dispatchers.IO) { readCardBytes(chat.conversation) }
+            val backup = withContext(Dispatchers.IO) {
+                chat.toBackup(readCardBytes(chat.conversation), title = null, included = preceding)
+            }
             openCreatedChat(
-                ChatBackup(
-                    bytes, turns, alternatives, userName = chat.conversation.userName,
-                    worldInfo = chat.worldInfo, memory = chat.conversation.memory,
-                    userPersona = chat.conversation.userPersona,
-                    generationSettings = chat.conversation.generationSettings(),
-                    alternativeSpeakers = chat.backupAlternativeSpeakers(preceding),
-                ),
+                backup.copy(turns = backup.turns + ChatTurn("user", text)),
                 chat.card,
                 chat.conversation.modelOverride,
             )
@@ -1065,6 +1069,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         userPersona = active.conversation.userPersona,
                         historyLength = generation.historyLength,
                         generation = action.generation,
+                        replyInstructions = active.conversation.replyInstructions,
                     )
                     if (action == SendAction.Continue) request + continueReplyPrompt(turns.last()) else request
                 }

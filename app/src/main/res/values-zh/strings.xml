@@ -47,6 +47,11 @@
     <string name="world_info">世界书</string>
     <string name="conversation_memory">会话记忆</string>
     <string name="memory_hint">保存的笔记用于后续回复。留空并保存即可清除。</string>
+    <string name="reply_instructions">回复要求</string>
+    <string name="reply_instructions_field">回复方式</string>
+    <string name="reply_instructions_hint">设置此会话的回复语言、语气或格式。留空并保存即可清除。</string>
+    <string name="reply_instructions_limit">请输入不超过 %1$d 个字符。</string>
+    <string name="error_reply_instructions_save">无法保存回复要求。</string>
     <string name="memory_notes">记忆笔记</string>
     <string name="memory_limit">会话记忆最多 %1$d 个字符。</string>
     <string name="memory_draft">根据对话起草</string>

@@ -883,6 +883,7 @@ private fun ConversationScreen(
     var editingCharacter by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var worldInfoOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var memoryOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var replyInstructionsOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var generationOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var confirmingDeletion by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var searching by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
@@ -974,6 +975,7 @@ private fun ConversationScreen(
                             ChatOption.SaveCharacter -> tavern.saveActiveCharacter()
                             ChatOption.MyRole -> editingRole = true
                             ChatOption.Memory -> memoryOpen = true
+                            ChatOption.ReplyInstructions -> replyInstructionsOpen = true
                             ChatOption.Generation -> { focus.clearFocus(); generationOpen = true }
                             ChatOption.WorldInfo -> { focus.clearFocus(); worldInfoOpen = true }
                             ChatOption.ExportBackup -> export(ChatExportFormat.Backup)
@@ -1198,6 +1200,25 @@ private fun ConversationScreen(
         onSave = { settings -> tavern.changeGenerationSettings(settings) { generationOpen = false } },
     )
     val context = LocalContext.current
+    if (replyInstructionsOpen) EditMessageDialog(
+        before = chat.conversation.replyInstructions,
+        maxLength = MAX_REPLY_INSTRUCTIONS_LENGTH,
+        trimText = true,
+        labels = EditMessageLabels(
+            title = stringResource(R.string.reply_instructions),
+            hint = stringResource(R.string.reply_instructions_hint),
+            field = stringResource(R.string.reply_instructions_field),
+            lengthWarning = stringResource(R.string.reply_instructions_limit, MAX_REPLY_INSTRUCTIONS_LENGTH),
+            confirm = stringResource(R.string.save_chat_title),
+            cancel = stringResource(R.string.cancel),
+        ),
+        onDismiss = { replyInstructionsOpen = false },
+        onSave = { text -> tavern.changeReplyInstructions(text) { replyInstructionsOpen = false } },
+        allowEmpty = true,
+        saving = state.working,
+        error = state.error?.takeIf { it == R.string.error_reply_instructions_save }?.let { stringResource(it) },
+        scrollable = true,
+    )
     if (memoryOpen) EditMessageDialog(
         before = chat.conversation.memory,
         maxLength = MAX_CONVERSATION_MEMORY_LENGTH,
@@ -1401,6 +1422,7 @@ private fun chatOptionLabel(option: ChatOption, conversation: Conversation): Int
     ChatOption.SaveCharacter -> R.string.save_character
     ChatOption.MyRole -> R.string.my_role
     ChatOption.Memory -> R.string.conversation_memory
+    ChatOption.ReplyInstructions -> R.string.reply_instructions
     ChatOption.Generation -> R.string.generation_settings
     ChatOption.WorldInfo -> R.string.world_info
     ChatOption.ExportBackup -> R.string.export_backup

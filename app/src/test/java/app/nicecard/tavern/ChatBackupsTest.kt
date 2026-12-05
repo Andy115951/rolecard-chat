@@ -160,6 +160,26 @@ class ChatBackupsTest {
     }
 
     @Test
+    fun replyInstructionsSurviveBackupsAndReachBothKindsOfChat() {
+        val instructions = "Answer in Mandarin.\nKeep the literal label {{char}}."
+        val card = CharacterCards.create("Iona", "A fictional keeper.", "")
+        for (original in listOf(null, card)) {
+            val restored = roundTrip(ChatBackup(original, turns, replyInstructions = instructions))
+            assertEquals(instructions, restored.replyInstructions)
+            assertEquals(turns, restored.turns)
+            val restoredCard = restored.originalCard?.let(CharacterCards::read)
+            val request = chatContext(restoredCard, restored.turns, replyInstructions = restored.replyInstructions)
+            assertEquals("system", request.first().role)
+            assertTrue(request.first().content.endsWith("Reply instructions\n$instructions"))
+            assertEquals(turns, request.drop(1))
+        }
+        assertEquals("", roundTrip(ChatBackup(null, turns)).replyInstructions)
+        assertThrows(IllegalArgumentException::class.java) {
+            roundTrip(ChatBackup(null, turns, replyInstructions = "x".repeat(MAX_REPLY_INSTRUCTIONS_LENGTH + 1)))
+        }
+    }
+
+    @Test
     fun editsStandaloneWorldInfoWithoutDiscardingAdvancedOrOriginalCharacterBookData() {
         val raw = requireNotNull(javaClass.getResourceAsStream("/glass-garden-world.json")).use { it.readBytes() }
         val source = JSONObject(raw.decodeToString())
