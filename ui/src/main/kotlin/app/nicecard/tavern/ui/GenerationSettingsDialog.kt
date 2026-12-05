@@ -13,6 +13,11 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -21,6 +26,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -29,6 +35,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import app.nicecard.tavern.DeepSeekThinking
 import app.nicecard.tavern.GenerationSettings
 import app.nicecard.tavern.HistoryLength
 
@@ -47,6 +54,13 @@ internal data class GenerationSettingsLabels(
     val historyOption: @Composable (HistoryLength) -> String,
     val save: String,
     val cancel: String,
+    val deepSeekThinking: DeepSeekThinkingLabels? = null,
+)
+
+internal data class DeepSeekThinkingLabels(
+    val title: String,
+    val hint: String,
+    val option: @Composable (DeepSeekThinking) -> String,
 )
 
 @Composable
@@ -61,11 +75,13 @@ internal fun GenerationSettingsDialog(
     var temperature by rememberSaveable(initial) { mutableStateOf(initial.temperature?.toString().orEmpty()) }
     var maxOutputTokens by rememberSaveable(initial) { mutableStateOf(initial.maxOutputTokens?.toString().orEmpty()) }
     var historyLength by rememberSaveable(initial) { mutableStateOf(initial.historyLength) }
+    var deepSeekThinking by rememberSaveable(initial) { mutableStateOf(initial.deepSeekThinking) }
     val sampling = temperature.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..2.0 }
     val tokenLimit = maxOutputTokens.trim().toIntOrNull()?.takeIf { it > 0 }
     val invalidTemperature = temperature.isNotBlank() && sampling == null
     val invalidTokenLimit = maxOutputTokens.isNotBlank() && tokenLimit == null
-    val updated = if (invalidTemperature || invalidTokenLimit) null else GenerationSettings(sampling, tokenLimit, historyLength)
+    val updated = if (invalidTemperature || invalidTokenLimit) null
+    else GenerationSettings(sampling, tokenLimit, historyLength, deepSeekThinking)
 
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
@@ -74,6 +90,9 @@ internal fun GenerationSettingsDialog(
         title = { Text(labels.title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                labels.deepSeekThinking?.let {
+                    DeepSeekThinkingMenu(deepSeekThinking, it, enabled = !saving, onSelect = { deepSeekThinking = it })
+                }
                 Text(labels.hint, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(
                     temperature, { temperature = it }, Modifier.fillMaxWidth(), enabled = !saving,
@@ -89,8 +108,14 @@ internal fun GenerationSettingsDialog(
                     isError = invalidTokenLimit, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
-                if (temperature.isNotEmpty() || maxOutputTokens.isNotEmpty()) TextButton(
-                    onClick = { temperature = ""; maxOutputTokens = "" }, enabled = !saving,
+                val canResetThinking = labels.deepSeekThinking != null && deepSeekThinking != DeepSeekThinking.Default
+                if (temperature.isNotEmpty() || maxOutputTokens.isNotEmpty() || canResetThinking) TextButton(
+                    onClick = {
+                        temperature = ""
+                        maxOutputTokens = ""
+                        if (canResetThinking) deepSeekThinking = DeepSeekThinking.Default
+                    },
+                    enabled = !saving,
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) { Text(labels.defaults) }
                 Column(Modifier.selectableGroup()) {
@@ -123,4 +148,38 @@ internal fun GenerationSettingsDialog(
             TextButton(onClick = onDismiss, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.cancel) }
         },
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DeepSeekThinkingMenu(
+    selected: DeepSeekThinking,
+    labels: DeepSeekThinkingLabels,
+    enabled: Boolean,
+    onSelect: (DeepSeekThinking) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = enabled && it }) {
+        OutlinedTextField(
+            value = labels.option(selected),
+            onValueChange = {},
+            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled).fillMaxWidth(),
+            enabled = enabled,
+            readOnly = true,
+            label = { Text(labels.title) },
+            supportingText = { Text(labels.hint) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+        )
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            for (choice in DeepSeekThinking.entries) {
+                DropdownMenuItem(
+                    text = { Text(labels.option(choice)) },
+                    onClick = {
+                        expanded = false
+                        onSelect(choice)
+                    },
+                )
+            }
+        }
+    }
 }

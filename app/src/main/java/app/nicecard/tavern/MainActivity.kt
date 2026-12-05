@@ -96,6 +96,7 @@ import app.nicecard.tavern.ui.ChatHistory
 import app.nicecard.tavern.ui.PendingReply
 import app.nicecard.tavern.ui.ChatOption
 import app.nicecard.tavern.ui.ChatOptionsMenu
+import app.nicecard.tavern.ui.DeepSeekThinkingLabels
 import app.nicecard.tavern.ui.GenerationSettingsDialog
 import app.nicecard.tavern.ui.GenerationSettingsLabels
 import app.nicecard.tavern.ui.UserRoleDialog
@@ -1195,6 +1196,17 @@ private fun ConversationScreen(
             },
             save = stringResource(R.string.save_chat_title),
             cancel = stringResource(R.string.cancel),
+            deepSeekThinking = if (state.connection?.supportsDeepSeekThinking == true) DeepSeekThinkingLabels(
+                title = stringResource(R.string.generation_deepseek_thinking),
+                hint = stringResource(R.string.generation_deepseek_thinking_hint),
+                option = { choice ->
+                    stringResource(when (choice) {
+                        DeepSeekThinking.Default -> R.string.generation_thinking_default
+                        DeepSeekThinking.Enabled -> R.string.generation_thinking_on
+                        DeepSeekThinking.Disabled -> R.string.generation_thinking_off
+                    })
+                },
+            ) else null,
         ),
         saving = state.working,
         error = state.error?.takeIf { it == R.string.error_generation_save }?.let { stringResource(it) },

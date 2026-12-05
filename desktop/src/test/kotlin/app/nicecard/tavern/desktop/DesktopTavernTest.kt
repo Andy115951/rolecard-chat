@@ -14,6 +14,7 @@ import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.ConnectionId
 import app.nicecard.tavern.ConnectionProfiles
 import app.nicecard.tavern.GenerationSettings
+import app.nicecard.tavern.DeepSeekThinking
 import app.nicecard.tavern.HistoryLength
 import app.nicecard.tavern.versionsAt
 import app.nicecard.tavern.ModelClient
@@ -2039,7 +2040,10 @@ class DesktopTavernTest {
                 val instructions = "Reply in short paragraphs."
                 tavern.changeReplyInstructions("  $instructions  ") {}
                 withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.replyInstructions == instructions } }
-                val generation = GenerationSettings(temperature = 0.0, maxOutputTokens = 768, historyLength = HistoryLength.Extended)
+                val generation = GenerationSettings(
+                    temperature = 0.0, maxOutputTokens = 768, historyLength = HistoryLength.Extended,
+                    deepSeekThinking = DeepSeekThinking.Disabled,
+                )
                 tavern.changeGenerationSettings(generation) {}
                 withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.generationSettings == generation } }
                 assertEquals(memory, store.open(source.summary.id).backup.memory)
@@ -2083,6 +2087,7 @@ class DesktopTavernTest {
                 assertEquals(history[0].content, messages.getJSONObject(1).getString("content"))
                 assertEquals(history[1].content, messages.getJSONObject(2).getString("content"))
                 assertFalse(payload.has("historyLength"))
+                assertFalse(payload.has("thinking"))
                 assertEquals(history, store.open(source.summary.id).backup.turns.take(history.size))
             }
         } finally {

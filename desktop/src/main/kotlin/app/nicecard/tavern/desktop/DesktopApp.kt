@@ -64,6 +64,7 @@ import app.nicecard.tavern.ChatExports
 import app.nicecard.tavern.ChatGeneration
 import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.HistoryLength
+import app.nicecard.tavern.DeepSeekThinking
 import app.nicecard.tavern.LoreRole
 import app.nicecard.tavern.LoreSource
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
@@ -82,6 +83,7 @@ import app.nicecard.tavern.ui.ChatHistory
 import app.nicecard.tavern.ui.PendingReply
 import app.nicecard.tavern.ui.ChatOption
 import app.nicecard.tavern.ui.ChatOptionsMenu
+import app.nicecard.tavern.ui.DeepSeekThinkingLabels
 import app.nicecard.tavern.ui.GenerationSettingsDialog
 import app.nicecard.tavern.ui.GenerationSettingsLabels
 import app.nicecard.tavern.ui.UserRoleDialog
@@ -923,6 +925,20 @@ private fun ColumnScope.ChatPane(
             },
             save = tr("Save", "保存"),
             cancel = tr("Cancel", "取消"),
+            deepSeekThinking = if (state.connection?.supportsDeepSeekThinking == true) DeepSeekThinkingLabels(
+                title = tr("DeepSeek thinking", "DeepSeek 推理模式"),
+                hint = tr(
+                    "Thinking can take longer. DeepSeek applies the temperature setting when thinking is off.",
+                    "开启推理可能需要更长时间。关闭推理时，DeepSeek 才会使用温度设置。",
+                ),
+                option = { choice ->
+                    when (choice) {
+                        DeepSeekThinking.Default -> tr("Follow model default", "跟随模型默认设置")
+                        DeepSeekThinking.Enabled -> tr("Thinking on", "开启推理")
+                        DeepSeekThinking.Disabled -> tr("Thinking off", "关闭推理")
+                    }
+                },
+            ) else null,
         ),
         saving = state.busy,
         error = state.feedback?.takeIf { it == generationSaveError() },

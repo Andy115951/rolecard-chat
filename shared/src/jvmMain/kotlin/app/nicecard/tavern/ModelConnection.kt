@@ -29,6 +29,9 @@ data class ConnectionId(val address: HttpUrl, val model: String)
 
 class ModelConnection(val address: HttpUrl, val model: String, val apiKey: String) {
     val id: ConnectionId get() = ConnectionId(address, model)
+    val supportsDeepSeekThinking: Boolean
+        get() = address.isHttps && address.host == "api.deepseek.com" && address.port == 443 &&
+            (model == "deepseek-flash" || model == "deepseek-v4-pro")
     val storageKey: String by lazy {
         val digest = MessageDigest.getInstance("SHA-256").digest("$address\n$model".encodeToByteArray())
         Base64.getUrlEncoder().withoutPadding().encodeToString(digest)
@@ -132,9 +135,12 @@ class ModelClient(
         turns: List<ChatTurn>,
         generation: GenerationSettings = GenerationSettings(),
     ): Flow<ReplyUpdate> {
+        val effective = if (config.supportsDeepSeekThinking) generation
+        else generation.copy(deepSeekThinking = DeepSeekThinking.Default)
         val data = JSONObject().put("model", config.model).put("stream", true).put("messages", requestMessages(turns))
-        generation.temperature?.let { data.put("temperature", it) }
-        generation.maxOutputTokens?.let { limit ->
+        effective.deepSeekThinking.storedId?.let { data.put("thinking", JSONObject().put("type", it)) }
+        effective.temperature?.let { data.put("temperature", it) }
+        effective.maxOutputTokens?.let { limit ->
             val key = if (config.address.host == "api.openai.com") "max_completion_tokens" else "max_tokens"
             data.put(key, limit)
         }
@@ -143,7 +149,7 @@ class ModelClient(
             .header("Accept", "text/event-stream")
             .post(data.toString().toRequestBody("application/json".toMediaType())).build()
         return execute<ReplyUpdate>(request) { response, emit ->
-            if (!generation.usesModelDefaults && (response.code == 400 || response.code == 422)) {
+            if (!effective.usesModelDefaults && (response.code == 400 || response.code == 422)) {
                 throw ModelError("generation_settings")
             }
             readReply(response, emit)

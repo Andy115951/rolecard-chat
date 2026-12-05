@@ -47,8 +47,11 @@ internal data class Conversation(
     val maxOutputTokens: Int? = null,
     val historyLength: String? = null,
     @ColumnInfo(defaultValue = "''") val replyInstructions: String = "",
+    val deepSeekThinking: String? = null,
 ) {
-    fun generationSettings() = GenerationSettings(generationTemperature, maxOutputTokens, HistoryLength.fromId(historyLength))
+    fun generationSettings() = GenerationSettings(
+        generationTemperature, maxOutputTokens, HistoryLength.fromId(historyLength), DeepSeekThinking.fromId(deepSeekThinking),
+    )
 }
 
 @Entity(
@@ -139,9 +142,11 @@ internal interface TavernDao {
 
     @Query(
         "UPDATE Conversation SET generationTemperature = :temperature, maxOutputTokens = :maxOutputTokens, " +
-            "historyLength = :historyLength, updatedAt = :time WHERE id = :id",
+            "historyLength = :historyLength, deepSeekThinking = :deepSeekThinking, updatedAt = :time WHERE id = :id",
     )
-    suspend fun setGenerationSettings(id: String, temperature: Double?, maxOutputTokens: Int?, historyLength: String?, time: Long): Int
+    suspend fun setGenerationSettings(
+        id: String, temperature: Double?, maxOutputTokens: Int?, historyLength: String?, deepSeekThinking: String?, time: Long,
+    ): Int
 
     @Query("UPDATE Conversation SET isArchived = :archived WHERE id = :id")
     suspend fun setArchived(id: String, archived: Boolean): Int
@@ -222,7 +227,7 @@ internal interface TavernDao {
 
 @Database(
     entities = [Conversation::class, Message::class, ReplyVariant::class, ChatWorldInfo::class, RestoredCardBatch::class],
-    version = 15,
+    version = 16,
 )
 internal abstract class TavernDatabase : RoomDatabase() {
     abstract fun dao(): TavernDao
@@ -324,12 +329,18 @@ internal abstract class TavernDatabase : RoomDatabase() {
             }
         }
 
+        private val addDeepSeekThinking = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE Conversation ADD COLUMN deepSeekThinking TEXT")
+            }
+        }
+
         fun get(context: Context): TavernDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, TavernDatabase::class.java, "nicecard.db")
                 .addMigrations(
                     addPlainConversations, addReplyVariants, addArchivedConversations, addUserNames,
                     addWorldInfo, addMemory, addUserPersona, addModelOverride, addPinnedChat, addRestoredCardBatches,
-                    addGenerationSettings, addHistoryLength, addReplySpeakers, addReplyInstructions,
+                    addGenerationSettings, addHistoryLength, addReplySpeakers, addReplyInstructions, addDeepSeekThinking,
                 )
                 .build().also { instance = it }
         }
@@ -456,6 +467,7 @@ internal class ChatStorage(private val context: Context) {
             maxOutputTokens = backup.generationSettings.maxOutputTokens,
             historyLength = backup.generationSettings.historyLength.storedId,
             replyInstructions = backup.replyInstructions,
+            deepSeekThinking = backup.generationSettings.deepSeekThinking.storedId,
         )
         require(conversation.isPlain == (bytes == null))
         val file = bytes?.let { originalCard(conversation) }

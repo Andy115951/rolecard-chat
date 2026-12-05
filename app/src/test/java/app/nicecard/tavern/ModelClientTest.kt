@@ -240,6 +240,39 @@ class ModelClientTest {
     }
 
     @Test
+    fun sendsThinkingOverrideOnlyToSupportedDeepSeekConnections() = runBlocking {
+        val outbound = AtomicReference<JSONObject>()
+        val client = ModelClient(OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val buffer = Buffer()
+            requireNotNull(request.body).writeTo(buffer)
+            outbound.set(JSONObject(buffer.readUtf8()))
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body("""{"choices":[{"message":{"content":"The archive is open."}}]}"""
+                    .toResponseBody("application/json".toMediaType()))
+                .build()
+        }.build())
+        val turns = listOf(ChatTurn("user", "Open the fictional archive."))
+
+        suspend fun payload(address: String, model: String, thinking: DeepSeekThinking): JSONObject {
+            val config = requireNotNull(ModelConnection.parse(address, model, "synthetic-test-key"))
+            val settings = GenerationSettings(maxOutputTokens = 768, deepSeekThinking = thinking)
+            client.reply(config, turns, settings).toList()
+            return requireNotNull(outbound.get())
+        }
+
+        val direct = ModelPreset.DeepSeek.address
+        val flash = payload(direct, "deepseek-flash", DeepSeekThinking.Disabled)
+        assertEquals("disabled", flash.getJSONObject("thinking").getString("type"))
+        val pro = payload("$direct/v1", "deepseek-v4-pro", DeepSeekThinking.Enabled)
+        assertEquals("enabled", pro.getJSONObject("thinking").getString("type"))
+        assertEquals(768, pro.getInt("max_tokens"))
+        assertFalse(payload(direct, "deepseek-flash", DeepSeekThinking.Default).has("thinking"))
+        assertFalse(payload(direct, "fixture-model", DeepSeekThinking.Enabled).has("thinking"))
+        assertFalse(payload("https://provider.example/v1", "deepseek-flash", DeepSeekThinking.Disabled).has("thinking"))
+    }
+
+    @Test
     fun usesTheOpenAIOutputLimitFieldAndExplainsAnEmptyLengthLimitedReply() {
         val config = ModelConnection.parse("https://api.openai.com/v1/chat/completions", "fixture-model", "synthetic-test-key")!!
         val outbound = AtomicReference<JSONObject>()

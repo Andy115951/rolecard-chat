@@ -65,6 +65,11 @@
     <string name="memory_draft_timeout">起草超时，请重试。</string>
     <string name="error_memory_save">无法保存会话记忆。</string>
     <string name="generation_settings">生成设置</string>
+    <string name="generation_deepseek_thinking">DeepSeek 推理模式</string>
+    <string name="generation_deepseek_thinking_hint">开启推理可能需要更长时间。关闭推理时，DeepSeek 才会使用温度设置。</string>
+    <string name="generation_thinking_default">跟随模型默认设置</string>
+    <string name="generation_thinking_on">开启推理</string>
+    <string name="generation_thinking_off">关闭推理</string>
     <string name="generation_hint">温度或输出上限留空时，使用模型默认值。</string>
     <string name="generation_temperature">温度</string>
     <string name="generation_temperature_hint">值越高，回复通常越多变。</string>

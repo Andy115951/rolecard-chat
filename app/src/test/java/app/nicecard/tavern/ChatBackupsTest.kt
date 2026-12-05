@@ -91,7 +91,10 @@ class ChatBackupsTest {
         val raw = requireNotNull(javaClass.getResourceAsStream("/glass-garden-world.json")).use { it.readBytes() }
         val world = WorldInfo.read(raw, "Glass garden")
         val persona = "A mapmaker seeking the silver garden.\nKeeps a journal of fictional journeys."
-        val generation = GenerationSettings(temperature = 0.65, maxOutputTokens = 768, historyLength = HistoryLength.Extended)
+        val generation = GenerationSettings(
+            temperature = 0.65, maxOutputTokens = 768, historyLength = HistoryLength.Extended,
+            deepSeekThinking = DeepSeekThinking.Disabled,
+        )
         val source = ChatBackup(
             card, turns, userName = "Mira", worldInfo = world, memory = "The gate is open.", userPersona = persona,
             generationSettings = generation,

@@ -209,7 +209,8 @@ object ChatBackups {
                     put("generationSettings", JSONObject()
                         .put("temperature", generation.temperature)
                         .put("maxOutputTokens", generation.maxOutputTokens)
-                        .put("historyLength", generation.historyLength.storedId))
+                        .put("historyLength", generation.historyLength.storedId)
+                        .put("deepSeekThinking", generation.deepSeekThinking.storedId))
                 }
             }
             .toString().encodeToByteArray()
@@ -298,6 +299,7 @@ object ChatBackups {
                 temperature = settings.opt("temperature")?.let { (it as Number).toDouble() },
                 maxOutputTokens = settings.opt("maxOutputTokens")?.let { it as Int },
                 historyLength = HistoryLength.fromId(settings.opt("historyLength") as? String),
+                deepSeekThinking = DeepSeekThinking.fromId(settings.opt("deepSeekThinking") as? String),
             )
         } else GenerationSettings()
         val replyInstructions = if (manifest.has("replyInstructions")) {
