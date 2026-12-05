@@ -113,6 +113,8 @@ In **More → Chat settings → Generation settings**, choose Short, Standard, o
 
 Open **More → Chat settings → Conversation memory** to keep important notes in the model’s context as the chat grows. **Draft from chat** sends recent messages and the notes in the editor to this chat’s model in a separate request. Review and edit the result, then choose **Save** to use it. You can save up to 4,000 characters in each chat. Save an empty field to clear the notes. ZIP backups include them, and a conversation branch starts with its own copy.
 
+Choose **Message actions → Add to memory** to append the message and its speaker to the notes editor. Edit the combined notes and choose **Save** to use them. Shorten the notes if they exceed the 4,000-character limit.
+
 Choose **More → Chat settings → Reply instructions** to set the language, tone, or format of replies in a free chat or character chat. The saved instructions apply to future replies in this chat. You can enter up to 2,000 characters or save an empty field to clear them. Branches and ZIP backups carry their own copy.
 
 Choose **More → Chat settings → Request preview** to see the messages prepared for the model, including the current draft, matched world info and the history that fits your settings. With an empty draft, the preview shows the retry or next-reply request. Opening the preview keeps the draft on your device.

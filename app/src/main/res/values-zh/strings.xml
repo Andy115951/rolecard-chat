@@ -65,6 +65,7 @@
     <string name="error_embedded_world_info_save">无法更新卡内世界书条目。</string>
     <string name="conversation_memory">会话记忆</string>
     <string name="memory_hint">保存的笔记用于后续回复。留空并保存即可清除。</string>
+    <string name="memory_add_message_hint">检查加入的消息和原有笔记后再保存。</string>
     <string name="reply_instructions">回复要求</string>
     <string name="reply_instructions_field">回复方式</string>
     <string name="reply_instructions_hint">设置此会话的回复语言、语气或格式。留空并保存即可清除。</string>
@@ -379,6 +380,7 @@
     <string name="error_branch_chat">无法从这条消息创建分支。</string>
     <string name="message_actions">消息操作</string>
     <string name="copy_message">复制消息</string>
+    <string name="add_message_to_memory">加入会话记忆</string>
     <string name="open_external_link">打开外部链接？</string>
     <string name="open_link">打开链接</string>
     <string name="error_open_link">无法打开这个链接。</string>

@@ -15,6 +15,24 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 class ChatBackupsTest {
+    @Test
+    fun preparesAMessageWithItsSpeakerForMemoryReview() {
+        val before = "The archive closes at dusk."
+        val source = "Use the blue key.\n    map.txt"
+        val proposed = memoryDraftWithMessage(before, "Iona\nVale", source)
+        assertEquals("$before\n\n[Iona Vale]\n$source", proposed)
+        assertEquals("[Iona Vale]\n$source", memoryDraftWithMessage("", "Iona Vale", source))
+
+        val turns = listOf(ChatTurn("user", "Where is the gate?"))
+        val restored = roundTrip(ChatBackup(null, turns, memory = proposed))
+        assertEquals(proposed, restored.memory)
+        assertEquals(turns, restored.turns)
+        assertTrue(chatContext(null, turns, memory = restored.memory).first().content.contains(proposed))
+
+        val longMessage = "x".repeat(MAX_CONVERSATION_MEMORY_LENGTH) + "End of the message."
+        assertTrue(memoryDraftWithMessage(before, "Iona", longMessage).endsWith(longMessage))
+    }
+
     private val turns = listOf(ChatTurn("assistant", "欢迎"), ChatTurn("user", "Hello"))
 
     @Test

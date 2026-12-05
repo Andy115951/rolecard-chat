@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -26,6 +27,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.ModelError
+import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -65,8 +67,17 @@ fun EditMessageDialog(
     error: String? = null,
     suggestion: EditMessageSuggestion? = null,
     scrollable: Boolean = suggestion != null,
+    initialText: String = before,
 ) {
-    var text by rememberSaveable(before) { mutableStateOf(before) }
+    // A pasted message can temporarily exceed the editor limit.
+    val savedLength = maxOf(maxLength, MAX_CHAT_DRAFT_LENGTH)
+    var text by rememberSaveable(
+        before, initialText,
+        stateSaver = Saver(
+            save = { text -> text.takeIf { initialText == before || it.length <= savedLength } },
+            restore = { it },
+        ),
+    ) { mutableStateOf(initialText) }
     val scope = rememberCoroutineScope()
     var request by remember { mutableStateOf<Job?>(null) }
     var suggestionError by remember { mutableStateOf<String?>(null) }

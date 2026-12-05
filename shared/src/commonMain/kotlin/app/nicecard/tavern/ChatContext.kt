@@ -262,6 +262,13 @@ private fun recentHistory(
     return RecentHistory(turns.asReversed())
 }
 
+fun memoryDraftWithMessage(notes: String, speaker: String, content: String): String = buildString {
+    append(notes.trimEnd())
+    if (isNotEmpty()) append("\n\n")
+    append('[').append(cleanConversationTitle(speaker)).append("]\n")
+    append(content.trimEnd())
+}
+
 internal fun memoryDraftContext(
     history: List<ChatTurn>,
     notes: String,

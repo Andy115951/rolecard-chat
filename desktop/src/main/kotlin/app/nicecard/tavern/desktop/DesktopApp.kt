@@ -84,6 +84,7 @@ import app.nicecard.tavern.UserRole
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.canExtendReply
 import app.nicecard.tavern.cleanConversationTitle
+import app.nicecard.tavern.memoryDraftWithMessage
 import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ChatHistory
@@ -662,6 +663,7 @@ private fun ColumnScope.ChatPane(
     var editingCharacter by remember(active.summary.id) { mutableStateOf(false) }
     var worldInfoOpen by remember(active.summary.id) { mutableStateOf(false) }
     var memoryOpen by remember(active.summary.id) { mutableStateOf(false) }
+    var memoryMessageIndex by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var replyInstructionsOpen by remember(active.summary.id) { mutableStateOf(false) }
     var generationOpen by remember(active.summary.id) { mutableStateOf(false) }
     var requestPreviewOpen by remember(active.summary.id) { mutableStateOf(false) }
@@ -685,6 +687,7 @@ private fun ColumnScope.ChatPane(
     val messageLabels = MessageLabels(
         tr("Message actions", "消息操作"),
         tr("Copy message", "复制消息"),
+        tr("Add to memory", "加入会话记忆"),
         tr("Copy code", "复制代码"),
         tr("Edit message", "编辑消息"),
         tr("Edit reply", "编辑回复"),
@@ -815,6 +818,11 @@ private fun ColumnScope.ChatPane(
                 delete = if (interactive) ({
                     focus.clearFocus()
                     deletingMessage = index
+                }) else null,
+                addToMemory = if (interactive && turn.content.isNotBlank()) ({
+                    focus.clearFocus()
+                    memoryMessageIndex = index
+                    memoryOpen = true
                 }) else null,
             )
         }
@@ -1055,15 +1063,24 @@ private fun ColumnScope.ChatPane(
         error = state.feedback?.takeIf { it == replyInstructionsSaveError() },
         scrollable = true,
     )
+    val memoryTurn = memoryMessageIndex?.let { turns.getOrNull(it) }
+    val closeMemory = { memoryOpen = false; memoryMessageIndex = null }
     if (memoryOpen) EditMessageDialog(
         before = active.backup.memory,
+        initialText = memoryTurn?.let { turn ->
+            val speaker = turn.speakerName ?: if (turn.role == "user") user else assistant
+            memoryDraftWithMessage(active.backup.memory, speaker, turn.content)
+        } ?: active.backup.memory,
         maxLength = MAX_CONVERSATION_MEMORY_LENGTH,
         trimText = true,
         labels = EditMessageLabels(
             title = tr("Conversation memory", "会话记忆"),
-            hint = tr(
+            hint = if (memoryTurn == null) tr(
                 "Saved notes guide future replies. To clear them, empty the field and save.",
                 "保存的笔记用于后续回复。留空并保存即可清除。",
+            ) else tr(
+                "Review the added message and your existing notes before saving.",
+                "检查加入的消息和原有笔记后再保存。",
             ),
             field = tr("Memory notes", "记忆笔记"),
             lengthWarning = tr(
@@ -1073,12 +1090,12 @@ private fun ColumnScope.ChatPane(
             confirm = tr("Save", "保存"),
             cancel = tr("Cancel", "取消"),
         ),
-        onDismiss = { memoryOpen = false },
-        onSave = { text -> tavern.changeMemory(text) { memoryOpen = false } },
+        onDismiss = closeMemory,
+        onSave = { text -> tavern.changeMemory(text, closeMemory) },
         allowEmpty = true,
         saving = state.busy,
         error = state.feedback?.takeIf { it == memorySaveError() },
-        suggestion = if (turns.isEmpty()) null else EditMessageSuggestion(
+        suggestion = if (memoryTurn != null || turns.isEmpty()) null else EditMessageSuggestion(
             action = tr("Draft from chat", "根据对话起草"),
             stop = tr("Stop drafting", "停止起草"),
             pending = tr("Drafting memory…", "正在起草会话记忆…"),

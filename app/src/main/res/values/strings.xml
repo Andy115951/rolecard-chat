@@ -65,6 +65,7 @@
     <string name="error_embedded_world_info_save">Couldn’t update the card’s world info entry.</string>
     <string name="conversation_memory">Conversation memory</string>
     <string name="memory_hint">Saved notes guide future replies. To clear them, empty the field and save.</string>
+    <string name="memory_add_message_hint">Review the added message and your existing notes before saving.</string>
     <string name="reply_instructions">Reply instructions</string>
     <string name="reply_instructions_field">How to reply</string>
     <string name="reply_instructions_hint">Set the language, tone, or format for replies in this chat. Save an empty field to clear the instructions.</string>
@@ -379,6 +380,7 @@
     <string name="error_branch_chat">Couldn’t create a branch from this message.</string>
     <string name="message_actions">Message actions</string>
     <string name="copy_message">Copy message</string>
+    <string name="add_message_to_memory">Add to memory</string>
     <string name="open_external_link">Open external link?</string>
     <string name="open_link">Open link</string>
     <string name="error_open_link">Couldn’t open this link.</string>
