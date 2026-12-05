@@ -39,6 +39,9 @@ data class CharacterLabels(
     val personality: String,
     val scenario: String,
     val examples: String,
+    val systemPrompt: String,
+    val systemPromptHint: String,
+    val postHistory: String,
     val alternateOpenings: (Int, Boolean) -> String,
     val alternateOpening: (Int) -> String,
     val addOpening: String,
@@ -79,9 +82,15 @@ fun CharacterDialog(
     var personality by rememberSaveable(initial) { mutableStateOf(initial?.personality.orEmpty()) }
     var scenario by rememberSaveable(initial) { mutableStateOf(initial?.scenario.orEmpty()) }
     var examples by rememberSaveable(initial) { mutableStateOf(initial?.examples.orEmpty()) }
+    var systemPrompt by rememberSaveable(initial) { mutableStateOf(initial?.systemPrompt.orEmpty()) }
+    var postHistory by rememberSaveable(initial) { mutableStateOf(initial?.postHistory.orEmpty()) }
     var focusOpening by remember { mutableIntStateOf(-1) }
     val focusRequester = remember { FocusRequester() }
-    val details = CharacterDetails(name, description, greeting, personality, scenario, examples)
+    val details = CharacterDetails(
+        name, description, greeting, personality, scenario, examples,
+        systemPrompt.takeIf { it.isNotEmpty() || initial?.systemPrompt != null },
+        postHistory.takeIf { it.isNotEmpty() || initial?.postHistory != null },
+    )
     val editedAlternates = alternates.filter { it.isNotBlank() }.takeUnless { it == initialAlternateGreetings }
     val valid = name.isNotBlank() && if (initial == null) description.isNotBlank()
         else details != initial || editedAlternates != null
@@ -187,6 +196,20 @@ fun CharacterDialog(
                         )
                         MessageInput(
                             examples, { examples = it }, labels.examples, labels.lengthWarning(textLimit),
+                            modifier = Modifier.fillMaxWidth(), maxLines = 4, enabled = !saving, maxLength = textLimit,
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            MessageInput(
+                                systemPrompt, { systemPrompt = it }, labels.systemPrompt, labels.lengthWarning(textLimit),
+                                modifier = Modifier.fillMaxWidth(), maxLines = 4, enabled = !saving, maxLength = textLimit,
+                            )
+                            Text(
+                                labels.systemPromptHint, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        MessageInput(
+                            postHistory, { postHistory = it }, labels.postHistory, labels.lengthWarning(textLimit),
                             modifier = Modifier.fillMaxWidth(), maxLines = 4, enabled = !saving, maxLength = textLimit,
                         )
                     }

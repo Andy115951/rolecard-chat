@@ -239,6 +239,9 @@
     <string name="character_personality">Personality</string>
     <string name="character_scenario">Scenario</string>
     <string name="character_examples">Example dialogue</string>
+    <string name="character_system_prompt">Character system prompt</string>
+    <string name="character_system_prompt_hint">Leave blank to use the default. Include {{original}} to keep the default in a custom prompt.</string>
+    <string name="character_reply_instructions">Card reply instructions</string>
     <string name="character_opening_optional">Opening message (optional)</string>
     <string name="character_alternate_openings">Alternate openings (%1$d)</string>
     <string name="character_hide_alternate_openings">Hide alternate openings (%1$d)</string>

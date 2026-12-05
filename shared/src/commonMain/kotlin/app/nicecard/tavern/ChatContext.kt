@@ -24,7 +24,11 @@ data class CharacterCard(
     val depthNote: String = "",
     val embeddedLore: List<EmbeddedLoreEntry> = emptyList(),
 ) {
-    val details: CharacterDetails get() = CharacterDetails(name, description, opening, personality, scenario, examples)
+    val details: CharacterDetails
+        get() = CharacterDetails(
+            name, description, opening, personality, scenario, examples,
+            systemPrompt.takeIf(String::isNotEmpty), postHistory.takeIf(String::isNotEmpty),
+        )
 
     fun creatorNotesFor(language: String): String =
         localizedCreatorNotes[language.lowercase()]
@@ -52,6 +56,8 @@ data class CharacterDetails(
     val personality: String? = null,
     val scenario: String? = null,
     val examples: String? = null,
+    val systemPrompt: String? = null,
+    val postHistory: String? = null,
 )
 
 data class LoreEntry(
@@ -92,6 +98,8 @@ data class ChatTurn(val role: String, val content: String, val speakerName: Stri
 const val DEFAULT_USER_NAME = "User"
 
 private val nameMacro = Regex("""\{\{(char|user)\}\}|<(?:char|bot)>""", RegexOption.IGNORE_CASE)
+private val originalPromptMacro = Regex("""\{\{original\}\}""", RegexOption.IGNORE_CASE)
+private const val DEFAULT_ROLEPLAY_PROMPT = "Roleplay as {{char}}. Stay in character and respond to the latest message."
 
 fun addNames(text: String, name: String, userName: String = ""): String =
     nameMacro.replace(text) { match ->
@@ -343,7 +351,7 @@ fun chatContext(
         .joinToString("\n") { it.content }.take(6_000)
 
     val statement = buildList {
-        add(card.systemPrompt.ifBlank { "Roleplay as {{char}}. Stay in character and respond to the latest message." })
+        add(card.systemPrompt.ifBlank { DEFAULT_ROLEPLAY_PROMPT }.replace(originalPromptMacro) { DEFAULT_ROLEPLAY_PROMPT })
         add(lore(LorePosition.BeforeCharacter))
         add("Character: {{char}}")
         if (hasUserRole) add("User name: {{user}}")
@@ -352,7 +360,8 @@ fun chatContext(
         if (card.scenario.isNotBlank()) add("Scenario: ${card.scenario}")
         add(lore(LorePosition.AfterCharacter))
         if (card.examples.isNotBlank()) add("Example dialogue:\n${card.examples}")
-        if (card.postHistory.isNotBlank()) add(card.postHistory)
+        // The app has no global post-history instructions. Per-chat instructions are appended separately.
+        if (card.postHistory.isNotBlank()) add(card.postHistory.replace(originalPromptMacro, ""))
     }.filter { it.isNotBlank() }.joinToString("\n\n")
     val system = listOfNotNull(
         addNames(statement, card.chatName, userName), personaBlock, memoryBlock, speakerGuidance, instructionsBlock,

@@ -583,6 +583,8 @@ private fun characterCardInfoLabels() = CharacterCardInfoLabels(
     personality = tr("Personality", "角色性格"),
     scenario = tr("Scenario", "场景"),
     examples = tr("Example dialogue", "示例对话"),
+    systemPrompt = tr("Character system prompt", "角色系统提示词"),
+    postHistory = tr("Card reply instructions", "角色卡回复指令"),
     empty = tr("No additional details.", "暂无其他详情。"),
     unavailable = tr("Couldn’t open this character card.", "无法打开这张角色卡。"),
     startChat = tr("Start chat", "开始聊天"),
@@ -601,6 +603,12 @@ private fun characterLabels(editing: Boolean) = CharacterLabels(
     personality = tr("Personality", "角色性格"),
     scenario = tr("Scenario", "场景"),
     examples = tr("Example dialogue", "示例对话"),
+    systemPrompt = tr("Character system prompt", "角色系统提示词"),
+    systemPromptHint = tr(
+        "Leave blank to use the default. Include {{original}} to keep the default in a custom prompt.",
+        "留空使用默认提示词。在自定义提示词中填写 {{original}} 可带入默认内容。",
+    ),
+    postHistory = tr("Card reply instructions", "角色卡回复指令"),
     alternateOpenings = { count, expanded ->
         if (expanded) tr("Hide alternate openings ($count)", "收起候选开场白（$count）")
         else tr("Alternate openings ($count)", "候选开场白（$count）")

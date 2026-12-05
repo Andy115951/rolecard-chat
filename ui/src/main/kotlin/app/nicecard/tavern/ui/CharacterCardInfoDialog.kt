@@ -31,6 +31,8 @@ internal data class CharacterCardInfoLabels(
     val personality: String,
     val scenario: String,
     val examples: String,
+    val systemPrompt: String,
+    val postHistory: String,
     val empty: String,
     val unavailable: String,
     val startChat: String,
@@ -75,6 +77,8 @@ internal fun CharacterCardInfoDialog(
                         labels.personality to card.personality,
                         labels.scenario to card.scenario,
                         labels.examples to card.examples,
+                        labels.systemPrompt to card.systemPrompt,
+                        labels.postHistory to card.postHistory,
                     ).filter { (_, value) -> value.isNotBlank() }
                     SelectionContainer {
                         Column(

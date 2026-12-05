@@ -36,6 +36,64 @@ class CharacterCardsTest {
     }
 
     @Test
+    fun savesAuthoredPromptsAndExpandsOriginalOnlyInTheRequest() {
+        val details = CharacterDetails(
+            name = "Iona",
+            description = "A fictional cartographer.",
+            opening = "",
+            systemPrompt = "{{ORIGINAL}}\nAddress {{user}} by name.",
+            postHistory = "{{original}}\nMention the moon.",
+        )
+        val created = CharacterCards.create(details)
+        val card = CharacterCards.read(created)
+        assertEquals(details.systemPrompt, card.details.systemPrompt)
+        assertEquals(details.postHistory, card.details.postHistory)
+        val preview = ChatPrompt(
+            card, "Mira", null, "", "", HistoryLength.Standard, "Use one short paragraph.",
+        ).preview(emptyList(), "Show me the atlas.").messages
+        assertTrue(preview.first().content.startsWith("Roleplay as Iona. Stay in character and respond to the latest message."))
+        assertTrue("Address Mira by name." in preview.first().content)
+        assertTrue("Mention the moon." in preview.first().content)
+        assertTrue(preview.first().content.endsWith("Reply instructions\nUse one short paragraph."))
+        assertFalse("{{original}}" in preview.first().content.lowercase())
+        assertEquals(ChatTurn("user", "Show me the atlas."), preview.last())
+        assertTrue("{{ORIGINAL}}" in created.decodeToString())
+        assertTrue("{{original}}" in created.decodeToString())
+
+        val replaced = CharacterCards.read(CharacterCards.edit(created, details.copy(systemPrompt = "Use a formal tone.")))
+        val turns = listOf(ChatTurn("user", "Open the atlas."))
+        val system = chatContext(replaced, turns).first().content
+        assertTrue(system.startsWith("Use a formal tone."))
+        assertFalse("Roleplay as Iona." in system)
+        val cleared = CharacterCards.read(CharacterCards.edit(created, details.copy(systemPrompt = "", postHistory = "")))
+        assertTrue(chatContext(cleared, turns).first().content.startsWith("Roleplay as Iona."))
+        assertFalse("Mention the moon." in chatContext(cleared, turns).first().content)
+    }
+
+    @Test
+    fun editsPromptsInBothPngRepresentationsAndKeepsOmittedFields() {
+        val metadata = "Fictional portrait metadata".encodeToByteArray()
+        val png = pngWithCards("note" to metadata, "chara" to fixture, "ccv3" to v3Fixture)
+        val card = CharacterCards.read(png)
+        val custom = "Tell the story through {{char}}."
+        val updated = CharacterCards.edit(png, card.details.copy(systemPrompt = custom, postHistory = null))
+        val v2 = CharacterCards.read(fixture)
+        val v3 = CharacterCards.read(v3Fixture)
+        assertArrayEquals(
+            pngWithCards(
+                "note" to metadata,
+                "chara" to CharacterCards.edit(fixture, v2.details.copy(systemPrompt = custom, postHistory = null)),
+                "ccv3" to CharacterCards.edit(v3Fixture, v3.details.copy(systemPrompt = custom, postHistory = null)),
+            ),
+            updated,
+        )
+        val reopened = CharacterCards.read(updated)
+        assertEquals(custom, reopened.systemPrompt)
+        assertEquals(card.postHistory, reopened.postHistory)
+        assertEquals(card.embeddedLore, reopened.embeddedLore)
+    }
+
+    @Test
     fun togglesAnEmbeddedEntryWithoutLosingItsRules() {
         val entry = JSONObject("""
             {"id":8,"keys":["gate"],"secondary_keys":["moon"],"selective":true,

@@ -49,8 +49,8 @@ object CharacterCards {
             put("first_mes", validated.opening)
             put("mes_example", validated.examples.orEmpty())
             put("creator_notes", "")
-            put("system_prompt", "")
-            put("post_history_instructions", "")
+            put("system_prompt", validated.systemPrompt.orEmpty())
+            put("post_history_instructions", validated.postHistory.orEmpty())
             put("alternate_greetings", JSONArray(alternatives))
             put("tags", JSONArray())
             put("creator", "")
@@ -80,6 +80,8 @@ object CharacterCards {
             if (after.personality != null && after.personality != before.personality) put("personality", after.personality)
             if (after.scenario != null && after.scenario != before.scenario) put("scenario", after.scenario)
             if (after.examples != null && after.examples != before.examples) put("mes_example", after.examples)
+            if (after.systemPrompt != null && after.systemPrompt != card.systemPrompt) put("system_prompt", after.systemPrompt)
+            if (after.postHistory != null && after.postHistory != card.postHistory) put("post_history_instructions", after.postHistory)
         }
         if (changes.isEmpty() && alternatives == null) return bytes
         fun update(metadata: String): ByteArray {
@@ -163,7 +165,8 @@ object CharacterCards {
     private fun CharacterDetails.validated(): CharacterDetails {
         val title = name.singleLineName()
         require(title.isNotEmpty() && name.length <= MAX_NAME_LENGTH)
-        require(listOfNotNull(description, opening, personality, scenario, examples).all { it.length <= MAX_TEXT_LENGTH })
+        require(listOfNotNull(description, opening, personality, scenario, examples, systemPrompt, postHistory)
+            .all { it.length <= MAX_TEXT_LENGTH })
         return copy(name = title, opening = opening.ifBlank { "" })
     }
 
