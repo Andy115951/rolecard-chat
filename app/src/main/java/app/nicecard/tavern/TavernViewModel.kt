@@ -539,7 +539,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val chat = ui.value.active ?: return
         val name = cleanConversationTitle(value)
         val persona = description.trim()
-        if (chat.card == null || persona.length > MAX_USER_PERSONA_LENGTH) return
+        if (persona.length > MAX_USER_PERSONA_LENGTH) return
         if (name == chat.conversation.userName && persona == chat.conversation.userPersona) return
         work(R.string.error_roleplay_save) {
             val updatedAt = System.currentTimeMillis()

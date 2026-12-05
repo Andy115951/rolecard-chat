@@ -171,10 +171,16 @@ fun chatContext(
     val attached = worldInfo?.let { it.entries.activeLore(recent, it.scanDepth, it.recursive) }.orEmpty()
     val memoryBlock = memory.take(MAX_CONVERSATION_MEMORY_LENGTH).takeIf(String::isNotBlank)
         ?.let { "Conversation memory\n$it" }
+    val personaBlock = userPersona.take(MAX_USER_PERSONA_LENGTH).takeIf(String::isNotBlank)
+        ?.let { "User persona\n$it" }
+    val hasUserRole = userName.isNotBlank() || personaBlock != null
     if (card == null) {
         val setting = attached.joinToString("\n") { it.content }.take(12_000)
-        val system = listOfNotNull(setting.takeIf(String::isNotBlank)?.let { addNames(it, "Assistant", userName) }, memoryBlock)
-            .joinToString("\n\n")
+        val name = if (hasUserRole) "User name: ${userName.ifBlank { DEFAULT_USER_NAME }}" else null
+        val system = listOfNotNull(
+            setting.takeIf(String::isNotBlank)?.let { addNames(it, "Assistant", userName) },
+            name, personaBlock, memoryBlock,
+        ).joinToString("\n\n")
         return if (system.isEmpty()) requestHistory else listOf(ChatTurn("system", system)) + requestHistory
     }
     val activeLore = (card.lore.activeLore(recent, card.scanDepth, card.recursiveLore) + attached).sortedBy { it.order }
@@ -185,7 +191,7 @@ fun chatContext(
         add(card.systemPrompt.ifBlank { "Roleplay as {{char}}. Stay in character and respond to the latest message." })
         add(lore(false))
         add("Character: {{char}}")
-        if (userName.isNotBlank() || userPersona.isNotBlank()) add("User name: {{user}}")
+        if (hasUserRole) add("User name: {{user}}")
         if (card.description.isNotBlank()) add(card.description)
         if (card.personality.isNotBlank()) add("Personality: ${card.personality}")
         if (card.scenario.isNotBlank()) add("Scenario: ${card.scenario}")
@@ -193,8 +199,6 @@ fun chatContext(
         if (card.examples.isNotBlank()) add("Example dialogue:\n${card.examples}")
         if (card.postHistory.isNotBlank()) add(card.postHistory)
     }.filter { it.isNotBlank() }.joinToString("\n\n")
-    val personaBlock = userPersona.take(MAX_USER_PERSONA_LENGTH).takeIf(String::isNotBlank)
-        ?.let { "User persona\n$it" }
     val system = listOfNotNull(addNames(statement, card.chatName, userName), personaBlock, memoryBlock)
         .joinToString("\n\n")
     return listOf(ChatTurn("system", system)) + requestHistory

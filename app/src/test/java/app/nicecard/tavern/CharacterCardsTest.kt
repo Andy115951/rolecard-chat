@@ -130,7 +130,7 @@ class CharacterCardsTest {
         assertTrue(context.first().content.contains("User name: Mira 月"))
         assertTrue(context.first().content.contains("Mira 月 greets Arden."))
         assertEquals(turns, context.drop(1))
-        assertEquals(turns, chatContext(null, turns, "Mira 月"))
+        assertEquals(listOf(ChatTurn("system", "User name: Mira 月")) + turns, chatContext(null, turns, "Mira 月"))
         assertEquals("Welcome, User.", addNames("Welcome, {{user}}.", card.chatName))
     }
 

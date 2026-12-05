@@ -56,6 +56,7 @@ object ChatBackups {
     private const val WORLD_INFO_VERSION = 3
     private const val MEMORY_VERSION = 4
     private const val USER_PERSONA_VERSION = 5
+    private const val CARD_FREE_PERSONA_VERSION = 6
     private const val MANIFEST = "conversation.json"
     private const val PNG = "card.png"
     private const val JSON = "card.json"
@@ -121,7 +122,6 @@ object ChatBackups {
     private fun encodeManifest(backup: ChatBackup, filename: String?): ByteArray {
         require(backup.memory.length <= MAX_CONVERSATION_MEMORY_LENGTH)
         require(backup.userPersona.length <= MAX_USER_PERSONA_LENGTH)
-        require(filename != null || backup.userPersona.isBlank())
         require(backup.turns.size <= MAX_TURNS)
         val turns = JSONArray()
         require(backup.alternatives.keys.all { it in backup.turns.indices })
@@ -142,6 +142,7 @@ object ChatBackups {
         val memory = backup.memory.takeIf(String::isNotBlank)
         val userPersona = backup.userPersona.takeIf(String::isNotBlank)
         val version = when {
+            userPersona != null && filename == null -> CARD_FREE_PERSONA_VERSION
             userPersona != null -> USER_PERSONA_VERSION
             memory != null -> MEMORY_VERSION
             backup.worldInfo != null -> WORLD_INFO_VERSION
@@ -195,7 +196,7 @@ object ChatBackups {
         val worldInfo = if (version == WORLD_INFO_VERSION || (version >= MEMORY_VERSION && manifest.has("worldInfoName"))) {
             WorldInfo.read(entries.remove(WORLD_INFO) ?: error("Missing world info"), manifest.get("worldInfoName") as String)
         } else null
-        val memory = if (version == MEMORY_VERSION || (version == USER_PERSONA_VERSION && manifest.has("memory"))) {
+        val memory = if (version == MEMORY_VERSION || (version >= USER_PERSONA_VERSION && manifest.has("memory"))) {
             (manifest.get("memory") as String).also {
                 require(it.isNotBlank() && it.length <= MAX_CONVERSATION_MEMORY_LENGTH)
             }
@@ -214,8 +215,8 @@ object ChatBackups {
             }
             else -> error("Unknown card format")
         }
-        val userPersona = if (version == USER_PERSONA_VERSION) {
-            require(card != null)
+        val userPersona = if (version >= USER_PERSONA_VERSION) {
+            require(version != USER_PERSONA_VERSION || card != null)
             (manifest.get("userPersona") as String).also {
                 require(it.isNotBlank() && it.length <= MAX_USER_PERSONA_LENGTH)
             }
@@ -255,7 +256,7 @@ object ChatBackups {
     private fun decodeManifest(bytes: ByteArray): JSONObject {
         val manifest = JSONObject(bytes.decodeToString(throwOnInvalidSequence = true))
         val version = manifest.get("version")
-        require(manifest.get("format") == FORMAT && version is Int && version in 1..USER_PERSONA_VERSION)
+        require(manifest.get("format") == FORMAT && version is Int && version in 1..CARD_FREE_PERSONA_VERSION)
         return manifest
     }
 

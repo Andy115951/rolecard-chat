@@ -111,10 +111,8 @@ internal fun ChatOptionsMenu(
                         OptionItem(ChatOption.Rename)
                         OptionItem(ChatOption.TogglePin)
                         OptionItem(ChatOption.Generation)
-                        if (hasCharacter) {
-                            OptionItem(ChatOption.SaveCharacter)
-                            OptionItem(ChatOption.MyRole)
-                        }
+                        if (hasCharacter) OptionItem(ChatOption.SaveCharacter)
+                        OptionItem(ChatOption.MyRole)
                         OptionItem(ChatOption.Memory)
                         OptionItem(ChatOption.WorldInfo)
                     }

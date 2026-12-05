@@ -51,7 +51,7 @@ Choose **More → Edit character** to update the name, description, opening, or 
 
 In a character chat, choose **More → New chat with this character** to reuse the card in a fresh conversation. Choose an opening if the card offers several. The earlier conversation and its draft remain available.
 
-Choose **More → Chat settings → My role** in a character chat to set an optional name and role description. The model receives these settings with future messages. A fresh chat with the same card carries the settings forward and uses the name in its opening. Leave the name blank to use `User`. Descriptions can contain up to 2,000 characters and are saved in version 5 ZIP backups, which can be restored in versions with **My role**.
+In any chat, choose **More → Chat settings → My role** to set an optional name and role description. The model receives these settings with future messages. A fresh chat with the same card carries the settings forward and uses the name in its opening. Leave the name blank to use `User`. Descriptions can contain up to 2,000 characters. ZIP backups store them in version 5 for character chats and version 6 for free chats. Restore a version 6 backup with a build that supports roles in free chats.
 
 Open **Characters → Saved roles** to create, edit, or remove reusable roles. In a chat, **Save as reusable role** adds a role to the same on-device list. Edits in the list apply the next time you choose that role. Choose a saved role before starting a character chat to preview its greeting with that name. In an existing chat, choose **Saved roles**, then **Apply to chat**. Conversation ZIP backups carry the role applied to each chat.
 

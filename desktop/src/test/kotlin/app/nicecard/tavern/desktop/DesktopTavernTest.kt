@@ -408,6 +408,54 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun appliesAReusableRoleInAFreeChatAndClearsItForLaterRequests() = runBlocking {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val role = UserRole("Mira", "Draws imaginary maps.")
+        store.savedUserRoles.save(role)
+        try {
+            MockWebServer().use { server ->
+                val connection = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
+                val tavern = DesktopTavern(scope, store, TestConnections(connection))
+                val ready = withTimeout(5_000) { tavern.state.first { !it.busy } }
+                tavern.newChat()?.join()
+                val id = requireNotNull(tavern.state.value.active).summary.id
+                assertEquals("", tavern.state.value.active?.backup?.userName)
+                val saved = ready.savedUserRoles.single()
+                tavern.changeUserRole(saved.name, saved.description) {}
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                assertNull(store.open(id).backup.originalCard)
+                assertEquals(role.description, store.open(id).backup.userPersona)
+                assertEquals(0, server.requestCount)
+
+                server.enqueue(stream("The map is here."))
+                tavern.draft("Where is the map?")
+                tavern.send()
+                withTimeout(5_000) { tavern.state.first { it.active?.backup?.turns?.size == 2 && it.partial == null } }
+                val request = JSONObject(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
+                val prompt = request.getJSONArray("messages").getJSONObject(0)
+                assertEquals("system", prompt.getString("role"))
+                assertTrue(prompt.getString("content").contains("User name: Mira\n\nUser persona\nDraws imaginary maps."))
+
+                tavern.changeUserRole("", "") {}
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                assertEquals("", store.open(id).backup.userName)
+                assertEquals("", store.open(id).backup.userPersona)
+                server.enqueue(stream("It is blue."))
+                tavern.draft("What color is it?")
+                tavern.send()
+                withTimeout(5_000) { tavern.state.first { it.active?.backup?.turns?.size == 4 && it.partial == null } }
+                val messages = JSONObject(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
+                    .getJSONArray("messages")
+                assertEquals("user", messages.getJSONObject(0).getString("role"))
+                assertEquals("Where is the map?", messages.getJSONObject(0).getString("content"))
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun createsEditsAndRemovesReusableRolesWithoutChangingAnExistingChat() = runBlocking {
         val directory = temporary.newFolder().toPath()
         val store = DesktopStorage(directory)

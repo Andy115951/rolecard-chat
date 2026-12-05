@@ -472,7 +472,7 @@ internal class DesktopTavern(
         val session = state.value.active ?: return
         val name = cleanConversationTitle(value)
         val persona = description.trim()
-        if (session.card == null || persona.length > MAX_USER_PERSONA_LENGTH) return
+        if (persona.length > MAX_USER_PERSONA_LENGTH) return
         if (name == session.backup.userName && persona == session.backup.userPersona) return
         work(userRoleSaveError()) {
             val updated = withContext(Dispatchers.IO) {

@@ -846,7 +846,7 @@ private fun ColumnScope.ChatPane(
         onDismiss = { renaming = false },
         onSave = { renaming = false; tavern.renameConversation(it) },
     )
-    if (editingRole && active.card != null) UserRoleDialog(
+    if (editingRole) UserRoleDialog(
         currentRole = UserRole(active.backup.userName, active.backup.userPersona),
         labels = userRoleLabels(),
         savedRoles = state.savedUserRoles,

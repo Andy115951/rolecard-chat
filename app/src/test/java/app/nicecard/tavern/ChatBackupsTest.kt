@@ -124,6 +124,39 @@ class ChatBackupsTest {
     }
 
     @Test
+    fun freeChatRoleRoundTripsWithWorldInfoAndMemory() {
+        val raw = requireNotNull(javaClass.getResourceAsStream("/glass-garden-world.json")).use { it.readBytes() }
+        val world = WorldInfo.read(raw, "Glass garden")
+        val history = listOf(ChatTurn("user", "Where is the gate?"))
+        val source = ChatBackup(
+            null, history, userName = "Mira", worldInfo = world,
+            userPersona = "A fictional cartographer.", memory = "The map is incomplete.",
+        )
+        val output = ByteArrayOutputStream()
+        ChatBackups.write(output, source)
+        val archive = output.toByteArray()
+        ZipInputStream(archive.inputStream()).use { zip ->
+            assertEquals("conversation.json", zip.nextEntry.name)
+            val manifest = JSONObject(zip.readBytes().decodeToString())
+            assertEquals(6, manifest.getInt("version"))
+            assertTrue(manifest.isNull("card"))
+        }
+        val restored = ChatBackups.read(archive.inputStream())
+        assertNull(restored.originalCard)
+        assertEquals(source.userName, restored.userName)
+        assertEquals(source.userPersona, restored.userPersona)
+        assertEquals(source.memory, restored.memory)
+        assertArrayEquals(raw, requireNotNull(restored.worldInfo).original)
+        val context = chatContext(null, restored.turns, restored.userName, restored.worldInfo?.lore, restored.memory, restored.userPersona)
+        val prompt = context.first().content
+        assertTrue(prompt.contains("User name: Mira"))
+        assertTrue(prompt.contains("User persona\nA fictional cartographer."))
+        assertTrue(prompt.contains("blue key"))
+        assertTrue(prompt.endsWith("Conversation memory\nThe map is incomplete."))
+        assertEquals(history, context.drop(1))
+    }
+
+    @Test
     fun editsStandaloneWorldInfoWithoutDiscardingAdvancedOrOriginalCharacterBookData() {
         val raw = requireNotNull(javaClass.getResourceAsStream("/glass-garden-world.json")).use { it.readBytes() }
         val source = JSONObject(raw.decodeToString())

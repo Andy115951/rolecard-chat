@@ -117,7 +117,7 @@ internal interface TavernDao {
     @Query("UPDATE Conversation SET title = :title WHERE id = :id")
     suspend fun rename(id: String, title: String): Int
 
-    @Query("UPDATE Conversation SET userName = :userName, userPersona = :userPersona, updatedAt = :time WHERE id = :id AND isPlain = 0")
+    @Query("UPDATE Conversation SET userName = :userName, userPersona = :userPersona, updatedAt = :time WHERE id = :id")
     suspend fun setUserRole(id: String, userName: String, userPersona: String, time: Long): Int
 
     @Query("UPDATE Conversation SET modelOverride = :modelOverride WHERE id = :id")

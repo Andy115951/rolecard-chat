@@ -1099,7 +1099,7 @@ private fun ConversationScreen(
         onDismiss = { renaming = false },
         onSave = { renaming = false; tavern.renameConversation(it) },
     )
-    if (editingRole && chat.card != null) {
+    if (editingRole) {
         UserRoleDialog(
             currentRole = UserRole(chat.conversation.userName, chat.conversation.userPersona),
             labels = userRoleLabels(),
