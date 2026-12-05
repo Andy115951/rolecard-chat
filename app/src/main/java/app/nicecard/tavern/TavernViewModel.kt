@@ -39,6 +39,16 @@ internal data class ActiveChat(
     val latestReply: Message?
         get() = lastAssistantMessage?.takeIf { messages.size > 1 }
 
+    fun prompt() = ChatPrompt(
+        card = card,
+        userName = conversation.userName,
+        worldInfo = worldInfo?.lore,
+        memory = conversation.memory,
+        userPersona = conversation.userPersona,
+        historyLength = HistoryLength.fromId(conversation.historyLength),
+        replyInstructions = conversation.replyInstructions,
+    )
+
     fun backupAlternatives(upTo: List<Message> = messages): Map<Int, List<String>> =
         upTo.mapIndexedNotNull { index, message -> alternatives[message.id]?.let { index to it } }.toMap()
 
@@ -1076,20 +1086,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 }
                 val generation = active.conversation.generationSettings()
                 val context = withContext(Dispatchers.Default) {
-                    val history = if (action == SendAction.Regenerate) messages.dropLast(1) else messages
-                    val turns = history.map(Message::toTurn)
-                    val request = chatContext(
-                        active.card, turns, active.conversation.userName, active.worldInfo?.lore, active.conversation.memory,
-                        userPersona = active.conversation.userPersona,
-                        historyLength = generation.historyLength,
-                        generation = action.generation,
-                        replyInstructions = active.conversation.replyInstructions,
-                    )
-                    when {
-                        action == SendAction.Continue -> request + continueReplyPrompt(turns.last())
-                        turns.lastOrNull()?.role == "assistant" -> request + nextReplyPrompt(active.card != null)
-                        else -> request
-                    }
+                    active.prompt().request(messages.map(Message::toTurn), action.generation)
                 }
                 modelClient.replyUpdates(connection, context, generation).collect { update ->
                     when (update) {

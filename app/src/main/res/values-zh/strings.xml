@@ -65,6 +65,13 @@
     <string name="memory_draft_timeout">起草超时，请重试。</string>
     <string name="error_memory_save">无法保存会话记忆。</string>
     <string name="generation_settings">生成设置</string>
+    <string name="request_preview">请求预览</string>
+    <string name="preview_sending_draft">发送当前草稿时带入的消息</string>
+    <string name="preview_retrying_reply">重试回复时带入的消息</string>
+    <string name="preview_generating_next">生成下一条回复时带入的消息</string>
+    <string name="preview_role_system">系统</string>
+    <string name="preview_role_user">用户</string>
+    <string name="preview_close">关闭</string>
     <string name="generation_deepseek_thinking">DeepSeek 推理模式</string>
     <string name="generation_deepseek_thinking_hint">开启推理可能需要更长时间。关闭推理时，DeepSeek 才会使用温度设置。</string>
     <string name="generation_thinking_default">跟随模型默认设置</string>

@@ -33,11 +33,8 @@ import app.nicecard.tavern.UserRole
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.WorldInfoEntryDetails
 import app.nicecard.tavern.addNames
-import app.nicecard.tavern.chatContext
 import app.nicecard.tavern.cleanConversationTitle
 import app.nicecard.tavern.canExtendReply
-import app.nicecard.tavern.continueReplyPrompt
-import app.nicecard.tavern.nextReplyPrompt
 import app.nicecard.tavern.draftMemory
 import app.nicecard.tavern.extendReply
 import app.nicecard.tavern.readBounded
@@ -812,20 +809,7 @@ internal class DesktopTavern(
                     state.update { it.copy(active = session, draft = "", committingMessage = false) }
                 }
                 val context = withContext(Dispatchers.Default) {
-                    val turns = session.backup.turns
-                    val history = if (action == ReplyAction.Regenerate) turns.dropLast(1) else turns
-                    val request = chatContext(
-                        session.card, history, session.backup.userName, session.backup.worldInfo?.lore, session.backup.memory,
-                        userPersona = session.backup.userPersona,
-                        historyLength = session.backup.generationSettings.historyLength,
-                        generation = action.generation,
-                        replyInstructions = session.backup.replyInstructions,
-                    )
-                    when {
-                        action == ReplyAction.Continue -> request + continueReplyPrompt(history.last())
-                        history.lastOrNull()?.role == "assistant" -> request + nextReplyPrompt(session.card != null)
-                        else -> request
-                    }
+                    session.prompt().request(session.backup.turns, action.generation)
                 }
                 model.replyUpdates(connection, context, session.backup.generationSettings).collect { update ->
                     when (update) {

@@ -3,6 +3,7 @@ package app.nicecard.tavern.desktop
 import app.nicecard.tavern.CharacterCard
 import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.ChatBackup
+import app.nicecard.tavern.ChatPrompt
 import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatDraft
 import app.nicecard.tavern.ChatExportFormat
@@ -48,6 +49,16 @@ internal data class DesktopSession(
     val openingMessageIndex: Int? = null,
 ) {
     val lastUserIndex: Int get() = backup.turns.indexOfLast { it.role == "user" }
+
+    fun prompt() = ChatPrompt(
+        card = card,
+        userName = backup.userName,
+        worldInfo = backup.worldInfo?.lore,
+        memory = backup.memory,
+        userPersona = backup.userPersona,
+        historyLength = backup.generationSettings.historyLength,
+        replyInstructions = backup.replyInstructions,
+    )
 }
 
 internal class DesktopStorage(private val root: Path) {

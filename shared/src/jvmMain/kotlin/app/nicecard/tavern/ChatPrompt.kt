@@ -1,0 +1,63 @@
+package app.nicecard.tavern
+
+class ChatPrompt(
+    private val card: CharacterCard?,
+    private val userName: String,
+    private val worldInfo: LoreBook?,
+    private val memory: String,
+    private val userPersona: String,
+    private val historyLength: HistoryLength,
+    private val replyInstructions: String,
+) {
+    fun request(history: List<ChatTurn>, generation: ChatGeneration = ChatGeneration.Normal): List<ChatTurn> {
+        val turns = if (generation == ChatGeneration.Regenerate) history.dropLast(1) else history
+        val context = chatContext(
+            card, turns, userName, worldInfo, memory,
+            userPersona = userPersona,
+            historyLength = historyLength,
+            generation = generation,
+            replyInstructions = replyInstructions,
+        )
+        return when {
+            generation == ChatGeneration.Continue -> context + continueReplyPrompt(turns.last())
+            turns.lastOrNull()?.role == "assistant" -> context + nextReplyPrompt(card != null)
+            else -> context
+        }
+    }
+
+    fun preview(history: List<ChatTurn>, draft: String): ChatRequestPreview {
+        val pending = draft.trim()
+        val action = when {
+            pending.isNotEmpty() -> ChatPreviewAction.Send
+            history.lastOrNull()?.role == "assistant" -> ChatPreviewAction.Next
+            else -> ChatPreviewAction.Retry
+        }
+        val turns = if (pending.isEmpty()) history else history + ChatTurn("user", pending)
+        return ChatRequestPreview(action, modelRequestTurns(request(turns)))
+    }
+}
+
+enum class ChatPreviewAction { Send, Retry, Next }
+
+data class ChatRequestPreview(val action: ChatPreviewAction, val messages: List<ChatTurn>)
+
+internal fun modelRequestTurns(turns: List<ChatTurn>): List<ChatTurn> = buildList {
+    var assistant: StringBuilder? = null
+    fun flushAssistant() {
+        val pending = assistant ?: return
+        add(ChatTurn("assistant", pending.toString()))
+        assistant = null
+    }
+    // Keep consecutive replies distinct in storage while sending a single assistant turn to the model.
+    for (turn in turns) {
+        if (turn.role == "assistant") {
+            val pending = assistant
+            if (pending == null) assistant = StringBuilder(turn.content)
+            else pending.append("\n\n").append(turn.content)
+        } else {
+            flushAssistant()
+            add(turn)
+        }
+    }
+    flushAssistant()
+}

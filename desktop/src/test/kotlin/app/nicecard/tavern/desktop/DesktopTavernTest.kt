@@ -9,6 +9,7 @@ import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatDraft
 import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.ChatImports
+import app.nicecard.tavern.ChatPreviewAction
 import app.nicecard.tavern.ChatTurn
 import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.ConnectionId
@@ -1966,6 +1967,15 @@ class DesktopTavernTest {
                 requireNotNull(tavern.exportWorldInfo(exportedWorld, id)).join()
                 assertArrayEquals(editedBytes, Files.readAllBytes(exportedWorld))
 
+                val beforeSend = tavern.state.value
+                val prompt = requireNotNull(beforeSend.active).prompt()
+                val preview = prompt.preview(emptyList(), beforeSend.draft)
+                val retry = prompt.preview(listOf(ChatTurn("user", beforeSend.draft)), "")
+                assertEquals(ChatPreviewAction.Retry, retry.action)
+                assertEquals(preview.messages, retry.messages)
+                assertEquals(ChatTurn("system", updated), preview.messages.last())
+                assertEquals(0, server.requestCount)
+
                 server.enqueue(stream("Try the blue key."))
                 tavern.send()
                 withTimeout(5_000) { tavern.state.first { it.partial == null && it.active?.backup?.turns?.size == 2 } }
@@ -1974,6 +1984,7 @@ class DesktopTavernTest {
                 assertEquals("Where is the gate?", payload.getJSONObject(1).getString("content"))
                 assertEquals("system", payload.getJSONObject(2).getString("role"))
                 assertEquals(updated, payload.getJSONObject(2).getString("content"))
+                assertEquals(preview.messages.map { it.content }, List(payload.length()) { payload.getJSONObject(it).getString("content") })
 
                 server.enqueue(stream("Use the map."))
                 tavern.send(ReplyAction.Regenerate)
@@ -2072,7 +2083,13 @@ class DesktopTavernTest {
                 assertEquals(0, server.requestCount)
 
                 tavern.open(source.summary.id)?.join()
-                assertEquals("Where is the map?", tavern.state.value.draft)
+                val beforeSend = tavern.state.value
+                val active = requireNotNull(beforeSend.active)
+                assertEquals("Where is the map?", beforeSend.draft)
+                val preview = active.prompt().preview(active.backup.turns, beforeSend.draft)
+                assertEquals(ChatPreviewAction.Send, preview.action)
+                assertEquals(0, server.requestCount)
+                assertEquals(history, store.open(source.summary.id).backup.turns)
                 server.enqueue(stream("On the desk."))
                 tavern.send()
                 withTimeout(5_000) {
@@ -2083,6 +2100,10 @@ class DesktopTavernTest {
                 assertEquals(generation.temperature, payload.getDouble("temperature"))
                 assertEquals(generation.maxOutputTokens, payload.getInt("max_tokens"))
                 val messages = payload.getJSONArray("messages")
+                val sent = List(messages.length()) { index ->
+                    messages.getJSONObject(index).let { ChatTurn(it.getString("role"), it.getString("content")) }
+                }
+                assertEquals(preview.messages, sent)
                 assertEquals("Conversation memory\n$memory\n\nReply instructions\n$instructions", messages.getJSONObject(0).getString("content"))
                 assertEquals(history[0].content, messages.getJSONObject(1).getString("content"))
                 assertEquals(history[1].content, messages.getJSONObject(2).getString("content"))
@@ -2406,7 +2427,10 @@ class DesktopTavernTest {
                     assertEquals(earlierTurns + ChatTurn("assistant", combined), extended.drop(1).dropLast(1))
                     assertTrue(extended.last().content.startsWith("Continue your last reply"))
                     val afterExtension = history + ChatTurn("assistant", "A light appears. It moves closer.")
+                    val preview = store.open(id).prompt().preview(afterExtension, "")
+                    assertEquals(ChatPreviewAction.Next, preview.action)
                     val following = requestReply(ReplyAction.Next, stream("The light stops."))
+                    assertEquals(preview.messages, following)
                     assertEquals(earlierTurns + ChatTurn("assistant", "$combined It moves closer."), following.drop(1).dropLast(1))
                     assertEquals(afterExtension + ChatTurn("assistant", "The light stops."), store.open(id).backup.turns)
                     assertEquals(draft, tavern.state.value.draft)

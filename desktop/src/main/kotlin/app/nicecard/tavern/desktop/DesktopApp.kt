@@ -65,6 +65,7 @@ import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.ChatExports
 import app.nicecard.tavern.ChatGeneration
+import app.nicecard.tavern.ChatPreviewAction
 import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.HistoryLength
 import app.nicecard.tavern.DeepSeekThinking
@@ -86,6 +87,8 @@ import app.nicecard.tavern.ui.ChatHistory
 import app.nicecard.tavern.ui.PendingReply
 import app.nicecard.tavern.ui.ChatOption
 import app.nicecard.tavern.ui.ChatOptionsMenu
+import app.nicecard.tavern.ui.ChatRequestPreviewDialog
+import app.nicecard.tavern.ui.ChatRequestPreviewLabels
 import app.nicecard.tavern.ui.DeepSeekThinkingLabels
 import app.nicecard.tavern.ui.GenerationSettingsDialog
 import app.nicecard.tavern.ui.GenerationSettingsLabels
@@ -625,6 +628,7 @@ private fun ColumnScope.ChatPane(
     var memoryOpen by remember(active.summary.id) { mutableStateOf(false) }
     var replyInstructionsOpen by remember(active.summary.id) { mutableStateOf(false) }
     var generationOpen by remember(active.summary.id) { mutableStateOf(false) }
+    var requestPreviewOpen by remember(active.summary.id) { mutableStateOf(false) }
     var confirmingDeletion by remember(active.summary.id) { mutableStateOf(false) }
     var searching by remember(active.summary.id) { mutableStateOf(false) }
     var searchQuery by remember(active.summary.id) { mutableStateOf("") }
@@ -696,6 +700,7 @@ private fun ColumnScope.ChatPane(
                 enabled = interactive,
                 hasCharacter = active.card != null,
                 hasMessages = turns.isNotEmpty(),
+                canPreviewRequest = turns.isNotEmpty() || state.draft.isNotBlank(),
                 archived = active.summary.isArchived,
                 label = { chatOptionLabel(it, active.summary) },
                 onSelect = { option ->
@@ -712,6 +717,7 @@ private fun ColumnScope.ChatPane(
                         ChatOption.Memory -> memoryOpen = true
                         ChatOption.ReplyInstructions -> replyInstructionsOpen = true
                         ChatOption.Generation -> { focus.clearFocus(); generationOpen = true }
+                        ChatOption.RequestPreview -> { focus.clearFocus(); requestPreviewOpen = true }
                         ChatOption.WorldInfo -> { focus.clearFocus(); worldInfoOpen = true }
                         ChatOption.ToggleArchive -> tavern.setArchived(!active.summary.isArchived)
                         ChatOption.Delete -> confirmingDeletion = true
@@ -910,6 +916,29 @@ private fun ColumnScope.ChatPane(
         error = state.feedback?.takeIf { it == characterEditError() },
         onDismiss = { editingCharacter = false },
         onSave = { details, alternatives -> tavern.editCharacter(details, alternatives) { editingCharacter = false } },
+    )
+    if (requestPreviewOpen) ChatRequestPreviewDialog(
+        labels = ChatRequestPreviewLabels(
+            title = tr("Request preview", "请求预览"),
+            action = { action ->
+                when (action) {
+                    ChatPreviewAction.Send -> tr("With the current draft", "发送当前草稿时带入的消息")
+                    ChatPreviewAction.Retry -> tr("When retrying the reply", "重试回复时带入的消息")
+                    ChatPreviewAction.Next -> tr("When generating the next reply", "生成下一条回复时带入的消息")
+                }
+            },
+            role = { role ->
+                when (role) {
+                    "system" -> tr("System", "系统")
+                    "user" -> tr("User", "用户")
+                    "assistant" -> tr("Assistant", "助手")
+                    else -> role
+                }
+            },
+            close = tr("Close", "关闭"),
+        ),
+        load = { active.prompt().preview(turns, state.draft) },
+        close = { requestPreviewOpen = false },
     )
     if (generationOpen) GenerationSettingsDialog(
         initial = active.backup.generationSettings,
@@ -1434,6 +1463,7 @@ private fun chatOptionLabel(option: ChatOption, session: SessionSummary): String
     ChatOption.Memory -> tr("Conversation memory", "会话记忆")
     ChatOption.ReplyInstructions -> tr("Reply instructions", "回复要求")
     ChatOption.Generation -> tr("Generation settings", "生成设置")
+    ChatOption.RequestPreview -> tr("Request preview", "请求预览")
     ChatOption.WorldInfo -> tr("World info", "世界书")
     ChatOption.ExportBackup -> tr("Export chat backup", "导出聊天备份")
     ChatOption.ExportSillyTavern -> tr("Export SillyTavern chat", "导出酒馆聊天")

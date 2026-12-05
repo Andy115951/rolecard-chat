@@ -105,6 +105,8 @@ Open **More → Chat settings → Conversation memory** to keep important notes 
 
 Choose **More → Chat settings → Reply instructions** to set the language, tone, or format of replies in a free chat or character chat. The saved instructions apply to future replies in this chat. You can enter up to 2,000 characters or save an empty field to clear them. Branches and ZIP backups carry their own copy.
 
+Choose **More → Chat settings → Request preview** to see the messages prepared for the model, including the current draft, matched world info and the history that fits your settings. With an empty draft, the preview shows the retry or next-reply request. Opening the preview keeps the draft on your device.
+
 ## Run the macOS preview
 
 On Apple silicon macOS, install a full JDK 21 and run `./gradlew :desktop:runLocal`. The task builds and launches the app hidden so your current window keeps focus. Click NiceCard Tavern in the Dock to show it. For an existing bundle, use `open -gj "NiceCard Tavern.app"`. Run `./gradlew :desktop:run` for interactive debugging. Run `./gradlew :desktop:createDistributable` to build the bundle under `desktop/build/compose/binaries/main/app` without launching it.

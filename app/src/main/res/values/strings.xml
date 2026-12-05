@@ -65,6 +65,13 @@
     <string name="memory_draft_timeout">Drafting took too long. Try again.</string>
     <string name="error_memory_save">Couldn’t save the conversation memory.</string>
     <string name="generation_settings">Generation settings</string>
+    <string name="request_preview">Request preview</string>
+    <string name="preview_sending_draft">With the current draft</string>
+    <string name="preview_retrying_reply">When retrying the reply</string>
+    <string name="preview_generating_next">When generating the next reply</string>
+    <string name="preview_role_system">System</string>
+    <string name="preview_role_user">User</string>
+    <string name="preview_close">Close</string>
     <string name="generation_deepseek_thinking">DeepSeek thinking</string>
     <string name="generation_deepseek_thinking_hint">Thinking can take longer. DeepSeek applies the temperature setting when thinking is off.</string>
     <string name="generation_thinking_default">Follow model default</string>

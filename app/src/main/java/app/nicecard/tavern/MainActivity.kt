@@ -96,6 +96,8 @@ import app.nicecard.tavern.ui.ChatHistory
 import app.nicecard.tavern.ui.PendingReply
 import app.nicecard.tavern.ui.ChatOption
 import app.nicecard.tavern.ui.ChatOptionsMenu
+import app.nicecard.tavern.ui.ChatRequestPreviewDialog
+import app.nicecard.tavern.ui.ChatRequestPreviewLabels
 import app.nicecard.tavern.ui.DeepSeekThinkingLabels
 import app.nicecard.tavern.ui.GenerationSettingsDialog
 import app.nicecard.tavern.ui.GenerationSettingsLabels
@@ -887,6 +889,7 @@ private fun ConversationScreen(
     var memoryOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var replyInstructionsOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var generationOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var requestPreviewOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var confirmingDeletion by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var searching by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var searchQuery by rememberSaveable(chat.conversation.id) { mutableStateOf("") }
@@ -964,6 +967,7 @@ private fun ConversationScreen(
                     enabled = interactive,
                     hasCharacter = chat.card != null,
                     hasMessages = chat.messages.isNotEmpty(),
+                    canPreviewRequest = chat.messages.isNotEmpty() || state.draft.isNotBlank(),
                     archived = chat.conversation.isArchived,
                     label = { option -> stringResource(chatOptionLabel(option, chat.conversation)) },
                     onSelect = { option ->
@@ -980,6 +984,7 @@ private fun ConversationScreen(
                             ChatOption.Memory -> memoryOpen = true
                             ChatOption.ReplyInstructions -> replyInstructionsOpen = true
                             ChatOption.Generation -> { focus.clearFocus(); generationOpen = true }
+                            ChatOption.RequestPreview -> { focus.clearFocus(); requestPreviewOpen = true }
                             ChatOption.WorldInfo -> { focus.clearFocus(); worldInfoOpen = true }
                             ChatOption.ExportBackup -> export(ChatExportFormat.Backup)
                             ChatOption.ExportSillyTavern -> export(ChatExportFormat.SillyTavern)
@@ -1182,6 +1187,29 @@ private fun ConversationScreen(
         error = state.error?.takeIf { it == R.string.error_character_edit }?.let { stringResource(it) },
         onDismiss = { editingCharacter = false },
         onSave = { details, alternatives -> tavern.editCharacter(details, alternatives) { editingCharacter = false } },
+    )
+    if (requestPreviewOpen) ChatRequestPreviewDialog(
+        labels = ChatRequestPreviewLabels(
+            title = stringResource(R.string.request_preview),
+            action = { action ->
+                stringResource(when (action) {
+                    ChatPreviewAction.Send -> R.string.preview_sending_draft
+                    ChatPreviewAction.Retry -> R.string.preview_retrying_reply
+                    ChatPreviewAction.Next -> R.string.preview_generating_next
+                })
+            },
+            role = { role ->
+                when (role) {
+                    "system" -> stringResource(R.string.preview_role_system)
+                    "user" -> stringResource(R.string.preview_role_user)
+                    "assistant" -> stringResource(R.string.assistant)
+                    else -> role
+                }
+            },
+            close = stringResource(R.string.preview_close),
+        ),
+        load = { chat.prompt().preview(chat.messages.map(Message::toTurn), state.draft) },
+        close = { requestPreviewOpen = false },
     )
     if (generationOpen) GenerationSettingsDialog(
         initial = chat.conversation.generationSettings(),
@@ -1449,6 +1477,7 @@ private fun chatOptionLabel(option: ChatOption, conversation: Conversation): Int
     ChatOption.Memory -> R.string.conversation_memory
     ChatOption.ReplyInstructions -> R.string.reply_instructions
     ChatOption.Generation -> R.string.generation_settings
+    ChatOption.RequestPreview -> R.string.request_preview
     ChatOption.WorldInfo -> R.string.world_info
     ChatOption.ExportBackup -> R.string.export_backup
     ChatOption.ExportSillyTavern -> R.string.export_sillytavern_history

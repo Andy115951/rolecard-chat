@@ -156,31 +156,8 @@ class ModelClient(
         }.buffer(Channel.UNLIMITED)
     }
 
-    private fun requestMessages(turns: List<ChatTurn>): JSONArray {
-        val messages = JSONArray()
-        var assistant: StringBuilder? = null
-        fun put(role: String, content: String) {
-            messages.put(JSONObject().put("role", role).put("content", content))
-        }
-        fun flushAssistant() {
-            val pending = assistant ?: return
-            put("assistant", pending.toString())
-            assistant = null
-        }
-        // Keep consecutive replies distinct in storage while sending a single assistant turn to the model.
-        for ((role, content) in turns) {
-            if (role == "assistant") {
-                val pending = assistant
-                if (pending == null) assistant = StringBuilder(content)
-                else pending.append("\n\n").append(content)
-            } else {
-                flushAssistant()
-                put(role, content)
-            }
-        }
-        flushAssistant()
-        return messages
-    }
+    private fun requestMessages(turns: List<ChatTurn>): JSONArray =
+        JSONArray(modelRequestTurns(turns).map { JSONObject().put("role", it.role).put("content", it.content) })
 
     private fun <T> execute(request: Request, read: (Response, (T) -> Unit) -> Unit) = callbackFlow<T> {
         val call = client.newCall(request)
