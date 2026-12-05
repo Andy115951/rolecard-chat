@@ -27,6 +27,7 @@ import app.nicecard.tavern.GenerationSettings
 import app.nicecard.tavern.LibraryCharacter
 import app.nicecard.tavern.ModelEndpoint
 import app.nicecard.tavern.ModelError
+import app.nicecard.tavern.ReplyUpdate
 import app.nicecard.tavern.ReplyStopped
 import app.nicecard.tavern.UserRole
 import app.nicecard.tavern.WorldInfo
@@ -83,6 +84,7 @@ internal data class DesktopState(
     val draft: String = "",
     val committingMessage: Boolean = false,
     val partial: String? = null,
+    val thinking: Boolean = false,
     val busy: Boolean = true,
     val characterLibraryRevision: Int = 0,
     val cardImport: CardImportStatus? = null,
@@ -815,9 +817,14 @@ internal class DesktopTavern(
                         else -> request
                     }
                 }
-                model.reply(connection, context, session.backup.generationSettings).collect { delta ->
-                    result.append(delta)
-                    state.update { it.copy(partial = result.toString()) }
+                model.replyUpdates(connection, context, session.backup.generationSettings).collect { update ->
+                    when (update) {
+                        ReplyUpdate.Thinking -> state.update { it.copy(thinking = true) }
+                        is ReplyUpdate.Text -> {
+                            result.append(update.delta)
+                            state.update { it.copy(partial = result.toString()) }
+                        }
+                    }
                 }
                 coroutineContext.ensureActive()
                 saveReply()
@@ -869,6 +876,7 @@ internal class DesktopTavern(
                         it.copy(
                             active = persisted,
                             partial = null,
+                            thinking = false,
                             draft = if (sent && it.committingMessage) "" else it.draft,
                             committingMessage = false,
                         )

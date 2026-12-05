@@ -79,6 +79,7 @@ import app.nicecard.tavern.cleanConversationTitle
 import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ChatHistory
+import app.nicecard.tavern.ui.PendingReply
 import app.nicecard.tavern.ui.ChatOption
 import app.nicecard.tavern.ui.ChatOptionsMenu
 import app.nicecard.tavern.ui.GenerationSettingsDialog
@@ -712,10 +713,11 @@ private fun ColumnScope.ChatPane(
     ) {
         state.partial?.let {
             item(key = "stream") {
-                MessageBubble(
-                    assistant, it.ifBlank { tr("Waiting for a reply…", "正在等待回复…") },
-                    own = false, labels = messageLabels, streaming = true,
-                )
+                if (it.isBlank()) {
+                    PendingReply(if (state.thinking) tr("Model is thinking…", "模型正在思考…") else tr("Waiting for a reply…", "正在等待回复…"))
+                } else {
+                    MessageBubble(assistant, it, own = false, labels = messageLabels, streaming = true)
+                }
             }
         }
         itemsIndexed(turns.asReversed(), key = { reversed, _ -> turns.lastIndex - reversed }) { reversed, turn ->

@@ -230,6 +230,7 @@
     <string name="stop">停止</string>
     <string name="retry">重试回复</string>
     <string name="waiting_reply">正在等待回复…</string>
+    <string name="model_thinking">模型正在思考…</string>
     <string name="reply_stopped">已停止回复，可以重试上一条消息。</string>
     <string name="partial_reply_saved">已停止，收到的回复已保存。</string>
     <string name="continue_reply">继续写</string>

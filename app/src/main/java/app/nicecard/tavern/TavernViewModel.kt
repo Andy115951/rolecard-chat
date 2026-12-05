@@ -73,6 +73,7 @@ internal data class TavernState(
     val pendingSend: SendAction? = null,
     val draft: String = "",
     val streaming: Boolean = false,
+    val thinking: Boolean = false,
     val committingMessage: Boolean = false,
     val partial: String = "",
     val working: Boolean = true,
@@ -1078,9 +1079,14 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         else -> request
                     }
                 }
-                modelClient.reply(connection, context, generation).collect { delta ->
-                    response.append(delta)
-                    mutable.update { it.copy(partial = response.toString()) }
+                modelClient.replyUpdates(connection, context, generation).collect { update ->
+                    when (update) {
+                        ReplyUpdate.Thinking -> mutable.update { it.copy(thinking = true) }
+                        is ReplyUpdate.Text -> {
+                            response.append(update.delta)
+                            mutable.update { it.copy(partial = response.toString()) }
+                        }
+                    }
                 }
                 coroutineContext.ensureActive()
                 saveReply()
@@ -1131,7 +1137,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     } catch (failure: Exception) {
                         setError(R.string.error_storage)
                     } finally {
-                        mutable.update { it.copy(streaming = false, committingMessage = false, partial = "") }
+                        mutable.update { it.copy(streaming = false, thinking = false, committingMessage = false, partial = "") }
                     }
                 }
             }

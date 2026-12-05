@@ -4,6 +4,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
@@ -59,6 +60,11 @@ class ModelConnection(val address: HttpUrl, val model: String, val apiKey: Strin
 }
 
 class ModelError(val reason: String) : IOException()
+
+sealed interface ReplyUpdate {
+    data object Thinking : ReplyUpdate
+    data class Text(val delta: String) : ReplyUpdate
+}
 
 enum class ConnectionTest {
     Checking, Passed, Invalid, AccessDenied, Quota, Endpoint, Rate, Network, Timeout, Reply,
@@ -119,7 +125,13 @@ class ModelClient(
         config: ModelConnection,
         turns: List<ChatTurn>,
         generation: GenerationSettings = GenerationSettings(),
-    ): Flow<String> {
+    ): Flow<String> = replyUpdates(config, turns, generation).mapNotNull { (it as? ReplyUpdate.Text)?.delta }
+
+    fun replyUpdates(
+        config: ModelConnection,
+        turns: List<ChatTurn>,
+        generation: GenerationSettings = GenerationSettings(),
+    ): Flow<ReplyUpdate> {
         val data = JSONObject().put("model", config.model).put("stream", true).put("messages", requestMessages(turns))
         generation.temperature?.let { data.put("temperature", it) }
         generation.maxOutputTokens?.let { limit ->
@@ -130,7 +142,7 @@ class ModelClient(
             .header("Authorization", "Bearer ${config.apiKey}")
             .header("Accept", "text/event-stream")
             .post(data.toString().toRequestBody("application/json".toMediaType())).build()
-        return execute<String>(request) { response, emit ->
+        return execute<ReplyUpdate>(request) { response, emit ->
             if (!generation.usesModelDefaults && (response.code == 400 || response.code == 422)) {
                 throw ModelError("generation_settings")
             }
@@ -210,7 +222,7 @@ class ModelClient(
         )
     }
 
-    private fun readReply(response: Response, emit: (String) -> Unit) {
+    private fun readReply(response: Response, emit: (ReplyUpdate) -> Unit) {
         requireSuccess(response)
         val body = response.body ?: throw ModelError("empty")
         if (body.contentType()?.subtype == "json") {
@@ -219,11 +231,12 @@ class ModelClient(
             val choice = checkedChoice(JSONObject(source.readUtf8()))
             val text = choice?.optJSONObject("message")?.opt("content") as? String
             if (text.isNullOrBlank()) throw ModelError(if (choice?.opt("finish_reason") == "length") "output_limit" else "empty")
-            emit(text)
+            emit(ReplyUpdate.Text(text))
             return
         }
         val source = body.source()
         var hasOutput = false
+        var reportedThinking = false
         var finished = false
         var hitOutputLimit = false
         var characters = 0
@@ -234,11 +247,16 @@ class ModelClient(
             if (payload == "[DONE]") return true
             if (payload.isBlank()) return false
             val choice = checkedChoice(JSONObject(payload)) ?: return false
-            val content = choice.optJSONObject("delta")?.opt("content") as? String
+            val delta = choice.optJSONObject("delta")
+            val content = delta?.opt("content") as? String
+            if (!hasOutput && !reportedThinking && content.isNullOrBlank() && delta?.hasReasoning() == true) {
+                emit(ReplyUpdate.Thinking)
+                reportedThinking = true
+            }
             if (!content.isNullOrEmpty()) {
                 characters += content.length
                 if (characters > 128_000) throw ModelError("stream")
-                emit(content)
+                emit(ReplyUpdate.Text(content))
                 hasOutput = hasOutput || content.isNotBlank()
             }
             val finishReason = choice.opt("finish_reason")
@@ -264,6 +282,11 @@ class ModelClient(
         if (!hasOutput) throw ModelError(if (hitOutputLimit) "output_limit" else "empty")
         if (!finished) throw ModelError("stream")
     }
+
+    private fun JSONObject.hasReasoning(): Boolean =
+        !(opt("reasoning_content") as? String).isNullOrBlank() ||
+            !(opt("reasoning") as? String).isNullOrBlank() ||
+            (optJSONArray("reasoning_details")?.length() ?: 0) > 0
 
     private fun checkedChoice(json: JSONObject): JSONObject? {
         if (!json.isNull("error")) throw ModelError("server")

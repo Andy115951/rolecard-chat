@@ -45,6 +45,8 @@ Choose **Message actions → Delete message** and confirm to remove a single mes
 
 **Stop** saves the reply text already received. Choose **Message actions → Continue reply** on the latest model response to extend it. The original and extended replies are available as alternatives in the same message.
 
+While a provider streams reasoning before an answer, the chat shows **Model is thinking…**. You can stop the request at any point. The conversation saves the visible reply.
+
 Choose **Message actions → Generate next reply** on the latest assistant message to let the model add a new turn. It works in free chats and character chats, including after a character’s opening. Your unsent draft stays in the composer.
 
 Choose **Create character** and enter a name and description. Add an optional opening message or expand **Alternate openings** to write more. Open **More character settings** to add a personality, scenario, or example dialogue. **Create and chat** lets you choose an opening if the card has several. The new V2 JSON card is available under **More → Import and export → Export character card** and is included in ZIP backups. [Character Card V2 specification](https://github.com/malfoyslastname/character-card-spec-v2/blob/main/spec_v2.md)

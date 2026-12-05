@@ -93,6 +93,7 @@ import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ChatHistory
+import app.nicecard.tavern.ui.PendingReply
 import app.nicecard.tavern.ui.ChatOption
 import app.nicecard.tavern.ui.ChatOptionsMenu
 import app.nicecard.tavern.ui.GenerationSettingsDialog
@@ -1003,11 +1004,7 @@ private fun ConversationScreen(
             if (state.streaming) {
                 item(key = "stream") {
                     if (state.partial.isBlank()) {
-                        Text(
-                            stringResource(R.string.waiting_reply),
-                            Modifier.padding(8.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        PendingReply(stringResource(if (state.thinking) R.string.model_thinking else R.string.waiting_reply))
                     } else {
                         MessageBubble(assistant, state.partial, own = false, labels = messageLabels, streaming = true)
                     }

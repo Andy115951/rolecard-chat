@@ -205,6 +205,41 @@ class ModelClientTest {
     }
 
     @Test
+    fun reportsThinkingOnceWithoutIncludingReasoningInTheReply() = runBlocking {
+        MockWebServer().use { server ->
+            val client = ModelClient()
+            val config = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
+            val turns = listOf(ChatTurn("user", "Open the fictional archive."))
+            for (fixture in listOf(
+                """{"reasoning_content":"A synthetic marker."}""",
+                """{"reasoning":"A synthetic marker."}""",
+                """{"reasoning_details":[{"type":"reasoning.text","text":"A synthetic marker."}]}""",
+            )) {
+                server.enqueue(MockResponse().addHeader("Content-Type", "text/event-stream").setBody(
+                    "data: {\"choices\":[{\"delta\":{\"reasoning_content\":null,\"reasoning\":\" \",\"reasoning_details\":[]}}]}\n\n" +
+                        "data: {\"choices\":[{\"delta\":$fixture}]}\n\n" +
+                        "data: {\"choices\":[{\"delta\":$fixture}]}\n\n" +
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"The archive is open.\"}}]}\n\n" +
+                        "data: [DONE]\n\n",
+                ))
+                assertEquals(
+                    listOf(ReplyUpdate.Thinking, ReplyUpdate.Text("The archive is open.")),
+                    client.replyUpdates(config, turns).toList(),
+                )
+            }
+
+            server.enqueue(MockResponse().addHeader("Content-Type", "text/event-stream").setBody(
+                "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"A synthetic marker.\"},\"finish_reason\":\"length\"}]}\n\n" +
+                    "data: [DONE]\n\n",
+            ))
+            val updates = mutableListOf<ReplyUpdate>()
+            val failure = runCatching { client.replyUpdates(config, turns).toList(updates) }.exceptionOrNull() as ModelError
+            assertEquals("output_limit", failure.reason)
+            assertEquals(listOf(ReplyUpdate.Thinking), updates)
+        }
+    }
+
+    @Test
     fun usesTheOpenAIOutputLimitFieldAndExplainsAnEmptyLengthLimitedReply() {
         val config = ModelConnection.parse("https://api.openai.com/v1/chat/completions", "fixture-model", "synthetic-test-key")!!
         val outbound = AtomicReference<JSONObject>()
