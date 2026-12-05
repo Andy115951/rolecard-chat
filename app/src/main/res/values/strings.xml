@@ -56,6 +56,7 @@
     <string name="pin_chat">Pin chat</string>
     <string name="unpin_chat">Unpin chat</string>
     <string name="pinned_activity">Pinned · %1$s</string>
+    <string name="archived_activity">Archived · %1$s</string>
     <string name="chat_pinned">Chat pinned.</string>
     <string name="chat_unpinned">Chat unpinned.</string>
     <string name="world_info">World info</string>

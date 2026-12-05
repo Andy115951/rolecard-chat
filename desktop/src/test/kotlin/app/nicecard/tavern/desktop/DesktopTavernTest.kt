@@ -3,6 +3,7 @@ package app.nicecard.tavern.desktop
 import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.CardImportStatus
 import app.nicecard.tavern.characterCardId
+import app.nicecard.tavern.conversationSearchCandidates
 import app.nicecard.tavern.CharacterDetails
 import app.nicecard.tavern.ChatBackup
 import app.nicecard.tavern.ChatBackups
@@ -911,19 +912,32 @@ class DesktopTavernTest {
             ChatTurn("assistant", "The gate is closed."),
         ), alternatives = mapOf(3 to listOf("Hide at the café.", "The gate is closed.")), title = "Map notes"))
         val archived = store.create(ChatBackup(null, listOf(ChatTurn("user", "The café in the archive.")), title = "Archive"))
-        store.setArchived(archived, true)
+        store.setPinned(store.open(archived.summary.id), true)
+        store.setArchived(store.open(archived.summary.id), true)
         val other = store.create(ChatBackup(null, listOf(ChatTurn("user", "There is a library.")), title = "Other chat"))
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             val tavern = DesktopTavern(scope, store, TestConnections())
             val state = withTimeout(5_000) { tavern.state.first { !it.busy } }
-            val visibleIds = state.sessions.filterNot { it.isArchived }.map { it.id }
-            val matches = tavern.findConversationMessages(visibleIds, "café")
-            assertEquals(setOf(active.summary.id), matches.keys)
+            fun candidates(archivedOnly: Boolean, searching: Boolean) =
+                conversationSearchCandidates(
+                    state.sessions, archivedOnly, searching, SessionSummary::isArchived, SessionSummary::isPinned,
+                ).map { it.id }
+
+            assertEquals(setOf(active.summary.id, other.summary.id), candidates(false, false).toSet())
+            val mixed = candidates(false, true)
+            assertEquals(archived.summary.id, mixed.last())
+            val matches = tavern.findConversationMessages(mixed, "café")
+            assertEquals(setOf(active.summary.id, archived.summary.id), matches.keys)
             val match = requireNotNull(matches[active.summary.id])
             assertEquals(2, match.messageIndex)
             assertEquals("CAFÉ", match.matchedText)
-            assertEquals(setOf(archived.summary.id), tavern.findConversationMessages(listOf(archived.summary.id), "café").keys)
+            val archiveScope = candidates(true, true)
+            assertEquals(listOf(archived.summary.id), archiveScope)
+            val archivedMatch = tavern.findConversationMessages(archiveScope, "café").getValue(archived.summary.id)
+            requireNotNull(tavern.open(archived.summary.id, archivedMatch.messageIndex)).join()
+            assertEquals(true, tavern.state.value.active?.summary?.isArchived)
+            assertEquals(0, tavern.state.value.active?.openingMessageIndex)
             assertTrue(tavern.findConversationMessages(listOf(other.summary.id), "café").isEmpty())
 
             tavern.open(active.summary.id, match.messageIndex)?.join()

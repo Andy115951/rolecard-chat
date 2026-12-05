@@ -12,6 +12,16 @@ data class MessageSearchMatch<T>(
 
 typealias ChatMessageMatch = MessageSearchMatch<Int>
 
+fun <T> conversationSearchCandidates(
+    chats: List<T>,
+    archivedOnly: Boolean,
+    searching: Boolean,
+    isArchived: (T) -> Boolean,
+    isPinned: (T) -> Boolean,
+): List<T> = chats
+    .filter { if (archivedOnly) isArchived(it) else searching || !isArchived(it) }
+    .sortedWith(compareBy<T>(isArchived).thenByDescending(isPinned))
+
 suspend fun findChatMessages(messages: List<String>, query: String): List<ChatMessageMatch> {
     val term = query.trim()
     if (term.isEmpty()) return emptyList()

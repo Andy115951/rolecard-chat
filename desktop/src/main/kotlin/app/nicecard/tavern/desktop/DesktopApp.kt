@@ -86,6 +86,7 @@ import app.nicecard.tavern.UserRole
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.canExtendReply
 import app.nicecard.tavern.cleanConversationTitle
+import app.nicecard.tavern.conversationSearchCandidates
 import app.nicecard.tavern.chatDraftWithQuote
 import app.nicecard.tavern.memoryDraftWithMessage
 import app.nicecard.tavern.ui.CharacterOpenings
@@ -435,17 +436,20 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                             label = { Text(tr("Archived", "已归档")) },
                         )
                     }
-                    val conversations = remember(state.sessions, archivedOnly) {
-                        state.sessions.filter { it.isArchived == archivedOnly }
-                    }
                     val term = search.trim()
+                    val searching = term.isNotEmpty()
+                    val conversations = remember(state.sessions, archivedOnly, searching) {
+                        conversationSearchCandidates(
+                            state.sessions, archivedOnly, searching, SessionSummary::isArchived, SessionSummary::isPinned,
+                        )
+                    }
                     val ids = remember(conversations) { conversations.map { it.id } }
                     val results = conversationMessageMatches(term, ids, conversations, tavern::findConversationMessages)
                     val messageMatches = results?.getOrNull().orEmpty()
-                    val matching = conversations
-                        .filter { it.id in messageMatches || sessionTitle(it).contains(term, ignoreCase = true) }
-                        .sortedByDescending { it.isPinned }
-                    if (conversations.isNotEmpty()) {
+                    val matching = conversations.filter {
+                        it.id in messageMatches || sessionTitle(it).contains(term, ignoreCase = true)
+                    }
+                    if (state.sessions.isNotEmpty() && (!archivedOnly || conversations.isNotEmpty())) {
                         ConversationSearchField(search, { search = it }, tr("Search chats and messages", "搜索会话和消息"), tr("Clear", "清除"))
                     }
                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -489,7 +493,11 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                         val activity = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
                                             .format(session.updatedAt)
                                         Text(
-                                            if (session.isPinned) tr("Pinned · $activity", "已置顶 · $activity") else activity,
+                                            when {
+                                                session.isArchived && !archivedOnly -> tr("Archived · $activity", "已归档 · $activity")
+                                                session.isPinned -> tr("Pinned · $activity", "已置顶 · $activity")
+                                                else -> activity
+                                            },
                                             style = MaterialTheme.typography.bodySmall,
                                         )
                                     }

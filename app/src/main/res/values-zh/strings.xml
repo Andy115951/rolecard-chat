@@ -56,6 +56,7 @@
     <string name="pin_chat">置顶会话</string>
     <string name="unpin_chat">取消置顶</string>
     <string name="pinned_activity">已置顶 · %1$s</string>
+    <string name="archived_activity">已归档 · %1$s</string>
     <string name="chat_pinned">会话已置顶。</string>
     <string name="chat_unpinned">已取消置顶。</string>
     <string name="world_info">世界书</string>

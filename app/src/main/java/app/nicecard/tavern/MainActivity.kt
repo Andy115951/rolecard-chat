@@ -693,16 +693,19 @@ private fun HomeScreen(
             }
         } else {
             val fallback = stringResource(R.string.plain_chat)
-            val conversations = remember(state.conversations, archivedOnly) {
-                state.conversations.filter { it.isArchived == archivedOnly }
-            }
             val term = search.trim()
+            val searching = term.isNotEmpty()
+            val conversations = remember(state.conversations, archivedOnly, searching) {
+                conversationSearchCandidates(
+                    state.conversations, archivedOnly, searching, Conversation::isArchived, Conversation::isPinned,
+                )
+            }
             val ids = remember(conversations) { conversations.map { it.id } }
             val results = conversationMessageMatches(term, ids, search = tavern::findConversationMessages)
             val messageMatches = results?.getOrNull().orEmpty()
-            val matching = conversations
-                .filter { it.id in messageMatches || it.title.ifBlank { fallback }.contains(term, ignoreCase = true) }
-                .sortedByDescending { it.isPinned }
+            val matching = conversations.filter {
+                it.id in messageMatches || it.title.ifBlank { fallback }.contains(term, ignoreCase = true)
+            }
             val compactHeight = LocalConfiguration.current.screenHeightDp < 480
             val actions: @Composable (Modifier) -> Unit = { modifier ->
                 ChatEntryActions(
@@ -743,7 +746,7 @@ private fun HomeScreen(
                     ) { Text(stringResource(R.string.export_library)) }
                 }
                 if (!archivedOnly && compactHeight) item { actions(Modifier) }
-                if (conversations.isNotEmpty()) item {
+                if (!archivedOnly || conversations.isNotEmpty()) item {
                     ConversationSearchField(
                         search, changeSearch, stringResource(R.string.search_chats), stringResource(R.string.clear_search),
                     )
@@ -784,7 +787,11 @@ private fun HomeScreen(
                                 messageMatch?.let { MessageSearchExcerpt(it) }
                                 val activity = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(recent.updatedAt)
                                 Text(
-                                    if (recent.isPinned) stringResource(R.string.pinned_activity, activity) else activity,
+                                    when {
+                                        recent.isArchived && !archivedOnly -> stringResource(R.string.archived_activity, activity)
+                                        recent.isPinned -> stringResource(R.string.pinned_activity, activity)
+                                        else -> activity
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
