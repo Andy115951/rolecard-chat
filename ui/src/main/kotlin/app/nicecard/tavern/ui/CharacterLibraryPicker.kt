@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
@@ -38,6 +39,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.CharacterCard
 import app.nicecard.tavern.CharacterDetails
 import app.nicecard.tavern.LibraryCharacter
@@ -225,6 +227,8 @@ internal fun <T : Any> CharacterLibraryPicker(
 
     AlertDialog(
         onDismissRequest = { if (!removing) open = false },
+        modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(0.92f),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
         title = { Text(labels.title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
