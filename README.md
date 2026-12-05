@@ -67,7 +67,7 @@ Open a saved card’s menu in **Characters** and choose **Edit character**. The 
 
 Finished replies display headings, emphasis, lists, quotes, and code. Select a passage to copy it, open **Message actions → Copy message** to copy the original text, or use **Copy code** on a code block. Images use their text labels and links are shown as text.
 
-Search by title in the conversation list, or choose **More → Chat settings → Rename chat** inside a conversation. Free chats use a short excerpt of the first message you send as their default title.
+Search the conversation list by title or message text. A matching conversation shows its newest matching message and opens at that message. Search in **Archived** to find archived chats. To rename a chat, open **More → Chat settings → Rename chat**. Free chats use a short excerpt of the first message you send as their default title.
 
 Choose **More → Chat settings → Pin chat** to keep a conversation above your other chats. Use the same menu to unpin it. A pinned chat stays pinned when you archive it or move it back.
 

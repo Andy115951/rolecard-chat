@@ -110,6 +110,8 @@ import app.nicecard.tavern.ui.SavedRolesDialog
 import app.nicecard.tavern.ui.SavedRolesLabels
 import app.nicecard.tavern.ui.displayName
 import app.nicecard.tavern.ui.ChatMessageSearchDialog
+import app.nicecard.tavern.ui.MessageSearchExcerpt
+import app.nicecard.tavern.ui.conversationMessageMatches
 import app.nicecard.tavern.ui.ChatMessageSearchLabels
 import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.ChatModelLabels
@@ -484,9 +486,15 @@ private fun HomeScreen(
             }
         } else {
             val fallback = stringResource(R.string.plain_chat)
-            val conversations = state.conversations.filter { it.isArchived == archivedOnly }
+            val conversations = remember(state.conversations, archivedOnly) {
+                state.conversations.filter { it.isArchived == archivedOnly }
+            }
+            val term = search.trim()
+            val ids = remember(conversations) { conversations.map { it.id } }
+            val results = conversationMessageMatches(term, ids, search = tavern::findConversationMessages)
+            val messageMatches = results?.getOrNull().orEmpty()
             val matching = conversations
-                .filter { it.title.ifBlank { fallback }.contains(search.trim(), ignoreCase = true) }
+                .filter { it.id in messageMatches || it.title.ifBlank { fallback }.contains(term, ignoreCase = true) }
                 .sortedByDescending { it.isPinned }
             val compactHeight = LocalConfiguration.current.screenHeightDp < 480
             val actions: @Composable (Modifier) -> Unit = { modifier ->
@@ -533,7 +541,11 @@ private fun HomeScreen(
                         search, changeSearch, stringResource(R.string.search_chats), stringResource(R.string.clear_search),
                     )
                 }
-                if (matching.isEmpty()) item {
+                if (results == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                if (results?.isFailure == true) item {
+                    Text(stringResource(R.string.error_search_chats), color = MaterialTheme.colorScheme.error)
+                }
+                if (matching.isEmpty() && results?.isSuccess == true) item {
                     val emptyText = when {
                         conversations.isNotEmpty() -> R.string.no_matching_chats
                         archivedOnly -> R.string.no_archived_chats
@@ -546,8 +558,9 @@ private fun HomeScreen(
                     )
                 }
                 items(matching, key = { it.id }) { recent ->
+                    val messageMatch = messageMatches[recent.id]
                     Card(
-                        onClick = { tavern.open(recent) },
+                        onClick = { tavern.open(recent, messageMatch?.messageIndex) },
                         enabled = !state.working,
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         modifier = Modifier.fillMaxWidth(),
@@ -561,6 +574,7 @@ private fun HomeScreen(
                             Avatar(title, tavern.imageFile(recent))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                messageMatch?.let { MessageSearchExcerpt(it) }
                                 val activity = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(recent.updatedAt)
                                 Text(
                                     if (recent.isPinned) stringResource(R.string.pinned_activity, activity) else activity,
@@ -771,6 +785,15 @@ private fun ConversationScreen(
     var searchQuery by rememberSaveable(chat.conversation.id) { mutableStateOf("") }
     var highlightedMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     val messageList = key(chat.conversation.id) { rememberLazyListState() }
+    LaunchedEffect(chat.conversation.id, chat.openingMessageId) {
+        val messageId = chat.openingMessageId ?: return@LaunchedEffect
+        val index = chat.messages.indexOfFirst { it.id == messageId }
+        if (index >= 0) {
+            messageList.scrollToItem(chat.messages.lastIndex - index + 1)
+            highlightedMessageId = messageId
+        }
+        tavern.clearOpeningMessage(chat.conversation.id, messageId)
+    }
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     val latestReply = chat.latestReply

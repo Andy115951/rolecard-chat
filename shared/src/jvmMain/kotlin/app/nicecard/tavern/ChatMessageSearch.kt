@@ -3,36 +3,38 @@ package app.nicecard.tavern
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-data class ChatMessageMatch(
-    val messageIndex: Int,
+data class MessageSearchMatch<T>(
+    val messageIndex: T,
     val before: String,
     val matchedText: String,
     val after: String,
 )
 
+typealias ChatMessageMatch = MessageSearchMatch<Int>
+
 suspend fun findChatMessages(messages: List<String>, query: String): List<ChatMessageMatch> {
     val term = query.trim()
     if (term.isEmpty()) return emptyList()
     val context = currentCoroutineContext()
-    return buildList {
-        for (index in messages.indices.reversed()) {
-            context.ensureActive()
-            val text = messages[index]
-            val hit = text.indexOf(term, ignoreCase = true)
-            if (hit < 0) continue
-            val start = text.safeBoundary((hit - 32).coerceAtLeast(0))
-            val matchEnd = text.safeBoundary(hit + term.length.coerceAtMost(80))
-            val end = text.safeBoundary((matchEnd + 60).coerceAtMost(text.length))
-            add(
-                ChatMessageMatch(
-                    messageIndex = index,
-                    before = (if (start > 0) "…" else "") + text.preview(start, hit),
-                    matchedText = text.preview(hit, matchEnd),
-                    after = text.preview(matchEnd, end) + if (end < text.length) "…" else "",
-                ),
-            )
-        }
+    return messages.indices.reversed().mapNotNull { index ->
+        context.ensureActive()
+        matchChatMessage(index, messages[index], term)
     }
+}
+
+fun <T> matchChatMessage(messageIndex: T, text: String, term: String): MessageSearchMatch<T>? {
+    if (term.isEmpty()) return null
+    val hit = text.indexOf(term, ignoreCase = true)
+    if (hit < 0) return null
+    val start = text.safeBoundary((hit - 32).coerceAtLeast(0))
+    val matchEnd = text.safeBoundary(hit + term.length.coerceAtMost(80))
+    val end = text.safeBoundary((matchEnd + 60).coerceAtMost(text.length))
+    return MessageSearchMatch(
+        messageIndex = messageIndex,
+        before = (if (start > 0) "…" else "") + text.preview(start, hit),
+        matchedText = text.preview(hit, matchEnd),
+        after = text.preview(matchEnd, end) + if (end < text.length) "…" else "",
+    )
 }
 
 private fun String.safeBoundary(index: Int): Int =

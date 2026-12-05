@@ -9,6 +9,7 @@ import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.ChatExports
 import app.nicecard.tavern.ChatLibrary
 import app.nicecard.tavern.LibraryChat
+import app.nicecard.tavern.MessageSearchMatch
 import app.nicecard.tavern.SavedCharacterCards
 import app.nicecard.tavern.SavedUserRoles
 import app.nicecard.tavern.WorldInfo
@@ -42,6 +43,7 @@ internal data class DesktopSession(
     val backup: ChatBackup,
     val card: CharacterCard?,
     val modelOverride: String? = null,
+    val openingMessageIndex: Int? = null,
 ) {
     val lastUserIndex: Int get() = backup.turns.indexOfLast { it.role == "user" }
 }
@@ -60,6 +62,22 @@ internal class DesktopStorage(private val root: Path) {
             val id = runCatching { UUID.fromString(path.fileName.toString()) }.getOrNull()
             id?.let { runCatching { summary(it, path) }.getOrNull() }
         }.sortedByDescending { it.updatedAt }
+    }
+
+    suspend fun findConversationMessages(ids: List<UUID>, term: String): Map<UUID, MessageSearchMatch<Int>> {
+        if (term.isEmpty()) return emptyMap()
+        val context = currentCoroutineContext()
+        return buildMap {
+            for (id in ids) {
+                context.ensureActive()
+                val match = try {
+                    ChatBackups.findMessage(archive(id).toFile(), term)
+                } catch (_: NoSuchFileException) {
+                    continue
+                }
+                if (match != null) put(id, match)
+            }
+        }
     }
 
     fun open(id: UUID): DesktopSession {

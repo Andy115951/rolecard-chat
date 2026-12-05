@@ -25,6 +25,7 @@ internal data class ActiveChat(
     val messages: List<Message>,
     val alternatives: Map<Long, List<String>>,
     val worldInfo: WorldInfo? = null,
+    val openingMessageId: Long? = null,
 ) {
     val lastUserIndex: Int get() = messages.indexOfLast { it.role == "user" }
 
@@ -457,14 +458,25 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         refreshConversations()
     }
 
-    fun open(conversation: Conversation) = work(R.string.error_storage) {
+    suspend fun findConversationMessages(ids: List<String>, term: String) = withContext(Dispatchers.IO) {
+        storage.findConversationMessages(ids, term)
+    }
+
+    fun open(conversation: Conversation, revealMessageId: Long? = null) = work(R.string.error_storage) {
         val (active, draft) = withContext(Dispatchers.IO) {
             val card = if (conversation.isPlain) null
             else CharacterCards.read(storage.originalCard(conversation).readBytes())
-            val chat = readChat(conversation, card)
+            val chat = readChat(conversation, card).copy(openingMessageId = revealMessageId)
             chat to storage.loadDraft(conversation.id, chat.lastUserIndex)
         }
         mutable.update { it.copy(active = active, draft = draft) }
+    }
+
+    fun clearOpeningMessage(chatId: String, messageId: Long) = mutable.update { current ->
+        val chat = current.active
+        if (chat?.conversation?.id == chatId && chat.openingMessageId == messageId) {
+            current.copy(active = chat.copy(openingMessageId = null))
+        } else current
     }
 
     private suspend fun readChat(conversation: Conversation, card: CharacterCard?): ActiveChat =

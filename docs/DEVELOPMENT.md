@@ -26,6 +26,7 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 
 ## Cross-platform preview acceptance
 
+- Search the conversation list for a phrase from an older message. Verify the excerpt, open the matching message, and return to the latest messages. Check that a title still finds its chat and that the archived list searches only archived chats.
 - In both a character chat and a free chat, open **More** at compact and large text sizes. Check direct search and character actions, the **Chat settings** and **Import and export** dialogs, and closing each dialog with Back or Escape. Return to the composer and verify its draft. Check that archived chats still offer a separate confirmation for permanent deletion.
 - Upgrade the original debug APK in place. Its package ID, signing key, database migrations and Keystore settings must continue to work.
 - Open a fictional Android backup on macOS, verify its card and messages, generate a streaming reply and reopen the conversation after restarting.

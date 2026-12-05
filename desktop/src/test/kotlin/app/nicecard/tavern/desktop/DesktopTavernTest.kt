@@ -733,6 +733,40 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun findsTheNewestMessageInEachVisibleChatAndOpensTheMatch() = runBlocking {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val active = store.create(ChatBackup(null, listOf(
+            ChatTurn("user", "Un café near the Atlas."),
+            ChatTurn("assistant", "The moon atlas is open."),
+            ChatTurn("user", "Meet at the CAFÉ after dusk."),
+            ChatTurn("assistant", "The gate is closed."),
+        ), alternatives = mapOf(3 to listOf("Hide at the café.", "The gate is closed.")), title = "Map notes"))
+        val archived = store.create(ChatBackup(null, listOf(ChatTurn("user", "The café in the archive.")), title = "Archive"))
+        store.setArchived(archived, true)
+        val other = store.create(ChatBackup(null, listOf(ChatTurn("user", "There is a library.")), title = "Other chat"))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, store, TestConnections())
+            val state = withTimeout(5_000) { tavern.state.first { !it.busy } }
+            val visibleIds = state.sessions.filterNot { it.isArchived }.map { it.id }
+            val matches = tavern.findConversationMessages(visibleIds, "café")
+            assertEquals(setOf(active.summary.id), matches.keys)
+            val match = requireNotNull(matches[active.summary.id])
+            assertEquals(2, match.messageIndex)
+            assertEquals("CAFÉ", match.matchedText)
+            assertEquals(setOf(archived.summary.id), tavern.findConversationMessages(listOf(archived.summary.id), "café").keys)
+            assertTrue(tavern.findConversationMessages(listOf(other.summary.id), "café").isEmpty())
+
+            tavern.open(active.summary.id, match.messageIndex)?.join()
+            assertEquals(2, tavern.state.value.active?.openingMessageIndex)
+            tavern.clearOpeningMessage(active.summary.id, match.messageIndex)
+            assertNull(tavern.state.value.active?.openingMessageIndex)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun backsUpSavedCardsWithoutChatsAndRestoresThemWithoutDuplicatingExistingCards() = runBlocking<Unit> {
         val root = temporary.newFolder().toPath()
         val source = DesktopStorage(root.resolve("source"))

@@ -1,5 +1,7 @@
 package app.nicecard.tavern
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -86,6 +88,22 @@ object ChatBackups {
         }
     }
 
+    suspend fun findMessage(file: File, term: String): ChatMessageMatch? {
+        val messages = ZipFile(file).use { zip ->
+            val entry = requireNotNull(zip.getEntry(MANIFEST))
+            require(entry.size in 1L..MAX_METADATA.toLong())
+            val manifest = zip.getInputStream(entry).use { decodeManifest(it.readBounded(MAX_METADATA)) }
+            readMessages(manifest)
+        }
+        val context = currentCoroutineContext()
+        for (index in messages.length() - 1 downTo 0) {
+            context.ensureActive()
+            val turn = readTurn(messages.getJSONObject(index))
+            matchChatMessage(index, turn.content, term)?.let { return it }
+        }
+        return null
+    }
+
     internal fun validateImportedMessages(backup: ChatBackup) {
         encodeManifest(backup, cardFilename(backup.originalCard))
     }
@@ -165,9 +183,8 @@ object ChatBackups {
             }
         }
 
-        val manifest = JSONObject(entries.getValue(MANIFEST).decodeToString(throwOnInvalidSequence = true))
-        val version = manifest.get("version")
-        require(manifest.get("format") == FORMAT && version is Int && version in 1..USER_PERSONA_VERSION)
+        val manifest = decodeManifest(entries.getValue(MANIFEST))
+        val version = manifest.getInt("version")
         val worldInfo = if (version == WORLD_INFO_VERSION || (version >= MEMORY_VERSION && manifest.has("worldInfoName"))) {
             WorldInfo.read(entries.remove(WORLD_INFO) ?: error("Missing world info"), manifest.get("worldInfoName") as String)
         } else null
@@ -196,15 +213,11 @@ object ChatBackups {
                 require(it.isNotBlank() && it.length <= MAX_USER_PERSONA_LENGTH)
             }
         } else ""
-        val messages = manifest.getJSONArray("messages")
-        require(messages.length() <= MAX_TURNS)
+        val messages = readMessages(manifest)
         val alternatives = mutableMapOf<Int, List<String>>()
         val turns = List(messages.length()) { index ->
             val message = messages.getJSONObject(index)
-            val role = message.getString("role")
-            val content = message.get("content") as String
-            require(role in roles && content.length <= MAX_TURN_CHARS)
-            val turn = ChatTurn(role, content)
+            val turn = readTurn(message)
             if (version >= REPLY_VARIANTS_VERSION && message.has("alternatives")) {
                 val replies = message.getJSONArray("alternatives")
                 require(replies.length() >= 2)
@@ -224,6 +237,23 @@ object ChatBackups {
             )
         } else GenerationSettings()
         return ChatBackup(card, turns, alternatives, title, userName, worldInfo, memory, userPersona, generation)
+    }
+
+    private fun decodeManifest(bytes: ByteArray): JSONObject {
+        val manifest = JSONObject(bytes.decodeToString(throwOnInvalidSequence = true))
+        val version = manifest.get("version")
+        require(manifest.get("format") == FORMAT && version is Int && version in 1..USER_PERSONA_VERSION)
+        return manifest
+    }
+
+    private fun readMessages(manifest: JSONObject): JSONArray =
+        manifest.getJSONArray("messages").also { require(it.length() <= MAX_TURNS) }
+
+    private fun readTurn(message: JSONObject): ChatTurn {
+        val role = message.getString("role")
+        val content = message.get("content") as String
+        require(role in roles && content.length <= MAX_TURN_CHARS)
+        return ChatTurn(role, content)
     }
 
     private fun validateAlternatives(turn: ChatTurn, replies: List<String>) {

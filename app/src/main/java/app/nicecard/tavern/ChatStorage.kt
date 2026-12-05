@@ -17,6 +17,8 @@ import androidx.room.migration.Migration
 import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -141,6 +143,13 @@ internal interface TavernDao {
 
     @Query("SELECT * FROM Message WHERE conversationId = :id ORDER BY id")
     suspend fun messages(id: String): List<Message>
+
+    @Query("""
+        SELECT * FROM Message
+        WHERE conversationId = :id AND id <= :atOrBefore
+        ORDER BY id DESC LIMIT :count
+    """)
+    suspend fun messageSearchPage(id: String, atOrBefore: Long, count: Int): List<Message>
 
     @Query("SELECT * FROM ReplyVariant WHERE messageId IN (SELECT id FROM Message WHERE conversationId = :id) ORDER BY id")
     suspend fun variants(id: String): List<ReplyVariant>
@@ -294,6 +303,27 @@ internal class ChatStorage(private val context: Context) {
     val savedCharacters = SavedCharacterCards(context.filesDir.toPath().resolve("saved-characters")) { restoredCardFolders }
     val savedUserRoles = SavedUserRoles(context.filesDir.toPath().resolve("user-roles.json")) { restoredCardFolders }
     val dao = db.dao()
+
+    suspend fun findConversationMessages(ids: List<String>, term: String): Map<String, MessageSearchMatch<Long>> {
+        if (term.isEmpty()) return emptyMap()
+        val context = currentCoroutineContext()
+        return buildMap {
+            for (id in ids) {
+                var atOrBefore = Long.MAX_VALUE
+                while (true) {
+                    context.ensureActive()
+                    val page = dao.messageSearchPage(id, atOrBefore, count = 16)
+                    val match = page.firstNotNullOfOrNull { matchChatMessage(it.id, it.content, term) }
+                    if (match != null) {
+                        put(id, match)
+                        break
+                    }
+                    if (page.size < 16) break
+                    atOrBefore = page.last().id - 1
+                }
+            }
+        }
+    }
 
     fun loadDraft(id: String, afterUserTurn: Int): String =
         drafts.getString(id, null)?.let(ChatDraft::decode)

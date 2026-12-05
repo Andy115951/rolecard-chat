@@ -82,6 +82,8 @@ import app.nicecard.tavern.ui.SavedRolesDialog
 import app.nicecard.tavern.ui.SavedRolesLabels
 import app.nicecard.tavern.ui.displayName
 import app.nicecard.tavern.ui.ChatMessageSearchDialog
+import app.nicecard.tavern.ui.MessageSearchExcerpt
+import app.nicecard.tavern.ui.conversationMessageMatches
 import app.nicecard.tavern.ui.ChatMessageSearchLabels
 import app.nicecard.tavern.ui.ChatModelLabels
 import app.nicecard.tavern.ui.ChatModelPicker
@@ -347,17 +349,27 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                             label = { Text(tr("Archived", "已归档")) },
                         )
                     }
-                    val conversations = state.sessions.filter { it.isArchived == archivedOnly }
+                    val conversations = remember(state.sessions, archivedOnly) {
+                        state.sessions.filter { it.isArchived == archivedOnly }
+                    }
+                    val term = search.trim()
+                    val ids = remember(conversations) { conversations.map { it.id } }
+                    val results = conversationMessageMatches(term, ids, conversations, tavern::findConversationMessages)
+                    val messageMatches = results?.getOrNull().orEmpty()
                     val matching = conversations
-                        .filter { sessionTitle(it).contains(search.trim(), ignoreCase = true) }
+                        .filter { it.id in messageMatches || sessionTitle(it).contains(term, ignoreCase = true) }
                         .sortedByDescending { it.isPinned }
                     if (conversations.isNotEmpty()) {
-                        ConversationSearchField(search, { search = it }, tr("Search chat titles", "搜索会话标题"), tr("Clear", "清除"))
+                        ConversationSearchField(search, { search = it }, tr("Search chats and messages", "搜索会话和消息"), tr("Clear", "清除"))
                     }
                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (state.sessions.isNotEmpty() && matching.isEmpty()) item {
+                        if (results == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                        if (results?.isFailure == true) item {
+                            Text(tr("Couldn’t search messages.", "无法搜索消息。"), color = MaterialTheme.colorScheme.error)
+                        }
+                        if (state.sessions.isNotEmpty() && matching.isEmpty() && results?.isSuccess == true) item {
                             val message = when {
-                                conversations.isNotEmpty() -> tr("No matching chats. Try another title.", "没有匹配的会话，试试其他关键词。")
+                                conversations.isNotEmpty() -> tr("No matching chats. Try another word or phrase.", "没有匹配的会话，试试其他关键词。")
                                 archivedOnly -> tr("No archived chats.", "还没有归档的会话。")
                                 else -> tr("No chats in this list.", "会话列表为空。")
                             }
@@ -367,13 +379,18 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                             )
                         }
                         items(matching, key = { it.id }) { session ->
+                            val messageMatch = messageMatches[session.id]
                             FilledTonalButton(
-                                onClick = { showList = false; tavern.open(session.id) },
+                                onClick = {
+                                    showList = false
+                                    tavern.open(session.id, messageMatch?.messageIndex)
+                                },
                                 enabled = interactive,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                                     Text(sessionTitle(session), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    messageMatch?.let { MessageSearchExcerpt(it) }
                                     val activity = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(session.updatedAt)
                                     Text(
                                         if (session.isPinned) tr("Pinned · $activity", "已置顶 · $activity") else activity,
@@ -510,6 +527,14 @@ private fun ColumnScope.ChatPane(
     var searchQuery by remember(active.summary.id) { mutableStateOf("") }
     var highlightedMessage by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     val messageList = key(active.summary.id) { rememberLazyListState() }
+    LaunchedEffect(active.summary.id, active.openingMessageIndex) {
+        val index = active.openingMessageIndex ?: return@LaunchedEffect
+        if (index in turns.indices) {
+            messageList.scrollToItem(turns.lastIndex - index + 1)
+            highlightedMessage = index
+        }
+        tavern.clearOpeningMessage(active.summary.id, index)
+    }
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     val assistant = active.card?.name ?: tr("Assistant", "助手")

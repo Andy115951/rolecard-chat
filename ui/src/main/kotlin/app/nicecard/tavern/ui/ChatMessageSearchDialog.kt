@@ -30,8 +30,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import app.nicecard.tavern.ChatMessageMatch
+import app.nicecard.tavern.MessageSearchMatch
 import app.nicecard.tavern.findChatMessages
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 data class ChatMessageSearchLabels(
@@ -78,25 +81,9 @@ fun ChatMessageSearchDialog(
                             items(results, key = { it.messageIndex }) { match ->
                                 DropdownMenuItem(
                                     text = {
-                                        val colors = MaterialTheme.colorScheme
                                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text(speaker(match.messageIndex), style = MaterialTheme.typography.labelMedium)
-                                            Text(
-                                                buildAnnotatedString {
-                                                    append(match.before)
-                                                    withStyle(
-                                                        SpanStyle(
-                                                            color = colors.onTertiaryContainer,
-                                                            background = colors.tertiaryContainer,
-                                                        ),
-                                                    ) {
-                                                        append(match.matchedText)
-                                                    }
-                                                    append(match.after)
-                                                },
-                                                maxLines = 3,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
+                                            MessageSearchExcerpt(match, maxLines = 3)
                                         }
                                     },
                                     onClick = { select(match.messageIndex) },
@@ -110,4 +97,43 @@ fun ChatMessageSearchDialog(
         },
         confirmButton = { TextButton(onClick = close) { Text(labels.close) } },
     )
+}
+
+@Composable
+internal fun MessageSearchExcerpt(match: MessageSearchMatch<*>, maxLines: Int = 2) {
+    val colors = MaterialTheme.colorScheme
+    Text(
+        buildAnnotatedString {
+            append(match.before)
+            withStyle(SpanStyle(color = colors.onTertiaryContainer, background = colors.tertiaryContainer)) {
+                append(match.matchedText)
+            }
+            append(match.after)
+        },
+        style = MaterialTheme.typography.bodyMedium,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+internal fun <I, M> conversationMessageMatches(
+    term: String,
+    ids: List<I>,
+    revision: Any? = null,
+    search: suspend (List<I>, String) -> Map<I, MessageSearchMatch<M>>,
+): Result<Map<I, MessageSearchMatch<M>>>? {
+    if (term.isEmpty() || ids.isEmpty()) return Result.success(emptyMap())
+    return key(term, ids, revision) {
+        val result by produceState<Result<Map<I, MessageSearchMatch<M>>>?>(null) {
+            delay(200)
+            value = try {
+                Result.success(search(ids, term))
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                Result.failure(failure)
+            }
+        }
+        result
+    }
 }

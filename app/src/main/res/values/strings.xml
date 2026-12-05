@@ -22,14 +22,15 @@
     <string name="no_matching_characters">No characters match your search.</string>
     <string name="new_character_chat">New chat with this character</string>
     <string name="plain_chat">Free chat</string>
-    <string name="search_chats">Search chat titles</string>
+    <string name="search_chats">Search chats and messages</string>
     <string name="find_in_chat">Find in chat</string>
     <string name="search_messages">Search messages</string>
     <string name="jump_to_latest">Jump to latest</string>
     <string name="search_result">Search result</string>
     <string name="no_matching_messages">No messages match. Try another word or phrase.</string>
     <string name="clear_search">Clear</string>
-    <string name="no_matching_chats">No matching chats. Try another title.</string>
+    <string name="no_matching_chats">No matching chats. Try another word or phrase.</string>
+    <string name="error_search_chats">Couldn’t search messages.</string>
     <string name="rename_chat">Rename chat</string>
     <string name="pin_chat">Pin chat</string>
     <string name="unpin_chat">Unpin chat</string>

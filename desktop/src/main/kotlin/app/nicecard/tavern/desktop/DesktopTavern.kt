@@ -129,12 +129,23 @@ internal class DesktopTavern(
         openNew(withContext(Dispatchers.IO) { storage.create(ChatBackup(null, emptyList())) })
     }
 
-    fun open(id: UUID) = work(tr("Couldn’t open this chat.", "无法打开此会话。")) {
+    suspend fun findConversationMessages(ids: List<UUID>, term: String) = withContext(Dispatchers.IO) {
+        storage.findConversationMessages(ids, term)
+    }
+
+    fun open(id: UUID, revealMessageIndex: Int? = null) = work(tr("Couldn’t open this chat.", "无法打开此会话。")) {
         val (session, draft) = withContext(Dispatchers.IO) {
-            val chat = storage.open(id)
+            val chat = storage.open(id).copy(openingMessageIndex = revealMessageIndex)
             chat to drafts.load(id, chat.lastUserIndex)
         }
         state.update { it.copy(active = session, draft = draft) }
+    }
+
+    fun clearOpeningMessage(chatId: UUID, messageIndex: Int) = state.update { current ->
+        val chat = current.active
+        if (chat?.summary?.id == chatId && chat.openingMessageIndex == messageIndex) {
+            current.copy(active = chat.copy(openingMessageIndex = null))
+        } else current
     }
 
     fun importCard(path: Path) = work(tr("Choose a V2 or V3 PNG or JSON character card.", "请选择 V2 或 V3 的 PNG 或 JSON 角色卡。")) {
