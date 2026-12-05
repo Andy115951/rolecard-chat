@@ -146,14 +146,21 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.text.DateFormat
 
+private data class SharedDocument(val uri: Uri, val mimeType: String?)
+
 class MainActivity : ComponentActivity() {
     private val tavern by viewModels<TavernViewModel>()
-    private var pendingSharedCard by mutableStateOf<Uri?>(null)
+    private var pendingSharedDocument by mutableStateOf<SharedDocument?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) receiveSharedCard(intent)
-        else pendingSharedCard = savedInstanceState.getString(PENDING_SHARED_CARD)?.let(Uri::parse)
+        if (savedInstanceState == null) {
+            receiveSharedDocument(intent)
+        } else {
+            val uri = savedInstanceState.getString(PENDING_SHARED_URI)?.let(Uri::parse)
+            val mimeType = savedInstanceState.getString(PENDING_SHARED_MIME)
+            if (uri != null) pendingSharedDocument = SharedDocument(uri, mimeType)
+        }
         enableEdgeToEdge()
         setContent {
             val state by tavern.ui.collectAsStateWithLifecycle()
@@ -164,7 +171,7 @@ class MainActivity : ComponentActivity() {
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Box(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
-                            Tavern(state, tavern, pendingSharedCard) { pendingSharedCard = null }
+                            Tavern(state, tavern, pendingSharedDocument) { pendingSharedDocument = null }
                         }
                     }
                 }
@@ -174,32 +181,42 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        receiveSharedCard(intent)
+        receiveSharedDocument(intent)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putString(PENDING_SHARED_CARD, pendingSharedCard?.toString())
+        pendingSharedDocument?.let {
+            outState.putString(PENDING_SHARED_URI, it.uri.toString())
+            outState.putString(PENDING_SHARED_MIME, it.mimeType)
+        }
         super.onSaveInstanceState(outState)
     }
 
-    private fun receiveSharedCard(intent: Intent) {
-        if (intent.action != Intent.ACTION_SEND) return
-        if (intent.type != "image/png" && intent.type != "application/json") return
+    private fun receiveSharedDocument(intent: Intent) {
+        if (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_VIEW) return
+        val mimeType = intent.type?.lowercase()
+        if (mimeType != null && !SharedDocumentTypes.accepts(mimeType)) return
         val uri = try {
-            IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-                ?: intent.clipData?.takeIf { it.itemCount == 1 }?.getItemAt(0)?.uri
+            if (intent.action == Intent.ACTION_VIEW) {
+                intent.data
+            } else {
+                val clip = intent.clipData
+                if (clip != null && clip.itemCount != 1) null
+                else IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java) ?: clip?.getItemAt(0)?.uri
+            }
         } catch (_: BadParcelableException) {
             null
         }
         if (uri?.scheme == "content" && !uri.authority.isNullOrBlank()) {
-            pendingSharedCard = uri
+            pendingSharedDocument = SharedDocument(uri, mimeType)
         } else {
-            tavern.reportUnavailableSharedCard()
+            tavern.reportUnavailableSharedDocument()
         }
     }
 
     private companion object {
-        const val PENDING_SHARED_CARD = "pending-shared-card"
+        const val PENDING_SHARED_URI = "pending-shared-uri"
+        const val PENDING_SHARED_MIME = "pending-shared-mime"
     }
 }
 
@@ -238,7 +255,7 @@ private val NightPalette = darkColorScheme(
 )
 
 @Composable
-private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingSharedCard: Uri?, consumeSharedCard: () -> Unit) {
+private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: SharedDocument?, consumeShared: () -> Unit) {
     val cardTypes = remember { arrayOf("image/png", "application/json", "application/octet-stream", "text/plain") }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) tavern.importCard(uri)
@@ -286,9 +303,9 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingSharedCar
     var showCreateCharacter by rememberSaveable { mutableStateOf(false) }
     val readyForShare = !state.working && !state.streaming && !state.showConnection &&
         state.imported == null && !showCreateCharacter
-    LaunchedEffect(pendingSharedCard, readyForShare) {
-        if (pendingSharedCard != null && readyForShare && tavern.importCard(pendingSharedCard, shared = true) != null) {
-            consumeSharedCard()
+    LaunchedEffect(pendingShared, readyForShare) {
+        if (pendingShared != null && readyForShare && tavern.importSharedDocument(pendingShared.uri, pendingShared.mimeType) != null) {
+            consumeShared()
         }
     }
     fun showArchive(show: Boolean) {

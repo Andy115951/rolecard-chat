@@ -275,7 +275,7 @@
     <string name="api_key">API key</string>
     <string name="save">Save connection</string>
     <string name="save_send">Save and send</string>
-    <string name="error_shared_card">Couldn’t open the shared card. Share a PNG or JSON file from your file manager.</string>
+    <string name="error_shared_document">Couldn’t import the shared file. Choose a PNG or JSON character card, a NiceCard ZIP backup, or a SillyTavern JSONL chat.</string>
     <string name="error_import">Couldn’t read this card. Choose a V2 or V3 card. PNG files can be up to 12 MB and JSON files up to 512 KB.</string>
     <string name="error_storage">Couldn’t read or save the conversation on this device.</string>
     <string name="error_secure_storage">Couldn’t save your connection securely.</string>

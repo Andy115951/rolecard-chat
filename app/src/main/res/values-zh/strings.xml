@@ -275,7 +275,7 @@
     <string name="api_key">API Key</string>
     <string name="save">保存连接</string>
     <string name="save_send">保存并发送</string>
-    <string name="error_shared_card">无法读取分享的角色卡。请从文件管理器分享 PNG 或 JSON 文件。</string>
+    <string name="error_shared_document">无法导入这个文件。请选择 PNG 或 JSON 角色卡、好人卡 ZIP 备份，或酒馆 JSONL 聊天。</string>
     <string name="error_import">无法读取角色卡。请选择 V2 或 V3 卡，PNG 最大 12 MB，JSON 最大 512 KB。</string>
     <string name="error_storage">无法读取或保存本机会话。</string>
     <string name="error_secure_storage">无法安全保存连接配置。</string>

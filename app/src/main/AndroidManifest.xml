@@ -23,6 +23,27 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/png" />
                 <data android:mimeType="application/json" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+                <data android:mimeType="application/jsonl" />
+                <data android:mimeType="application/jsonlines" />
+                <data android:mimeType="application/x-jsonlines" />
+                <data android:mimeType="application/ndjson" />
+                <data android:mimeType="application/x-ndjson" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+                <data android:mimeType="application/jsonl" />
+                <data android:mimeType="application/jsonlines" />
+                <data android:mimeType="application/x-jsonlines" />
+                <data android:mimeType="application/ndjson" />
+                <data android:mimeType="application/x-ndjson" />
+                <data android:mimeType="application/octet-stream" />
             </intent-filter>
         </activity>
     </application>

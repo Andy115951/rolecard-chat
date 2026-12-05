@@ -134,25 +134,41 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     fun imageFile(conversation: Conversation): File? =
         if (conversation.isPng) storage.originalCard(conversation) else null
 
-    fun importCard(uri: Uri, shared: Boolean = false) = work(R.string.error_import) {
-        val imported = withContext(Dispatchers.IO) {
-            if (shared) {
-                val permission = app.checkUriPermission(uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                if (permission != PackageManager.PERMISSION_GRANTED) return@withContext null
-            }
-            val bytes = requireNotNull(app.contentResolver.openInputStream(uri)).use {
-                it.readBounded(CharacterCards.MAX_FILE_BYTES)
-            }
-            CardImport(bytes, CharacterCards.read(bytes), fromFile = true)
-        }
-        if (imported == null) {
-            reportUnavailableSharedCard()
-            return@work
-        }
-        prepareCharacterChat(imported, showPreview = shared || imported.card.hasUnsupportedFeatures)
+    fun importCard(uri: Uri) = work(R.string.error_import) {
+        val imported = withContext(Dispatchers.IO) { readCard(uri) }
+        prepareCharacterChat(imported, showPreview = imported.card.hasUnsupportedFeatures)
     }
 
-    fun reportUnavailableSharedCard() = mutable.update { it.copy(notice = R.string.error_shared_card) }
+    fun importSharedDocument(uri: Uri, mimeType: String?) = work(R.string.error_shared_document) {
+        val (filename, kind) = withContext(Dispatchers.IO) {
+            val permission = app.checkUriPermission(uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            require(permission == PackageManager.PERMISSION_GRANTED)
+            val name = documentName(uri)
+            val type = mimeType ?: app.contentResolver.getType(uri)?.lowercase() ?: SharedDocumentTypes.BINARY
+            name to requireNotNull(SharedDocumentTypes.kind(type, name ?: uri.lastPathSegment))
+        }
+        when (kind) {
+            SharedDocumentKind.Card -> {
+                val imported = withContext(Dispatchers.IO) { readCard(uri) }
+                prepareCharacterChat(imported, showPreview = true)
+            }
+            SharedDocumentKind.History -> importHistory(uri, filename = filename)
+        }
+    }
+
+    private fun readCard(uri: Uri): CardImport {
+        val bytes = requireNotNull(app.contentResolver.openInputStream(uri)).use {
+            it.readBounded(CharacterCards.MAX_FILE_BYTES)
+        }
+        return CardImport(bytes, CharacterCards.read(bytes), fromFile = true)
+    }
+
+    private fun documentName(uri: Uri): String? = runCatching {
+        app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { if (it.moveToFirst()) it.getString(0) else null }
+    }.getOrNull()
+
+    fun reportUnavailableSharedDocument() = mutable.update { it.copy(notice = R.string.error_shared_document) }
 
     fun saveImportedCard() {
         val imported = ui.value.imported?.takeIf { it.fromFile } ?: return
@@ -197,10 +213,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             val world = withContext(Dispatchers.IO) {
                 val resolver = app.contentResolver
                 val bytes = requireNotNull(resolver.openInputStream(uri)).use { it.readBounded(WorldInfo.MAX_FILE_BYTES) }
-                val name = runCatching {
-                    resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                        ?.use { if (it.moveToFirst()) it.getString(0) else null }
-                }.getOrNull()
+                val name = documentName(uri)
                 WorldInfo.read(bytes, name?.substringBeforeLast('.').orEmpty()).also { storage.setWorldInfo(id, it) }
             }
             val notice = if (world.limited) R.string.world_info_limited else R.string.world_info_attached
@@ -414,27 +427,33 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         if (cardConversationId == null && libraryCardId == null) R.string.error_import_history
         else R.string.error_import_sillytavern_history,
     ) {
+        importHistory(uri, cardConversationId, libraryCardId)
+    }
+
+    private suspend fun importHistory(
+        uri: Uri,
+        cardConversationId: String? = null,
+        libraryCardId: String? = null,
+        filename: String? = null,
+    ) {
         val withCharacter = cardConversationId != null || libraryCardId != null
         val imported = withContext(Dispatchers.IO) {
             val resolver = app.contentResolver
-            val filename = runCatching {
-                resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                    ?.use { if (it.moveToFirst()) it.getString(0) else null }
-            }.getOrNull()
+            val name = filename ?: documentName(uri)
             requireNotNull(resolver.openInputStream(uri)).buffered().use { input ->
                 if (!withCharacter && ChatLibrary.matches(input)) {
                     storage.restoreLibrary(input)
                     return@withContext null
                 }
                 val backup = if (!withCharacter) {
-                    ChatImports.read(input, filename)
+                    ChatImports.read(input, name)
                 } else {
                     val source = cardConversationId?.let { requireNotNull(storage.dao.conversation(it)) }
                     val bytes = if (source == null) savedCharacters.read(requireNotNull(libraryCardId))
                     else requireNotNull(readCardBytes(source)).also {
                         if (libraryCardId != null) check(characterCardId(it) == libraryCardId)
                     }
-                    ChatImports.readSillyTavern(input, filename, bytes).copy(
+                    ChatImports.readSillyTavern(input, name, bytes).copy(
                         userName = source?.userName.orEmpty(),
                         worldInfo = source?.let { storage.worldInfo(it.id) },
                         userPersona = source?.userPersona.orEmpty(),
@@ -456,7 +475,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     notice = R.string.library_restored,
                 )
             }
-            return@work
+            return
         }
         val (backup, card) = imported
         openCreatedChat(backup, card)
