@@ -18,6 +18,7 @@ data class LibraryCharacter<T : Any>(
     val source: T?,
     val saved: Boolean,
     val isPng: Boolean,
+    val tags: List<String> = emptyList(),
 )
 
 data class SavedCharacterEditor(val card: CharacterCard, val contentId: String)
@@ -178,15 +179,20 @@ class SavedCharacterCards(
             currentCoroutineContext().ensureActive()
             try {
                 val stored = readRecord(id)
-                val name = CharacterCards.read(stored.bytes).name
+                val card = CharacterCards.read(stored.bytes)
                 val previous = recent.remove(stored.contentId)
-                LibraryCharacter(id, name, previous?.source, saved = true, isPng = CharacterCards.isPng(stored.bytes))
+                LibraryCharacter(
+                    id, card.name, previous?.source,
+                    saved = true, isPng = CharacterCards.isPng(stored.bytes), tags = card.tags,
+                )
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
                 null
             }
         }
-        return saved + recent.values.map { LibraryCharacter(it.id, it.name, it.source, saved = false, isPng = it.isPng) }
+        return saved + recent.values.map {
+            LibraryCharacter(it.id, it.name, it.source, saved = false, isPng = it.isPng, tags = it.tags)
+        }
     }
 
     fun ids(): List<String> = storedFiles().sortedByDescending { Files.getLastModifiedTime(it.second).toMillis() }

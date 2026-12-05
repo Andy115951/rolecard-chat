@@ -20,7 +20,7 @@
     <string name="save_character">Save character to library</string>
     <string name="character_saved">Character saved to the library.</string>
     <string name="error_save_character">Couldn’t save the character.</string>
-    <string name="search_characters">Search characters</string>
+    <string name="search_characters">Search names and tags</string>
     <string name="no_matching_characters">No characters match your search.</string>
     <string name="new_character_chat">New chat with this character</string>
     <string name="plain_chat">Free chat</string>

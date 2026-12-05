@@ -236,7 +236,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                             labels = CharacterLibraryLabels(
                                 title = tr("Characters", "角色库"),
                                 loading = tr("Loading characters…", "正在加载角色…"),
-                                search = tr("Search characters", "搜索角色"),
+                                search = tr("Search names and tags", "搜索名字和标签"),
                                 clear = tr("Clear", "清除"),
                                 empty = tr(
                                     "Create a character or import a card to see it here.",

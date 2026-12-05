@@ -135,6 +135,23 @@ class CharacterCardsTest {
     }
 
     @Test
+    fun readsTagsFromBothCardFormatsAndPreservesTheirStoredValues() {
+        val tags = JSONArray(listOf("  Mystery  ", "mystery", "森林", "", 42))
+        val v2 = JSONObject(fixture.decodeToString()).apply {
+            getJSONObject("data").put("tags", tags)
+        }.toString().encodeToByteArray()
+        val v3 = JSONObject(v3Fixture.decodeToString()).apply {
+            getJSONObject("data").put("tags", tags)
+        }.toString().encodeToByteArray()
+
+        assertEquals(listOf("Mystery", "森林"), CharacterCards.read(v2).tags)
+        val png = pngWithCards("ccv3" to v3)
+        assertEquals(listOf("Mystery", "森林"), CharacterCards.read(png).tags)
+        val edited = CharacterCards.edit(v2, CharacterCards.read(v2).details.copy(name = "Map keeper"))
+        assertEquals(tags.toString(), JSONObject(edited.decodeToString()).getJSONObject("data").getJSONArray("tags").toString())
+    }
+
+    @Test
     fun recentCharactersKeepTheNewestCopyAndDifferentCardsWithTheSameName() = runBlocking {
         val variant = JSONObject(fixture.decodeToString()).apply {
             getJSONObject("data").put("description", "A fictional keeper from a different archive.")

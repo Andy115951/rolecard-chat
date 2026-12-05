@@ -293,6 +293,11 @@ object CharacterCards {
             alternateGreetings = data.optJSONArray("alternate_greetings")?.let { array ->
                 array.editableGreetingIndices().map(array::getString)
             }.orEmpty(),
+            tags = data.optJSONArray("tags")?.let { array ->
+                (0 until array.length()).mapNotNull { index ->
+                    (array.opt(index) as? String)?.trim()?.takeIf(String::isNotEmpty)
+                }.distinctBy(String::lowercase)
+            }.orEmpty(),
         )
     }
 

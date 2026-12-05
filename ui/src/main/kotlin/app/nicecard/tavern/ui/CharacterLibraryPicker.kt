@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import app.nicecard.tavern.CharacterDetails
 import app.nicecard.tavern.LibraryCharacter
 import app.nicecard.tavern.SavedCharacterEditor
+import app.nicecard.tavern.cleanConversationTitle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -208,10 +209,14 @@ internal fun <T : Any> CharacterLibraryPicker(
                     loaded == null -> Text(labels.error, color = MaterialTheme.colorScheme.error)
                     loaded.isEmpty() -> Text(labels.empty)
                     else -> {
-                        if (loaded.size > 1 || search.isNotBlank()) {
+                        if (loaded.size > 1 || search.isNotBlank() || loaded.any { it.tags.isNotEmpty() }) {
                             ConversationSearchField(search, { search = it }, labels.search, labels.clear)
                         }
-                        val matching = loaded.filter { it.name.contains(search.trim(), ignoreCase = true) }
+                        val query = search.trim()
+                        val matching = loaded.filter { character ->
+                            character.name.contains(query, ignoreCase = true) ||
+                                character.tags.any { it.contains(query, ignoreCase = true) }
+                        }
                         if (matching.isEmpty()) Text(labels.noMatches)
                         else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 256.dp)) {
                             items(matching, key = { if (it.saved) "saved:${it.id}" else "recent:${it.id}" }) { character ->
@@ -224,6 +229,16 @@ internal fun <T : Any> CharacterLibraryPicker(
                                                 else character.source?.let { sourceLabel(it) }.orEmpty()
                                                 Text(subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 2,
                                                     overflow = TextOverflow.Ellipsis)
+                                                if (character.tags.isNotEmpty()) {
+                                                    val tags = character.tags.sortedByDescending { it.contains(query, ignoreCase = true) }
+                                                    Text(
+                                                        tags.take(3).joinToString(" · ") { cleanConversationTitle(it) },
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
                                             }
                                         },
                                         enabled = enabled && !removing,

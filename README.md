@@ -57,7 +57,7 @@ Open **Characters → Saved roles** to create, edit, or remove reusable roles. I
 
 Choose **More → Chat settings → World info** to add an entry or import a standalone SillyTavern World Info JSON, including in a card-free chat. Search entries by title, keyword, or content. Open an entry to edit it, set it to always active, disable it, or remove it. The same screen can export the working copy as JSON. ZIP backups and conversation branches preserve the current copy. Use **Copy from chat** to reuse standalone world info from another chat, including an archived one. Each chat keeps its own copy. [SillyTavern World Info](https://docs.sillytavern.app/usage/core-concepts/worldinfo/)
 
-Open **Characters** from the conversation list to start with a card from an existing chat, including an archived chat. Identical card files appear once, using the most recently updated chat.
+Open **Characters** from the conversation list to start with a card from an existing chat, including an archived chat. Identical card files appear once, using the most recently updated chat. Search by character name or by tags stored in the card.
 
 In **Characters**, choose **Create character** to write and save a card for later, or **Import cards** to add PNG or JSON files. Select several files at once to import a batch. The library reports how many cards were added, skipped as duplicates, or failed to import. The menu beside each character can export its card. Select the character when you want to start a chat.
 

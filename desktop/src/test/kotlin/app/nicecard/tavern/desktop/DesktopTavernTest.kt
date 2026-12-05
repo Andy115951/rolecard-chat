@@ -616,7 +616,10 @@ class DesktopTavernTest {
     fun importsMultipleCardsAndReportsDuplicatesAndFailuresIndependentlyOfChats() = runBlocking<Unit> {
         val folder = temporary.newFolder().toPath()
         val store = DesktopStorage(folder.resolve("chats"))
-        val imported = CharacterCards.create("Iona", "Catalogues the fictional archive.", "Welcome.")
+        val source = CharacterCards.create("Iona", "Catalogues the fictional archive.", "Welcome.")
+        val imported = JSONObject(source.decodeToString()).apply {
+            getJSONObject("data").put("tags", org.json.JSONArray(listOf("Archive", "Mystery")))
+        }.toString().encodeToByteArray()
         val cardFile = Files.write(folder.resolve("archive-card.json"), imported)
         val invalid = Files.writeString(folder.resolve("invalid-card.json"), "{}")
         val duplicate = Files.write(folder.resolve("duplicate-card.json"), imported)
@@ -632,6 +635,7 @@ class DesktopTavernTest {
             val cards = tavern.listCharacters()
             assertEquals(setOf("Iona", "Atlas"), cards.map { it.name }.toSet())
             val saved = cards.single { it.name == "Iona" }
+            assertEquals(listOf("Archive", "Mystery"), saved.tags)
             assertTrue(saved.saved)
             assertFalse(saved.isPng)
             assertNull(saved.source)
