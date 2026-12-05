@@ -1382,39 +1382,9 @@ private fun ConversationScreen(
     )
     if (generationOpen) GenerationSettingsDialog(
         initial = chat.conversation.generationSettings(),
-        labels = GenerationSettingsLabels(
-            title = stringResource(R.string.generation_settings),
-            hint = stringResource(R.string.generation_hint),
-            temperature = stringResource(R.string.generation_temperature),
-            temperatureHint = stringResource(R.string.generation_temperature_hint),
-            invalidTemperature = stringResource(R.string.generation_invalid_temperature),
-            maxOutputTokens = stringResource(R.string.generation_max_output_tokens),
-            maxOutputTokensHint = stringResource(R.string.generation_max_output_hint),
-            invalidMaxOutputTokens = stringResource(R.string.generation_invalid_output_limit),
-            defaults = stringResource(R.string.generation_defaults),
-            historyLength = stringResource(R.string.generation_history_length),
-            historyLengthHint = stringResource(R.string.generation_history_hint),
-            historyOption = { length ->
-                val label = when (length) {
-                    HistoryLength.Short -> R.string.generation_history_short
-                    HistoryLength.Standard -> R.string.generation_history_standard
-                    HistoryLength.Extended -> R.string.generation_history_extended
-                }
-                stringResource(label, length.characters)
-            },
-            save = stringResource(R.string.save_chat_title),
-            cancel = stringResource(R.string.cancel),
-            deepSeekThinking = if (state.connection?.supportsDeepSeekThinking == true) DeepSeekThinkingLabels(
-                title = stringResource(R.string.generation_deepseek_thinking),
-                hint = stringResource(R.string.generation_deepseek_thinking_hint),
-                option = { choice ->
-                    stringResource(when (choice) {
-                        DeepSeekThinking.Default -> R.string.generation_thinking_default
-                        DeepSeekThinking.Enabled -> R.string.generation_thinking_on
-                        DeepSeekThinking.Disabled -> R.string.generation_thinking_off
-                    })
-                },
-            ) else null,
+        labels = generationSettingsLabels(
+            forNewChats = false,
+            showThinking = state.connection?.supportsDeepSeekThinking == true,
         ),
         saving = state.working,
         error = state.error?.takeIf { it == R.string.error_generation_save }?.let { stringResource(it) },
@@ -1787,6 +1757,42 @@ private fun worldInfoLabels(): WorldInfoLabels {
     )
 }
 
+@Composable
+private fun generationSettingsLabels(forNewChats: Boolean, showThinking: Boolean = false) = GenerationSettingsLabels(
+    title = stringResource(if (forNewChats) R.string.new_chat_generation else R.string.generation_settings),
+    hint = stringResource(if (forNewChats) R.string.new_chat_generation_hint else R.string.generation_hint),
+    temperature = stringResource(R.string.generation_temperature),
+    temperatureHint = stringResource(R.string.generation_temperature_hint),
+    invalidTemperature = stringResource(R.string.generation_invalid_temperature),
+    maxOutputTokens = stringResource(R.string.generation_max_output_tokens),
+    maxOutputTokensHint = stringResource(R.string.generation_max_output_hint),
+    invalidMaxOutputTokens = stringResource(R.string.generation_invalid_output_limit),
+    defaults = stringResource(R.string.generation_defaults),
+    historyLength = stringResource(R.string.generation_history_length),
+    historyLengthHint = stringResource(R.string.generation_history_hint),
+    historyOption = { length ->
+        val label = when (length) {
+            HistoryLength.Short -> R.string.generation_history_short
+            HistoryLength.Standard -> R.string.generation_history_standard
+            HistoryLength.Extended -> R.string.generation_history_extended
+        }
+        stringResource(label, length.characters)
+    },
+    save = stringResource(R.string.save_chat_title),
+    cancel = stringResource(R.string.cancel),
+    deepSeekThinking = if (showThinking) DeepSeekThinkingLabels(
+        title = stringResource(R.string.generation_deepseek_thinking),
+        hint = stringResource(R.string.generation_deepseek_thinking_hint),
+        option = { choice ->
+            stringResource(when (choice) {
+                DeepSeekThinking.Default -> R.string.generation_thinking_default
+                DeepSeekThinking.Enabled -> R.string.generation_thinking_on
+                DeepSeekThinking.Disabled -> R.string.generation_thinking_off
+            })
+        },
+    ) else null,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
@@ -1798,6 +1804,7 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
     var model by rememberSaveable { mutableStateOf(saved?.model ?: firstProvider.model) }
     var apiKey by remember { mutableStateOf("") }
     var menuOpen by remember { mutableStateOf(false) }
+    var defaultsOpen by rememberSaveable { mutableStateOf(false) }
     val hasSavedKey = state.profiles.forAddress(address) != null
     val checking = state.connectionTest == ConnectionTest.Checking
     DisposableEffect(tavern) {
@@ -1819,6 +1826,11 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                 style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Serif),
             )
             Text(stringResource(if (forChat) R.string.chat_connection_hint else R.string.connection_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!forChat && state.pendingSend == null) TextButton(
+                onClick = { defaultsOpen = true },
+                enabled = !state.working && !checking,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(stringResource(R.string.new_chat_generation)) }
             val invalid = state.error == R.string.error_profile || state.connectionTest == ConnectionTest.Invalid
             ExposedDropdownMenuBox(
                 expanded = menuOpen,
@@ -1947,6 +1959,14 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
         }
         if (state.working) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
+    if (defaultsOpen) GenerationSettingsDialog(
+        initial = state.newChatGeneration,
+        labels = generationSettingsLabels(forNewChats = true),
+        saving = state.working,
+        error = state.error?.takeIf { it == R.string.error_save_new_chat_generation }?.let { stringResource(it) },
+        onDismiss = { defaultsOpen = false },
+        onSave = { settings -> tavern.changeNewChatGeneration(settings) { defaultsOpen = false } },
+    )
 }
 
 private fun ModelCatalog.Failure.message(): Int = when (this) {

@@ -81,6 +81,7 @@ internal data class TavernState(
     val showConnection: Boolean = false,
     val connectionChatId: String? = null,
     val profiles: ConnectionProfiles = ConnectionProfiles(),
+    val newChatGeneration: GenerationSettings = GenerationSettings(),
     val connectionTest: ConnectionTest? = null,
     val pendingSend: SendAction? = null,
     val draft: String = "",
@@ -135,6 +136,13 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 } catch (failure: Exception) {
                     if (failure is CancellationException) throw failure
                     setError(R.string.error_load_connection)
+                }
+                try {
+                    val generation = withContext(Dispatchers.IO) { storage.loadNewChatGeneration() }
+                    mutable.update { it.copy(newChatGeneration = generation) }
+                } catch (failure: Exception) {
+                    if (failure is CancellationException) throw failure
+                    setError(R.string.error_load_new_chat_generation)
                 }
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
@@ -462,13 +470,18 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             ChatTurn("assistant", addNames(opening, imported.card.chatName, imported.openingRole.name)),
         )
         openCreatedChat(
-            ChatBackup(imported.bytes, turns, userName = imported.openingRole.name, userPersona = imported.openingRole.description),
+            ChatBackup(
+                imported.bytes, turns, userName = imported.openingRole.name, userPersona = imported.openingRole.description,
+                generationSettings = ui.value.newChatGeneration,
+            ),
             imported.card,
         )
     }
 
     fun startPlainChat() {
-        work(R.string.error_storage) { openCreatedChat(ChatBackup(null, emptyList()), null) }
+        work(R.string.error_storage) {
+            openCreatedChat(ChatBackup(null, emptyList(), generationSettings = ui.value.newChatGeneration), null)
+        }
     }
 
     fun importConversation(uri: Uri, cardConversationId: String?, libraryCardId: String?) = work(
@@ -718,6 +731,15 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             val conversation = chat.conversation.copy(replyInstructions = instructions, updatedAt = updatedAt)
             mutable.update { it.copy(active = chat.copy(conversation = conversation)) }
             refreshConversations()
+            onSaved()
+        }
+    }
+
+    fun changeNewChatGeneration(settings: GenerationSettings, onSaved: () -> Unit) {
+        if (ui.value.newChatGeneration == settings) return
+        work(R.string.error_save_new_chat_generation) {
+            withContext(Dispatchers.IO) { storage.saveNewChatGeneration(settings) }
+            mutable.update { it.copy(newChatGeneration = settings) }
             onSaved()
         }
     }

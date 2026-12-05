@@ -9,6 +9,7 @@ import app.nicecard.tavern.ChatDraft
 import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.ChatExports
 import app.nicecard.tavern.ChatLibrary
+import app.nicecard.tavern.GenerationSettings
 import app.nicecard.tavern.LibraryChat
 import app.nicecard.tavern.MarkdownExportLabels
 import app.nicecard.tavern.MessageSearchMatch
@@ -18,9 +19,12 @@ import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.WorldInfoSource
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 import app.nicecard.tavern.readBounded
+import app.nicecard.tavern.readGenerationSettings
 import app.nicecard.tavern.suggestedConversationTitle
+import app.nicecard.tavern.toJson
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import org.json.JSONObject
 import java.io.InputStream
 import java.io.OutputStream
 import java.nio.file.AtomicMoveNotSupportedException
@@ -65,6 +69,21 @@ internal class DesktopStorage(private val root: Path) {
     val savedUserRoles = SavedUserRoles(root.resolve("user-roles.json"), ::publishedLibraries)
     val savedCharacters = SavedCharacterCards(root.resolve(SAVED_CARDS)) {
         publishedLibraries().map { it.resolve(SAVED_CARDS) }
+    }
+
+    private val newChatGenerationFile = root.resolve("new-chat-generation.json")
+
+    fun loadNewChatGeneration(): GenerationSettings = try {
+        Files.newInputStream(newChatGenerationFile).use {
+            readGenerationSettings(JSONObject(it.readBounded(4096).decodeToString()))
+        }
+    } catch (_: NoSuchFileException) {
+        GenerationSettings()
+    }
+
+    fun saveNewChatGeneration(settings: GenerationSettings) {
+        Files.createDirectories(root)
+        writeAtomically(newChatGenerationFile) { it.write(settings.toJson().toString().encodeToByteArray()) }
     }
 
     fun list(): List<SessionSummary> {

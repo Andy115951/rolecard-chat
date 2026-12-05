@@ -1070,49 +1070,9 @@ private fun ColumnScope.ChatPane(
     )
     if (generationOpen) GenerationSettingsDialog(
         initial = active.backup.generationSettings,
-        labels = GenerationSettingsLabels(
-            title = tr("Generation settings", "生成设置"),
-            hint = tr(
-                "Leave temperature or output limit blank to use the model default.",
-                "温度或输出上限留空时，使用模型默认值。",
-            ),
-            temperature = tr("Temperature", "温度"),
-            temperatureHint = tr("Higher values can make replies more varied.", "值越高，回复通常越多变。"),
-            invalidTemperature = tr("Enter a number from 0 to 2.", "请输入 0 到 2 之间的数字。"),
-            maxOutputTokens = tr("Maximum output tokens", "输出 Token 上限"),
-            maxOutputTokensHint = tr("This limit can include reasoning tokens.", "这个上限可能包含推理 Token。"),
-            invalidMaxOutputTokens = tr("Enter a positive whole number.", "请输入正整数。"),
-            defaults = tr("Use model defaults", "使用模型默认值"),
-            historyLength = tr("Chat history sent to the model", "发送给模型的聊天历史"),
-            historyLengthHint = tr(
-                "Longer history can use more input tokens. The latest message is always sent in full.",
-                "历史越长，可能消耗更多输入 Token。最近一条消息始终发送全文。",
-            ),
-            historyOption = { length ->
-                val title = when (length) {
-                    HistoryLength.Short -> tr("Short", "短")
-                    HistoryLength.Standard -> tr("Standard", "标准")
-                    HistoryLength.Extended -> tr("Extended", "长")
-                }
-                val characters = NumberFormat.getIntegerInstance().format(length.characters)
-                tr("$title · $characters chars", "$title · $characters 字符")
-            },
-            save = tr("Save", "保存"),
-            cancel = tr("Cancel", "取消"),
-            deepSeekThinking = if (state.connection?.supportsDeepSeekThinking == true) DeepSeekThinkingLabels(
-                title = tr("DeepSeek thinking", "DeepSeek 推理模式"),
-                hint = tr(
-                    "Thinking can take longer. DeepSeek applies the temperature setting when thinking is off.",
-                    "开启推理可能需要更长时间。关闭推理时，DeepSeek 才会使用温度设置。",
-                ),
-                option = { choice ->
-                    when (choice) {
-                        DeepSeekThinking.Default -> tr("Follow model default", "跟随模型默认设置")
-                        DeepSeekThinking.Enabled -> tr("Thinking on", "开启推理")
-                        DeepSeekThinking.Disabled -> tr("Thinking off", "关闭推理")
-                    }
-                },
-            ) else null,
+        labels = generationSettingsLabels(
+            forNewChats = false,
+            showThinking = state.connection?.supportsDeepSeekThinking == true,
         ),
         saving = state.busy,
         error = state.feedback?.takeIf { it == generationSaveError() },
@@ -1315,6 +1275,55 @@ private fun ColumnScope.ChatPane(
 }
 
 @Composable
+private fun generationSettingsLabels(forNewChats: Boolean, showThinking: Boolean = false) = GenerationSettingsLabels(
+    title = if (forNewChats) tr("New chat defaults", "新会话默认设置") else tr("Generation settings", "生成设置"),
+    hint = if (forNewChats) tr(
+        "New free and character chats start with these settings. Leave fields blank to use the model defaults.",
+        "新开的自由聊天和角色会话会带入这些设置。温度或输出上限留空时，使用模型默认值。",
+    ) else tr(
+        "Leave temperature or output limit blank to use the model default.",
+        "温度或输出上限留空时，使用模型默认值。",
+    ),
+    temperature = tr("Temperature", "温度"),
+    temperatureHint = tr("Higher values can make replies more varied.", "值越高，回复通常越多变。"),
+    invalidTemperature = tr("Enter a number from 0 to 2.", "请输入 0 到 2 之间的数字。"),
+    maxOutputTokens = tr("Maximum output tokens", "输出 Token 上限"),
+    maxOutputTokensHint = tr("This limit can include reasoning tokens.", "这个上限可能包含推理 Token。"),
+    invalidMaxOutputTokens = tr("Enter a positive whole number.", "请输入正整数。"),
+    defaults = tr("Use model defaults", "使用模型默认值"),
+    historyLength = tr("Chat history sent to the model", "发送给模型的聊天历史"),
+    historyLengthHint = tr(
+        "Longer history can use more input tokens. The latest message is always sent in full.",
+        "历史越长，可能消耗更多输入 Token。最近一条消息始终发送全文。",
+    ),
+    historyOption = { length ->
+        val title = when (length) {
+            HistoryLength.Short -> tr("Short", "短")
+            HistoryLength.Standard -> tr("Standard", "标准")
+            HistoryLength.Extended -> tr("Extended", "长")
+        }
+        val characters = NumberFormat.getIntegerInstance().format(length.characters)
+        tr("$title · $characters chars", "$title · $characters 字符")
+    },
+    save = tr("Save", "保存"),
+    cancel = tr("Cancel", "取消"),
+    deepSeekThinking = if (showThinking) DeepSeekThinkingLabels(
+        title = tr("DeepSeek thinking", "DeepSeek 推理模式"),
+        hint = tr(
+            "Thinking can take longer. DeepSeek applies the temperature setting when thinking is off.",
+            "开启推理可能需要更长时间。关闭推理时，DeepSeek 才会使用温度设置。",
+        ),
+        option = { choice ->
+            when (choice) {
+                DeepSeekThinking.Default -> tr("Follow model default", "跟随模型默认设置")
+                DeepSeekThinking.Enabled -> tr("Thinking on", "开启推理")
+                DeepSeekThinking.Disabled -> tr("Thinking off", "关闭推理")
+            }
+        },
+    ) else null,
+)
+
+@Composable
 private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
     val saved = state.configurationProfile
     val forChat = state.configurationChatId != null
@@ -1323,6 +1332,7 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
     var model by remember { mutableStateOf(saved?.model ?: preset.model) }
     var key by remember { mutableStateOf("") }
     var menu by remember { mutableStateOf(false) }
+    var defaultsOpen by remember { mutableStateOf(false) }
     val checking = state.connectionTest == ConnectionTest.Checking
     val invalid = state.connectionTest == ConnectionTest.Invalid
     AlertDialog(
@@ -1340,6 +1350,12 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                     ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+
+                if (!forChat && state.pending == null) TextButton(
+                    onClick = { defaultsOpen = true },
+                    enabled = !state.busy && !checking,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(tr("New chat defaults", "新会话默认设置")) }
                 Column {
                     FilledTonalButton(onClick = { menu = true }, enabled = !state.busy) { Text(providerName(preset)) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -1458,6 +1474,14 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
             }
         },
         dismissButton = { TextButton(onClick = tavern::cancelConfiguration, enabled = !state.busy) { Text(tr("Cancel", "取消")) } },
+    )
+    if (defaultsOpen) GenerationSettingsDialog(
+        initial = state.newChatGeneration,
+        labels = generationSettingsLabels(forNewChats = true),
+        saving = state.busy,
+        error = state.feedback?.takeIf { it == newChatGenerationSaveError() },
+        onDismiss = { defaultsOpen = false },
+        onSave = { settings -> tavern.changeNewChatGeneration(settings) { defaultsOpen = false } },
     )
 }
 

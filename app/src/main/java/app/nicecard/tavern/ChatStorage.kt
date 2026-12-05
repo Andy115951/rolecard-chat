@@ -22,6 +22,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.io.File
 import java.io.InputStream
 import java.nio.file.Files
@@ -360,6 +361,7 @@ internal abstract class TavernDatabase : RoomDatabase() {
 
 internal class ChatStorage(private val context: Context) {
     private val db = TavernDatabase.get(context)
+    private val settings = context.getSharedPreferences("nicecard-settings", Context.MODE_PRIVATE)
     private val drafts = context.getSharedPreferences("nicecard-drafts", Context.MODE_PRIVATE)
     private val cards = File(context.filesDir, "cards")
     private val restoredCardRoot = context.filesDir.toPath().resolve("restored-character-cards")
@@ -387,6 +389,14 @@ internal class ChatStorage(private val context: Context) {
                 }
             }
         }
+    }
+
+    fun loadNewChatGeneration(): GenerationSettings =
+        settings.getString("new-chat-generation", null)?.let { readGenerationSettings(JSONObject(it)) }
+            ?: GenerationSettings()
+
+    fun saveNewChatGeneration(generation: GenerationSettings) {
+        check(settings.edit().putString("new-chat-generation", generation.toJson().toString()).commit())
     }
 
     fun loadDraft(id: String, afterUserTurn: Int): String =

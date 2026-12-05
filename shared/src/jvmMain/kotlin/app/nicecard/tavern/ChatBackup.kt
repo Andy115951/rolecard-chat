@@ -207,11 +207,7 @@ object ChatBackups {
                 backup.replyInstructions.takeIf(String::isNotBlank)?.let { put("replyInstructions", it) }
                 val generation = backup.generationSettings
                 if (generation != GenerationSettings()) {
-                    put("generationSettings", JSONObject()
-                        .put("temperature", generation.temperature)
-                        .put("maxOutputTokens", generation.maxOutputTokens)
-                        .put("historyLength", generation.historyLength.storedId)
-                        .put("deepSeekThinking", generation.deepSeekThinking.storedId))
+                    put("generationSettings", generation.toJson())
                 }
             }
             .toString().encodeToByteArray()
@@ -295,13 +291,7 @@ object ChatBackups {
         val title = (manifest.opt("title") as? String)?.let(::cleanConversationTitle)?.ifBlank { null }
         val userName = (manifest.opt("userName") as? String)?.let(::cleanConversationTitle).orEmpty()
         val generation = if (manifest.has("generationSettings")) {
-            val settings = manifest.getJSONObject("generationSettings")
-            GenerationSettings(
-                temperature = settings.opt("temperature")?.let { (it as Number).toDouble() },
-                maxOutputTokens = settings.opt("maxOutputTokens")?.let { it as Int },
-                historyLength = HistoryLength.fromId(settings.opt("historyLength") as? String),
-                deepSeekThinking = DeepSeekThinking.fromId(settings.opt("deepSeekThinking") as? String),
-            )
+            readGenerationSettings(manifest.getJSONObject("generationSettings"))
         } else GenerationSettings()
         val replyInstructions = if (manifest.has("replyInstructions")) {
             (manifest.get("replyInstructions") as String).also { require(it.length <= MAX_REPLY_INSTRUCTIONS_LENGTH) }

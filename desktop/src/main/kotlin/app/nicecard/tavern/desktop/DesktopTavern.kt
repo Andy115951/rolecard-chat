@@ -75,6 +75,7 @@ internal data class DesktopState(
     val sessions: List<SessionSummary> = emptyList(),
     val active: DesktopSession? = null,
     val profiles: ConnectionProfiles = ConnectionProfiles(),
+    val newChatGeneration: GenerationSettings = GenerationSettings(),
     val connectionTest: ConnectionTest? = null,
     val connectionNotice: String? = null,
     val configuring: Boolean = false,
@@ -127,6 +128,13 @@ internal class DesktopTavern(
                     if (failure is CancellationException) throw failure
                     feedback(savedRolesError())
                 }
+                try {
+                    val generation = withContext(Dispatchers.IO) { storage.loadNewChatGeneration() }
+                    state.update { it.copy(newChatGeneration = generation) }
+                } catch (failure: Exception) {
+                    if (failure is CancellationException) throw failure
+                    feedback(tr("Couldn’t load new chat defaults.", "无法读取新会话默认设置。"))
+                }
                 val profiles = withContext(Dispatchers.IO) { connections.load() }
                 state.update { it.copy(profiles = profiles) }
             } catch (failure: Exception) {
@@ -139,7 +147,8 @@ internal class DesktopTavern(
     }
 
     fun newChat() = work(tr("Couldn’t start a chat.", "无法新建会话。")) {
-        openNew(withContext(Dispatchers.IO) { storage.create(ChatBackup(null, emptyList())) })
+        val backup = ChatBackup(null, emptyList(), generationSettings = state.value.newChatGeneration)
+        openNew(withContext(Dispatchers.IO) { storage.create(backup) })
     }
 
     suspend fun findConversationMessages(ids: List<UUID>, term: String) = withContext(Dispatchers.IO) {
@@ -446,7 +455,10 @@ internal class DesktopTavern(
             addNames(it, selection.card.chatName, selection.openingRole.name)
         }
         val turns = opening?.let { listOf(ChatTurn("assistant", it)) }.orEmpty()
-        val backup = ChatBackup(selection.bytes, turns, userName = selection.openingRole.name, userPersona = selection.openingRole.description)
+        val backup = ChatBackup(
+            selection.bytes, turns, userName = selection.openingRole.name, userPersona = selection.openingRole.description,
+            generationSettings = state.value.newChatGeneration,
+        )
         openNew(withContext(Dispatchers.IO) { storage.create(backup) })
     }
 
@@ -601,6 +613,15 @@ internal class DesktopTavern(
             val saved = withContext(Dispatchers.IO) { storage.save(session, session.backup.copy(replyInstructions = instructions)) }
             state.update { it.copy(active = saved) }
             refresh()
+            onSaved()
+        }
+    }
+
+    fun changeNewChatGeneration(settings: GenerationSettings, onSaved: () -> Unit) {
+        if (state.value.newChatGeneration == settings) return
+        work(newChatGenerationSaveError()) {
+            withContext(Dispatchers.IO) { storage.saveNewChatGeneration(settings) }
+            state.update { it.copy(newChatGeneration = settings) }
             onSaved()
         }
     }
@@ -1139,6 +1160,8 @@ internal fun outputLimitError() = tr(
 )
 
 private fun chatModelSaveError() = tr("Couldn’t save this chat’s model.", "无法保存此会话的模型。")
+
+internal fun newChatGenerationSaveError() = tr("Couldn’t save new chat defaults.", "无法保存新会话默认设置。")
 
 internal fun branchChatError() = tr("Couldn’t create a branch from this message.", "无法从这条消息创建分支。")
 

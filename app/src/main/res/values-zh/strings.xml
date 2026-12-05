@@ -97,6 +97,10 @@
     <string name="generation_thinking_on">开启推理</string>
     <string name="generation_thinking_off">关闭推理</string>
     <string name="generation_hint">温度或输出上限留空时，使用模型默认值。</string>
+    <string name="new_chat_generation">新会话默认设置</string>
+    <string name="new_chat_generation_hint">新开的自由聊天和角色会话会带入这些设置。温度或输出上限留空时，使用模型默认值。</string>
+    <string name="error_load_new_chat_generation">无法读取新会话默认设置。</string>
+    <string name="error_save_new_chat_generation">无法保存新会话默认设置。</string>
     <string name="generation_temperature">温度</string>
     <string name="generation_temperature_hint">值越高，回复通常越多变。</string>
     <string name="generation_invalid_temperature">请输入 0 到 2 之间的数字。</string>

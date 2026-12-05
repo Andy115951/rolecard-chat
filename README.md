@@ -34,6 +34,8 @@ Use **Model connection for this chat** in the model menu to set up the current c
 
 Use **More → Chat settings → Generation settings** to adjust temperature and the maximum output tokens for the current conversation. Leave either field blank or choose **Use model defaults**. Branches and ZIP backups carry the settings. Depending on the model, the output limit may include reasoning, and some models ignore temperature in thinking mode. [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) · [DeepSeek thinking mode](https://api-docs.deepseek.com/guides/thinking_mode/)
 
+From the chat list, open **Model connection → New chat defaults** to choose the starting temperature, maximum output tokens and history length. Every fresh free chat or character chat gets its own copy. Existing chats, branches and imported backups keep their own settings.
+
 With a direct DeepSeek connection using `deepseek-flash` or `deepseek-v4-pro`, **Generation settings** also lets you follow the model default, turn thinking on, or turn it off for this chat. Branches and ZIP backups keep the choice. [DeepSeek thinking mode](https://api-docs.deepseek.com/guides/thinking_mode/)
 
 To remove a configuration, choose it from **Saved models** in **Model connection**, then select **Remove saved model**. The API key is removed when you remove the final model at that address. If you remove the default, the confirmation shows which saved model will take its place.

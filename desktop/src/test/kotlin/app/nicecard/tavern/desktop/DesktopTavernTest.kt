@@ -2065,6 +2065,47 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun newChatDefaultsPersistAndOnlyApplyToFreshChats() = runBlocking {
+        val folder = temporary.newFolder().toPath()
+        val store = DesktopStorage(folder.resolve("chats"))
+        val savedGeneration = GenerationSettings(maxOutputTokens = 256, historyLength = HistoryLength.Short)
+        val saved = store.create(ChatBackup(null, listOf(ChatTurn("user", "Where is the atlas?")), generationSettings = savedGeneration))
+        val defaults = GenerationSettings(temperature = 0.25, maxOutputTokens = 900, historyLength = HistoryLength.Extended)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val first = DesktopTavern(scope, store, TestConnections())
+            withTimeout(5_000) { first.state.first { !it.busy } }
+            requireNotNull(first.open(saved.summary.id)).join()
+            first.draft("Keep the map nearby.")
+            first.changeNewChatGeneration(defaults) {}
+            withTimeout(5_000) { first.state.first { !it.busy && it.newChatGeneration == defaults } }
+            assertEquals(savedGeneration, first.state.value.active?.backup?.generationSettings)
+            assertEquals("Keep the map nearby.", first.state.value.draft)
+
+            val reopened = DesktopTavern(scope, store, TestConnections())
+            withTimeout(5_000) { reopened.state.first { !it.busy } }
+            assertEquals(defaults, reopened.state.value.newChatGeneration)
+            requireNotNull(reopened.newChat()).join()
+            val fresh = requireNotNull(reopened.state.value.active)
+            assertEquals(defaults, store.open(fresh.summary.id).backup.generationSettings)
+
+            val card = folder.resolve("archive.json")
+            Files.write(card, CharacterCards.create("Mira", "Maps the old library.", "Welcome to the archive."))
+            requireNotNull(reopened.importCard(card)).join()
+            assertEquals(defaults, reopened.state.value.active?.backup?.generationSettings)
+            assertEquals("Mira", reopened.state.value.active?.card?.name)
+
+            val export = folder.resolve("archive-chat.zip")
+            store.export(export, saved.backup, ChatExportFormat.Backup)
+            requireNotNull(reopened.importConversation(export)).join()
+            assertEquals(savedGeneration, reopened.state.value.active?.backup?.generationSettings)
+            assertEquals(defaults, reopened.state.value.newChatGeneration)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun conversationMemoryReplyInstructionsAndGenerationSettingsAreIndependentInBranches() = runBlocking {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val history = listOf(
