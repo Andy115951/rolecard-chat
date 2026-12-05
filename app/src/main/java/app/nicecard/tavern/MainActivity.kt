@@ -18,6 +18,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -83,6 +84,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -138,6 +140,7 @@ import app.nicecard.tavern.ui.EditMessageLabels
 import app.nicecard.tavern.ui.EditMessageSuggestion
 import app.nicecard.tavern.ui.ModelCatalogLabels
 import app.nicecard.tavern.ui.ModelCatalogPicker
+import app.nicecard.tavern.ui.ConversationActionsMenu
 import app.nicecard.tavern.ui.ConversationSearchField
 import app.nicecard.tavern.ui.ConfirmRemovalDialog
 import app.nicecard.tavern.ui.ConnectionRemovalLabels
@@ -630,6 +633,7 @@ private fun HomeScreen(
     exportLibraryCard: (LibraryCharacter<Conversation>) -> Unit,
     tavern: TavernViewModel,
 ) {
+    var renameId by rememberSaveable { mutableStateOf<String?>(null) }
     val characters: @Composable () -> Unit = {
         CharacterLibraryAction(tavern, state, pickLibraryCard, pickLibraryHistory, exportLibraryCard)
     }
@@ -769,33 +773,51 @@ private fun HomeScreen(
                 }
                 items(matching, key = { it.id }) { recent ->
                     val messageMatch = messageMatches[recent.id]
+                    val title = conversationTitle(recent)
                     Card(
-                        onClick = { tavern.open(recent, messageMatch?.messageIndex) },
-                        enabled = !state.working,
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
-                            Modifier.padding(16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            val title = conversationTitle(recent)
-                            Avatar(title, tavern.imageFile(recent))
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                messageMatch?.let { MessageSearchExcerpt(it) }
-                                val activity = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(recent.updatedAt)
-                                Text(
-                                    when {
-                                        recent.isArchived && !archivedOnly -> stringResource(R.string.archived_activity, activity)
-                                        recent.isPinned -> stringResource(R.string.pinned_activity, activity)
-                                        else -> activity
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                            Row(
+                                modifier = Modifier.weight(1f)
+                                    .clickable(
+                                        enabled = !state.working,
+                                        role = Role.Button,
+                                        onClick = { tavern.open(recent, messageMatch?.messageIndex) },
+                                    )
+                                    .padding(start = 16.dp, top = 16.dp, bottom = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Avatar(title, tavern.imageFile(recent))
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    messageMatch?.let { MessageSearchExcerpt(it) }
+                                    val activity = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(recent.updatedAt)
+                                    Text(
+                                        when {
+                                            recent.isArchived && !archivedOnly -> stringResource(R.string.archived_activity, activity)
+                                            recent.isPinned -> stringResource(R.string.pinned_activity, activity)
+                                            else -> activity
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
+                            ConversationActionsMenu(
+                                description = stringResource(R.string.conversation_actions, title),
+                                enabled = !state.working,
+                                label = { stringResource(chatOptionLabel(it, recent)) },
+                                onRename = { renameId = recent.id },
+                                onTogglePin = { tavern.setPinned(!recent.isPinned, recent) },
+                                onToggleArchive = { tavern.setArchived(!recent.isArchived, recent) },
+                            )
                         }
                     }
                 }
@@ -803,6 +825,29 @@ private fun HomeScreen(
             if (!archivedOnly && !compactHeight) actions(Modifier.padding(horizontal = 24.dp))
         }
     }
+    state.conversations.firstOrNull { it.id == renameId }?.let { conversation ->
+        RenameChatDialog(
+            title = conversation.title,
+            dismiss = { renameId = null },
+            save = { title ->
+                renameId = null
+                tavern.renameConversation(title, conversation)
+            },
+        )
+    }
+}
+
+@Composable
+private fun RenameChatDialog(title: String, dismiss: () -> Unit, save: (String) -> Unit) {
+    EditChatLabelDialog(
+        initialValue = title,
+        heading = stringResource(R.string.rename_chat),
+        fieldLabel = stringResource(R.string.chat_title),
+        saveLabel = stringResource(R.string.save_chat_title),
+        dismissLabel = stringResource(R.string.cancel),
+        onDismiss = dismiss,
+        onSave = save,
+    )
 }
 
 private fun exportDocument(mime: String, filename: String) = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
@@ -1546,14 +1591,10 @@ private fun ConversationScreen(
             )
         },
     )
-    if (renaming) EditChatLabelDialog(
-        initialValue = chat.conversation.title,
-        heading = stringResource(R.string.rename_chat),
-        fieldLabel = stringResource(R.string.chat_title),
-        saveLabel = stringResource(R.string.save_chat_title),
-        dismissLabel = stringResource(R.string.cancel),
-        onDismiss = { renaming = false },
-        onSave = { renaming = false; tavern.renameConversation(it) },
+    if (renaming) RenameChatDialog(
+        title = chat.conversation.title,
+        dismiss = { renaming = false },
+        save = { renaming = false; tavern.renameConversation(it) },
     )
     if (editingRole) {
         UserRoleDialog(

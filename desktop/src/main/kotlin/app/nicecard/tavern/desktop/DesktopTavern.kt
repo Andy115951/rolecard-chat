@@ -559,14 +559,19 @@ internal class DesktopTavern(
         }
     }
 
-    fun renameConversation(value: String) {
-        val session = state.value.active ?: return
+    fun renameConversation(value: String, target: SessionSummary? = state.value.active?.summary): Job? {
+        target ?: return null
         val title = cleanConversationTitle(value)
-        if (title.isEmpty() || title == session.summary.title) return
-        work(tr("Couldn’t rename this chat.", "无法重命名此会话。")) {
-            val summary = withContext(Dispatchers.IO) { storage.rename(session, title) }
-            state.update { it.copy(active = session.copy(summary = summary)) }
-            refresh()
+        if (title.isEmpty() || title == target.title) return null
+        return work(tr("Couldn’t rename this chat.", "无法重命名此会话。")) {
+            val summary = withContext(Dispatchers.IO) { storage.rename(target, title) }
+            state.update { current ->
+                val active = current.active
+                current.copy(
+                    active = if (active?.summary?.id == summary.id) active.copy(summary = summary) else active,
+                    sessions = current.sessions.map { if (it.id == summary.id) summary else it },
+                )
+            }
         }
     }
 
@@ -657,14 +662,14 @@ internal class DesktopTavern(
         }
     }
 
-    fun setPinned(pinned: Boolean): Job? {
-        val session = state.value.active ?: return null
-        if (session.summary.isPinned == pinned) return null
+    fun setPinned(pinned: Boolean, target: SessionSummary? = state.value.active?.summary): Job? {
+        if (target == null || target.isPinned == pinned) return null
         return work(tr("Couldn’t change the pinned status.", "无法更改会话的置顶状态。")) {
-            val summary = withContext(Dispatchers.IO) { storage.setPinned(session, pinned) }
+            val summary = withContext(Dispatchers.IO) { storage.setPinned(target, pinned) }
             state.update { current ->
+                val active = current.active
                 current.copy(
-                    active = session.copy(summary = summary),
+                    active = if (active?.summary?.id == summary.id) active.copy(summary = summary) else active,
                     sessions = current.sessions.map { if (it.id == summary.id) summary else it },
                     feedback = if (pinned) tr("Chat pinned.", "会话已置顶。") else tr("Chat unpinned.", "已取消置顶。"),
                 )
@@ -672,17 +677,17 @@ internal class DesktopTavern(
         }
     }
 
-    fun setArchived(archived: Boolean) {
-        val session = state.value.active ?: return
-        if (session.summary.isArchived == archived) return
-        work(tr("Couldn’t move this chat.", "无法移动此会话。")) {
-            if (!drafts.flush()) return@work
-            val summary = withContext(Dispatchers.IO) { storage.setArchived(session, archived) }
+    fun setArchived(archived: Boolean, target: SessionSummary? = state.value.active?.summary): Job? {
+        if (target == null || target.isArchived == archived) return null
+        return work(tr("Couldn’t move this chat.", "无法移动此会话。")) {
+            if (state.value.active?.summary?.id == target.id && !drafts.flush()) return@work
+            val summary = withContext(Dispatchers.IO) { storage.setArchived(target, archived) }
             state.update { current ->
+                val closesActive = current.active?.summary?.id == summary.id
                 current.copy(
                     sessions = current.sessions.map { if (it.id == summary.id) summary else it },
-                    active = null,
-                    draft = "",
+                    active = if (closesActive) null else current.active,
+                    draft = if (closesActive) "" else current.draft,
                     feedback = if (archived) tr("Chat archived.", "会话已归档。")
                     else tr("Chat restored to the list.", "会话已移回列表。"),
                 )

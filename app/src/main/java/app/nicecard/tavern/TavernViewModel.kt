@@ -671,14 +671,23 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             readingPosition = storage.loadReadingPosition(conversation.id),
         )
 
-    fun renameConversation(value: String) {
-        val chat = ui.value.active ?: return
+    fun renameConversation(value: String, conversation: Conversation? = ui.value.active?.conversation) {
+        conversation ?: return
         val title = cleanConversationTitle(value)
-        if (title.isEmpty() || title == chat.conversation.title) return
+        if (title.isEmpty() || title == conversation.title) return
         work(R.string.error_storage) {
-            check(storage.dao.rename(chat.conversation.id, title) == 1)
-            mutable.update { it.copy(active = chat.copy(conversation = chat.conversation.copy(title = title))) }
-            refreshConversations()
+            check(storage.dao.rename(conversation.id, title) == 1)
+            mutable.update { state ->
+                val active = state.active
+                state.copy(
+                    active = if (active?.conversation?.id == conversation.id) {
+                        active.copy(conversation = active.conversation.copy(title = title))
+                    } else active,
+                    conversations = state.conversations.map {
+                        if (it.id == conversation.id) it.copy(title = title) else it
+                    },
+                )
+            }
         }
     }
 
@@ -784,34 +793,37 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
-    fun setPinned(pinned: Boolean) {
-        val chat = ui.value.active ?: return
-        val conversation = chat.conversation
-        if (conversation.isPinned == pinned) return
+    fun setPinned(pinned: Boolean, conversation: Conversation? = ui.value.active?.conversation) {
+        if (conversation == null || conversation.isPinned == pinned) return
         work(R.string.error_storage) {
             check(storage.dao.setPinned(conversation.id, pinned) == 1)
-            val updated = conversation.copy(isPinned = pinned)
             mutable.update { state ->
+                val active = state.active
                 state.copy(
-                    active = chat.copy(conversation = updated),
-                    conversations = state.conversations.map { if (it.id == updated.id) updated else it },
+                    active = if (active?.conversation?.id == conversation.id) {
+                        active.copy(conversation = active.conversation.copy(isPinned = pinned))
+                    } else active,
+                    conversations = state.conversations.map {
+                        if (it.id == conversation.id) it.copy(isPinned = pinned) else it
+                    },
                     notice = if (pinned) R.string.chat_pinned else R.string.chat_unpinned,
                 )
             }
         }
     }
 
-    fun setArchived(archived: Boolean) {
-        val conversation = ui.value.active?.conversation ?: return
-        if (conversation.isArchived == archived) return
+    fun setArchived(archived: Boolean, conversation: Conversation? = ui.value.active?.conversation) {
+        if (conversation == null || conversation.isArchived == archived) return
         work(R.string.error_storage) {
             check(storage.dao.setArchived(conversation.id, archived) == 1)
-            val updated = conversation.copy(isArchived = archived)
             mutable.update { state ->
+                val closesActive = state.active?.conversation?.id == conversation.id
                 state.copy(
-                    conversations = state.conversations.map { if (it.id == updated.id) updated else it },
-                    active = null,
-                    draft = "",
+                    conversations = state.conversations.map {
+                        if (it.id == conversation.id) it.copy(isArchived = archived) else it
+                    },
+                    active = if (closesActive) null else state.active,
+                    draft = if (closesActive) "" else state.draft,
                     notice = if (archived) R.string.chat_archived else R.string.chat_unarchived,
                 )
             }

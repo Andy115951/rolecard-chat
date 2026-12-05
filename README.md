@@ -101,15 +101,15 @@ Open a saved card’s menu in **Characters** and choose **Edit character**. The 
 
 Finished replies display headings, emphasis, lists, quotes, and code. Select a passage to copy it, open **Message actions → Copy message** to copy the original text, or use **Copy code** on a code block. Select an HTTP or HTTPS Markdown link to review its address, then choose **Open link** to open it. Images use their text labels.
 
-Search the conversation list by title or message text. A matching conversation shows its newest matching message and opens at that message. Search from the main list to include archived chats. They are marked and grouped after regular results. Open **Archived** to limit the search to archived chats. To rename a chat, open **More → Chat settings → Rename chat**. Free chats use a short excerpt of the first message you send as their default title.
+Search the conversation list by title or message text. A matching conversation shows its newest matching message and opens at that message. Search from the main list to include archived chats. They are marked and grouped after regular results. Open **Archived** to limit the search to archived chats. Free chats use a short excerpt of the first message you send as their default title.
 
-Choose **More → Chat settings → Pin chat** to keep a conversation above your other chats. Use the same menu to unpin it. A pinned chat stays pinned when you archive it or move it back.
+Open the **⋯** menu beside a chat to rename, pin, unpin, or archive it directly from the list. Pinning keeps the conversation above your other chats. The menu also works in search results and offers **Move to chats** for archived conversations.
 
 In a conversation, choose **More → Find in chat** to search message text. Results show the speaker and a short preview, with newer messages first. Select a result to jump to the original message. When reading older messages, select **Jump to latest** to return to the end of the conversation.
 
 Each chat remembers where you stopped reading on this device. Reopen the chat to continue there, or choose **Jump to latest** to reopen at the end next time. Opening a message match from the chat list takes you straight to that message.
 
-Use **More → Archive chat** to move a conversation out of the main list. Open **Archived** to find and continue it, or choose **More → Move to chats** to bring it back. An imported ZIP opens as a regular chat.
+Use **More → Archive chat** to move a conversation out of the main list. Open **Archived** to find and continue it, or choose **More → Move to chats** to bring it back. A pinned chat stays pinned when you archive it or move it back. An imported ZIP opens as a regular chat.
 
 To remove a chat from this device, open it under **Archived**, choose **More → Delete permanently**, and confirm. This deletes that conversation and its draft. You can still open a ZIP you exported earlier.
 

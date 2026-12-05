@@ -52,6 +52,7 @@
     <string name="clear_search">Clear</string>
     <string name="no_matching_chats">No matching chats. Try another word or phrase.</string>
     <string name="error_search_chats">Couldn’t search messages.</string>
+    <string name="conversation_actions">Chat actions for %1$s</string>
     <string name="rename_chat">Rename chat</string>
     <string name="pin_chat">Pin chat</string>
     <string name="unpin_chat">Unpin chat</string>

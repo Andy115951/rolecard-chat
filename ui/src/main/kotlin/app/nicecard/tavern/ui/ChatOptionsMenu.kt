@@ -10,6 +10,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -22,12 +23,55 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 
 internal enum class ChatOption {
     FindMessages, BookmarkedMessages, ContinueCharacter, NewCharacterChat, CardDetails, EditCharacter, Rename, TogglePin, SaveCharacter, MyRole, ReplyInstructions, Memory, WorldInfo, Generation, RequestPreview,
     ExportBackup, ExportMarkdown, ExportSillyTavern, ExportCard, ImportSillyTavern, ToggleArchive, Delete,
+}
+
+@Composable
+internal fun ConversationActionsMenu(
+    description: String,
+    enabled: Boolean,
+    label: @Composable (ChatOption) -> String,
+    onRename: () -> Unit,
+    onTogglePin: () -> Unit,
+    onToggleArchive: () -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    @Composable
+    fun Item(option: ChatOption, action: () -> Unit) {
+        DropdownMenuItem(
+            text = { Text(label(option)) },
+            enabled = enabled,
+            modifier = Modifier.heightIn(min = 48.dp),
+            onClick = {
+                expanded = false
+                action()
+            },
+        )
+    }
+
+    Box {
+        IconButton(
+            onClick = { expanded = true },
+            enabled = enabled,
+            modifier = Modifier.semantics { contentDescription = description },
+        ) {
+            Text("⋯", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.headlineSmall)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            Item(ChatOption.Rename, onRename)
+            Item(ChatOption.TogglePin, onTogglePin)
+            Item(ChatOption.ToggleArchive, onToggleArchive)
+        }
+    }
 }
 
 private enum class ChatOptionGroup { Settings, Files }

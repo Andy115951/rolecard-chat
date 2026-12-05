@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -122,6 +123,7 @@ import app.nicecard.tavern.ui.CharacterAvatar
 import app.nicecard.tavern.ui.CharacterCardInfoDialog
 import app.nicecard.tavern.ui.CharacterCardInfoLabels
 import app.nicecard.tavern.ui.CharacterLabels
+import app.nicecard.tavern.ui.ConversationActionsMenu
 import app.nicecard.tavern.ui.ConversationSearchField
 import app.nicecard.tavern.ui.ConfirmRemovalDialog
 import app.nicecard.tavern.ui.ConnectionRemovalLabels
@@ -165,6 +167,7 @@ import java.awt.datatransfer.StringSelection
 import java.io.File
 import java.nio.file.Path
 import java.text.DateFormat
+import java.util.UUID
 import java.text.NumberFormat
 import javax.swing.JFileChooser
 import javax.swing.JOptionPane
@@ -220,8 +223,22 @@ fun main() = application {
 }
 
 @Composable
+private fun RenameChatDialog(title: String, dismiss: () -> Unit, save: (String) -> Unit) {
+    EditChatLabelDialog(
+        initialValue = title,
+        heading = tr("Rename chat", "重命名会话"),
+        fieldLabel = tr("Chat title", "会话标题"),
+        saveLabel = tr("Save", "保存"),
+        dismissLabel = tr("Cancel", "取消"),
+        onDismiss = dismiss,
+        onSave = save,
+    )
+}
+
+@Composable
 private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
     var showList by remember { mutableStateOf(true) }
+    var renameId by remember { mutableStateOf<UUID?>(null) }
     var search by remember { mutableStateOf("") }
     var archivedOnly by remember { mutableStateOf(false) }
     var showCreateCharacter by remember { mutableStateOf(false) }
@@ -470,38 +487,53 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                         }
                         items(matching, key = { it.id }) { session ->
                             val messageMatch = messageMatches[session.id]
-                            FilledTonalButton(
-                                onClick = {
-                                    showList = false
-                                    tavern.open(session.id, messageMatch?.messageIndex)
-                                },
-                                enabled = interactive,
+                            val title = sessionTitle(session)
+                            Row(
                                 modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Row(
-                                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
+                                FilledTonalButton(
+                                    onClick = {
+                                        showList = false
+                                        tavern.open(session.id, messageMatch?.messageIndex)
+                                    },
+                                    enabled = interactive,
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                 ) {
-                                    val title = sessionTitle(session)
-                                    CharacterAvatar(title, imageKey = session.id, size = 34.dp) {
-                                        tavern.readSessionPortrait(session.id)?.let(::decodeCardPortrait)
-                                    }
-                                    Column(Modifier.weight(1f)) {
-                                        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        messageMatch?.let { MessageSearchExcerpt(it) }
-                                        val activity = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-                                            .format(session.updatedAt)
-                                        Text(
-                                            when {
-                                                session.isArchived && !archivedOnly -> tr("Archived · $activity", "已归档 · $activity")
-                                                session.isPinned -> tr("Pinned · $activity", "已置顶 · $activity")
-                                                else -> activity
-                                            },
-                                            style = MaterialTheme.typography.bodySmall,
-                                        )
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        CharacterAvatar(title, imageKey = session.id, size = 34.dp) {
+                                            tavern.readSessionPortrait(session.id)?.let(::decodeCardPortrait)
+                                        }
+                                        Column(Modifier.weight(1f)) {
+                                            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            messageMatch?.let { MessageSearchExcerpt(it) }
+                                            val activity = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                                                .format(session.updatedAt)
+                                            Text(
+                                                when {
+                                                    session.isArchived && !archivedOnly -> tr("Archived · $activity", "已归档 · $activity")
+                                                    session.isPinned -> tr("Pinned · $activity", "已置顶 · $activity")
+                                                    else -> activity
+                                                },
+                                                style = MaterialTheme.typography.bodySmall,
+                                            )
+                                        }
                                     }
                                 }
+                                ConversationActionsMenu(
+                                    description = tr("Chat actions for $title", "${title}的会话操作"),
+                                    enabled = interactive,
+                                    label = { chatOptionLabel(it, session) },
+                                    onRename = { renameId = session.id },
+                                    onTogglePin = { tavern.setPinned(!session.isPinned, session) },
+                                    onToggleArchive = { tavern.setArchived(!session.isArchived, session) },
+                                )
                             }
                         }
                     }
@@ -579,6 +611,16 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                     search = ""
                     archivedOnly = false
                 }
+            },
+        )
+    }
+    state.sessions.firstOrNull { it.id == renameId }?.let { session ->
+        RenameChatDialog(
+            title = session.title,
+            dismiss = { renameId = null },
+            save = { title ->
+                renameId = null
+                tavern.renameConversation(title, session)
             },
         )
     }
@@ -1264,14 +1306,10 @@ private fun ColumnScope.ChatPane(
             EmbeddedWorldInfoControls(it, state.feedback?.takeIf { it == embeddedWorldInfoSaveError() }, tavern::setEmbeddedLoreEnabled)
         },
     )
-    if (renaming) EditChatLabelDialog(
-        initialValue = active.summary.title,
-        heading = tr("Rename chat", "重命名会话"),
-        fieldLabel = tr("Chat title", "会话标题"),
-        saveLabel = tr("Save", "保存"),
-        dismissLabel = tr("Cancel", "取消"),
-        onDismiss = { renaming = false },
-        onSave = { renaming = false; tavern.renameConversation(it) },
+    if (renaming) RenameChatDialog(
+        title = active.summary.title,
+        dismiss = { renaming = false },
+        save = { renaming = false; tavern.renameConversation(it) },
     )
     if (editingRole) UserRoleDialog(
         currentRole = UserRole(active.backup.userName, active.backup.userPersona),

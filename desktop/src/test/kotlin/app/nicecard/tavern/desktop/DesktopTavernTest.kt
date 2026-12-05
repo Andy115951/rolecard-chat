@@ -209,7 +209,7 @@ class DesktopTavernTest {
             3 to listOf(turns[3].content, "There is a lock on the gate."),
         )
         val source = store.create(ChatBackup(card, turns, alternatives, "Garden", "Mira"))
-        store.setArchived(source, true)
+        store.setArchived(source.summary, true)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             MockWebServer().use { server ->
@@ -275,7 +275,7 @@ class DesktopTavernTest {
         store.export(export, backup, ChatExportFormat.Backup)
         assertThrows(IllegalStateException::class.java) { store.deleteArchived(target.summary.id) }
         assertEquals(turns, store.open(target.summary.id).backup.turns)
-        store.setArchived(target, true)
+        store.setArchived(target.summary, true)
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
@@ -912,8 +912,8 @@ class DesktopTavernTest {
             ChatTurn("assistant", "The gate is closed."),
         ), alternatives = mapOf(3 to listOf("Hide at the café.", "The gate is closed.")), title = "Map notes"))
         val archived = store.create(ChatBackup(null, listOf(ChatTurn("user", "The café in the archive.")), title = "Archive"))
-        store.setPinned(store.open(archived.summary.id), true)
-        store.setArchived(store.open(archived.summary.id), true)
+        store.setPinned(archived.summary, true)
+        store.setArchived(archived.summary, true)
         val other = store.create(ChatBackup(null, listOf(ChatTurn("user", "There is a library.")), title = "Other chat"))
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
@@ -1877,6 +1877,44 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun managesListedChatsWithoutReplacingTheOpenConversation() = runBlocking {
+        val storage = DesktopStorage(temporary.newFolder().toPath())
+        val turns = listOf(ChatTurn("user", "Where is the garden?"), ChatTurn("assistant", "Past the arch."))
+        val listed = storage.create(ChatBackup(null, turns, emptyMap(), title = "Garden route"))
+        val open = storage.create(ChatBackup(null, emptyList(), emptyMap(), title = "Clock tower"))
+        val id = listed.summary.id
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, storage, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            requireNotNull(tavern.open(open.summary.id)).join()
+            tavern.draft("Ask about the bells")
+            fun listEntry() = tavern.state.value.sessions.single { it.id == id }
+
+            requireNotNull(tavern.renameConversation("A walk in the garden", listEntry())).join()
+            assertEquals("A walk in the garden", listEntry().title)
+            requireNotNull(tavern.setPinned(true, listEntry())).join()
+            assertTrue(listEntry().isPinned)
+            requireNotNull(tavern.setArchived(true, listEntry())).join()
+            assertTrue(listEntry().isArchived)
+            assertTrue(storage.open(id).summary.isArchived)
+            requireNotNull(tavern.setArchived(false, listEntry())).join()
+
+            assertEquals(open.summary, tavern.state.value.active?.summary)
+            assertEquals("Ask about the bells", tavern.state.value.draft)
+            val restored = storage.open(id)
+            assertEquals(listEntry(), restored.summary)
+            assertEquals("A walk in the garden", restored.summary.title)
+            assertFalse(restored.summary.isArchived)
+            assertTrue(restored.summary.isPinned)
+            assertEquals(listed.summary.updatedAt, restored.summary.updatedAt)
+            assertEquals(turns, restored.backup.turns)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun readingPositionsSurviveSwitchingAndRestartAndCanBeReset() = runBlocking {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val history = listOf(
@@ -2071,7 +2109,7 @@ class DesktopTavernTest {
             null, WorldInfoEntryDetails("Moon gate", listOf("gate"), "The gate opens at dusk.", true, false),
         )
         val source = store.create(ChatBackup(null, emptyList(), title = "Observatory journal", worldInfo = sourceWorld))
-        store.setArchived(source, true)
+        store.setArchived(source.summary, true)
         store.create(ChatBackup(null, emptyList(), title = "A chat without world info"))
         val turns = listOf(ChatTurn("user", "Where is the garden?"), ChatTurn("assistant", "Beyond the gate."))
         val target = store.create(ChatBackup(null, turns, title = "Garden chat", worldInfo = WorldInfo.create("Previous book")))

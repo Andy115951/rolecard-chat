@@ -134,8 +134,8 @@ internal class DesktopStorage(private val root: Path) {
             if (modelOverride != null) writeModelOverride(id, modelOverride)
             val session = save(id, backup, card, modelOverride)
             if (restored == null) return session
-            if (restored.archived) setArchived(session, true)
-            if (restored.pinned) setPinned(session, true)
+            if (restored.archived) setArchived(session.summary, true)
+            if (restored.pinned) setPinned(session.summary, true)
             Files.setLastModifiedTime(archive(id), FileTime.fromMillis(restored.updatedAt))
             return session.copy(summary = summary(id) { session.backup })
         } catch (failure: Exception) {
@@ -161,23 +161,23 @@ internal class DesktopStorage(private val root: Path) {
         return DesktopSession(summary(id) { conversation }, conversation, card, modelOverride)
     }
 
-    fun rename(session: DesktopSession, title: String): SessionSummary {
-        writeTitle(session.summary.id, title)
-        return session.summary.copy(title = title)
+    fun rename(session: SessionSummary, title: String): SessionSummary {
+        writeTitle(session.id, title)
+        return session.copy(title = title)
     }
 
     @Synchronized
-    fun setArchived(session: DesktopSession, archived: Boolean): SessionSummary {
-        val marker = archiveMarker(session.summary.id)
+    fun setArchived(session: SessionSummary, archived: Boolean): SessionSummary {
+        val marker = archiveMarker(session.id)
         if (archived) writeAtomically(marker) {} else Files.deleteIfExists(marker)
-        return session.summary.copy(isArchived = archived)
+        return session.copy(isArchived = archived)
     }
 
     @Synchronized
-    fun setPinned(session: DesktopSession, pinned: Boolean): SessionSummary {
-        val marker = pinMarker(session.summary.id)
+    fun setPinned(session: SessionSummary, pinned: Boolean): SessionSummary {
+        val marker = pinMarker(session.id)
         if (pinned) writeAtomically(marker) {} else Files.deleteIfExists(marker)
-        return session.summary.copy(isPinned = pinned)
+        return session.copy(isPinned = pinned)
     }
 
     @Synchronized
