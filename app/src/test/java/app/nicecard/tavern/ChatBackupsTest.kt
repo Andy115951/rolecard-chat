@@ -345,6 +345,40 @@ class ChatBackupsTest {
     }
 
     @Test
+    fun sillyTavernRoundTripKeepsHistoricalSpeakersAcrossSwipeSelection() {
+        val card = CharacterCards.create("Arden", "Keeps the second archive.", "")
+        val previousSpeaker = "伊欧娜"
+        val messages = listOf(
+            ChatTurn("assistant", "The first archive is open.", previousSpeaker),
+            ChatTurn("user", "Where is the atlas?"),
+            ChatTurn("assistant", "On the new shelf."),
+        )
+        val replies = mapOf(2 to listOf("On the desk.\nBeside the lamp.", messages.last().content))
+        val speakers = mapOf(2 to listOf(previousSpeaker, null))
+        val backup = ChatBackup(card, messages, replies, alternativeSpeakers = speakers)
+        val output = ByteArrayOutputStream()
+        ChatExports.write(output, backup, ChatExportFormat.SillyTavern)
+
+        val records = output.toString(Charsets.UTF_8.name()).trimEnd().lines().map(::JSONObject)
+        assertEquals(listOf("Arden", "Arden"), records.drop(1).filterNot { it.getBoolean("is_user") }.map { it.getString("name") })
+        val restored = ChatImports.readSillyTavern(output.toByteArray().inputStream(), "Atlas.jsonl", card)
+        assertEquals(messages, restored.turns)
+        assertEquals(replies, restored.alternatives)
+        assertEquals(speakers, restored.alternativeSpeakers)
+
+        val last = records.last()
+        val oldReply = last.getJSONArray("swipes").getString(0)
+        last.put("swipe_id", 0).put("mes", "$oldReply Edit.").put(
+            "extra", last.getJSONArray("swipe_info").getJSONObject(0).getJSONObject("extra"),
+        )
+        val edited = ChatImports.read(records.joinToString("\n").byteInputStream(), "Atlas.jsonl")
+        assertEquals(ChatTurn("assistant", "$oldReply Edit.", previousSpeaker), edited.turns.last())
+        assertEquals(listOf("$oldReply Edit.", messages.last().content), edited.alternatives[2])
+        assertEquals(speakers, edited.alternativeSpeakers)
+        assertEquals(edited, roundTrip(edited))
+    }
+
+    @Test
     fun exportsReadableMarkdownWithSelectedRepliesAndSeparateTurns() {
         val card = requireNotNull(javaClass.getResourceAsStream("/moonlit-archive.json")).use { it.readBytes() }
         val selected = "~~~text\nMoon coordinates"

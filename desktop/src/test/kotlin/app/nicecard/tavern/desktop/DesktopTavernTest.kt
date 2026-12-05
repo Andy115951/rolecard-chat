@@ -1409,7 +1409,7 @@ class DesktopTavernTest {
         Files.writeString(file, """
             {"chat_metadata":{},"user_name":"unused","character_name":"unused"}
             {"name":"Visitor","is_user":true,"mes":"Where is the cobalt map?"}
-            {"name":"Iona","is_user":false,"mes":"On the desk.","swipe_id":1,"swipes":["On the stairs.","On the desk."]}
+            {"name":"Iona","is_user":false,"mes":"On the desk.","swipe_id":1,"swipes":["On the stairs.","On the desk."],"swipe_info":[{"extra":{"nicecard_speaker_name":"Arden"}},{"extra":{}}]}
         """.trimIndent())
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
@@ -1426,6 +1426,7 @@ class DesktopTavernTest {
                 assertArrayEquals(card, imported.backup.originalCard)
                 assertEquals(listOf("On the stairs.", "On the desk."), imported.backup.alternatives[1])
                 assertEquals("On the desk.", imported.backup.turns.last().content)
+                assertNull(imported.backup.turns.last().speakerName)
                 assertEquals("Original opening.", store.open(original.summary.id).backup.turns.single().content)
 
                 tavern.switchReply(-1)
@@ -1437,7 +1438,7 @@ class DesktopTavernTest {
                 val messages = JSONObject(server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8()).getJSONArray("messages")
                 assertTrue(messages.getJSONObject(0).getString("content").contains("Character: Iona"))
                 assertEquals("Where is the cobalt map?", messages.getJSONObject(1).getString("content"))
-                assertEquals("On the stairs.", messages.getJSONObject(2).getString("content"))
+                assertEquals("[Speaker: Arden]\nOn the stairs.", messages.getJSONObject(2).getString("content"))
                 assertEquals("Can I borrow it?", messages.getJSONObject(3).getString("content"))
             }
         } finally {

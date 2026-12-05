@@ -105,7 +105,7 @@ Choose **Export library backup** to save chats, independently saved cards, and r
 
 **Import chat or backup** also opens one-on-one SillyTavern JSONL files up to 8 MB, preserving message order and reply alternatives. To continue with a character, choose **Import SillyTavern chat** in the menu beside its card in **Characters**. You can also choose **More → Import and export → Import SillyTavern chat** in a character conversation. The app opens one new conversation using the selected card and the filename as the title. System rows, attachments, and per-chat overrides are skipped.
 
-To move a conversation to SillyTavern, choose **More → Import and export → Export SillyTavern chat**, then import the JSONL under the intended character in SillyTavern. The file contains the message text, selected replies, and alternatives. Export the character card separately if you need it there. [SillyTavern chat import](https://github.com/SillyTavern/SillyTavern/blob/release/src/endpoints/chats.js)
+To move a conversation to SillyTavern, choose **More → Import and export → Export SillyTavern chat**, then import the JSONL under the intended character in SillyTavern. The file contains the message text, selected replies, and alternatives. It follows the single-character layout and stores historical speaker names in extra metadata. NiceCard Tavern restores these names when reimporting the file. Export the character card separately if you need it there. [SillyTavern chat import](https://github.com/SillyTavern/SillyTavern/blob/release/src/endpoints/chats.js)
 
 Backups contain the conversation text. They omit the connection profile and API key. Keep them somewhere you trust.
 

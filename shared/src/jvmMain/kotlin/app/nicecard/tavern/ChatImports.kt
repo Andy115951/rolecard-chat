@@ -19,6 +19,7 @@ object ChatImports {
         val text = it.readBounded(MAX_JSONL_BYTES).decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
         val turns = mutableListOf<ChatTurn>()
         val alternatives = mutableMapOf<Int, List<String>>()
+        val alternativeSpeakers = mutableMapOf<Int, List<String?>>()
         var firstLine = true
         var assistantName: String? = null
         for (line in text.lineSequence()) {
@@ -39,37 +40,50 @@ object ChatImports {
             require(body.length <= ChatBackups.MAX_TURN_CHARS)
             if (body.isBlank()) continue
             require(turns.size < ChatBackups.MAX_TURNS)
-            if (!user) {
-                val name = (entry.opt("name") as? String)?.trim()?.ifBlank { null }
-                if (name != null) {
-                    require(assistantName == null || assistantName.equals(name, ignoreCase = true))
-                    assistantName = name
-                }
-                val swipes = choices(entry, body)
-                if (swipes.size > 1) alternatives[turns.size] = swipes
+            if (user) {
+                turns += ChatTurn("user", body)
+                continue
             }
-            turns += ChatTurn(if (user) "user" else "assistant", body)
+            val name = (entry.opt("name") as? String)?.trim()?.ifBlank { null }
+            if (name != null) {
+                require(assistantName == null || assistantName.equals(name, ignoreCase = true))
+                assistantName = name
+            }
+            val selected = ReplyVersion(body, entry.readSpeaker())
+            val replies = readReplies(entry, selected)
+            if (replies.size > 1) {
+                alternatives[turns.size] = replies.map { it.content }
+                val speakers = replies.map { it.speakerName }
+                if (speakers.any { it != selected.speakerName }) alternativeSpeakers[turns.size] = speakers
+            }
+            turns += ChatTurn("assistant", selected.content, selected.speakerName)
         }
         require(turns.isNotEmpty())
         val label = filename?.substringAfterLast('/')?.substringAfterLast('\\')
         val stem = if (label?.endsWith(".jsonl", ignoreCase = true) == true) label.dropLast(6) else label
         val title = stem?.let(::cleanConversationTitle)?.ifBlank { null }
-        ChatBackup(originalCard, turns, alternatives, title).also(ChatBackups::validateImportedMessages)
+        ChatBackup(originalCard, turns, alternatives, title, alternativeSpeakers = alternativeSpeakers)
+            .also(ChatBackups::validateImportedMessages)
     }
 
-    private fun choices(entry: JSONObject, selected: String): List<String> {
+    private fun readReplies(entry: JSONObject, selected: ReplyVersion): List<ReplyVersion> {
         val swipes = entry.optJSONArray("swipes") ?: return emptyList()
+        val swipeInfo = entry.optJSONArray("swipe_info")
         val selectedIndex = entry.optInt("swipe_id", -1)
         val replies = buildList {
             repeat(swipes.length()) { index ->
-                val reply = if (index == selectedIndex) selected else swipes.opt(index) as? String
+                val reply = if (index == selectedIndex) selected.content else swipes.opt(index) as? String
                 if (!reply.isNullOrBlank()) {
                     require(reply.length <= ChatBackups.MAX_TURN_CHARS)
-                    add(reply)
+                    val speaker = if (reply == selected.content) selected.speakerName else swipeInfo?.optJSONObject(index)?.readSpeaker()
+                    add(ReplyVersion(reply, speaker))
                 }
             }
             if (selected !in this) add(selected)
         }
-        return replies.distinct()
+        return replies.distinctBy { it.content }
     }
+
+    private fun JSONObject.readSpeaker(): String? =
+        normalizedSpeaker(optJSONObject("extra")?.opt(SILLY_TAVERN_SPEAKER_KEY))
 }

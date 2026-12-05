@@ -4,6 +4,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.OutputStream
 
+internal const val SILLY_TAVERN_SPEAKER_KEY = "nicecard_speaker_name"
+
 enum class ChatExportFormat { Backup, SillyTavern, Markdown, OriginalCard }
 
 data class MarkdownExportLabels(val title: String = "Chat", val user: String = "You", val assistant: String = "Assistant")
@@ -74,14 +76,18 @@ object ChatExports {
                     .put("is_user", isUser)
                     .put("is_system", false)
                     .put("mes", turn.content)
-                    .put("extra", JSONObject())
-                backup.alternatives[index]?.let { replies ->
-                    message.put("swipes", JSONArray(replies))
-                    message.put("swipe_id", replies.indexOf(turn.content))
-                    message.put("swipe_info", JSONArray(replies.map { JSONObject().put("extra", JSONObject()) }))
+                    .put("extra", sillyTavernExtra(turn.speakerName))
+                val replies = backup.versionsAt(index)
+                if (replies.isNotEmpty()) {
+                    message.put("swipes", JSONArray(replies.map { it.content }))
+                    message.put("swipe_id", replies.indexOfFirst { it.content == turn.content })
+                    message.put("swipe_info", JSONArray(replies.map { JSONObject().put("extra", sillyTavernExtra(it.speakerName)) }))
                 }
                 writer.append(message.toString()).append('\n')
             }
         }
     }
+
+    private fun sillyTavernExtra(speakerName: String?): JSONObject =
+        JSONObject().put(SILLY_TAVERN_SPEAKER_KEY, speakerName)
 }

@@ -28,6 +28,9 @@ data class ChatBackup(
 
 data class ReplyVersion(val content: String, val speakerName: String? = null)
 
+internal fun normalizedSpeaker(value: Any?): String? =
+    (value as? String)?.let(::cleanConversationTitle)?.ifBlank { null }
+
 fun replyVersions(current: ReplyVersion, saved: List<ReplyVersion>, replacement: ReplyVersion): List<ReplyVersion> =
     (saved.ifEmpty { listOf(current) } + replacement).filter { it.content.isNotBlank() }.distinctBy { it.content }
 
@@ -320,9 +323,6 @@ object ChatBackups {
         val speakerName = if (role == "assistant") normalizedSpeaker(message.opt("speakerName")) else null
         return ChatTurn(role, content, speakerName)
     }
-
-    private fun normalizedSpeaker(value: Any?): String? =
-        (value as? String)?.let(::cleanConversationTitle)?.ifBlank { null }
 
     private fun validateAlternatives(turn: ChatTurn, replies: List<String>) {
         require(turn.role == "assistant" && replies.size >= 2 && turn.content in replies)
