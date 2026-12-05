@@ -53,7 +53,7 @@ In a character chat, choose **More → New chat with this character** to reuse t
 
 Choose **More → Chat settings → My role** in a character chat to set an optional name and role description. The model receives these settings with future messages. A fresh chat with the same card carries the settings forward and uses the name in its opening. Leave the name blank to use `User`. Descriptions can contain up to 2,000 characters and are saved in version 5 ZIP backups, which can be restored in versions with **My role**.
 
-**Save as reusable role** keeps the name and description on this device. Choose a saved role before starting a character chat to preview its greeting with that name. In an existing chat, choose **Saved roles**, then **Apply to chat**. Conversation ZIP backups carry the role applied to each chat.
+Open **Characters → Saved roles** to create, edit, or remove reusable roles. In a chat, **Save as reusable role** adds a role to the same on-device list. Edits in the list apply the next time you choose that role. Choose a saved role before starting a character chat to preview its greeting with that name. In an existing chat, choose **Saved roles**, then **Apply to chat**. Conversation ZIP backups carry the role applied to each chat.
 
 Choose **More → Chat settings → World info** to add an entry or import a standalone SillyTavern World Info JSON, including in a card-free chat. Search entries by title, keyword, or content. Open an entry to edit it, set it to always active, disable it, or remove it. The same screen can export the working copy as JSON. ZIP backups and conversation branches preserve the current copy. [SillyTavern World Info](https://docs.sillytavern.app/usage/core-concepts/worldinfo/)
 

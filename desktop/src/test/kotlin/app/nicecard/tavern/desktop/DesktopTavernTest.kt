@@ -393,7 +393,7 @@ class DesktopTavernTest {
     }
 
     @Test
-    fun reusesAPlayerRoleInAnotherCardAndKeepsItInTheChatAfterRemoval() = runBlocking {
+    fun createsEditsAndRemovesReusableRolesWithoutChangingAnExistingChat() = runBlocking {
         val directory = temporary.newFolder().toPath()
         val store = DesktopStorage(directory)
         val firstCard = CharacterCards.create("Arden", "Draws imaginary maps.", "The atlas is open.")
@@ -403,10 +403,10 @@ class DesktopTavernTest {
         try {
             val first = DesktopTavern(scope, store, TestConnections())
             withTimeout(5_000) { first.state.first { !it.busy } }
-            first.open(source.summary.id)?.join()
             first.saveUserRole(role)
             val saved = withTimeout(5_000) { first.state.first { !it.busy } }
             assertEquals(listOf(role), saved.savedUserRoles)
+            assertNull(saved.active)
             assertEquals("", store.open(source.summary.id).backup.userName)
 
             val app = DesktopTavern(scope, DesktopStorage(directory), TestConnections())
@@ -425,7 +425,15 @@ class DesktopTavernTest {
             assertEquals(role.name, session.backup.userName)
             assertEquals(role.description, session.backup.userPersona)
 
-            app.removeUserRole(role)
+            val updated = UserRole("Rowan", "Collects fictional star charts.")
+            app.saveUserRole(updated, replacing = role)
+            val edited = withTimeout(5_000) { app.state.first { !it.busy } }
+            assertEquals(listOf(updated), edited.savedUserRoles)
+            assertEquals(listOf(updated), DesktopStorage(directory).savedUserRoles.load())
+            assertEquals(role.name, edited.active?.backup?.userName)
+            assertEquals(role.description, edited.active?.backup?.userPersona)
+
+            app.removeUserRole(updated)
             val removed = withTimeout(5_000) { app.state.first { !it.busy } }
             assertTrue(removed.savedUserRoles.isEmpty())
             assertTrue(DesktopStorage(directory).savedUserRoles.load().isEmpty())

@@ -44,31 +44,33 @@ internal data class UserRoleLabels(
     val removeRole: String,
     val confirmRemove: String,
     val removeExplanation: String,
+    val duplicateRole: String,
 )
 
 @Composable
 internal fun UserRoleDialog(
-    currentName: String,
-    currentDescription: String,
+    currentRole: UserRole,
     labels: UserRoleLabels,
     savedRoles: List<UserRole>,
     saving: Boolean,
     error: String?,
     onDismiss: () -> Unit,
-    onSaveRole: (UserRole) -> Unit,
     onRemoveRole: (UserRole) -> Unit,
-    onSave: (name: String, description: String) -> Unit,
+    onSave: (UserRole) -> Unit,
+    editingPreset: Boolean = false,
+    onSaveRole: (UserRole) -> Unit = {},
 ) {
-    var name by rememberSaveable(currentName) { mutableStateOf(currentName) }
-    var description by rememberSaveable(currentDescription) { mutableStateOf(currentDescription) }
-    val roleName = cleanConversationTitle(name)
-    val persona = description.trim()
-    val role = UserRole(roleName, persona)
-    val changed = roleName != currentName || persona != currentDescription
+    var name by rememberSaveable(currentRole.name) { mutableStateOf(currentRole.name) }
+    var description by rememberSaveable(currentRole.description) { mutableStateOf(currentRole.description) }
+    val role = UserRole(cleanConversationTitle(name), description.trim())
+    val changed = role != currentRole
+    val duplicate = editingPreset && changed && role in savedRoles
+    val canSave = changed && !saving && !duplicate && (!editingPreset || !role.isBlank)
+    val removable = (if (editingPreset) currentRole else role).takeIf { it in savedRoles }
     var confirmingRemoval by rememberSaveable { mutableStateOf(false) }
-    if (confirmingRemoval) {
+    if (confirmingRemoval && removable != null) {
         ConfirmRemovalDialog(
-            itemName = role.displayName,
+            itemName = removable.displayName,
             heading = labels.confirmRemove,
             message = labels.removeExplanation,
             removeLabel = labels.removeRole,
@@ -76,7 +78,7 @@ internal fun UserRoleDialog(
             onDismiss = { confirmingRemoval = false },
             onRemove = {
                 confirmingRemoval = false
-                onRemoveRole(role)
+                onRemoveRole(removable)
             },
         )
         return
@@ -92,7 +94,7 @@ internal fun UserRoleDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(labels.hint, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (savedRoles.isNotEmpty()) {
+                if (!editingPreset && savedRoles.isNotEmpty()) {
                     UserRoleMenu(labels.savedRoles, savedRoles, !saving) {
                         name = it.name
                         description = it.description
@@ -114,22 +116,21 @@ internal fun UserRoleDialog(
                     description, { description = it }, labels.description, labels.lengthWarning(MAX_USER_PERSONA_LENGTH),
                     modifier = Modifier.fillMaxWidth(), maxLines = 5, enabled = !saving, maxLength = MAX_USER_PERSONA_LENGTH,
                 )
-                if (!role.isBlank) {
-                    val isSaved = role in savedRoles
+                if (removable != null || (!editingPreset && !role.isBlank)) {
                     TextButton(
-                        onClick = { if (isSaved) confirmingRemoval = true else onSaveRole(role) },
+                        onClick = { if (removable != null) confirmingRemoval = true else onSaveRole(role) },
                         enabled = !saving,
                         modifier = Modifier.heightIn(min = 48.dp),
-                    ) { Text(if (isSaved) labels.removeRole else labels.saveRole) }
+                    ) { Text(if (removable != null) labels.removeRole else labels.saveRole) }
                 }
                 if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                (if (duplicate) labels.duplicateRole else error)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(roleName, persona) },
-                enabled = changed && !saving,
+                onClick = { onSave(role) },
+                enabled = canSave,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) { Text(labels.save) }
         },
@@ -167,17 +168,7 @@ private fun UserRoleMenu(label: String, roles: List<UserRole>, enabled: Boolean,
             roles.forEach { role ->
                 DropdownMenuItem(
                     enabled = enabled,
-                    text = {
-                        Column {
-                            Text(role.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (role.description.isNotBlank()) Text(
-                                role.description,
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    },
+                    text = { UserRoleSummary(role) },
                     onClick = {
                         expanded = false
                         select(role)
@@ -185,5 +176,18 @@ private fun UserRoleMenu(label: String, roles: List<UserRole>, enabled: Boolean,
                 )
             }
         }
+    }
+}
+
+@Composable
+internal fun UserRoleSummary(role: UserRole) {
+    Column {
+        Text(role.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (role.description.isNotBlank()) Text(
+            role.description,
+            style = MaterialTheme.typography.bodySmall,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

@@ -28,10 +28,14 @@ class SavedUserRoles(private val file: Path) {
     }
 
     @Synchronized
-    fun save(role: UserRole): List<UserRole> {
+    fun save(role: UserRole, replacing: UserRole? = null): List<UserRole> {
         val entry = role.validated()
         val roles = load()
-        return if (entry in roles) roles else write(listOf(entry) + roles)
+        if (replacing == null) return if (entry in roles) roles else write(listOf(entry) + roles)
+        require(replacing in roles)
+        if (entry == replacing) return roles
+        require(entry !in roles)
+        return write(roles.map { if (it == replacing) entry else it })
     }
 
     @Synchronized

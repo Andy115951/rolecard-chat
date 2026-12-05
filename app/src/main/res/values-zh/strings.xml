@@ -93,6 +93,11 @@
     <string name="error_roleplay_save">无法保存你的角色设定。</string>
     <string name="apply_user_role">应用到会话</string>
     <string name="saved_roles">常用身份</string>
+    <string name="new_user_role">新建身份</string>
+    <string name="edit_user_role">编辑身份</string>
+    <string name="saved_roles_empty">保存称呼和描述，开始角色会话时可以直接选用。</string>
+    <string name="saved_role_hint">称呼留空时使用 User。</string>
+    <string name="role_already_saved">这个身份已保存。</string>
     <string name="save_user_role">保存为常用身份</string>
     <string name="remove_saved_role">移除常用身份</string>
     <string name="confirm_remove_saved_role">移除这个常用身份？</string>

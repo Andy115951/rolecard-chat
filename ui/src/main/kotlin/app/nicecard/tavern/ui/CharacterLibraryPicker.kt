@@ -52,6 +52,7 @@ internal data class CharacterLibraryLabels(
     val close: String,
     val saved: String,
     val importCard: String,
+    val savedRoles: String,
     val exportCard: String,
     val saveCard: String,
     val cardActions: @Composable (String) -> String,
@@ -83,6 +84,7 @@ internal fun <T : Any> CharacterLibraryPicker(
     createCard: (CharacterDetails, List<String>) -> Unit,
     editCard: (String, String, CharacterDetails, List<String>?) -> Unit,
     remove: suspend (String) -> Unit,
+    manageRoles: @Composable (onBack: () -> Unit) -> Unit,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
     TextButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -92,6 +94,11 @@ internal fun <T : Any> CharacterLibraryPicker(
 
     var search by rememberSaveable { mutableStateOf("") }
     var creating by rememberSaveable { mutableStateOf(false) }
+    var managingRoles by rememberSaveable { mutableStateOf(false) }
+    if (managingRoles) {
+        manageRoles { managingRoles = false }
+        return
+    }
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var submittedAtRevision by rememberSaveable { mutableStateOf<Int?>(null) }
     val savedId = editingId
@@ -180,6 +187,11 @@ internal fun <T : Any> CharacterLibraryPicker(
                         enabled = enabled && !removing,
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(labels.importCard) }
+                    TextButton(
+                        onClick = { managingRoles = true },
+                        enabled = enabled && !removing,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(labels.savedRoles) }
                 }
                 val loaded = result?.getOrNull()
                 when {

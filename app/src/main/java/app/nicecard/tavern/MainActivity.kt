@@ -106,6 +106,8 @@ import app.nicecard.tavern.ui.GenerationSettingsLabels
 import app.nicecard.tavern.ui.UserRoleDialog
 import app.nicecard.tavern.ui.UserRoleLabels
 import app.nicecard.tavern.ui.OpeningRolePicker
+import app.nicecard.tavern.ui.SavedRolesDialog
+import app.nicecard.tavern.ui.SavedRolesLabels
 import app.nicecard.tavern.ui.displayName
 import app.nicecard.tavern.ui.ChatMessageSearchDialog
 import app.nicecard.tavern.ui.ChatMessageSearchLabels
@@ -585,6 +587,27 @@ private fun cardExportTarget(isPng: Boolean) =
     if (isPng) "image/png" to "nicecard-character.png" else "application/json" to "nicecard-character.json"
 
 @Composable
+private fun userRoleLabels(editingPreset: Boolean = false): UserRoleLabels {
+    val context = LocalContext.current
+    return UserRoleLabels(
+        title = stringResource(R.string.my_role),
+        hint = stringResource(if (editingPreset) R.string.saved_role_hint else R.string.roleplay_hint),
+        name = stringResource(R.string.roleplay_name),
+        description = stringResource(R.string.roleplay_description),
+        lengthWarning = { context.getString(R.string.character_length_warning, it) },
+        clearName = stringResource(R.string.clear_search),
+        save = stringResource(if (editingPreset) R.string.save_chat_title else R.string.apply_user_role),
+        cancel = stringResource(R.string.cancel),
+        savedRoles = stringResource(R.string.saved_roles),
+        saveRole = stringResource(R.string.save_user_role),
+        removeRole = stringResource(R.string.remove_saved_role),
+        confirmRemove = stringResource(R.string.confirm_remove_saved_role),
+        removeExplanation = stringResource(R.string.remove_saved_role_explanation),
+        duplicateRole = stringResource(R.string.role_already_saved),
+    )
+}
+
+@Composable
 private fun CharacterLibraryAction(
     tavern: TavernViewModel,
     state: TavernState,
@@ -602,6 +625,7 @@ private fun CharacterLibraryAction(
             close = stringResource(R.string.close_models),
             saved = stringResource(R.string.saved_character),
             importCard = stringResource(R.string.import_library_card),
+            savedRoles = stringResource(R.string.saved_roles),
             exportCard = stringResource(R.string.export_card),
             saveCard = stringResource(R.string.save_character),
             cardActions = { name -> stringResource(R.string.library_card_actions, name) },
@@ -636,6 +660,23 @@ private fun CharacterLibraryAction(
         createCard = tavern::saveNewLibraryCharacter,
         editCard = tavern::editSavedLibraryCharacter,
         remove = tavern::removeSavedCharacter,
+        manageRoles = { close ->
+            SavedRolesDialog(
+                labels = SavedRolesLabels(
+                    create = stringResource(R.string.new_user_role),
+                    edit = stringResource(R.string.edit_user_role),
+                    empty = stringResource(R.string.saved_roles_empty),
+                    close = stringResource(R.string.back),
+                ),
+                editorLabels = userRoleLabels(editingPreset = true),
+                roles = state.savedUserRoles,
+                saving = state.working,
+                error = state.error?.takeIf { it == R.string.error_saved_roles }?.let { stringResource(it) },
+                close = close,
+                save = tavern::saveUserRole,
+                remove = tavern::removeUserRole,
+            )
+        },
     )
 }
 
@@ -1025,32 +1066,16 @@ private fun ConversationScreen(
         onSave = { renaming = false; tavern.renameConversation(it) },
     )
     if (editingRole && chat.card != null) {
-        val context = LocalContext.current
         UserRoleDialog(
-            currentName = chat.conversation.userName,
-            currentDescription = chat.conversation.userPersona,
-            labels = UserRoleLabels(
-                title = stringResource(R.string.my_role),
-                hint = stringResource(R.string.roleplay_hint),
-                name = stringResource(R.string.roleplay_name),
-                description = stringResource(R.string.roleplay_description),
-                lengthWarning = { context.getString(R.string.character_length_warning, it) },
-                clearName = stringResource(R.string.clear_search),
-                save = stringResource(R.string.apply_user_role),
-                cancel = stringResource(R.string.cancel),
-                savedRoles = stringResource(R.string.saved_roles),
-                saveRole = stringResource(R.string.save_user_role),
-                removeRole = stringResource(R.string.remove_saved_role),
-                confirmRemove = stringResource(R.string.confirm_remove_saved_role),
-                removeExplanation = stringResource(R.string.remove_saved_role_explanation),
-            ),
+            currentRole = UserRole(chat.conversation.userName, chat.conversation.userPersona),
+            labels = userRoleLabels(),
             savedRoles = state.savedUserRoles,
             saving = state.working,
             error = state.error?.takeIf { it == R.string.error_roleplay_save || it == R.string.error_saved_roles }?.let { stringResource(it) },
             onDismiss = { editingRole = false },
-            onSaveRole = tavern::saveUserRole,
-            onRemoveRole = tavern::removeUserRole,
-            onSave = { name, description -> tavern.changeUserRole(name, description) { editingRole = false } },
+            onSaveRole = { tavern.saveUserRole(it) },
+            onRemoveRole = { tavern.removeUserRole(it) },
+            onSave = { role -> tavern.changeUserRole(role.name, role.description) { editingRole = false } },
         )
     }
     deletingMessageId?.let { id -> chat.messages.firstOrNull { it.id == id } }?.let { message ->

@@ -475,17 +475,19 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
-    fun saveUserRole(role: UserRole) {
+    fun saveUserRole(role: UserRole, replacing: UserRole? = null, onSaved: () -> Unit = {}) {
         work(R.string.error_saved_roles) {
-            val roles = withContext(Dispatchers.IO) { savedUserRoles.save(role) }
+            val roles = withContext(Dispatchers.IO) { savedUserRoles.save(role, replacing) }
             mutable.update { it.copy(savedUserRoles = roles) }
+            onSaved()
         }
     }
 
-    fun removeUserRole(role: UserRole) {
+    fun removeUserRole(role: UserRole, onRemoved: () -> Unit = {}) {
         work(R.string.error_saved_roles) {
             val roles = withContext(Dispatchers.IO) { savedUserRoles.remove(role) }
             mutable.update { it.copy(savedUserRoles = roles) }
+            onRemoved()
         }
     }
 

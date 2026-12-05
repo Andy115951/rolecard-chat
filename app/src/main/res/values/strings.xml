@@ -93,6 +93,11 @@
     <string name="error_roleplay_save">Couldn’t save your role.</string>
     <string name="apply_user_role">Apply to chat</string>
     <string name="saved_roles">Saved roles</string>
+    <string name="new_user_role">New role</string>
+    <string name="edit_user_role">Edit role</string>
+    <string name="saved_roles_empty">Save a name and description to reuse in character chats.</string>
+    <string name="saved_role_hint">Leave the name blank to use User.</string>
+    <string name="role_already_saved">This role is already saved.</string>
     <string name="save_user_role">Save as reusable role</string>
     <string name="remove_saved_role">Remove saved role</string>
     <string name="confirm_remove_saved_role">Remove this saved role?</string>

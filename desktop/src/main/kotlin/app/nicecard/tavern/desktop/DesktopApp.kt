@@ -78,6 +78,8 @@ import app.nicecard.tavern.ui.GenerationSettingsLabels
 import app.nicecard.tavern.ui.UserRoleDialog
 import app.nicecard.tavern.ui.UserRoleLabels
 import app.nicecard.tavern.ui.OpeningRolePicker
+import app.nicecard.tavern.ui.SavedRolesDialog
+import app.nicecard.tavern.ui.SavedRolesLabels
 import app.nicecard.tavern.ui.displayName
 import app.nicecard.tavern.ui.ChatMessageSearchDialog
 import app.nicecard.tavern.ui.ChatMessageSearchLabels
@@ -236,6 +238,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                 close = tr("Close", "关闭"),
                                 saved = tr("Saved to library", "已保存到角色库"),
                                 importCard = tr("Import card", "导入卡片"),
+                                savedRoles = tr("Saved roles", "常用身份"),
                                 exportCard = tr("Export character card", "导出角色卡"),
                                 saveCard = tr("Save character to library", "保存角色到角色库"),
                                 cardActions = { name -> tr("Card actions for $name", "$name 的卡片操作") },
@@ -279,6 +282,23 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                             createCard = tavern::saveNewLibraryCharacter,
                             editCard = tavern::editSavedLibraryCharacter,
                             remove = tavern::removeSavedCharacter,
+                            manageRoles = { close ->
+                                SavedRolesDialog(
+                                    labels = SavedRolesLabels(
+                                        create = tr("New role", "新建身份"),
+                                        edit = tr("Edit role", "编辑身份"),
+                                        empty = tr("Save a name and description to reuse in character chats.", "保存称呼和描述，开始角色会话时可以直接选用。"),
+                                        close = tr("Back", "返回"),
+                                    ),
+                                    editorLabels = userRoleLabels(editingPreset = true),
+                                    roles = state.savedUserRoles,
+                                    saving = state.busy,
+                                    error = state.feedback?.takeIf { it == savedRolesError() },
+                                    close = close,
+                                    save = tavern::saveUserRole,
+                                    remove = tavern::removeUserRole,
+                                )
+                            },
                         )
                     }
                     TextButton(onClick = { showCreateCharacter = true }, enabled = interactive) {
@@ -787,33 +807,15 @@ private fun ColumnScope.ChatPane(
         onSave = { renaming = false; tavern.renameConversation(it) },
     )
     if (editingRole && active.card != null) UserRoleDialog(
-        currentName = active.backup.userName,
-        currentDescription = active.backup.userPersona,
-        labels = UserRoleLabels(
-            title = tr("My role", "我的角色"),
-            hint = tr(
-                "Your name and role description are sent to the model in this chat. Leave the name blank to use User.",
-                "称呼和角色描述会随本会话发给模型。称呼留空时使用 User。",
-            ),
-            name = tr("Name (optional)", "称呼（可选）"),
-            description = tr("Role description (optional)", "角色描述（可选）"),
-            lengthWarning = { tr("Use up to $it characters.", "请输入不超过 $it 个字符。") },
-            clearName = tr("Clear", "清除"),
-            save = tr("Apply to chat", "应用到会话"),
-            cancel = tr("Cancel", "取消"),
-            savedRoles = tr("Saved roles", "常用身份"),
-            saveRole = tr("Save as reusable role", "保存为常用身份"),
-            removeRole = tr("Remove saved role", "移除常用身份"),
-            confirmRemove = tr("Remove this saved role?", "移除这个常用身份？"),
-            removeExplanation = tr("Your existing chats keep their roles.", "已有会话会保留各自的角色设定。"),
-        ),
+        currentRole = UserRole(active.backup.userName, active.backup.userPersona),
+        labels = userRoleLabels(),
         savedRoles = state.savedUserRoles,
         saving = state.busy,
         error = state.feedback?.takeIf { it == userRoleSaveError() || it == savedRolesError() },
         onDismiss = { editingRole = false },
-        onSaveRole = tavern::saveUserRole,
-        onRemoveRole = tavern::removeUserRole,
-        onSave = { name, description -> tavern.changeUserRole(name, description) { editingRole = false } },
+        onSaveRole = { tavern.saveUserRole(it) },
+        onRemoveRole = { tavern.removeUserRole(it) },
+        onSave = { role -> tavern.changeUserRole(role.name, role.description) { editingRole = false } },
     )
     deletingMessage?.let { index ->
         turns.getOrNull(index)?.let { turn ->
@@ -1086,6 +1088,26 @@ private fun CardDialog(
         dismissButton = { TextButton(onClick = close, enabled = !busy) { Text(tr("Cancel", "取消")) } },
     )
 }
+
+private fun userRoleLabels(editingPreset: Boolean = false) = UserRoleLabels(
+    title = tr("My role", "我的角色"),
+    hint = if (editingPreset) tr("Leave the name blank to use User.", "称呼留空时使用 User。") else tr(
+        "Your name and role description are sent to the model in this chat. Leave the name blank to use User.",
+        "称呼和角色描述会随本会话发给模型。称呼留空时使用 User。",
+    ),
+    name = tr("Name (optional)", "称呼（可选）"),
+    description = tr("Role description (optional)", "角色描述（可选）"),
+    lengthWarning = { tr("Use up to $it characters.", "请输入不超过 $it 个字符。") },
+    clearName = tr("Clear", "清除"),
+    save = if (editingPreset) tr("Save", "保存") else tr("Apply to chat", "应用到会话"),
+    cancel = tr("Cancel", "取消"),
+    savedRoles = tr("Saved roles", "常用身份"),
+    saveRole = tr("Save as reusable role", "保存为常用身份"),
+    removeRole = tr("Remove saved role", "移除常用身份"),
+    confirmRemove = tr("Remove this saved role?", "移除这个常用身份？"),
+    removeExplanation = tr("Your existing chats keep their roles.", "已有会话会保留各自的角色设定。"),
+    duplicateRole = tr("This role is already saved.", "这个身份已保存。"),
+)
 
 private fun openingRoleLabel(role: UserRole) = tr("My role · ${role.displayName}", "我的角色 · ${role.displayName}")
 

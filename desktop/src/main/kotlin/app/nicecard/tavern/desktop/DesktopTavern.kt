@@ -423,17 +423,19 @@ internal class DesktopTavern(
         }
     }
 
-    fun saveUserRole(role: UserRole) {
+    fun saveUserRole(role: UserRole, replacing: UserRole? = null, onSaved: () -> Unit = {}) {
         work(savedRolesError()) {
-            val roles = withContext(Dispatchers.IO) { storage.savedUserRoles.save(role) }
+            val roles = withContext(Dispatchers.IO) { storage.savedUserRoles.save(role, replacing) }
             state.update { it.copy(savedUserRoles = roles) }
+            onSaved()
         }
     }
 
-    fun removeUserRole(role: UserRole) {
+    fun removeUserRole(role: UserRole, onRemoved: () -> Unit = {}) {
         work(savedRolesError()) {
             val roles = withContext(Dispatchers.IO) { storage.savedUserRoles.remove(role) }
             state.update { it.copy(savedUserRoles = roles) }
+            onRemoved()
         }
     }
 
