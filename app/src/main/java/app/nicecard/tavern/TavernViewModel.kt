@@ -1059,6 +1059,15 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
+    fun selectDefaultModel(id: ConnectionId) {
+        val profiles = ui.value.profiles
+        if (profiles.active?.id == id || profiles.find(id) == null) return
+        work(R.string.error_default_model_save) {
+            val updated = withContext(Dispatchers.IO) { connections.selectDefault(id) }
+            mutable.update { it.copy(profiles = updated) }
+        }
+    }
+
     fun selectChatModel(id: ConnectionId?) {
         val current = ui.value
         val chat = current.active ?: return

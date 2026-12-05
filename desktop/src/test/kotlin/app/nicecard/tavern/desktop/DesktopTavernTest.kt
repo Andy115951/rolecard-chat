@@ -1378,6 +1378,54 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun switchingTheDefaultUsesSavedModelsAndPreservesChatOverrides() = runBlocking {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val history = listOf(ChatTurn("assistant", "Welcome to the archive."))
+        val following = store.create(ChatBackup(null, history))
+        val overridden = store.create(ChatBackup(null, history))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val first = ModelConnection(server.url("/v1"), "fixture-first", "fake-shared-key")
+                val second = ModelConnection(first.address, "fixture-second", first.apiKey)
+                val keys = TestConnections(first).apply { save(second, makeDefault = false) }
+                store.writeModelOverride(overridden.summary.id, first.storageKey)
+                val tavern = DesktopTavern(scope, store, keys)
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(overridden.summary.id)).join()
+                tavern.draft("Keep the map nearby.")
+                tavern.selectDefaultModel(second.id)
+                val switched = withTimeout(5_000) {
+                    tavern.state.first { !it.busy && it.profiles.active?.id == second.id }
+                }
+                assertEquals(first.id, switched.connection?.id)
+                assertEquals("Keep the map nearby.", switched.draft)
+                assertEquals(history, switched.active?.backup?.turns)
+                assertEquals(first.storageKey, store.open(overridden.summary.id).modelOverride)
+                assertEquals(listOf(second.id, first.id), keys.load().entries.map { it.id })
+                assertEquals(listOf(first.apiKey, first.apiKey), keys.load().entries.map { it.apiKey })
+                assertEquals(0, server.requestCount)
+
+                val reopened = DesktopTavern(scope, store, keys)
+                withTimeout(5_000) { reopened.state.first { !it.busy } }
+                requireNotNull(reopened.open(following.summary.id)).join()
+                assertEquals(second.id, reopened.state.value.connection?.id)
+                assertNull(reopened.state.value.modelOverride)
+
+                server.enqueue(stream("The map is here."))
+                reopened.draft("Where is the map?")
+                reopened.send()
+                withTimeout(5_000) { reopened.state.first { it.partial == null && !it.committingMessage } }
+                val request = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+                assertEquals("Bearer fake-shared-key", request.getHeader("Authorization"))
+                assertEquals(second.model, JSONObject(request.body.readUtf8()).getString("model"))
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun switchingBackCanUseTheSavedKeyForAnInactiveAddress() = runBlocking {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val first = ModelConnection.parse("https://one.example.test/v1", "first-model", "fake-first-key")!!
@@ -2539,6 +2587,11 @@ class DesktopTavernTest {
         override fun save(connection: ModelConnection, makeDefault: Boolean): ConnectionProfiles {
             profiles = profiles.save(connection, makeDefault)
             saves++
+            return profiles
+        }
+
+        override fun selectDefault(id: ConnectionId): ConnectionProfiles {
+            profiles = profiles.select(id)
             return profiles
         }
 

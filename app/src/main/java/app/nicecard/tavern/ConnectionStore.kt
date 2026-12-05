@@ -28,6 +28,8 @@ internal class ConnectionStore(context: Context) {
 
     fun save(profile: ModelConnection, makeDefault: Boolean): ConnectionProfiles = update { it.save(profile, makeDefault) }
 
+    fun selectDefault(id: ConnectionId): ConnectionProfiles = update { it.select(id) }
+
     fun remove(id: ConnectionId): ConnectionProfiles = update { it.remove(id) }
 
     private fun update(change: (ConnectionProfiles) -> ConnectionProfiles): ConnectionProfiles = synchronized(prefs) {

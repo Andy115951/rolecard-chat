@@ -308,6 +308,8 @@
     <string name="error_remove_connection">Couldn’t remove the saved model.</string>
     <string name="active_connection">Current</string>
     <string name="follow_default_model">Use default model</string>
+    <string name="app_default_model">Default · %1$s</string>
+    <string name="error_default_model_save">Couldn’t switch the default model.</string>
     <string name="chat_model_unavailable">Model unavailable</string>
     <string name="error_chat_model_unavailable">This chat’s model is unavailable. Choose a different model or update the connection.</string>
     <string name="error_chat_model_save">Couldn’t save this chat’s model.</string>

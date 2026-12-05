@@ -784,6 +784,15 @@ internal class DesktopTavern(
         }
     }
 
+    fun selectDefaultModel(id: ConnectionId) {
+        val profiles = state.value.profiles
+        if (profiles.active?.id == id || profiles.find(id) == null) return
+        work(tr("Couldn’t switch the default model.", "无法切换默认模型。")) {
+            val updated = withContext(Dispatchers.IO) { connections.selectDefault(id) }
+            state.update { it.copy(profiles = updated) }
+        }
+    }
+
     fun selectChatModel(id: ConnectionId?) {
         val current = state.value
         val session = current.active ?: return

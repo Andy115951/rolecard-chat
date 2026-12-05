@@ -56,6 +56,51 @@ fun SavedConnections(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DefaultModelPicker(
+    profiles: ConnectionProfiles,
+    settings: String,
+    current: String,
+    defaultLabel: @Composable (String) -> String,
+    enabled: Boolean,
+    connectionName: @Composable (ModelConnection) -> String,
+    select: (ConnectionId) -> Unit,
+    openSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val active = profiles.active
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        TextButton(
+            onClick = { if (active == null) openSettings() else open = true },
+            enabled = enabled,
+            modifier = Modifier.heightIn(min = 48.dp),
+            contentPadding = PaddingValues(horizontal = 8.dp),
+        ) {
+            val label = if (active == null) settings else defaultLabel(active.model)
+            Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            if (active != null) ExposedDropdownMenuDefaults.TrailingIcon(expanded = open)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (profile in profiles.entries) {
+                ModelChoice(
+                    enabled = enabled,
+                    selected = active?.id == profile.id,
+                    currentLabel = current,
+                    choose = { open = false; select(profile.id) },
+                ) { ModelMenuText(connectionName(profile), profile.model) }
+            }
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text(settings) },
+                enabled = enabled,
+                onClick = { open = false; openSettings() },
+            )
+        }
+    }
+}
+
 internal data class ChatModelLabels(
     val settings: String,
     val settingsForChat: String,
@@ -83,15 +128,7 @@ internal fun ChatModelPicker(
 
     @Composable
     fun Choice(id: ConnectionId?, isCurrent: Boolean, text: @Composable () -> Unit) {
-        DropdownMenuItem(
-            text = text,
-            enabled = enabled,
-            onClick = { open = false; select(id) },
-            trailingIcon = if (isCurrent) {
-                { Text(labels.current, style = MaterialTheme.typography.labelMedium) }
-            } else null,
-            modifier = Modifier.semantics { selected = isCurrent },
-        )
+        ModelChoice(enabled, isCurrent, labels.current, { open = false; select(id) }, text)
     }
 
     Box {
@@ -126,6 +163,25 @@ internal fun ChatModelPicker(
             )
         }
     }
+}
+
+@Composable
+private fun ModelChoice(
+    enabled: Boolean,
+    selected: Boolean,
+    currentLabel: String,
+    choose: () -> Unit,
+    text: @Composable () -> Unit,
+) {
+    DropdownMenuItem(
+        text = text,
+        enabled = enabled,
+        onClick = choose,
+        trailingIcon = if (selected) {
+            { Text(currentLabel, style = MaterialTheme.typography.labelMedium) }
+        } else null,
+        modifier = Modifier.semantics { this.selected = selected },
+    )
 }
 
 @Composable

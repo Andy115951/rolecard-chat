@@ -112,6 +112,7 @@ import app.nicecard.tavern.ui.conversationMessageMatches
 import app.nicecard.tavern.ui.ChatMessageSearchLabels
 import app.nicecard.tavern.ui.ChatModelLabels
 import app.nicecard.tavern.ui.ChatModelPicker
+import app.nicecard.tavern.ui.DefaultModelPicker
 import app.nicecard.tavern.ui.ConnectionTestControls
 import app.nicecard.tavern.ui.CharacterDialog
 import app.nicecard.tavern.ui.CharacterAvatar
@@ -487,9 +488,16 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                     if (!wide && !state.configuring && !libraryInputError) state.feedback?.let {
                         Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    TextButton(onClick = tavern::configure, enabled = interactive) {
-                        Text(tr("Model connection", "模型连接"))
-                    }
+                    DefaultModelPicker(
+                        profiles = state.profiles,
+                        settings = tr("Model connection", "模型连接"),
+                        current = tr("Current", "当前"),
+                        defaultLabel = { tr("Default · $it", "默认 · $it") },
+                        enabled = interactive,
+                        connectionName = { connectionName(it) },
+                        select = tavern::selectDefaultModel,
+                        openSettings = tavern::configure,
+                    )
                 }
             }
             if (wide) VerticalDivider()

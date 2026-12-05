@@ -118,6 +118,7 @@ import app.nicecard.tavern.ui.ChatMessageSearchLabels
 import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.ChatModelLabels
 import app.nicecard.tavern.ui.ChatModelPicker
+import app.nicecard.tavern.ui.DefaultModelPicker
 import app.nicecard.tavern.ui.ConnectionTestControls
 import app.nicecard.tavern.ui.CharacterDialog
 import app.nicecard.tavern.ui.CharacterAvatar
@@ -619,9 +620,17 @@ private fun HomeScreen(
                 style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif),
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = tavern::showConnection, enabled = !state.working, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.model_settings))
-            }
+            DefaultModelPicker(
+                profiles = state.profiles,
+                settings = stringResource(R.string.model_settings),
+                current = stringResource(R.string.active_connection),
+                defaultLabel = { stringResource(R.string.app_default_model, it) },
+                enabled = !state.working,
+                connectionName = { connectionName(it) },
+                select = tavern::selectDefaultModel,
+                openSettings = tavern::showConnection,
+                modifier = Modifier.weight(1f, fill = false),
+            )
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         if (state.working) LinearProgressIndicator(Modifier.fillMaxWidth())
