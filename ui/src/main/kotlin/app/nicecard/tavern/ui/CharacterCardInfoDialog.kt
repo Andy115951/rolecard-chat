@@ -26,6 +26,9 @@ internal data class CharacterCardInfoLabels(
     val version: (String) -> String,
     val notes: String,
     val description: String,
+    val personality: String,
+    val scenario: String,
+    val examples: String,
     val empty: String,
     val unavailable: String,
     val startChat: String,
@@ -56,6 +59,12 @@ internal fun CharacterCardInfoDialog(
                 card == null -> Text(labels.unavailable, color = MaterialTheme.colorScheme.error)
                 else -> {
                     val notes = card.creatorNotesFor(language)
+                    val settings = listOf(
+                        labels.description to card.description,
+                        labels.personality to card.personality,
+                        labels.scenario to card.scenario,
+                        labels.examples to card.examples,
+                    ).filter { (_, value) -> value.isNotBlank() }
                     SelectionContainer {
                         Column(
                             modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -75,11 +84,11 @@ internal fun CharacterCardInfoDialog(
                                 Text(labels.notes, style = MaterialTheme.typography.titleSmall)
                                 FormattedReply(notes)
                             }
-                            if (card.description.isNotBlank()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(labels.description, style = MaterialTheme.typography.titleSmall)
-                                Text(card.description)
+                            for ((heading, value) in settings) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(heading, style = MaterialTheme.typography.titleSmall)
+                                Text(value)
                             }
-                            if (notes.isBlank() && card.description.isBlank() &&
+                            if (notes.isBlank() && settings.isEmpty() &&
                                 card.creator.isBlank() && card.characterVersion.isBlank()
                             ) Text(labels.empty)
                         }

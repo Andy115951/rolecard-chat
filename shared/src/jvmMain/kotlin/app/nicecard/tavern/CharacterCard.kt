@@ -32,17 +32,19 @@ object CharacterCards {
         description: String,
         greeting: String,
         alternateGreetings: List<String> = emptyList(),
-    ): ByteArray {
-        val details = CharacterDetails(name, description, greeting).validated()
+    ): ByteArray = create(CharacterDetails(name, description, greeting), alternateGreetings)
+
+    fun create(details: CharacterDetails, alternateGreetings: List<String> = emptyList()): ByteArray {
+        val validated = details.validated()
         val alternatives = alternateGreetings.validatedGreetings(MAX_ALTERNATE_GREETINGS)
-        require(details.description.isNotBlank())
+        require(validated.description.isNotBlank())
         val data = JSONObject().apply {
-            put("name", details.name)
-            put("description", details.description)
-            put("personality", "")
-            put("scenario", "")
-            put("first_mes", details.opening)
-            put("mes_example", "")
+            put("name", validated.name)
+            put("description", validated.description)
+            put("personality", validated.personality.orEmpty())
+            put("scenario", validated.scenario.orEmpty())
+            put("first_mes", validated.opening)
+            put("mes_example", validated.examples.orEmpty())
             put("creator_notes", "")
             put("system_prompt", "")
             put("post_history_instructions", "")
@@ -72,6 +74,9 @@ object CharacterCards {
             if (after.name != before.name.singleLineName()) put("name", after.name)
             if (after.description != before.description) put("description", after.description)
             if (after.opening != before.opening.ifBlank { "" }) put("first_mes", after.opening)
+            if (after.personality != null && after.personality != before.personality) put("personality", after.personality)
+            if (after.scenario != null && after.scenario != before.scenario) put("scenario", after.scenario)
+            if (after.examples != null && after.examples != before.examples) put("mes_example", after.examples)
         }
         if (changes.isEmpty() && alternatives == null) return bytes
         fun update(metadata: String): ByteArray {
@@ -105,7 +110,7 @@ object CharacterCards {
     private fun CharacterDetails.validated(): CharacterDetails {
         val title = name.singleLineName()
         require(title.isNotEmpty() && name.length <= MAX_NAME_LENGTH)
-        require(description.length <= MAX_TEXT_LENGTH && opening.length <= MAX_TEXT_LENGTH)
+        require(listOfNotNull(description, opening, personality, scenario, examples).all { it.length <= MAX_TEXT_LENGTH })
         return copy(name = title, opening = opening.ifBlank { "" })
     }
 

@@ -35,6 +35,10 @@ data class CharacterLabels(
     val name: String,
     val description: String,
     val greeting: String,
+    val extraSettings: (Boolean) -> String,
+    val personality: String,
+    val scenario: String,
+    val examples: String,
     val alternateOpenings: (Int, Boolean) -> String,
     val alternateOpening: (Int) -> String,
     val addOpening: String,
@@ -71,9 +75,13 @@ fun CharacterDialog(
         mutableStateOf(ArrayList(initialAlternateGreetings))
     }
     var expanded by rememberSaveable(initial) { mutableStateOf(false) }
+    var extraSettingsOpen by rememberSaveable(initial) { mutableStateOf(false) }
+    var personality by rememberSaveable(initial) { mutableStateOf(initial?.personality.orEmpty()) }
+    var scenario by rememberSaveable(initial) { mutableStateOf(initial?.scenario.orEmpty()) }
+    var examples by rememberSaveable(initial) { mutableStateOf(initial?.examples.orEmpty()) }
     var focusOpening by remember { mutableIntStateOf(-1) }
     val focusRequester = remember { FocusRequester() }
-    val details = CharacterDetails(name, description, greeting)
+    val details = CharacterDetails(name, description, greeting, personality, scenario, examples)
     val editedAlternates = alternates.filter { it.isNotBlank() }.takeUnless { it == initialAlternateGreetings }
     val valid = name.isNotBlank() && if (initial == null) description.isNotBlank()
         else details != initial || editedAlternates != null
@@ -159,6 +167,28 @@ fun CharacterDialog(
                             enabled = !saving,
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) { Text(labels.addOpening) }
+                    }
+                    TextButton(
+                        onClick = {
+                            if (extraSettingsOpen) focusManager.clearFocus()
+                            extraSettingsOpen = !extraSettingsOpen
+                        },
+                        enabled = !saving,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(labels.extraSettings(extraSettingsOpen)) }
+                    if (extraSettingsOpen) {
+                        MessageInput(
+                            personality, { personality = it }, labels.personality, labels.lengthWarning(textLimit),
+                            modifier = Modifier.fillMaxWidth(), maxLines = 3, enabled = !saving, maxLength = textLimit,
+                        )
+                        MessageInput(
+                            scenario, { scenario = it }, labels.scenario, labels.lengthWarning(textLimit),
+                            modifier = Modifier.fillMaxWidth(), maxLines = 3, enabled = !saving, maxLength = textLimit,
+                        )
+                        MessageInput(
+                            examples, { examples = it }, labels.examples, labels.lengthWarning(textLimit),
+                            modifier = Modifier.fillMaxWidth(), maxLines = 4, enabled = !saving, maxLength = textLimit,
+                        )
                     }
                 }
                 if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())

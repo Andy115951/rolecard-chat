@@ -45,9 +45,9 @@ Choose **Message actions → Delete message** and confirm to remove a single mes
 
 **Stop** saves the reply text already received. Choose **Message actions → Continue reply** on the latest model response to extend it. The original and extended replies are available as alternatives in the same message.
 
-Choose **Create character** and enter a name and description. Add an optional opening message or expand **Alternate openings** to write more. **Create and chat** lets you choose an opening if the card has several. The new V2 JSON card is available under **More → Import and export → Export character card** and is included in ZIP backups. [Character Card V2 specification](https://github.com/malfoyslastname/character-card-spec-v2/blob/main/spec_v2.md)
+Choose **Create character** and enter a name and description. Add an optional opening message or expand **Alternate openings** to write more. Open **More character settings** to add a personality, scenario, or example dialogue. **Create and chat** lets you choose an opening if the card has several. The new V2 JSON card is available under **More → Import and export → Export character card** and is included in ZIP backups. [Character Card V2 specification](https://github.com/malfoyslastname/character-card-spec-v2/blob/main/spec_v2.md)
 
-Choose **More → Edit character** to update the name, description, opening, or alternate openings on this chat’s copy of a card. The next model request uses the updated settings. The edited openings are available when starting a fresh chat with that card. PNG cards keep their image and embedded lore.
+Choose **More → Edit character** to update this chat’s copy of a card, including the fields under **More character settings**. The next model request uses the updated settings. The edited openings are available when starting a fresh chat with that card. PNG cards keep their image and embedded lore.
 
 In a character chat, choose **More → New chat with this character** to reuse the card in a fresh conversation. Choose an opening if the card offers several. The earlier conversation and its draft remain available.
 
@@ -59,7 +59,7 @@ Choose **More → Chat settings → World info** to add an entry or import a sta
 
 Open **Characters** from the conversation list to start with a card from an existing chat, including an archived chat. Identical card files appear once, using the most recently updated chat. Search by character name or by tags stored in the card.
 
-In **Characters**, choose **Create character** to write and save a card for later, or **Import cards** to add PNG or JSON files. Select several files at once to import a batch. The library reports how many cards were added, skipped as duplicates, or failed to import. The menu beside each character lets you export its card or open **Card details** to read the description and creator notes before starting a chat. In a character chat, open **More → Card details** to read them again.
+In **Characters**, choose **Create character** to write and save a card for later, or **Import cards** to add PNG or JSON files. Select several files at once to import a batch. The library reports how many cards were added, skipped as duplicates, or failed to import. The menu beside each character lets you export its card or open **Card details** to read the character settings and creator notes before starting a chat. In a character chat, open **More → Card details** to read them again.
 
 Choose **Save character to library** from a recent character’s menu, or from **More → Chat settings** in a character chat. Saved cards appear at the top of **Characters** and can start a conversation after the original chat is deleted. Use **Remove** in a saved character’s menu to remove that copy.
 

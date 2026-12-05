@@ -163,7 +163,7 @@ internal class DesktopTavern(
         alternateGreetings: List<String>,
     ) = work(characterCreateError()) {
         val selection = withContext(Dispatchers.IO) {
-            val bytes = CharacterCards.create(details.name, details.description, details.opening, alternateGreetings)
+            val bytes = CharacterCards.create(details, alternateGreetings)
             CardSelection(bytes, CharacterCards.read(bytes))
         }
         prepareCharacterChat(selection, showCompatibility = false)
@@ -281,7 +281,7 @@ internal class DesktopTavern(
 
     fun saveNewLibraryCharacter(details: CharacterDetails, alternateGreetings: List<String>) = work(characterCreateError()) {
         withContext(Dispatchers.IO) {
-            storage.savedCharacters.save(CharacterCards.create(details.name, details.description, details.opening, alternateGreetings))
+            storage.savedCharacters.save(CharacterCards.create(details, alternateGreetings))
         }
         onCharacterSaved()
     }

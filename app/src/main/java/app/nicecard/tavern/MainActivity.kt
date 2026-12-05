@@ -407,6 +407,9 @@ private fun characterCardInfoLabels(): CharacterCardInfoLabels {
         version = { context.getString(R.string.card_details_version, it) },
         notes = stringResource(R.string.card_details_notes),
         description = stringResource(R.string.card_details_description),
+        personality = stringResource(R.string.character_personality),
+        scenario = stringResource(R.string.character_scenario),
+        examples = stringResource(R.string.character_examples),
         empty = stringResource(R.string.card_details_empty),
         unavailable = stringResource(R.string.card_details_unavailable),
         startChat = stringResource(R.string.start_chat),
@@ -422,6 +425,13 @@ private fun characterLabels(editing: Boolean): CharacterLabels {
         name = stringResource(R.string.character_name),
         description = stringResource(R.string.character_description),
         greeting = stringResource(R.string.character_opening_optional),
+        extraSettings = { expanded ->
+            val label = if (expanded) R.string.character_hide_settings else R.string.character_more_settings
+            context.getString(label)
+        },
+        personality = stringResource(R.string.character_personality),
+        scenario = stringResource(R.string.character_scenario),
+        examples = stringResource(R.string.character_examples),
         alternateOpenings = { count, expanded ->
             val label = if (expanded) R.string.character_hide_alternate_openings else R.string.character_alternate_openings
             context.getString(label, count)

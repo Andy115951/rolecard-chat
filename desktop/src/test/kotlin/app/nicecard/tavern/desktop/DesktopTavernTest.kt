@@ -75,7 +75,14 @@ class DesktopTavernTest {
                 withTimeout(5_000) { tavern.state.first { !it.busy } }
                 requireNotNull(tavern.open(source.summary.id)).join()
                 tavern.draft("Where can I find the map?")
-                val edit = CharacterDetails("Iona", "Keeps the blue maps.", "The map room is open, {{user}}.")
+                val edit = CharacterCards.read(original).details.copy(
+                    name = "Iona",
+                    description = "Keeps the blue maps.",
+                    opening = "The map room is open, {{user}}.",
+                    personality = "Patient with visitors.",
+                    scenario = "An atlas is missing.",
+                    examples = "{{char}}: Let’s check the reading room.",
+                )
                 requireNotNull(tavern.editCharacter(edit) {}).join()
                 val saved = store.open(source.summary.id)
                 assertEquals(edit, saved.card?.details)
@@ -97,7 +104,11 @@ class DesktopTavernTest {
                     tavern.state.first { it.partial == null && it.active?.backup?.turns?.lastOrNull()?.content == "Look upstairs." }
                 }
                 val request = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8()
-                assertTrue(request.contains(edit.description))
+                val system = JSONObject(request).getJSONArray("messages").getJSONObject(0).getString("content")
+                assertTrue(system.contains(edit.description))
+                assertTrue(system.contains("Personality: Patient with visitors."))
+                assertTrue(system.contains("Scenario: An atlas is missing."))
+                assertTrue(system.contains("Iona: Let’s check the reading room."))
                 assertTrue(request.contains(opening.content))
                 assertFalse(request.contains("Organises the old archive."))
 
@@ -681,7 +692,7 @@ class DesktopTavernTest {
         try {
             val tavern = DesktopTavern(scope, store, TestConnections())
             withTimeout(5_000) { tavern.state.first { !it.busy } }
-            val details = CharacterDetails("Arden", "Collects blue maps.", "The tower is open.")
+            val details = CharacterDetails("Arden", "Collects blue maps.", "The tower is open.", personality = "Patient.")
             val alternate = "Follow the lanterns."
             requireNotNull(tavern.saveNewLibraryCharacter(details.copy(description = ""), listOf(alternate))).join()
             assertEquals(characterCreateError(), tavern.state.value.feedback)
@@ -693,6 +704,7 @@ class DesktopTavernTest {
             assertNull(created.source)
             val card = CharacterCards.read(DesktopStorage(root).savedCharacters.read(created.id))
             assertEquals(listOf(details.opening, alternate), card.greetings)
+            assertEquals(details.personality, card.personality)
 
             val recent = tavern.listCharacters().single { !it.saved }
             repeat(2) { requireNotNull(tavern.saveRecentLibraryCharacter(recent)).join() }
@@ -722,7 +734,7 @@ class DesktopTavernTest {
             withTimeout(5_000) { tavern.state.first { !it.busy } }
             val saved = tavern.listCharacters().single()
             val editor = tavern.loadLibraryCharacterEditor(saved.id)
-            val details = editor.card.details.copy(name = "Harbor Keeper", opening = "The light is on.")
+            val details = editor.card.details.copy(name = "Harbor Keeper", opening = "The light is on.", scenario = "The ferry is late.")
             val alternateOpenings = listOf("The bridge is clear.")
             requireNotNull(tavern.editSavedLibraryCharacter(saved.id, editor.contentId, details, alternateOpenings)).join()
             val updated = tavern.listCharacters().single { it.saved }

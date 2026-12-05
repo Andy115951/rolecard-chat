@@ -146,6 +146,11 @@
     <string name="error_character_edit">Couldn’t save the character changes.</string>
     <string name="character_name">Character name</string>
     <string name="character_description">Character description</string>
+    <string name="character_more_settings">More character settings</string>
+    <string name="character_hide_settings">Hide character settings</string>
+    <string name="character_personality">Personality</string>
+    <string name="character_scenario">Scenario</string>
+    <string name="character_examples">Example dialogue</string>
     <string name="character_opening_optional">Opening message (optional)</string>
     <string name="character_alternate_openings">Alternate openings (%1$d)</string>
     <string name="character_hide_alternate_openings">Hide alternate openings (%1$d)</string>

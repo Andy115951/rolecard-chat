@@ -491,6 +491,9 @@ private fun characterCardInfoLabels() = CharacterCardInfoLabels(
     version = { tr("Version: $it", "版本：$it") },
     notes = tr("Creator notes", "作者备注"),
     description = tr("Description", "角色设定"),
+    personality = tr("Personality", "角色性格"),
+    scenario = tr("Scenario", "场景"),
+    examples = tr("Example dialogue", "示例对话"),
     empty = tr("No additional details.", "暂无其他详情。"),
     unavailable = tr("Couldn’t open this character card.", "无法打开这张角色卡。"),
     startChat = tr("Start chat", "开始聊天"),
@@ -502,6 +505,13 @@ private fun characterLabels(editing: Boolean) = CharacterLabels(
     name = tr("Character name", "角色名字"),
     description = tr("Character description", "角色设定"),
     greeting = tr("Opening message (optional)", "开场白（可选）"),
+    extraSettings = { expanded ->
+        if (expanded) tr("Hide character settings", "收起角色设定")
+        else tr("More character settings", "更多角色设定")
+    },
+    personality = tr("Personality", "角色性格"),
+    scenario = tr("Scenario", "场景"),
+    examples = tr("Example dialogue", "示例对话"),
     alternateOpenings = { count, expanded ->
         if (expanded) tr("Hide alternate openings ($count)", "收起候选开场白（$count）")
         else tr("Alternate openings ($count)", "候选开场白（$count）")

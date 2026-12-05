@@ -146,6 +146,11 @@
     <string name="error_character_edit">无法保存角色改动。</string>
     <string name="character_name">角色名字</string>
     <string name="character_description">角色设定</string>
+    <string name="character_more_settings">更多角色设定</string>
+    <string name="character_hide_settings">收起角色设定</string>
+    <string name="character_personality">角色性格</string>
+    <string name="character_scenario">场景</string>
+    <string name="character_examples">示例对话</string>
     <string name="character_opening_optional">开场白（可选）</string>
     <string name="character_alternate_openings">候选开场白（%1$d）</string>
     <string name="character_hide_alternate_openings">收起候选开场白（%1$d）</string>

@@ -135,7 +135,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         alternateGreetings: List<String>,
     ) = work(R.string.error_character_create) {
         val imported = withContext(Dispatchers.IO) {
-            val bytes = CharacterCards.create(details.name, details.description, details.opening, alternateGreetings)
+            val bytes = CharacterCards.create(details, alternateGreetings)
             CardImport(bytes, CharacterCards.read(bytes))
         }
         prepareCharacterChat(imported, showCompatibility = false)
@@ -253,7 +253,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     fun saveNewLibraryCharacter(details: CharacterDetails, alternateGreetings: List<String>) = work(R.string.error_character_create) {
         withContext(Dispatchers.IO) {
-            savedCharacters.save(CharacterCards.create(details.name, details.description, details.opening, alternateGreetings))
+            savedCharacters.save(CharacterCards.create(details, alternateGreetings))
         }
         onCharacterSaved()
     }

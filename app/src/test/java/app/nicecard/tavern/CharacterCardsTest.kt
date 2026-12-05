@@ -42,6 +42,35 @@ class CharacterCardsTest {
     }
 
     @Test
+    fun createsAndUpdatesRoleSettingsUsedInChatContext() {
+        val details = CharacterDetails(
+            name = "Map keeper",
+            description = "Keeps a fictional archive.",
+            opening = "Welcome.",
+            personality = "Curious",
+            scenario = "A bridge is closed.",
+            examples = "<START>\n{{user}}: Can we cross?\n{{char}}: Follow the blue lanterns.",
+        )
+        val source = CharacterCards.create(details)
+        val card = CharacterCards.read(source)
+        assertEquals(details, card.details)
+        val system = chatContext(card, emptyList(), "Mira").first().content
+        assertTrue(system.contains("Personality: Curious"))
+        assertTrue(system.contains("Scenario: A bridge is closed."))
+        assertTrue(system.contains("Mira: Can we cross?\nMap keeper: Follow the blue lanterns."))
+
+        val updated = CharacterCards.read(CharacterCards.edit(source, details.copy(personality = "", scenario = "The bridge is open.")))
+        val nextSystem = chatContext(updated, emptyList(), "Mira").first().content
+        assertEquals("", updated.personality)
+        assertEquals(details.examples, updated.examples)
+        assertTrue(nextSystem.contains("Scenario: The bridge is open."))
+        assertFalse(nextSystem.contains("Personality:"))
+        assertThrows(IllegalArgumentException::class.java) {
+            CharacterCards.edit(source, details.copy(examples = "x".repeat(CharacterCards.MAX_TEXT_LENGTH + 1)))
+        }
+    }
+
+    @Test
     fun editsJsonWithoutDiscardingAlternateOpeningsOrUnknownFields() {
         val root = JSONObject(v3Fixture.decodeToString())
         val data = root.getJSONObject("data")
@@ -54,7 +83,7 @@ class CharacterCardsTest {
         assertTrue(card.greetings.isNotEmpty())
         assertArrayEquals(source, CharacterCards.edit(source, card.details))
 
-        val details = CharacterDetails("The Archivist", "", "Welcome back, {{user}}.")
+        val details = card.details.copy(name = "The Archivist", description = "", opening = "Welcome back, {{user}}.")
         val edited = CharacterCards.edit(source, details)
         assertEquals(details, CharacterCards.read(edited).details)
         val editedRoot = JSONObject(edited.decodeToString())
@@ -68,10 +97,15 @@ class CharacterCardsTest {
     @Test
     fun editsBothPngCardVersionsWhileKeepingOtherChunks() {
         val note = "A fictional illustration".encodeToByteArray()
-        val details = CharacterDetails("The Archivist", "Keeps maps by moonlight.", "The archive is open.")
+        val details = CharacterDetails("The Archivist", "Keeps maps by moonlight.", "The archive is open.", scenario = "The moon is rising.")
         val source = pngWithCards("note" to note, "chara" to fixture, "CCV3" to v3Fixture)
         val updated = CharacterCards.edit(source, details)
-        assertEquals(details, CharacterCards.read(updated).details)
+        val preferredCard = CharacterCards.read(updated)
+        assertEquals(details.name, preferredCard.name)
+        assertEquals(details.description, preferredCard.description)
+        assertEquals(details.opening, preferredCard.opening)
+        assertEquals(details.scenario, preferredCard.scenario)
+        assertEquals(CharacterCards.read(v3Fixture).examples, preferredCard.examples)
         assertArrayEquals(
             pngWithCards("note" to note, "chara" to CharacterCards.edit(fixture, details), "CCV3" to CharacterCards.edit(v3Fixture, details)),
             updated,
@@ -80,7 +114,9 @@ class CharacterCardsTest {
         val invalidV3 = "Invalid metadata.".encodeToByteArray()
         val fallback = CharacterCards.edit(pngWithCards("ccv3" to invalidV3, "chara" to fixture), details)
         val fallbackCard = CharacterCards.read(fallback)
-        assertEquals(details, fallbackCard.details)
+        assertEquals(details.scenario, fallbackCard.scenario)
+        assertEquals(CharacterCards.read(fixture).personality, fallbackCard.personality)
+        assertEquals(CharacterCards.read(fixture).examples, fallbackCard.examples)
         assertTrue(fallbackCard.hasUnsupportedFeatures)
         assertArrayEquals(pngWithCards("ccv3" to invalidV3, "chara" to CharacterCards.edit(fixture, details)), fallback)
     }

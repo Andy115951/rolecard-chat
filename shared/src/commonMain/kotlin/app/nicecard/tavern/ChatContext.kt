@@ -22,7 +22,7 @@ data class CharacterCard(
     val creatorNotes: String = "",
     val localizedCreatorNotes: Map<String, String> = emptyMap(),
 ) {
-    val details: CharacterDetails get() = CharacterDetails(name, description, opening)
+    val details: CharacterDetails get() = CharacterDetails(name, description, opening, personality, scenario, examples)
 
     fun creatorNotesFor(language: String): String =
         localizedCreatorNotes[language.lowercase()]
@@ -31,7 +31,15 @@ data class CharacterCard(
             ?: localizedCreatorNotes.values.firstOrNull().orEmpty()
 }
 
-data class CharacterDetails(val name: String, val description: String, val opening: String)
+data class CharacterDetails(
+    val name: String,
+    val description: String,
+    val opening: String,
+    // An omitted field leaves the imported value in place during edits.
+    val personality: String? = null,
+    val scenario: String? = null,
+    val examples: String? = null,
+)
 
 data class LoreEntry(
     val keywords: List<String>,
