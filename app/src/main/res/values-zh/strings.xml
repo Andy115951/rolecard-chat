@@ -308,7 +308,7 @@
     <string name="error_remove_connection">无法移除已保存的模型。</string>
     <string name="active_connection">当前使用</string>
     <string name="follow_default_model">跟随默认模型</string>
-    <string name="app_default_model">默认 · %1$s</string>
+    <string name="app_default_model">默认模型</string>
     <string name="error_default_model_save">无法切换默认模型。</string>
     <string name="chat_model_unavailable">模型不可用</string>
     <string name="error_chat_model_unavailable">此会话的模型已不可用，请选择其他模型或更新连接。</string>

@@ -492,7 +492,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                         profiles = state.profiles,
                         settings = tr("Model connection", "模型连接"),
                         current = tr("Current", "当前"),
-                        defaultLabel = { tr("Default · $it", "默认 · $it") },
+                        defaultLabel = tr("Default model", "默认模型"),
                         enabled = interactive,
                         connectionName = { connectionName(it) },
                         select = tavern::selectDefaultModel,

@@ -20,6 +20,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,7 +64,7 @@ internal fun DefaultModelPicker(
     profiles: ConnectionProfiles,
     settings: String,
     current: String,
-    defaultLabel: @Composable (String) -> String,
+    defaultLabel: String,
     enabled: Boolean,
     connectionName: @Composable (ModelConnection) -> String,
     select: (ConnectionId) -> Unit,
@@ -78,9 +80,24 @@ internal fun DefaultModelPicker(
             modifier = Modifier.heightIn(min = 48.dp),
             contentPadding = PaddingValues(horizontal = 8.dp),
         ) {
-            val label = if (active == null) settings else defaultLabel(active.model)
-            Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            if (active != null) ExposedDropdownMenuDefaults.TrailingIcon(expanded = open)
+            if (active == null) {
+                Text(settings, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            } else {
+                Column(Modifier.weight(1f, fill = false).clearAndSetSemantics {
+                    contentDescription = "$defaultLabel · ${active.model}"
+                }) {
+                    Text(
+                        defaultLabel,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                    Text(
+                        active.model, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+                ExposedDropdownMenuDefaults.TrailingIcon(expanded = open)
+            }
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             for (profile in profiles.entries) {

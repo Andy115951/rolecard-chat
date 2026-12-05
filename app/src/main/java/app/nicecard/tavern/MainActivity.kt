@@ -624,12 +624,12 @@ private fun HomeScreen(
                 profiles = state.profiles,
                 settings = stringResource(R.string.model_settings),
                 current = stringResource(R.string.active_connection),
-                defaultLabel = { stringResource(R.string.app_default_model, it) },
+                defaultLabel = stringResource(R.string.app_default_model),
                 enabled = !state.working,
                 connectionName = { connectionName(it) },
                 select = tavern::selectDefaultModel,
                 openSettings = tavern::showConnection,
-                modifier = Modifier.weight(1f, fill = false),
+                modifier = Modifier.weight(1.2f, fill = false),
             )
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
