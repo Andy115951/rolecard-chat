@@ -111,6 +111,7 @@ import app.nicecard.tavern.ui.SavedConnections
 import app.nicecard.tavern.ui.WorldInfoDialog
 import app.nicecard.tavern.ui.WorldInfoEntryLabels
 import app.nicecard.tavern.ui.WorldInfoLabels
+import app.nicecard.tavern.ui.WorldInfoSourceLabels
 import kotlinx.coroutines.launch
 import java.awt.Desktop
 import java.awt.Frame
@@ -830,6 +831,9 @@ private fun ColumnScope.ChatPane(
         },
         saveEntry = tavern::saveWorldInfoEntry,
         removeEntry = tavern::removeWorldInfoEntry,
+        loadSources = { tavern.worldInfoSources(active.summary.id) },
+        copyWorldInfo = tavern::copyWorldInfo,
+        copyError = state.feedback?.takeIf { it == worldInfoCopyError() },
         remove = { worldInfoOpen = false; tavern.removeWorldInfo() },
         close = { worldInfoOpen = false },
     )
@@ -1234,6 +1238,18 @@ private fun worldInfoLabels() = WorldInfoLabels(
     clear = tr("Clear", "清除"),
     noMatches = tr("No entries match this search.", "没有匹配的条目。"),
     close = tr("Close", "关闭"),
+    source = WorldInfoSourceLabels(
+        copy = tr("Copy from chat", "从会话复制"),
+        search = tr("Search source chats", "搜索来源会话"),
+        empty = tr("Add world info to another chat to reuse it here.", "在另一段会话添加世界书后，就可以在这里选用。"),
+        noMatches = tr("No matching chats. Try another word or phrase.", "没有匹配的会话，试试其他关键词。"),
+        unavailable = tr("Couldn’t load world info from other chats.", "无法读取其他会话的世界书。"),
+        archived = tr("Archived", "已归档"),
+        back = tr("Back", "返回"),
+        replace = tr("Replace", "替换"),
+        confirmReplace = tr("Replace this chat’s world info?", "替换此会话的世界书？"),
+        replaceMessage = tr("The selected chat’s world info will become the working copy in this chat.", "所选会话的世界书会复制到此会话，替换当前使用的版本。"),
+    ),
     entry = WorldInfoEntryLabels(
         add = tr("Add entry", "添加条目"),
         edit = tr("Edit entry", "编辑条目"),

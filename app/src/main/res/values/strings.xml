@@ -58,6 +58,14 @@
     <string name="world_info_prompt">Add an entry or import a SillyTavern world info file. Matching entries guide model replies.</string>
     <string name="world_info_empty">This world info has no entries yet.</string>
     <string name="world_info_at_limit">This book has reached the 128-entry limit for adding entries.</string>
+    <string name="world_info_copy_from_chat">Copy from chat</string>
+    <string name="world_info_search_source">Search source chats</string>
+    <string name="world_info_source_empty">Add world info to another chat to reuse it here.</string>
+    <string name="world_info_sources_unavailable">Couldn’t load world info from other chats.</string>
+    <string name="world_info_copy_replace">Replace</string>
+    <string name="world_info_copy_confirm">Replace this chat’s world info?</string>
+    <string name="world_info_copy_replace_message">The selected chat’s world info will become the working copy in this chat.</string>
+    <string name="error_world_info_copy">Couldn’t copy this world info.</string>
     <string name="world_info_import">Import JSON</string>
     <string name="world_info_replace">Replace JSON</string>
     <string name="world_info_export">Export JSON</string>

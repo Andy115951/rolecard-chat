@@ -139,6 +139,7 @@ import app.nicecard.tavern.ui.SavedConnections
 import app.nicecard.tavern.ui.WorldInfoDialog
 import app.nicecard.tavern.ui.WorldInfoEntryLabels
 import app.nicecard.tavern.ui.WorldInfoLabels
+import app.nicecard.tavern.ui.WorldInfoSourceLabels
 import kotlinx.coroutines.launch
 import java.io.File
 import java.text.DateFormat
@@ -1083,6 +1084,9 @@ private fun ConversationScreen(
         exportFile = { worldInfoOpen = false; exportWorldInfo() },
         saveEntry = tavern::saveWorldInfoEntry,
         removeEntry = tavern::removeWorldInfoEntry,
+        loadSources = { tavern.worldInfoSources(chat.conversation.id) },
+        copyWorldInfo = tavern::copyWorldInfo,
+        copyError = state.error?.takeIf { it == R.string.error_world_info_copy }?.let { stringResource(it) },
         remove = { worldInfoOpen = false; tavern.removeWorldInfo() },
         close = { worldInfoOpen = false },
     )
@@ -1259,6 +1263,18 @@ private fun worldInfoLabels(): WorldInfoLabels {
         clear = stringResource(R.string.clear_search),
         noMatches = stringResource(R.string.world_info_no_matches),
         close = stringResource(R.string.close_models),
+        source = WorldInfoSourceLabels(
+            copy = stringResource(R.string.world_info_copy_from_chat),
+            search = stringResource(R.string.world_info_search_source),
+            empty = stringResource(R.string.world_info_source_empty),
+            noMatches = stringResource(R.string.no_matching_chats),
+            unavailable = stringResource(R.string.world_info_sources_unavailable),
+            archived = stringResource(R.string.view_archived),
+            back = stringResource(R.string.back),
+            replace = stringResource(R.string.world_info_copy_replace),
+            confirmReplace = stringResource(R.string.world_info_copy_confirm),
+            replaceMessage = stringResource(R.string.world_info_copy_replace_message),
+        ),
         entry = WorldInfoEntryLabels(
             add = stringResource(R.string.world_entry_add),
             edit = stringResource(R.string.world_entry_edit),

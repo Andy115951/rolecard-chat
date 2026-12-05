@@ -89,12 +89,7 @@ object ChatBackups {
     }
 
     suspend fun findMessage(file: File, term: String): ChatMessageMatch? {
-        val messages = ZipFile(file).use { zip ->
-            val entry = requireNotNull(zip.getEntry(MANIFEST))
-            require(entry.size in 1L..MAX_METADATA.toLong())
-            val manifest = zip.getInputStream(entry).use { decodeManifest(it.readBounded(MAX_METADATA)) }
-            readMessages(manifest)
-        }
+        val messages = ZipFile(file).use { readMessages(it.manifest()) }
         val context = currentCoroutineContext()
         for (index in messages.length() - 1 downTo 0) {
             context.ensureActive()
@@ -102,6 +97,18 @@ object ChatBackups {
             matchChatMessage(index, turn.content, term)?.let { return it }
         }
         return null
+    }
+
+    fun worldInfoName(file: File): String? = ZipFile(file).use { zip ->
+        if (zip.getEntry(WORLD_INFO) == null) null else zip.manifest().get("worldInfoName") as String
+    }
+
+    fun readWorldInfo(file: File): WorldInfo? = ZipFile(file).use { zip ->
+        val entry = zip.getEntry(WORLD_INFO) ?: return null
+        require(!entry.isDirectory && entry.size in 1L..WorldInfo.MAX_FILE_BYTES.toLong())
+        val name = zip.manifest().get("worldInfoName") as String
+        val bytes = zip.getInputStream(entry).use { it.readBounded(WorldInfo.MAX_FILE_BYTES) }
+        WorldInfo.read(bytes, name)
     }
 
     internal fun validateImportedMessages(backup: ChatBackup) {
@@ -237,6 +244,12 @@ object ChatBackups {
             )
         } else GenerationSettings()
         return ChatBackup(card, turns, alternatives, title, userName, worldInfo, memory, userPersona, generation)
+    }
+
+    private fun ZipFile.manifest(): JSONObject {
+        val entry = requireNotNull(getEntry(MANIFEST))
+        require(entry.size in 1L..MAX_METADATA.toLong())
+        return getInputStream(entry).use { decodeManifest(it.readBounded(MAX_METADATA)) }
     }
 
     private fun decodeManifest(bytes: ByteArray): JSONObject {

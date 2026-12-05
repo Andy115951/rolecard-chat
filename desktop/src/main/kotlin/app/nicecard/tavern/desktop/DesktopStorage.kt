@@ -14,6 +14,7 @@ import app.nicecard.tavern.MessageSearchMatch
 import app.nicecard.tavern.SavedCharacterCards
 import app.nicecard.tavern.SavedUserRoles
 import app.nicecard.tavern.WorldInfo
+import app.nicecard.tavern.WorldInfoSource
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 import app.nicecard.tavern.readBounded
 import app.nicecard.tavern.suggestedConversationTitle
@@ -187,6 +188,18 @@ internal class DesktopStorage(private val root: Path) {
         )
         writeAtomically(file) { ChatExports.write(it, backup, format, markdownLabels) }
     }
+
+    suspend fun worldInfoSources(excluding: UUID): List<WorldInfoSource> {
+        val context = currentCoroutineContext()
+        return list().filter { it.id != excluding }.sortedBy { it.isArchived }.mapNotNull { session ->
+            context.ensureActive()
+            val name = runCatching { ChatBackups.worldInfoName(archive(session.id).toFile()) }.getOrNull()
+                ?: return@mapNotNull null
+            WorldInfoSource(session.id.toString(), sessionTitle(session), name, session.isArchived)
+        }
+    }
+
+    fun readWorldInfo(id: UUID): WorldInfo? = ChatBackups.readWorldInfo(archive(id).toFile())
 
     fun exportWorldInfo(file: Path, world: WorldInfo) {
         writeAtomically(file) { it.write(world.original) }

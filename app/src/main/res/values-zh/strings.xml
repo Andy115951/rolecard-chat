@@ -58,6 +58,14 @@
     <string name="world_info_prompt">可以添加条目或导入 SillyTavern 世界书。匹配到的条目会用于模型回复。</string>
     <string name="world_info_empty">这本世界书还没有条目。</string>
     <string name="world_info_at_limit">这本世界书已达到 128 条的新增上限。</string>
+    <string name="world_info_copy_from_chat">从会话复制</string>
+    <string name="world_info_search_source">搜索来源会话</string>
+    <string name="world_info_source_empty">在另一段会话添加世界书后，就可以在这里选用。</string>
+    <string name="world_info_sources_unavailable">无法读取其他会话的世界书。</string>
+    <string name="world_info_copy_replace">替换</string>
+    <string name="world_info_copy_confirm">替换此会话的世界书？</string>
+    <string name="world_info_copy_replace_message">所选会话的世界书会复制到此会话，替换当前使用的版本。</string>
+    <string name="error_world_info_copy">无法复制这本世界书。</string>
     <string name="world_info_import">导入 JSON</string>
     <string name="world_info_replace">替换 JSON</string>
     <string name="world_info_export">导出 JSON</string>

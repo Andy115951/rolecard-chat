@@ -184,6 +184,15 @@ internal interface TavernDao {
     @Query("SELECT * FROM ChatWorldInfo WHERE conversationId = :id")
     suspend fun worldInfo(id: String): ChatWorldInfo?
 
+    @Query("""
+        SELECT Conversation.id AS conversationId, Conversation.title, ChatWorldInfo.name AS worldName,
+            Conversation.isArchived AS archived
+        FROM ChatWorldInfo JOIN Conversation ON Conversation.id = ChatWorldInfo.conversationId
+        WHERE Conversation.id != :excluding
+        ORDER BY Conversation.isArchived, Conversation.updatedAt DESC, Conversation.id
+    """)
+    suspend fun worldInfoSources(excluding: String): List<WorldInfoSource>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun saveWorldInfo(world: ChatWorldInfo)
 

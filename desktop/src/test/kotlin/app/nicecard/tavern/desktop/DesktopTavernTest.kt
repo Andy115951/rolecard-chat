@@ -1637,6 +1637,50 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun copiesWorldInfoFromAnArchivedChatAndEditsTheCopyIndependently() = runBlocking {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val sourceWorld = WorldInfo.create("Moon atlas").withEntry(
+            null, WorldInfoEntryDetails("Moon gate", listOf("gate"), "The gate opens at dusk.", true, false),
+        )
+        val source = store.create(ChatBackup(null, emptyList(), title = "Observatory journal", worldInfo = sourceWorld))
+        store.setArchived(source, true)
+        store.create(ChatBackup(null, emptyList(), title = "A chat without world info"))
+        val turns = listOf(ChatTurn("user", "Where is the garden?"), ChatTurn("assistant", "Beyond the gate."))
+        val target = store.create(ChatBackup(null, turns, title = "Garden chat", worldInfo = WorldInfo.create("Previous book")))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, store, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            val sources = tavern.worldInfoSources(target.summary.id)
+            val available = sources.single()
+            assertEquals(source.summary.id.toString(), available.conversationId)
+            assertEquals("Observatory journal", available.title)
+            assertEquals("Moon atlas", available.worldName)
+            assertTrue(available.archived)
+            tavern.open(target.summary.id)?.join()
+            tavern.draft("A question for the copied world.")
+            tavern.copyWorldInfo(available.conversationId) {}
+            val copied = withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.worldInfo?.name == "Moon atlas" } }
+            assertEquals("A question for the copied world.", copied.draft)
+            assertEquals(turns, copied.active?.backup?.turns)
+            val persistedWorld = requireNotNull(store.readWorldInfo(target.summary.id))
+            assertArrayEquals(sourceWorld.original, persistedWorld.original)
+
+            val entry = persistedWorld.entries.single()
+            val edited = "The gate opens at dawn."
+            tavern.saveWorldInfoEntry(entry.id, entry.details.copy(content = edited)) {}
+            withTimeout(5_000) {
+                tavern.state.first { !it.busy && it.active?.backup?.worldInfo?.entries?.single()?.details?.content == edited }
+            }
+            assertEquals(edited, store.readWorldInfo(target.summary.id)?.entries?.single()?.details?.content)
+            assertArrayEquals(sourceWorld.original, requireNotNull(store.readWorldInfo(source.summary.id)).original)
+            assertTrue(store.open(source.summary.id).summary.isArchived)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun attachesWorldInfoToOneChatAndKeepsItThroughBranchAndRestore() = runBlocking {
         val root = temporary.newFolder().toPath()
         val source = Files.writeString(root.resolve("Glass garden.json"), """

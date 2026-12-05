@@ -201,6 +201,17 @@ internal class DesktopTavern(
         }
     }
 
+    suspend fun worldInfoSources(excluding: UUID) = withContext(Dispatchers.IO) {
+        storage.worldInfoSources(excluding)
+    }
+
+    fun copyWorldInfo(sourceId: String, onCopied: () -> Unit) {
+        if (state.value.active?.summary?.id?.toString() == sourceId) return
+        changeWorldInfo(onCopied, error = worldInfoCopyError()) {
+            requireNotNull(storage.readWorldInfo(UUID.fromString(sourceId)))
+        }
+    }
+
     fun removeWorldInfo() {
         val session = state.value.active?.takeIf { it.backup.worldInfo != null } ?: return
         work(tr("Couldn’t save the conversation.", "无法保存会话。")) {
@@ -219,9 +230,13 @@ internal class DesktopTavern(
     fun removeWorldInfoEntry(id: String, onSaved: () -> Unit) =
         changeWorldInfo(onSaved) { requireNotNull(it).withoutEntry(id) }
 
-    private fun changeWorldInfo(onSaved: () -> Unit, change: (WorldInfo?) -> WorldInfo) {
+    private fun changeWorldInfo(
+        onSaved: () -> Unit,
+        error: String = worldInfoSaveError(),
+        change: (WorldInfo?) -> WorldInfo,
+    ) {
         val session = state.value.active ?: return
-        work(worldInfoSaveError()) {
+        work(error) {
             val updated = withContext(Dispatchers.IO) {
                 val world = change(session.backup.worldInfo)
                 storage.save(session, session.backup.copy(worldInfo = world))
@@ -233,7 +248,7 @@ internal class DesktopTavern(
     }
 
     fun exportWorldInfo(path: Path, id: UUID) = work(tr("Couldn’t export world info.", "无法导出世界书。")) {
-        withContext(Dispatchers.IO) { storage.exportWorldInfo(path, requireNotNull(storage.open(id).backup.worldInfo)) }
+        withContext(Dispatchers.IO) { storage.exportWorldInfo(path, requireNotNull(storage.readWorldInfo(id))) }
         feedback(tr("World info exported.", "世界书已导出。"))
     }
 
@@ -951,3 +966,5 @@ private val chinese = java.util.Locale.getDefault().language == "zh"
 internal fun tr(english: String, chineseText: String) = if (chinese) chineseText else english
 
 internal fun savedRolesError() = tr("Couldn’t load or save reusable roles.", "无法读取或保存常用身份。")
+
+internal fun worldInfoCopyError() = tr("Couldn’t copy this world info.", "无法复制这本世界书。")

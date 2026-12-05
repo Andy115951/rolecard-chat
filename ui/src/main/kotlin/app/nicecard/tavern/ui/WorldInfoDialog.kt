@@ -33,6 +33,7 @@ import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.WorldInfoEntry
 import app.nicecard.tavern.WorldInfoEntryDetails
+import app.nicecard.tavern.WorldInfoSource
 
 internal data class WorldInfoLabels(
     val title: String,
@@ -51,6 +52,7 @@ internal data class WorldInfoLabels(
     val noMatches: String,
     val close: String,
     val entry: WorldInfoEntryLabels,
+    val source: WorldInfoSourceLabels,
 )
 
 internal data class WorldInfoEntryLabels(
@@ -83,6 +85,9 @@ internal fun WorldInfoDialog(
     exportFile: () -> Unit,
     saveEntry: (String?, WorldInfoEntryDetails, () -> Unit) -> Unit,
     removeEntry: (String, () -> Unit) -> Unit,
+    loadSources: suspend () -> List<WorldInfoSource>,
+    copyWorldInfo: (String, () -> Unit) -> Unit,
+    copyError: String?,
     remove: () -> Unit,
     close: () -> Unit,
 ) {
@@ -90,6 +95,21 @@ internal fun WorldInfoDialog(
     var editing by rememberSaveable { mutableStateOf(false) }
     var entryId by rememberSaveable { mutableStateOf<String?>(null) }
     var removing by rememberSaveable { mutableStateOf(false) }
+    var choosingSource by rememberSaveable { mutableStateOf(false) }
+    if (choosingSource) {
+        WorldInfoSourcePicker(
+            labels = labels.source,
+            clear = labels.clear,
+            cancel = labels.entry.cancel,
+            replacing = world != null,
+            saving = saving,
+            error = copyError,
+            load = loadSources,
+            copy = { id -> copyWorldInfo(id) { choosingSource = false; search = "" } },
+            close = { choosingSource = false },
+        )
+        return
+    }
     if (editing) {
         val entry = world?.entries?.firstOrNull { it.id == entryId }
         val finish = { editing = false; search = "" }
@@ -125,11 +145,18 @@ internal fun WorldInfoDialog(
                     Text(world?.name ?: labels.prompt)
                     if (world?.limited == true) Text(labels.limited, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (world?.canAddEntry == false) Text(labels.atLimit, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TextButton(
-                        onClick = { entryId = null; editing = true },
-                        enabled = !saving && world?.canAddEntry != false,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) { Text(labels.entry.add) }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            onClick = { entryId = null; editing = true },
+                            enabled = !saving && world?.canAddEntry != false,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(labels.entry.add) }
+                        TextButton(
+                            onClick = { choosingSource = true },
+                            enabled = !saving,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(labels.source.copy) }
+                    }
                 }
                 if (entries.size > 1 || search.isNotEmpty()) item {
                     ConversationSearchField(search, { search = it }, labels.search, labels.clear)

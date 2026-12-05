@@ -174,6 +174,19 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
+    suspend fun worldInfoSources(excluding: String): List<WorldInfoSource> = withContext(Dispatchers.IO) {
+        storage.dao.worldInfoSources(excluding).map {
+            if (it.title.isBlank()) it.copy(title = app.getString(R.string.plain_chat)) else it
+        }
+    }
+
+    fun copyWorldInfo(sourceId: String, onCopied: () -> Unit) {
+        if (ui.value.active?.conversation?.id == sourceId) return
+        changeWorldInfo(onCopied, error = R.string.error_world_info_copy) {
+            requireNotNull(storage.worldInfo(sourceId))
+        }
+    }
+
     fun removeWorldInfo() {
         val chat = ui.value.active?.takeIf { it.worldInfo != null } ?: return
         work(R.string.error_storage) {
@@ -190,9 +203,13 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     fun removeWorldInfoEntry(id: String, onSaved: () -> Unit) =
         changeWorldInfo(onSaved) { requireNotNull(it).withoutEntry(id) }
 
-    private fun changeWorldInfo(onSaved: () -> Unit, change: (WorldInfo?) -> WorldInfo) {
+    private fun changeWorldInfo(
+        onSaved: () -> Unit,
+        @StringRes error: Int = R.string.error_world_info_save,
+        change: suspend (WorldInfo?) -> WorldInfo,
+    ) {
         val chat = ui.value.active ?: return
-        work(R.string.error_world_info_save) {
+        work(error) {
             val world = withContext(Dispatchers.IO) {
                 change(chat.worldInfo).also { storage.setWorldInfo(chat.conversation.id, it) }
             }

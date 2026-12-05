@@ -20,6 +20,13 @@ data class WorldInfoEntryDetails(
 
 data class WorldInfoEntry(val id: String, val details: WorldInfoEntryDetails)
 
+data class WorldInfoSource(
+    val conversationId: String,
+    val title: String,
+    val worldName: String,
+    val archived: Boolean,
+)
+
 class WorldInfo private constructor(
     val name: String,
     val original: ByteArray,
