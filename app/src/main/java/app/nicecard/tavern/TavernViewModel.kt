@@ -1043,6 +1043,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         active.card, turns, active.conversation.userName, active.worldInfo?.lore, active.conversation.memory,
                         userPersona = active.conversation.userPersona,
                         historyLength = generation.historyLength,
+                        continuingReply = action == SendAction.Continue,
                     )
                     if (action == SendAction.Continue) request + continueReplyPrompt(turns.last()) else request
                 }

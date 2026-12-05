@@ -787,6 +787,7 @@ internal class DesktopTavern(
                         session.card, history, session.backup.userName, session.backup.worldInfo?.lore, session.backup.memory,
                         userPersona = session.backup.userPersona,
                         historyLength = session.backup.generationSettings.historyLength,
+                        continuingReply = action == ReplyAction.Continue,
                     )
                     if (action == ReplyAction.Continue) request + continueReplyPrompt(history.last()) else request
                 }

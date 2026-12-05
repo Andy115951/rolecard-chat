@@ -1931,7 +1931,7 @@ class DesktopTavernTest {
     fun attachesWorldInfoToOneChatAndKeepsItThroughBranchAndRestore() = runBlocking {
         val root = temporary.newFolder().toPath()
         val source = Files.writeString(root.resolve("Glass garden.json"), """
-            {"entries":{"0":{"key":["gate"],"content":"The iron gate opens with a blue key."}}}
+            {"entries":{"0":{"key":["gate"],"content":"The iron gate opens with a blue key.","position":4,"depth":0,"role":0}}}
         """.trimIndent())
         val store = DesktopStorage(root.resolve("chats"))
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -1946,6 +1946,7 @@ class DesktopTavernTest {
                 tavern.importWorldInfo(id, source)
                 val attached = withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.worldInfo != null } }
                 assertEquals("Where is the gate?", attached.draft)
+                assertFalse(requireNotNull(attached.active?.backup?.worldInfo).limited)
                 assertEquals(0, server.requestCount)
                 val invalid = Files.writeString(root.resolve("Invalid.json"), """{"entries":[]}""")
                 tavern.importWorldInfo(id, invalid)
@@ -1967,7 +1968,10 @@ class DesktopTavernTest {
                 tavern.send()
                 withTimeout(5_000) { tavern.state.first { it.partial == null && it.active?.backup?.turns?.size == 2 } }
                 val payload = JSONObject(server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8()).getJSONArray("messages")
-                assertEquals(updated, payload.getJSONObject(0).getString("content"))
+                assertEquals(2, payload.length())
+                assertEquals("Where is the gate?", payload.getJSONObject(0).getString("content"))
+                assertEquals("system", payload.getJSONObject(1).getString("role"))
+                assertEquals(updated, payload.getJSONObject(1).getString("content"))
 
                 tavern.branchFromMessage(0)
                 val branch = withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.summary?.id != id }.active!! }

@@ -155,8 +155,8 @@ class WorldInfo private constructor(
                     val secondary = if (entry.optBoolean("selective", true)) {
                         entry.optJSONArray("keysecondary")?.keywords().orEmpty()
                     } else emptyList()
-                    val position = entry.optInt("position")
-                    if (entry.requiresAdvancedMatching() || position !in 0..1 ||
+                    val position = entry.sillyTavernLorePosition(LorePosition.BeforeCharacter)
+                    if (entry.requiresAdvancedMatching() || position == null ||
                         primary.any(::looksLikeRegex) || secondary.any(::looksLikeRegex) ||
                         text.lineSequence().any { it.trimStart().startsWith("@@") }
                     ) {
@@ -171,7 +171,7 @@ class WorldInfo private constructor(
                         alwaysOn = details.alwaysOn,
                         caseSensitive = entry.optBoolean("caseSensitive"),
                         order = entry.optInt("order", 100),
-                        afterCharacter = position == 1,
+                        position = position,
                         scanDepth = entry.optInt("scanDepth", -1).takeIf { it >= 0 }?.coerceAtMost(12),
                         matchWholeWords = entry.optBoolean("matchWholeWords"),
                         secondaryRule = secondaryLoreRule(entry.optInt("selectiveLogic")),
@@ -205,6 +205,20 @@ class WorldInfo private constructor(
                 } == true
 
         private fun looksLikeRegex(key: String): Boolean = key.startsWith('/') && key.lastIndexOf('/') > 0
+    }
+}
+
+internal fun JSONObject.sillyTavernLorePosition(fallback: LorePosition): LorePosition? {
+    if (isNull("position")) return fallback
+    return when (optInt("position", -1)) {
+        0 -> LorePosition.BeforeCharacter
+        1 -> LorePosition.AfterCharacter
+        4 -> {
+            val depth = if (isNull("depth")) 4 else optInt("depth", -1)
+            val role = if (isNull("role")) LoreRole.System else LoreRole.entries.getOrNull(optInt("role", -1))
+            if (depth in 0..10_000 && role != null) LorePosition.InChat(depth, role) else null
+        }
+        else -> null
     }
 }
 

@@ -20,7 +20,7 @@ object CharacterCards {
     private val pngSignature = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10)
     private val supportedLoreExtensions = setOf(
         "case_sensitive", "match_whole_words", "scan_depth", "selectiveLogic",
-        "exclude_recursion", "prevent_recursion",
+        "exclude_recursion", "prevent_recursion", "position", "depth", "role",
     )
     private data class TextChunk(val start: Int, val payload: Int, val end: Int, val requireV3: Boolean)
 
@@ -256,7 +256,10 @@ object CharacterCards {
                 val secondary = if (item.optBoolean("selective")) item.strings("secondary_keys") else emptyList()
                 val extensions = item.optJSONObject("extensions")
                 val selectiveLogic = extensions?.optInt("selectiveLogic", 0) ?: 0
+                val standardPosition = if (position == "after_char") LorePosition.AfterCharacter else LorePosition.BeforeCharacter
+                val extendedPosition = extensions?.sillyTavernLorePosition(standardPosition)
                 if ((position.isNotEmpty() && position !in listOf("before_char", "after_char")) ||
+                    (extensions != null && extendedPosition == null) ||
                     extensions?.keys()?.asSequence()?.any { it !in supportedLoreExtensions } == true ||
                     (secondary.isNotEmpty() && selectiveLogic !in 0..3)
                 ) unsupported = true
@@ -268,7 +271,7 @@ object CharacterCards {
                         alwaysOn = item.optBoolean("constant"),
                         caseSensitive = (extensions?.opt("case_sensitive") as? Boolean) ?: item.optBoolean("case_sensitive"),
                         order = item.optInt("insertion_order"),
-                        afterCharacter = position == "after_char",
+                        position = extendedPosition ?: standardPosition,
                         scanDepth = extensions?.optInt("scan_depth", -1)?.takeIf { it >= 0 }?.coerceAtMost(MAX_LORE_SCAN_DEPTH),
                         matchWholeWords = extensions?.optBoolean("match_whole_words") == true,
                         secondaryRule = secondaryLoreRule(selectiveLogic),

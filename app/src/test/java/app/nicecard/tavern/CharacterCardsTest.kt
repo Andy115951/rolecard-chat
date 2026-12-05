@@ -303,6 +303,52 @@ class CharacterCardsTest {
     }
 
     @Test
+    fun placesEmbeddedLoreAtTheConfiguredDepthAndRole() {
+        val book = """
+            {"entries":[
+              {"keys":["gate"],"content":"A note from {{char}}.","position":"after_char",
+               "extensions":{"position":4,"depth":1,"role":2}},
+              {"keys":["gate"],"content":"{{user}} knows the route.","position":"before_char","insertion_order":2,
+               "extensions":{"position":4,"depth":0,"role":0}},
+              {"keys":["gate"],"content":"The route is marked.","position":"before_char","insertion_order":1,
+               "extensions":{"position":4,"depth":0}},
+              {"keys":["gate"],"content":"Look at the map.","position":"before_char",
+               "extensions":{"position":4,"depth":1,"role":1}},
+              {"keys":["route"],"content":"An unmatched entry.","position":"before_char","extensions":{"position":4}},
+              {"keys":["gate"],"content":"Background setting.","position":"after_char"}
+            ]}
+        """.trimIndent()
+        val earlier = ChatTurn("assistant", "Welcome.")
+        val latest = ChatTurn("user", "Is the gate open?")
+        val first = ChatTurn("assistant", "A note from Iona.")
+        val second = ChatTurn("user", "Look at the map.")
+        val reminder = ChatTurn("system", "The route is marked.\nMira knows the route.")
+        for (version in listOf(2, 3)) {
+            val card = cardWithLore(version, book)
+            assertFalse(card.hasUnsupportedFeatures)
+            val request = chatContext(card, listOf(earlier, latest), userName = "Mira")
+            assertTrue(request.first().content.contains("Background setting."))
+            assertFalse(request.first().content.contains("The route is marked."))
+            assertFalse(request.any { it.content.contains("An unmatched entry.") })
+            assertEquals(listOf(earlier, first, second, latest, reminder), request.drop(1))
+
+            val continuation = chatContext(card, listOf(latest, earlier), userName = "Mira", continuingReply = true)
+            assertEquals(listOf(latest, first, second, reminder, earlier), continuation.drop(1))
+        }
+    }
+
+    @Test
+    fun anchorsDepthLoreBeforeTheRetainedHistoryWhenThereAreTooFewTurns() {
+        val card = cardWithLore(3, """
+            {"entries":[{"keys":["gate"],"content":"Bring the map.","position":"after_char","extensions":{"position":4}}]}
+        """.trimIndent())
+        val latest = ChatTurn("user", "The gate is open. " + "x".repeat(HistoryLength.Short.characters))
+        val older = ChatTurn("assistant", "A lost message.")
+        val request = chatContext(card, listOf(older, latest), historyLength = HistoryLength.Short)
+        assertEquals(listOf(ChatTurn("system", "Bring the map."), latest), request.drop(1))
+    }
+
+    @Test
     fun recursiveLoreFollowsActiveEntriesOnceAndKeepsPromptOrder() {
         val turns = listOf(
             ChatTurn("user", "I saw an hourglass earlier."),

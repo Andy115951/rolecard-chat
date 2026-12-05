@@ -69,6 +69,7 @@ UI 使用 Kotlin 和 Jetpack Compose，会话用 Room 存储，连接配置用 A
 - 在启用递归世界书的 V2、V3 卡片中，验证匹配条目可以依次触发其他条目。确认每条设定按插入顺序只出现一次，依然遵守次要关键词条件，卡片未指定时默认关闭递归。
 - 导入内嵌 SillyTavern 世界书，使用条目自己的扫描深度、整词匹配、区分大小写、四种次关键词条件和递归限制。确认深度为零时不扫描聊天，最多扫描 12 条消息，并核对下次模型请求里的触发结果。确认递归限制可以让条目只通过聊天直接命中，也可以让已触发的条目不再触发其他条目。 [SillyTavern 的内嵌世界书字段映射](https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/world-info.js)
 - 给自由会话和角色会话添加 SillyTavern 单独导出的世界书 JSON。确认替换文件无效时保留原附件，匹配的条目会发给模型，分支和第 3 版 ZIP 都会保留附件。核对移除只影响选中的会话。独立世界书默认扫描最近四条消息，支持条目自己的深度，并跳过正则、定时触发和分组等高级条目。独立世界书和角色卡内嵌的世界书各自扫描。 [SillyTavern 的世界书导出实现](https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/world-info.js)
+- 从独立 JSON 和卡内世界书导入插入深度为 0 和 1 的条目。核对模拟请求中的位置和角色。继续写一条回复，确认深度 0 的条目移到待续写的回复之前。缩短历史后，确认更深的条目出现在最早保留的消息之前。检查已保存的聊天记录仅包含实际消息，并核对编辑条目或恢复备份后的位置。[SillyTavern 的聊天请求组装](https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/openai.js)
 - 在自由会话添加世界书条目。导入另一本世界书，搜索已有条目，修改关键词、正文和启用状态。核对下一次发送的匹配内容，并确认 JSON 保留次关键词、高级规则和原角色书中的对应条目。导出修改后的文件并重新打开。验证在分支删除条目时，原会话的世界书仍完整。
 - 从首页或使用当前角色卡导入一份虚构的酒馆单聊 JSONL。确认选中的回复、候选回复、文件名标题和原会话正确，下一条请求沿用导入的上下文。[SillyTavern 导出实现](https://github.com/SillyTavern/SillyTavern/blob/release/src/endpoints/chats.js)
 - 从「角色库」中已保存卡片的菜单选择「导入酒馆聊天」。取消文件选择后核对角色库还保留搜索词。先选无效文件，再选有效的虚构 JSONL。确认只有成功导入才创建会话，并使用选中的角色卡和导入的消息。从近期角色卡再试一次，核对原会话和它已应用的身份、世界书都保留。

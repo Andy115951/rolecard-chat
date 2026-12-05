@@ -48,13 +48,21 @@ data class LoreEntry(
     val alwaysOn: Boolean,
     val caseSensitive: Boolean,
     val order: Int,
-    val afterCharacter: Boolean,
+    val position: LorePosition,
     val scanDepth: Int? = null,
     val matchWholeWords: Boolean = false,
     val secondaryRule: LoreSecondaryRule = LoreSecondaryRule.Any,
     val excludeRecursion: Boolean = false,
     val preventRecursion: Boolean = false,
 )
+
+sealed interface LorePosition {
+    data object BeforeCharacter : LorePosition
+    data object AfterCharacter : LorePosition
+    data class InChat(val depth: Int, val role: LoreRole) : LorePosition
+}
+
+enum class LoreRole(val wireRole: String) { System("system"), User("user"), Assistant("assistant") }
 
 enum class LoreSecondaryRule { Any, NotAll, None, All }
 
@@ -146,6 +154,7 @@ private fun List<LoreEntry>.activeLore(history: List<ChatTurn>, scanDepth: Int, 
 }
 
 private const val LORE_SCAN_CHARACTER_LIMIT = 24_000
+private const val IN_CHAT_LORE_CHARACTER_LIMIT = 6_000
 const val MAX_CONVERSATION_MEMORY_LENGTH = 4_000
 const val MAX_USER_PERSONA_LENGTH = 2_000
 private const val OMITTED_PREFIX = "[Earlier part of this message omitted]\n"
@@ -239,6 +248,7 @@ fun chatContext(
     memory: String = "",
     userPersona: String = "",
     historyLength: HistoryLength = HistoryLength.Standard,
+    continuingReply: Boolean = false,
 ): List<ChatTurn> {
     val (recent, shortenedFirst) = recentHistory(history, historyLength.characters)
     var hasHistoricalSpeaker = false
@@ -250,37 +260,74 @@ fun chatContext(
     }
     val speakerGuidance = SPEAKER_GUIDANCE.takeIf { hasHistoricalSpeaker }
     val attached = worldInfo?.let { it.entries.activeLore(recent, it.scanDepth, it.recursive) }.orEmpty()
+    val activeLore = (card?.lore?.activeLore(recent, card.scanDepth, card.recursiveLore).orEmpty() + attached)
+        .sortedBy { it.order }
+    val historyWithLore = requestHistory.withInChatLore(activeLore, card?.chatName ?: "Assistant", userName, continuingReply)
     val memoryBlock = memory.take(MAX_CONVERSATION_MEMORY_LENGTH).takeIf(String::isNotBlank)
         ?.let { "Conversation memory\n$it" }
     val personaBlock = userPersona.take(MAX_USER_PERSONA_LENGTH).takeIf(String::isNotBlank)
         ?.let { "User persona\n$it" }
     val hasUserRole = userName.isNotBlank() || personaBlock != null
     if (card == null) {
-        val setting = attached.joinToString("\n") { it.content }.take(12_000)
+        val setting = activeLore.filterNot { it.position is LorePosition.InChat }.joinToString("\n") { it.content }.take(12_000)
         val name = if (hasUserRole) "User name: ${userName.ifBlank { DEFAULT_USER_NAME }}" else null
         val system = listOfNotNull(
             setting.takeIf(String::isNotBlank)?.let { addNames(it, "Assistant", userName) },
             name, personaBlock, memoryBlock, speakerGuidance,
         ).joinToString("\n\n")
-        return if (system.isEmpty()) requestHistory else listOf(ChatTurn("system", system)) + requestHistory
+        return if (system.isEmpty()) historyWithLore else listOf(ChatTurn("system", system)) + historyWithLore
     }
-    val activeLore = (card.lore.activeLore(recent, card.scanDepth, card.recursiveLore) + attached).sortedBy { it.order }
-    fun lore(after: Boolean) = activeLore.filter { it.afterCharacter == after }
+    fun lore(position: LorePosition) = activeLore.filter { it.position == position }
         .joinToString("\n") { it.content }.take(6_000)
 
     val statement = buildList {
         add(card.systemPrompt.ifBlank { "Roleplay as {{char}}. Stay in character and respond to the latest message." })
-        add(lore(false))
+        add(lore(LorePosition.BeforeCharacter))
         add("Character: {{char}}")
         if (hasUserRole) add("User name: {{user}}")
         if (card.description.isNotBlank()) add(card.description)
         if (card.personality.isNotBlank()) add("Personality: ${card.personality}")
         if (card.scenario.isNotBlank()) add("Scenario: ${card.scenario}")
-        add(lore(true))
+        add(lore(LorePosition.AfterCharacter))
         if (card.examples.isNotBlank()) add("Example dialogue:\n${card.examples}")
         if (card.postHistory.isNotBlank()) add(card.postHistory)
     }.filter { it.isNotBlank() }.joinToString("\n\n")
     val system = listOfNotNull(addNames(statement, card.chatName, userName), personaBlock, memoryBlock, speakerGuidance)
         .joinToString("\n\n")
-    return listOf(ChatTurn("system", system)) + requestHistory
+    return listOf(ChatTurn("system", system)) + historyWithLore
+}
+
+private fun List<ChatTurn>.withInChatLore(
+    lore: List<LoreEntry>,
+    characterName: String,
+    userName: String,
+    continuingReply: Boolean,
+): List<ChatTurn> {
+    val contents = mutableMapOf<LorePosition.InChat, MutableList<String>>()
+    var remaining = IN_CHAT_LORE_CHARACTER_LIMIT
+    for (entry in lore) {
+        if (remaining == 0) break
+        val position = entry.position as? LorePosition.InChat ?: continue
+        val separatorLength = if (position in contents) 1 else 0
+        val content = addNames(entry.content, characterName, userName).trim()
+            .take(remaining - separatorLength).trimEnd().dropLastWhile(Char::isHighSurrogate)
+        if (content.isEmpty()) continue
+        contents.getOrPut(position, ::mutableListOf).add(content)
+        remaining -= content.length + separatorLength
+    }
+    if (contents.isEmpty()) return this
+    val minimumDepth = if (continuingReply) 1 else 0
+    val turnsAtIndex = contents.entries
+        .sortedWith(compareByDescending<Map.Entry<LorePosition.InChat, List<String>>> { it.key.depth }.thenByDescending { it.key.role })
+        .groupBy(
+            keySelector = { (position, _) -> (size - position.depth.coerceAtLeast(minimumDepth)).coerceAtLeast(0) },
+            valueTransform = { (position, entries) -> ChatTurn(position.role.wireRole, entries.joinToString("\n")) },
+        )
+    return buildList {
+        this@withInChatLore.forEachIndexed { index, turn ->
+            addAll(turnsAtIndex[index].orEmpty())
+            add(turn)
+        }
+        addAll(turnsAtIndex[this@withInChatLore.size].orEmpty())
+    }
 }
