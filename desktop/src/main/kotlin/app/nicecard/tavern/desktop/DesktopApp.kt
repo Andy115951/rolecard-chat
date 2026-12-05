@@ -117,6 +117,7 @@ import app.nicecard.tavern.ui.ConfirmRemovalDialog
 import app.nicecard.tavern.ui.ConnectionRemovalLabels
 import app.nicecard.tavern.ui.RemoveSavedConnection
 import app.nicecard.tavern.ui.CharacterLibraryLabels
+import app.nicecard.tavern.ui.CardLinkLabels
 import app.nicecard.tavern.ui.CharacterLibraryPicker
 import app.nicecard.tavern.ui.CharacterListLabels
 import app.nicecard.tavern.ui.ContinueCharacterDialog
@@ -210,6 +211,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
     var archivedOnly by remember { mutableStateOf(false) }
     var showCreateCharacter by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
+    val libraryInputError = state.feedback in listOf(pasteCardError(), cardDownloadError(), downloadedCardError())
     val scope = rememberCoroutineScope()
     val copy: (String) -> Unit = { text ->
         val success = runCatching {
@@ -265,7 +267,16 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                 list = characterListLabels(),
                                 close = tr("Close", "关闭"),
                                 importCard = tr("Import cards", "导入卡片"),
+                                importFiles = tr("Import from files", "从文件导入"),
                                 pasteCard = tr("Paste card JSON", "粘贴角色卡 JSON"),
+                                cardLink = CardLinkLabels(
+                                    title = tr("Import from link", "从链接导入"),
+                                    field = tr("HTTPS link", "HTTPS 链接"),
+                                    hint = tr("Paste a direct link to the PNG or JSON card.", "粘贴角色卡 PNG 或 JSON 文件的直链。"),
+                                    invalid = tr("Enter a complete HTTPS link.", "请输入完整的 HTTPS 链接。"),
+                                    download = tr("Download and preview", "下载并预览"),
+                                    downloading = tr("Downloading card…", "正在下载角色卡…"),
+                                ),
                                 importHistory = tr("Import SillyTavern chat", "导入酒馆聊天"),
                                 importing = tr("Importing cards…", "正在导入卡片…"),
                                 savedRoles = tr("Saved roles", "常用身份"),
@@ -296,6 +307,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                 it == libraryCardImportError() || it == libraryCardExportError() ||
                                     it == libraryCardSaveError() || it == sillyTavernHistoryImportError() || it == pasteCardError()
                             },
+                            linkError = state.feedback?.takeIf { it == cardDownloadError() || it == downloadedCardError() },
                             creationError = state.feedback?.takeIf { it == characterCreateError() },
                             editError = state.feedback?.takeIf { it == characterEditError() },
                             infoLabels = characterCardInfoLabels(),
@@ -317,6 +329,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                 }.getOrNull()
                                 tavern.pasteCard(text, onPreview)
                             },
+                            downloadCard = tavern::downloadCard,
                             importHistory = { character, onOpened ->
                                 chooseFile(tr("Import SillyTavern chat", "导入酒馆聊天"), sillyTavernHistoryFilter())?.let { path ->
                                     tavern.importLibraryHistory(path, character) {
@@ -461,7 +474,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                             }
                         }
                     }
-                    if (!wide && !state.configuring) state.feedback?.takeUnless { it == pasteCardError() }?.let {
+                    if (!wide && !state.configuring && !libraryInputError) state.feedback?.let {
                         Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     TextButton(onClick = tavern::configure, enabled = interactive) {
@@ -478,7 +491,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                         ChatPane(tavern, state, active, copy, if (wide) null else { { showList = true } })
                     }
                     if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    state.feedback?.takeUnless { state.configuring || it == pasteCardError() }?.let {
+                    state.feedback?.takeUnless { state.configuring || libraryInputError }?.let {
                         Text(
                             it, Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
                             style = MaterialTheme.typography.bodyMedium,

@@ -136,6 +136,7 @@ import app.nicecard.tavern.ui.ConfirmRemovalDialog
 import app.nicecard.tavern.ui.ConnectionRemovalLabels
 import app.nicecard.tavern.ui.RemoveSavedConnection
 import app.nicecard.tavern.ui.CharacterLibraryLabels
+import app.nicecard.tavern.ui.CardLinkLabels
 import app.nicecard.tavern.ui.CharacterLibraryPicker
 import app.nicecard.tavern.ui.CharacterListLabels
 import app.nicecard.tavern.ui.ContinueCharacterDialog
@@ -563,7 +564,9 @@ private fun HomeScreen(
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         if (state.working) LinearProgressIndicator(Modifier.fillMaxWidth())
-        state.error?.takeUnless { it == R.string.error_paste_card }?.let {
+        state.error?.takeUnless {
+            it == R.string.error_paste_card || it == R.string.error_download_card || it == R.string.error_downloaded_card
+        }?.let {
             InlineError(it, Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
         }
         if (state.conversations.isEmpty()) {
@@ -763,7 +766,16 @@ private fun CharacterLibraryAction(
             list = characterListLabels(),
             close = stringResource(R.string.close_models),
             importCard = stringResource(R.string.import_library_card),
+            importFiles = stringResource(R.string.import_card_files),
             pasteCard = stringResource(R.string.paste_card),
+            cardLink = CardLinkLabels(
+                title = stringResource(R.string.import_card_link),
+                field = stringResource(R.string.card_link_field),
+                hint = stringResource(R.string.card_link_hint),
+                invalid = stringResource(R.string.card_link_invalid),
+                download = stringResource(R.string.card_link_download),
+                downloading = stringResource(R.string.card_link_downloading),
+            ),
             importHistory = stringResource(R.string.import_sillytavern_history),
             importing = stringResource(R.string.importing_library_cards),
             savedRoles = stringResource(R.string.saved_roles),
@@ -789,6 +801,8 @@ private fun CharacterLibraryAction(
                 it == R.string.error_save_character || it == R.string.error_import_sillytavern_history || it == R.string.error_paste_card
         }
             ?.let { stringResource(it) },
+        linkError = state.error?.takeIf { it == R.string.error_download_card || it == R.string.error_downloaded_card }
+            ?.let { stringResource(it) },
         creationError = state.error?.takeIf { it == R.string.error_character_create }?.let { stringResource(it) },
         editError = state.error?.takeIf { it == R.string.error_character_edit }?.let { stringResource(it) },
         infoLabels = characterCardInfoLabels(),
@@ -807,6 +821,7 @@ private fun CharacterLibraryAction(
             }.getOrNull()
             tavern.pasteCard(text, onPreview)
         },
+        downloadCard = tavern::downloadCard,
         importHistory = { character, _ -> importHistory(character) },
         exportCard = exportCard,
         saveRecentCard = tavern::saveRecentLibraryCharacter,

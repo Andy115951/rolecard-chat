@@ -5,6 +5,15 @@
     <string name="empty_hint">Start a free chat, create a character, or import a card.</string>
     <string name="new_chat">New chat</string>
     <string name="import_library_card">Import cards</string>
+    <string name="import_card_files">Import from files</string>
+    <string name="import_card_link">Import from link</string>
+    <string name="card_link_field">HTTPS link</string>
+    <string name="card_link_hint">Paste a direct link to the PNG or JSON card.</string>
+    <string name="card_link_invalid">Enter a complete HTTPS link.</string>
+    <string name="card_link_download">Download and preview</string>
+    <string name="card_link_downloading">Downloading card…</string>
+    <string name="error_download_card">Couldn’t download the card. Check the link and try again.</string>
+    <string name="error_downloaded_card">Use a direct link to a V2 or V3 PNG or JSON character card.</string>
     <string name="paste_card">Paste card JSON</string>
     <string name="error_paste_card">Copy a valid V2 or V3 character card as JSON, then try again.</string>
     <string name="importing_library_cards">Importing cards…</string>

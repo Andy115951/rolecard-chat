@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl
 import java.io.File
 
 internal data class ActiveChat(
@@ -104,6 +105,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     private val savedUserRoles = storage.savedUserRoles
     private val connections = ConnectionStore(app)
     private val modelClient = ModelClient()
+    private val cardDownloads = CardDownloadClient()
     private val mutable = MutableStateFlow(TavernState())
     val ui = mutable.asStateFlow()
     private var reply: Job? = null
@@ -156,6 +158,17 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             CardImport(bytes, card, canSaveToLibrary = true)
         }
         prepareCharacterChat(imported, showPreview = true)
+        onPreview()
+    }
+
+    fun downloadCard(url: HttpUrl, onPreview: () -> Unit) = work(R.string.error_download_card) {
+        val (bytes, card) = try {
+            cardDownloads.fetch(url)
+        } catch (_: InvalidDownloadedCard) {
+            setError(R.string.error_downloaded_card)
+            return@work
+        }
+        prepareCharacterChat(CardImport(bytes, card, canSaveToLibrary = true), showPreview = true)
         onPreview()
     }
 

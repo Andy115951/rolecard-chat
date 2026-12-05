@@ -46,7 +46,9 @@ import app.nicecard.tavern.LibraryCharacter
 import app.nicecard.tavern.SavedCharacterEditor
 import app.nicecard.tavern.cleanConversationTitle
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import okhttp3.HttpUrl
 
 internal data class CharacterListLabels(
     val loading: String,
@@ -63,7 +65,9 @@ internal data class CharacterLibraryLabels(
     val list: CharacterListLabels,
     val close: String,
     val importCard: String,
+    val importFiles: String,
     val pasteCard: String,
+    val cardLink: CardLinkLabels,
     val importHistory: String,
     val importing: String,
     val savedRoles: String,
@@ -88,6 +92,7 @@ internal fun <T : Any> CharacterLibraryPicker(
     importing: Boolean,
     transferNotice: String?,
     transferError: String?,
+    linkError: String?,
     creationError: String?,
     editError: String?,
     load: suspend () -> List<LibraryCharacter<T>>,
@@ -98,6 +103,7 @@ internal fun <T : Any> CharacterLibraryPicker(
     select: (LibraryCharacter<T>) -> Unit,
     importCard: () -> Unit,
     pasteCard: (onPreview: () -> Unit) -> Unit,
+    downloadCard: (HttpUrl, onPreview: () -> Unit) -> Job?,
     importHistory: (LibraryCharacter<T>, onOpened: () -> Unit) -> Unit,
     exportCard: (LibraryCharacter<T>) -> Unit,
     saveRecentCard: (LibraryCharacter<T>) -> Unit,
@@ -113,6 +119,19 @@ internal fun <T : Any> CharacterLibraryPicker(
     if (!open) return
 
     var search by rememberSaveable { mutableStateOf("") }
+    var importMenuOpen by remember { mutableStateOf(false) }
+    var linkingCard by remember { mutableStateOf(false) }
+    if (linkingCard) {
+        CardLinkDialog(
+            labels = labels.cardLink,
+            cancel = labels.cancel,
+            busy = !enabled,
+            error = linkError,
+            download = { link -> downloadCard(link) { linkingCard = false; open = false } },
+            close = { linkingCard = false },
+        )
+        return
+    }
     var viewingKey by rememberSaveable { mutableStateOf<String?>(null) }
     var creating by rememberSaveable { mutableStateOf(false) }
     var managingRoles by rememberSaveable { mutableStateOf(false) }
@@ -241,16 +260,27 @@ internal fun <T : Any> CharacterLibraryPicker(
                         enabled = enabled && !removing,
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(creationLabels.title) }
-                    TextButton(
-                        onClick = { removalFailed = false; importCard() },
-                        enabled = enabled && !removing,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) { Text(labels.importCard) }
-                    TextButton(
-                        onClick = { removalFailed = false; pasteCard { open = false } },
-                        enabled = enabled && !removing,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) { Text(labels.pasteCard) }
+                    Box {
+                        TextButton(
+                            onClick = { importMenuOpen = true },
+                            enabled = enabled && !removing,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(labels.importCard) }
+                        DropdownMenu(expanded = importMenuOpen, onDismissRequest = { importMenuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text(labels.importFiles) },
+                                onClick = { importMenuOpen = false; removalFailed = false; importCard() },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(labels.pasteCard) },
+                                onClick = { importMenuOpen = false; removalFailed = false; pasteCard { open = false } },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(labels.cardLink.title) },
+                                onClick = { importMenuOpen = false; linkingCard = true },
+                            )
+                        }
+                    }
                     TextButton(
                         onClick = { managingRoles = true },
                         enabled = enabled && !removing,

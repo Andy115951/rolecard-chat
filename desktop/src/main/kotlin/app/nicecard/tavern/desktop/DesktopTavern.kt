@@ -3,6 +3,8 @@ package app.nicecard.tavern.desktop
 import app.nicecard.tavern.CharacterCard
 import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.CardImportStatus
+import app.nicecard.tavern.CardDownloadClient
+import app.nicecard.tavern.InvalidDownloadedCard
 import app.nicecard.tavern.characterCardId
 import app.nicecard.tavern.CharacterDetails
 import app.nicecard.tavern.ChatBackup
@@ -52,6 +54,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
@@ -102,6 +105,7 @@ internal class DesktopTavern(
     private val model: ModelClient = ModelClient(),
 ) {
     val state = MutableStateFlow(DesktopState())
+    private val cardDownloads = CardDownloadClient()
     private val drafts = DraftAutosave(scope, storage) {
         feedback(tr("Couldn’t save or read the draft.", "无法保存或读取草稿。"))
     }
@@ -171,6 +175,17 @@ internal class DesktopTavern(
             CardSelection(bytes, card, canSaveToLibrary = true)
         }
         prepareCharacterChat(selection, showCompatibility = true)
+        onPreview()
+    }
+
+    fun downloadCard(url: HttpUrl, onPreview: () -> Unit) = work(cardDownloadError()) {
+        val (bytes, card) = try {
+            cardDownloads.fetch(url)
+        } catch (_: InvalidDownloadedCard) {
+            feedback(downloadedCardError())
+            return@work
+        }
+        prepareCharacterChat(CardSelection(bytes, card, canSaveToLibrary = true), showCompatibility = true)
         onPreview()
     }
 
@@ -1058,6 +1073,14 @@ internal fun libraryCardImportError() = tr("Couldn’t import this card. Choose 
 internal fun pasteCardError() = tr(
     "Copy a valid V2 or V3 character card as JSON, then try again.",
     "请先复制有效的 V2 或 V3 角色卡 JSON，再试一次。",
+)
+internal fun cardDownloadError() = tr(
+    "Couldn’t download the card. Check the link and try again.",
+    "无法下载角色卡。请检查链接后重试。",
+)
+internal fun downloadedCardError() = tr(
+    "Use a direct link to a V2 or V3 PNG or JSON character card.",
+    "请使用 V2 或 V3 角色卡 PNG 或 JSON 文件的直链。",
 )
 internal fun libraryCardExportError() = tr("Couldn’t export this character card.", "无法导出此角色卡。")
 internal fun libraryCardSaveError() = tr("Couldn’t save the character.", "无法保存角色。")

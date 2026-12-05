@@ -5,6 +5,15 @@
     <string name="empty_hint">可以直接聊天，也可以创建角色或导入角色卡。</string>
     <string name="new_chat">开始聊天</string>
     <string name="import_library_card">导入卡片</string>
+    <string name="import_card_files">从文件导入</string>
+    <string name="import_card_link">从链接导入</string>
+    <string name="card_link_field">HTTPS 链接</string>
+    <string name="card_link_hint">粘贴角色卡 PNG 或 JSON 文件的直链。</string>
+    <string name="card_link_invalid">请输入完整的 HTTPS 链接。</string>
+    <string name="card_link_download">下载并预览</string>
+    <string name="card_link_downloading">正在下载角色卡…</string>
+    <string name="error_download_card">无法下载角色卡。请检查链接后重试。</string>
+    <string name="error_downloaded_card">请使用 V2 或 V3 角色卡 PNG 或 JSON 文件的直链。</string>
     <string name="paste_card">粘贴角色卡 JSON</string>
     <string name="error_paste_card">请先复制有效的 V2 或 V3 角色卡 JSON，再试一次。</string>
     <string name="importing_library_cards">正在导入卡片…</string>
