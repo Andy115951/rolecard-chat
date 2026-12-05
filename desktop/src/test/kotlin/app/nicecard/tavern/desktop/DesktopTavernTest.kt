@@ -2312,6 +2312,49 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun keepsAReplyWhenTheConnectionEndsEarlyAndContinuesItInPlace() = runBlocking {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val connection = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
+                val tavern = DesktopTavern(scope, store, TestConnections(connection))
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.newChat()).join()
+                val id = requireNotNull(tavern.state.value.active).summary.id
+                val question = ChatTurn("user", "Where is the atlas?")
+                val partial = "It is beside"
+                server.enqueue(MockResponse().addHeader("Content-Type", "text/event-stream").setBody(
+                    "data: {\"choices\":[{\"delta\":{\"content\":${JSONObject.quote(partial)}}}]}\n\n",
+                ))
+                tavern.draft(question.content)
+                tavern.send()
+                withTimeout(5_000) { tavern.state.first { it.partial == null && it.feedback == interruptedReplySaved() } }
+                assertEquals(listOf(question, ChatTurn("assistant", partial)), store.open(id).backup.turns)
+                assertTrue(server.takeRequest(2, TimeUnit.SECONDS) != null)
+
+                tavern.draft("Keep this unsent question.")
+                server.enqueue(stream(" the fountain."))
+                tavern.send(ReplyAction.Continue)
+                withTimeout(5_000) { tavern.state.first { it.partial == null } }
+                val request = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8()
+                val messages = JSONObject(request).getJSONArray("messages")
+                assertEquals(3, messages.length())
+                assertEquals(question.content, messages.getJSONObject(0).getString("content"))
+                assertEquals(partial, messages.getJSONObject(1).getString("content"))
+                assertTrue(messages.getJSONObject(2).getString("content").startsWith("Continue your last reply"))
+                val completed = "It is beside the fountain."
+                val saved = store.open(id).backup
+                assertEquals(listOf(question, ChatTurn("assistant", completed)), saved.turns)
+                assertEquals(listOf(partial, completed), saved.alternatives[1])
+                assertEquals("Keep this unsent question.", tavern.state.value.draft)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun generatesAndRegeneratesNewRepliesWithoutSendingTheDraft() = runBlocking {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

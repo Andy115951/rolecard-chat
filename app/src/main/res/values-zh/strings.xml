@@ -238,6 +238,7 @@
     <string name="model_thinking">模型正在思考…</string>
     <string name="reply_stopped">已停止回复，可以重试上一条消息。</string>
     <string name="partial_reply_saved">已停止，收到的回复已保存。</string>
+    <string name="interrupted_reply_saved">连接中断，已保存部分回复。</string>
     <string name="continue_reply">继续写</string>
     <string name="generate_next_reply">生成下一条回复</string>
     <string name="error_reply_size">续写太长，无法保存。原回复仍保留。</string>

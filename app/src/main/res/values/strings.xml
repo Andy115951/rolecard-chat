@@ -238,6 +238,7 @@
     <string name="model_thinking">Model is thinking…</string>
     <string name="reply_stopped">Reply stopped. You can retry your last message.</string>
     <string name="partial_reply_saved">Stopped. The text received so far was saved.</string>
+    <string name="interrupted_reply_saved">Connection lost. Text saved.</string>
     <string name="continue_reply">Continue reply</string>
     <string name="generate_next_reply">Generate next reply</string>
     <string name="error_reply_size">The continuation is too long to save. Your original reply is still here.</string>

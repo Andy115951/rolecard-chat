@@ -47,6 +47,8 @@ Choose **Message actions → Delete message** and confirm to remove a single mes
 
 **Stop** saves the reply text already received. Choose **Message actions → Continue reply** on the latest model response to extend it. The original and extended replies are available as alternatives in the same message.
 
+If the connection drops while a reply is streaming, the app saves the text received so far. Choose **Continue reply** in the interruption message to resume. If the connection drops before the reply starts, use **Retry reply**.
+
 While a provider streams reasoning before an answer, the chat shows **Model is thinking…**. You can stop the request at any point. The conversation saves the visible reply.
 
 Choose **Message actions → Generate next reply** on the latest assistant message to let the model add a new turn. It works in free chats and character chats, including after a character’s opening. Your unsent draft stays in the composer.

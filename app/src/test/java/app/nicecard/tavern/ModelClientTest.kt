@@ -9,12 +9,14 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import okio.Buffer
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicReference
 
@@ -348,6 +350,29 @@ class ModelClientTest {
     }
 
     @Test
+    fun anInterruptedStreamCanSaveOnlyTextThatWasReceived() {
+        MockWebServer().use { server ->
+            val config = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
+            val turns = listOf(ChatTurn("user", "Where is the atlas?"))
+            val client = ModelClient()
+            val partial = "data: {\"choices\":[{\"delta\":{\"content\":\"It is beside\"}}]}\n\n"
+            val responses = listOf(
+                MockResponse().setBody(partial),
+                MockResponse().setBody(partial + "data: {\"choices\":["),
+                MockResponse().setBody(partial + ": " + " ".repeat(2048) + "\n")
+                    .setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY),
+            )
+            for (response in responses) {
+                server.enqueue(response.addHeader("Content-Type", "text/event-stream"))
+                val received = mutableListOf<String>()
+                val failure = assertThrows(ModelError::class.java) { runBlocking { client.reply(config, turns).toList(received) } }
+                assertTrue(failure.canSavePartialReply)
+                assertEquals(listOf("It is beside"), received)
+            }
+        }
+    }
+
+    @Test
     fun rejectsProviderAbortReasonsForStreamedAndBufferedReplies() {
         MockWebServer().use { server ->
             val config = ModelConnection(server.url("/v1"), "fixture-model", "fake-test-key")
@@ -358,7 +383,8 @@ class ModelClientTest {
                     "data: {\"choices\":[{\"delta\":{\"content\":\"Partial\"}}]}\n\n" +
                         "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"$reason\"}]}\n\ndata: [DONE]\n\n",
                 ))
-                assertThrows(ModelError::class.java) { runBlocking { model.reply(config, turns).toList() } }
+                val failure = assertThrows(ModelError::class.java) { runBlocking { model.reply(config, turns).toList() } }
+                assertFalse(failure.canSavePartialReply)
 
                 server.enqueue(MockResponse().addHeader("Content-Type", "application/json").setBody(
                     """{"choices":[{"message":{"content":"Partial"},"finish_reason":"$reason"}]}""",

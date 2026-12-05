@@ -62,7 +62,7 @@ class ModelConnection(val address: HttpUrl, val model: String, val apiKey: Strin
     }
 }
 
-class ModelError(val reason: String) : IOException()
+class ModelError(val reason: String, val canSavePartialReply: Boolean = false) : IOException()
 
 sealed interface ReplyUpdate {
     data object Thinking : ReplyUpdate
@@ -247,6 +247,7 @@ class ModelClient(
         var hitOutputLimit = false
         var characters = 0
         val event = StringBuilder()
+        val eventLimit = 256 * 1024
         fun handleEvent(): Boolean {
             val payload = event.toString()
             event.clear()
@@ -272,21 +273,26 @@ class ModelClient(
             }
             return false
         }
-        while (!source.exhausted()) {
-            val line = source.readUtf8LineStrict(256 * 1024)
-            if (line.startsWith("data:")) {
-                if (event.isNotEmpty()) event.append('\n')
-                event.append(line.removePrefix("data:").removePrefix(" "))
-                if (event.length > 256 * 1024) throw ModelError("stream")
+        try {
+            while (!source.exhausted()) {
+                val line = source.readUtf8LineStrict(eventLimit.toLong())
+                if (line.startsWith("data:")) {
+                    if (event.isNotEmpty()) event.append('\n')
+                    event.append(line.removePrefix("data:").removePrefix(" "))
+                    if (event.length > eventLimit) throw ModelError("stream")
+                }
+                if (line.isEmpty() && handleEvent()) {
+                    finished = true
+                    break
+                }
             }
-            if (line.isEmpty() && handleEvent()) {
-                finished = true
-                break
-            }
+            if (event.isNotEmpty() && handleEvent()) finished = true
+        } catch (failure: IOException) {
+            if (failure is ModelError || source.buffer.size > eventLimit) throw failure
+            if (!finished) throw ModelError("stream", canSavePartialReply = hasOutput)
         }
-        if (event.isNotEmpty() && handleEvent()) finished = true
         if (!hasOutput) throw ModelError(if (hitOutputLimit) "output_limit" else "empty")
-        if (!finished) throw ModelError("stream")
+        if (!finished) throw ModelError("stream", canSavePartialReply = true)
     }
 
     private fun JSONObject.hasReasoning(): Boolean =

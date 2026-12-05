@@ -1071,21 +1071,32 @@ private fun ConversationScreen(
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         state.error?.let { error ->
-            val repairable = error == R.string.error_auth || error == R.string.error_endpoint ||
-                error == R.string.error_network || error == R.string.error_chat_model_unavailable
-            val adjustGeneration = error == R.string.error_generation_rejected || error == R.string.error_output_limit ||
-                error == R.string.error_request_size
+            val configuration = LocalConfiguration.current
+            val actionLabel = when (error) {
+                R.string.error_auth, R.string.error_endpoint, R.string.error_network,
+                R.string.error_chat_model_unavailable -> R.string.fix_model_connection
+                R.string.error_generation_rejected, R.string.error_output_limit, R.string.error_request_size -> R.string.generation_settings
+                R.string.interrupted_reply_saved ->
+                    R.string.continue_reply.takeIf { latestReply?.let { canExtendReply(it.content) } == true }
+                else -> null
+            }
             InlineError(
                 error, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                action = if ((repairable || adjustGeneration) && interactive) ({
+                inlineAction = actionLabel == R.string.continue_reply &&
+                    configuration.screenWidthDp >= 600 && configuration.screenHeightDp < 480,
+                action = if (actionLabel != null && interactive) ({
                     TextButton(
                         onClick = {
                             focus.clearFocus()
-                            if (adjustGeneration) generationOpen = true else tavern.showChatConnection()
+                            when (actionLabel) {
+                                R.string.continue_reply -> tavern.send(SendAction.Continue)
+                                R.string.generation_settings -> generationOpen = true
+                                else -> tavern.showChatConnection()
+                            }
                         },
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) {
-                        Text(stringResource(if (adjustGeneration) R.string.generation_settings else R.string.fix_model_connection))
+                        Text(stringResource(actionLabel))
                     }
                 }) else null,
             )
@@ -1795,16 +1806,32 @@ private fun ImportDialog(
 }
 
 @Composable
-private fun InlineError(message: Int, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
+private fun InlineError(
+    message: Int,
+    modifier: Modifier = Modifier,
+    inlineAction: Boolean = false,
+    action: (@Composable () -> Unit)? = null,
+) {
     Surface(
         modifier = modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
     ) {
-        Column(Modifier.padding(12.dp)) {
-            Text(stringResource(message), style = MaterialTheme.typography.bodyMedium)
-            action?.invoke()
+        if (inlineAction && action != null) {
+            Row(
+                Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(stringResource(message), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                action()
+            }
+        } else {
+            Column(Modifier.padding(12.dp)) {
+                Text(stringResource(message), style = MaterialTheme.typography.bodyMedium)
+                action?.invoke()
+            }
         }
     }
 }

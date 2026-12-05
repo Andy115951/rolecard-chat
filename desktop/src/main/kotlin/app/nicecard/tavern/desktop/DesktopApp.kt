@@ -48,6 +48,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -463,10 +466,24 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                     }
                     if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     state.feedback?.takeUnless { state.configuring }?.let {
-                        Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium)
-                        if (active != null && interactive && state.canRepairConnection) {
-                            TextButton(onClick = tavern::configureForChat, modifier = Modifier.heightIn(min = 48.dp)) {
-                                Text(tr("Fix model connection", "修复模型连接"))
+                        Text(
+                            it, Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        if (active != null && interactive) {
+                            val turns = active.backup.turns
+                            when {
+                                state.canRepairConnection ->
+                                    TextButton(onClick = tavern::configureForChat, modifier = Modifier.heightIn(min = 48.dp)) {
+                                        Text(tr("Fix model connection", "修复模型连接"))
+                                    }
+                                it == interruptedReplySaved() && canRegenerate(turns) && canExtendReply(turns.last().content) ->
+                                    TextButton(
+                                        onClick = { tavern.send(ReplyAction.Continue) },
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                    ) {
+                                        Text(tr("Continue reply", "继续写"))
+                                    }
                             }
                         }
                     }

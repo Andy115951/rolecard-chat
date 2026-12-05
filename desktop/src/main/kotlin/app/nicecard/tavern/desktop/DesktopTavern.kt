@@ -791,6 +791,16 @@ internal class DesktopTavern(
                 session = withContext(Dispatchers.IO) { storage.save(session, backup) }
                 savedReply = true
             }
+            suspend fun savePartialReply(message: String) {
+                try {
+                    saveReply()
+                    feedback(message)
+                } catch (_: ModelError) {
+                    feedback(replySizeError())
+                } catch (_: Exception) {
+                    feedback(tr("Couldn’t save the conversation.", "无法保存会话。"))
+                }
+            }
             try {
                 if (action == ReplyAction.Send) {
                     session = withContext(Dispatchers.IO + NonCancellable) {
@@ -833,18 +843,15 @@ internal class DesktopTavern(
                     if (result.isBlank()) {
                         feedback(tr("Reply stopped.", "已停止生成。"))
                     } else {
-                        try {
-                            saveReply()
-                            feedback(tr("Stopped. The text received so far was saved.", "已停止，收到的回复已保存。"))
-                        } catch (_: ModelError) {
-                            feedback(replySizeError())
-                        } catch (_: Exception) {
-                            feedback(tr("Couldn’t save the conversation.", "无法保存会话。"))
-                        }
+                        savePartialReply(tr("Stopped. The text received so far was saved.", "已停止，收到的回复已保存。"))
                     }
                 }
                 throw cancelled
             } catch (problem: ModelError) {
+                if (problem.canSavePartialReply && !savedReply && result.isNotBlank()) {
+                    savePartialReply(interruptedReplySaved())
+                    return@launch
+                }
                 val message = when (problem.reason) {
                     "auth" -> tr("Check the API key and model access.", "请检查 API Key 和模型权限。")
                     "quota" -> tr("Check your provider balance or quota.", "请检查供应商余额或额度。")
@@ -1035,6 +1042,9 @@ internal fun canRegenerate(turns: List<ChatTurn>): Boolean =
 
 private fun replySizeError() =
     tr("The continuation is too long to save. Your original reply is still here.", "续写太长，无法保存。原回复仍保留。")
+
+internal fun interruptedReplySaved() =
+    tr("Connection lost. Text saved.", "连接中断，已保存部分回复。")
 
 internal fun sillyTavernHistoryImportError() = tr(
     "Couldn’t import this chat. Choose a one-on-one SillyTavern JSONL file up to 8 MB.",

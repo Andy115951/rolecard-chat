@@ -1045,6 +1045,16 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 }
                 savedReply = true
             }
+            suspend fun savePartialReply(onSaved: () -> Unit) {
+                try {
+                    saveReply()
+                    onSaved()
+                } catch (_: ModelError) {
+                    setError(R.string.error_reply_size)
+                } catch (_: Exception) {
+                    setError(R.string.error_storage)
+                }
+            }
             try {
                 var messages = active.messages
                 if (action == SendAction.Send) {
@@ -1097,19 +1107,14 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     if (response.isBlank()) {
                         setError(if (replacedReply == null) R.string.reply_stopped else R.string.regenerate_stopped)
                     } else {
-                        try {
-                            saveReply()
-                            mutable.update { it.copy(notice = R.string.partial_reply_saved) }
-                        } catch (_: ModelError) {
-                            setError(R.string.error_reply_size)
-                        } catch (_: Exception) {
-                            setError(R.string.error_storage)
-                        }
+                        savePartialReply { mutable.update { it.copy(notice = R.string.partial_reply_saved) } }
                     }
                 }
                 throw cancelled
             } catch (failure: ModelError) {
-                setError(
+                if (failure.canSavePartialReply && !savedReply && response.isNotBlank()) {
+                    savePartialReply { setError(R.string.interrupted_reply_saved) }
+                } else setError(
                     when (failure.reason) {
                         "auth" -> R.string.error_auth
                         "quota" -> R.string.error_quota
