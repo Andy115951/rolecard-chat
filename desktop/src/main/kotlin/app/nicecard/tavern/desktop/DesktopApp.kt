@@ -630,6 +630,7 @@ private fun ColumnScope.ChatPane(
         tr("Edit reply", "编辑回复"),
         tr("Branch from here", "从这里分支"),
         tr("Continue reply", "继续写"),
+        tr("Generate next reply", "生成下一条回复"),
         tr("Delete message", "删除消息"),
     )
     val portraitBytes = active.backup.originalCard?.takeIf(CharacterCards::isPng)
@@ -737,6 +738,10 @@ private fun ColumnScope.ChatPane(
                 continueReply = if (interactive && index == turns.lastIndex && canRegenerate(turns) && canExtendReply(turn.content)) ({
                     focus.clearFocus()
                     tavern.send(ReplyAction.Continue)
+                }) else null,
+                nextReply = if (interactive && !own && index == turns.lastIndex) ({
+                    focus.clearFocus()
+                    tavern.send(ReplyAction.Next)
                 }) else null,
                 delete = if (interactive) ({
                     focus.clearFocus()

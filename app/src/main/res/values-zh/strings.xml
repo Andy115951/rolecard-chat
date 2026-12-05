@@ -233,6 +233,7 @@
     <string name="reply_stopped">已停止回复，可以重试上一条消息。</string>
     <string name="partial_reply_saved">已停止，收到的回复已保存。</string>
     <string name="continue_reply">继续写</string>
+    <string name="generate_next_reply">生成下一条回复</string>
     <string name="error_reply_size">续写太长，无法保存。原回复仍保留。</string>
     <string name="first_message_hint">发一条消息开始对话。</string>
     <string name="connection_hint">保存后设为应用默认模型。请求会直接发给选定的服务。</string>

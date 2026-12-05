@@ -37,7 +37,7 @@ internal data class ActiveChat(
     val lastAssistantMessage: Message? get() = messages.lastOrNull()?.takeIf { it.role == "assistant" }
 
     val latestReply: Message?
-        get() = lastAssistantMessage?.takeIf { messages.getOrNull(messages.size - 2)?.role == "user" }
+        get() = lastAssistantMessage?.takeIf { messages.size > 1 }
 
     fun backupAlternatives(upTo: List<Message> = messages): Map<Int, List<String>> =
         upTo.mapIndexedNotNull { index, message -> alternatives[message.id]?.let { index to it } }.toMap()
@@ -58,7 +58,7 @@ internal data class CardImport(
 )
 
 internal enum class SendAction(val generation: ChatGeneration = ChatGeneration.Normal) {
-    Send, Retry, Regenerate(ChatGeneration.Regenerate), Continue(ChatGeneration.Continue)
+    Send, Retry, Next, Regenerate(ChatGeneration.Regenerate), Continue(ChatGeneration.Continue)
 }
 
 internal data class TavernState(
@@ -1011,6 +1011,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val draft = state.draft.trim()
         if (action == SendAction.Send && draft.isEmpty()) return
         if (action == SendAction.Retry && active.messages.lastOrNull()?.role != "user") return
+        if (action == SendAction.Next && active.lastAssistantMessage == null) return
         val replacedReply = when (action) {
             SendAction.Regenerate, SendAction.Continue -> active.latestReply ?: return
             else -> null
@@ -1071,7 +1072,11 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         generation = action.generation,
                         replyInstructions = active.conversation.replyInstructions,
                     )
-                    if (action == SendAction.Continue) request + continueReplyPrompt(turns.last()) else request
+                    when {
+                        action == SendAction.Continue -> request + continueReplyPrompt(turns.last())
+                        turns.lastOrNull()?.role == "assistant" -> request + nextReplyPrompt(active.card != null)
+                        else -> request
+                    }
                 }
                 modelClient.reply(connection, context, generation).collect { delta ->
                     response.append(delta)

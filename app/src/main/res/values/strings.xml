@@ -233,6 +233,7 @@
     <string name="reply_stopped">Reply stopped. You can retry your last message.</string>
     <string name="partial_reply_saved">Stopped. The text received so far was saved.</string>
     <string name="continue_reply">Continue reply</string>
+    <string name="generate_next_reply">Generate next reply</string>
     <string name="error_reply_size">The continuation is too long to save. Your original reply is still here.</string>
     <string name="first_message_hint">Send a message to begin.</string>
     <string name="connection_hint">Saving sets the app’s default model. Requests go directly to the selected service.</string>

@@ -914,6 +914,7 @@ private fun ConversationScreen(
         stringResource(R.string.edit_reply),
         stringResource(R.string.branch_from_message),
         stringResource(R.string.continue_reply),
+        stringResource(R.string.generate_next_reply),
         stringResource(R.string.delete_message),
     )
     Column(Modifier.fillMaxSize()) {
@@ -1035,6 +1036,10 @@ private fun ConversationScreen(
                         continueReply = if (interactive && latestReply?.id == message.id && canExtendReply(message.content)) ({
                             focus.clearFocus()
                             tavern.send(SendAction.Continue)
+                        }) else null,
+                        nextReply = if (interactive && chat.lastAssistantMessage?.id == message.id) ({
+                            focus.clearFocus()
+                            tavern.send(SendAction.Next)
                         }) else null,
                         delete = if (interactive) ({
                             focus.clearFocus()

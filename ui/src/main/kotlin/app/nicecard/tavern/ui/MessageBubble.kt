@@ -52,6 +52,7 @@ data class MessageLabels(
     val editReply: String,
     val branch: String,
     val continueReply: String,
+    val nextReply: String,
     val delete: String,
 )
 
@@ -67,6 +68,7 @@ fun MessageBubble(
     searchResultLabel: String? = null,
     branch: (() -> Unit)? = null,
     continueReply: (() -> Unit)? = null,
+    nextReply: (() -> Unit)? = null,
     delete: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -90,10 +92,10 @@ fun MessageBubble(
                         style = MaterialTheme.typography.labelMedium,
                         color = if (own) scheme.onPrimaryContainer else scheme.primary,
                     )
-                    if (copy != null || edit != null || branch != null || continueReply != null || delete != null) {
+                    if (copy != null || edit != null || branch != null || continueReply != null || nextReply != null || delete != null) {
                         MessageActions(
                             labels, if (own) labels.edit else labels.editReply,
-                            copy?.let { { it(content) } }, edit, branch, continueReply, delete,
+                            copy?.let { { it(content) } }, edit, branch, continueReply, nextReply, delete,
                         )
                     }
                 }
@@ -118,6 +120,7 @@ private fun MessageActions(
     edit: (() -> Unit)?,
     branch: (() -> Unit)?,
     continueReply: (() -> Unit)?,
+    nextReply: (() -> Unit)?,
     delete: (() -> Unit)?,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -142,6 +145,13 @@ private fun MessageActions(
                 onClick = {
                     open = false
                     continueReply()
+                },
+            )
+            if (nextReply != null) DropdownMenuItem(
+                text = { Text(labels.nextReply) },
+                onClick = {
+                    open = false
+                    nextReply()
                 },
             )
             if (branch != null) DropdownMenuItem(

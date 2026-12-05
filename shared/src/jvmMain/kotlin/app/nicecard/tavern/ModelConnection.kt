@@ -120,9 +120,7 @@ class ModelClient(
         turns: List<ChatTurn>,
         generation: GenerationSettings = GenerationSettings(),
     ): Flow<String> {
-        val messages = JSONArray()
-        turns.forEach { messages.put(JSONObject().put("role", it.role).put("content", it.content)) }
-        val data = JSONObject().put("model", config.model).put("stream", true).put("messages", messages)
+        val data = JSONObject().put("model", config.model).put("stream", true).put("messages", requestMessages(turns))
         generation.temperature?.let { data.put("temperature", it) }
         generation.maxOutputTokens?.let { limit ->
             val key = if (config.address.host == "api.openai.com") "max_completion_tokens" else "max_tokens"
@@ -138,6 +136,32 @@ class ModelClient(
             }
             readReply(response, emit)
         }.buffer(Channel.UNLIMITED)
+    }
+
+    private fun requestMessages(turns: List<ChatTurn>): JSONArray {
+        val messages = JSONArray()
+        var assistant: StringBuilder? = null
+        fun put(role: String, content: String) {
+            messages.put(JSONObject().put("role", role).put("content", content))
+        }
+        fun flushAssistant() {
+            val pending = assistant ?: return
+            put("assistant", pending.toString())
+            assistant = null
+        }
+        // Keep consecutive replies distinct in storage while sending a single assistant turn to the model.
+        for ((role, content) in turns) {
+            if (role == "assistant") {
+                val pending = assistant
+                if (pending == null) assistant = StringBuilder(content)
+                else pending.append("\n\n").append(content)
+            } else {
+                flushAssistant()
+                put(role, content)
+            }
+        }
+        flushAssistant()
+        return messages
     }
 
     private fun <T> execute(request: Request, read: (Response, (T) -> Unit) -> Unit) = callbackFlow<T> {

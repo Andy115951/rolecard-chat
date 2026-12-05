@@ -36,6 +36,7 @@ import app.nicecard.tavern.chatContext
 import app.nicecard.tavern.cleanConversationTitle
 import app.nicecard.tavern.canExtendReply
 import app.nicecard.tavern.continueReplyPrompt
+import app.nicecard.tavern.nextReplyPrompt
 import app.nicecard.tavern.draftMemory
 import app.nicecard.tavern.extendReply
 import app.nicecard.tavern.readBounded
@@ -58,7 +59,7 @@ import java.nio.file.Path
 import java.util.UUID
 
 internal enum class ReplyAction(val generation: ChatGeneration = ChatGeneration.Normal) {
-    Send, Retry, Regenerate(ChatGeneration.Regenerate), Continue(ChatGeneration.Continue)
+    Send, Retry, Next, Regenerate(ChatGeneration.Regenerate), Continue(ChatGeneration.Continue)
 }
 
 internal data class CardSelection(
@@ -758,6 +759,7 @@ internal class DesktopTavern(
         val message = before.draft.trim()
         if (action == ReplyAction.Send && message.isBlank()) return
         if (action == ReplyAction.Retry && turns.lastOrNull()?.role != "user") return
+        if (action == ReplyAction.Next && turns.lastOrNull()?.role != "assistant") return
         val replacesReply = action == ReplyAction.Regenerate || action == ReplyAction.Continue
         if (replacesReply && !canRegenerate(turns)) return
         val previousText = if (action == ReplyAction.Continue) turns.last().content else null
@@ -807,7 +809,11 @@ internal class DesktopTavern(
                         generation = action.generation,
                         replyInstructions = session.backup.replyInstructions,
                     )
-                    if (action == ReplyAction.Continue) request + continueReplyPrompt(history.last()) else request
+                    when {
+                        action == ReplyAction.Continue -> request + continueReplyPrompt(history.last())
+                        history.lastOrNull()?.role == "assistant" -> request + nextReplyPrompt(session.card != null)
+                        else -> request
+                    }
                 }
                 model.reply(connection, context, session.backup.generationSettings).collect { delta ->
                     result.append(delta)
@@ -1017,7 +1023,7 @@ internal class DesktopTavern(
 }
 
 internal fun canRegenerate(turns: List<ChatTurn>): Boolean =
-    turns.lastOrNull()?.role == "assistant" && turns.getOrNull(turns.size - 2)?.role == "user"
+    turns.size > 1 && turns.last().role == "assistant"
 
 private fun replySizeError() =
     tr("The continuation is too long to save. Your original reply is still here.", "续写太长，无法保存。原回复仍保留。")

@@ -2306,6 +2306,69 @@ class DesktopTavernTest {
         }
     }
 
+    @Test
+    fun generatesAndRegeneratesNewRepliesWithoutSendingTheDraft() = runBlocking {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val connection = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
+                val tavern = DesktopTavern(scope, store, TestConnections(connection))
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                val card = CharacterCards.create("Iona", "A fictional cartographer.", "The lantern is lit.")
+                val greeting = ChatTurn("assistant", "The lantern is lit.")
+                val draft = "Keep this for later."
+                for (originalCard in listOf(null, card)) {
+                    val history = if (originalCard == null) listOf(ChatTurn("user", "Is it dark?"), greeting) else listOf(greeting)
+                    val source = store.create(ChatBackup(originalCard, history, replyInstructions = "Use short sentences."))
+                    val id = source.summary.id
+                    requireNotNull(tavern.open(id)).join()
+                    tavern.draft(draft)
+
+                    suspend fun requestReply(action: ReplyAction, response: MockResponse): List<ChatTurn> {
+                        server.enqueue(response)
+                        tavern.send(action)
+                        withTimeout(5_000) { tavern.state.first { it.partial == null } }
+                        val request = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+                        val messages = JSONObject(request.body.readUtf8()).getJSONArray("messages")
+                        return List(messages.length()) { index ->
+                            messages.getJSONObject(index).let { ChatTurn(it.getString("role"), it.getString("content")) }
+                        }
+                    }
+
+                    val firstTry = requestReply(ReplyAction.Next, stream("An interrupted reply.", finishReason = "aborted"))
+                    assertEquals(history, store.open(id).backup.turns)
+                    assertTrue(firstTry.first().content.contains("Use short sentences."))
+                    val prompt = firstTry.last()
+                    assertEquals("user", prompt.role)
+                    assertTrue(prompt.content.startsWith(if (originalCard == null) "Write a new follow-up" else "Advance the scene"))
+                    assertEquals(history, firstTry.drop(1).dropLast(1))
+
+                    assertEquals(firstTry, requestReply(ReplyAction.Next, stream("The hall lights up.")))
+                    assertEquals(history + ChatTurn("assistant", "The hall lights up."), store.open(id).backup.turns)
+
+                    assertEquals(firstTry, requestReply(ReplyAction.Regenerate, stream("A light appears.")))
+                    val saved = store.open(id).backup
+                    assertEquals(history + ChatTurn("assistant", "A light appears."), saved.turns)
+                    assertEquals(listOf("The hall lights up.", "A light appears."), saved.alternatives[history.size])
+
+                    val earlierTurns = history.dropLast(1)
+                    val combined = "${greeting.content}\n\nA light appears."
+                    val extended = requestReply(ReplyAction.Continue, stream(" It moves closer."))
+                    assertEquals(earlierTurns + ChatTurn("assistant", combined), extended.drop(1).dropLast(1))
+                    assertTrue(extended.last().content.startsWith("Continue your last reply"))
+                    val afterExtension = history + ChatTurn("assistant", "A light appears. It moves closer.")
+                    val following = requestReply(ReplyAction.Next, stream("The light stops."))
+                    assertEquals(earlierTurns + ChatTurn("assistant", "$combined It moves closer."), following.drop(1).dropLast(1))
+                    assertEquals(afterExtension + ChatTurn("assistant", "The light stops."), store.open(id).backup.turns)
+                    assertEquals(draft, tavern.state.value.draft)
+                }
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
     private fun stream(vararg delta: String, finishReason: String? = null): MockResponse = MockResponse()
         .addHeader("Content-Type", "text/event-stream")
         .setBody(buildString {
