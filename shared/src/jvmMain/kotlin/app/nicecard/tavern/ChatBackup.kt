@@ -20,6 +20,7 @@ data class ChatBackup(
     val worldInfo: WorldInfo? = null,
     val memory: String = "",
     val userPersona: String = "",
+    val generationSettings: GenerationSettings = GenerationSettings(),
 )
 
 fun replyVersions(current: String, saved: List<String>, replacement: String): List<String> =
@@ -132,6 +133,11 @@ object ChatBackups {
                 backup.worldInfo?.let { put("worldInfoName", it.name) }
                 memory?.let { put("memory", it) }
                 userPersona?.let { put("userPersona", it) }
+                val generation = backup.generationSettings
+                if (!generation.usesModelDefaults) {
+                    put("generationSettings", JSONObject().put("temperature", generation.temperature)
+                        .put("maxOutputTokens", generation.maxOutputTokens))
+                }
             }
             .toString().encodeToByteArray()
         require(metadata.size <= MAX_METADATA)
@@ -210,7 +216,14 @@ object ChatBackups {
         }
         val title = (manifest.opt("title") as? String)?.let(::cleanConversationTitle)?.ifBlank { null }
         val userName = (manifest.opt("userName") as? String)?.let(::cleanConversationTitle).orEmpty()
-        return ChatBackup(card, turns, alternatives, title, userName, worldInfo, memory, userPersona)
+        val generation = if (manifest.has("generationSettings")) {
+            val settings = manifest.getJSONObject("generationSettings")
+            GenerationSettings(
+                temperature = settings.opt("temperature")?.let { (it as Number).toDouble() },
+                maxOutputTokens = settings.opt("maxOutputTokens")?.let { it as Int },
+            )
+        } else GenerationSettings()
+        return ChatBackup(card, turns, alternatives, title, userName, worldInfo, memory, userPersona, generation)
     }
 
     private fun validateAlternatives(turn: ChatTurn, replies: List<String>) {

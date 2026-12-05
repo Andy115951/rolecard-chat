@@ -115,15 +115,29 @@ class ModelClient(
         }
     }
 
-    fun reply(config: ModelConnection, turns: List<ChatTurn>): Flow<String> {
+    fun reply(
+        config: ModelConnection,
+        turns: List<ChatTurn>,
+        generation: GenerationSettings = GenerationSettings(),
+    ): Flow<String> {
         val messages = JSONArray()
         turns.forEach { messages.put(JSONObject().put("role", it.role).put("content", it.content)) }
         val data = JSONObject().put("model", config.model).put("stream", true).put("messages", messages)
+        generation.temperature?.let { data.put("temperature", it) }
+        generation.maxOutputTokens?.let { limit ->
+            val key = if (config.address.host == "api.openai.com") "max_completion_tokens" else "max_tokens"
+            data.put(key, limit)
+        }
         val request = Request.Builder().url(config.chatUrl)
             .header("Authorization", "Bearer ${config.apiKey}")
             .header("Accept", "text/event-stream")
             .post(data.toString().toRequestBody("application/json".toMediaType())).build()
-        return execute(request, ::readReply).buffer(Channel.UNLIMITED)
+        return execute<String>(request) { response, emit ->
+            if (!generation.usesModelDefaults && (response.code == 400 || response.code == 422)) {
+                throw ModelError("generation_settings")
+            }
+            readReply(response, emit)
+        }.buffer(Channel.UNLIMITED)
     }
 
     private fun <T> execute(request: Request, read: (Response, (T) -> Unit) -> Unit) = callbackFlow<T> {
@@ -178,15 +192,16 @@ class ModelClient(
         if (body.contentType()?.subtype == "json") {
             val source = body.source()
             if (source.request(256 * 1024 + 1L)) throw ModelError("stream")
-            val message = checkedChoice(JSONObject(source.readUtf8()))?.optJSONObject("message")
-            val text = message?.opt("content") as? String ?: throw ModelError("empty")
-            if (text.isBlank()) throw ModelError("empty")
+            val choice = checkedChoice(JSONObject(source.readUtf8()))
+            val text = choice?.optJSONObject("message")?.opt("content") as? String
+            if (text.isNullOrBlank()) throw ModelError(if (choice?.opt("finish_reason") == "length") "output_limit" else "empty")
             emit(text)
             return
         }
         val source = body.source()
         var hasOutput = false
         var finished = false
+        var hitOutputLimit = false
         var characters = 0
         val event = StringBuilder()
         fun handleEvent(): Boolean {
@@ -202,7 +217,11 @@ class ModelClient(
                 emit(content)
                 hasOutput = hasOutput || content.isNotBlank()
             }
-            if (choice.opt("finish_reason") is String) finished = true
+            val finishReason = choice.opt("finish_reason")
+            if (finishReason is String) {
+                finished = true
+                hitOutputLimit = finishReason == "length"
+            }
             return false
         }
         while (!source.exhausted()) {
@@ -218,7 +237,7 @@ class ModelClient(
             }
         }
         if (event.isNotEmpty() && handleEvent()) finished = true
-        if (!hasOutput) throw ModelError("empty")
+        if (!hasOutput) throw ModelError(if (hitOutputLimit) "output_limit" else "empty")
         if (!finished) throw ModelError("stream")
     }
 

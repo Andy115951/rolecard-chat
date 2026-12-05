@@ -41,7 +41,11 @@ internal data class Conversation(
     @ColumnInfo(defaultValue = "''") val userPersona: String = "",
     val modelOverride: String? = null,
     @ColumnInfo(defaultValue = "0") val isPinned: Boolean = false,
-)
+    val generationTemperature: Double? = null,
+    val maxOutputTokens: Int? = null,
+) {
+    fun generationSettings() = GenerationSettings(generationTemperature, maxOutputTokens)
+}
 
 @Entity(
     foreignKeys = [ForeignKey(
@@ -120,6 +124,9 @@ internal interface TavernDao {
     @Query("UPDATE Conversation SET memory = :memory, updatedAt = :time WHERE id = :id")
     suspend fun setMemory(id: String, memory: String, time: Long): Int
 
+    @Query("UPDATE Conversation SET generationTemperature = :temperature, maxOutputTokens = :maxOutputTokens, updatedAt = :time WHERE id = :id")
+    suspend fun setGenerationSettings(id: String, temperature: Double?, maxOutputTokens: Int?, time: Long): Int
+
     @Query("UPDATE Conversation SET isArchived = :archived WHERE id = :id")
     suspend fun setArchived(id: String, archived: Boolean): Int
 
@@ -183,7 +190,7 @@ internal interface TavernDao {
 
 @Database(
     entities = [Conversation::class, Message::class, ReplyVariant::class, ChatWorldInfo::class, RestoredCardBatch::class],
-    version = 11,
+    version = 12,
 )
 internal abstract class TavernDatabase : RoomDatabase() {
     abstract fun dao(): TavernDao
@@ -259,11 +266,19 @@ internal abstract class TavernDatabase : RoomDatabase() {
             }
         }
 
+        private val addGenerationSettings = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE Conversation ADD COLUMN generationTemperature REAL")
+                db.execSQL("ALTER TABLE Conversation ADD COLUMN maxOutputTokens INTEGER")
+            }
+        }
+
         fun get(context: Context): TavernDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, TavernDatabase::class.java, "nicecard.db")
                 .addMigrations(
                     addPlainConversations, addReplyVariants, addArchivedConversations, addUserNames,
                     addWorldInfo, addMemory, addUserPersona, addModelOverride, addPinnedChat, addRestoredCardBatches,
+                    addGenerationSettings,
                 )
                 .build().also { instance = it }
         }
@@ -364,6 +379,8 @@ internal class ChatStorage(private val context: Context) {
             memory = backup.memory,
             userPersona = backup.userPersona,
             modelOverride = modelOverride,
+            generationTemperature = backup.generationSettings.temperature,
+            maxOutputTokens = backup.generationSettings.maxOutputTokens,
         )
         require(conversation.isPlain == (bytes == null))
         val file = bytes?.let { originalCard(conversation) }

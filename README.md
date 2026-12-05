@@ -32,6 +32,8 @@ Select the model name under a chat’s title to choose a model for that conversa
 
 Use **Model connection for this chat** in the model menu to set up the current conversation. Connection errors offer **Fix model connection**, which opens the settings for the chat’s model. **Save for this chat** keeps the app’s existing default model. Choose **Retry reply** to request a reply to the message you already sent.
 
+Use **More → Chat settings → Generation settings** to adjust temperature and the maximum output tokens for the current conversation. Leave either field blank or choose **Use model defaults**. Branches and ZIP backups carry the settings. Depending on the model, the output limit may include reasoning, and some models ignore temperature in thinking mode. [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) · [DeepSeek thinking mode](https://api-docs.deepseek.com/guides/thinking_mode/)
+
 To remove a configuration, choose it from **Saved models** in **Model connection**, then select **Remove saved model**. The API key is removed when you remove the final model at that address. If you remove the default, the confirmation shows which saved model will take its place.
 
 In a conversation, use **Regenerate reply** to try another version of the latest model response. You can switch between the available replies. **Edit message** sends an edited user message in a new conversation using the preceding context, while the original history stays available.

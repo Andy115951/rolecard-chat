@@ -2,13 +2,21 @@ package app.nicecard.tavern
 
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okio.Buffer
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import java.util.concurrent.atomic.AtomicReference
 
 class ModelClientTest {
     @Test
@@ -189,8 +197,36 @@ class ModelClientTest {
             assertEquals("Bearer fake-test-key", request.getHeader("Authorization"))
             val payload = JSONObject(request.body.readUtf8())
             assertEquals("fixture-model", payload.getString("model"))
+            assertFalse(payload.has("temperature"))
+            assertFalse(payload.has("max_tokens"))
+            assertFalse(payload.has("max_completion_tokens"))
             assertEquals("You are a fictional archivist.", payload.getJSONArray("messages").getJSONObject(0).getString("content"))
         }
+    }
+
+    @Test
+    fun usesTheOpenAIOutputLimitFieldAndExplainsAnEmptyLengthLimitedReply() {
+        val config = ModelConnection.parse("https://api.openai.com/v1/chat/completions", "fixture-model", "synthetic-test-key")!!
+        val outbound = AtomicReference<JSONObject>()
+        val client = ModelClient(OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val buffer = Buffer()
+            requireNotNull(request.body).writeTo(buffer)
+            outbound.set(JSONObject(buffer.readUtf8()))
+            val body = """{"choices":[{"message":{"content":null},"finish_reason":"length"}]}"""
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body(body.toResponseBody("application/json".toMediaType())).build()
+        }.build())
+        val failure = assertThrows(ModelError::class.java) {
+            runBlocking {
+                client.reply(config, listOf(ChatTurn("user", "Hello!")), GenerationSettings(maxOutputTokens = 384)).toList()
+            }
+        }
+        assertEquals("output_limit", failure.reason)
+        val payload = requireNotNull(outbound.get())
+        assertEquals(384, payload.getInt("max_completion_tokens"))
+        assertFalse(payload.has("max_tokens"))
+        assertFalse(payload.has("temperature"))
     }
 
     @Test

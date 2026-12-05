@@ -72,6 +72,8 @@ import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ChatHistory
 import app.nicecard.tavern.ui.ChatOption
 import app.nicecard.tavern.ui.ChatOptionsMenu
+import app.nicecard.tavern.ui.GenerationSettingsDialog
+import app.nicecard.tavern.ui.GenerationSettingsLabels
 import app.nicecard.tavern.ui.UserRoleDialog
 import app.nicecard.tavern.ui.UserRoleLabels
 import app.nicecard.tavern.ui.ChatMessageSearchDialog
@@ -461,6 +463,7 @@ private fun ColumnScope.ChatPane(
     var editingCharacter by remember(active.summary.id) { mutableStateOf(false) }
     var worldInfoOpen by remember(active.summary.id) { mutableStateOf(false) }
     var memoryOpen by remember(active.summary.id) { mutableStateOf(false) }
+    var generationOpen by remember(active.summary.id) { mutableStateOf(false) }
     var confirmingDeletion by remember(active.summary.id) { mutableStateOf(false) }
     var searching by remember(active.summary.id) { mutableStateOf(false) }
     var searchQuery by remember(active.summary.id) { mutableStateOf("") }
@@ -527,6 +530,7 @@ private fun ColumnScope.ChatPane(
                         ChatOption.SaveCharacter -> tavern.saveActiveCharacter()
                         ChatOption.MyRole -> editingRole = true
                         ChatOption.Memory -> memoryOpen = true
+                        ChatOption.Generation -> { focus.clearFocus(); generationOpen = true }
                         ChatOption.WorldInfo -> worldInfoOpen = true
                         ChatOption.ToggleArchive -> tavern.setArchived(!active.summary.isArchived)
                         ChatOption.Delete -> confirmingDeletion = true
@@ -612,6 +616,11 @@ private fun ColumnScope.ChatPane(
             committingMessage = state.committingMessage,
         )
     }
+    if (interactive && (state.feedback == generationRejectedError() || state.feedback == outputLimitError())) {
+        TextButton(onClick = { focus.clearFocus(); generationOpen = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(tr("Generation settings", "生成设置"))
+        }
+    }
     edit?.let { index ->
         turns.getOrNull(index)?.let { turn ->
             val own = turn.role == "user"
@@ -674,6 +683,29 @@ private fun ColumnScope.ChatPane(
         error = state.feedback?.takeIf { it == characterEditError() },
         onDismiss = { editingCharacter = false },
         onSave = { details, alternatives -> tavern.editCharacter(details, alternatives) { editingCharacter = false } },
+    )
+    if (generationOpen) GenerationSettingsDialog(
+        initial = active.backup.generationSettings,
+        labels = GenerationSettingsLabels(
+            title = tr("Generation settings", "生成设置"),
+            hint = tr(
+                "Leave either field blank to use the model default. Supported settings vary by model.",
+                "留空的字段会使用模型默认值。不同模型支持的参数各不相同。",
+            ),
+            temperature = tr("Temperature", "温度"),
+            temperatureHint = tr("Higher values can make replies more varied.", "值越高，回复通常越多变。"),
+            invalidTemperature = tr("Enter a number from 0 to 2.", "请输入 0 到 2 之间的数字。"),
+            maxOutputTokens = tr("Maximum output tokens", "输出 Token 上限"),
+            maxOutputTokensHint = tr("This limit can include reasoning tokens.", "这个上限可能包含推理 Token。"),
+            invalidMaxOutputTokens = tr("Enter a positive whole number.", "请输入正整数。"),
+            defaults = tr("Use model defaults", "使用模型默认值"),
+            save = tr("Save", "保存"),
+            cancel = tr("Cancel", "取消"),
+        ),
+        saving = state.busy,
+        error = state.feedback?.takeIf { it == generationSaveError() },
+        onDismiss = { generationOpen = false },
+        onSave = { settings -> tavern.changeGenerationSettings(settings) { generationOpen = false } },
     )
     if (memoryOpen) EditMessageDialog(
         before = active.backup.memory,
@@ -1047,6 +1079,7 @@ private fun chatOptionLabel(option: ChatOption, session: SessionSummary): String
     ChatOption.SaveCharacter -> tr("Save character to library", "保存角色到角色库")
     ChatOption.MyRole -> tr("My role", "我的角色")
     ChatOption.Memory -> tr("Conversation memory", "会话记忆")
+    ChatOption.Generation -> tr("Generation settings", "生成设置")
     ChatOption.WorldInfo -> tr("World info", "世界书")
     ChatOption.ExportBackup -> tr("Export chat backup", "导出聊天备份")
     ChatOption.ExportSillyTavern -> tr("Export SillyTavern chat", "导出酒馆聊天")

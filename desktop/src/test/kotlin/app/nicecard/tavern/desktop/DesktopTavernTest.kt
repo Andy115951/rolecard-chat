@@ -13,6 +13,7 @@ import app.nicecard.tavern.continueReplyPrompt
 import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.ConnectionId
 import app.nicecard.tavern.ConnectionProfiles
+import app.nicecard.tavern.GenerationSettings
 import app.nicecard.tavern.ModelClient
 import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.LibraryChat
@@ -1517,7 +1518,7 @@ class DesktopTavernTest {
     }
 
     @Test
-    fun conversationMemoryIsLocalUntilSendAndIsIndependentInBranches() = runBlocking {
+    fun conversationMemoryAndGenerationSettingsAreIndependentInBranches() = runBlocking {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val history = listOf(
             ChatTurn("user", "The older orchard story"),
@@ -1535,7 +1536,11 @@ class DesktopTavernTest {
                 val memory = "Mira has the blue lantern."
                 tavern.changeMemory(memory) {}
                 withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.memory == memory } }
+                val generation = GenerationSettings(temperature = 0.0, maxOutputTokens = 768)
+                tavern.changeGenerationSettings(generation) {}
+                withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.generationSettings == generation } }
                 assertEquals(memory, store.open(source.summary.id).backup.memory)
+                assertEquals(generation, store.open(source.summary.id).backup.generationSettings)
                 assertEquals(0, server.requestCount)
 
                 tavern.branchFromMessage(0)
@@ -1543,10 +1548,14 @@ class DesktopTavernTest {
                     tavern.state.first { !it.busy && it.active?.summary?.id != source.summary.id }.active!!
                 }
                 assertEquals(memory, branch.backup.memory)
+                assertEquals(generation, branch.backup.generationSettings)
                 tavern.changeMemory("") {}
                 withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.memory == "" } }
                 assertEquals("", store.open(branch.summary.id).backup.memory)
                 assertEquals(memory, store.open(source.summary.id).backup.memory)
+                tavern.changeGenerationSettings(GenerationSettings()) {}
+                withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.generationSettings?.usesModelDefaults == true } }
+                assertEquals(generation, store.open(source.summary.id).backup.generationSettings)
                 assertEquals(0, server.requestCount)
 
                 tavern.open(source.summary.id)?.join()
@@ -1557,7 +1566,10 @@ class DesktopTavernTest {
                     tavern.state.first { it.partial == null && it.active?.backup?.turns?.lastOrNull()?.content == "On the desk." }
                 }
                 val request = server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8()
-                val messages = JSONObject(request).getJSONArray("messages")
+                val payload = JSONObject(request)
+                assertEquals(generation.temperature, payload.getDouble("temperature"))
+                assertEquals(generation.maxOutputTokens, payload.getInt("max_tokens"))
+                val messages = payload.getJSONArray("messages")
                 assertEquals("Conversation memory\n$memory", messages.getJSONObject(0).getString("content"))
                 assertFalse(request.contains("older orchard story"))
                 assertEquals(history, store.open(source.summary.id).backup.turns.take(history.size))

@@ -90,7 +90,11 @@ class ChatBackupsTest {
         val raw = requireNotNull(javaClass.getResourceAsStream("/glass-garden-world.json")).use { it.readBytes() }
         val world = WorldInfo.read(raw, "Glass garden")
         val persona = "A mapmaker seeking the silver garden.\nKeeps a journal of fictional journeys."
-        val source = ChatBackup(card, turns, userName = "Mira", worldInfo = world, memory = "The gate is open.", userPersona = persona)
+        val generation = GenerationSettings(temperature = 0.65, maxOutputTokens = 768)
+        val source = ChatBackup(
+            card, turns, userName = "Mira", worldInfo = world, memory = "The gate is open.", userPersona = persona,
+            generationSettings = generation,
+        )
         val output = ByteArrayOutputStream()
         ChatBackups.write(output, source)
         val archive = output.toByteArray()
@@ -105,8 +109,10 @@ class ChatBackupsTest {
         assertEquals("Mira", restored.userName)
         assertEquals(persona, restored.userPersona)
         assertEquals(source.memory, restored.memory)
+        assertEquals(generation, restored.generationSettings)
         assertArrayEquals(raw, requireNotNull(restored.worldInfo).original)
         assertEquals(persona, roundTrip(ChatBackup(card, turns, userPersona = persona)).userPersona)
+        assertTrue(roundTrip(ChatBackup(card, turns)).generationSettings.usesModelDefaults)
         assertThrows(IllegalArgumentException::class.java) {
             roundTrip(source.copy(userPersona = "a".repeat(MAX_USER_PERSONA_LENGTH + 1)))
         }

@@ -101,6 +101,8 @@ import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ChatHistory
 import app.nicecard.tavern.ui.ChatOption
 import app.nicecard.tavern.ui.ChatOptionsMenu
+import app.nicecard.tavern.ui.GenerationSettingsDialog
+import app.nicecard.tavern.ui.GenerationSettingsLabels
 import app.nicecard.tavern.ui.UserRoleDialog
 import app.nicecard.tavern.ui.UserRoleLabels
 import app.nicecard.tavern.ui.ChatMessageSearchDialog
@@ -693,6 +695,7 @@ private fun ConversationScreen(
     var editingCharacter by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var worldInfoOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var memoryOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var generationOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var confirmingDeletion by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var searching by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var searchQuery by rememberSaveable(chat.conversation.id) { mutableStateOf("") }
@@ -772,6 +775,7 @@ private fun ConversationScreen(
                             ChatOption.SaveCharacter -> tavern.saveActiveCharacter()
                             ChatOption.MyRole -> editingRole = true
                             ChatOption.Memory -> memoryOpen = true
+                            ChatOption.Generation -> { focus.clearFocus(); generationOpen = true }
                             ChatOption.WorldInfo -> worldInfoOpen = true
                             ChatOption.ExportBackup -> export(ChatExportFormat.Backup)
                             ChatOption.ExportSillyTavern -> export(ChatExportFormat.SillyTavern)
@@ -863,11 +867,18 @@ private fun ConversationScreen(
         state.error?.let { error ->
             val repairable = error == R.string.error_auth || error == R.string.error_endpoint ||
                 error == R.string.error_network || error == R.string.error_chat_model_unavailable
+            val adjustGeneration = error == R.string.error_generation_rejected || error == R.string.error_output_limit
             InlineError(
                 error, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                action = if (repairable && interactive) ({
-                    TextButton(onClick = { focus.clearFocus(); tavern.showChatConnection() }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.fix_model_connection))
+                action = if ((repairable || adjustGeneration) && interactive) ({
+                    TextButton(
+                        onClick = {
+                            focus.clearFocus()
+                            if (adjustGeneration) generationOpen = true else tavern.showChatConnection()
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text(stringResource(if (adjustGeneration) R.string.generation_settings else R.string.fix_model_connection))
                     }
                 }) else null,
             )
@@ -924,6 +935,26 @@ private fun ConversationScreen(
         error = state.error?.takeIf { it == R.string.error_character_edit }?.let { stringResource(it) },
         onDismiss = { editingCharacter = false },
         onSave = { details, alternatives -> tavern.editCharacter(details, alternatives) { editingCharacter = false } },
+    )
+    if (generationOpen) GenerationSettingsDialog(
+        initial = chat.conversation.generationSettings(),
+        labels = GenerationSettingsLabels(
+            title = stringResource(R.string.generation_settings),
+            hint = stringResource(R.string.generation_hint),
+            temperature = stringResource(R.string.generation_temperature),
+            temperatureHint = stringResource(R.string.generation_temperature_hint),
+            invalidTemperature = stringResource(R.string.generation_invalid_temperature),
+            maxOutputTokens = stringResource(R.string.generation_max_output_tokens),
+            maxOutputTokensHint = stringResource(R.string.generation_max_output_hint),
+            invalidMaxOutputTokens = stringResource(R.string.generation_invalid_output_limit),
+            defaults = stringResource(R.string.generation_defaults),
+            save = stringResource(R.string.save_chat_title),
+            cancel = stringResource(R.string.cancel),
+        ),
+        saving = state.working,
+        error = state.error?.takeIf { it == R.string.error_generation_save }?.let { stringResource(it) },
+        onDismiss = { generationOpen = false },
+        onSave = { settings -> tavern.changeGenerationSettings(settings) { generationOpen = false } },
     )
     if (memoryOpen) EditMessageDialog(
         before = chat.conversation.memory,
@@ -1100,6 +1131,7 @@ private fun chatOptionLabel(option: ChatOption, conversation: Conversation): Int
     ChatOption.SaveCharacter -> R.string.save_character
     ChatOption.MyRole -> R.string.my_role
     ChatOption.Memory -> R.string.conversation_memory
+    ChatOption.Generation -> R.string.generation_settings
     ChatOption.WorldInfo -> R.string.world_info
     ChatOption.ExportBackup -> R.string.export_backup
     ChatOption.ExportSillyTavern -> R.string.export_sillytavern_history

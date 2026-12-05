@@ -32,6 +32,8 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 在模型菜单里选择「此会话的模型连接」，可以配置当前会话。遇到连接错误时，点「修复模型连接」会打开当前模型的设置。「保存到此会话」会保留应用已有的默认模型。需要继续获取已发消息的回复时，点「重试回复」。
 
+在「更多 → 会话设置 → 生成设置」可以为当前会话调整温度和输出 Token 上限。可以单独留空某个字段，也可以选择「使用模型默认值」。会话分支和 ZIP 备份会保留这些设置。部分模型会把推理 Token 计入上限，或在思考模式下忽略温度。[OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) · [DeepSeek 思考模式](https://api-docs.deepseek.com/zh-cn/guides/thinking_mode/)
+
 要移除一组配置，在「模型连接」的「已保存的模型」中选择它，再点「移除已保存的模型」。只有移除该地址下最后一个模型时才会移除 API Key。移除默认模型时，确认框会显示接替的模型。
 
 在聊天页点「重新生成回复」可以为最近一条模型回复生成候选，并在候选间切换。「编辑消息」会沿用该消息前的上下文，在新会话发送编辑后的版本，原对话仍可打开。

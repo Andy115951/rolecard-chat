@@ -393,6 +393,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         return ChatBackup(
             readCardBytes(conversation), turns, chat.backupAlternatives(), conversation.title,
             conversation.userName, chat.worldInfo, conversation.memory, conversation.userPersona,
+            conversation.generationSettings(),
         )
     }
 
@@ -458,6 +459,23 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             val updatedAt = System.currentTimeMillis()
             check(storage.dao.setMemory(chat.conversation.id, memory, updatedAt) == 1)
             val conversation = chat.conversation.copy(memory = memory, updatedAt = updatedAt)
+            mutable.update { it.copy(active = chat.copy(conversation = conversation)) }
+            refreshConversations()
+            onSaved()
+        }
+    }
+
+    fun changeGenerationSettings(settings: GenerationSettings, onSaved: () -> Unit) {
+        val chat = ui.value.active ?: return
+        if (chat.conversation.generationSettings() == settings) return
+        work(R.string.error_generation_save) {
+            val updatedAt = System.currentTimeMillis()
+            check(storage.dao.setGenerationSettings(
+                chat.conversation.id, settings.temperature, settings.maxOutputTokens, updatedAt,
+            ) == 1)
+            val conversation = chat.conversation.copy(
+                generationTemperature = settings.temperature, maxOutputTokens = settings.maxOutputTokens, updatedAt = updatedAt,
+            )
             mutable.update { it.copy(active = chat.copy(conversation = conversation)) }
             refreshConversations()
             onSaved()
@@ -562,6 +580,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             chat.worldInfo,
             chat.conversation.memory,
             chat.conversation.userPersona,
+            chat.conversation.generationSettings(),
         )
     }
 
@@ -580,6 +599,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     bytes, turns, alternatives, userName = chat.conversation.userName,
                     worldInfo = chat.worldInfo, memory = chat.conversation.memory,
                     userPersona = chat.conversation.userPersona,
+                    generationSettings = chat.conversation.generationSettings(),
                 ),
                 chat.card,
                 chat.conversation.modelOverride,
@@ -822,7 +842,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     )
                     if (action == SendAction.Continue) request + continueReplyPrompt else request
                 }
-                modelClient.reply(connection, context).collect { delta ->
+                modelClient.reply(connection, context, active.conversation.generationSettings()).collect { delta ->
                     response.append(delta)
                     mutable.update { it.copy(partial = response.toString()) }
                 }
@@ -851,6 +871,8 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         "quota" -> R.string.error_quota
                         "endpoint" -> R.string.error_endpoint
                         "request_size" -> R.string.error_request_size
+                        "generation_settings" -> R.string.error_generation_rejected
+                        "output_limit" -> R.string.error_output_limit
                         "reply_size" -> R.string.error_reply_size
                         "rate" -> R.string.error_rate
                         "empty" -> R.string.error_empty

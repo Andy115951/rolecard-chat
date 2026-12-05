@@ -20,6 +20,7 @@ import app.nicecard.tavern.MAX_USER_PERSONA_LENGTH
 import app.nicecard.tavern.ModelClient
 import app.nicecard.tavern.ModelCatalog
 import app.nicecard.tavern.ModelConnection
+import app.nicecard.tavern.GenerationSettings
 import app.nicecard.tavern.LibraryCharacter
 import app.nicecard.tavern.ModelEndpoint
 import app.nicecard.tavern.ModelError
@@ -410,6 +411,17 @@ internal class DesktopTavern(
         }
     }
 
+    fun changeGenerationSettings(settings: GenerationSettings, onSaved: () -> Unit) {
+        val session = state.value.active ?: return
+        if (session.backup.generationSettings == settings) return
+        work(generationSaveError()) {
+            val saved = withContext(Dispatchers.IO) { storage.save(session, session.backup.copy(generationSettings = settings)) }
+            state.update { it.copy(active = saved) }
+            refresh()
+            onSaved()
+        }
+    }
+
     fun setPinned(pinned: Boolean): Job? {
         val session = state.value.active ?: return null
         if (session.summary.isPinned == pinned) return null
@@ -637,7 +649,7 @@ internal class DesktopTavern(
                     )
                     if (action == ReplyAction.Continue) request + continueReplyPrompt else request
                 }
-                model.reply(connection, context).collect { delta ->
+                model.reply(connection, context, session.backup.generationSettings).collect { delta ->
                     result.append(delta)
                     state.update { it.copy(partial = result.toString()) }
                 }
@@ -666,6 +678,8 @@ internal class DesktopTavern(
                     "rate" -> tr("Request limit reached. Try again later.", "请求频率受限，请稍后重试。")
                     "request_size" -> tr("This request is too large for the service. Shorten the message or try another model.", "请求超过服务的大小上限。请缩短消息，或试试其他模型。")
                     "reply_size" -> replySizeError()
+                    "generation_settings" -> generationRejectedError()
+                    "output_limit" -> outputLimitError()
                     "endpoint" -> tr("Check the service address and model ID.", "请检查服务地址和模型 ID。")
                     "network" -> tr("Couldn’t reach the model service.", "无法连接模型服务。")
                     else -> tr("The reply didn’t finish. You can retry.", "回复未完成，可以重试。")
@@ -834,6 +848,18 @@ internal fun worldInfoLimited() =
     tr("Some entries use advanced rules or exceed the import limit.", "部分条目使用了高级规则或超出导入上限，已跳过。")
 
 internal fun memorySaveError() = tr("Couldn’t save the conversation memory.", "无法保存会话记忆。")
+
+internal fun generationSaveError() = tr("Couldn’t save generation settings.", "无法保存生成设置。")
+
+internal fun generationRejectedError() = tr(
+    "The model rejected the request. Check which generation settings it supports, or use model defaults.",
+    "模型拒绝了请求。请检查它支持的生成参数，或使用模型默认值。",
+)
+
+internal fun outputLimitError() = tr(
+    "The model reached the output limit before returning text. Increase the limit or use model defaults.",
+    "模型达到输出上限时还未返回正文。请提高上限，或使用模型默认值。",
+)
 
 private fun chatModelSaveError() = tr("Couldn’t save this chat’s model.", "无法保存此会话的模型。")
 
