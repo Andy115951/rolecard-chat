@@ -110,6 +110,7 @@ import app.nicecard.tavern.ui.OpeningRolePicker
 import app.nicecard.tavern.ui.SavedRolesDialog
 import app.nicecard.tavern.ui.SavedRolesLabels
 import app.nicecard.tavern.ui.displayName
+import app.nicecard.tavern.ui.BookmarkedMessagesDialog
 import app.nicecard.tavern.ui.ChatMessageSearchDialog
 import app.nicecard.tavern.ui.MessageSearchExcerpt
 import app.nicecard.tavern.ui.conversationMessageMatches
@@ -972,6 +973,7 @@ private fun ConversationScreen(
     var generationOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var requestPreviewOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var confirmingDeletion by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var bookmarksOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var searching by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var searchQuery by rememberSaveable(chat.conversation.id) { mutableStateOf("") }
     var highlightedMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
@@ -1000,6 +1002,11 @@ private fun ConversationScreen(
         focusDraft = true
     }
     val scope = rememberCoroutineScope()
+    fun revealMessage(index: Int) {
+        highlightedMessageId = chat.messages[index].id
+        val bottomItems = if (state.streaming) 2 else 1
+        scope.launch { messageList.scrollToItem(chat.messages.lastIndex - index + bottomItems) }
+    }
     val latestReply = chat.latestReply
     val interactive = !state.working && !state.streaming
     val title = conversationTitle(chat.conversation)
@@ -1009,6 +1016,9 @@ private fun ConversationScreen(
         stringResource(R.string.message_actions),
         stringResource(R.string.copy_message),
         stringResource(R.string.quote_message),
+        stringResource(R.string.bookmark_message),
+        stringResource(R.string.remove_message_bookmark),
+        stringResource(R.string.message_bookmarked),
         stringResource(R.string.add_message_to_memory),
         stringResource(R.string.copy_code),
         stringResource(R.string.edit_message),
@@ -1075,6 +1085,7 @@ private fun ConversationScreen(
                     onSelect = { option ->
                         when (option) {
                             ChatOption.FindMessages -> { focus.clearFocus(); searching = true }
+                            ChatOption.BookmarkedMessages -> { focus.clearFocus(); bookmarksOpen = true }
                             ChatOption.ContinueCharacter -> { focus.clearFocus(); continueCharacter = true }
                             ChatOption.NewCharacterChat -> tavern.newChatWithCharacter()
                             ChatOption.CardDetails -> { focus.clearFocus(); showCardDetails = true }
@@ -1155,6 +1166,10 @@ private fun ConversationScreen(
                             focus.clearFocus()
                             memoryMessageId = message.id
                             memoryOpen = true
+                        }) else null,
+                        bookmarked = message.bookmarked,
+                        toggleBookmark = if (interactive && (message.bookmarked || message.content.isNotBlank())) ({
+                            tavern.setMessageBookmark(message.id, !message.bookmarked)
                         }) else null,
                         quote = if (interactive && !state.committingMessage && message.content.isNotBlank()) ({
                             val draft = chatDraftWithQuote(tavern.ui.value.draft, speaker, message.content)
@@ -1286,9 +1301,25 @@ private fun ConversationScreen(
         close = { searching = false },
         select = { index ->
             searching = false
-            highlightedMessageId = chat.messages[index].id
-            val bottomItems = if (state.streaming) 2 else 1
-            scope.launch { messageList.scrollToItem(chat.messages.lastIndex - index + bottomItems) }
+            revealMessage(index)
+        },
+    )
+    if (bookmarksOpen) BookmarkedMessagesDialog(
+        title = stringResource(R.string.bookmarked_messages),
+        empty = stringResource(R.string.no_bookmarked_messages),
+        closeLabel = stringResource(R.string.close_models),
+        indices = remember(chat.messages) {
+            chat.messages.indices.reversed().filter { chat.messages[it].bookmarked }
+        },
+        speaker = { index ->
+            val message = chat.messages[index]
+            message.speakerName ?: if (message.role == "user") user else assistant
+        },
+        content = { chat.messages[it].content },
+        close = { bookmarksOpen = false },
+        select = { index ->
+            bookmarksOpen = false
+            revealMessage(index)
         },
     )
     if (continueCharacter) ContinueCharacterDialog(
@@ -1617,6 +1648,7 @@ private fun connectionName(profile: ModelConnection): String {
 
 private fun chatOptionLabel(option: ChatOption, conversation: Conversation): Int = when (option) {
     ChatOption.FindMessages -> R.string.find_in_chat
+    ChatOption.BookmarkedMessages -> R.string.bookmarked_messages
     ChatOption.ContinueCharacter -> R.string.continue_character
     ChatOption.NewCharacterChat -> R.string.new_character_chat
     ChatOption.CardDetails -> R.string.card_details

@@ -794,6 +794,25 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
+    fun setMessageBookmark(messageId: Long, bookmarked: Boolean) {
+        val chat = ui.value.active ?: return
+        val index = chat.messages.indexOfFirst { it.id == messageId }
+        val message = chat.messages.getOrNull(index) ?: return
+        if (message.bookmarked == bookmarked) return
+        work(R.string.error_storage) {
+            val updatedAt = System.currentTimeMillis()
+            storage.setMessageBookmark(chat.conversation.id, messageId, bookmarked, updatedAt)
+            val messages = chat.messages.toMutableList().apply { set(index, message.copy(bookmarked = bookmarked)) }
+            mutable.update { current ->
+                current.copy(active = current.active?.copy(
+                    conversation = chat.conversation.copy(updatedAt = updatedAt),
+                    messages = messages,
+                ))
+            }
+            refreshConversations()
+        }
+    }
+
     fun deleteMessage(messageId: Long) {
         val current = ui.value
         val chat = current.active ?: return

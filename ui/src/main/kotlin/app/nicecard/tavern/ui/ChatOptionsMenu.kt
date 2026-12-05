@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 
 internal enum class ChatOption {
-    FindMessages, ContinueCharacter, NewCharacterChat, CardDetails, EditCharacter, Rename, TogglePin, SaveCharacter, MyRole, ReplyInstructions, Memory, WorldInfo, Generation, RequestPreview,
+    FindMessages, BookmarkedMessages, ContinueCharacter, NewCharacterChat, CardDetails, EditCharacter, Rename, TogglePin, SaveCharacter, MyRole, ReplyInstructions, Memory, WorldInfo, Generation, RequestPreview,
     ExportBackup, ExportMarkdown, ExportSillyTavern, ExportCard, ImportSillyTavern, ToggleArchive, Delete,
 }
 
@@ -80,6 +80,7 @@ internal fun ChatOptionsMenu(
         ) { Text(title) }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             OptionItem(ChatOption.FindMessages, available = hasMessages)
+            if (hasMessages) OptionItem(ChatOption.BookmarkedMessages)
             if (hasMessages) OptionItem(ChatOption.ContinueCharacter)
             if (hasCharacter) {
                 OptionItem(ChatOption.NewCharacterChat)

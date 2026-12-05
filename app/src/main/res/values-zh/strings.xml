@@ -44,7 +44,7 @@
     <string name="find_in_chat">查找消息</string>
     <string name="search_messages">关键词</string>
     <string name="jump_to_latest">回到最新消息</string>
-    <string name="search_result">搜索结果</string>
+    <string name="search_result">已定位的消息</string>
     <string name="no_matching_messages">没有匹配的消息。试试其他词句。</string>
     <string name="clear_search">清除</string>
     <string name="no_matching_chats">没有匹配的会话，试试其他关键词。</string>
@@ -381,6 +381,11 @@
     <string name="message_actions">消息操作</string>
     <string name="copy_message">复制消息</string>
     <string name="quote_message">引用消息</string>
+    <string name="bookmark_message">收藏消息</string>
+    <string name="remove_message_bookmark">取消收藏</string>
+    <string name="message_bookmarked">已收藏</string>
+    <string name="bookmarked_messages">已收藏的消息</string>
+    <string name="no_bookmarked_messages">在消息操作中点「收藏消息」，就能在这里找到它。</string>
     <string name="quote_draft_title">缩减引用草稿</string>
     <string name="quote_draft_hint">缩短引用或回复内容，然后保存到聊天草稿。</string>
     <string name="add_message_to_memory">加入会话记忆</string>

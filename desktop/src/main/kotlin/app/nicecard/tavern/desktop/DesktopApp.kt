@@ -105,6 +105,7 @@ import app.nicecard.tavern.ui.OpeningRolePicker
 import app.nicecard.tavern.ui.SavedRolesDialog
 import app.nicecard.tavern.ui.SavedRolesLabels
 import app.nicecard.tavern.ui.displayName
+import app.nicecard.tavern.ui.BookmarkedMessagesDialog
 import app.nicecard.tavern.ui.ChatMessageSearchDialog
 import app.nicecard.tavern.ui.MessageSearchExcerpt
 import app.nicecard.tavern.ui.conversationMessageMatches
@@ -672,6 +673,7 @@ private fun ColumnScope.ChatPane(
     var generationOpen by remember(active.summary.id) { mutableStateOf(false) }
     var requestPreviewOpen by remember(active.summary.id) { mutableStateOf(false) }
     var confirmingDeletion by remember(active.summary.id) { mutableStateOf(false) }
+    var bookmarksOpen by remember(active.summary.id) { mutableStateOf(false) }
     var searching by remember(active.summary.id) { mutableStateOf(false) }
     var searchQuery by remember(active.summary.id) { mutableStateOf("") }
     var highlightedMessage by remember(active.summary.id) { mutableStateOf<Int?>(null) }
@@ -699,12 +701,20 @@ private fun ColumnScope.ChatPane(
         focusDraft = true
     }
     val scope = rememberCoroutineScope()
+    fun revealMessage(index: Int) {
+        highlightedMessage = index
+        val bottomItems = if (state.partial != null) 2 else 1
+        scope.launch { messageList.scrollToItem(turns.lastIndex - index + bottomItems) }
+    }
     val assistant = active.card?.name ?: tr("Assistant", "助手")
     val user = active.backup.userName.ifBlank { tr("You", "你") }
     val messageLabels = MessageLabels(
         tr("Message actions", "消息操作"),
         tr("Copy message", "复制消息"),
         tr("Quote message", "引用消息"),
+        tr("Bookmark message", "收藏消息"),
+        tr("Remove bookmark", "取消收藏"),
+        tr("Bookmarked", "已收藏"),
         tr("Add to memory", "加入会话记忆"),
         tr("Copy code", "复制代码"),
         tr("Edit message", "编辑消息"),
@@ -769,6 +779,7 @@ private fun ColumnScope.ChatPane(
                 onSelect = { option ->
                     when (option) {
                         ChatOption.FindMessages -> { focus.clearFocus(); searching = true }
+                        ChatOption.BookmarkedMessages -> { focus.clearFocus(); bookmarksOpen = true }
                         ChatOption.ContinueCharacter -> { focus.clearFocus(); continueCharacter = true }
                         ChatOption.NewCharacterChat -> tavern.newChatWithCharacter()
                         ChatOption.CardDetails -> { focus.clearFocus(); showCardDetails = true }
@@ -820,7 +831,7 @@ private fun ColumnScope.ChatPane(
                     focus.clearFocus()
                     edit = index
                 }) else null,
-                searchResultLabel = if (highlightedMessage == index) tr("Search result", "搜索结果") else null,
+                searchResultLabel = if (highlightedMessage == index) tr("Selected message", "已定位的消息") else null,
                 branch = if (interactive) ({
                     focus.clearFocus()
                     if (replies.size > 1 && turn.content in replies) branchingMessage = index
@@ -842,6 +853,10 @@ private fun ColumnScope.ChatPane(
                     focus.clearFocus()
                     memoryMessageIndex = index
                     memoryOpen = true
+                }) else null,
+                bookmarked = turn.bookmarked,
+                toggleBookmark = if (interactive && (turn.bookmarked || turn.content.isNotBlank())) ({
+                    tavern.setMessageBookmark(index, !turn.bookmarked)
                 }) else null,
                 quote = if (interactive && !state.committingMessage && turn.content.isNotBlank()) ({
                     val draft = chatDraftWithQuote(tavern.state.value.draft, speaker, turn.content)
@@ -970,9 +985,23 @@ private fun ColumnScope.ChatPane(
         close = { searching = false },
         select = { index ->
             searching = false
-            highlightedMessage = index
-            val bottomItems = if (state.partial != null) 2 else 1
-            scope.launch { messageList.scrollToItem(turns.lastIndex - index + bottomItems) }
+            revealMessage(index)
+        },
+    )
+    if (bookmarksOpen) BookmarkedMessagesDialog(
+        title = tr("Bookmarked messages", "已收藏的消息"),
+        empty = tr("Bookmark a message from its actions menu to find it here.", "在消息操作中点「收藏消息」，就能在这里找到它。"),
+        closeLabel = tr("Close", "关闭"),
+        indices = remember(turns) { turns.indices.reversed().filter { turns[it].bookmarked } },
+        speaker = { index ->
+            val turn = turns[index]
+            turn.speakerName ?: if (turn.role == "user") user else assistant
+        },
+        content = { turns[it].content },
+        close = { bookmarksOpen = false },
+        select = { index ->
+            bookmarksOpen = false
+            revealMessage(index)
         },
     )
     if (continueCharacter) ContinueCharacterDialog(
@@ -1574,6 +1603,7 @@ private fun backupFileFilter() = FileNameExtensionFilter(tr("Chat backup (ZIP)",
 
 private fun chatOptionLabel(option: ChatOption, session: SessionSummary): String = when (option) {
     ChatOption.FindMessages -> tr("Find in chat", "查找消息")
+    ChatOption.BookmarkedMessages -> tr("Bookmarked messages", "已收藏的消息")
     ChatOption.ContinueCharacter -> tr("Continue with a character card", "用角色卡续聊")
     ChatOption.NewCharacterChat -> tr("New chat with this character", "和此角色新聊")
     ChatOption.CardDetails -> tr("Card details", "查看角色卡")

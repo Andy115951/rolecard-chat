@@ -36,6 +36,22 @@ class ChatBackupsTest {
     private val turns = listOf(ChatTurn("assistant", "欢迎"), ChatTurn("user", "Hello"))
 
     @Test
+    fun bookmarksFollowTheMessageThroughBackupDeletionAndReplySelection() {
+        val messages = listOf(ChatTurn("user", "Where is the old map?"), ChatTurn(
+            "assistant", "Under the lantern.", "Iona", bookmarked = true,
+        ))
+        val alternatives = mapOf(1 to listOf("Under the lantern.", "In the drawer."))
+        val restored = roundTrip(ChatBackup(null, messages, alternatives))
+        assertEquals(messages, restored.turns)
+        assertEquals(alternatives, restored.alternatives)
+
+        val selected = restored.withReplyVersion("In the drawer.").withoutTurn(0)
+        assertEquals(listOf(ChatTurn("assistant", "In the drawer.", "Iona", bookmarked = true)), selected.turns)
+        assertEquals(alternatives.getValue(1), selected.alternatives.getValue(0))
+        assertTrue(selected.withoutTurn(0).turns.isEmpty())
+    }
+
+    @Test
     fun keepsOriginalCardBytesAndMessageOrder() {
         val card = requireNotNull(javaClass.getResourceAsStream("/moonlit-archive.json")).use { it.readBytes() }
         val recovered = roundTrip(ChatBackup(card, turns))

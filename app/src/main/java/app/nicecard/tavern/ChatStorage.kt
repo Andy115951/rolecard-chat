@@ -69,8 +69,9 @@ internal data class Message(
     val role: String,
     val content: String,
     val speakerName: String? = null,
+    @ColumnInfo(defaultValue = "0") val bookmarked: Boolean = false,
 ) {
-    fun toTurn() = ChatTurn(role, content, speakerName)
+    fun toTurn() = ChatTurn(role, content, speakerName, bookmarked)
 }
 
 @Entity(
@@ -182,6 +183,9 @@ internal interface TavernDao {
     @Query("UPDATE Message SET content = :content, speakerName = :speakerName WHERE id = :messageId")
     suspend fun selectReply(messageId: Long, content: String, speakerName: String?)
 
+    @Query("UPDATE Message SET bookmarked = :bookmarked WHERE conversationId = :id AND id = :messageId")
+    suspend fun setMessageBookmark(id: String, messageId: Long, bookmarked: Boolean): Int
+
     @Query("DELETE FROM Message WHERE conversationId = :id AND id = :messageId")
     suspend fun deleteMessage(id: String, messageId: Long): Int
 
@@ -227,7 +231,7 @@ internal interface TavernDao {
 
 @Database(
     entities = [Conversation::class, Message::class, ReplyVariant::class, ChatWorldInfo::class, RestoredCardBatch::class],
-    version = 16,
+    version = 17,
 )
 internal abstract class TavernDatabase : RoomDatabase() {
     abstract fun dao(): TavernDao
@@ -335,12 +339,19 @@ internal abstract class TavernDatabase : RoomDatabase() {
             }
         }
 
+        private val addMessageBookmarks = object : Migration(16, 17) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE Message ADD COLUMN bookmarked INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun get(context: Context): TavernDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, TavernDatabase::class.java, "nicecard.db")
                 .addMigrations(
                     addPlainConversations, addReplyVariants, addArchivedConversations, addUserNames,
                     addWorldInfo, addMemory, addUserPersona, addModelOverride, addPinnedChat, addRestoredCardBatches,
                     addGenerationSettings, addHistoryLength, addReplySpeakers, addReplyInstructions, addDeepSeekThinking,
+                    addMessageBookmarks,
                 )
                 .build().also { instance = it }
         }
@@ -480,7 +491,10 @@ internal class ChatStorage(private val context: Context) {
                 dao.insertConversation(conversation)
                 backup.worldInfo?.let { setWorldInfo(conversation.id, it) }
                 val ids = dao.insertMessages(backup.turns.map {
-                    Message(conversationId = conversation.id, role = it.role, content = it.content, speakerName = it.speakerName)
+                    Message(
+                        conversationId = conversation.id, role = it.role, content = it.content,
+                        speakerName = it.speakerName, bookmarked = it.bookmarked,
+                    )
                 })
                 if (backup.alternatives.isNotEmpty()) dao.insertVariants(backup.alternatives.keys.flatMap { index ->
                     backup.versionsAt(index).map { version ->
@@ -553,6 +567,11 @@ internal class ChatStorage(private val context: Context) {
         dao.insertMessage(Message(conversationId = id, role = turn.role, content = turn.content, speakerName = turn.speakerName))
         if (turn.role == "user") dao.namePlainChat(id, cleanConversationTitle(turn.content))
         dao.touch(id, System.currentTimeMillis())
+    }
+
+    suspend fun setMessageBookmark(id: String, messageId: Long, bookmarked: Boolean, updatedAt: Long) = db.withTransaction {
+        check(dao.setMessageBookmark(id, messageId, bookmarked) == 1)
+        dao.touch(id, updatedAt)
     }
 
     suspend fun deleteMessage(id: String, messageId: Long, updatedAt: Long) = db.withTransaction {

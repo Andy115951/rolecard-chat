@@ -93,7 +93,12 @@ enum class ChatGeneration(val loreTrigger: String) { Normal("normal"), Continue(
 
 data class LoreBook(val entries: List<LoreEntry>, val scanDepth: Int, val recursive: Boolean)
 
-data class ChatTurn(val role: String, val content: String, val speakerName: String? = null)
+data class ChatTurn(
+    val role: String,
+    val content: String,
+    val speakerName: String? = null,
+    val bookmarked: Boolean = false,
+)
 
 const val DEFAULT_USER_NAME = "User"
 

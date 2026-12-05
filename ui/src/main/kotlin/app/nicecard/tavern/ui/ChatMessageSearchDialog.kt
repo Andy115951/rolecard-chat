@@ -79,16 +79,9 @@ fun ChatMessageSearchDialog(
                         )
                         else -> LazyColumn(Modifier.heightIn(max = 280.dp)) {
                             items(results, key = { it.messageIndex }) { match ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            Text(speaker(match.messageIndex), style = MaterialTheme.typography.labelMedium)
-                                            MessageSearchExcerpt(match, maxLines = 3)
-                                        }
-                                    },
-                                    onClick = { select(match.messageIndex) },
-                                    modifier = Modifier.heightIn(min = 48.dp),
-                                )
+                                MessageLocationItem(speaker(match.messageIndex), { select(match.messageIndex) }) {
+                                    MessageSearchExcerpt(match, maxLines = 3)
+                                }
                             }
                         }
                     }
@@ -96,6 +89,55 @@ fun ChatMessageSearchDialog(
             }
         },
         confirmButton = { TextButton(onClick = close) { Text(labels.close) } },
+    )
+}
+
+@Composable
+fun BookmarkedMessagesDialog(
+    title: String,
+    empty: String,
+    closeLabel: String,
+    indices: List<Int>,
+    speaker: (Int) -> String,
+    content: (Int) -> String,
+    close: () -> Unit,
+    select: (Int) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(title) },
+        text = {
+            if (indices.isEmpty()) Text(empty)
+            else LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                items(indices, key = { it }) { index ->
+                    MessageLocationItem(speaker(index), { select(index) }) {
+                        val message = content(index)
+                        val excerpt = message.take(240).trimEnd { it.isHighSurrogate() }
+                        Text(
+                            excerpt + if (excerpt.length < message.length) "…" else "",
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = close) { Text(closeLabel) } },
+    )
+}
+
+@Composable
+private fun MessageLocationItem(speaker: String, select: () -> Unit, excerpt: @Composable () -> Unit) {
+    DropdownMenuItem(
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(speaker, style = MaterialTheme.typography.labelMedium)
+                excerpt()
+            }
+        },
+        onClick = select,
+        modifier = Modifier.heightIn(min = 48.dp),
     )
 }
 

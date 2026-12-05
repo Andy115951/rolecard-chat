@@ -49,6 +49,9 @@ data class MessageLabels(
     val actions: String,
     val copy: String,
     val quote: String,
+    val bookmark: String,
+    val removeBookmark: String,
+    val bookmarked: String,
     val addToMemory: String,
     val copyCode: String,
     val edit: String,
@@ -76,6 +79,8 @@ fun MessageBubble(
     delete: (() -> Unit)? = null,
     addToMemory: (() -> Unit)? = null,
     quote: (() -> Unit)? = null,
+    bookmarked: Boolean = false,
+    toggleBookmark: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val destination = remember(content) { mutableStateOf<String?>(null) }
@@ -100,12 +105,23 @@ fun MessageBubble(
                         style = MaterialTheme.typography.labelMedium,
                         color = if (own) scheme.onPrimaryContainer else scheme.primary,
                     )
+                    if (bookmarked) {
+                        Text(
+                            "★",
+                            modifier = Modifier.padding(start = 4.dp).clearAndSetSemantics {
+                                contentDescription = labels.bookmarked
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
                     if (copy != null || edit != null || branch != null || continueReply != null ||
-                        nextReply != null || delete != null || addToMemory != null || quote != null
+                        nextReply != null || delete != null || addToMemory != null || quote != null || toggleBookmark != null
                     ) {
                         MessageActions(
                             labels, if (own) labels.edit else labels.editReply,
                             copy?.let { { it(content) } }, edit, branch, continueReply, nextReply, delete, addToMemory, quote,
+                            bookmarkLabel = if (bookmarked) labels.removeBookmark else labels.bookmark,
+                            toggleBookmark = toggleBookmark,
                         )
                     }
                 }
@@ -137,6 +153,8 @@ private fun MessageActions(
     delete: (() -> Unit)?,
     addToMemory: (() -> Unit)?,
     quote: (() -> Unit)?,
+    bookmarkLabel: String,
+    toggleBookmark: (() -> Unit)?,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
@@ -154,6 +172,10 @@ private fun MessageActions(
             if (quote != null) DropdownMenuItem(
                 text = { Text(labels.quote) },
                 onClick = { open = false; quote() },
+            )
+            if (toggleBookmark != null) DropdownMenuItem(
+                text = { Text(bookmarkLabel) },
+                onClick = { open = false; toggleBookmark() },
             )
             if (addToMemory != null) DropdownMenuItem(
                 text = { Text(labels.addToMemory) },

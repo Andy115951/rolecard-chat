@@ -170,6 +170,7 @@ object ChatBackups {
             require(turn.speakerName == null || turn.role == "assistant" && turn.speakerName == normalizedSpeaker(turn.speakerName))
             val message = JSONObject().put("role", turn.role).put("content", turn.content)
                 .put("speakerName", turn.speakerName)
+            if (turn.bookmarked) message.put("bookmarked", true)
             backup.alternatives[index]?.let { replies ->
                 validateAlternatives(turn, replies)
                 contentLength += replies.sumOf { it.length.toLong() }
@@ -331,7 +332,7 @@ object ChatBackups {
         val content = message.get("content") as String
         require(role in roles && content.length <= MAX_TURN_CHARS)
         val speakerName = if (role == "assistant") normalizedSpeaker(message.opt("speakerName")) else null
-        return ChatTurn(role, content, speakerName)
+        return ChatTurn(role, content, speakerName, bookmarked = message.opt("bookmarked") == true)
     }
 
     private fun validateAlternatives(turn: ChatTurn, replies: List<String>) {

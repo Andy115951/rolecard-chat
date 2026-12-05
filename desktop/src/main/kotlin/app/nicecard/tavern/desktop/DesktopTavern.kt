@@ -933,6 +933,18 @@ internal class DesktopTavern(
         }
     }
 
+    fun setMessageBookmark(index: Int, bookmarked: Boolean) {
+        val session = state.value.active ?: return
+        val turn = session.backup.turns.getOrNull(index) ?: return
+        if (turn.bookmarked == bookmarked) return
+        work(tr("Couldn’t save the conversation.", "无法保存会话。")) {
+            val turns = session.backup.turns.toMutableList().apply { set(index, turn.copy(bookmarked = bookmarked)) }
+            val saved = withContext(Dispatchers.IO) { storage.save(session, session.backup.copy(turns = turns)) }
+            state.update { it.copy(active = saved) }
+            refresh()
+        }
+    }
+
     fun deleteMessage(index: Int, onDeleted: () -> Unit = {}): Job? {
         val current = state.value
         val session = current.active ?: return null
@@ -1004,7 +1016,7 @@ internal class DesktopTavern(
         val value = text.trim()
         if (turn.role != "user" || value.isEmpty() || value.length > MAX_CHAT_DRAFT_LENGTH || value == turn.content) return
         val backup = session.backup.copy(
-            turns = session.backup.turns.take(index) + turn.copy(content = value),
+            turns = session.backup.turns.take(index) + turn.copy(content = value, bookmarked = false),
             alternatives = session.backup.alternatives.filterKeys { it < index },
             alternativeSpeakers = session.backup.alternativeSpeakers.filterKeys { it < index },
         )

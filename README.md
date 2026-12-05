@@ -109,6 +109,8 @@ Unsent text is saved on this device for each conversation, including when you sw
 
 Choose **Message actions → Quote message** to add the selected message and its speaker beneath your current draft. You can edit the quote in the composer. If the combined text exceeds 24,000 characters, shorten it in the editor before saving.
 
+Choose **Message actions → Bookmark message** to save your place. Open **More → Bookmarked messages** and select an item to jump to it. Use **Remove bookmark** in the same message menu to clear it. Bookmarks follow the message as you switch reply versions and are included in ZIP backups.
+
 New messages and edits to user messages support up to 24,000 characters. Any shortened history is marked in the request. The original messages stay in your conversation and exports.
 
 In **More → Chat settings → Generation settings**, choose Short, Standard, or Extended to send up to 12,000, 24,000, or 48,000 characters of recent chat history. Standard is the default. The latest message is sent in full even when it exceeds the selected range. The choice carries over to branches and ZIP backups. Longer history can use more input tokens.
