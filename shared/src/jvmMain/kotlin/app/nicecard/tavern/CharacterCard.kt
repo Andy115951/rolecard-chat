@@ -20,8 +20,8 @@ object CharacterCards {
     private val pngSignature = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10)
     private val supportedLoreExtensions = setOf(
         "case_sensitive", "match_whole_words", "scan_depth", "selectiveLogic",
-        "exclude_recursion", "prevent_recursion", "position", "depth", "role",
-    )
+        "exclude_recursion", "prevent_recursion", "position", "depth", "role", "triggers",
+    ) + embeddedLoreSources.keys
     private data class TextChunk(val start: Int, val payload: Int, val end: Int, val requireV3: Boolean)
 
     fun isPng(bytes: ByteArray) =
@@ -240,8 +240,9 @@ object CharacterCards {
         require(name.isNotEmpty())
         val book = data.optJSONObject("character_book")
         val entries = book?.optJSONArray("entries")
+        val cardExtensions = data.optJSONObject("extensions")
         var unsupported = (isV3 && v3Version != 3.0) ||
-            data.optJSONObject("extensions")?.length()?.let { it > 0 } == true ||
+            cardExtensions?.length()?.let { it > 0 } == true ||
             (entries?.length() ?: 0) > 128
         val lore = buildList {
             repeat(minOf(entries?.length() ?: 0, 128)) { index ->
@@ -258,9 +259,11 @@ object CharacterCards {
                 val selectiveLogic = extensions?.optInt("selectiveLogic", 0) ?: 0
                 val standardPosition = if (position == "after_char") LorePosition.AfterCharacter else LorePosition.BeforeCharacter
                 val extendedPosition = extensions?.sillyTavernLorePosition(standardPosition)
+                val triggers = extensions?.sillyTavernTriggers().orEmpty()
                 if ((position.isNotEmpty() && position !in listOf("before_char", "after_char")) ||
                     (extensions != null && extendedPosition == null) ||
                     extensions?.keys()?.asSequence()?.any { it !in supportedLoreExtensions } == true ||
+                    triggers.any { it !in supportedLoreTriggers } ||
                     (secondary.isNotEmpty() && selectiveLogic !in 0..3)
                 ) unsupported = true
                 add(
@@ -277,6 +280,8 @@ object CharacterCards {
                         secondaryRule = secondaryLoreRule(selectiveLogic),
                         excludeRecursion = extensions?.optBoolean("exclude_recursion") == true,
                         preventRecursion = extensions?.optBoolean("prevent_recursion") == true,
+                        matchSources = extensions?.loreSources(embeddedLoreSources).orEmpty(),
+                        generationTriggers = triggers,
                     ),
                 )
             }
@@ -309,6 +314,7 @@ object CharacterCards {
             creator = cleanConversationTitle(data.text("creator")),
             characterVersion = cleanConversationTitle(data.text("character_version")),
             creatorNotes = data.text("creator_notes"),
+            depthNote = cardExtensions?.optJSONObject("depth_prompt")?.text("prompt").orEmpty(),
             localizedCreatorNotes = if (isV3) data.localizedNotes() else emptyMap(),
         )
     }

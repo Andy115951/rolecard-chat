@@ -332,7 +332,7 @@ class CharacterCardsTest {
             assertFalse(request.any { it.content.contains("An unmatched entry.") })
             assertEquals(listOf(earlier, first, second, latest, reminder), request.drop(1))
 
-            val continuation = chatContext(card, listOf(latest, earlier), userName = "Mira", continuingReply = true)
+            val continuation = chatContext(card, listOf(latest, earlier), userName = "Mira", generation = ChatGeneration.Continue)
             assertEquals(listOf(latest, first, second, reminder, earlier), continuation.drop(1))
         }
     }
@@ -346,6 +346,55 @@ class CharacterCardsTest {
         val older = ChatTurn("assistant", "A lost message.")
         val request = chatContext(card, listOf(older, latest), historyLength = HistoryLength.Short)
         assertEquals(listOf(ChatTurn("system", "Bring the map."), latest), request.drop(1))
+    }
+
+    @Test
+    fun embeddedLoreHonorsTheOptedInSourcesAndGenerationType() {
+        val fields = JSONObject("""
+            {
+              "name":"Iona",
+              "description":"A keeper of celestial maps.",
+              "personality":"Always patient.",
+              "scenario":"The vault is closed.",
+              "creator_notes":"Author-only criterion.",
+              "extensions":{"depth_prompt":{"prompt":"Note-only criterion."}},
+              "character_book":{"entries":[
+                {"keys":["{{user}}"],"secondary_keys":["vault"],"selective":true,"content":"Persona and scene matched.",
+                 "extensions":{"match_persona_description":true,"match_scenario":true,"selectiveLogic":3,"triggers":["normal"]}},
+                {"keys":["celestial"],"content":"Description matched.","extensions":{"match_character_description":true}},
+                {"keys":["patient"],"content":"Personality matched.","extensions":{"match_character_personality":true}},
+                {"keys":["Note-only"],"content":"Depth note matched.","extensions":{"match_character_depth_prompt":true}},
+                {"keys":["Author-only"],"content":"Creator notes matched.","extensions":{"match_creator_notes":true,"triggers":["regenerate"]}},
+                {"keys":["celestial"],"content":"Source disabled.","extensions":{"match_character_description":false}},
+                {"keys":["vault"],"content":"Zero depth.","extensions":{"match_scenario":true,"scan_depth":0}},
+                {"constant":true,"content":"Quiet only.","extensions":{"triggers":["quiet"]}}
+              ]}
+            }
+        """.trimIndent())
+        val history = listOf(ChatTurn("user", "May I enter?"))
+        for (version in listOf(2, 3)) {
+            val card = CharacterCards.fromJson(JSONObject()
+                .put("spec", "chara_card_v$version").put("spec_version", "$version.0").put("data", fields).toString())
+            val persona = "{{user}} brings a wax seal."
+            val normal = chatContext(card, history, userName = "Mira", userPersona = persona).first().content
+            for (note in listOf("Persona and scene matched.", "Description matched.", "Personality matched.", "Depth note matched.")) {
+                assertTrue(note, normal.contains(note))
+            }
+            for (note in listOf("Creator notes matched.", "Source disabled.", "Zero depth.", "Quiet only.", "Note-only criterion.")) {
+                assertFalse(note, normal.contains(note))
+            }
+
+            val regenerated = chatContext(
+                card, history, userName = "Mira", userPersona = persona, generation = ChatGeneration.Regenerate,
+            ).first().content
+            assertTrue(regenerated.contains("Creator notes matched."))
+            assertFalse(regenerated.contains("Author-only criterion."))
+            assertFalse(regenerated.contains("Persona and scene matched."))
+            assertFalse(regenerated.contains("Quiet only."))
+
+            val updated = chatContext(card.copy(scenario = "The observatory is closed."), history, userName = "Mira", userPersona = persona)
+            assertFalse(updated.first().content.contains("Persona and scene matched."))
+        }
     }
 
     @Test

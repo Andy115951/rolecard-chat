@@ -8,6 +8,7 @@ import app.nicecard.tavern.CharacterDetails
 import app.nicecard.tavern.ChatBackup
 import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatExportFormat
+import app.nicecard.tavern.ChatGeneration
 import app.nicecard.tavern.ChatDraft
 import app.nicecard.tavern.ChatImports
 import app.nicecard.tavern.ChatLibrary
@@ -55,7 +56,9 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
 
-internal enum class ReplyAction { Send, Retry, Regenerate, Continue }
+internal enum class ReplyAction(val generation: ChatGeneration = ChatGeneration.Normal) {
+    Send, Retry, Regenerate(ChatGeneration.Regenerate), Continue(ChatGeneration.Continue)
+}
 
 internal data class CardSelection(
     val bytes: ByteArray,
@@ -787,7 +790,7 @@ internal class DesktopTavern(
                         session.card, history, session.backup.userName, session.backup.worldInfo?.lore, session.backup.memory,
                         userPersona = session.backup.userPersona,
                         historyLength = session.backup.generationSettings.historyLength,
-                        continuingReply = action == ReplyAction.Continue,
+                        generation = action.generation,
                     )
                     if (action == ReplyAction.Continue) request + continueReplyPrompt(history.last()) else request
                 }

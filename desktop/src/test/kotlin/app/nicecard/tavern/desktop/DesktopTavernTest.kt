@@ -1931,7 +1931,8 @@ class DesktopTavernTest {
     fun attachesWorldInfoToOneChatAndKeepsItThroughBranchAndRestore() = runBlocking {
         val root = temporary.newFolder().toPath()
         val source = Files.writeString(root.resolve("Glass garden.json"), """
-            {"entries":{"0":{"key":["gate"],"content":"The iron gate opens with a blue key.","position":4,"depth":0,"role":0}}}
+            {"entries":{"0":{"key":["cartographer"],"content":"The iron gate opens with a blue key.","position":4,"depth":0,"role":0,
+            "matchPersonaDescription":true,"triggers":["normal","continue"]}}}
         """.trimIndent())
         val store = DesktopStorage(root.resolve("chats"))
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -1940,8 +1941,8 @@ class DesktopTavernTest {
                 val connection = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
                 val tavern = DesktopTavern(scope, store, TestConnections(connection))
                 withTimeout(5_000) { tavern.state.first { !it.busy } }
-                tavern.newChat()?.join()
-                val id = requireNotNull(tavern.state.value.active).summary.id
+                val id = store.create(ChatBackup(null, emptyList(), userPersona = "A cartographer.")).summary.id
+                requireNotNull(tavern.open(id)).join()
                 tavern.draft("Where is the gate?")
                 tavern.importWorldInfo(id, source)
                 val attached = withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.worldInfo != null } }
@@ -1968,10 +1969,26 @@ class DesktopTavernTest {
                 tavern.send()
                 withTimeout(5_000) { tavern.state.first { it.partial == null && it.active?.backup?.turns?.size == 2 } }
                 val payload = JSONObject(server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8()).getJSONArray("messages")
-                assertEquals(2, payload.length())
-                assertEquals("Where is the gate?", payload.getJSONObject(0).getString("content"))
-                assertEquals("system", payload.getJSONObject(1).getString("role"))
-                assertEquals(updated, payload.getJSONObject(1).getString("content"))
+                assertEquals(3, payload.length())
+                assertEquals("Where is the gate?", payload.getJSONObject(1).getString("content"))
+                assertEquals("system", payload.getJSONObject(2).getString("role"))
+                assertEquals(updated, payload.getJSONObject(2).getString("content"))
+
+                server.enqueue(stream("Use the map."))
+                tavern.send(ReplyAction.Regenerate)
+                withTimeout(5_000) { tavern.state.first { it.partial == null && it.active?.backup?.turns?.last()?.content == "Use the map." } }
+                val regenerated = JSONObject(server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8()).getJSONArray("messages")
+                assertEquals(2, regenerated.length())
+                assertFalse(regenerated.toString().contains(updated))
+
+                server.enqueue(stream(" The gate is marked."))
+                tavern.send(ReplyAction.Continue)
+                withTimeout(5_000) {
+                    tavern.state.first { it.partial == null && it.active?.backup?.turns?.last()?.content == "Use the map. The gate is marked." }
+                }
+                val continued = JSONObject(server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8()).getJSONArray("messages")
+                assertEquals(updated, continued.getJSONObject(2).getString("content"))
+                assertEquals("Use the map.", continued.getJSONObject(3).getString("content"))
 
                 tavern.branchFromMessage(0)
                 val branch = withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.summary?.id != id }.active!! }

@@ -57,7 +57,9 @@ internal data class CardImport(
     val fromFile: Boolean = false,
 )
 
-internal enum class SendAction { Send, Retry, Regenerate, Continue }
+internal enum class SendAction(val generation: ChatGeneration = ChatGeneration.Normal) {
+    Send, Retry, Regenerate(ChatGeneration.Regenerate), Continue(ChatGeneration.Continue)
+}
 
 internal data class TavernState(
     val conversations: List<Conversation> = emptyList(),
@@ -1043,7 +1045,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         active.card, turns, active.conversation.userName, active.worldInfo?.lore, active.conversation.memory,
                         userPersona = active.conversation.userPersona,
                         historyLength = generation.historyLength,
-                        continuingReply = action == SendAction.Continue,
+                        generation = action.generation,
                     )
                     if (action == SendAction.Continue) request + continueReplyPrompt(turns.last()) else request
                 }

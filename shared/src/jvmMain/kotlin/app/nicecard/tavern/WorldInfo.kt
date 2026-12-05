@@ -156,6 +156,7 @@ class WorldInfo private constructor(
                         entry.optJSONArray("keysecondary")?.keywords().orEmpty()
                     } else emptyList()
                     val position = entry.sillyTavernLorePosition(LorePosition.BeforeCharacter)
+                    val triggers = entry.sillyTavernTriggers()
                     if (entry.requiresAdvancedMatching() || position == null ||
                         primary.any(::looksLikeRegex) || secondary.any(::looksLikeRegex) ||
                         text.lineSequence().any { it.trimStart().startsWith("@@") }
@@ -163,6 +164,7 @@ class WorldInfo private constructor(
                         limited = true
                         continue
                     }
+                    if (triggers.any { it !in supportedLoreTriggers }) limited = true
                     if (!details.alwaysOn && primary.isEmpty()) continue
                     add(LoreEntry(
                         keywords = primary,
@@ -177,6 +179,8 @@ class WorldInfo private constructor(
                         secondaryRule = secondaryLoreRule(entry.optInt("selectiveLogic")),
                         excludeRecursion = entry.optBoolean("excludeRecursion"),
                         preventRecursion = entry.optBoolean("preventRecursion"),
+                        matchSources = entry.loreSources(standaloneLoreSources),
+                        generationTriggers = triggers,
                     ))
                 }
             }.sortedBy { it.order }
@@ -199,13 +203,40 @@ class WorldInfo private constructor(
                 optBoolean("vectorized") || optBoolean("delayUntilRecursion") || optInt("delayUntilRecursion") > 0 ||
                 optInt("delay") > 0 || optInt("cooldown") > 0 || optInt("sticky") > 0 ||
                 optInt("selectiveLogic") !in 0..3 || optString("group").isNotBlank() ||
-                (optJSONArray("triggers")?.length() ?: 0) > 0 ||
                 optJSONObject("characterFilter")?.let {
                     (it.optJSONArray("names")?.length() ?: 0) > 0 || (it.optJSONArray("tags")?.length() ?: 0) > 0
                 } == true
 
         private fun looksLikeRegex(key: String): Boolean = key.startsWith('/') && key.lastIndexOf('/') > 0
     }
+}
+
+private val standaloneLoreSources = mapOf(
+    "matchPersonaDescription" to LoreSource.Persona,
+    "matchCharacterDescription" to LoreSource.Description,
+    "matchCharacterPersonality" to LoreSource.Personality,
+    "matchCharacterDepthPrompt" to LoreSource.DepthNote,
+    "matchScenario" to LoreSource.Scenario,
+    "matchCreatorNotes" to LoreSource.CreatorNotes,
+)
+
+internal val embeddedLoreSources = mapOf(
+    "match_persona_description" to LoreSource.Persona,
+    "match_character_description" to LoreSource.Description,
+    "match_character_personality" to LoreSource.Personality,
+    "match_character_depth_prompt" to LoreSource.DepthNote,
+    "match_scenario" to LoreSource.Scenario,
+    "match_creator_notes" to LoreSource.CreatorNotes,
+)
+
+internal fun JSONObject.loreSources(fields: Map<String, LoreSource>): Set<LoreSource> =
+    fields.entries.mapNotNullTo(mutableSetOf()) { (key, source) -> source.takeIf { optBoolean(key) } }
+
+internal val supportedLoreTriggers = ChatGeneration.entries.mapTo(mutableSetOf()) { it.loreTrigger }
+
+internal fun JSONObject.sillyTavernTriggers(): Set<String> {
+    val triggers = optJSONArray("triggers") ?: return emptySet()
+    return buildSet { repeat(triggers.length()) { add(triggers.optString(it)) } }
 }
 
 internal fun JSONObject.sillyTavernLorePosition(fallback: LorePosition): LorePosition? {

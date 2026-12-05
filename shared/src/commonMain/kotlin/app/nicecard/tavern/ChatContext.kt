@@ -21,6 +21,7 @@ data class CharacterCard(
     val characterVersion: String = "",
     val creatorNotes: String = "",
     val localizedCreatorNotes: Map<String, String> = emptyMap(),
+    val depthNote: String = "",
 ) {
     val details: CharacterDetails get() = CharacterDetails(name, description, opening, personality, scenario, examples)
 
@@ -54,6 +55,8 @@ data class LoreEntry(
     val secondaryRule: LoreSecondaryRule = LoreSecondaryRule.Any,
     val excludeRecursion: Boolean = false,
     val preventRecursion: Boolean = false,
+    val matchSources: Set<LoreSource> = emptySet(),
+    val generationTriggers: Set<String> = emptySet(),
 )
 
 sealed interface LorePosition {
@@ -65,6 +68,10 @@ sealed interface LorePosition {
 enum class LoreRole(val wireRole: String) { System("system"), User("user"), Assistant("assistant") }
 
 enum class LoreSecondaryRule { Any, NotAll, None, All }
+
+enum class LoreSource { Persona, Description, Personality, DepthNote, Scenario, CreatorNotes }
+
+enum class ChatGeneration(val loreTrigger: String) { Normal("normal"), Continue("continue"), Regenerate("regenerate") }
 
 data class LoreBook(val entries: List<LoreEntry>, val scanDepth: Int, val recursive: Boolean)
 
@@ -79,9 +86,10 @@ fun addNames(text: String, name: String, userName: String = ""): String =
         if (match.groupValues[1].equals("user", true)) userName.ifBlank { DEFAULT_USER_NAME } else name
     }
 
-private class LoreMatch(val entry: LoreEntry) {
+private class LoreMatch(val entry: LoreEntry, resolveNames: (String) -> String) {
+    private val keywords = entry.keywords.map(resolveNames)
     private var primaryFound = false
-    private val unmatchedSecondary = entry.secondary.toMutableList()
+    private val unmatchedSecondary = entry.secondary.map(resolveNames).toMutableList()
     val active: Boolean
         get() = entry.alwaysOn || primaryFound && secondaryMatches()
 
@@ -98,7 +106,7 @@ private class LoreMatch(val entry: LoreEntry) {
     fun scan(text: String) {
         if (entry.alwaysOn || text.isEmpty()) return
         fun contains(key: String) = containsLoreKey(text, key, entry.caseSensitive, entry.matchWholeWords)
-        primaryFound = primaryFound || entry.keywords.any(::contains)
+        primaryFound = primaryFound || keywords.any(::contains)
         unmatchedSecondary.removeAll(::contains)
     }
 }
@@ -120,14 +128,48 @@ private fun containsLoreKey(text: String, key: String, caseSensitive: Boolean, w
 private fun Char?.isLoreWordCharacter(): Boolean = this != null &&
     (this in 'A'..'Z' || this in 'a'..'z' || this in '0'..'9' || this == '_')
 
-private fun List<LoreEntry>.activeLore(history: List<ChatTurn>, scanDepth: Int, recursiveLore: Boolean): List<LoreEntry> {
-    val historyByDepth = mutableMapOf<Int, String>()
-    val matches = map { entry ->
-        val depth = entry.scanDepth ?: scanDepth
-        val scanText = historyByDepth.getOrPut(depth) {
-            history.takeLast(depth).joinToString("\n") { it.content }.takeLast(LORE_SCAN_CHARACTER_LIMIT)
+private class LoreScan(
+    private val history: List<ChatTurn>,
+    private val card: CharacterCard?,
+    private val userName: String,
+    private val persona: String,
+    val generation: ChatGeneration,
+) {
+    private val historyByDepth = mutableMapOf<Int, String>()
+    private val sources = mutableMapOf<LoreSource, String>()
+    private val characterName = card?.chatName ?: "Assistant"
+
+    fun resolveNames(text: String): String = addNames(text, characterName, userName)
+
+    fun messages(depth: Int): String = historyByDepth.getOrPut(depth) {
+        history.takeLast(depth).joinToString("\n") { it.content }.takeLast(LORE_SCAN_CHARACTER_LIMIT)
+    }
+
+    fun source(source: LoreSource): String = sources.getOrPut(source) {
+        val text = when (source) {
+            LoreSource.Persona -> persona
+            LoreSource.Description -> card?.description
+            LoreSource.Personality -> card?.personality
+            LoreSource.DepthNote -> card?.depthNote
+            LoreSource.Scenario -> card?.scenario
+            LoreSource.CreatorNotes -> card?.creatorNotes
         }
-        LoreMatch(entry).apply { scan(scanText) }
+        resolveNames(text.orEmpty()).take(LORE_SCAN_CHARACTER_LIMIT)
+    }
+}
+
+private fun List<LoreEntry>.activeLore(context: LoreScan, scanDepth: Int, recursiveLore: Boolean): List<LoreEntry> {
+    val matches = mapNotNull { entry ->
+        if (entry.generationTriggers.isNotEmpty() && context.generation.loreTrigger !in entry.generationTriggers) {
+            return@mapNotNull null
+        }
+        val depth = entry.scanDepth ?: scanDepth
+        LoreMatch(entry, context::resolveNames).apply {
+            if (!entry.alwaysOn && depth > 0) {
+                scan(context.messages(depth))
+                entry.matchSources.forEach { scan(context.source(it)) }
+            }
+        }
     }
     if (!recursiveLore) return matches.filter { it.active }.map { it.entry }
 
@@ -248,7 +290,7 @@ fun chatContext(
     memory: String = "",
     userPersona: String = "",
     historyLength: HistoryLength = HistoryLength.Standard,
-    continuingReply: Boolean = false,
+    generation: ChatGeneration = ChatGeneration.Normal,
 ): List<ChatTurn> {
     val (recent, shortenedFirst) = recentHistory(history, historyLength.characters)
     var hasHistoricalSpeaker = false
@@ -259,13 +301,17 @@ fun chatContext(
         if (speaker.isEmpty() && omitted.isEmpty()) turn else turn.copy(content = speaker + omitted + turn.content)
     }
     val speakerGuidance = SPEAKER_GUIDANCE.takeIf { hasHistoricalSpeaker }
-    val attached = worldInfo?.let { it.entries.activeLore(recent, it.scanDepth, it.recursive) }.orEmpty()
-    val activeLore = (card?.lore?.activeLore(recent, card.scanDepth, card.recursiveLore).orEmpty() + attached)
+    val persona = userPersona.take(MAX_USER_PERSONA_LENGTH)
+    val scan = LoreScan(recent, card, userName, persona, generation)
+    val attached = worldInfo?.let { it.entries.activeLore(scan, it.scanDepth, it.recursive) }.orEmpty()
+    val activeLore = (card?.lore?.activeLore(scan, card.scanDepth, card.recursiveLore).orEmpty() + attached)
         .sortedBy { it.order }
-    val historyWithLore = requestHistory.withInChatLore(activeLore, card?.chatName ?: "Assistant", userName, continuingReply)
+    val historyWithLore = requestHistory.withInChatLore(
+        activeLore, card?.chatName ?: "Assistant", userName, continuingReply = generation == ChatGeneration.Continue,
+    )
     val memoryBlock = memory.take(MAX_CONVERSATION_MEMORY_LENGTH).takeIf(String::isNotBlank)
         ?.let { "Conversation memory\n$it" }
-    val personaBlock = userPersona.take(MAX_USER_PERSONA_LENGTH).takeIf(String::isNotBlank)
+    val personaBlock = persona.takeIf(String::isNotBlank)
         ?.let { "User persona\n$it" }
     val hasUserRole = userName.isNotBlank() || personaBlock != null
     if (card == null) {
