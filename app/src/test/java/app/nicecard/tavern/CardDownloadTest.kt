@@ -24,6 +24,9 @@ class CardDownloadTest {
         assertNull(parseCardLink("http://cards.example/card.json"))
         assertNull(parseCardLink("https://fixture-user:fixture-password@cards.example/card.json"))
         assertNull(parseCardLink("file:///card.json"))
+        assertNull(parseCardLink("https://cards.example/card.json\nhttps://example.test/other"))
+        assertNull(parseCardLink("https://cards.example/card.json extra text"))
+        assertNull(parseCardLink("https:/cards.example/card.json"))
         assertNull(parseCardLink("https://cards.example/" + "x".repeat(MAX_CARD_LINK_LENGTH)))
     }
 

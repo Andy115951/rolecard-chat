@@ -15,7 +15,11 @@ const val MAX_CARD_LINK_LENGTH = 8_192
 
 fun parseCardLink(text: String): HttpUrl? {
     if (text.length > MAX_CARD_LINK_LENGTH) return null
-    return text.trim().toHttpUrlOrNull()?.takeIf(HttpUrl::isCardLink)
+    val address = text.trim()
+    if (!address.startsWith("https://", ignoreCase = true) ||
+        address.any { it.isWhitespace() || it.isISOControl() || it == '\\' }
+    ) return null
+    return address.toHttpUrlOrNull()?.takeIf(HttpUrl::isCardLink)
 }
 
 private fun HttpUrl.isCardLink(): Boolean = isHttps && username.isEmpty() && password.isEmpty()

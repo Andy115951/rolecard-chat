@@ -137,6 +137,7 @@ import app.nicecard.tavern.ui.ConfirmRemovalDialog
 import app.nicecard.tavern.ui.ConnectionRemovalLabels
 import app.nicecard.tavern.ui.RemoveSavedConnection
 import app.nicecard.tavern.ui.CharacterLibraryLabels
+import app.nicecard.tavern.ui.CardLinkDialog
 import app.nicecard.tavern.ui.CardLinkLabels
 import app.nicecard.tavern.ui.CharacterLibraryPicker
 import app.nicecard.tavern.ui.CharacterListLabels
@@ -162,7 +163,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) {
-            receiveSharedDocument(intent)
+            receiveShare(intent)
         } else {
             val uri = savedInstanceState.getString(PENDING_SHARED_URI)?.let(Uri::parse)
             val mimeType = savedInstanceState.getString(PENDING_SHARED_MIME)
@@ -188,7 +189,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        receiveSharedDocument(intent)
+        receiveShare(intent)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -199,10 +200,11 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
     }
 
-    private fun receiveSharedDocument(intent: Intent) {
+    private fun receiveShare(intent: Intent) {
         if (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_VIEW) return
         val mimeType = intent.type?.lowercase()
-        if (mimeType != null && !SharedDocumentTypes.accepts(mimeType)) return
+        val sharingText = intent.action == Intent.ACTION_SEND && mimeType == "text/plain"
+        if (!sharingText && mimeType != null && !SharedDocumentTypes.accepts(mimeType)) return
         val uri = try {
             if (intent.action == Intent.ACTION_VIEW) {
                 intent.data
@@ -215,7 +217,16 @@ class MainActivity : ComponentActivity() {
             null
         }
         if (uri?.scheme == "content" && !uri.authority.isNullOrBlank()) {
-            pendingSharedDocument = SharedDocument(uri, mimeType)
+            tavern.dismissSharedCardLink()
+            pendingSharedDocument = SharedDocument(uri, if (sharingText) SharedDocumentTypes.BINARY else mimeType)
+        } else if (sharingText) {
+            val link = intent.readSharedCardLink()
+            if (link != null) {
+                pendingSharedDocument = null
+                tavern.receiveSharedCardLink(link)
+            } else {
+                tavern.reportUnavailableSharedCardLink()
+            }
         } else {
             tavern.reportUnavailableSharedDocument()
         }
@@ -310,8 +321,10 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
     var showCreateCharacter by rememberSaveable { mutableStateOf(false) }
     val readyForShare = !state.working && !state.streaming && !state.showConnection &&
         state.imported == null && !showCreateCharacter
-    LaunchedEffect(pendingShared, readyForShare) {
-        if (pendingShared != null && readyForShare && tavern.importSharedDocument(pendingShared.uri, pendingShared.mimeType) != null) {
+    LaunchedEffect(pendingShared, readyForShare, state.sharedCardLink) {
+        if (pendingShared != null && readyForShare && state.sharedCardLink == null &&
+            tavern.importSharedDocument(pendingShared.uri, pendingShared.mimeType) != null
+        ) {
             consumeShared()
         }
     }
@@ -475,6 +488,42 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
             )
         }
     }
+    state.sharedCardLink?.let { link ->
+        key(link) {
+            var showLink by remember { mutableStateOf(false) }
+            LaunchedEffect(readyForShare) {
+                if (readyForShare) showLink = true
+            }
+            if (showLink) {
+                val close = { tavern.dismissSharedCardLink(link) }
+                CardLinkDialog(
+                    labels = cardLinkLabels(),
+                    cancel = stringResource(R.string.cancel),
+                    busy = state.working || state.streaming,
+                    error = cardLinkError(state.error),
+                    download = { tavern.downloadCard(it, close) },
+                    close = close,
+                    initialAddress = link.toString(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun cardLinkLabels() = CardLinkLabels(
+    title = stringResource(R.string.import_card_link),
+    field = stringResource(R.string.card_link_field),
+    hint = stringResource(R.string.card_link_hint),
+    invalid = stringResource(R.string.card_link_invalid),
+    download = stringResource(R.string.card_link_download),
+    downloading = stringResource(R.string.card_link_downloading),
+)
+
+@Composable
+private fun cardLinkError(error: Int?): String? = when (error) {
+    R.string.error_download_card, R.string.error_downloaded_card -> stringResource(error)
+    else -> null
 }
 
 @Composable
@@ -769,14 +818,7 @@ private fun CharacterLibraryAction(
             importCard = stringResource(R.string.import_library_card),
             importFiles = stringResource(R.string.import_card_files),
             pasteCard = stringResource(R.string.paste_card),
-            cardLink = CardLinkLabels(
-                title = stringResource(R.string.import_card_link),
-                field = stringResource(R.string.card_link_field),
-                hint = stringResource(R.string.card_link_hint),
-                invalid = stringResource(R.string.card_link_invalid),
-                download = stringResource(R.string.card_link_download),
-                downloading = stringResource(R.string.card_link_downloading),
-            ),
+            cardLink = cardLinkLabels(),
             importHistory = stringResource(R.string.import_sillytavern_history),
             importing = stringResource(R.string.importing_library_cards),
             savedRoles = stringResource(R.string.saved_roles),
@@ -802,8 +844,7 @@ private fun CharacterLibraryAction(
                 it == R.string.error_save_character || it == R.string.error_import_sillytavern_history || it == R.string.error_paste_card
         }
             ?.let { stringResource(it) },
-        linkError = state.error?.takeIf { it == R.string.error_download_card || it == R.string.error_downloaded_card }
-            ?.let { stringResource(it) },
+        linkError = cardLinkError(state.error),
         creationError = state.error?.takeIf { it == R.string.error_character_create }?.let { stringResource(it) },
         editError = state.error?.takeIf { it == R.string.error_character_edit }?.let { stringResource(it) },
         infoLabels = characterCardInfoLabels(),

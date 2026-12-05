@@ -81,6 +81,8 @@ To import copied V2 or V3 character card JSON, open **Characters → Import card
 
 On Android, share a single PNG or JSON character card from your file manager to **NiceCard Tavern**. The preview lets you save it to **Characters** or start a chat.
 
+You can also share a direct HTTPS card link from your Android browser to **NiceCard Tavern**. Review or edit the prefilled address, then choose **Download and preview**.
+
 Choose **Save character to library** from a recent character’s menu, or from **More → Chat settings** in a character chat. Saved cards appear at the top of **Characters** and can start a conversation after the original chat is deleted. Use **Remove** in a saved character’s menu to remove that copy.
 
 Open a saved card’s menu in **Characters** and choose **Edit character**. The changes apply to the saved card, its exports, and new conversations started from it. Existing conversations keep their own card settings and history.

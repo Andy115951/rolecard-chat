@@ -76,6 +76,7 @@ internal data class TavernState(
     val conversations: List<Conversation> = emptyList(),
     val active: ActiveChat? = null,
     val imported: CardImport? = null,
+    val sharedCardLink: HttpUrl? = null,
     val savedUserRoles: List<UserRole> = emptyList(),
     val showConnection: Boolean = false,
     val connectionChatId: String? = null,
@@ -202,6 +203,14 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     }.getOrNull()
 
     fun reportUnavailableSharedDocument() = mutable.update { it.copy(notice = R.string.error_shared_document) }
+
+    fun receiveSharedCardLink(link: HttpUrl) = mutable.update { it.copy(sharedCardLink = link, notice = null) }
+
+    fun dismissSharedCardLink(link: HttpUrl? = null) = mutable.update {
+        if (link == null || it.sharedCardLink == link) it.copy(sharedCardLink = null) else it
+    }
+
+    fun reportUnavailableSharedCardLink() = mutable.update { it.copy(notice = R.string.error_shared_card_link) }
 
     fun saveImportedCard() {
         val imported = ui.value.imported?.takeIf { it.canSaveToLibrary } ?: return

@@ -273,7 +273,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                 cardLink = CardLinkLabels(
                                     title = tr("Import from link", "从链接导入"),
                                     field = tr("HTTPS link", "HTTPS 链接"),
-                                    hint = tr("Paste a direct link to the PNG or JSON card.", "粘贴角色卡 PNG 或 JSON 文件的直链。"),
+                                    hint = tr("Use a direct link to the PNG or JSON card.", "请使用角色卡 PNG 或 JSON 文件的直链。"),
                                     invalid = tr("Enter a complete HTTPS link.", "请输入完整的 HTTPS 链接。"),
                                     download = tr("Download and preview", "下载并预览"),
                                     downloading = tr("Downloading card…", "正在下载角色卡…"),

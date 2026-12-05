@@ -48,8 +48,9 @@ internal fun CardLinkDialog(
     error: String?,
     download: (HttpUrl) -> Job?,
     close: () -> Unit,
+    initialAddress: String = "",
 ) {
-    var address by remember { mutableStateOf("") }
+    var address by remember { mutableStateOf(initialAddress) }
     var submitted by remember { mutableStateOf<String?>(null) }
     var request by remember { mutableStateOf<Job?>(null) }
     val link = parseCardLink(address)

@@ -8,7 +8,7 @@
     <string name="import_card_files">Import from files</string>
     <string name="import_card_link">Import from link</string>
     <string name="card_link_field">HTTPS link</string>
-    <string name="card_link_hint">Paste a direct link to the PNG or JSON card.</string>
+    <string name="card_link_hint">Use a direct link to the PNG or JSON card.</string>
     <string name="card_link_invalid">Enter a complete HTTPS link.</string>
     <string name="card_link_download">Download and preview</string>
     <string name="card_link_downloading">Downloading card…</string>
@@ -307,6 +307,7 @@
     <string name="save">Save connection</string>
     <string name="save_send">Save and send</string>
     <string name="error_shared_document">Couldn’t import the shared file. Choose a PNG or JSON character card, a NiceCard ZIP backup, or a SillyTavern JSONL chat.</string>
+    <string name="error_shared_card_link">Share one HTTPS link to a PNG or JSON character card.</string>
     <string name="error_import">Couldn’t read this card. Choose a V2 or V3 card. PNG files can be up to 12 MB and JSON files up to 512 KB.</string>
     <string name="error_storage">Couldn’t read or save the conversation on this device.</string>
     <string name="error_secure_storage">Couldn’t save your connection securely.</string>
