@@ -1,5 +1,6 @@
 package app.nicecard.tavern
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.commonmark.node.BlockQuote
 import org.commonmark.node.BulletList
 import org.commonmark.node.Code
@@ -20,7 +21,12 @@ import org.commonmark.node.ThematicBreak
 import org.commonmark.parser.Parser
 import org.commonmark.node.Text as MarkdownText
 
-enum class MessageStyle { Strong, Emphasis, Code, LinkLabel }
+sealed interface MessageStyle {
+    data object Strong : MessageStyle
+    data object Emphasis : MessageStyle
+    data object Code : MessageStyle
+    data class Link(val url: String) : MessageStyle
+}
 
 data class MessageSpan(val start: Int, val end: Int, val style: MessageStyle)
 
@@ -83,10 +89,20 @@ object MessageMarkdown {
             is StrongEmphasis -> MessageStyle.Strong
             is Emphasis -> MessageStyle.Emphasis
             is Code -> MessageStyle.Code
-            is Link -> MessageStyle.LinkLabel
+            is Link -> webUrl(node.destination)?.let { MessageStyle.Link(it) }
             else -> null
         }
         if (style != null && text.length > start) spans += MessageSpan(start, text.length, style)
+    }
+
+    private fun webUrl(destination: String): String? {
+        if (!destination.startsWith("https://", ignoreCase = true) &&
+            !destination.startsWith("http://", ignoreCase = true)
+        ) return null
+        if (destination.any { it.isWhitespace() || it.isISOControl() || it == '\\' }) return null
+        val url = destination.toHttpUrlOrNull() ?: return null
+        if (url.encodedUsername.isNotEmpty() || url.encodedPassword.isNotEmpty()) return null
+        return url.toUri().toASCIIString()
     }
 
     private fun Node.children(): Sequence<Node> = generateSequence(firstChild) { it.next }

@@ -355,6 +355,9 @@
     <string name="error_branch_chat">Couldn’t create a branch from this message.</string>
     <string name="message_actions">Message actions</string>
     <string name="copy_message">Copy message</string>
+    <string name="open_external_link">Open external link?</string>
+    <string name="open_link">Open link</string>
+    <string name="error_open_link">Couldn’t open this link.</string>
     <string name="copy_code">Copy code</string>
     <string name="message_copied">Copied to clipboard.</string>
     <string name="copy_failed">Couldn’t copy to the clipboard.</string>

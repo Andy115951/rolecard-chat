@@ -30,6 +30,36 @@ class MessageMarkdownTest {
     }
 
     @Test
+    fun attachesWebDestinationsToOnlyTheirLabels() {
+        val block = MessageMarkdown.render(
+            "See [**Atlas**][map] and <http://example.test/guide>.\n\n" +
+                "[map]: HTTPS://EXAMPLE.TEST/atlas?q=map%20room#north",
+        ).single() as MessageBlock.Text
+        val links = block.spans.mapNotNull { span ->
+            (span.style as? MessageStyle.Link)?.let { block.content.substring(span.start, span.end) to it.url }
+        }
+        assertEquals(
+            listOf(
+                "Atlas" to "https://example.test/atlas?q=map%20room#north",
+                "http://example.test/guide" to "http://example.test/guide",
+            ),
+            links,
+        )
+        assertTrue(block.spans.any { it.style == MessageStyle.Strong })
+    }
+
+    @Test
+    fun leavesAttachmentsAndUnsupportedDestinationsAsText() {
+        val block = MessageMarkdown.render(
+            "[Run](javascript:noop) [File](file:///example) [Relative](/guide) [Mail](mailto:example@example.test) " +
+                "[Login](https://example.test@example.org/) [Empty](https://) " +
+                "![Lamp](https://example.test/lamp.png) `[Map](https://example.test/map)`",
+        ).single() as MessageBlock.Text
+        assertEquals("Run File Relative Mail Login Empty Lamp [Map](https://example.test/map)", block.content)
+        assertEquals(listOf(MessageStyle.Code), block.spans.map { it.style })
+    }
+
+    @Test
     fun leavesHtmlLiteralAndPreservesAnOversizedImportAsPlainText() {
         val html = "<span>tag</span>"
         assertEquals(MessageBlock.Text(html), MessageMarkdown.render(html).single())

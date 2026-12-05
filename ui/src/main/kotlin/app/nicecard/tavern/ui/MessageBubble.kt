@@ -27,11 +27,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -54,6 +55,7 @@ data class MessageLabels(
     val continueReply: String,
     val nextReply: String,
     val delete: String,
+    val link: MessageLinkLabels,
 )
 
 @Composable
@@ -72,6 +74,8 @@ fun MessageBubble(
     delete: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val destination = remember(content) { mutableStateOf<String?>(null) }
+    val chooseLink: (String) -> Unit = remember(destination) { { url -> destination.value = url } }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (own) Alignment.End else Alignment.Start) {
         Surface(
             modifier = Modifier.fillMaxWidth(if (own) 0.82f else 0.93f),
@@ -104,11 +108,14 @@ fun MessageBubble(
                 } else {
                     SelectionContainer {
                         if (own) Text(content, style = MaterialTheme.typography.bodyLarge)
-                        else FormattedReply(content, copy, labels.copyCode)
+                        else FormattedReply(content, copy, labels.copyCode, chooseLink)
                     }
                 }
             }
         }
+    }
+    destination.value?.let { url ->
+        MessageLinkDialog(url, labels.link, close = { destination.value = null })
     }
 }
 
@@ -173,7 +180,12 @@ private fun MessageActions(
 }
 
 @Composable
-internal fun FormattedReply(content: String, copy: ((String) -> Unit)? = null, copyLabel: String = "") {
+internal fun FormattedReply(
+    content: String,
+    copy: ((String) -> Unit)? = null,
+    copyLabel: String = "",
+    chooseLink: ((String) -> Unit)? = null,
+) {
     val blocks by key(content) {
         produceState(listOf<MessageBlock>(MessageBlock.Text(content))) {
             value = withContext(Dispatchers.Default) {
@@ -187,7 +199,7 @@ internal fun FormattedReply(content: String, copy: ((String) -> Unit)? = null, c
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (block in blocks) when (block) {
-            is MessageBlock.Text -> StyledMessageText(block, MaterialTheme.colorScheme.surfaceVariant)
+            is MessageBlock.Text -> StyledMessageText(block, chooseLink)
             is MessageBlock.CodeSnippet -> Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 shape = MaterialTheme.shapes.small,
@@ -212,20 +224,31 @@ internal fun FormattedReply(content: String, copy: ((String) -> Unit)? = null, c
 }
 
 @Composable
-private fun StyledMessageText(block: MessageBlock.Text, codeBackground: Color) {
-    val text = remember(block, codeBackground) {
+private fun StyledMessageText(block: MessageBlock.Text, chooseLink: ((String) -> Unit)?) {
+    val scheme = MaterialTheme.colorScheme
+    val text = remember(block, scheme, chooseLink) {
+        val linkStyles = TextLinkStyles(
+            style = SpanStyle(color = scheme.primary, textDecoration = TextDecoration.Underline),
+            focusedStyle = SpanStyle(color = scheme.onSecondaryContainer, background = scheme.secondaryContainer),
+        )
         buildAnnotatedString {
             append(block.content)
-            for (span in block.spans) addStyle(
-                when (span.style) {
+            for (span in block.spans) {
+                val style = when (val style = span.style) {
                     MessageStyle.Strong -> SpanStyle(fontWeight = FontWeight.Bold)
                     MessageStyle.Emphasis -> SpanStyle(fontStyle = FontStyle.Italic)
-                    MessageStyle.Code -> SpanStyle(fontFamily = FontFamily.Monospace, background = codeBackground)
-                    MessageStyle.LinkLabel -> SpanStyle(textDecoration = TextDecoration.Underline)
-                },
-                span.start,
-                span.end,
-            )
+                    MessageStyle.Code -> SpanStyle(fontFamily = FontFamily.Monospace, background = scheme.surfaceVariant)
+                    is MessageStyle.Link -> {
+                        if (chooseLink != null) addLink(
+                            LinkAnnotation.Url(style.url, linkStyles) { chooseLink(style.url) },
+                            span.start,
+                            span.end,
+                        )
+                        continue
+                    }
+                }
+                addStyle(style, span.start, span.end)
+            }
         }
     }
     Text(text, style = if (block.heading) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge)

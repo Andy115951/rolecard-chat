@@ -85,7 +85,7 @@ Choose **Save character to library** from a recent character’s menu, or from *
 
 Open a saved card’s menu in **Characters** and choose **Edit character**. The changes apply to the saved card, its exports, and new conversations started from it. Existing conversations keep their own card settings and history.
 
-Finished replies display headings, emphasis, lists, quotes, and code. Select a passage to copy it, open **Message actions → Copy message** to copy the original text, or use **Copy code** on a code block. Images use their text labels and links are shown as text.
+Finished replies display headings, emphasis, lists, quotes, and code. Select a passage to copy it, open **Message actions → Copy message** to copy the original text, or use **Copy code** on a code block. Select an HTTP or HTTPS Markdown link to review its address, then choose **Open link** to open it. Images use their text labels.
 
 Search the conversation list by title or message text. A matching conversation shows its newest matching message and opens at that message. Search in **Archived** to find archived chats. To rename a chat, open **More → Chat settings → Rename chat**. Free chats use a short excerpt of the first message you send as their default title.
 

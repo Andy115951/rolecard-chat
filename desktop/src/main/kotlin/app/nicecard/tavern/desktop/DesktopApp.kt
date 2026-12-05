@@ -126,6 +126,7 @@ import app.nicecard.tavern.ui.BranchReplyDialog
 import app.nicecard.tavern.ui.BranchReplyLabels
 import app.nicecard.tavern.ui.ReplyVersionPager
 import app.nicecard.tavern.ui.MessageLabels
+import app.nicecard.tavern.ui.MessageLinkLabels
 import app.nicecard.tavern.ui.EditMessageDialog
 import app.nicecard.tavern.ui.EditMessageLabels
 import app.nicecard.tavern.ui.EditMessageSuggestion
@@ -679,6 +680,12 @@ private fun ColumnScope.ChatPane(
         tr("Continue reply", "继续写"),
         tr("Generate next reply", "生成下一条回复"),
         tr("Delete message", "删除消息"),
+        MessageLinkLabels(
+            tr("Open external link?", "打开外部链接？"),
+            tr("Open link", "打开链接"),
+            tr("Cancel", "取消"),
+            tr("Couldn’t open this link.", "无法打开这个链接。"),
+        ),
     )
     val portraitBytes = active.backup.originalCard?.takeIf(CharacterCards::isPng)
     Row(

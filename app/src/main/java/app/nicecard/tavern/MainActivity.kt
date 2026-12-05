@@ -126,6 +126,7 @@ import app.nicecard.tavern.ui.BranchReplyDialog
 import app.nicecard.tavern.ui.BranchReplyLabels
 import app.nicecard.tavern.ui.ReplyVersionPager
 import app.nicecard.tavern.ui.MessageLabels
+import app.nicecard.tavern.ui.MessageLinkLabels
 import app.nicecard.tavern.ui.EditMessageDialog
 import app.nicecard.tavern.ui.EditMessageLabels
 import app.nicecard.tavern.ui.EditMessageSuggestion
@@ -948,6 +949,12 @@ private fun ConversationScreen(
         stringResource(R.string.continue_reply),
         stringResource(R.string.generate_next_reply),
         stringResource(R.string.delete_message),
+        MessageLinkLabels(
+            stringResource(R.string.open_external_link),
+            stringResource(R.string.open_link),
+            stringResource(R.string.cancel),
+            stringResource(R.string.error_open_link),
+        ),
     )
     Column(Modifier.fillMaxSize()) {
         Row(

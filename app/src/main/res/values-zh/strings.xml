@@ -355,6 +355,9 @@
     <string name="error_branch_chat">无法从这条消息创建分支。</string>
     <string name="message_actions">消息操作</string>
     <string name="copy_message">复制消息</string>
+    <string name="open_external_link">打开外部链接？</string>
+    <string name="open_link">打开链接</string>
+    <string name="error_open_link">无法打开这个链接。</string>
     <string name="copy_code">复制代码</string>
     <string name="message_copied">已复制到剪贴板。</string>
     <string name="copy_failed">无法复制到剪贴板。</string>
