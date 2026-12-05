@@ -28,13 +28,21 @@ class ConnectionProfiles(val entries: List<ModelConnection> = emptyList()) {
     fun forPreset(preset: ModelPreset): ModelConnection? =
         entries.firstOrNull { ModelPreset.forAddress(it.address.toString()) == preset }
 
-    fun activate(profile: ModelConnection): ConnectionProfiles {
+    fun activate(profile: ModelConnection): ConnectionProfiles = save(profile, makeDefault = true)
+
+    fun save(profile: ModelConnection, makeDefault: Boolean): ConnectionProfiles {
         val others = entries.filterNot { it.id == profile.id }.map {
             if (it.address == profile.address && it.apiKey != profile.apiKey) {
                 ModelConnection(it.address, it.model, profile.apiKey)
             } else it
         }
-        return ConnectionProfiles(listOf(profile) + others)
+        val previousPosition = entries.indexOfFirst { it.id == profile.id }
+        val position = when {
+            makeDefault -> 0
+            previousPosition >= 0 -> previousPosition
+            else -> others.size
+        }
+        return ConnectionProfiles(others.toMutableList().apply { add(position, profile) })
     }
 
     fun select(id: ConnectionId): ConnectionProfiles = activate(requireNotNull(find(id)))

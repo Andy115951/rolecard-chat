@@ -376,6 +376,11 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                     if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     state.feedback?.takeUnless { state.configuring }?.let {
                         Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium)
+                        if (active != null && interactive && state.canRepairConnection) {
+                            TextButton(onClick = tavern::configureForChat, modifier = Modifier.heightIn(min = 48.dp)) {
+                                Text(tr("Fix model connection", "修复模型连接"))
+                            }
+                        }
                     }
                 }
             }
@@ -488,6 +493,7 @@ private fun ColumnScope.ChatPane(
                     modelOverride = state.modelOverride,
                     labels = ChatModelLabels(
                         settings = tr("Model connection", "模型连接"),
+                        settingsForChat = tr("Model connection for this chat", "此会话的模型连接"),
                         followDefault = tr("Use default model", "跟随默认模型"),
                         current = tr("Current", "当前使用"),
                         unavailable = tr("Model unavailable", "模型不可用"),
@@ -496,6 +502,7 @@ private fun ColumnScope.ChatPane(
                     connectionName = { connectionName(it) },
                     select = tavern::selectChatModel,
                     openSettings = tavern::configure,
+                    openChatSettings = tavern::configureForChat,
                 )
             }
         }
@@ -788,7 +795,8 @@ private fun ColumnScope.ChatPane(
 
 @Composable
 private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
-    val saved = state.profiles.active
+    val saved = state.configurationProfile
+    val forChat = state.configurationChatId != null
     var preset by remember { mutableStateOf(saved?.let { ModelPreset.forAddress(it.address.toString()) } ?: ModelPreset.DeepSeek) }
     var address by remember { mutableStateOf(saved?.address?.toString() ?: preset.address) }
     var model by remember { mutableStateOf(saved?.model ?: preset.model) }
@@ -798,11 +806,14 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
     val invalid = state.connectionTest == ConnectionTest.Invalid
     AlertDialog(
         onDismissRequest = { if (!state.busy) tavern.cancelConfiguration() },
-        title = { Text(tr("Model connection", "模型连接")) },
+        title = { Text(if (forChat) tr("Model connection for this chat", "此会话的模型连接") else tr("Model connection", "模型连接")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    tr(
+                    if (forChat) tr(
+                        "Choose a model for the current chat. Models at the same address share an API key.",
+                        "为当前会话选择模型。相同地址下的模型共用一份 API Key。",
+                    ) else tr(
                         "Saving sets the app’s default model. Requests go directly to the selected service.",
                         "保存后设为应用默认模型。请求会直接发给选定的服务。",
                     ),
@@ -918,7 +929,11 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
         },
         confirmButton = {
             Button(onClick = { tavern.saveConnection(address, model, key) }, enabled = !state.busy && !checking) {
-                Text(if (state.pending == null) tr("Save connection", "保存连接") else tr("Save and send", "保存并发送"))
+                Text(when {
+                    forChat -> tr("Save for this chat", "保存到此会话")
+                    state.pending != null -> tr("Save and send", "保存并发送")
+                    else -> tr("Save connection", "保存连接")
+                })
             }
         },
         dismissButton = { TextButton(onClick = tavern::cancelConfiguration, enabled = !state.busy) { Text(tr("Cancel", "取消")) } },

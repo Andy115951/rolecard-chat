@@ -29,6 +29,7 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
+import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONObject
@@ -44,6 +45,7 @@ import org.junit.rules.TemporaryFolder
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -943,6 +945,64 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun repairsTheFailedChatConnectionWithoutChangingTheDefaultOrResending() = runBlocking<Unit> {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val session = store.create(ChatBackup(null, emptyList()))
+        val default = ModelConnection.parse("https://default.example.test/v1", "default-model", "synthetic-default-key")!!
+        val failing = ModelConnection.parse("https://repair.example.test/v1", "old-model", "synthetic-old-key")!!
+        val keys = TestConnections(default).apply { save(failing, makeDefault = false) }
+        store.writeModelOverride(session.summary.id, failing.storageKey)
+        val requests = LinkedBlockingQueue<Request>()
+        val model = ModelClient(OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            requests.add(request)
+            val authorized = request.header("Authorization") == "Bearer synthetic-replacement-key"
+            val json = if (authorized) """{"choices":[{"message":{"content":"The map is ready."}}]}""" else "{}"
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                .code(if (authorized) 200 else 401).message(if (authorized) "OK" else "Unauthorized")
+                .body(json.toResponseBody("application/json".toMediaType())).build()
+        }.build())
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, store, keys, model)
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            tavern.open(session.summary.id)?.join()
+            tavern.draft("Where is the map?")
+            tavern.send()
+            withTimeout(5_000) { tavern.state.first { it.canRepairConnection && it.partial == null } }
+            val failed = requireNotNull(requests.poll())
+            assertEquals(failing.chatUrl, failed.url)
+            assertEquals("Bearer synthetic-old-key", failed.header("Authorization"))
+            tavern.draft("Keep the next question as a draft.")
+
+            tavern.configureForChat()
+            assertEquals(failing.id, tavern.state.value.configurationProfile?.id)
+            assertEquals(session.summary.id, tavern.state.value.configurationChatId)
+            tavern.saveConnection(failing.address.toString(), "updated-model", "synthetic-replacement-key")
+            val repaired = withTimeout(5_000) { tavern.state.first { !it.busy && !it.configuring } }
+            assertEquals("updated-model", repaired.connection?.model)
+            assertEquals(repaired.connection?.storageKey, store.open(session.summary.id).modelOverride)
+            assertEquals(default.id, keys.load().active?.id)
+            assertEquals(default.apiKey, keys.load().active?.apiKey)
+            assertEquals("synthetic-replacement-key", keys.load().find(failing.id)?.apiKey)
+            assertEquals(listOf(ChatTurn("user", "Where is the map?")), store.open(session.summary.id).backup.turns)
+            assertTrue(requests.isEmpty())
+
+            tavern.send(ReplyAction.Retry)
+            val completed = withTimeout(5_000) {
+                tavern.state.first { it.partial == null && it.active?.backup?.turns?.lastOrNull()?.content == "The map is ready." }
+            }
+            val retried = requireNotNull(requests.poll())
+            assertEquals(failing.chatUrl, retried.url)
+            assertEquals("Bearer synthetic-replacement-key", retried.header("Authorization"))
+            assertEquals(listOf(ChatTurn("user", "Where is the map?"), ChatTurn("assistant", "The map is ready.")), completed.active?.backup?.turns)
+            assertEquals("Keep the next question as a draft.", completed.draft)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun selectingAChatModelKeepsTheDefaultAndDoesNotFallBackAfterRemoval() = runBlocking {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val session = store.create(ChatBackup(null, emptyList(), title = "Fixture chat"))
@@ -1671,8 +1731,8 @@ class DesktopTavernTest {
 
         override fun load() = profiles
 
-        override fun save(connection: ModelConnection): ConnectionProfiles {
-            profiles = profiles.activate(connection)
+        override fun save(connection: ModelConnection, makeDefault: Boolean): ConnectionProfiles {
+            profiles = profiles.save(connection, makeDefault)
             saves++
             return profiles
         }

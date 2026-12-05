@@ -65,6 +65,7 @@ internal data class DesktopState(
     val connectionTest: ConnectionTest? = null,
     val connectionNotice: String? = null,
     val configuring: Boolean = false,
+    val configurationChatId: UUID? = null,
     val cardSelection: CardSelection? = null,
     val pending: ReplyAction? = null,
     val draft: String = "",
@@ -74,9 +75,11 @@ internal data class DesktopState(
     val characterLibraryRevision: Int = 0,
     val hasSavedCharacters: Boolean = false,
     val feedback: String? = null,
+    val canRepairConnection: Boolean = false,
 ) {
     val modelOverride: String? get() = active?.modelOverride
     val connection: ModelConnection? get() = profiles.forChat(modelOverride)
+    val configurationProfile: ModelConnection? get() = if (configurationChatId == null) profiles.active else connection ?: profiles.active
 }
 
 internal class DesktopTavern(
@@ -463,11 +466,24 @@ internal class DesktopTavern(
         }
     }
 
-    fun configure() = state.update { it.copy(configuring = true, feedback = null, connectionTest = null, connectionNotice = null) }
+    fun configure() = openConfiguration(null)
+
+    fun configureForChat() {
+        val id = state.value.active?.summary?.id ?: return
+        openConfiguration(id)
+    }
+
+    private fun openConfiguration(chatId: UUID?) = state.update {
+        it.copy(
+            configuring = true, configurationChatId = chatId, pending = null, feedback = null,
+            canRepairConnection = false, connectionTest = null, connectionNotice = null,
+        )
+    }
+
     fun cancelConfiguration() {
         if (state.value.busy) return
         resetConnectionTest()
-        state.update { it.copy(configuring = false, pending = null, feedback = null) }
+        state.update { it.copy(configuring = false, configurationChatId = null, pending = null, feedback = null) }
     }
     fun draft(value: String) {
         val current = state.value
@@ -511,18 +527,31 @@ internal class DesktopTavern(
     }
 
     fun saveConnection(address: String, modelId: String, key: String) {
-        if (state.value.connectionTest == ConnectionTest.Checking) return
+        val current = state.value
+        if (current.connectionTest == ConnectionTest.Checking) return
+        val session = current.configurationChatId?.let { id -> current.active?.takeIf { it.summary.id == id } ?: return }
         resetConnectionTest()
-        val saved = state.value.profiles.forAddress(address)
+        val saved = current.profiles.forAddress(address)
         val profile = ModelConnection.parse(address, modelId, key, saved)
         if (profile == null) {
             feedback(tr("Check the HTTPS address, model ID and API key.", "请检查 HTTPS 地址、模型 ID 和 API Key。"))
             return
         }
-        val next = state.value.pending
+        val next = current.pending
         work(tr("Couldn’t save the model connection securely.", "无法安全保存模型连接。")) {
-            val profiles = withContext(Dispatchers.IO) { connections.save(profile) }
-            state.update { it.copy(profiles = profiles, configuring = false, pending = null) }
+            val profiles = withContext(Dispatchers.IO) { connections.save(profile, makeDefault = session == null) }
+            state.update { it.copy(profiles = profiles) }
+            if (session != null) {
+                val override = profile.storageKey.takeUnless { session.modelOverride == null && profiles.active?.id == profile.id }
+                try {
+                    applyChatModel(session, override)
+                } catch (failure: Exception) {
+                    if (failure is CancellationException) throw failure
+                    feedback(chatModelSaveError())
+                    return@work
+                }
+            }
+            state.update { it.copy(configuring = false, configurationChatId = null, pending = null) }
         }?.invokeOnCompletion { cause ->
             if (cause == null && next != null && !state.value.configuring) send(next)
         }
@@ -533,10 +562,13 @@ internal class DesktopTavern(
         val session = current.active ?: return
         val modelOverride = if (id == null) null else current.profiles.find(id)?.storageKey ?: return
         if (session.modelOverride == modelOverride) return
-        work(tr("Couldn’t save this chat’s model.", "无法保存此会话的模型。")) {
-            withContext(Dispatchers.IO) { storage.writeModelOverride(session.summary.id, modelOverride) }
-            state.update { it.copy(active = session.copy(modelOverride = modelOverride)) }
-        }
+        work(chatModelSaveError()) { applyChatModel(session, modelOverride) }
+    }
+
+    private suspend fun applyChatModel(session: DesktopSession, modelOverride: String?) {
+        if (session.modelOverride == modelOverride) return
+        withContext(Dispatchers.IO) { storage.writeModelOverride(session.summary.id, modelOverride) }
+        state.update { it.copy(active = session.copy(modelOverride = modelOverride)) }
     }
 
     fun removeConnection(id: ConnectionId) {
@@ -566,12 +598,15 @@ internal class DesktopTavern(
         val connection = before.connection
         if (connection == null) {
             if (before.modelOverride != null) feedback(
-                tr("This chat’s model is unavailable. Choose a model under the chat title.", "此会话的模型已不可用，请在标题下选择模型。"),
-            ) else state.update { it.copy(configuring = true, pending = action, feedback = null) }
+                tr("This chat’s model is unavailable. Choose a different model or update the connection.", "此会话的模型已不可用，请选择其他模型或更新连接。"),
+                canRepairConnection = true,
+            ) else state.update {
+                it.copy(configuring = true, configurationChatId = null, pending = action, feedback = null, canRepairConnection = false)
+            }
             return
         }
 
-        state.update { it.copy(partial = "", committingMessage = action == ReplyAction.Send, feedback = null) }
+        state.update { it.copy(partial = "", committingMessage = action == ReplyAction.Send, feedback = null, canRepairConnection = false) }
         request = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             val result = StringBuilder()
             var savedReply = false
@@ -625,7 +660,7 @@ internal class DesktopTavern(
                 }
                 throw cancelled
             } catch (problem: ModelError) {
-                feedback(when (problem.reason) {
+                val message = when (problem.reason) {
                     "auth" -> tr("Check the API key and model access.", "请检查 API Key 和模型权限。")
                     "quota" -> tr("Check your provider balance or quota.", "请检查供应商余额或额度。")
                     "rate" -> tr("Request limit reached. Try again later.", "请求频率受限，请稍后重试。")
@@ -634,7 +669,14 @@ internal class DesktopTavern(
                     "endpoint" -> tr("Check the service address and model ID.", "请检查服务地址和模型 ID。")
                     "network" -> tr("Couldn’t reach the model service.", "无法连接模型服务。")
                     else -> tr("The reply didn’t finish. You can retry.", "回复未完成，可以重试。")
-                })
+                }
+                feedback(
+                    message,
+                    canRepairConnection = when (problem.reason) {
+                        "auth", "endpoint", "network" -> true
+                        else -> false
+                    },
+                )
             } catch (_: Exception) {
                 feedback(tr("Couldn’t save the conversation.", "无法保存会话。"))
             } finally {
@@ -756,11 +798,13 @@ internal class DesktopTavern(
         if (sessions != null) state.update { it.copy(sessions = sessions) }
     }
 
-    private fun feedback(message: String) = state.update { it.copy(feedback = message) }
+    private fun feedback(message: String, canRepairConnection: Boolean = false) = state.update {
+        it.copy(feedback = message, canRepairConnection = canRepairConnection)
+    }
 
     private fun work(error: String, operation: suspend () -> Unit): Job? {
         if (state.value.busy || state.value.partial != null) return null
-        state.update { it.copy(busy = true, feedback = null) }
+        state.update { it.copy(busy = true, feedback = null, canRepairConnection = false) }
         return scope.launch {
             try {
                 operation()
@@ -790,6 +834,8 @@ internal fun worldInfoLimited() =
     tr("Some entries use advanced rules or exceed the import limit.", "部分条目使用了高级规则或超出导入上限，已跳过。")
 
 internal fun memorySaveError() = tr("Couldn’t save the conversation memory.", "无法保存会话记忆。")
+
+private fun chatModelSaveError() = tr("Couldn’t save this chat’s model.", "无法保存此会话的模型。")
 
 internal fun userRoleSaveError() = tr("Couldn’t save your role.", "无法保存你的角色设定。")
 

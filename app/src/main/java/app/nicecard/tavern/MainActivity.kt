@@ -738,6 +738,7 @@ private fun ConversationScreen(
                         modelOverride = state.modelOverride,
                         labels = ChatModelLabels(
                             settings = stringResource(R.string.model_settings),
+                            settingsForChat = stringResource(R.string.chat_connection_settings),
                             followDefault = stringResource(R.string.follow_default_model),
                             current = stringResource(R.string.active_connection),
                             unavailable = stringResource(R.string.chat_model_unavailable),
@@ -746,6 +747,7 @@ private fun ConversationScreen(
                         connectionName = { connectionName(it) },
                         select = tavern::selectChatModel,
                         openSettings = tavern::showConnection,
+                        openChatSettings = { focus.clearFocus(); tavern.showChatConnection() },
                     )
                 }
             }
@@ -858,7 +860,18 @@ private fun ConversationScreen(
             item { Box(Modifier.size(4.dp)) }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        state.error?.let { InlineError(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+        state.error?.let { error ->
+            val repairable = error == R.string.error_auth || error == R.string.error_endpoint ||
+                error == R.string.error_network || error == R.string.error_chat_model_unavailable
+            InlineError(
+                error, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                action = if (repairable && interactive) ({
+                    TextButton(onClick = { focus.clearFocus(); tavern.showChatConnection() }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.fix_model_connection))
+                    }
+                }) else null,
+            )
+        }
         if (!state.streaming && chat.messages.lastOrNull()?.role == "user") {
             TextButton(
                 onClick = { tavern.send(SendAction.Retry) },
@@ -1099,7 +1112,8 @@ private fun chatOptionLabel(option: ChatOption, conversation: Conversation): Int
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
-    val saved = state.profiles.active
+    val saved = state.configurationProfile
+    val forChat = state.connectionChatId != null
     val firstProvider = saved?.let { ModelPreset.forAddress(it.address.toString()) } ?: ModelPreset.DeepSeek
     var provider by rememberSaveable { mutableStateOf(firstProvider) }
     var address by rememberSaveable { mutableStateOf(saved?.address?.toString() ?: firstProvider.address) }
@@ -1122,8 +1136,11 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
             TextButton(onClick = tavern::dismissConnection, enabled = !state.working, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.back))
             }
-            Text(stringResource(R.string.model_settings), style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Serif))
-            Text(stringResource(R.string.connection_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                stringResource(if (forChat) R.string.chat_connection_settings else R.string.model_settings),
+                style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Serif),
+            )
+            Text(stringResource(if (forChat) R.string.chat_connection_hint else R.string.connection_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
             val invalid = state.error == R.string.error_profile || state.connectionTest == ConnectionTest.Invalid
             ExposedDropdownMenuBox(
                 expanded = menuOpen,
@@ -1243,7 +1260,12 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
             enabled = !state.working && !checking,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         ) {
-            Text(stringResource(if (state.pendingSend == null) R.string.save else R.string.save_send))
+            val label = when {
+                forChat -> R.string.save_chat_connection
+                state.pendingSend != null -> R.string.save_send
+                else -> R.string.save
+            }
+            Text(stringResource(label))
         }
         if (state.working) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
@@ -1315,13 +1337,16 @@ private fun ImportDialog(
 }
 
 @Composable
-private fun InlineError(message: Int, modifier: Modifier = Modifier) {
+private fun InlineError(message: Int, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
     Surface(
         modifier = modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
     ) {
-        Text(stringResource(message), Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
+        Column(Modifier.padding(12.dp)) {
+            Text(stringResource(message), style = MaterialTheme.typography.bodyMedium)
+            action?.invoke()
+        }
     }
 }

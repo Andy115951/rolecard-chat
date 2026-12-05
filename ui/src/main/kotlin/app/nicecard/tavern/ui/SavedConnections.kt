@@ -58,6 +58,7 @@ fun SavedConnections(
 
 internal data class ChatModelLabels(
     val settings: String,
+    val settingsForChat: String,
     val followDefault: String,
     val current: String,
     val unavailable: String,
@@ -73,6 +74,7 @@ internal fun ChatModelPicker(
     connectionName: @Composable (ModelConnection) -> String,
     select: (ConnectionId?) -> Unit,
     openSettings: () -> Unit,
+    openChatSettings: () -> Unit,
 ) {
     val canChoose = profiles.entries.isNotEmpty() || modelOverride != null
     val connection = profiles.forChat(modelOverride)
@@ -112,6 +114,11 @@ internal fun ChatModelPicker(
                 }
             }
             HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text(labels.settingsForChat) },
+                enabled = enabled,
+                onClick = { open = false; openChatSettings() },
+            )
             DropdownMenuItem(
                 text = { Text(labels.settings) },
                 enabled = enabled,

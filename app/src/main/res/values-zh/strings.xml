@@ -96,6 +96,10 @@
     <string name="create_and_chat">创建并聊天</string>
     <string name="error_character_create">无法保存角色，请重试。</string>
     <string name="model_settings">模型连接</string>
+    <string name="chat_connection_settings">此会话的模型连接</string>
+    <string name="fix_model_connection">修复模型连接</string>
+    <string name="chat_connection_hint">为当前会话选择模型。相同地址下的模型共用一份 API Key。</string>
+    <string name="save_chat_connection">保存到此会话</string>
     <string name="back">返回</string>
     <string name="cancel">取消</string>
     <string name="select_greeting">选择开场白</string>
@@ -134,7 +138,7 @@
     <string name="active_connection">当前使用</string>
     <string name="follow_default_model">跟随默认模型</string>
     <string name="chat_model_unavailable">模型不可用</string>
-    <string name="error_chat_model_unavailable">此会话的模型已不可用，请在标题下选择模型。</string>
+    <string name="error_chat_model_unavailable">此会话的模型已不可用，请选择其他模型或更新连接。</string>
     <string name="error_chat_model_save">无法保存此会话的模型。</string>
     <string name="provider_deepseek">DeepSeek</string>
     <string name="provider_openai">OpenAI</string>

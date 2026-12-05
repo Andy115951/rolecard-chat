@@ -51,6 +51,7 @@ internal data class TavernState(
     val active: ActiveChat? = null,
     val imported: CardImport? = null,
     val showConnection: Boolean = false,
+    val connectionChatId: String? = null,
     val profiles: ConnectionProfiles = ConnectionProfiles(),
     val connectionTest: ConnectionTest? = null,
     val pendingSend: SendAction? = null,
@@ -66,6 +67,7 @@ internal data class TavernState(
 ) {
     val modelOverride: String? get() = active?.conversation?.modelOverride
     val connection: ModelConnection? get() = profiles.forChat(modelOverride)
+    val configurationProfile: ModelConnection? get() = if (connectionChatId == null) profiles.active else connection ?: profiles.active
 }
 
 internal class TavernViewModel(private val app: Application) : AndroidViewModel(app) {
@@ -645,14 +647,21 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         mutable.update { it.copy(draft = value) }
     }
 
-    fun showConnection() = mutable.update {
-        it.copy(showConnection = true, error = null, pendingSend = null, connectionTest = null)
+    fun showConnection() = openConnection(null)
+
+    fun showChatConnection() {
+        val id = ui.value.active?.conversation?.id ?: return
+        openConnection(id)
+    }
+
+    private fun openConnection(chatId: String?) = mutable.update {
+        it.copy(showConnection = true, connectionChatId = chatId, error = null, pendingSend = null, connectionTest = null)
     }
 
     fun dismissConnection() {
         if (ui.value.working) return
         resetConnectionTest()
-        mutable.update { it.copy(showConnection = false, pendingSend = null, error = null) }
+        mutable.update { it.copy(showConnection = false, connectionChatId = null, pendingSend = null, error = null) }
     }
 
     fun testConnection(address: String, model: String, apiKey: String) {
@@ -683,17 +692,30 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     }
 
     fun saveConnection(address: String, model: String, apiKey: String) {
-        if (ui.value.connectionTest == ConnectionTest.Checking) return
+        val current = ui.value
+        if (current.connectionTest == ConnectionTest.Checking) return
+        val chat = current.connectionChatId?.let { id -> current.active?.takeIf { it.conversation.id == id } ?: return }
         resetConnectionTest()
-        val profile = ModelConnection.parse(address, model, apiKey, saved = ui.value.profiles.forAddress(address))
+        val profile = ModelConnection.parse(address, model, apiKey, saved = current.profiles.forAddress(address))
         if (profile == null) {
             setError(R.string.error_profile)
             return
         }
-        val next = ui.value.pendingSend
+        val next = current.pendingSend
         work(R.string.error_secure_storage) {
-            val profiles = withContext(Dispatchers.IO) { connections.save(profile) }
-            mutable.update { it.copy(profiles = profiles, showConnection = false, pendingSend = null) }
+            val profiles = withContext(Dispatchers.IO) { connections.save(profile, makeDefault = chat == null) }
+            mutable.update { it.copy(profiles = profiles) }
+            if (chat != null) {
+                val override = profile.storageKey.takeUnless { chat.conversation.modelOverride == null && profiles.active?.id == profile.id }
+                try {
+                    applyChatModel(chat, override)
+                } catch (failure: Exception) {
+                    if (failure is CancellationException) throw failure
+                    setError(R.string.error_chat_model_save)
+                    return@work
+                }
+            }
+            mutable.update { it.copy(showConnection = false, connectionChatId = null, pendingSend = null) }
         }?.invokeOnCompletion { cause ->
             if (cause == null && next != null && !ui.value.showConnection) send(next)
         }
@@ -704,15 +726,18 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val chat = current.active ?: return
         val modelOverride = if (id == null) null else current.profiles.find(id)?.storageKey ?: return
         if (chat.conversation.modelOverride == modelOverride) return
-        work(R.string.error_chat_model_save) {
-            check(storage.dao.setModelOverride(chat.conversation.id, modelOverride) == 1)
-            val conversation = chat.conversation.copy(modelOverride = modelOverride)
-            mutable.update { state ->
-                state.copy(
-                    active = chat.copy(conversation = conversation),
-                    conversations = state.conversations.map { if (it.id == conversation.id) conversation else it },
-                )
-            }
+        work(R.string.error_chat_model_save) { applyChatModel(chat, modelOverride) }
+    }
+
+    private suspend fun applyChatModel(chat: ActiveChat, modelOverride: String?) {
+        if (chat.conversation.modelOverride == modelOverride) return
+        check(storage.dao.setModelOverride(chat.conversation.id, modelOverride) == 1)
+        val conversation = chat.conversation.copy(modelOverride = modelOverride)
+        mutable.update { state ->
+            state.copy(
+                active = chat.copy(conversation = conversation),
+                conversations = state.conversations.map { if (it.id == conversation.id) conversation else it },
+            )
         }
     }
 
@@ -748,7 +773,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val connection = state.connection
         if (connection == null) {
             if (state.modelOverride != null) setError(R.string.error_chat_model_unavailable)
-            else mutable.update { it.copy(showConnection = true, pendingSend = action, error = null) }
+            else mutable.update { it.copy(showConnection = true, connectionChatId = null, pendingSend = action, error = null) }
             return
         }
 

@@ -30,6 +30,8 @@ You can save multiple model IDs under one HTTPS address. In **Model connection**
 
 Select the model name under a chat’s title to choose a model for that conversation or **Use default model**. A new chat follows the default. A branch inherits the selected model. The selection is stored on this device. After removing a model assigned to a chat, choose another model or the default before sending again.
 
+Use **Model connection for this chat** in the model menu to set up the current conversation. Connection errors offer **Fix model connection**, which opens the settings for the chat’s model. **Save for this chat** keeps the app’s existing default model. Choose **Retry reply** to request a reply to the message you already sent.
+
 To remove a configuration, choose it from **Saved models** in **Model connection**, then select **Remove saved model**. The API key is removed when you remove the final model at that address. If you remove the default, the confirmation shows which saved model will take its place.
 
 In a conversation, use **Regenerate reply** to try another version of the latest model response. You can switch between the available replies. **Edit message** sends an edited user message in a new conversation using the preceding context, while the original history stays available.

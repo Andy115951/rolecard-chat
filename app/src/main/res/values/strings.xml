@@ -96,6 +96,10 @@
     <string name="create_and_chat">Create and chat</string>
     <string name="error_character_create">Couldn’t save the character. Try again.</string>
     <string name="model_settings">Model connection</string>
+    <string name="chat_connection_settings">Model connection for this chat</string>
+    <string name="fix_model_connection">Fix model connection</string>
+    <string name="chat_connection_hint">Choose a model for the current chat. Models at the same address share an API key.</string>
+    <string name="save_chat_connection">Save for this chat</string>
     <string name="back">Back</string>
     <string name="cancel">Cancel</string>
     <string name="select_greeting">Choose an opening</string>
@@ -134,7 +138,7 @@
     <string name="active_connection">Current</string>
     <string name="follow_default_model">Use default model</string>
     <string name="chat_model_unavailable">Model unavailable</string>
-    <string name="error_chat_model_unavailable">This chat’s model is unavailable. Choose a model under the chat title.</string>
+    <string name="error_chat_model_unavailable">This chat’s model is unavailable. Choose a different model or update the connection.</string>
     <string name="error_chat_model_save">Couldn’t save this chat’s model.</string>
     <string name="provider_deepseek">DeepSeek</string>
     <string name="provider_openai">OpenAI</string>

@@ -26,7 +26,7 @@ internal class ConnectionStore(context: Context) {
         }
     }
 
-    fun save(profile: ModelConnection): ConnectionProfiles = update { it.activate(profile) }
+    fun save(profile: ModelConnection, makeDefault: Boolean): ConnectionProfiles = update { it.save(profile, makeDefault) }
 
     fun remove(id: ConnectionId): ConnectionProfiles = update { it.remove(id) }
 
