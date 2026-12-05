@@ -65,6 +65,7 @@ import app.nicecard.tavern.MAX_CONVERSATION_MEMORY_LENGTH
 import app.nicecard.tavern.ModelCatalog
 import app.nicecard.tavern.ModelPreset
 import app.nicecard.tavern.ModelConnection
+import app.nicecard.tavern.UserRole
 import app.nicecard.tavern.canExtendReply
 import app.nicecard.tavern.cleanConversationTitle
 import app.nicecard.tavern.ui.CharacterOpenings
@@ -76,6 +77,8 @@ import app.nicecard.tavern.ui.GenerationSettingsDialog
 import app.nicecard.tavern.ui.GenerationSettingsLabels
 import app.nicecard.tavern.ui.UserRoleDialog
 import app.nicecard.tavern.ui.UserRoleLabels
+import app.nicecard.tavern.ui.OpeningRolePicker
+import app.nicecard.tavern.ui.displayName
 import app.nicecard.tavern.ui.ChatMessageSearchDialog
 import app.nicecard.tavern.ui.ChatMessageSearchLabels
 import app.nicecard.tavern.ui.ChatModelLabels
@@ -398,6 +401,18 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
             error = state.feedback?.takeIf { it == characterCreateError() || state.cardSelection != null },
             onDismiss = { showCreateCharacter = false },
             choosingFrom = state.cardSelection?.card,
+            openingUserName = state.cardSelection?.openingRole?.name.orEmpty(),
+            openingOptions = {
+                state.cardSelection?.let { selection ->
+                    OpeningRolePicker(
+                        savedRoles = state.savedUserRoles,
+                        initialRole = selection.initialRole,
+                        label = openingRoleLabel(selection.openingRole),
+                        enabled = !state.busy,
+                        select = tavern::chooseOpeningRole,
+                    )
+                }
+            },
             onBackToEdit = tavern::dismissCardSelection,
             onStartChat = tavern::confirmCard,
             onSave = { details, alternatives ->
@@ -405,7 +420,12 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
             },
         )
     } else {
-        state.cardSelection?.let { CardDialog(it, state.busy, state.feedback, tavern::dismissCardSelection, tavern::confirmCard) }
+        state.cardSelection?.let { selection ->
+            CardDialog(
+                selection, state.busy, state.feedback, state.savedUserRoles,
+                tavern::chooseOpeningRole, tavern::dismissCardSelection, tavern::confirmCard,
+            )
+        }
     }
 }
 
@@ -779,12 +799,20 @@ private fun ColumnScope.ChatPane(
             description = tr("Role description (optional)", "角色描述（可选）"),
             lengthWarning = { tr("Use up to $it characters.", "请输入不超过 $it 个字符。") },
             clearName = tr("Clear", "清除"),
-            save = tr("Save", "保存"),
+            save = tr("Apply to chat", "应用到会话"),
             cancel = tr("Cancel", "取消"),
+            savedRoles = tr("Saved roles", "常用身份"),
+            saveRole = tr("Save as reusable role", "保存为常用身份"),
+            removeRole = tr("Remove saved role", "移除常用身份"),
+            confirmRemove = tr("Remove this saved role?", "移除这个常用身份？"),
+            removeExplanation = tr("Your existing chats keep their roles.", "已有会话会保留各自的角色设定。"),
         ),
+        savedRoles = state.savedUserRoles,
         saving = state.busy,
-        error = state.feedback?.takeIf { it == userRoleSaveError() },
+        error = state.feedback?.takeIf { it == userRoleSaveError() || it == savedRolesError() },
         onDismiss = { editingRole = false },
+        onSaveRole = tavern::saveUserRole,
+        onRemoveRole = tavern::removeUserRole,
         onSave = { name, description -> tavern.changeUserRole(name, description) { editingRole = false } },
     )
     deletingMessage?.let { index ->
@@ -1021,10 +1049,12 @@ private fun CardDialog(
     selection: CardSelection,
     busy: Boolean,
     feedback: String?,
+    savedRoles: List<UserRole>,
+    chooseRole: (UserRole) -> Unit,
     close: () -> Unit,
     confirm: (Int) -> Unit,
 ) {
-    var selected by remember(selection) { mutableStateOf(0) }
+    var selected by remember(selection.bytes) { mutableStateOf(0) }
     val card = selection.card
     AlertDialog(
         onDismissRequest = { if (!busy) close() },
@@ -1034,11 +1064,18 @@ private fun CardDialog(
                 if (card.hasUnsupportedFeatures) {
                     Text(tr("Some advanced card options aren’t applied. The original card is preserved.", "部分高级卡片设置暂未生效。原始角色卡会保留。"))
                 }
+                OpeningRolePicker(
+                    savedRoles = savedRoles,
+                    initialRole = selection.initialRole,
+                    label = openingRoleLabel(selection.openingRole),
+                    enabled = !busy,
+                    select = chooseRole,
+                )
                 CharacterOpenings(
                     card = card, selected = selected, enabled = !busy,
                     openingLabel = { tr("Opening $it", "开场白 $it") },
                     select = { selected = it },
-                    userName = selection.userName,
+                    userName = selection.openingRole.name,
                 )
                 feedback?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
@@ -1049,6 +1086,8 @@ private fun CardDialog(
         dismissButton = { TextButton(onClick = close, enabled = !busy) { Text(tr("Cancel", "取消")) } },
     )
 }
+
+private fun openingRoleLabel(role: UserRole) = tr("My role · ${role.displayName}", "我的角色 · ${role.displayName}")
 
 private fun messageLengthWarning() = tr(
     "A message can be up to $MAX_CHAT_DRAFT_LENGTH characters. Shorten it or send it in parts.",

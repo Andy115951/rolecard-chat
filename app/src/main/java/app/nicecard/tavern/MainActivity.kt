@@ -105,6 +105,8 @@ import app.nicecard.tavern.ui.GenerationSettingsDialog
 import app.nicecard.tavern.ui.GenerationSettingsLabels
 import app.nicecard.tavern.ui.UserRoleDialog
 import app.nicecard.tavern.ui.UserRoleLabels
+import app.nicecard.tavern.ui.OpeningRolePicker
+import app.nicecard.tavern.ui.displayName
 import app.nicecard.tavern.ui.ChatMessageSearchDialog
 import app.nicecard.tavern.ui.ChatMessageSearchLabels
 import app.nicecard.tavern.ui.CharacterOpenings
@@ -362,6 +364,18 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
                 ?.let { stringResource(it) },
             onDismiss = { showCreateCharacter = false },
             choosingFrom = state.imported?.card,
+            openingUserName = state.imported?.openingRole?.name.orEmpty(),
+            openingOptions = {
+                state.imported?.let { selection ->
+                    OpeningRolePicker(
+                        savedRoles = state.savedUserRoles,
+                        initialRole = selection.initialRole,
+                        label = stringResource(R.string.opening_user_role, selection.openingRole.displayName),
+                        enabled = !state.working,
+                        select = tavern::chooseOpeningRole,
+                    )
+                }
+            },
             onBackToEdit = tavern::dismissImport,
             onStartChat = tavern::confirmImport,
             onSave = { details, alternatives ->
@@ -369,8 +383,11 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
             },
         )
     } else {
-        state.imported?.let { imported ->
-            ImportDialog(imported, state.working, state.error, tavern::dismissImport, tavern::confirmImport)
+        state.imported?.let { selection ->
+            ImportDialog(
+                selection, state.working, state.error, state.savedUserRoles,
+                tavern::chooseOpeningRole, tavern::dismissImport, tavern::confirmImport,
+            )
         }
     }
 }
@@ -1019,12 +1036,20 @@ private fun ConversationScreen(
                 description = stringResource(R.string.roleplay_description),
                 lengthWarning = { context.getString(R.string.character_length_warning, it) },
                 clearName = stringResource(R.string.clear_search),
-                save = stringResource(R.string.save_chat_title),
+                save = stringResource(R.string.apply_user_role),
                 cancel = stringResource(R.string.cancel),
+                savedRoles = stringResource(R.string.saved_roles),
+                saveRole = stringResource(R.string.save_user_role),
+                removeRole = stringResource(R.string.remove_saved_role),
+                confirmRemove = stringResource(R.string.confirm_remove_saved_role),
+                removeExplanation = stringResource(R.string.remove_saved_role_explanation),
             ),
+            savedRoles = state.savedUserRoles,
             saving = state.working,
-            error = state.error?.takeIf { it == R.string.error_roleplay_save }?.let { stringResource(it) },
+            error = state.error?.takeIf { it == R.string.error_roleplay_save || it == R.string.error_saved_roles }?.let { stringResource(it) },
             onDismiss = { editingRole = false },
+            onSaveRole = tavern::saveUserRole,
+            onRemoveRole = tavern::removeUserRole,
             onSave = { name, description -> tavern.changeUserRole(name, description) { editingRole = false } },
         )
     }
@@ -1382,11 +1407,13 @@ private fun ImportDialog(
     imported: CardImport,
     working: Boolean,
     error: Int?,
+    savedRoles: List<UserRole>,
+    chooseRole: (UserRole) -> Unit,
     onDismiss: () -> Unit,
     onConfirm: (Int) -> Unit,
 ) {
     val card = imported.card
-    var selected by remember(imported) { mutableIntStateOf(0) }
+    var selected by remember(imported.bytes) { mutableIntStateOf(0) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (card.greetings.size > 1) stringResource(R.string.select_greeting) else card.name) },
@@ -1396,11 +1423,18 @@ private fun ImportDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (card.hasUnsupportedFeatures) Text(stringResource(R.string.card_partial))
+                OpeningRolePicker(
+                    savedRoles = savedRoles,
+                    initialRole = imported.initialRole,
+                    label = stringResource(R.string.opening_user_role, imported.openingRole.displayName),
+                    enabled = !working,
+                    select = chooseRole,
+                )
                 CharacterOpenings(
                     card = card, selected = selected, enabled = !working,
                     openingLabel = { stringResource(R.string.greeting_option, it) },
                     select = { selected = it },
-                    userName = imported.userName,
+                    userName = imported.openingRole.name,
                 )
                 error?.let { InlineError(it) }
             }

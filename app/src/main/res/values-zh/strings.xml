@@ -91,6 +91,14 @@
     <string name="roleplay_description">角色描述（可选）</string>
     <string name="roleplay_hint">称呼和角色描述会随本会话发给模型。称呼留空时使用 User。</string>
     <string name="error_roleplay_save">无法保存你的角色设定。</string>
+    <string name="apply_user_role">应用到会话</string>
+    <string name="saved_roles">常用身份</string>
+    <string name="save_user_role">保存为常用身份</string>
+    <string name="remove_saved_role">移除常用身份</string>
+    <string name="confirm_remove_saved_role">移除这个常用身份？</string>
+    <string name="remove_saved_role_explanation">已有会话会保留各自的角色设定。</string>
+    <string name="opening_user_role">我的角色 · %1$s</string>
+    <string name="error_saved_roles">无法读取或保存常用身份。</string>
     <string name="archive_chat">归档会话</string>
     <string name="unarchive_chat">移回会话列表</string>
     <string name="delete_chat">永久删除</string>

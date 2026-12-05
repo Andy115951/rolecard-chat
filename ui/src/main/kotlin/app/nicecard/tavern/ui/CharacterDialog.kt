@@ -58,6 +58,8 @@ fun CharacterDialog(
     initial: CharacterDetails? = null,
     initialAlternateGreetings: List<String> = emptyList(),
     choosingFrom: CharacterCard? = null,
+    openingUserName: String = "",
+    openingOptions: (@Composable () -> Unit)? = null,
     onBackToEdit: () -> Unit = {},
     onStartChat: (Int) -> Unit = {},
     onSave: (CharacterDetails, List<String>?) -> Unit,
@@ -79,13 +81,18 @@ fun CharacterDialog(
     val nameLimit = CharacterCards.MAX_NAME_LENGTH
     var selected by rememberSaveable(choosingFrom) { mutableIntStateOf(0) }
     val dismiss = if (choosingFrom == null) onDismiss else onBackToEdit
+    val title = when {
+        choosingFrom == null -> labels.title
+        choosingFrom.greetings.size > 1 -> labels.chooseOpening
+        else -> labels.startChat
+    }
     val editScroll = rememberScrollState()
     val chooseScroll = rememberScrollState()
     AlertDialog(
         onDismissRequest = { if (!saving) dismiss() },
         modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f),
         properties = DialogProperties(usePlatformDefaultWidth = false),
-        title = { Text(if (choosingFrom == null) labels.title else labels.chooseOpening) },
+        title = { Text(title) },
         text = {
             val focusManager = LocalFocusManager.current
             Column(
@@ -93,7 +100,15 @@ fun CharacterDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (choosingFrom != null) {
-                    CharacterOpenings(choosingFrom, selected, !saving, { labels.openingOption(it) }, { selected = it })
+                    openingOptions?.invoke()
+                    CharacterOpenings(
+                        card = choosingFrom,
+                        selected = selected,
+                        enabled = !saving,
+                        openingLabel = { labels.openingOption(it) },
+                        select = { selected = it },
+                        userName = openingUserName,
+                    )
                 } else {
                     labels.hint?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     MessageInput(

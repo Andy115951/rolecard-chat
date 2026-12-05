@@ -17,6 +17,7 @@ import app.nicecard.tavern.GenerationSettings
 import app.nicecard.tavern.ModelClient
 import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.LibraryChat
+import app.nicecard.tavern.UserRole
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.WorldInfoEntryDetails
 import kotlinx.coroutines.CoroutineScope
@@ -386,6 +387,50 @@ class DesktopTavernTest {
                 assertEquals("Mira 月", store.open(original.summary.id).backup.userName)
                 assertEquals(persona, store.open(original.summary.id).backup.userPersona)
             }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun reusesAPlayerRoleInAnotherCardAndKeepsItInTheChatAfterRemoval() = runBlocking {
+        val directory = temporary.newFolder().toPath()
+        val store = DesktopStorage(directory)
+        val firstCard = CharacterCards.create("Arden", "Draws imaginary maps.", "The atlas is open.")
+        val source = store.create(ChatBackup(firstCard, listOf(ChatTurn("assistant", "The atlas is open."))))
+        val role = UserRole("Mira", "Keeps sketches of imaginary constellations.")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val first = DesktopTavern(scope, store, TestConnections())
+            withTimeout(5_000) { first.state.first { !it.busy } }
+            first.open(source.summary.id)?.join()
+            first.saveUserRole(role)
+            val saved = withTimeout(5_000) { first.state.first { !it.busy } }
+            assertEquals(listOf(role), saved.savedUserRoles)
+            assertEquals("", store.open(source.summary.id).backup.userName)
+
+            val app = DesktopTavern(scope, DesktopStorage(directory), TestConnections())
+            val loaded = withTimeout(5_000) { app.state.first { !it.busy } }
+            assertEquals(listOf(role), loaded.savedUserRoles)
+
+            val card = CharacterDetails("Iona", "Looks after the archive.", "Welcome, {{user}}.")
+            app.createCharacter(card, emptyList())?.join()
+            assertEquals(UserRole(), app.state.value.cardSelection?.openingRole)
+            assertNull(app.state.value.active)
+            app.chooseOpeningRole(role)
+            app.confirmCard(0)
+            val opened = withTimeout(5_000) { app.state.first { !it.busy && it.active != null } }
+            val session = requireNotNull(opened.active)
+            assertEquals("Welcome, Mira.", session.backup.turns.single().content)
+            assertEquals(role.name, session.backup.userName)
+            assertEquals(role.description, session.backup.userPersona)
+
+            app.removeUserRole(role)
+            val removed = withTimeout(5_000) { app.state.first { !it.busy } }
+            assertTrue(removed.savedUserRoles.isEmpty())
+            assertTrue(DesktopStorage(directory).savedUserRoles.load().isEmpty())
+            assertEquals(role.name, store.open(session.summary.id).backup.userName)
+            assertEquals(role.description, store.open(session.summary.id).backup.userPersona)
         } finally {
             scope.cancel()
         }

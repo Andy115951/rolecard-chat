@@ -10,6 +10,7 @@ import app.nicecard.tavern.ChatExports
 import app.nicecard.tavern.ChatLibrary
 import app.nicecard.tavern.LibraryChat
 import app.nicecard.tavern.SavedCharacterCards
+import app.nicecard.tavern.SavedUserRoles
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 import app.nicecard.tavern.readBounded
@@ -46,6 +47,7 @@ internal data class DesktopSession(
 }
 
 internal class DesktopStorage(private val root: Path) {
+    val savedUserRoles = SavedUserRoles(root.resolve("user-roles.json"))
     val savedCharacters = SavedCharacterCards(root.resolve(SAVED_CARDS)) {
         if (root.exists()) directories(root).filter { it.isPublishedLibrary() }.map { it.resolve(SAVED_CARDS) } else emptyList()
     }

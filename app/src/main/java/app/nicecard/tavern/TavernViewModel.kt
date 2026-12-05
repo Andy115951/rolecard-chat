@@ -40,8 +40,8 @@ internal data class ActiveChat(
 internal data class CardImport(
     val bytes: ByteArray,
     val card: CharacterCard,
-    val userName: String = "",
-    val userPersona: String = "",
+    val initialRole: UserRole = UserRole(),
+    val openingRole: UserRole = initialRole,
 )
 
 internal enum class SendAction { Send, Retry, Regenerate, Continue }
@@ -50,6 +50,7 @@ internal data class TavernState(
     val conversations: List<Conversation> = emptyList(),
     val active: ActiveChat? = null,
     val imported: CardImport? = null,
+    val savedUserRoles: List<UserRole> = emptyList(),
     val showConnection: Boolean = false,
     val connectionChatId: String? = null,
     val profiles: ConnectionProfiles = ConnectionProfiles(),
@@ -73,6 +74,7 @@ internal data class TavernState(
 internal class TavernViewModel(private val app: Application) : AndroidViewModel(app) {
     private val storage = ChatStorage(app)
     private val savedCharacters = storage.savedCharacters
+    private val savedUserRoles = SavedUserRoles(app.filesDir.toPath().resolve("user-roles.json"))
     private val connections = ConnectionStore(app)
     private val modelClient = ModelClient()
     private val mutable = MutableStateFlow(TavernState())
@@ -90,6 +92,13 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     storage.dao.conversations() to savedCharacters.ids().isNotEmpty()
                 }
                 mutable.update { it.copy(conversations = conversations, hasSavedCharacters = hasSavedCharacters) }
+                try {
+                    val roles = withContext(Dispatchers.IO) { savedUserRoles.load() }
+                    mutable.update { it.copy(savedUserRoles = roles) }
+                } catch (failure: Exception) {
+                    if (failure is CancellationException) throw failure
+                    setError(R.string.error_saved_roles)
+                }
                 try {
                     val profiles = withContext(Dispatchers.IO) { connections.load() }
                     mutable.update { it.copy(profiles = profiles) }
@@ -205,7 +214,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         work(R.string.error_storage) {
             val bytes = withContext(Dispatchers.IO) { requireNotNull(readCardBytes(chat.conversation)) }
             prepareCharacterChat(
-                CardImport(bytes, card, chat.conversation.userName, chat.conversation.userPersona),
+                CardImport(bytes, card, UserRole(chat.conversation.userName, chat.conversation.userPersona)),
                 showCompatibility = false,
             )
         }
@@ -293,15 +302,19 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             val source = character.source
             val bytes = if (character.saved) savedCharacters.read(character.id)
             else requireNotNull(readCardBytes(requireNotNull(source)))
-            CardImport(bytes, CharacterCards.read(bytes), source?.userName.orEmpty(), source?.userPersona.orEmpty())
+            CardImport(bytes, CharacterCards.read(bytes), UserRole(source?.userName.orEmpty(), source?.userPersona.orEmpty()))
         }
         prepareCharacterChat(imported, showCompatibility = false)
     }
 
     private suspend fun prepareCharacterChat(imported: CardImport, showCompatibility: Boolean) {
-        if (imported.card.greetings.size > 1 || showCompatibility) {
+        if (imported.card.greetings.size > 1 || showCompatibility || ui.value.savedUserRoles.isNotEmpty()) {
             mutable.update { it.copy(imported = imported) }
         } else createChat(imported, 0)
+    }
+
+    fun chooseOpeningRole(role: UserRole) = mutable.update {
+        it.copy(imported = it.imported?.copy(openingRole = role))
     }
 
     fun confirmImport(greeting: Int) {
@@ -312,10 +325,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     private suspend fun createChat(imported: CardImport, greeting: Int) {
         val opening = imported.card.greetings.getOrNull(greeting).orEmpty()
         val turns = if (opening.isBlank()) emptyList() else listOf(
-            ChatTurn("assistant", addNames(opening, imported.card.chatName, imported.userName)),
+            ChatTurn("assistant", addNames(opening, imported.card.chatName, imported.openingRole.name)),
         )
         openCreatedChat(
-            ChatBackup(imported.bytes, turns, userName = imported.userName, userPersona = imported.userPersona),
+            ChatBackup(imported.bytes, turns, userName = imported.openingRole.name, userPersona = imported.openingRole.description),
             imported.card,
         )
     }
@@ -459,6 +472,20 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             check(storage.dao.rename(chat.conversation.id, title) == 1)
             mutable.update { it.copy(active = chat.copy(conversation = chat.conversation.copy(title = title))) }
             refreshConversations()
+        }
+    }
+
+    fun saveUserRole(role: UserRole) {
+        work(R.string.error_saved_roles) {
+            val roles = withContext(Dispatchers.IO) { savedUserRoles.save(role) }
+            mutable.update { it.copy(savedUserRoles = roles) }
+        }
+    }
+
+    fun removeUserRole(role: UserRole) {
+        work(R.string.error_saved_roles) {
+            val roles = withContext(Dispatchers.IO) { savedUserRoles.remove(role) }
+            mutable.update { it.copy(savedUserRoles = roles) }
         }
     }
 

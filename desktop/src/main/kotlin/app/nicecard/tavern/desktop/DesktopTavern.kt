@@ -25,6 +25,7 @@ import app.nicecard.tavern.LibraryCharacter
 import app.nicecard.tavern.ModelEndpoint
 import app.nicecard.tavern.ModelError
 import app.nicecard.tavern.ReplyStopped
+import app.nicecard.tavern.UserRole
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.WorldInfoEntryDetails
 import app.nicecard.tavern.addNames
@@ -56,8 +57,8 @@ internal enum class ReplyAction { Send, Retry, Regenerate, Continue }
 internal data class CardSelection(
     val bytes: ByteArray,
     val card: CharacterCard,
-    val userName: String = "",
-    val userPersona: String = "",
+    val initialRole: UserRole = UserRole(),
+    val openingRole: UserRole = initialRole,
 )
 
 internal data class DesktopState(
@@ -69,6 +70,7 @@ internal data class DesktopState(
     val configuring: Boolean = false,
     val configurationChatId: UUID? = null,
     val cardSelection: CardSelection? = null,
+    val savedUserRoles: List<UserRole> = emptyList(),
     val pending: ReplyAction? = null,
     val draft: String = "",
     val committingMessage: Boolean = false,
@@ -105,6 +107,13 @@ internal class DesktopTavern(
                     storage.list() to storage.savedCharacters.ids().isNotEmpty()
                 }
                 state.update { it.copy(sessions = sessions, hasSavedCharacters = saved) }
+                try {
+                    val roles = withContext(Dispatchers.IO) { storage.savedUserRoles.load() }
+                    state.update { it.copy(savedUserRoles = roles) }
+                } catch (failure: Exception) {
+                    if (failure is CancellationException) throw failure
+                    feedback(savedRolesError())
+                }
                 val profiles = withContext(Dispatchers.IO) { connections.load() }
                 state.update { it.copy(profiles = profiles) }
             } catch (failure: Exception) {
@@ -224,7 +233,7 @@ internal class DesktopTavern(
         work(tr("Couldn’t start a chat with this character.", "无法和此角色新聊。")) {
             if (!drafts.flush()) return@work
             prepareCharacterChat(
-                CardSelection(bytes, card, session.backup.userName, session.backup.userPersona),
+                CardSelection(bytes, card, UserRole(session.backup.userName, session.backup.userPersona)),
                 showCompatibility = false,
             )
         }
@@ -310,18 +319,22 @@ internal class DesktopTavern(
             val source = character.source?.let { storage.open(it.id) }
             val bytes = if (character.saved) storage.savedCharacters.read(character.id)
             else requireNotNull(source?.backup?.originalCard)
-            CardSelection(bytes, CharacterCards.read(bytes), source?.backup?.userName.orEmpty(), source?.backup?.userPersona.orEmpty())
+            CardSelection(bytes, CharacterCards.read(bytes), UserRole(source?.backup?.userName.orEmpty(), source?.backup?.userPersona.orEmpty()))
         }
         prepareCharacterChat(selection, showCompatibility = false)
     }
 
     private suspend fun prepareCharacterChat(selection: CardSelection, showCompatibility: Boolean) {
-        if (selection.card.greetings.size > 1 || showCompatibility) {
+        if (selection.card.greetings.size > 1 || showCompatibility || state.value.savedUserRoles.isNotEmpty()) {
             state.update { it.copy(cardSelection = selection) }
         } else createCharacterChat(selection, 0)
     }
 
     fun dismissCardSelection() = state.update { it.copy(cardSelection = null) }
+
+    fun chooseOpeningRole(role: UserRole) = state.update {
+        it.copy(cardSelection = it.cardSelection?.copy(openingRole = role))
+    }
 
     fun confirmCard(greeting: Int) {
         val selection = state.value.cardSelection ?: return
@@ -330,10 +343,10 @@ internal class DesktopTavern(
 
     private suspend fun createCharacterChat(selection: CardSelection, greeting: Int) {
         val opening = selection.card.greetings.getOrNull(greeting)?.let {
-            addNames(it, selection.card.chatName, selection.userName)
+            addNames(it, selection.card.chatName, selection.openingRole.name)
         }
         val turns = opening?.let { listOf(ChatTurn("assistant", it)) }.orEmpty()
-        val backup = ChatBackup(selection.bytes, turns, userName = selection.userName, userPersona = selection.userPersona)
+        val backup = ChatBackup(selection.bytes, turns, userName = selection.openingRole.name, userPersona = selection.openingRole.description)
         openNew(withContext(Dispatchers.IO) { storage.create(backup) })
     }
 
@@ -407,6 +420,20 @@ internal class DesktopTavern(
             val summary = withContext(Dispatchers.IO) { storage.rename(session, title) }
             state.update { it.copy(active = session.copy(summary = summary)) }
             refresh()
+        }
+    }
+
+    fun saveUserRole(role: UserRole) {
+        work(savedRolesError()) {
+            val roles = withContext(Dispatchers.IO) { storage.savedUserRoles.save(role) }
+            state.update { it.copy(savedUserRoles = roles) }
+        }
+    }
+
+    fun removeUserRole(role: UserRole) {
+        work(savedRolesError()) {
+            val roles = withContext(Dispatchers.IO) { storage.savedUserRoles.remove(role) }
+            state.update { it.copy(savedUserRoles = roles) }
         }
     }
 
@@ -902,3 +929,5 @@ internal fun sessionTitle(session: SessionSummary) = session.title.ifBlank { tr(
 
 private val chinese = java.util.Locale.getDefault().language == "zh"
 internal fun tr(english: String, chineseText: String) = if (chinese) chineseText else english
+
+internal fun savedRolesError() = tr("Couldn’t load or save reusable roles.", "无法读取或保存常用身份。")
