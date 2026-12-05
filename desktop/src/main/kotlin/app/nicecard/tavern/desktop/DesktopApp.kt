@@ -72,6 +72,7 @@ import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.HistoryLength
 import app.nicecard.tavern.DeepSeekThinking
 import app.nicecard.tavern.LoreRole
+import app.nicecard.tavern.LoreSecondaryRule
 import app.nicecard.tavern.LoreSource
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 import app.nicecard.tavern.MAX_CONVERSATION_MEMORY_LENGTH
@@ -137,6 +138,7 @@ import app.nicecard.tavern.ui.SavedConnections
 import app.nicecard.tavern.ui.WorldInfoDialog
 import app.nicecard.tavern.ui.WorldInfoEntryLabels
 import app.nicecard.tavern.ui.WorldInfoLabels
+import app.nicecard.tavern.ui.WorldInfoMatchingLabels
 import app.nicecard.tavern.ui.WorldInfoPlacement
 import app.nicecard.tavern.ui.WorldInfoRuleLabels
 import app.nicecard.tavern.ui.WorldInfoSourceLabels
@@ -1567,6 +1569,25 @@ private fun worldInfoLabels() = WorldInfoLabels(
         remove = tr("Remove entry", "移除条目"),
         confirmRemove = tr("Remove this entry?", "移除这条条目？"),
         removeMessage = tr("The entry will be removed from this conversation’s world info.", "这会从当前会话的世界书移除此条目。"),
+        matching = WorldInfoMatchingLabels(
+            show = tr("Matching rules", "匹配规则"),
+            hide = tr("Hide matching rules", "收起匹配规则"),
+            wholeWords = tr("Match whole words", "仅匹配完整单词"),
+            caseSensitive = tr("Match case", "区分大小写"),
+            scanDepth = tr("Messages to scan", "扫描消息条数"),
+            scanDepthHint = tr("Blank uses the book’s default. 0 skips chat messages.", "留空沿用世界书默认值，0 跳过聊天消息。"),
+            invalidScanDepth = tr("Enter a whole number from 0 to ${WorldInfo.MAX_SCAN_DEPTH}.", "请输入 0 到 ${WorldInfo.MAX_SCAN_DEPTH} 之间的整数。"),
+            secondaryKeywords = tr("Secondary keywords", "次要关键词"),
+            secondaryCondition = tr("After a primary keyword matches", "主关键词命中后"),
+            condition = {
+                when (it) {
+                    LoreSecondaryRule.Any -> tr("Any present", "任一出现")
+                    LoreSecondaryRule.NotAll -> tr("At least one absent", "至少一个缺失")
+                    LoreSecondaryRule.None -> tr("None present", "全部缺失")
+                    LoreSecondaryRule.All -> tr("All present", "全部出现")
+                }
+            },
+        ),
         rules = WorldInfoRuleLabels(
             show = tr("Advanced rules", "更多规则"),
             hide = tr("Hide advanced rules", "收起更多规则"),

@@ -73,6 +73,8 @@ Entries can also match against selected sources such as the player’s role desc
 
 In the standalone world info editor, open an entry’s **Advanced rules** to choose its insertion position, additional sources, and chat actions. Changes are saved with the world info copy in this chat and are included in JSON exports.
 
+Open **Matching rules** on an entry to set whole-word matching, case sensitivity, the number of messages to scan, and a secondary keyword condition. A blank scan count uses the book’s default. Set it to 0 to skip chat messages. Clear the secondary keywords to remove their condition.
+
 Open **Characters** from the conversation list to start with a card from an existing chat, including an archived chat. Identical card files appear once, using the most recently updated chat. Search by character name or by tags stored in the card. PNG portraits appear in the character library, card details, and chats. Cards without a readable portrait display an initial.
 
 In **Characters**, choose **Create character** to write and save a card for later, or **Import cards → Import from files** to add PNG or JSON files. Select several files at once to import a batch. The library reports how many cards were added, skipped as duplicates, or failed to import. The menu beside each character lets you export its card or open **Card details** to read the character settings and creator notes before starting a chat. In a character chat, open **More → Card details** to read them again.

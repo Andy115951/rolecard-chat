@@ -41,6 +41,7 @@ import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.ChatGeneration
 import app.nicecard.tavern.LorePosition
 import app.nicecard.tavern.LoreRole
+import app.nicecard.tavern.LoreSecondaryRule
 import app.nicecard.tavern.LoreSource
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.WorldInfoEntry
@@ -86,7 +87,21 @@ internal data class WorldInfoEntryLabels(
     val remove: String,
     val confirmRemove: String,
     val removeMessage: String,
+    val matching: WorldInfoMatchingLabels,
     val rules: WorldInfoRuleLabels,
+)
+
+internal data class WorldInfoMatchingLabels(
+    val show: String,
+    val hide: String,
+    val wholeWords: String,
+    val caseSensitive: String,
+    val scanDepth: String,
+    val scanDepthHint: String,
+    val invalidScanDepth: String,
+    val secondaryKeywords: String,
+    val secondaryCondition: String,
+    val condition: (LoreSecondaryRule) -> String,
 )
 
 internal enum class WorldInfoPlacement { Before, After, InChat, Imported }
@@ -169,7 +184,8 @@ internal fun WorldInfoDialog(
     val query = search.trim()
     val matching = entries.filter { (_, details) ->
         details.title.contains(query, ignoreCase = true) || details.content.contains(query, ignoreCase = true) ||
-            details.keywords.any { it.contains(query, ignoreCase = true) }
+            details.keywords.any { it.contains(query, ignoreCase = true) } ||
+            details.rules.matching.secondaryKeywords.any { it.contains(query, ignoreCase = true) }
     }
     AlertDialog(
         onDismissRequest = { if (!saving) close() },
@@ -262,7 +278,15 @@ private fun WorldInfoEntryDialog(
     var alwaysOn by rememberSaveable(entry?.id) { mutableStateOf(initial?.alwaysOn ?: false) }
     var removing by rememberSaveable(entry?.id) { mutableStateOf(false) }
     var showRules by rememberSaveable(entry?.id) { mutableStateOf(false) }
+    var showMatching by rememberSaveable(entry?.id) { mutableStateOf(false) }
     val rules = initial?.rules ?: WorldInfoEntryRules()
+    val matching = rules.matching
+    val initialSecondary = matching.secondaryKeywords.joinToString("\n")
+    var secondary by rememberSaveable(entry?.id) { mutableStateOf(initialSecondary) }
+    var secondaryRule by rememberSaveable(entry?.id) { mutableStateOf(matching.secondaryRule) }
+    var scanDepth by rememberSaveable(entry?.id) { mutableStateOf(matching.scanDepth?.toString().orEmpty()) }
+    var wholeWords by rememberSaveable(entry?.id) { mutableStateOf(matching.wholeWords) }
+    var caseSensitive by rememberSaveable(entry?.id) { mutableStateOf(matching.caseSensitive) }
     val initialDepth = rules.position as? LorePosition.InChat
     var placement by rememberSaveable(entry?.id) {
         mutableStateOf(when (rules.position) {
@@ -280,22 +304,36 @@ private fun WorldInfoEntryDialog(
         mutableStateOf(rules.generationTriggers.toList().ifEmpty { ChatGeneration.entries.map { it.loreTrigger } })
     }
     val keys = if (keywords == initialKeywords) initial?.keywords.orEmpty()
-    else keywords.lineSequence().map(String::trim).filter(String::isNotEmpty).distinct().toList()
+    else keywords.toWorldInfoKeywords()
+    val secondaryKeys = if (secondary == initialSecondary) matching.secondaryKeywords else secondary.toWorldInfoKeywords()
     val requestedTitle = if (title == initial?.title) title else title.trim()
     val depthValue = depth.toIntOrNull()
     val invalidDepth = placement == WorldInfoPlacement.InChat && (depthValue == null || depthValue !in 0..WorldInfo.MAX_INSERTION_DEPTH)
     val invalidActions = !anyAction && actionKeys.isEmpty()
+    val scanDepthValue = scanDepth.trim().toIntOrNull()
+    val invalidScanDepth = scanDepth.isNotBlank() && (scanDepthValue == null || scanDepthValue !in 0..WorldInfo.MAX_SCAN_DEPTH)
+    val invalidSecondary = secondaryKeys.exceedsKeywordLimit(matching.secondaryKeywords)
     val position = when (placement) {
         WorldInfoPlacement.Before -> LorePosition.BeforeCharacter
         WorldInfoPlacement.After -> LorePosition.AfterCharacter
         WorldInfoPlacement.InChat -> LorePosition.InChat(depthValue ?: -1, role)
         WorldInfoPlacement.Imported -> null
     }
-    val currentRules = WorldInfoEntryRules(position, sources.toSet(), if (anyAction) emptySet() else actionKeys.toSet())
+    val currentRules = WorldInfoEntryRules(
+        position,
+        sources.toSet(),
+        if (anyAction) emptySet() else actionKeys.toSet(),
+        matching.copy(
+            caseSensitive = caseSensitive,
+            wholeWords = wholeWords,
+            scanDepth = scanDepthValue,
+            secondaryKeywords = secondaryKeys,
+            secondaryRule = secondaryRule,
+        ),
+    )
     val updated = WorldInfoEntryDetails(requestedTitle, keys, content, enabled, alwaysOn, currentRules)
-    val valid = updated != initial && updated.validFor(initial) && !invalidActions
-    val invalidKeywords = keys != initial?.keywords && (keys.size > WorldInfo.MAX_ENTRY_KEYWORDS ||
-        keys.any { it.length > WorldInfo.MAX_ENTRY_TEXT })
+    val valid = updated != initial && updated.validFor(initial) && !invalidActions && !invalidScanDepth
+    val invalidKeywords = keys.exceedsKeywordLimit(initial?.keywords)
     val missingKeywords = enabled && !alwaysOn && keys.none { it.isNotBlank() }
 
     if (removing && entry != null) {
@@ -331,14 +369,42 @@ private fun WorldInfoEntryDialog(
                 )
                 WorldInfoToggle(labels.alwaysOn, alwaysOn, !saving) { alwaysOn = it }
                 WorldInfoToggle(labels.enabled, enabled, !saving) { enabled = it }
-                TextButton(
-                    onClick = {
-                        focus.clearFocus()
-                        showRules = !showRules
-                    },
-                    enabled = !saving && (!showRules || !invalidDepth && !invalidActions),
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) { Text(if (showRules) labels.rules.hide else labels.rules.show) }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        onClick = { focus.clearFocus(); showMatching = !showMatching },
+                        enabled = !saving && (!showMatching || !invalidScanDepth && !invalidSecondary),
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(if (showMatching) labels.matching.hide else labels.matching.show) }
+                    TextButton(
+                        onClick = { focus.clearFocus(); showRules = !showRules },
+                        enabled = !saving && (!showRules || !invalidDepth && !invalidActions),
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(if (showRules) labels.rules.hide else labels.rules.show) }
+                }
+                if (showMatching) {
+                    val matchLabels = labels.matching
+                    val anchor = remember { BringIntoViewRequester() }
+                    OutlinedTextField(
+                        scanDepth, { scanDepth = it }, Modifier.fillMaxWidth().bringIntoViewRequester(anchor),
+                        enabled = !saving, singleLine = true, label = { Text(matchLabels.scanDepth) },
+                        supportingText = { Text(if (invalidScanDepth) matchLabels.invalidScanDepth else matchLabels.scanDepthHint) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), isError = invalidScanDepth,
+                    )
+                    LaunchedEffect(Unit) { anchor.bringIntoView() }
+                    WorldInfoToggle(matchLabels.wholeWords, wholeWords, !saving) { wholeWords = it }
+                    WorldInfoToggle(matchLabels.caseSensitive, caseSensitive, !saving) { caseSensitive = it }
+                    OutlinedTextField(
+                        secondary, { secondary = it }, Modifier.fillMaxWidth(), enabled = !saving,
+                        label = { Text(matchLabels.secondaryKeywords) }, maxLines = 3, isError = invalidSecondary,
+                        supportingText = { Text(if (invalidSecondary) labels.invalidKeywords else labels.keywordHint) },
+                    )
+                    if (secondaryKeys.isNotEmpty()) {
+                        Text(matchLabels.secondaryCondition, style = MaterialTheme.typography.titleSmall)
+                        WorldInfoChoices(
+                            LoreSecondaryRule.entries, !saving, matchLabels.condition, { it == secondaryRule }, { secondaryRule = it },
+                        )
+                    }
+                }
                 if (showRules) {
                     val ruleLabels = labels.rules
                     val anchor = remember { BringIntoViewRequester() }
@@ -425,6 +491,12 @@ private fun WorldInfoToggle(label: String, checked: Boolean, interactive: Boolea
         Text(label)
     }
 }
+
+private fun String.toWorldInfoKeywords(): List<String> =
+    lineSequence().map(String::trim).filter(String::isNotEmpty).distinct().toList()
+
+private fun List<String>.exceedsKeywordLimit(initial: List<String>?): Boolean =
+    this != initial && (size > WorldInfo.MAX_ENTRY_KEYWORDS || any { it.length > WorldInfo.MAX_ENTRY_TEXT })
 
 private fun WorldInfoEntry.displayTitle(): String = details.title.ifBlank {
     details.keywords.firstOrNull { it.isNotBlank() } ?: details.content.lineSequence().firstOrNull { it.isNotBlank() } ?: id

@@ -289,6 +289,59 @@ class ChatBackupsTest {
     }
 
     @Test
+    fun editedWorldInfoMatchRulesAffectPromptAndSurviveExportAndBackup() {
+        val source = WorldInfo.read("""
+            {"entries":{"4":{"uid":4,"key":["Gate"],"content":"The archive opens at noon.",
+              "keysecondary":["dust"],"selective":false,"scanDepth":9,"automationId":"fixture"}},
+             "originalData":{"entries":[{"id":4,"secondary_keys":["dust"],"selective":false,
+              "extensions":{"scan_depth":9,"automation_id":"fixture"}}]}}
+        """.trimIndent().encodeToByteArray(), "Archive")
+        val original = source.entries.single().details
+        assertTrue(original.rules.matching.secondaryKeywords.isEmpty())
+        val renamed = source.withEntry("4", original.copy(title = "Archive gate"))
+        fun record(world: WorldInfo) = JSONObject(world.original.decodeToString()).getJSONObject("entries").getJSONObject("4")
+        assertEquals("dust", record(renamed).getJSONArray("keysecondary").getString(0))
+        assertFalse(record(renamed).getBoolean("selective"))
+
+        val match = WorldInfoMatching(true, true, 2, listOf("Moon", "Atlas"), LoreSecondaryRule.All)
+        val edited = source.withEntry("4", original.copy(rules = original.rules.copy(matching = match)))
+        val exported = JSONObject(edited.original.decodeToString())
+        val mirror = exported.getJSONObject("originalData").getJSONArray("entries").getJSONObject(0)
+        val extensions = mirror.getJSONObject("extensions")
+        assertTrue(record(edited).getBoolean("matchWholeWords"))
+        assertEquals("fixture", record(edited).getString("automationId"))
+        assertTrue(mirror.getBoolean("selective"))
+        assertEquals("Atlas", mirror.getJSONArray("secondary_keys").getString(1))
+        assertTrue(extensions.getBoolean("case_sensitive"))
+        assertEquals(2, extensions.getInt("scan_depth"))
+        assertEquals(3, extensions.getInt("selectiveLogic"))
+        assertEquals("fixture", extensions.getString("automation_id"))
+
+        val restored = requireNotNull(roundTrip(ChatBackup(null, emptyList(), worldInfo = edited)).worldInfo)
+        assertEquals(match, restored.entries.single().details.rules.matching)
+        fun matches(book: WorldInfo, vararg messages: String) =
+            chatContext(null, messages.map { ChatTurn("user", it) }, worldInfo = book.lore)
+                .any { original.content in it.content }
+
+        val reopened = WorldInfo.read(edited.original, "Archive")
+        assertTrue(matches(reopened, "Moon and Atlas.", "Gate."))
+        assertFalse(matches(reopened, "Moon and Atlas.", "Welcome.", "Gate."))
+        assertFalse(matches(reopened, "Gates, Moon, Atlas."))
+        assertFalse(matches(reopened, "gate, Moon, Atlas."))
+        assertFalse(matches(reopened, "Gate, Moon."))
+        val zero = restored.withEntry("4", original.copy(rules = original.rules.copy(matching = match.copy(scanDepth = 0))))
+        assertFalse(matches(zero, "Gate, Moon, Atlas."))
+        val cleared = restored.withEntry("4", original.copy(rules = original.rules.copy(
+            matching = match.copy(scanDepth = null, secondaryKeywords = emptyList()),
+        )))
+        assertTrue(record(cleared).isNull("scanDepth"))
+        assertFalse(record(cleared).getBoolean("selective"))
+        assertTrue(matches(cleared, "Gate."))
+        val invalid = original.copy(rules = original.rules.copy(matching = match.copy(scanDepth = WorldInfo.MAX_SCAN_DEPTH + 1)))
+        assertThrows(IllegalArgumentException::class.java) { source.withEntry("4", invalid) }
+    }
+
+    @Test
     fun rejectsArchivesWithUnexpectedPathsOrMissingCards() {
         val metadata = """{"format":"nicecard-conversation","version":1,"card":"card.png","messages":[]}"""
         assertThrows(IllegalArgumentException::class.java) {

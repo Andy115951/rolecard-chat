@@ -147,6 +147,7 @@ import app.nicecard.tavern.ui.SavedConnections
 import app.nicecard.tavern.ui.WorldInfoDialog
 import app.nicecard.tavern.ui.WorldInfoEntryLabels
 import app.nicecard.tavern.ui.WorldInfoLabels
+import app.nicecard.tavern.ui.WorldInfoMatchingLabels
 import app.nicecard.tavern.ui.WorldInfoPlacement
 import app.nicecard.tavern.ui.WorldInfoRuleLabels
 import app.nicecard.tavern.ui.WorldInfoSourceLabels
@@ -1612,6 +1613,23 @@ private fun worldInfoLabels(): WorldInfoLabels {
             remove = stringResource(R.string.world_entry_remove),
             confirmRemove = stringResource(R.string.world_entry_confirm_remove),
             removeMessage = stringResource(R.string.world_entry_remove_message),
+            matching = WorldInfoMatchingLabels(
+                show = stringResource(R.string.world_matching_show),
+                hide = stringResource(R.string.world_matching_hide),
+                wholeWords = stringResource(R.string.world_matching_whole_words),
+                caseSensitive = stringResource(R.string.world_matching_case),
+                scanDepth = stringResource(R.string.world_matching_scan_depth),
+                scanDepthHint = stringResource(R.string.world_matching_scan_hint),
+                invalidScanDepth = stringResource(R.string.world_matching_invalid_scan, WorldInfo.MAX_SCAN_DEPTH),
+                secondaryKeywords = stringResource(R.string.world_matching_secondary),
+                secondaryCondition = stringResource(R.string.world_matching_condition),
+                condition = { context.getString(when (it) {
+                    LoreSecondaryRule.Any -> R.string.world_matching_any
+                    LoreSecondaryRule.NotAll -> R.string.world_matching_not_all
+                    LoreSecondaryRule.None -> R.string.world_matching_none
+                    LoreSecondaryRule.All -> R.string.world_matching_all
+                }) },
+            ),
             rules = WorldInfoRuleLabels(
                 show = stringResource(R.string.world_rules_show),
                 hide = stringResource(R.string.world_rules_hide),

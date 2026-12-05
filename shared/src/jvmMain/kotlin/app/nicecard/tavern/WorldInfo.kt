@@ -14,8 +14,7 @@ data class WorldInfoEntryDetails(
     fun validFor(previous: WorldInfoEntryDetails?): Boolean =
         (title == previous?.title || title.length <= WorldInfo.MAX_ENTRY_TITLE) &&
             (content == previous?.content || content.length <= WorldInfo.MAX_ENTRY_TEXT) &&
-            (keywords == previous?.keywords || keywords.size <= WorldInfo.MAX_ENTRY_KEYWORDS &&
-                keywords.all { it.length <= WorldInfo.MAX_ENTRY_TEXT }) &&
+            keywords.validKeywords(previous?.keywords) &&
             content.isNotBlank() && (!enabled || alwaysOn || keywords.any { it.isNotBlank() }) &&
             rules.validFor(previous?.rules)
 }
@@ -24,11 +23,28 @@ data class WorldInfoEntryRules(
     val position: LorePosition? = LorePosition.BeforeCharacter,
     val matchSources: Set<LoreSource> = emptySet(),
     val generationTriggers: Set<String> = emptySet(),
+    val matching: WorldInfoMatching = WorldInfoMatching(),
 ) {
     internal fun validFor(previous: WorldInfoEntryRules?): Boolean =
         (position != null || previous != null && previous.position == null) &&
-            (position !is LorePosition.InChat || position.depth in 0..WorldInfo.MAX_INSERTION_DEPTH)
+            (position !is LorePosition.InChat || position.depth in 0..WorldInfo.MAX_INSERTION_DEPTH) &&
+            matching.validFor(previous?.matching)
 }
+
+data class WorldInfoMatching(
+    val caseSensitive: Boolean = false,
+    val wholeWords: Boolean = false,
+    val scanDepth: Int? = null,
+    val secondaryKeywords: List<String> = emptyList(),
+    val secondaryRule: LoreSecondaryRule = LoreSecondaryRule.Any,
+) {
+    internal fun validFor(previous: WorldInfoMatching?): Boolean =
+        (scanDepth == null || scanDepth in 0..WorldInfo.MAX_SCAN_DEPTH) &&
+            secondaryKeywords.validKeywords(previous?.secondaryKeywords)
+}
+
+private fun List<String>.validKeywords(previous: List<String>?): Boolean =
+    this == previous || size <= WorldInfo.MAX_ENTRY_KEYWORDS && all { it.length <= WorldInfo.MAX_ENTRY_TEXT }
 
 data class WorldInfoEntry(val id: String, val details: WorldInfoEntryDetails)
 
@@ -112,6 +128,7 @@ class WorldInfo private constructor(
         const val MAX_ENTRY_TEXT = 12_000
         const val MAX_ENTRY_KEYWORDS = 64
         const val MAX_INSERTION_DEPTH = 10_000
+        const val MAX_SCAN_DEPTH = 12
         private const val MAX_ENTRIES = 128
 
         fun create(name: String): WorldInfo = read("""{"entries":{}}""".encodeToByteArray(), name)
@@ -153,6 +170,15 @@ class WorldInfo private constructor(
                     sillyTavernLorePosition(LorePosition.BeforeCharacter),
                     loreSources(standaloneLoreSources),
                     sillyTavernTriggers(),
+                    WorldInfoMatching(
+                        caseSensitive = optBoolean("caseSensitive"),
+                        wholeWords = optBoolean("matchWholeWords"),
+                        scanDepth = optInt("scanDepth", -1).takeIf { it >= 0 }?.coerceAtMost(MAX_SCAN_DEPTH),
+                        secondaryKeywords = if (optBoolean("selective", true)) {
+                            optJSONArray("keysecondary")?.stringValues().orEmpty()
+                        } else emptyList(),
+                        secondaryRule = secondaryLoreRule(optInt("selectiveLogic")),
+                    ),
                 ),
             )
         }
@@ -171,7 +197,8 @@ class WorldInfo private constructor(
                     val text = details.content
                     val primary = entry.getJSONArray("key").keywords()
                     if (!details.enabled || text.isBlank()) continue
-                    val secondary = if (entry.optBoolean("selective", true)) {
+                    val matching = details.rules.matching
+                    val secondary = if (matching.secondaryKeywords.isNotEmpty()) {
                         entry.optJSONArray("keysecondary")?.keywords().orEmpty()
                     } else emptyList()
                     val position = details.rules.position
@@ -190,12 +217,12 @@ class WorldInfo private constructor(
                         secondary = secondary,
                         content = text.take(MAX_ENTRY_TEXT),
                         alwaysOn = details.alwaysOn,
-                        caseSensitive = entry.optBoolean("caseSensitive"),
+                        caseSensitive = matching.caseSensitive,
                         order = entry.optInt("order", 100),
                         position = position,
-                        scanDepth = entry.optInt("scanDepth", -1).takeIf { it >= 0 }?.coerceAtMost(12),
-                        matchWholeWords = entry.optBoolean("matchWholeWords"),
-                        secondaryRule = secondaryLoreRule(entry.optInt("selectiveLogic")),
+                        scanDepth = matching.scanDepth,
+                        matchWholeWords = matching.wholeWords,
+                        secondaryRule = matching.secondaryRule,
                         excludeRecursion = entry.optBoolean("excludeRecursion"),
                         preventRecursion = entry.optBoolean("preventRecursion"),
                         matchSources = details.rules.matchSources,
@@ -205,7 +232,7 @@ class WorldInfo private constructor(
             }.sortedBy { it.order }
             val label = cleanConversationTitle(name).ifBlank { "World Info" }
             val originalBook = root.optJSONObject("originalData")
-            val depth = (originalBook?.optInt("scan_depth", 4) ?: 4).coerceIn(0, 12)
+            val depth = (originalBook?.optInt("scan_depth", 4) ?: 4).coerceIn(0, MAX_SCAN_DEPTH)
             return WorldInfo(
                 label, bytes, LoreBook(lore, depth, originalBook?.optBoolean("recursive_scanning") == true), limited,
                 editable, canAddEntry = entries.length() < MAX_ENTRIES,
@@ -216,6 +243,8 @@ class WorldInfo private constructor(
             (0 until minOf(MAX_ENTRY_KEYWORDS, length())).mapNotNull { index ->
                 (get(index) as String).trim().take(MAX_ENTRY_TEXT).takeIf { it.isNotEmpty() }
             }.distinct()
+
+        private fun JSONArray.stringValues(): List<String> = (0 until length()).mapNotNull { opt(it) as? String }
 
         private fun JSONObject.requiresAdvancedMatching(): Boolean =
             (optBoolean("useProbability", true) && optDouble("probability", 100.0) < 100) ||
@@ -255,6 +284,43 @@ private fun updateRules(entry: JSONObject, mirror: JSONObject?, previous: WorldI
         val triggers = JSONArray(updated.generationTriggers.toList())
         entry.put("triggers", triggers)
         extensions?.put("triggers", triggers)
+    }
+    updateMatching(entry, mirror, extensions, previous.matching, updated.matching)
+}
+
+private fun updateMatching(
+    entry: JSONObject,
+    mirror: JSONObject?,
+    extensions: JSONObject?,
+    before: WorldInfoMatching,
+    after: WorldInfoMatching,
+) {
+    if (after.caseSensitive != before.caseSensitive) {
+        entry.put("caseSensitive", after.caseSensitive)
+        extensions?.put("case_sensitive", after.caseSensitive)
+    }
+    if (after.wholeWords != before.wholeWords) {
+        entry.put("matchWholeWords", after.wholeWords)
+        extensions?.put("match_whole_words", after.wholeWords)
+    }
+    if (after.scanDepth != before.scanDepth) {
+        val depth = after.scanDepth ?: JSONObject.NULL
+        entry.put("scanDepth", depth)
+        extensions?.put("scan_depth", depth)
+    }
+    if (after.secondaryKeywords != before.secondaryKeywords) {
+        val keys = JSONArray(after.secondaryKeywords)
+        val selective = after.secondaryKeywords.isNotEmpty()
+        entry.put("keysecondary", keys).put("selective", selective)
+        mirror?.put("secondary_keys", keys)?.put("selective", selective)
+    }
+    if (after.secondaryRule != before.secondaryRule ||
+        after.secondaryKeywords != before.secondaryKeywords && entry.optInt("selectiveLogic") !in 0..3
+    ) {
+        val code = after.secondaryRule.ordinal
+        entry.put("selectiveLogic", code)
+        mirror?.put("selectiveLogic", code)
+        extensions?.put("selectiveLogic", code)
     }
 }
 
