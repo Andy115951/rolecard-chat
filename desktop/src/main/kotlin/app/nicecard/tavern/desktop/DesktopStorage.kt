@@ -47,9 +47,9 @@ internal data class DesktopSession(
 }
 
 internal class DesktopStorage(private val root: Path) {
-    val savedUserRoles = SavedUserRoles(root.resolve("user-roles.json"))
+    val savedUserRoles = SavedUserRoles(root.resolve("user-roles.json"), ::publishedLibraries)
     val savedCharacters = SavedCharacterCards(root.resolve(SAVED_CARDS)) {
-        if (root.exists()) directories(root).filter { it.isPublishedLibrary() }.map { it.resolve(SAVED_CARDS) } else emptyList()
+        publishedLibraries().map { it.resolve(SAVED_CARDS) }
     }
 
     fun list(): List<SessionSummary> {
@@ -172,8 +172,14 @@ internal class DesktopStorage(private val root: Path) {
         val sessions = list()
         val index = sessions.map { LibraryChat(it.updatedAt, it.isArchived, it.isPinned) }
         val cards = savedCharacters.ids()
+        val roles = savedUserRoles.load()
         writeAtomically(file) { output ->
-            ChatLibrary.write(output, index, cards.size, { savedCharacters.read(cards[it]) }) { position ->
+            ChatLibrary.write(
+                output, index,
+                savedCardCount = cards.size,
+                cardAt = { savedCharacters.read(cards[it]) },
+                savedRoles = roles,
+            ) { position ->
                 currentCoroutineContext().ensureActive()
                 val session = sessions[position]
                 readArchive(session.id).copy(title = session.title)
@@ -187,7 +193,7 @@ internal class DesktopStorage(private val root: Path) {
         try {
             val stagedStorage = DesktopStorage(staging)
             val restoreCard = savedCharacters.restoredCardWriter { stagedStorage.savedCharacters }
-            val importedChats = ChatLibrary.read(
+            val imported = ChatLibrary.read(
                 source,
                 restoreCard = { bytes ->
                     currentCoroutineContext().ensureActive()
@@ -198,7 +204,8 @@ internal class DesktopStorage(private val root: Path) {
                 stagedStorage.create(backup, record)
             }
             currentCoroutineContext().ensureActive()
-            if (importedChats == 0 && stagedStorage.savedCharacters.ids().isEmpty()) return
+            val rolesAdded = savedUserRoles.stageRestore(imported.savedRoles) { staging }
+            if (imported.chatCount == 0 && stagedStorage.savedCharacters.ids().isEmpty() && !rolesAdded) return
             val published = root.resolve("library-" + UUID.randomUUID())
             try {
                 Files.move(staging, published, StandardCopyOption.ATOMIC_MOVE)
@@ -295,6 +302,9 @@ internal class DesktopStorage(private val root: Path) {
 
     private fun directories(parent: Path): List<Path> =
         Files.list(parent).use { stream -> stream.filter { it.isDirectory() }.toList() }
+
+    private fun publishedLibraries(): List<Path> =
+        if (root.exists()) directories(root).filter { it.isPublishedLibrary() } else emptyList()
 
     private fun Path.isPublishedLibrary(): Boolean = fileName.toString().startsWith("library-")
 

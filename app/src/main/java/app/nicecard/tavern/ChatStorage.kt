@@ -292,6 +292,7 @@ internal class ChatStorage(private val context: Context) {
     private val restoredCardRoot = context.filesDir.toPath().resolve("restored-character-cards")
     @Volatile private var restoredCardFolders = emptyList<Path>()
     val savedCharacters = SavedCharacterCards(context.filesDir.toPath().resolve("saved-characters")) { restoredCardFolders }
+    val savedUserRoles = SavedUserRoles(context.filesDir.toPath().resolve("user-roles.json")) { restoredCardFolders }
     val dao = db.dao()
 
     fun loadDraft(id: String, afterUserTurn: Int): String =
@@ -435,7 +436,7 @@ internal class ChatStorage(private val context: Context) {
         val restoreCard = savedCharacters.restoredCardWriter { stagedCards.value }
         try {
             db.withTransaction {
-                ChatLibrary.read(
+                val imported = ChatLibrary.read(
                     source,
                     restoreCard = { bytes -> restoreCard(bytes) },
                 ) { record, backup ->
@@ -445,6 +446,7 @@ internal class ChatStorage(private val context: Context) {
                     )
                     if (card != null) importedCards.add(originalCard(conversation))
                 }
+                savedUserRoles.stageRestore(imported.savedRoles) { staging.value }
                 // The DB transaction publishes the batch together with the imported conversations.
                 if (staging.isInitialized()) dao.insertRestoredCardBatch(RestoredCardBatch(staging.value.fileName.toString()))
             }

@@ -236,7 +236,7 @@
     <string name="history_imported">Opened as a new conversation.</string>
     <string name="backup_exported">Chat backup saved.</string>
     <string name="sillytavern_exported">SillyTavern chat saved.</string>
-    <string name="export_library">Back up chats and cards</string>
+    <string name="export_library">Export library backup</string>
     <string name="library_restored">Backup restored.</string>
     <string name="card_exported">Character card saved.</string>
     <string name="error_import_history">Couldn’t import this chat. Choose a NiceCard ZIP backup or a one-on-one SillyTavern JSONL file up to 8 MB.</string>

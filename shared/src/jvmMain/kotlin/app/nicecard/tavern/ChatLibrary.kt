@@ -13,9 +13,12 @@ import java.util.zip.ZipOutputStream
 
 data class LibraryChat(val updatedAt: Long, val archived: Boolean, val pinned: Boolean = false)
 
+data class RestoredLibrary(val chatCount: Int, val savedRoles: List<UserRole>)
+
 object ChatLibrary {
     private const val FORMAT = "nicecard-library"
     private const val INDEX = "library.json"
+    private const val SAVED_ROLES = "user-roles.json"
     private const val MAX_INDEX_BYTES = 1024 * 1024
     private const val MAX_CHATS = 10_000
     private const val MAX_SAVED_CARDS = 10_000
@@ -39,11 +42,18 @@ object ChatLibrary {
         chats: List<LibraryChat>,
         savedCardCount: Int = 0,
         cardAt: suspend (Int) -> ByteArray = { error("Missing saved card") },
+        savedRoles: List<UserRole> = emptyList(),
         backupAt: suspend (Int) -> ChatBackup,
     ) {
         ZipOutputStream(destination).use { zip ->
             require(chats.size <= MAX_CHATS && savedCardCount in 0..MAX_SAVED_CARDS)
-            require(chats.isNotEmpty() || savedCardCount > 0)
+            require(chats.isNotEmpty() || savedCardCount > 0 || savedRoles.isNotEmpty())
+            val roleData = if (savedRoles.isEmpty()) null else UserRoleSnapshot(savedRoles).encode()
+            val version = when {
+                roleData != null -> 3
+                savedCardCount > 0 -> 2
+                else -> 1
+            }
             val entries = JSONArray()
             chats.forEach { chat ->
                 require(chat.updatedAt >= 0)
@@ -52,7 +62,7 @@ object ChatLibrary {
                 entries.put(entry)
             }
             val index = JSONObject().put("format", FORMAT)
-                .put("version", if (savedCardCount == 0) 1 else 2)
+                .put("version", version)
                 .put("chats", entries)
             if (savedCardCount > 0) index.put("savedCards", savedCardCount)
             zip.putNextEntry(ZipEntry(INDEX))
@@ -77,26 +87,35 @@ object ChatLibrary {
                 zip.write(bytes)
                 zip.closeEntry()
             }
+            if (roleData != null) {
+                zip.putNextEntry(ZipEntry(SAVED_ROLES))
+                zip.write(roleData)
+                zip.closeEntry()
+            }
         }
     }
 
-    // The caller publishes the conversations and saved cards only after validation succeeds.
+    // The caller publishes conversations, cards, and roles only after validation succeeds.
     suspend fun read(
         source: InputStream,
         restoreCard: suspend (ByteArray) -> Unit = { error("Saved cards are unsupported") },
         restore: suspend (LibraryChat, ChatBackup) -> Unit,
-    ): Int =
+    ): RestoredLibrary =
         ZipInputStream(source).use { zip ->
             require(zip.nextEntry?.name == INDEX)
             val index = JSONObject(zip.readBounded(MAX_INDEX_BYTES).decodeToString(throwOnInvalidSequence = true))
             require(index.get("format") == FORMAT)
-            val savedCardCount = when (index.get("version")) {
+            val version = index.get("version")
+            val savedCardCount = when (version) {
                 1 -> 0
                 2 -> (index.get("savedCards") as Int).also { require(it in 1..MAX_SAVED_CARDS) }
+                3 -> if (index.has("savedCards")) {
+                    (index.get("savedCards") as Int).also { require(it in 1..MAX_SAVED_CARDS) }
+                } else 0
                 else -> error("Unsupported library backup version")
             }
             val chats = index.getJSONArray("chats")
-            require(chats.length() <= MAX_CHATS && (chats.length() > 0 || savedCardCount > 0))
+            require(chats.length() <= MAX_CHATS && (chats.length() > 0 || savedCardCount > 0 || version == 3))
             val buffer = ByteArray(8192)
             repeat(chats.length()) { position ->
                 val metadata = chats.getJSONObject(position)
@@ -120,8 +139,13 @@ object ChatLibrary {
                 CharacterCards.read(bytes)
                 restoreCard(bytes)
             }
+            val roles = if (version == 3) {
+                val entry = requireNotNull(zip.nextEntry)
+                require(entry.name == SAVED_ROLES && entry.size in -1L..UserRoleSnapshot.MAX_BYTES.toLong())
+                UserRoleSnapshot.read(zip).roles.also { require(it.isNotEmpty()) }
+            } else emptyList()
             require(zip.nextEntry == null)
-            chats.length()
+            RestoredLibrary(chats.length(), roles)
         }
 
     private fun chatEntry(position: Int): String = "chats/" + (position + 1) + ".zip"

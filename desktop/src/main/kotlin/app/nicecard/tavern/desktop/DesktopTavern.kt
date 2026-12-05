@@ -382,10 +382,13 @@ internal class DesktopTavern(
             }
             if (session == null) {
                 refresh()
-                val hasSavedCharacters = withContext(Dispatchers.IO) { storage.savedCharacters.ids().isNotEmpty() }
+                val (hasSavedCharacters, roles) = withContext(Dispatchers.IO) {
+                    storage.savedCharacters.ids().isNotEmpty() to storage.savedUserRoles.load()
+                }
                 state.update {
                     it.copy(
                         hasSavedCharacters = hasSavedCharacters,
+                        savedUserRoles = roles,
                         characterLibraryRevision = it.characterLibraryRevision + 1,
                         feedback = tr("Backup restored.", "备份已恢复。"),
                     )

@@ -93,7 +93,7 @@ Desktop chat files live in the app’s Application Support folder. The connectio
 
 Open a chat and choose **More → Import and export → Export chat backup** to save a ZIP containing its title, messages and current card if present. Use **Import chat or backup** on the home screen to open a ZIP as a new conversation. You can also export the card separately as PNG or JSON.
 
-Choose **Back up chats and cards** to save your conversations and independently saved character cards in one ZIP. On the other device, choose **Import chat or backup** and open the ZIP. Conversations restore as new copies with their pinned status, archive status, and activity time. Identical saved cards are kept once. Backups with saved cards require a build that supports this feature.
+Choose **Export library backup** to save chats, independently saved cards, and reusable roles in one ZIP. On the other device, choose **Import chat or backup** and open the ZIP. Chats restore as new copies with their pinned status, archive status, and activity time. Saved cards and roles are merged into the existing library. Identical copies are kept once. Backups that include reusable roles require a build that supports them.
 
 **Import chat or backup** also opens one-on-one SillyTavern JSONL files up to 8 MB, preserving message order and reply alternatives. To continue with a character, open a chat with that character and choose **More → Import and export → Import SillyTavern chat**. The imported conversation uses the current card and the filename as its title. System rows, attachments, and per-chat overrides are skipped.
 

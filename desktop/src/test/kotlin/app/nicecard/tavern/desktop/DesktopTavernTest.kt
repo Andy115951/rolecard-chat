@@ -765,17 +765,76 @@ class DesktopTavernTest {
             Files.newInputStream(archive).use { reopened.restoreLibrary(it) }
             assertEquals(folderCount, Files.list(targetRoot).use { it.count() })
 
+            val savedRole = UserRole("Mira", "Draws imaginary maps.")
+            reopened.savedUserRoles.save(savedRole)
             val merged = root.resolve("merged.zip")
             reopened.exportLibrary(merged)
             val restored = DesktopStorage(root.resolve("restored"))
             Files.newInputStream(merged).use { restored.restoreLibrary(it) }
             assertEquals(listOf("Existing chat"), restored.list().map { it.title })
             assertEquals(reopened.savedCharacters.ids().toSet(), restored.savedCharacters.ids().toSet())
+            assertEquals(listOf(savedRole), restored.savedUserRoles.load())
             restored.savedCharacters.remove(characterCardId(otherCard))
             assertEquals(listOf(characterCardId(card)), restored.savedCharacters.ids())
         } finally {
             scope.cancel()
         }
+    }
+
+    @Test
+    fun backsUpRolesWithoutChatsAndMergesThemWithLocalRoles() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val source = DesktopStorage(root.resolve("source"))
+        val shared = UserRole("Mira", "Draws imaginary maps.")
+        val imported = UserRole("Mira", "Sketches imaginary birds.")
+        val local = UserRole("Rowan", "Collects fictional star charts.")
+        source.savedUserRoles.save(imported)
+        source.savedUserRoles.save(shared)
+        val archive = root.resolve("roles-only.zip")
+        source.exportLibrary(archive)
+
+        val targetRoot = root.resolve("target")
+        val target = DesktopStorage(targetRoot)
+        target.savedUserRoles.save(local)
+        target.savedUserRoles.save(shared)
+        // Restore twice before loading, as if an app quit right after publication.
+        repeat(2) { Files.newInputStream(archive).use { target.restoreLibrary(it) } }
+
+        val reopened = DesktopStorage(targetRoot)
+        assertEquals(listOf(shared, local, imported), reopened.savedUserRoles.load())
+        assertTrue(reopened.savedCharacters.ids().isEmpty())
+        assertTrue(reopened.list().isEmpty())
+        reopened.savedUserRoles.remove(imported)
+        assertEquals(listOf(shared, local), DesktopStorage(targetRoot).savedUserRoles.load())
+    }
+
+    @Test
+    fun invalidRolesRollBackChatsAndCardsInTheSameBackup() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val archive = ByteArrayOutputStream()
+        val card = CharacterCards.create("Atlas", "Draws fictional maps.", "")
+        val chat = ByteArrayOutputStream().also { ChatBackups.write(it, ChatBackup(null, emptyList(), title = "Chat")) }
+        ZipOutputStream(archive).use { zip ->
+            val index = """{"format":"nicecard-library","version":3,"chats":[{"updatedAt":1000,"archived":false}],"savedCards":1}"""
+            val invalid = """{"version":1,"roles":[{"name":"","description":""}]}"""
+            for ((name, bytes) in listOf(
+                "library.json" to index.encodeToByteArray(),
+                "chats/1.zip" to chat.toByteArray(),
+                "cards/1.card" to card,
+                "user-roles.json" to invalid.encodeToByteArray(),
+            )) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+        }
+        val target = DesktopStorage(root.resolve("target"))
+        val local = UserRole("Mira", "Draws imaginary maps.")
+        target.savedUserRoles.save(local)
+        assertTrue(runCatching { target.restoreLibrary(archive.toByteArray().inputStream()) }.isFailure)
+        assertTrue(target.list().isEmpty())
+        assertTrue(target.savedCharacters.ids().isEmpty())
+        assertEquals(listOf(local), target.savedUserRoles.load())
     }
 
     @Test

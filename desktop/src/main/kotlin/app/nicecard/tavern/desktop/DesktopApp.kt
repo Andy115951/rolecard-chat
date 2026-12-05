@@ -329,14 +329,14 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                         },
                         enabled = interactive,
                     ) { Text(tr("Import chat or backup", "导入聊天或备份")) }
-                    if (state.sessions.isNotEmpty() || state.hasSavedCharacters) {
+                    if (state.sessions.isNotEmpty() || state.hasSavedCharacters || state.savedUserRoles.isNotEmpty()) {
                         TextButton(
                             onClick = {
-                                chooseFile(tr("Back up chats and cards", "备份会话和角色库"), backupFileFilter(), "nicecard-library.zip")
+                                chooseFile(tr("Export library backup", "导出整库备份"), backupFileFilter(), "nicecard-library.zip")
                                     ?.let(tavern::exportLibrary)
                             },
                             enabled = interactive,
-                        ) { Text(tr("Back up chats and cards", "备份会话和角色库")) }
+                        ) { Text(tr("Export library backup", "导出整库备份")) }
                     }
                     if (!wide && state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     HorizontalDivider()

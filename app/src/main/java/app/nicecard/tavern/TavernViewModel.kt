@@ -74,7 +74,7 @@ internal data class TavernState(
 internal class TavernViewModel(private val app: Application) : AndroidViewModel(app) {
     private val storage = ChatStorage(app)
     private val savedCharacters = storage.savedCharacters
-    private val savedUserRoles = SavedUserRoles(app.filesDir.toPath().resolve("user-roles.json"))
+    private val savedUserRoles = storage.savedUserRoles
     private val connections = ConnectionStore(app)
     private val modelClient = ModelClient()
     private val mutable = MutableStateFlow(TavernState())
@@ -367,10 +367,13 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
         if (imported == null) {
             refreshConversations()
-            val hasSavedCharacters = withContext(Dispatchers.IO) { savedCharacters.ids().isNotEmpty() }
+            val (hasSavedCharacters, roles) = withContext(Dispatchers.IO) {
+                savedCharacters.ids().isNotEmpty() to savedUserRoles.load()
+            }
             mutable.update {
                 it.copy(
                     hasSavedCharacters = hasSavedCharacters,
+                    savedUserRoles = roles,
                     characterLibraryRevision = it.characterLibraryRevision + 1,
                     notice = R.string.library_restored,
                 )
@@ -409,7 +412,13 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             val cards = savedCharacters.ids()
             val staged = File.createTempFile("nicecard-library-", ".zip", app.cacheDir)
             try {
-                ChatLibrary.write(staged.outputStream(), index, cards.size, { savedCharacters.read(cards[it]) }) { position ->
+                val roles = savedUserRoles.load()
+                ChatLibrary.write(
+                    staged.outputStream(), index,
+                    savedCardCount = cards.size,
+                    cardAt = { savedCharacters.read(cards[it]) },
+                    savedRoles = roles,
+                ) { position ->
                     readBackup(conversations[position])
                 }
                 requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).use { destination ->
