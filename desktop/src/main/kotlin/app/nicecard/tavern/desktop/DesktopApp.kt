@@ -91,6 +91,7 @@ import app.nicecard.tavern.ui.ChatModelLabels
 import app.nicecard.tavern.ui.ChatModelPicker
 import app.nicecard.tavern.ui.ConnectionTestControls
 import app.nicecard.tavern.ui.CharacterDialog
+import app.nicecard.tavern.ui.CharacterAvatar
 import app.nicecard.tavern.ui.CharacterCardInfoDialog
 import app.nicecard.tavern.ui.CharacterCardInfoLabels
 import app.nicecard.tavern.ui.CharacterLabels
@@ -285,6 +286,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                             language = java.util.Locale.getDefault().language,
                             load = tavern::listCharacters,
                             loadCard = tavern::loadLibraryCard,
+                            loadPortrait = { character -> tavern.readLibraryPortrait(character)?.let(::decodeCardPortrait) },
                             loadEditor = tavern::loadLibraryCharacterEditor,
                             sourceLabel = { recent ->
                                 val activity = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(recent.updatedAt)
@@ -417,14 +419,25 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                 enabled = interactive,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                                    Text(sessionTitle(session), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    messageMatch?.let { MessageSearchExcerpt(it) }
-                                    val activity = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(session.updatedAt)
-                                    Text(
-                                        if (session.isPinned) tr("Pinned · $activity", "已置顶 · $activity") else activity,
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
+                                Row(
+                                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    val title = sessionTitle(session)
+                                    CharacterAvatar(title, imageKey = session.id, size = 34.dp) {
+                                        tavern.readSessionPortrait(session.id)?.let(::decodeCardPortrait)
+                                    }
+                                    Column(Modifier.weight(1f)) {
+                                        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        messageMatch?.let { MessageSearchExcerpt(it) }
+                                        val activity = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                                            .format(session.updatedAt)
+                                        Text(
+                                            if (session.isPinned) tr("Pinned · $activity", "已置顶 · $activity") else activity,
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -602,8 +615,16 @@ private fun ColumnScope.ChatPane(
         tr("Continue reply", "继续写"),
         tr("Delete message", "删除消息"),
     )
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    val portraitBytes = active.backup.originalCard?.takeIf(CharacterCards::isPng)
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         if (back != null) TextButton(onClick = back) { Text(tr("Chats", "会话")) }
+        if (active.card != null) {
+            CharacterAvatar(assistant, imageKey = portraitBytes) { portraitBytes?.let(::decodeCardPortrait) }
+        }
         Column(Modifier.weight(1f)) {
             Text(
                 sessionTitle(active.summary), style = MaterialTheme.typography.headlineSmall,
@@ -806,6 +827,7 @@ private fun ColumnScope.ChatPane(
         card = active.card,
         language = java.util.Locale.getDefault().language,
         labels = characterCardInfoLabels(),
+        avatar = { CharacterAvatar(assistant, imageKey = portraitBytes) { portraitBytes?.let(::decodeCardPortrait) } },
         close = { showCardDetails = false },
     )
 

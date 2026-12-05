@@ -78,11 +78,11 @@ object ChatBackups {
         }
     }
 
-    fun readOriginalCard(file: File): ByteArray? = ZipFile(file).use { zip ->
+    fun readOriginalCard(file: File, pngOnly: Boolean = false): ByteArray? = ZipFile(file).use { zip ->
         val png = zip.getEntry(PNG)
         val json = zip.getEntry(JSON)
         require(png == null || json == null)
-        val entry = png ?: json ?: return@use null
+        val entry = (png ?: json.takeUnless { pngOnly }) ?: return@use null
         require(!entry.isDirectory && entry.size in 1L..CharacterCards.MAX_FILE_BYTES.toLong())
         zip.getInputStream(entry).use { it.readBounded(CharacterCards.MAX_FILE_BYTES) }.also {
             require(CharacterCards.isPng(it) == (png != null))

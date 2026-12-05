@@ -30,6 +30,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -84,6 +85,7 @@ internal fun <T : Any> CharacterLibraryPicker(
     editError: String?,
     load: suspend () -> List<LibraryCharacter<T>>,
     loadCard: suspend (LibraryCharacter<T>) -> CharacterCard,
+    loadPortrait: (LibraryCharacter<T>) -> ImageBitmap?,
     loadEditor: suspend (String) -> SavedCharacterEditor,
     sourceLabel: @Composable (T) -> String,
     select: (LibraryCharacter<T>) -> Unit,
@@ -198,6 +200,13 @@ internal fun <T : Any> CharacterLibraryPicker(
             language = language,
             labels = infoLabels,
             loading = result == null || (character != null && details == null),
+            avatar = {
+                if (character != null) {
+                    CharacterAvatar(character.name, imageKey = character.takeIf { it.isPng }, size = 52.dp) {
+                        loadPortrait(character)
+                    }
+                }
+            },
             startChat = if (character != null && details?.isSuccess == true && enabled) ({
                 viewingKey = null
                 open = false
@@ -259,6 +268,13 @@ internal fun <T : Any> CharacterLibraryPicker(
                             items(matching, key = { it.libraryKey }) { character ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     DropdownMenuItem(
+                                        leadingIcon = {
+                                            CharacterAvatar(
+                                                character.name,
+                                                imageKey = character.takeIf { it.isPng },
+                                                size = 36.dp,
+                                            ) { loadPortrait(character) }
+                                        },
                                         text = {
                                             Column {
                                                 Text(character.name, maxLines = 2, overflow = TextOverflow.Ellipsis)

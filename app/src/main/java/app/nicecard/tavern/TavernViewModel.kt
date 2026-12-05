@@ -331,6 +331,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         CharacterCards.read(readLibraryCardBytes(character))
     }
 
+    fun readLibraryPortrait(character: LibraryCharacter<Conversation>): ByteArray? =
+        if (character.isPng) readLibraryCardBytes(character) else null
+
     private fun readLibraryCardBytes(character: LibraryCharacter<Conversation>): ByteArray =
         if (character.saved) savedCharacters.read(character.id)
         else requireNotNull(readCardBytes(requireNotNull(character.source))).also { check(characterCardId(it) == character.id) }

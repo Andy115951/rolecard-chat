@@ -5,7 +5,6 @@ import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Intent
-import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.os.PersistableBundle
 import androidx.activity.ComponentActivity
@@ -37,7 +36,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -68,18 +66,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -95,8 +88,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ChatHistory
 import app.nicecard.tavern.ui.ChatOption
@@ -118,6 +109,7 @@ import app.nicecard.tavern.ui.ChatModelLabels
 import app.nicecard.tavern.ui.ChatModelPicker
 import app.nicecard.tavern.ui.ConnectionTestControls
 import app.nicecard.tavern.ui.CharacterDialog
+import app.nicecard.tavern.ui.CharacterAvatar
 import app.nicecard.tavern.ui.CharacterCardInfoDialog
 import app.nicecard.tavern.ui.CharacterCardInfoLabels
 import app.nicecard.tavern.ui.CharacterLabels
@@ -708,6 +700,7 @@ private fun CharacterLibraryAction(
         language = LocalConfiguration.current.locales[0]?.language.orEmpty(),
         load = tavern::listCharacters,
         loadCard = tavern::loadLibraryCard,
+        loadPortrait = { character -> tavern.readLibraryPortrait(character)?.let(::decodeCardPortrait) },
         loadEditor = tavern::loadLibraryCharacterEditor,
         sourceLabel = { recent ->
             val activity = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(recent.updatedAt)
@@ -782,30 +775,7 @@ private fun conversationTitle(conversation: Conversation): String =
 
 @Composable
 private fun Avatar(name: String, file: File?) {
-    val bitmap by produceState<ImageBitmap?>(null, file) {
-        value = withContext(Dispatchers.IO) {
-            if (file == null) return@withContext null
-            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(file.path, opts)
-            val size = maxOf(opts.outWidth, opts.outHeight)
-            if (size !in 1..16_384) return@withContext null
-            opts.inSampleSize = (size / 128).coerceAtLeast(1)
-            opts.inJustDecodeBounds = false
-            BitmapFactory.decodeFile(file.path, opts)?.asImageBitmap()
-        }
-    }
-    Box(
-        Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
-        contentAlignment = Alignment.Center,
-    ) {
-        val image = bitmap
-        if (image == null) {
-            val initial = name.take(String(Character.toChars(name.codePointAt(0))).length)
-            Text(initial, color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.titleMedium)
-        } else {
-            Image(image, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        }
-    }
+    CharacterAvatar(name, imageKey = file) { file?.let(::decodeCardPortrait) }
 }
 
 @Composable
@@ -1077,6 +1047,7 @@ private fun ConversationScreen(
         card = chat.card,
         language = LocalConfiguration.current.locales[0]?.language.orEmpty(),
         labels = characterCardInfoLabels(),
+        avatar = { Avatar(chat.card.name, tavern.imageFile(chat.conversation)) },
         close = { showCardDetails = false },
     )
 

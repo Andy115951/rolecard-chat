@@ -352,12 +352,19 @@ internal class DesktopTavern(
     }
 
     suspend fun loadLibraryCard(character: LibraryCharacter<SessionSummary>): CharacterCard = withContext(Dispatchers.IO) {
-        val bytes = if (character.saved) storage.savedCharacters.read(character.id) else {
-            val source = requireNotNull(character.source)
-            requireNotNull(storage.readOriginalCard(source.id)).also { check(characterCardId(it) == character.id) }
-        }
-        CharacterCards.read(bytes)
+        CharacterCards.read(readLibraryCardBytes(character))
     }
+
+    fun readLibraryPortrait(character: LibraryCharacter<SessionSummary>): ByteArray? =
+        if (character.isPng) readLibraryCardBytes(character) else null
+
+    fun readSessionPortrait(id: UUID): ByteArray? = storage.readOriginalCard(id, pngOnly = true)
+
+    private fun readLibraryCardBytes(character: LibraryCharacter<SessionSummary>): ByteArray =
+        if (character.saved) storage.savedCharacters.read(character.id)
+        else requireNotNull(storage.readOriginalCard(requireNotNull(character.source).id)).also {
+            check(characterCardId(it) == character.id)
+        }
 
     fun newChatWithCharacter(character: LibraryCharacter<SessionSummary>) = work(
         tr("Couldn’t start a chat with this character.", "无法和此角色新聊。"),

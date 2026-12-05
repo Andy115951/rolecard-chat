@@ -2,6 +2,7 @@ package app.nicecard.tavern.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
@@ -14,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,6 +44,7 @@ internal fun CharacterCardInfoDialog(
     language: String,
     labels: CharacterCardInfoLabels,
     loading: Boolean = false,
+    avatar: (@Composable () -> Unit)? = null,
     startChat: (() -> Unit)? = null,
     close: () -> Unit,
 ) {
@@ -52,7 +55,15 @@ internal fun CharacterCardInfoDialog(
         onDismissRequest = close,
         modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f),
         properties = DialogProperties(usePlatformDefaultWidth = false),
-        title = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        title = {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                avatar?.invoke()
+                Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        },
         text = {
             when {
                 loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
