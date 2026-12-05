@@ -92,6 +92,8 @@ import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ChatHistory
 import app.nicecard.tavern.ui.PendingReply
+import app.nicecard.tavern.ui.LibraryRestoreDialog
+import app.nicecard.tavern.ui.LibraryRestoreLabels
 import app.nicecard.tavern.ui.ChatOption
 import app.nicecard.tavern.ui.ChatOptionsMenu
 import app.nicecard.tavern.ui.ChatRequestPreviewDialog
@@ -407,9 +409,10 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                 tr("Import chat or backup", "导入聊天或备份"),
                                 FileNameExtensionFilter(tr("Chat files (ZIP, JSONL)", "聊天文件（ZIP、JSONL）"), "zip", "jsonl"),
                             )?.let {
-                                search = ""
-                                archivedOnly = false
-                                tavern.importConversation(it, onOpened = ::showNewChat)
+                                tavern.importConversation(it) {
+                                    search = ""
+                                    showNewChat()
+                                }
                             }
                         },
                         enabled = interactive,
@@ -544,6 +547,32 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+    }
+    state.libraryRestore?.let { preview ->
+        LibraryRestoreDialog(
+            filename = preview.path.fileName.toString(),
+            overview = preview.overview,
+            labels = LibraryRestoreLabels(
+                title = tr("Restore library backup", "恢复整库备份"),
+                chats = tr("Chats", "会话"),
+                archived = tr("Archived chats", "已归档会话"),
+                cards = tr("Saved character cards", "已保存的角色卡"),
+                rolesIncluded = tr("Includes reusable roles", "包含常用身份"),
+                chatCopies = tr("Chats will be added as new copies.", "会话会作为新副本添加。"),
+                restoring = tr("Restoring backup…", "正在恢复备份…"),
+                restore = tr("Restore", "恢复"),
+                cancel = tr("Cancel", "取消"),
+            ),
+            restoring = state.busy,
+            error = state.feedback,
+            cancel = tavern::dismissLibraryRestore,
+            confirm = {
+                tavern.confirmLibraryRestore {
+                    search = ""
+                    archivedOnly = false
+                }
+            },
+        )
     }
     if (state.configuring) ConnectionDialog(tavern, state)
     if (showCreateCharacter) {

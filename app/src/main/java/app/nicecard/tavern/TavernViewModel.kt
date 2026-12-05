@@ -73,10 +73,13 @@ internal enum class SendAction(val generation: ChatGeneration = ChatGeneration.N
     Send, Retry, Next, Regenerate(ChatGeneration.Regenerate), Continue(ChatGeneration.Continue)
 }
 
+internal data class PendingLibraryRestore(val uri: Uri, val filename: String?, val overview: LibraryBackupOverview)
+
 internal data class TavernState(
     val conversations: List<Conversation> = emptyList(),
     val active: ActiveChat? = null,
     val imported: CardImport? = null,
+    val libraryRestore: PendingLibraryRestore? = null,
     val sharedCardLink: HttpUrl? = null,
     val savedUserRoles: List<UserRole> = emptyList(),
     val showConnection: Boolean = false,
@@ -504,7 +507,8 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             val name = filename ?: documentName(uri)
             requireNotNull(resolver.openInputStream(uri)).buffered().use { input ->
                 if (!withCharacter && ChatLibrary.matches(input)) {
-                    storage.restoreLibrary(input)
+                    val preview = PendingLibraryRestore(uri, name, ChatLibrary.readOverview(input))
+                    mutable.update { it.copy(libraryRestore = preview) }
                     return@withContext null
                 }
                 val backup = if (!withCharacter) {
@@ -525,7 +529,24 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 backup to backup.originalCard?.let(CharacterCards::read)
             }
         }
-        if (imported == null) {
+        val (backup, card) = imported ?: return
+        openCreatedChat(backup, card)
+        mutable.update { it.copy(notice = R.string.history_imported) }
+    }
+
+    fun dismissLibraryRestore() {
+        if (!ui.value.working) mutable.update { it.copy(libraryRestore = null, error = null) }
+    }
+
+    fun confirmLibraryRestore() {
+        val preview = ui.value.libraryRestore ?: return
+        work(R.string.error_library_restore) {
+            withContext(Dispatchers.IO) {
+                requireNotNull(app.contentResolver.openInputStream(preview.uri)).use {
+                    storage.restoreLibrary(it, preview.overview)
+                }
+            }
+            mutable.update { it.copy(libraryRestore = null, notice = R.string.library_restored) }
             refreshConversations()
             val (hasSavedCharacters, roles) = withContext(Dispatchers.IO) {
                 savedCharacters.ids().isNotEmpty() to savedUserRoles.load()
@@ -535,14 +556,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     hasSavedCharacters = hasSavedCharacters,
                     savedUserRoles = roles,
                     characterLibraryRevision = it.characterLibraryRevision + 1,
-                    notice = R.string.library_restored,
                 )
             }
-            return
         }
-        val (backup, card) = imported
-        openCreatedChat(backup, card)
-        mutable.update { it.copy(notice = R.string.history_imported) }
     }
 
     fun exportChat(uri: Uri, id: String, format: ChatExportFormat) = work(R.string.error_export) {

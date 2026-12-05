@@ -10,6 +10,7 @@ import app.nicecard.tavern.ChatDraft
 import app.nicecard.tavern.ChatReadingPosition
 import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.ChatImports
+import app.nicecard.tavern.ChatLibrary
 import app.nicecard.tavern.ChatPreviewAction
 import app.nicecard.tavern.ChatTurn
 import app.nicecard.tavern.ConnectionTest
@@ -22,6 +23,7 @@ import app.nicecard.tavern.versionsAt
 import app.nicecard.tavern.ModelClient
 import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.ModelError
+import app.nicecard.tavern.LibraryBackupOverview
 import app.nicecard.tavern.LibraryChat
 import app.nicecard.tavern.UserRole
 import app.nicecard.tavern.WorldInfo
@@ -832,7 +834,7 @@ class DesktopTavernTest {
     }
 
     @Test
-    fun restoresAnEntireBackupThroughTheChatImportAction() = runBlocking {
+    fun previewsAndConfirmsAnEntireBackupThroughTheChatImportAction() = runBlocking {
         val root = temporary.newFolder().toPath()
         val source = DesktopStorage(root.resolve("source"))
         val card = """{"spec":"chara_card_v2","spec_version":"2.0","data":{"name":"Iona"}}""".encodeToByteArray()
@@ -841,8 +843,12 @@ class DesktopTavernTest {
         source.create(ChatBackup(card, turns, replies, "Maps"), LibraryChat(5000, archived = true, pinned = true))
         val freeChat = ChatBackup(null, listOf(ChatTurn("user", "Free chat fixture")), title = "Notes")
         source.create(freeChat, LibraryChat(9000, false))
+        source.savedCharacters.save(card)
+        val role = UserRole("Mira", "Maps the fictional archive.")
+        source.savedUserRoles.save(role)
         val archive = root.resolve("renamed-backup.zip")
         source.exportLibrary(archive)
+        val originalArchive = Files.readAllBytes(archive)
 
         val target = DesktopStorage(root.resolve("target"))
         val original = target.create(ChatBackup(null, emptyList(), title = "Existing chat"))
@@ -850,7 +856,25 @@ class DesktopTavernTest {
         try {
             val tavern = DesktopTavern(scope, target, TestConnections())
             withTimeout(5_000) { tavern.state.first { !it.busy } }
-            tavern.importConversation(archive)
+            requireNotNull(tavern.open(original.summary.id)).join()
+            tavern.draft("Keep this fictional draft.")
+            requireNotNull(tavern.importConversation(archive)).join()
+            assertEquals(LibraryBackupOverview(2, 1, 1, true), tavern.state.value.libraryRestore?.overview)
+            assertEquals(listOf(original.summary), target.list())
+            assertTrue(target.savedCharacters.ids().isEmpty())
+            assertTrue(target.savedUserRoles.load().isEmpty())
+            tavern.dismissLibraryRestore()
+            assertNull(tavern.state.value.libraryRestore)
+            assertEquals("Keep this fictional draft.", tavern.state.value.draft)
+            assertEquals(listOf(original.summary), target.list())
+
+            requireNotNull(tavern.importConversation(archive)).join()
+            Files.newOutputStream(archive).use { ChatLibrary.write(it, listOf(LibraryChat(9000, false))) { freeChat } }
+            requireNotNull(tavern.confirmLibraryRestore()).join()
+            assertEquals(libraryRestoreError(), tavern.state.value.feedback)
+            assertEquals(listOf(original.summary), target.list())
+            Files.write(archive, originalArchive)
+            requireNotNull(tavern.confirmLibraryRestore()).join()
             val restored = withTimeout(5_000) { tavern.state.first { !it.busy && it.sessions.size == 3 } }
             assertEquals(original.summary, restored.sessions.single { it.title == "Existing chat" })
             val maps = restored.sessions.single { it.title == "Maps" }
@@ -867,7 +891,11 @@ class DesktopTavernTest {
             assertFalse(notes.isPinned)
             assertEquals(9000L, notes.updatedAt)
             assertEquals(freeChat.copy(title = null), target.open(notes.id).backup)
-            assertNull(restored.active)
+            assertEquals(original.summary.id, restored.active?.summary?.id)
+            assertEquals("Keep this fictional draft.", restored.draft)
+            assertEquals(listOf(role), restored.savedUserRoles)
+            assertArrayEquals(card, target.savedCharacters.read(characterCardId(card)))
+            assertNull(restored.libraryRestore)
         } finally {
             scope.cancel()
         }
@@ -927,8 +955,9 @@ class DesktopTavernTest {
         try {
             val tavern = DesktopTavern(scope, target, TestConnections())
             withTimeout(5_000) { tavern.state.first { !it.busy } }
-            tavern.importConversation(archive)
-            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            requireNotNull(tavern.importConversation(archive)).join()
+            assertEquals(LibraryBackupOverview(0, 0, 2, false), tavern.state.value.libraryRestore?.overview)
+            requireNotNull(tavern.confirmLibraryRestore()).join()
             assertEquals(listOf(existing.summary), tavern.state.value.sessions)
             assertTrue(tavern.state.value.hasSavedCharacters)
             assertNull(tavern.state.value.active)
@@ -967,6 +996,7 @@ class DesktopTavernTest {
         source.savedUserRoles.save(shared)
         val archive = root.resolve("roles-only.zip")
         source.exportLibrary(archive)
+        assertEquals(LibraryBackupOverview(0, 0, 0, true), Files.newInputStream(archive).use(ChatLibrary::readOverview))
 
         val targetRoot = root.resolve("target")
         val target = DesktopStorage(targetRoot)

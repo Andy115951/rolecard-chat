@@ -27,6 +27,7 @@ import app.nicecard.tavern.ModelClient
 import app.nicecard.tavern.ModelCatalog
 import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.GenerationSettings
+import app.nicecard.tavern.LibraryBackupOverview
 import app.nicecard.tavern.LibraryCharacter
 import app.nicecard.tavern.ModelEndpoint
 import app.nicecard.tavern.ModelError
@@ -72,6 +73,8 @@ internal data class CardSelection(
     val canSaveToLibrary: Boolean = false,
 )
 
+internal data class PendingLibraryRestore(val path: Path, val overview: LibraryBackupOverview)
+
 internal data class DesktopState(
     val sessions: List<SessionSummary> = emptyList(),
     val active: DesktopSession? = null,
@@ -82,6 +85,7 @@ internal data class DesktopState(
     val configuring: Boolean = false,
     val configurationChatId: UUID? = null,
     val cardSelection: CardSelection? = null,
+    val libraryRestore: PendingLibraryRestore? = null,
     val savedUserRoles: List<UserRole> = emptyList(),
     val pending: ReplyAction? = null,
     val draft: String = "",
@@ -490,41 +494,54 @@ internal class DesktopTavern(
             sillyTavernHistoryImportError()
         }
         return work(error) {
-            if (!drafts.flush()) return@work
-            val session = withContext(Dispatchers.IO) {
+            val backup = withContext(Dispatchers.IO) {
                 val name = path.fileName.toString()
                 Files.newInputStream(path).buffered().use { input ->
                     if (readCharacterSource == null && ChatLibrary.matches(input)) {
-                        storage.restoreLibrary(input)
+                        val preview = PendingLibraryRestore(path, ChatLibrary.readOverview(input))
+                        state.update { it.copy(libraryRestore = preview) }
                         return@withContext null
                     }
                     val source = readCharacterSource?.invoke()
-                    val backup = if (source == null) ChatImports.read(input, name)
+                    if (source == null) ChatImports.read(input, name)
                     else ChatImports.readSillyTavern(input, name, requireNotNull(source.originalCard)).copy(
                         userName = source.userName, worldInfo = source.worldInfo, userPersona = source.userPersona,
                         replyInstructions = source.replyInstructions,
                     )
-                    storage.create(backup)
                 }
-            }
-            if (session == null) {
-                refresh()
-                val (hasSavedCharacters, roles) = withContext(Dispatchers.IO) {
-                    storage.savedCharacters.ids().isNotEmpty() to storage.savedUserRoles.load()
-                }
-                state.update {
-                    it.copy(
-                        hasSavedCharacters = hasSavedCharacters,
-                        savedUserRoles = roles,
-                        characterLibraryRevision = it.characterLibraryRevision + 1,
-                        feedback = tr("Backup restored.", "备份已恢复。"),
-                    )
-                }
-                return@work
-            }
-            openNew(session)
+            } ?: return@work
+            if (!drafts.flush()) return@work
+            openNew(withContext(Dispatchers.IO) { storage.create(backup) })
             onOpened()
             feedback(tr("Opened as a new conversation.", "已导入为新会话。"))
+        }
+    }
+
+    fun dismissLibraryRestore() {
+        if (!state.value.busy) state.update { it.copy(libraryRestore = null, feedback = null) }
+    }
+
+    fun confirmLibraryRestore(onRestored: () -> Unit = {}): Job? {
+        val preview = state.value.libraryRestore ?: return null
+        return work(libraryRestoreError()) {
+            if (!drafts.flush()) return@work
+            withContext(Dispatchers.IO) {
+                Files.newInputStream(preview.path).use { storage.restoreLibrary(it, preview.overview) }
+            }
+            state.update { it.copy(libraryRestore = null) }
+            refresh()
+            val (hasSavedCharacters, roles) = withContext(Dispatchers.IO) {
+                storage.savedCharacters.ids().isNotEmpty() to storage.savedUserRoles.load()
+            }
+            state.update {
+                it.copy(
+                    hasSavedCharacters = hasSavedCharacters,
+                    savedUserRoles = roles,
+                    characterLibraryRevision = it.characterLibraryRevision + 1,
+                    feedback = tr("Backup restored.", "备份已恢复。"),
+                )
+            }
+            onRestored()
         }
     }
 
@@ -1189,6 +1206,8 @@ internal fun outputLimitError() = tr(
 private fun chatModelSaveError() = tr("Couldn’t save this chat’s model.", "无法保存此会话的模型。")
 
 internal fun newChatGenerationSaveError() = tr("Couldn’t save new chat defaults.", "无法保存新会话默认设置。")
+
+internal fun libraryRestoreError() = tr("Couldn’t restore the library backup. Check the file and try again.", "无法恢复整库备份。请检查文件后重试。")
 
 internal fun branchChatError() = tr("Couldn’t create a branch from this message.", "无法从这条消息创建分支。")
 

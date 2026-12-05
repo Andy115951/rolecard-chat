@@ -97,6 +97,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ChatHistory
 import app.nicecard.tavern.ui.PendingReply
+import app.nicecard.tavern.ui.LibraryRestoreDialog
+import app.nicecard.tavern.ui.LibraryRestoreLabels
 import app.nicecard.tavern.ui.ChatOption
 import app.nicecard.tavern.ui.ChatOptionsMenu
 import app.nicecard.tavern.ui.ChatRequestPreviewDialog
@@ -328,7 +330,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
     var archivedOnly by rememberSaveable { mutableStateOf(false) }
     var showCreateCharacter by rememberSaveable { mutableStateOf(false) }
     val readyForShare = !state.working && !state.streaming && !state.showConnection &&
-        state.imported == null && !showCreateCharacter
+        state.imported == null && state.libraryRestore == null && !showCreateCharacter
     LaunchedEffect(pendingShared, readyForShare, state.sharedCardLink) {
         if (pendingShared != null && readyForShare && state.sharedCardLink == null &&
             tavern.importSharedDocument(pendingShared.uri, pendingShared.mimeType) != null
@@ -495,6 +497,27 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
                 tavern::chooseOpeningRole, tavern::dismissImport, tavern::confirmImport, tavern::saveImportedCard,
             )
         }
+    }
+    state.libraryRestore?.let { preview ->
+        LibraryRestoreDialog(
+            filename = preview.filename,
+            overview = preview.overview,
+            labels = LibraryRestoreLabels(
+                title = stringResource(R.string.restore_library_title),
+                chats = stringResource(R.string.view_chats),
+                archived = stringResource(R.string.archived_chats),
+                cards = stringResource(R.string.restore_library_cards),
+                rolesIncluded = stringResource(R.string.restore_library_roles),
+                chatCopies = stringResource(R.string.restore_library_chat_copies),
+                restoring = stringResource(R.string.restoring_library),
+                restore = stringResource(R.string.restore_library_action),
+                cancel = stringResource(R.string.cancel),
+            ),
+            restoring = state.working,
+            error = state.error?.takeIf { it == R.string.error_library_restore }?.let { stringResource(it) },
+            cancel = tavern::dismissLibraryRestore,
+            confirm = tavern::confirmLibraryRestore,
+        )
     }
     state.sharedCardLink?.let { link ->
         key(link) {

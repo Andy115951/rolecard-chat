@@ -369,6 +369,13 @@
     <string name="markdown_exported">Markdown file saved.</string>
     <string name="export_library">Export library backup</string>
     <string name="library_restored">Backup restored.</string>
+    <string name="restore_library_title">Restore library backup</string>
+    <string name="restore_library_cards">Saved character cards</string>
+    <string name="restore_library_roles">Includes reusable roles</string>
+    <string name="restore_library_chat_copies">Chats will be added as new copies.</string>
+    <string name="restoring_library">Restoring backup…</string>
+    <string name="restore_library_action">Restore</string>
+    <string name="error_library_restore">Couldn’t restore the library backup. Check the file and try again.</string>
     <string name="card_exported">Character card saved.</string>
     <string name="error_import_history">Couldn’t import this chat. Choose a NiceCard ZIP backup or a one-on-one SillyTavern JSONL file up to 8 MB.</string>
     <string name="error_import_sillytavern_history">Couldn’t import this chat. Choose a one-on-one SillyTavern JSONL file up to 8 MB.</string>

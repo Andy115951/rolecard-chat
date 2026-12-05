@@ -1,0 +1,94 @@
+package app.nicecard.tavern.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import app.nicecard.tavern.LibraryBackupOverview
+import app.nicecard.tavern.cleanConversationTitle
+import java.text.NumberFormat
+
+internal data class LibraryRestoreLabels(
+    val title: String,
+    val chats: String,
+    val archived: String,
+    val cards: String,
+    val rolesIncluded: String,
+    val chatCopies: String,
+    val restoring: String,
+    val restore: String,
+    val cancel: String,
+)
+
+@Composable
+internal fun LibraryRestoreDialog(
+    filename: String?,
+    overview: LibraryBackupOverview,
+    labels: LibraryRestoreLabels,
+    restoring: Boolean,
+    error: String?,
+    cancel: () -> Unit,
+    confirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = { if (!restoring) cancel() },
+        modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        title = { Text(labels.title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                filename?.let(::cleanConversationTitle)?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                if (overview.chatCount > 0) RestoreCount(labels.chats, overview.chatCount)
+                if (overview.archivedCount > 0) RestoreCount(labels.archived, overview.archivedCount)
+                if (overview.savedCardCount > 0) RestoreCount(labels.cards, overview.savedCardCount)
+                if (overview.hasSavedRoles) Text(labels.rolesIncluded)
+                if (overview.chatCount > 0) {
+                    Text(labels.chatCopies, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (restoring) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text(labels.restoring, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                }
+                if (error != null) Text(
+                    error,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = confirm, enabled = !restoring, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.restore) }
+        },
+        dismissButton = {
+            TextButton(onClick = cancel, enabled = !restoring, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.cancel) }
+        },
+    )
+}
+
+@Composable
+private fun RestoreCount(label: String, count: Int) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(label, Modifier.weight(1f))
+        Text(NumberFormat.getIntegerInstance().format(count))
+    }
+}

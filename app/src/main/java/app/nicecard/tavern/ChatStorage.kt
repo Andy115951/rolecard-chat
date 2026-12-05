@@ -547,7 +547,7 @@ internal class ChatStorage(private val context: Context) {
         }
     }
 
-    suspend fun restoreLibrary(source: InputStream) = withContext(NonCancellable) {
+    suspend fun restoreLibrary(source: InputStream, overview: LibraryBackupOverview) = withContext(NonCancellable) {
         val importedCards = mutableListOf<File>()
         val staging = lazy {
             Files.createDirectories(restoredCardRoot)
@@ -560,6 +560,7 @@ internal class ChatStorage(private val context: Context) {
                 val imported = ChatLibrary.read(
                     source,
                     restoreCard = { bytes -> restoreCard(bytes) },
+                    expectedOverview = overview,
                 ) { record, backup ->
                     val card = backup.originalCard?.let(CharacterCards::read)
                     val conversation = create(

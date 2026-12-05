@@ -143,7 +143,7 @@ Open a chat and choose **More → Import and export → Export chat backup** to 
 
 Choose **More → Import and export → Export Markdown** to save a readable transcript with the chat title, speakers, and currently selected replies. Each turn preserves its message Markdown.
 
-Choose **Export library backup** to save chats, independently saved cards, and reusable roles in one ZIP. On the other device, choose **Import chat or backup** and open the ZIP. Chats restore as new copies with their pinned status, archive status, and activity time. Saved cards and roles are merged into the existing library. Identical copies are kept once. Backups that include reusable roles require a build that supports them.
+Choose **Export library backup** to save chats, independently saved cards, and reusable roles in one ZIP. On the other device, choose **Import chat or backup** and open the ZIP. Review the conversation and card counts and whether reusable roles are included, then choose **Restore**. Chats restore as new copies with their pinned status, archive status, and activity time. Saved cards and roles are merged into the existing library. Identical copies are kept once. Backups that include reusable roles require a build that supports them.
 
 **Import chat or backup** also opens one-on-one SillyTavern JSONL files up to 8 MB, preserving message order and reply alternatives. To continue with a character, choose **Import SillyTavern chat** in the menu beside its card in **Characters**. You can also choose **More → Import and export → Import SillyTavern chat** in a character conversation. The app opens one new conversation using the selected card and the filename as the title. System rows, attachments, and per-chat overrides are skipped.
 

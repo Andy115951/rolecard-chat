@@ -11,6 +11,7 @@ import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.ChatExports
 import app.nicecard.tavern.ChatLibrary
 import app.nicecard.tavern.GenerationSettings
+import app.nicecard.tavern.LibraryBackupOverview
 import app.nicecard.tavern.LibraryChat
 import app.nicecard.tavern.MarkdownExportLabels
 import app.nicecard.tavern.MessageSearchMatch
@@ -259,7 +260,7 @@ internal class DesktopStorage(private val root: Path) {
         }
     }
 
-    suspend fun restoreLibrary(source: InputStream) {
+    suspend fun restoreLibrary(source: InputStream, overview: LibraryBackupOverview? = null) {
         Files.createDirectories(root)
         val staging = Files.createTempDirectory(root, ".library-restore-")
         try {
@@ -271,6 +272,7 @@ internal class DesktopStorage(private val root: Path) {
                     currentCoroutineContext().ensureActive()
                     restoreCard(bytes)
                 },
+                expectedOverview = overview,
             ) { record, backup ->
                 currentCoroutineContext().ensureActive()
                 stagedStorage.create(backup, record)
