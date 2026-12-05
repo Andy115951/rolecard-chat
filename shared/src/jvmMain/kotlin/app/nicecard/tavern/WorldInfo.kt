@@ -3,26 +3,148 @@ package app.nicecard.tavern
 import org.json.JSONArray
 import org.json.JSONObject
 
+data class WorldInfoEntryDetails(
+    val title: String,
+    val keywords: List<String>,
+    val content: String,
+    val enabled: Boolean,
+    val alwaysOn: Boolean,
+) {
+    fun validFor(previous: WorldInfoEntryDetails?): Boolean =
+        (title == previous?.title || title.length <= WorldInfo.MAX_ENTRY_TITLE) &&
+            (content == previous?.content || content.length <= WorldInfo.MAX_ENTRY_TEXT) &&
+            (keywords == previous?.keywords || keywords.size <= WorldInfo.MAX_ENTRY_KEYWORDS &&
+                keywords.all { it.length <= WorldInfo.MAX_ENTRY_TEXT }) &&
+            content.isNotBlank() && (!enabled || alwaysOn || keywords.any { it.isNotBlank() })
+}
+
+data class WorldInfoEntry(val id: String, val details: WorldInfoEntryDetails)
+
 class WorldInfo private constructor(
     val name: String,
     val original: ByteArray,
     val lore: LoreBook,
     val limited: Boolean,
+    val entries: List<WorldInfoEntry>,
+    val canAddEntry: Boolean,
 ) {
+    fun withEntry(id: String?, details: WorldInfoEntryDetails): WorldInfo {
+        val root = document(original)
+        val records = root.getJSONObject("entries")
+        val mirror = root.originalEntries()
+        val existing = id?.let(records::getJSONObject)
+        val before = existing?.entryDetails()
+        require(details.validFor(before))
+        if (details == before) return this
+
+        val entry: JSONObject
+        val originalEntry: JSONObject?
+        if (existing == null) {
+            require(records.length() < MAX_ENTRIES)
+            val nextId = nextEntryId(records, mirror)
+            entry = JSONObject().put("uid", nextId).put("keysecondary", JSONArray()).put("selective", false)
+                .put("order", 100).put("position", 0).put("displayIndex", nextId)
+                .put("probability", 100).put("useProbability", true)
+            records.put(nextId.toString(), entry)
+            originalEntry = mirror?.let { copy ->
+                JSONObject().put("id", nextId).put("insertion_order", 100).put("position", "before_char")
+                    .put("extensions", JSONObject()).also { copy.put(it) }
+            }
+        } else {
+            entry = existing
+            originalEntry = mirror?.let { it.findOriginalIndex(requireNotNull(id), existing)?.let(it::getJSONObject) }
+        }
+        if (before?.title != details.title) {
+            entry.put("comment", details.title).put("addMemo", details.title.isNotBlank())
+            originalEntry?.put("comment", details.title)
+        }
+        if (before?.keywords != details.keywords) {
+            entry.put("key", JSONArray(details.keywords))
+            originalEntry?.put("keys", JSONArray(details.keywords))
+        }
+        if (before?.content != details.content) {
+            entry.put("content", details.content)
+            originalEntry?.put("content", details.content)
+        }
+        if (before?.enabled != details.enabled) {
+            entry.put("disable", !details.enabled)
+            originalEntry?.put("enabled", details.enabled)
+        }
+        if (before?.alwaysOn != details.alwaysOn) {
+            entry.put("constant", details.alwaysOn)
+            originalEntry?.put("constant", details.alwaysOn)
+        }
+        return read(root.toString().encodeToByteArray(), name)
+    }
+
+    fun withoutEntry(id: String): WorldInfo {
+        val root = document(original)
+        val records = root.getJSONObject("entries")
+        val entry = records.getJSONObject(id)
+        root.originalEntries()?.let { mirror -> mirror.findOriginalIndex(id, entry)?.let(mirror::remove) }
+        records.remove(id)
+        return read(root.toString().encodeToByteArray(), name)
+    }
+
     companion object {
         const val MAX_FILE_BYTES = 512 * 1024
+        const val MAX_ENTRY_TITLE = 100
+        const val MAX_ENTRY_TEXT = 12_000
+        const val MAX_ENTRY_KEYWORDS = 64
+        private const val MAX_ENTRIES = 128
+
+        fun create(name: String): WorldInfo = read("""{"entries":{}}""".encodeToByteArray(), name)
+
+        private fun document(bytes: ByteArray) = JSONObject(bytes.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF"))
+
+        private fun JSONObject.originalEntries() = optJSONObject("originalData")?.optJSONArray("entries")
+
+        private fun nextEntryId(records: JSONObject, mirror: JSONArray?): Int {
+            val occupied = records.keys().asSequence().toMutableSet()
+            for (key in records.keys()) records.getJSONObject(key).opt("uid")?.toString()?.let(occupied::add)
+            mirror?.let { copy ->
+                repeat(copy.length()) { index ->
+                    copy.optJSONObject(index)?.let { item ->
+                        item.opt("id")?.toString()?.let(occupied::add)
+                        item.opt("uid")?.toString()?.let(occupied::add)
+                    }
+                }
+            }
+            return (0..occupied.size).first { it.toString() !in occupied }
+        }
+
+        private fun JSONArray.findOriginalIndex(key: String, entry: JSONObject): Int? {
+            val id = entry.opt("uid")?.toString() ?: key
+            return (0 until length()).filter { index ->
+                optJSONObject(index)?.let { it.opt("uid")?.toString() == id || it.opt("id")?.toString() == id } == true
+            }.singleOrNull()
+        }
+
+        private fun JSONObject.entryDetails(): WorldInfoEntryDetails {
+            val keys = getJSONArray("key")
+            return WorldInfoEntryDetails(
+                title = (opt("comment") as? String).orEmpty(),
+                keywords = (0 until keys.length()).mapNotNull { keys.opt(it) as? String },
+                content = get("content") as String,
+                enabled = !optBoolean("disable"),
+                alwaysOn = optBoolean("constant"),
+            )
+        }
 
         fun read(bytes: ByteArray, name: String): WorldInfo {
             require(bytes.size in 1..MAX_FILE_BYTES)
-            val root = JSONObject(bytes.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF"))
+            val root = document(bytes)
             val entries = root.getJSONObject("entries")
-            var limited = entries.length() > 128
+            var limited = entries.length() > MAX_ENTRIES
+            val editable = mutableListOf<WorldInfoEntry>()
             val lore = buildList {
-                for (key in entries.keys().asSequence().sorted().take(128)) {
+                for (key in entries.keys().asSequence().sorted().take(MAX_ENTRIES)) {
                     val entry = entries.getJSONObject(key)
-                    val text = entry.get("content") as String
+                    val details = entry.entryDetails()
+                    editable.add(WorldInfoEntry(key, details))
+                    val text = details.content
                     val primary = entry.getJSONArray("key").keywords()
-                    if (entry.optBoolean("disable") || text.isBlank()) continue
+                    if (!details.enabled || text.isBlank()) continue
                     val secondary = if (entry.optBoolean("selective", true)) {
                         entry.optJSONArray("keysecondary")?.keywords().orEmpty()
                     } else emptyList()
@@ -34,12 +156,12 @@ class WorldInfo private constructor(
                         limited = true
                         continue
                     }
-                    if (!entry.optBoolean("constant") && primary.isEmpty()) continue
+                    if (!details.alwaysOn && primary.isEmpty()) continue
                     add(LoreEntry(
                         keywords = primary,
                         secondary = secondary,
-                        content = text.take(12_000),
-                        alwaysOn = entry.optBoolean("constant"),
+                        content = text.take(MAX_ENTRY_TEXT),
+                        alwaysOn = details.alwaysOn,
                         caseSensitive = entry.optBoolean("caseSensitive"),
                         order = entry.optInt("order", 100),
                         afterCharacter = position == 1,
@@ -54,12 +176,15 @@ class WorldInfo private constructor(
             val label = cleanConversationTitle(name).ifBlank { "World Info" }
             val originalBook = root.optJSONObject("originalData")
             val depth = (originalBook?.optInt("scan_depth", 4) ?: 4).coerceIn(0, 12)
-            return WorldInfo(label, bytes, LoreBook(lore, depth, originalBook?.optBoolean("recursive_scanning") == true), limited)
+            return WorldInfo(
+                label, bytes, LoreBook(lore, depth, originalBook?.optBoolean("recursive_scanning") == true), limited,
+                editable, canAddEntry = entries.length() < MAX_ENTRIES,
+            )
         }
 
         private fun JSONArray.keywords(): List<String> =
-            (0 until minOf(64, length())).mapNotNull { index ->
-                (get(index) as String).trim().take(12_000).takeIf { it.isNotEmpty() }
+            (0 until minOf(MAX_ENTRY_KEYWORDS, length())).mapNotNull { index ->
+                (get(index) as String).trim().take(MAX_ENTRY_TEXT).takeIf { it.isNotEmpty() }
             }.distinct()
 
         private fun JSONObject.requiresAdvancedMatching(): Boolean =

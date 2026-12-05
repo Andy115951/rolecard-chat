@@ -10,6 +10,7 @@ import app.nicecard.tavern.ChatExports
 import app.nicecard.tavern.ChatLibrary
 import app.nicecard.tavern.LibraryChat
 import app.nicecard.tavern.SavedCharacterCards
+import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 import app.nicecard.tavern.readBounded
 import app.nicecard.tavern.suggestedConversationTitle
@@ -159,6 +160,10 @@ internal class DesktopStorage(private val root: Path) {
 
     fun export(file: Path, backup: ChatBackup, format: ChatExportFormat) {
         writeAtomically(file) { ChatExports.write(it, backup, format) }
+    }
+
+    fun exportWorldInfo(file: Path, world: WorldInfo) {
+        writeAtomically(file) { it.write(world.original) }
     }
 
     suspend fun exportLibrary(file: Path) {

@@ -172,6 +172,33 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
+    fun saveWorldInfoEntry(id: String?, details: WorldInfoEntryDetails, onSaved: () -> Unit) =
+        changeWorldInfo(onSaved) { current ->
+            (current ?: WorldInfo.create(app.getString(R.string.world_info))).withEntry(id, details)
+        }
+
+    fun removeWorldInfoEntry(id: String, onSaved: () -> Unit) =
+        changeWorldInfo(onSaved) { requireNotNull(it).withoutEntry(id) }
+
+    private fun changeWorldInfo(onSaved: () -> Unit, change: (WorldInfo?) -> WorldInfo) {
+        val chat = ui.value.active ?: return
+        work(R.string.error_world_info_save) {
+            val world = withContext(Dispatchers.IO) {
+                change(chat.worldInfo).also { storage.setWorldInfo(chat.conversation.id, it) }
+            }
+            mutable.update { it.copy(active = chat.copy(worldInfo = world)) }
+            onSaved()
+        }
+    }
+
+    fun exportWorldInfo(uri: Uri, id: String) = work(R.string.error_world_info_export) {
+        withContext(Dispatchers.IO) {
+            val world = requireNotNull(storage.worldInfo(id))
+            requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).use { it.write(world.original) }
+        }
+        mutable.update { it.copy(notice = R.string.world_info_exported) }
+    }
+
     fun newChatWithCharacter() {
         val chat = ui.value.active ?: return
         val card = chat.card ?: return

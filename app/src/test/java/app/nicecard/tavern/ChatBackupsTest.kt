@@ -1,6 +1,7 @@
 package app.nicecard.tavern
 
 import org.json.JSONObject
+import org.json.JSONArray
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -120,6 +121,43 @@ class ChatBackupsTest {
         assertTrue(defaultName.first().content.contains("User name: User"))
         assertTrue(defaultName.first().content.contains("User persona\n$persona"))
         assertEquals(turns, defaultName.drop(1))
+    }
+
+    @Test
+    fun editsStandaloneWorldInfoWithoutDiscardingAdvancedOrOriginalCharacterBookData() {
+        val raw = requireNotNull(javaClass.getResourceAsStream("/glass-garden-world.json")).use { it.readBytes() }
+        val source = JSONObject(raw.decodeToString())
+        val entries = source.getJSONObject("entries")
+        entries.getJSONObject("1").put("uid", 1).put("futureRule", "fictional metadata")
+        val originalEntry = JSONObject().put("id", 1).put("content", "The iron gate opens with a blue key.")
+            .put("extensions", JSONObject().put("example.test", true))
+        source.put("originalData", JSONObject().put("scan_depth", 2).put("entries", JSONArray().put(originalEntry)))
+        val world = WorldInfo.read(source.toString().encodeToByteArray(), "Glass garden")
+        val details = world.entries.single { it.id == "1" }.details.copy(
+            title = "Copper gate", keywords = listOf("arch"), content = "A copper key fits the arch.", enabled = false,
+        )
+        val edited = world.withEntry("1", details)
+        assertTrue(edited.lore.entries.none { it.content == details.content })
+        val encoded = JSONObject(edited.original.decodeToString())
+        assertEquals(entries.getJSONObject("3").toString(), encoded.getJSONObject("entries").getJSONObject("3").toString())
+        val active = encoded.getJSONObject("entries").getJSONObject("1")
+        assertEquals("fictional metadata", active.getString("futureRule"))
+        assertEquals("paint", active.getJSONArray("keysecondary").getString(0))
+        assertTrue(active.getBoolean("matchWholeWords"))
+        val mirrored = encoded.getJSONObject("originalData").getJSONArray("entries").getJSONObject(0)
+        assertEquals("arch", mirrored.getJSONArray("keys").getString(0))
+        assertEquals(details.content, mirrored.getString("content"))
+        assertFalse(mirrored.getBoolean("enabled"))
+        assertTrue(mirrored.getJSONObject("extensions").getBoolean("example.test"))
+        assertEquals(2, edited.lore.scanDepth)
+
+        val added = edited.withEntry(null, WorldInfoEntryDetails("Lantern", emptyList(), "The lantern glows.", true, true))
+        assertTrue(added.lore.entries.any { it.content == "The lantern glows." && it.alwaysOn })
+        val removed = added.withoutEntry("1")
+        assertFalse(removed.entries.any { it.id == "1" })
+        val remainingMirror = JSONObject(removed.original.decodeToString()).getJSONObject("originalData").getJSONArray("entries")
+        assertEquals(1, remainingMirror.length())
+        assertEquals("The lantern glows.", remainingMirror.getJSONObject(0).getString("content"))
     }
 
     @Test

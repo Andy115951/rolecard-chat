@@ -128,6 +128,7 @@ import app.nicecard.tavern.ui.CharacterLibraryPicker
 import app.nicecard.tavern.ui.EditChatLabelDialog
 import app.nicecard.tavern.ui.SavedConnections
 import app.nicecard.tavern.ui.WorldInfoDialog
+import app.nicecard.tavern.ui.WorldInfoEntryLabels
 import app.nicecard.tavern.ui.WorldInfoLabels
 import kotlinx.coroutines.launch
 import java.io.File
@@ -221,6 +222,12 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
         val id = worldChatId
         worldChatId = null
         if (uri != null && id != null) tavern.importWorldInfo(id, uri)
+    }
+    var worldExportId by rememberSaveable { mutableStateOf<String?>(null) }
+    val worldExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val id = worldExportId
+        worldExportId = null
+        if (uri != null && id != null) tavern.exportWorldInfo(uri, id)
     }
     var exportId by rememberSaveable { mutableStateOf<String?>(null) }
     var exportFormat by rememberSaveable { mutableStateOf(ChatExportFormat.Backup) }
@@ -322,6 +329,10 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel) {
                 selectWorldInfo = {
                     worldChatId = active.conversation.id
                     worldPicker.launch(arrayOf("*/*"))
+                },
+                exportWorldInfo = {
+                    worldExportId = active.conversation.id
+                    worldExporter.launch("nicecard-world-info.json")
                 },
                 export = { format -> export(active.conversation, format) },
             )
@@ -686,6 +697,7 @@ private fun ConversationScreen(
     copy: (String) -> Unit,
     importHistory: () -> Unit,
     selectWorldInfo: () -> Unit,
+    exportWorldInfo: () -> Unit,
     export: (ChatExportFormat) -> Unit,
 ) {
     var editingId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
@@ -776,7 +788,7 @@ private fun ConversationScreen(
                             ChatOption.MyRole -> editingRole = true
                             ChatOption.Memory -> memoryOpen = true
                             ChatOption.Generation -> { focus.clearFocus(); generationOpen = true }
-                            ChatOption.WorldInfo -> worldInfoOpen = true
+                            ChatOption.WorldInfo -> { focus.clearFocus(); worldInfoOpen = true }
                             ChatOption.ExportBackup -> export(ChatExportFormat.Backup)
                             ChatOption.ExportSillyTavern -> export(ChatExportFormat.SillyTavern)
                             ChatOption.ExportCard -> export(ChatExportFormat.OriginalCard)
@@ -976,16 +988,13 @@ private fun ConversationScreen(
     )
     if (worldInfoOpen) WorldInfoDialog(
         world = chat.worldInfo,
-        labels = WorldInfoLabels(
-            stringResource(R.string.world_info),
-            stringResource(R.string.world_info_prompt),
-            stringResource(R.string.world_info_limited),
-            stringResource(R.string.world_info_import),
-            stringResource(R.string.world_info_replace),
-            stringResource(R.string.world_info_remove),
-            stringResource(R.string.close_models),
-        ),
+        labels = worldInfoLabels(),
+        saving = state.working,
+        error = state.error?.takeIf { it == R.string.error_world_info_save }?.let { stringResource(it) },
         selectFile = { worldInfoOpen = false; selectWorldInfo() },
+        exportFile = { worldInfoOpen = false; exportWorldInfo() },
+        saveEntry = tavern::saveWorldInfoEntry,
+        removeEntry = tavern::removeWorldInfoEntry,
         remove = { worldInfoOpen = false; tavern.removeWorldInfo() },
         close = { worldInfoOpen = false },
     )
@@ -1139,6 +1148,47 @@ private fun chatOptionLabel(option: ChatOption, conversation: Conversation): Int
     ChatOption.ImportSillyTavern -> R.string.import_sillytavern_history
     ChatOption.ToggleArchive -> if (conversation.isArchived) R.string.unarchive_chat else R.string.archive_chat
     ChatOption.Delete -> R.string.delete_chat
+}
+
+@Composable
+private fun worldInfoLabels(): WorldInfoLabels {
+    val context = LocalContext.current
+    return WorldInfoLabels(
+        title = stringResource(R.string.world_info),
+        prompt = stringResource(R.string.world_info_prompt),
+        empty = stringResource(R.string.world_info_empty),
+        limited = stringResource(R.string.world_info_limited),
+        atLimit = stringResource(R.string.world_info_at_limit),
+        importFile = stringResource(R.string.world_info_import),
+        replaceFile = stringResource(R.string.world_info_replace),
+        exportFile = stringResource(R.string.world_info_export),
+        remove = stringResource(R.string.world_info_remove),
+        confirmRemove = stringResource(R.string.world_info_confirm_remove),
+        removeMessage = stringResource(R.string.world_info_remove_message),
+        search = stringResource(R.string.world_info_search),
+        clear = stringResource(R.string.clear_search),
+        noMatches = stringResource(R.string.world_info_no_matches),
+        close = stringResource(R.string.close_models),
+        entry = WorldInfoEntryLabels(
+            add = stringResource(R.string.world_entry_add),
+            edit = stringResource(R.string.world_entry_edit),
+            title = stringResource(R.string.world_entry_title),
+            keywords = stringResource(R.string.world_entry_keywords),
+            keywordHint = stringResource(R.string.world_entry_keyword_hint),
+            requiredKeyword = stringResource(R.string.world_entry_keyword_required),
+            invalidKeywords = stringResource(R.string.world_entry_keyword_invalid),
+            content = stringResource(R.string.world_entry_content),
+            lengthWarning = { context.getString(R.string.character_length_warning, it) },
+            enabled = stringResource(R.string.world_entry_enabled),
+            disabled = stringResource(R.string.world_entry_disabled),
+            alwaysOn = stringResource(R.string.world_entry_always),
+            save = stringResource(R.string.save_chat_title),
+            cancel = stringResource(R.string.cancel),
+            remove = stringResource(R.string.world_entry_remove),
+            confirmRemove = stringResource(R.string.world_entry_confirm_remove),
+            removeMessage = stringResource(R.string.world_entry_remove_message),
+        ),
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

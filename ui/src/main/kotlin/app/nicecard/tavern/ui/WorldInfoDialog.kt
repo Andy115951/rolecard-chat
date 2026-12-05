@@ -2,45 +2,274 @@ package app.nicecard.tavern.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.WorldInfo
+import app.nicecard.tavern.WorldInfoEntry
+import app.nicecard.tavern.WorldInfoEntryDetails
 
-data class WorldInfoLabels(
+internal data class WorldInfoLabels(
     val title: String,
     val prompt: String,
+    val empty: String,
     val limited: String,
+    val atLimit: String,
     val importFile: String,
     val replaceFile: String,
+    val exportFile: String,
     val remove: String,
+    val confirmRemove: String,
+    val removeMessage: String,
+    val search: String,
+    val clear: String,
+    val noMatches: String,
     val close: String,
+    val entry: WorldInfoEntryLabels,
+)
+
+internal data class WorldInfoEntryLabels(
+    val add: String,
+    val edit: String,
+    val title: String,
+    val keywords: String,
+    val keywordHint: String,
+    val requiredKeyword: String,
+    val invalidKeywords: String,
+    val content: String,
+    val lengthWarning: (Int) -> String,
+    val enabled: String,
+    val disabled: String,
+    val alwaysOn: String,
+    val save: String,
+    val cancel: String,
+    val remove: String,
+    val confirmRemove: String,
+    val removeMessage: String,
 )
 
 @Composable
-fun WorldInfoDialog(
+internal fun WorldInfoDialog(
     world: WorldInfo?,
     labels: WorldInfoLabels,
+    saving: Boolean,
+    error: String?,
     selectFile: () -> Unit,
+    exportFile: () -> Unit,
+    saveEntry: (String?, WorldInfoEntryDetails, () -> Unit) -> Unit,
+    removeEntry: (String, () -> Unit) -> Unit,
     remove: () -> Unit,
     close: () -> Unit,
 ) {
+    var search by rememberSaveable { mutableStateOf("") }
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var entryId by rememberSaveable { mutableStateOf<String?>(null) }
+    var removing by rememberSaveable { mutableStateOf(false) }
+    if (editing) {
+        val entry = world?.entries?.firstOrNull { it.id == entryId }
+        val finish = { editing = false; search = "" }
+        WorldInfoEntryDialog(
+            entry, labels.entry, saving, error,
+            onDismiss = { editing = false },
+            onSave = { details -> saveEntry(entryId, details, finish) },
+            onRemove = { id -> removeEntry(id, finish) },
+        )
+        return
+    }
+    if (removing && world != null) {
+        ConfirmRemovalDialog(
+            itemName = world.name, heading = labels.confirmRemove, message = labels.removeMessage,
+            removeLabel = labels.remove, dismissLabel = labels.entry.cancel,
+            onDismiss = { removing = false }, onRemove = remove,
+        )
+        return
+    }
+
+    val entries = world?.entries.orEmpty()
+    val query = search.trim()
+    val matching = entries.filter { (_, details) ->
+        details.title.contains(query, ignoreCase = true) || details.content.contains(query, ignoreCase = true) ||
+            details.keywords.any { it.contains(query, ignoreCase = true) }
+    }
     AlertDialog(
-        onDismissRequest = close,
+        onDismissRequest = { if (!saving) close() },
         title = { Text(labels.title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (world == null) Text(labels.prompt)
-                else {
-                    Text(world.name)
-                    if (world.limited) Text(labels.limited)
-                    TextButton(onClick = remove) { Text(labels.remove) }
+            LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    Text(world?.name ?: labels.prompt)
+                    if (world?.limited == true) Text(labels.limited, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (world?.canAddEntry == false) Text(labels.atLimit, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(
+                        onClick = { entryId = null; editing = true },
+                        enabled = !saving && world?.canAddEntry != false,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(labels.entry.add) }
+                }
+                if (entries.size > 1 || search.isNotEmpty()) item {
+                    ConversationSearchField(search, { search = it }, labels.search, labels.clear)
+                }
+                if (world != null && matching.isEmpty()) item {
+                    Text(if (entries.isEmpty()) labels.empty else labels.noMatches)
+                }
+                items(matching, key = { it.id }) { entry ->
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(entry.displayTitle(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                val subtitle = when {
+                                    !entry.details.enabled -> labels.entry.disabled
+                                    entry.details.alwaysOn -> labels.entry.alwaysOn
+                                    else -> entry.details.keywords.joinToString(", ")
+                                }
+                                if (subtitle.isNotBlank()) Text(
+                                    subtitle, style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        },
+                        enabled = !saving,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        onClick = { entryId = entry.id; editing = true },
+                    )
+                }
+                if (world != null) item {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = exportFile, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(labels.exportFile)
+                        }
+                        TextButton(onClick = { removing = true }, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(labels.remove)
+                        }
+                    }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = selectFile) { Text(if (world == null) labels.importFile else labels.replaceFile) } },
-        dismissButton = { TextButton(onClick = close) { Text(labels.close) } },
+        confirmButton = {
+            TextButton(onClick = selectFile, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(if (world == null) labels.importFile else labels.replaceFile)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = close, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.close) }
+        },
     )
+}
+
+@Composable
+private fun WorldInfoEntryDialog(
+    entry: WorldInfoEntry?,
+    labels: WorldInfoEntryLabels,
+    saving: Boolean,
+    error: String?,
+    onDismiss: () -> Unit,
+    onSave: (WorldInfoEntryDetails) -> Unit,
+    onRemove: (String) -> Unit,
+) {
+    val initial = entry?.details
+    val initialKeywords = initial?.keywords.orEmpty().joinToString("\n")
+    var title by rememberSaveable(entry?.id) { mutableStateOf(initial?.title.orEmpty()) }
+    var keywords by rememberSaveable(entry?.id) { mutableStateOf(initialKeywords) }
+    var content by rememberSaveable(entry?.id) { mutableStateOf(initial?.content.orEmpty()) }
+    var enabled by rememberSaveable(entry?.id) { mutableStateOf(initial?.enabled ?: true) }
+    var alwaysOn by rememberSaveable(entry?.id) { mutableStateOf(initial?.alwaysOn ?: false) }
+    var removing by rememberSaveable(entry?.id) { mutableStateOf(false) }
+    val keys = if (keywords == initialKeywords) initial?.keywords.orEmpty()
+    else keywords.lineSequence().map(String::trim).filter(String::isNotEmpty).distinct().toList()
+    val requestedTitle = if (title == initial?.title) title else title.trim()
+    val updated = WorldInfoEntryDetails(requestedTitle, keys, content, enabled, alwaysOn)
+    val valid = updated != initial && updated.validFor(initial)
+    val invalidKeywords = keys != initial?.keywords && (keys.size > WorldInfo.MAX_ENTRY_KEYWORDS ||
+        keys.any { it.length > WorldInfo.MAX_ENTRY_TEXT })
+    val missingKeywords = enabled && !alwaysOn && keys.none { it.isNotBlank() }
+
+    if (removing && entry != null) {
+        ConfirmRemovalDialog(
+            itemName = entry.displayTitle(), heading = labels.confirmRemove, message = labels.removeMessage,
+            removeLabel = labels.remove, dismissLabel = labels.cancel,
+            onDismiss = { removing = false }, onRemove = { removing = false; onRemove(entry.id) },
+        )
+        return
+    }
+    AlertDialog(
+        onDismissRequest = { if (!saving) onDismiss() },
+        modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        title = { Text(if (entry == null) labels.add else labels.edit) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                MessageInput(title, { title = it }, labels.title, labels.lengthWarning(WorldInfo.MAX_ENTRY_TITLE),
+                    Modifier.fillMaxWidth(), maxLines = 1, enabled = !saving, maxLength = WorldInfo.MAX_ENTRY_TITLE, singleLine = true)
+                MessageInput(content, { content = it }, labels.content, labels.lengthWarning(WorldInfo.MAX_ENTRY_TEXT),
+                    Modifier.fillMaxWidth(), maxLines = 4, enabled = !saving, maxLength = WorldInfo.MAX_ENTRY_TEXT)
+                OutlinedTextField(
+                    keywords, { keywords = it }, Modifier.fillMaxWidth(), enabled = !saving,
+                    label = { Text(labels.keywords) }, maxLines = 3, isError = invalidKeywords,
+                    supportingText = {
+                        Text(when {
+                            invalidKeywords -> labels.invalidKeywords
+                            missingKeywords -> labels.requiredKeyword
+                            else -> labels.keywordHint
+                        })
+                    },
+                )
+                WorldInfoToggle(labels.alwaysOn, alwaysOn, !saving) { alwaysOn = it }
+                WorldInfoToggle(labels.enabled, enabled, !saving) { enabled = it }
+                if (entry != null) TextButton(
+                    onClick = { removing = true }, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(labels.remove) }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(updated) }, enabled = !saving && valid, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(labels.save)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.cancel) }
+        },
+    )
+}
+
+@Composable
+private fun WorldInfoToggle(label: String, checked: Boolean, interactive: Boolean, change: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .toggleable(value = checked, enabled = interactive, role = Role.Checkbox, onValueChange = change),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Checkbox(checked, onCheckedChange = null, enabled = interactive)
+        Text(label)
+    }
+}
+
+private fun WorldInfoEntry.displayTitle(): String = details.title.ifBlank {
+    details.keywords.firstOrNull { it.isNotBlank() } ?: details.content.lineSequence().firstOrNull { it.isNotBlank() } ?: id
 }

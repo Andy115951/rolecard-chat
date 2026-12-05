@@ -53,7 +53,7 @@ In a character chat, choose **More → New chat with this character** to reuse t
 
 Choose **More → Chat settings → My role** in a character chat to set an optional name and role description. The model receives these settings with future messages. A fresh chat with the same card carries the settings forward and uses the name in its opening. Leave the name blank to use `User`. Descriptions can contain up to 2,000 characters and are saved in version 5 ZIP backups, which can be restored in versions with **My role**.
 
-Choose **More → Chat settings → World info** to attach a standalone SillyTavern World Info JSON to a conversation, including a card-free chat. Matching entries are sent to your model. You can replace or remove the attachment from this menu. ZIP backups and conversation branches preserve the attached file.
+Choose **More → Chat settings → World info** to add an entry or import a standalone SillyTavern World Info JSON, including in a card-free chat. Search entries by title, keyword, or content. Open an entry to edit it, set it to always active, disable it, or remove it. The same screen can export the working copy as JSON. ZIP backups and conversation branches preserve the current copy. [SillyTavern World Info](https://docs.sillytavern.app/usage/core-concepts/worldinfo/)
 
 Open **Characters** from the conversation list to start with a card from an existing chat, including an archived chat. Identical card files appear once, using the most recently updated chat.
 

@@ -98,6 +98,7 @@ import app.nicecard.tavern.ui.ModelCatalogPicker
 import app.nicecard.tavern.ui.EditChatLabelDialog
 import app.nicecard.tavern.ui.SavedConnections
 import app.nicecard.tavern.ui.WorldInfoDialog
+import app.nicecard.tavern.ui.WorldInfoEntryLabels
 import app.nicecard.tavern.ui.WorldInfoLabels
 import kotlinx.coroutines.launch
 import java.awt.Desktop
@@ -531,7 +532,7 @@ private fun ColumnScope.ChatPane(
                         ChatOption.MyRole -> editingRole = true
                         ChatOption.Memory -> memoryOpen = true
                         ChatOption.Generation -> { focus.clearFocus(); generationOpen = true }
-                        ChatOption.WorldInfo -> worldInfoOpen = true
+                        ChatOption.WorldInfo -> { focus.clearFocus(); worldInfoOpen = true }
                         ChatOption.ToggleArchive -> tavern.setArchived(!active.summary.isArchived)
                         ChatOption.Delete -> confirmingDeletion = true
                         ChatOption.ExportBackup, ChatOption.ExportSillyTavern,
@@ -733,18 +734,9 @@ private fun ColumnScope.ChatPane(
     )
     if (worldInfoOpen) WorldInfoDialog(
         world = active.backup.worldInfo,
-        labels = WorldInfoLabels(
-            tr("World info", "世界书"),
-            tr(
-                "Choose a SillyTavern World Info JSON file. Matching entries are sent to your model.",
-                "选择 SillyTavern 导出的世界书 JSON。匹配到的条目会发给模型。",
-            ),
-            worldInfoLimited(),
-            tr("Import JSON", "导入 JSON"),
-            tr("Replace JSON", "替换 JSON"),
-            tr("Remove from chat", "从聊天移除"),
-            tr("Close", "关闭"),
-        ),
+        labels = worldInfoLabels(),
+        saving = state.busy,
+        error = state.feedback?.takeIf { it == worldInfoSaveError() },
         selectFile = {
             worldInfoOpen = false
             chooseFile(
@@ -752,6 +744,16 @@ private fun ColumnScope.ChatPane(
                 FileNameExtensionFilter(tr("World info (JSON)", "世界书（JSON）"), "json"),
             )?.let { tavern.importWorldInfo(active.summary.id, it) }
         },
+        exportFile = {
+            worldInfoOpen = false
+            chooseFile(
+                tr("Export world info", "导出世界书"),
+                FileNameExtensionFilter(tr("World info (JSON)", "世界书（JSON）"), "json"),
+                "nicecard-world-info.json",
+            )?.let { tavern.exportWorldInfo(it, active.summary.id) }
+        },
+        saveEntry = tavern::saveWorldInfoEntry,
+        removeEntry = tavern::removeWorldInfoEntry,
         remove = { worldInfoOpen = false; tavern.removeWorldInfo() },
         close = { worldInfoOpen = false },
     )
@@ -1088,6 +1090,49 @@ private fun chatOptionLabel(option: ChatOption, session: SessionSummary): String
     ChatOption.ToggleArchive -> if (session.isArchived) tr("Move to chats", "移回会话列表") else tr("Archive chat", "归档会话")
     ChatOption.Delete -> tr("Delete permanently", "永久删除")
 }
+
+private fun worldInfoLabels() = WorldInfoLabels(
+    title = tr("World info", "世界书"),
+    prompt = tr(
+        "Add an entry or import a SillyTavern world info file. Matching entries guide model replies.",
+        "可以添加条目或导入 SillyTavern 世界书。匹配到的条目会用于模型回复。",
+    ),
+    empty = tr("This world info has no entries yet.", "这本世界书还没有条目。"),
+    limited = worldInfoLimited(),
+    atLimit = tr("This book has reached the 128-entry limit for adding entries.", "这本世界书已达到 128 条的新增上限。"),
+    importFile = tr("Import JSON", "导入 JSON"),
+    replaceFile = tr("Replace JSON", "替换 JSON"),
+    exportFile = tr("Export JSON", "导出 JSON"),
+    remove = tr("Remove from chat", "从聊天移除"),
+    confirmRemove = tr("Remove this world info?", "移除这本世界书？"),
+    removeMessage = tr(
+        "This removes the world info and its entries from the current conversation.",
+        "这会从当前会话移除世界书及其中的条目。",
+    ),
+    search = tr("Search entries", "搜索条目"),
+    clear = tr("Clear", "清除"),
+    noMatches = tr("No entries match this search.", "没有匹配的条目。"),
+    close = tr("Close", "关闭"),
+    entry = WorldInfoEntryLabels(
+        add = tr("Add entry", "添加条目"),
+        edit = tr("Edit entry", "编辑条目"),
+        title = tr("Entry title (optional)", "条目标题（可选）"),
+        keywords = tr("Keywords", "关键词"),
+        keywordHint = tr("Enter one keyword per line.", "每行输入一个关键词。"),
+        requiredKeyword = tr("Enter a keyword or turn on Always active.", "请输入关键词，或打开「始终生效」。"),
+        invalidKeywords = tr("Use up to 64 keywords, each up to 12,000 characters.", "最多 64 个关键词，每个最多 12,000 个字符。"),
+        content = tr("Entry content", "条目正文"),
+        lengthWarning = { tr("Use up to $it characters.", "请输入不超过 $it 个字符。") },
+        enabled = tr("Enabled", "启用"),
+        disabled = tr("Disabled", "已停用"),
+        alwaysOn = tr("Always active", "始终生效"),
+        save = tr("Save", "保存"),
+        cancel = tr("Cancel", "取消"),
+        remove = tr("Remove entry", "移除条目"),
+        confirmRemove = tr("Remove this entry?", "移除这条条目？"),
+        removeMessage = tr("The entry will be removed from this conversation’s world info.", "这会从当前会话的世界书移除此条目。"),
+    ),
+)
 
 private fun transferChat(option: ChatOption, tavern: DesktopTavern, active: DesktopSession) {
     val title = chatOptionLabel(option, active.summary)

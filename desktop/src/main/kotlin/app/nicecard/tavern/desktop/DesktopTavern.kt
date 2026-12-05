@@ -26,6 +26,7 @@ import app.nicecard.tavern.ModelEndpoint
 import app.nicecard.tavern.ModelError
 import app.nicecard.tavern.ReplyStopped
 import app.nicecard.tavern.WorldInfo
+import app.nicecard.tavern.WorldInfoEntryDetails
 import app.nicecard.tavern.addNames
 import app.nicecard.tavern.chatContext
 import app.nicecard.tavern.cleanConversationTitle
@@ -188,6 +189,32 @@ internal class DesktopTavern(
             feedback(tr("World info removed from this chat.", "世界书已从此聊天移除。"))
             refresh()
         }
+    }
+
+    fun saveWorldInfoEntry(id: String?, details: WorldInfoEntryDetails, onSaved: () -> Unit) =
+        changeWorldInfo(onSaved) { current ->
+            (current ?: WorldInfo.create(tr("World info", "世界书"))).withEntry(id, details)
+        }
+
+    fun removeWorldInfoEntry(id: String, onSaved: () -> Unit) =
+        changeWorldInfo(onSaved) { requireNotNull(it).withoutEntry(id) }
+
+    private fun changeWorldInfo(onSaved: () -> Unit, change: (WorldInfo?) -> WorldInfo) {
+        val session = state.value.active ?: return
+        work(worldInfoSaveError()) {
+            val updated = withContext(Dispatchers.IO) {
+                val world = change(session.backup.worldInfo)
+                storage.save(session, session.backup.copy(worldInfo = world))
+            }
+            state.update { it.copy(active = updated) }
+            refresh()
+            onSaved()
+        }
+    }
+
+    fun exportWorldInfo(path: Path, id: UUID) = work(tr("Couldn’t export world info.", "无法导出世界书。")) {
+        withContext(Dispatchers.IO) { storage.exportWorldInfo(path, requireNotNull(storage.open(id).backup.worldInfo)) }
+        feedback(tr("World info exported.", "世界书已导出。"))
     }
 
     fun newChatWithCharacter() {
@@ -846,6 +873,8 @@ internal fun libraryCardExported() = tr("Character card exported.", "角色卡�
 
 internal fun worldInfoLimited() =
     tr("Some entries use advanced rules or exceed the import limit.", "部分条目使用了高级规则或超出导入上限，已跳过。")
+
+internal fun worldInfoSaveError() = tr("Couldn’t save the world info entry.", "无法保存世界书条目。")
 
 internal fun memorySaveError() = tr("Couldn’t save the conversation memory.", "无法保存会话记忆。")
 

@@ -18,6 +18,7 @@ import app.nicecard.tavern.ModelClient
 import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.LibraryChat
 import app.nicecard.tavern.WorldInfo
+import app.nicecard.tavern.WorldInfoEntryDetails
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -1491,11 +1492,22 @@ class DesktopTavernTest {
                 withTimeout(5_000) { tavern.state.first { !it.busy && it.feedback != null } }
                 assertEquals("Glass garden", store.open(id).backup.worldInfo?.name)
 
+                val originalEntry = requireNotNull(store.open(id).backup.worldInfo).entries.single()
+                val updated = "The iron gate opens with a copper key."
+                tavern.saveWorldInfoEntry(originalEntry.id, originalEntry.details.copy(content = updated)) {}
+                withTimeout(5_000) {
+                    tavern.state.first { !it.busy && it.active?.backup?.worldInfo?.entries?.single()?.details?.content == updated }
+                }
+                val editedBytes = requireNotNull(store.open(id).backup.worldInfo).original
+                val exportedWorld = root.resolve("Edited world.json")
+                requireNotNull(tavern.exportWorldInfo(exportedWorld, id)).join()
+                assertArrayEquals(editedBytes, Files.readAllBytes(exportedWorld))
+
                 server.enqueue(stream("Try the blue key."))
                 tavern.send()
                 withTimeout(5_000) { tavern.state.first { it.partial == null && it.active?.backup?.turns?.size == 2 } }
                 val payload = JSONObject(server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8()).getJSONArray("messages")
-                assertEquals("The iron gate opens with a blue key.", payload.getJSONObject(0).getString("content"))
+                assertEquals(updated, payload.getJSONObject(0).getString("content"))
 
                 tavern.branchFromMessage(0)
                 val branch = withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.summary?.id != id }.active!! }
@@ -1504,9 +1516,16 @@ class DesktopTavernTest {
                 withTimeout(5_000) { tavern.state.first { !it.busy && Files.exists(archive) } }
                 val restored = ChatBackups.read(Files.newInputStream(archive))
                 assertNull(restored.originalCard)
-                assertArrayEquals(Files.readAllBytes(source), requireNotNull(restored.worldInfo).original)
+                assertArrayEquals(editedBytes, requireNotNull(restored.worldInfo).original)
                 assertEquals(listOf(ChatTurn("user", "Where is the gate?")), restored.turns)
 
+                tavern.removeWorldInfoEntry(originalEntry.id) {}
+                withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.worldInfo?.entries?.isEmpty() == true } }
+                tavern.saveWorldInfoEntry(null, WorldInfoEntryDetails("Lantern", emptyList(), "A lantern glows.", true, true)) {}
+                withTimeout(5_000) {
+                    tavern.state.first { !it.busy && it.active?.backup?.worldInfo?.entries?.singleOrNull()?.details?.title == "Lantern" }
+                }
+                assertArrayEquals(editedBytes, requireNotNull(store.open(id).backup.worldInfo).original)
                 tavern.removeWorldInfo()
                 withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.worldInfo == null } }
                 assertNull(store.open(branch.summary.id).backup.worldInfo)
