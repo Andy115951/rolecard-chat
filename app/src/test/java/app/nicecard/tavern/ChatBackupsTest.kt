@@ -216,6 +216,56 @@ class ChatBackupsTest {
     }
 
     @Test
+    fun editsWorldInfoPlacementSourcesAndActionsWithoutLosingImportedFields() {
+        val source = WorldInfo.read("""
+            {"entries":{"0":{"key":["cartographer"],"content":"An atlas is on the desk.","position":7,
+              "outletName":"fixture","triggers":["quiet"]}},
+             "originalData":{"entries":[{"id":0,"position":"after_char",
+              "extensions":{"position":7,"outlet_name":"fixture","triggers":["quiet"]}}]}}
+        """.trimIndent().encodeToByteArray(), "Archive")
+        val details = source.entries.single().details
+        assertNull(details.rules.position)
+        val renamed = source.withEntry("0", details.copy(title = "Atlas"))
+        val imported = JSONObject(renamed.original.decodeToString()).getJSONObject("entries").getJSONObject("0")
+        assertEquals(7, imported.getInt("position"))
+        assertEquals("quiet", imported.getJSONArray("triggers").getString(0))
+
+        val rules = WorldInfoEntryRules(
+            position = LorePosition.InChat(0, LoreRole.User),
+            matchSources = setOf(LoreSource.Persona),
+            generationTriggers = setOf("continue", "quiet"),
+        )
+        val edited = renamed.withEntry("0", renamed.entries.single().details.copy(rules = rules))
+        assertEquals(rules, edited.entries.single().details.rules)
+        val json = JSONObject(edited.original.decodeToString())
+        val active = json.getJSONObject("entries").getJSONObject("0")
+        val mirrored = json.getJSONObject("originalData").getJSONArray("entries").getJSONObject(0)
+        val extensions = mirrored.getJSONObject("extensions")
+        assertEquals(4, active.getInt("position"))
+        assertEquals(0, active.getInt("depth"))
+        assertEquals(1, active.getInt("role"))
+        assertTrue(active.getBoolean("matchPersonaDescription"))
+        assertEquals("fixture", active.getString("outletName"))
+        assertEquals("after_char", mirrored.getString("position"))
+        assertEquals(4, extensions.getInt("position"))
+        assertEquals(0, extensions.getInt("depth"))
+        assertEquals(1, extensions.getInt("role"))
+        assertTrue(extensions.getBoolean("match_persona_description"))
+        assertEquals("fixture", extensions.getString("outlet_name"))
+        assertEquals("[\"continue\",\"quiet\"]", extensions.getJSONArray("triggers").toString())
+
+        val history = listOf(ChatTurn("user", "Any news?"), ChatTurn("assistant", "Welcome."))
+        val restored = roundTrip(ChatBackup(null, history, worldInfo = edited, userPersona = "A cartographer."))
+        val lore = requireNotNull(restored.worldInfo).lore
+        val request = chatContext(null, history, worldInfo = lore, userPersona = restored.userPersona, generation = ChatGeneration.Continue)
+        assertEquals(ChatTurn("user", "An atlas is on the desk."), request[2])
+        assertEquals(history.last(), request.last())
+        assertFalse(chatContext(null, history, worldInfo = lore, userPersona = restored.userPersona).any { it.content == details.content })
+        val invalid = details.copy(rules = rules.copy(position = LorePosition.InChat(-1, LoreRole.User)))
+        assertThrows(IllegalArgumentException::class.java) { source.withEntry("0", invalid) }
+    }
+
+    @Test
     fun rejectsArchivesWithUnexpectedPathsOrMissingCards() {
         val metadata = """{"format":"nicecard-conversation","version":1,"card":"card.png","messages":[]}"""
         assertThrows(IllegalArgumentException::class.java) {

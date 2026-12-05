@@ -9,13 +9,25 @@ data class WorldInfoEntryDetails(
     val content: String,
     val enabled: Boolean,
     val alwaysOn: Boolean,
+    val rules: WorldInfoEntryRules = WorldInfoEntryRules(),
 ) {
     fun validFor(previous: WorldInfoEntryDetails?): Boolean =
         (title == previous?.title || title.length <= WorldInfo.MAX_ENTRY_TITLE) &&
             (content == previous?.content || content.length <= WorldInfo.MAX_ENTRY_TEXT) &&
             (keywords == previous?.keywords || keywords.size <= WorldInfo.MAX_ENTRY_KEYWORDS &&
                 keywords.all { it.length <= WorldInfo.MAX_ENTRY_TEXT }) &&
-            content.isNotBlank() && (!enabled || alwaysOn || keywords.any { it.isNotBlank() })
+            content.isNotBlank() && (!enabled || alwaysOn || keywords.any { it.isNotBlank() }) &&
+            rules.validFor(previous?.rules)
+}
+
+data class WorldInfoEntryRules(
+    val position: LorePosition? = LorePosition.BeforeCharacter,
+    val matchSources: Set<LoreSource> = emptySet(),
+    val generationTriggers: Set<String> = emptySet(),
+) {
+    internal fun validFor(previous: WorldInfoEntryRules?): Boolean =
+        (position != null || previous != null && previous.position == null) &&
+            (position !is LorePosition.InChat || position.depth in 0..WorldInfo.MAX_INSERTION_DEPTH)
 }
 
 data class WorldInfoEntry(val id: String, val details: WorldInfoEntryDetails)
@@ -81,6 +93,7 @@ class WorldInfo private constructor(
             entry.put("constant", details.alwaysOn)
             originalEntry?.put("constant", details.alwaysOn)
         }
+        updateRules(entry, originalEntry, before?.rules ?: WorldInfoEntryRules(), details.rules)
         return read(root.toString().encodeToByteArray(), name)
     }
 
@@ -98,6 +111,7 @@ class WorldInfo private constructor(
         const val MAX_ENTRY_TITLE = 100
         const val MAX_ENTRY_TEXT = 12_000
         const val MAX_ENTRY_KEYWORDS = 64
+        const val MAX_INSERTION_DEPTH = 10_000
         private const val MAX_ENTRIES = 128
 
         fun create(name: String): WorldInfo = read("""{"entries":{}}""".encodeToByteArray(), name)
@@ -135,6 +149,11 @@ class WorldInfo private constructor(
                 content = get("content") as String,
                 enabled = !optBoolean("disable"),
                 alwaysOn = optBoolean("constant"),
+                rules = WorldInfoEntryRules(
+                    sillyTavernLorePosition(LorePosition.BeforeCharacter),
+                    loreSources(standaloneLoreSources),
+                    sillyTavernTriggers(),
+                ),
             )
         }
 
@@ -155,8 +174,8 @@ class WorldInfo private constructor(
                     val secondary = if (entry.optBoolean("selective", true)) {
                         entry.optJSONArray("keysecondary")?.keywords().orEmpty()
                     } else emptyList()
-                    val position = entry.sillyTavernLorePosition(LorePosition.BeforeCharacter)
-                    val triggers = entry.sillyTavernTriggers()
+                    val position = details.rules.position
+                    val triggers = details.rules.generationTriggers
                     if (entry.requiresAdvancedMatching() || position == null ||
                         primary.any(::looksLikeRegex) || secondary.any(::looksLikeRegex) ||
                         text.lineSequence().any { it.trimStart().startsWith("@@") }
@@ -179,7 +198,7 @@ class WorldInfo private constructor(
                         secondaryRule = secondaryLoreRule(entry.optInt("selectiveLogic")),
                         excludeRecursion = entry.optBoolean("excludeRecursion"),
                         preventRecursion = entry.optBoolean("preventRecursion"),
-                        matchSources = entry.loreSources(standaloneLoreSources),
+                        matchSources = details.rules.matchSources,
                         generationTriggers = triggers,
                     ))
                 }
@@ -211,6 +230,34 @@ class WorldInfo private constructor(
     }
 }
 
+private fun updateRules(entry: JSONObject, mirror: JSONObject?, previous: WorldInfoEntryRules, updated: WorldInfoEntryRules) {
+    if (previous == updated) return
+    val extensions = mirror?.let { it.optJSONObject("extensions") ?: JSONObject().also { fields -> it.put("extensions", fields) } }
+    if (updated.position != previous.position) {
+        val position = when (updated.position) {
+            LorePosition.BeforeCharacter -> 0
+            LorePosition.AfterCharacter -> 1
+            is LorePosition.InChat -> 4
+            null -> error("A new placement must be supported")
+        }
+        entry.put("position", position)
+        mirror?.put("position", if (position == 0) "before_char" else "after_char")
+        extensions?.put("position", position)
+        val atDepth = updated.position as? LorePosition.InChat
+        if (atDepth != null) {
+            entry.put("depth", atDepth.depth).put("role", atDepth.role.ordinal)
+            extensions?.put("depth", atDepth.depth)?.put("role", atDepth.role.ordinal)
+        }
+    }
+    entry.updateLoreSources(standaloneLoreSources, previous.matchSources, updated.matchSources)
+    extensions?.updateLoreSources(embeddedLoreSources, previous.matchSources, updated.matchSources)
+    if (updated.generationTriggers != previous.generationTriggers) {
+        val triggers = JSONArray(updated.generationTriggers.toList())
+        entry.put("triggers", triggers)
+        extensions?.put("triggers", triggers)
+    }
+}
+
 private val standaloneLoreSources = mapOf(
     "matchPersonaDescription" to LoreSource.Persona,
     "matchCharacterDescription" to LoreSource.Description,
@@ -232,6 +279,13 @@ internal val embeddedLoreSources = mapOf(
 internal fun JSONObject.loreSources(fields: Map<String, LoreSource>): Set<LoreSource> =
     fields.entries.mapNotNullTo(mutableSetOf()) { (key, source) -> source.takeIf { optBoolean(key) } }
 
+private fun JSONObject.updateLoreSources(fields: Map<String, LoreSource>, before: Set<LoreSource>, after: Set<LoreSource>) {
+    for ((key, source) in fields) {
+        val enabled = source in after
+        if ((source in before) != enabled) put(key, enabled)
+    }
+}
+
 internal val supportedLoreTriggers = ChatGeneration.entries.mapTo(mutableSetOf()) { it.loreTrigger }
 
 internal fun JSONObject.sillyTavernTriggers(): Set<String> {
@@ -247,7 +301,7 @@ internal fun JSONObject.sillyTavernLorePosition(fallback: LorePosition): LorePos
         4 -> {
             val depth = if (isNull("depth")) 4 else optInt("depth", -1)
             val role = if (isNull("role")) LoreRole.System else LoreRole.entries.getOrNull(optInt("role", -1))
-            if (depth in 0..10_000 && role != null) LorePosition.InChat(depth, role) else null
+            if (depth in 0..WorldInfo.MAX_INSERTION_DEPTH && role != null) LorePosition.InChat(depth, role) else null
         }
         else -> null
     }

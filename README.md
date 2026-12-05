@@ -63,6 +63,8 @@ Imported standalone and embedded SillyTavern world info can place matched entrie
 
 Entries can also match against selected sources such as the player’s role description, character details, or scenario. Action filters apply to regular messages, regenerations, and continuations. A regular retry uses the same rules as sending the original message.
 
+In the standalone world info editor, open an entry’s **Advanced rules** to choose its insertion position, additional sources, and chat actions. Changes are saved with the world info copy in this chat and are included in JSON exports.
+
 Open **Characters** from the conversation list to start with a card from an existing chat, including an archived chat. Identical card files appear once, using the most recently updated chat. Search by character name or by tags stored in the card. PNG portraits appear in the character library, card details, and chats. Cards without a readable portrait display an initial.
 
 In **Characters**, choose **Create character** to write and save a card for later, or **Import cards** to add PNG or JSON files. Select several files at once to import a batch. The library reports how many cards were added, skipped as duplicates, or failed to import. The menu beside each character lets you export its card or open **Card details** to read the character settings and creator notes before starting a chat. In a character chat, open **More → Card details** to read them again.

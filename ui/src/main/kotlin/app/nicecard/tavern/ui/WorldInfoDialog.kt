@@ -10,29 +10,42 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import app.nicecard.tavern.ChatGeneration
+import app.nicecard.tavern.LorePosition
+import app.nicecard.tavern.LoreRole
+import app.nicecard.tavern.LoreSource
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.WorldInfoEntry
 import app.nicecard.tavern.WorldInfoEntryDetails
+import app.nicecard.tavern.WorldInfoEntryRules
 import app.nicecard.tavern.WorldInfoSource
 
 internal data class WorldInfoLabels(
@@ -73,6 +86,28 @@ internal data class WorldInfoEntryLabels(
     val remove: String,
     val confirmRemove: String,
     val removeMessage: String,
+    val rules: WorldInfoRuleLabels,
+)
+
+internal enum class WorldInfoPlacement { Before, After, InChat, Imported }
+
+internal data class WorldInfoRuleLabels(
+    val show: String,
+    val hide: String,
+    val position: String,
+    val placement: (WorldInfoPlacement) -> String,
+    val depth: String,
+    val depthHint: String,
+    val invalidDepth: String,
+    val messageRole: String,
+    val role: (LoreRole) -> String,
+    val matchSources: String,
+    val source: (LoreSource) -> String,
+    val actions: String,
+    val anyAction: String,
+    val action: (ChatGeneration) -> String,
+    val requiredAction: String,
+    val importedActions: String,
 )
 
 @Composable
@@ -226,11 +261,39 @@ private fun WorldInfoEntryDialog(
     var enabled by rememberSaveable(entry?.id) { mutableStateOf(initial?.enabled ?: true) }
     var alwaysOn by rememberSaveable(entry?.id) { mutableStateOf(initial?.alwaysOn ?: false) }
     var removing by rememberSaveable(entry?.id) { mutableStateOf(false) }
+    var showRules by rememberSaveable(entry?.id) { mutableStateOf(false) }
+    val rules = initial?.rules ?: WorldInfoEntryRules()
+    val initialDepth = rules.position as? LorePosition.InChat
+    var placement by rememberSaveable(entry?.id) {
+        mutableStateOf(when (rules.position) {
+            LorePosition.BeforeCharacter -> WorldInfoPlacement.Before
+            LorePosition.AfterCharacter -> WorldInfoPlacement.After
+            is LorePosition.InChat -> WorldInfoPlacement.InChat
+            null -> WorldInfoPlacement.Imported
+        })
+    }
+    var depth by rememberSaveable(entry?.id) { mutableStateOf(initialDepth?.depth?.toString() ?: "4") }
+    var role by rememberSaveable(entry?.id) { mutableStateOf(initialDepth?.role ?: LoreRole.System) }
+    var sources by rememberSaveable(entry?.id) { mutableStateOf(rules.matchSources.toList()) }
+    var anyAction by rememberSaveable(entry?.id) { mutableStateOf(rules.generationTriggers.isEmpty()) }
+    var actionKeys by rememberSaveable(entry?.id) {
+        mutableStateOf(rules.generationTriggers.toList().ifEmpty { ChatGeneration.entries.map { it.loreTrigger } })
+    }
     val keys = if (keywords == initialKeywords) initial?.keywords.orEmpty()
     else keywords.lineSequence().map(String::trim).filter(String::isNotEmpty).distinct().toList()
     val requestedTitle = if (title == initial?.title) title else title.trim()
-    val updated = WorldInfoEntryDetails(requestedTitle, keys, content, enabled, alwaysOn)
-    val valid = updated != initial && updated.validFor(initial)
+    val depthValue = depth.toIntOrNull()
+    val invalidDepth = placement == WorldInfoPlacement.InChat && (depthValue == null || depthValue !in 0..WorldInfo.MAX_INSERTION_DEPTH)
+    val invalidActions = !anyAction && actionKeys.isEmpty()
+    val position = when (placement) {
+        WorldInfoPlacement.Before -> LorePosition.BeforeCharacter
+        WorldInfoPlacement.After -> LorePosition.AfterCharacter
+        WorldInfoPlacement.InChat -> LorePosition.InChat(depthValue ?: -1, role)
+        WorldInfoPlacement.Imported -> null
+    }
+    val currentRules = WorldInfoEntryRules(position, sources.toSet(), if (anyAction) emptySet() else actionKeys.toSet())
+    val updated = WorldInfoEntryDetails(requestedTitle, keys, content, enabled, alwaysOn, currentRules)
+    val valid = updated != initial && updated.validFor(initial) && !invalidActions
     val invalidKeywords = keys != initial?.keywords && (keys.size > WorldInfo.MAX_ENTRY_KEYWORDS ||
         keys.any { it.length > WorldInfo.MAX_ENTRY_TEXT })
     val missingKeywords = enabled && !alwaysOn && keys.none { it.isNotBlank() }
@@ -249,6 +312,7 @@ private fun WorldInfoEntryDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false),
         title = { Text(if (entry == null) labels.add else labels.edit) },
         text = {
+            val focus = LocalFocusManager.current
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 MessageInput(title, { title = it }, labels.title, labels.lengthWarning(WorldInfo.MAX_ENTRY_TITLE),
                     Modifier.fillMaxWidth(), maxLines = 1, enabled = !saving, maxLength = WorldInfo.MAX_ENTRY_TITLE, singleLine = true)
@@ -267,6 +331,50 @@ private fun WorldInfoEntryDialog(
                 )
                 WorldInfoToggle(labels.alwaysOn, alwaysOn, !saving) { alwaysOn = it }
                 WorldInfoToggle(labels.enabled, enabled, !saving) { enabled = it }
+                TextButton(
+                    onClick = {
+                        focus.clearFocus()
+                        showRules = !showRules
+                    },
+                    enabled = !saving && (!showRules || !invalidDepth && !invalidActions),
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(if (showRules) labels.rules.hide else labels.rules.show) }
+                if (showRules) {
+                    val ruleLabels = labels.rules
+                    val anchor = remember { BringIntoViewRequester() }
+                    Text(ruleLabels.position, Modifier.bringIntoViewRequester(anchor), style = MaterialTheme.typography.titleSmall)
+                    LaunchedEffect(Unit) { anchor.bringIntoView() }
+                    WorldInfoChoices(
+                        WorldInfoPlacement.entries.filter { it != WorldInfoPlacement.Imported || rules.position == null },
+                        !saving, ruleLabels.placement, { it == placement }, { placement = it },
+                    )
+                    if (placement == WorldInfoPlacement.InChat) {
+                        OutlinedTextField(
+                            depth, { depth = it }, Modifier.fillMaxWidth(), enabled = !saving, singleLine = true,
+                            label = { Text(ruleLabels.depth) },
+                            supportingText = { Text(if (invalidDepth) ruleLabels.invalidDepth else ruleLabels.depthHint) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), isError = invalidDepth,
+                        )
+                        Text(ruleLabels.messageRole, style = MaterialTheme.typography.titleSmall)
+                        WorldInfoChoices(LoreRole.entries, !saving, ruleLabels.role, { it == role }, { role = it })
+                    }
+                    Text(ruleLabels.matchSources, style = MaterialTheme.typography.titleSmall)
+                    WorldInfoChoices(LoreSource.entries, !saving, ruleLabels.source, { it in sources }) {
+                        sources = if (it in sources) sources - it else sources + it
+                    }
+                    Text(ruleLabels.actions, style = MaterialTheme.typography.titleSmall)
+                    WorldInfoToggle(ruleLabels.anyAction, anyAction, !saving) { anyAction = it }
+                    if (!anyAction) {
+                        WorldInfoChoices(ChatGeneration.entries, !saving, ruleLabels.action, { it.loreTrigger in actionKeys }) {
+                            val key = it.loreTrigger
+                            actionKeys = if (key in actionKeys) actionKeys - key else actionKeys + key
+                        }
+                        if (invalidActions) Text(ruleLabels.requiredAction, color = MaterialTheme.colorScheme.error)
+                        if (actionKeys.any { key -> ChatGeneration.entries.none { it.loreTrigger == key } }) {
+                            Text(ruleLabels.importedActions, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
                 if (entry != null) TextButton(
                     onClick = { removing = true }, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp),
                 ) { Text(labels.remove) }
@@ -282,6 +390,27 @@ private fun WorldInfoEntryDialog(
             TextButton(onClick = onDismiss, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.cancel) }
         },
     )
+}
+
+@Composable
+private fun <T> WorldInfoChoices(
+    values: List<T>,
+    enabled: Boolean,
+    label: (T) -> String,
+    selected: (T) -> Boolean,
+    choose: (T) -> Unit,
+) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for (value in values) {
+            FilterChip(
+                selected = selected(value), onClick = { choose(value) }, label = { Text(label(value)) },
+                enabled = enabled, modifier = Modifier.heightIn(min = 48.dp),
+            )
+        }
+    }
 }
 
 @Composable

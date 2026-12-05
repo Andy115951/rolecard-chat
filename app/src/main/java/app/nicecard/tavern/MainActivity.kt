@@ -139,6 +139,8 @@ import app.nicecard.tavern.ui.SavedConnections
 import app.nicecard.tavern.ui.WorldInfoDialog
 import app.nicecard.tavern.ui.WorldInfoEntryLabels
 import app.nicecard.tavern.ui.WorldInfoLabels
+import app.nicecard.tavern.ui.WorldInfoPlacement
+import app.nicecard.tavern.ui.WorldInfoRuleLabels
 import app.nicecard.tavern.ui.WorldInfoSourceLabels
 import kotlinx.coroutines.launch
 import java.io.File
@@ -1442,6 +1444,44 @@ private fun worldInfoLabels(): WorldInfoLabels {
             remove = stringResource(R.string.world_entry_remove),
             confirmRemove = stringResource(R.string.world_entry_confirm_remove),
             removeMessage = stringResource(R.string.world_entry_remove_message),
+            rules = WorldInfoRuleLabels(
+                show = stringResource(R.string.world_rules_show),
+                hide = stringResource(R.string.world_rules_hide),
+                position = stringResource(R.string.world_rules_position),
+                placement = { context.getString(when (it) {
+                    WorldInfoPlacement.Before -> R.string.world_rules_before
+                    WorldInfoPlacement.After -> R.string.world_rules_after
+                    WorldInfoPlacement.InChat -> R.string.world_rules_in_chat
+                    WorldInfoPlacement.Imported -> R.string.world_rules_imported_position
+                }) },
+                depth = stringResource(R.string.world_rules_depth),
+                depthHint = stringResource(R.string.world_rules_depth_hint),
+                invalidDepth = stringResource(R.string.world_rules_invalid_depth, WorldInfo.MAX_INSERTION_DEPTH),
+                messageRole = stringResource(R.string.world_rules_role),
+                role = { context.getString(when (it) {
+                    LoreRole.System -> R.string.world_rules_system
+                    LoreRole.User -> R.string.world_rules_user
+                    LoreRole.Assistant -> R.string.assistant
+                }) },
+                matchSources = stringResource(R.string.world_rules_sources),
+                source = { context.getString(when (it) {
+                    LoreSource.Persona -> R.string.world_rules_persona
+                    LoreSource.Description -> R.string.character_description
+                    LoreSource.Personality -> R.string.character_personality
+                    LoreSource.DepthNote -> R.string.world_rules_character_note
+                    LoreSource.Scenario -> R.string.character_scenario
+                    LoreSource.CreatorNotes -> R.string.world_rules_creator_notes
+                }) },
+                actions = stringResource(R.string.world_rules_actions),
+                anyAction = stringResource(R.string.world_rules_any_action),
+                action = { context.getString(when (it) {
+                    ChatGeneration.Normal -> R.string.send
+                    ChatGeneration.Continue -> R.string.continue_reply
+                    ChatGeneration.Regenerate -> R.string.regenerate
+                }) },
+                requiredAction = stringResource(R.string.world_rules_required_action),
+                importedActions = stringResource(R.string.world_rules_imported_actions),
+            ),
         ),
     )
 }

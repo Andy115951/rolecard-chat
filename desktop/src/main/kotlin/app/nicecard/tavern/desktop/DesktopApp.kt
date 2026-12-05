@@ -61,14 +61,18 @@ import app.nicecard.tavern.CardImportStatus
 import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.ChatExports
+import app.nicecard.tavern.ChatGeneration
 import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.HistoryLength
+import app.nicecard.tavern.LoreRole
+import app.nicecard.tavern.LoreSource
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 import app.nicecard.tavern.MAX_CONVERSATION_MEMORY_LENGTH
 import app.nicecard.tavern.ModelCatalog
 import app.nicecard.tavern.ModelPreset
 import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.UserRole
+import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.canExtendReply
 import app.nicecard.tavern.cleanConversationTitle
 import app.nicecard.tavern.ui.CharacterOpenings
@@ -119,6 +123,8 @@ import app.nicecard.tavern.ui.SavedConnections
 import app.nicecard.tavern.ui.WorldInfoDialog
 import app.nicecard.tavern.ui.WorldInfoEntryLabels
 import app.nicecard.tavern.ui.WorldInfoLabels
+import app.nicecard.tavern.ui.WorldInfoPlacement
+import app.nicecard.tavern.ui.WorldInfoRuleLabels
 import app.nicecard.tavern.ui.WorldInfoSourceLabels
 import kotlinx.coroutines.launch
 import java.awt.Desktop
@@ -1424,6 +1430,52 @@ private fun worldInfoLabels() = WorldInfoLabels(
         remove = tr("Remove entry", "移除条目"),
         confirmRemove = tr("Remove this entry?", "移除这条条目？"),
         removeMessage = tr("The entry will be removed from this conversation’s world info.", "这会从当前会话的世界书移除此条目。"),
+        rules = WorldInfoRuleLabels(
+            show = tr("Advanced rules", "更多规则"),
+            hide = tr("Hide advanced rules", "收起更多规则"),
+            position = tr("Insert entry", "插入位置"),
+            placement = {
+                when (it) {
+                    WorldInfoPlacement.Before -> tr("Before character", "角色设定之前")
+                    WorldInfoPlacement.After -> tr("After character", "角色设定之后")
+                    WorldInfoPlacement.InChat -> tr("In chat", "聊天记录中")
+                    WorldInfoPlacement.Imported -> tr("Keep imported position", "保留导入的位置")
+                }
+            },
+            depth = tr("Insertion depth", "插入深度"),
+            depthHint = tr("0 goes after the latest message. 1 goes before it.", "0 在最新消息之后，1 在它之前。"),
+            invalidDepth = tr("Enter a whole number from 0 to ${WorldInfo.MAX_INSERTION_DEPTH}.", "请输入 0 到 ${WorldInfo.MAX_INSERTION_DEPTH} 之间的整数。"),
+            messageRole = tr("Message role", "消息角色"),
+            role = {
+                when (it) {
+                    LoreRole.System -> tr("System", "系统")
+                    LoreRole.User -> tr("User", "用户")
+                    LoreRole.Assistant -> tr("Assistant", "助手")
+                }
+            },
+            matchSources = tr("Also match in", "额外匹配来源"),
+            source = {
+                when (it) {
+                    LoreSource.Persona -> tr("Player description", "玩家身份描述")
+                    LoreSource.Description -> tr("Character description", "角色设定")
+                    LoreSource.Personality -> tr("Personality", "角色性格")
+                    LoreSource.DepthNote -> tr("Character depth note", "角色深度提示")
+                    LoreSource.Scenario -> tr("Scenario", "场景")
+                    LoreSource.CreatorNotes -> tr("Creator notes", "作者备注")
+                }
+            },
+            actions = tr("Trigger on", "触发操作"),
+            anyAction = tr("Any chat action", "任意聊天操作"),
+            action = {
+                when (it) {
+                    ChatGeneration.Normal -> tr("Send", "发送")
+                    ChatGeneration.Continue -> tr("Continue reply", "继续写")
+                    ChatGeneration.Regenerate -> tr("Regenerate reply", "重新生成回复")
+                }
+            },
+            requiredAction = tr("Select an action or allow any chat action.", "请选择一项操作，或允许任意聊天操作。"),
+            importedActions = tr("Other imported actions are kept for export.", "导入的其他操作会随世界书导出。"),
+        ),
     ),
 )
 
