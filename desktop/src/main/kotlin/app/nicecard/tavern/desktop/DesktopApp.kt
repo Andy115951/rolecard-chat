@@ -91,6 +91,7 @@ import app.nicecard.tavern.LoreSecondaryRule
 import app.nicecard.tavern.LoreSource
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 import app.nicecard.tavern.MAX_CONVERSATION_MEMORY_LENGTH
+import app.nicecard.tavern.MAX_MEMORY_SOURCE_LENGTH
 import app.nicecard.tavern.MAX_CONVERSATION_TITLE_LENGTH
 import app.nicecard.tavern.MAX_REPLY_INSTRUCTIONS_LENGTH
 import app.nicecard.tavern.ModelCatalog
@@ -1894,6 +1895,7 @@ private fun ColumnScope.ChatPane(
         scrollable = true,
     )
     val memoryTurns = remember(turns, memoryMessageIndices) { memoryMessageIndices.mapNotNull(turns::getOrNull) }
+    val notesOnly = memoryMessageIndices.isNotEmpty()
     val closeMemory = { memoryOpen = false; memoryMessageIndices = emptyList() }
     if (memoryOpen) EditMessageDialog(
         before = active.backup.memory,
@@ -1907,6 +1909,14 @@ private fun ColumnScope.ChatPane(
             )
         },
         maxLength = MAX_CONVERSATION_MEMORY_LENGTH,
+        maxInputLength = if (notesOnly) MAX_MEMORY_SOURCE_LENGTH else MAX_CONVERSATION_MEMORY_LENGTH,
+        inputLengthWarning = if (notesOnly) tr(
+            "Shorten the text to $MAX_MEMORY_SOURCE_LENGTH characters to draft memory.",
+            "请将文字缩短至 $MAX_MEMORY_SOURCE_LENGTH 字符以内后再整理。",
+        ) else tr(
+            "Memory can contain up to $MAX_CONVERSATION_MEMORY_LENGTH characters.",
+            "会话记忆最多 $MAX_CONVERSATION_MEMORY_LENGTH 个字符。",
+        ),
         trimText = true,
         labels = EditMessageLabels(
             title = tr("Conversation memory", "会话记忆"),
@@ -1931,17 +1941,26 @@ private fun ColumnScope.ChatPane(
         saving = state.busy,
         error = state.feedback?.takeIf { it == memorySaveError() },
         scrollable = true,
-        suggestion = if (memoryTurns.isNotEmpty() || turns.isEmpty()) null else EditMessageSuggestion(
-            action = tr("Draft from chat", "根据对话起草"),
+        suggestion = if (turns.isEmpty()) null else EditMessageSuggestion(
+            action = if (notesOnly) tr("Condense into memory", "整理为记忆") else tr("Draft from chat", "根据对话起草"),
             stop = tr("Stop drafting", "停止起草"),
             pending = tr("Drafting memory…", "正在起草会话记忆…"),
             ready = tr("Draft ready. Review it before saving.", "草稿已生成，可修改后保存。"),
-            hint = if (state.connection == null) memoryDraftConnectionHint() else tr(
-                "Uses this chat’s model, recent messages, and the notes above.",
-                "使用本会话的模型、近期消息和上方笔记。",
-            ),
+            hint = when {
+                state.connection == null -> memoryDraftConnectionHint()
+                notesOnly -> tr(
+                    "Sends only the text above to this chat’s model.",
+                    "仅将上方文字发送给本会话的模型。",
+                )
+                else -> tr(
+                    "Uses this chat’s model, recent messages, and the notes above.",
+                    "使用本会话的模型、近期消息和上方笔记。",
+                )
+            },
             enabled = state.connection != null,
-            request = { notes -> tavern.draftMemory(active.summary.id, notes) },
+            requiresText = notesOnly,
+            undo = tr("Restore text before drafting", "恢复起草前的文字"),
+            request = { notes -> tavern.draftMemory(active.summary.id, notes, notesOnly = notesOnly) },
             errorText = { reason ->
                 when (reason) {
                     "memory_connection" -> memoryDraftConnectionHint()

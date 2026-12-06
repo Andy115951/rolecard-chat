@@ -54,6 +54,8 @@ data class EditMessageSuggestion(
     val enabled: Boolean,
     val request: suspend (String) -> String,
     val errorText: (String?) -> String,
+    val requiresText: Boolean = false,
+    val undo: String? = null,
 )
 
 data class MessageTextAction(val label: String, val invoke: (String) -> Unit)
@@ -74,9 +76,11 @@ fun EditMessageDialog(
     secondarySave: MessageTextAction? = null,
     scrollable: Boolean = suggestion != null || alternateAction != null || secondarySave != null,
     initialText: String = before,
+    maxInputLength: Int = maxLength,
+    inputLengthWarning: String = labels.lengthWarning,
 ) {
     // A pasted message can temporarily exceed the editor limit.
-    val savedLength = maxOf(maxLength, MAX_CHAT_DRAFT_LENGTH)
+    val savedLength = maxOf(maxInputLength, MAX_CHAT_DRAFT_LENGTH)
     var text by rememberSaveable(
         before, initialText,
         stateSaver = Saver(
@@ -88,6 +92,7 @@ fun EditMessageDialog(
     var request by remember { mutableStateOf<Job?>(null) }
     var suggestionError by remember { mutableStateOf<String?>(null) }
     var suggestionReady by remember { mutableStateOf(false) }
+    var beforeSuggestion by rememberSaveable(before, initialText) { mutableStateOf<String?>(null) }
     val drafting = request != null
     val edited = if (trimText) text.trim() else text
     val canSave = !saving && !drafting && text.length <= maxLength &&
@@ -110,9 +115,12 @@ fun EditMessageDialog(
                         suggestionReady = false
                     },
                     labels.field,
-                    labels.lengthWarning,
-                    modifier = Modifier.fillMaxWidth(), maxLines = 5, enabled = !saving && !drafting, maxLength = maxLength,
+                    inputLengthWarning,
+                    modifier = Modifier.fillMaxWidth(), maxLines = 5, enabled = !saving && !drafting, maxLength = maxInputLength,
                 )
+                if (text.length in (maxLength + 1)..maxInputLength) {
+                    Text(labels.lengthWarning, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
                 if (suggestion != null) {
                     val focus = LocalFocusManager.current
                     Column {
@@ -126,10 +134,12 @@ fun EditMessageDialog(
                                     suggestionError = null
                                     suggestionReady = false
                                     focus.clearFocus()
+                                    val originalText = text
                                     val job = scope.launch(start = CoroutineStart.LAZY) {
                                         try {
                                             val replacement = suggestion.request(edited)
                                             ensureActive()
+                                            if (suggestion.undo != null && replacement != originalText) beforeSuggestion = originalText
                                             text = replacement
                                             suggestionReady = true
                                         } catch (cancelled: CancellationException) {
@@ -145,9 +155,24 @@ fun EditMessageDialog(
                                     job.start()
                                 }
                             },
-                            enabled = drafting || (!saving && suggestion.enabled && text.length <= maxLength),
+                            enabled = drafting || (!saving && suggestion.enabled && text.length <= maxInputLength &&
+                                (!suggestion.requiresText || edited.isNotBlank())),
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) { Text(if (drafting) suggestion.stop else suggestion.action) }
+                        val original = beforeSuggestion
+                        val undo = suggestion.undo
+                        if (original != null && undo != null) {
+                            TextButton(
+                                onClick = {
+                                    text = original
+                                    beforeSuggestion = null
+                                    suggestionReady = false
+                                    suggestionError = null
+                                },
+                                enabled = !drafting && !saving,
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) { Text(undo) }
+                        }
                         Text(
                             when {
                                 drafting -> suggestion.pending

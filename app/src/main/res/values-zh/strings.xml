@@ -156,6 +156,10 @@
     <string name="memory_notes">记忆笔记</string>
     <string name="memory_limit">会话记忆最多 %1$d 个字符。</string>
     <string name="memory_draft">根据对话起草</string>
+    <string name="memory_condense">整理为记忆</string>
+    <string name="memory_condense_hint">仅将上方文字发送给本会话的模型。</string>
+    <string name="memory_draft_undo">恢复起草前的文字</string>
+    <string name="memory_source_limit">请将文字缩短至 %1$d 字符以内后再整理。</string>
     <string name="memory_draft_stop">停止起草</string>
     <string name="memory_draft_pending">正在起草会话记忆…</string>
     <string name="memory_draft_ready">草稿已生成，可修改后保存。</string>

@@ -3,6 +3,7 @@ package app.nicecard.tavern.desktop
 import app.nicecard.tavern.CardFormat
 import app.nicecard.tavern.QuickPhrase
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
+import app.nicecard.tavern.MAX_MEMORY_SOURCE_LENGTH
 import app.nicecard.tavern.appendQuickPhrase
 import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.CardImportStatus
@@ -3923,6 +3924,57 @@ class DesktopTavernTest {
                 withTimeout(5_000) { tavern.state.first { it.partial == null && it.active?.backup?.turns?.last()?.content == "Under the lamp." } }
                 val next = JSONObject(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
                 assertTrue(next.getJSONArray("messages").getJSONObject(0).getString("content").contains(approved))
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun condensesLongEditedNotesWithoutSendingOtherChatContent() = runBlocking {
+        val storage = DesktopStorage(temporary.newFolder().toPath())
+        val original = ChatBackup(
+            null,
+            listOf(ChatTurn("user", "Unselected fictional message.")),
+            memory = "Previously saved fictional notes.",
+            generationSettings = GenerationSettings(historyLength = HistoryLength.Short),
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val connection = ModelConnection(server.url("/v1"), "memory-fixture", "synthetic-test-key")
+                val session = storage.create(original)
+                val tavern = DesktopTavern(scope, storage, TestConnections(connection))
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(session.summary.id)).join()
+                tavern.draft("Unsent fictional draft.")
+
+                val beginning = "Edited notes about the fictional observatory.\n"
+                val ending = "\nThe selected message ends at the blue gate."
+                val selection = beginning + "x".repeat(MAX_MEMORY_SOURCE_LENGTH - beginning.length - ending.length) + ending
+                val rejected = runCatching {
+                    tavern.draftMemory(session.summary.id, selection + "x", notesOnly = true)
+                }.exceptionOrNull()
+                assertTrue(rejected is IllegalArgumentException)
+                assertEquals(0, server.requestCount)
+
+                val proposed = "The fictional observatory is past the blue gate."
+                server.enqueue(stream(proposed))
+                assertEquals(proposed, tavern.draftMemory(session.summary.id, selection, notesOnly = true))
+                val payload = JSONObject(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
+                val messages = payload.getJSONArray("messages")
+                assertEquals(2, messages.length())
+                assertEquals(selection, messages.getJSONObject(1).getString("content"))
+                assertEquals(connection.model, payload.getString("model"))
+                assertEquals(original.memory, storage.open(session.summary.id).backup.memory)
+                assertEquals("Unsent fictional draft.", tavern.state.value.draft)
+
+                tavern.changeMemory(proposed) {}
+                withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.memory == proposed } }
+                val stored = storage.open(session.summary.id).backup
+                assertEquals(proposed, stored.memory)
+                assertEquals(original.turns, stored.turns)
+                assertEquals(1, server.requestCount)
             }
         } finally {
             scope.cancel()

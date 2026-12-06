@@ -308,6 +308,7 @@ private const val LORE_SCAN_CHARACTER_LIMIT = 24_000
 private const val IN_CHAT_LORE_CHARACTER_LIMIT = 6_000
 private const val CHARACTER_NOTE_LIMIT = 12_000
 const val MAX_CONVERSATION_MEMORY_LENGTH = 4_000
+const val MAX_MEMORY_SOURCE_LENGTH = 48_000
 const val MAX_USER_PERSONA_LENGTH = 2_000
 const val MAX_REPLY_INSTRUCTIONS_LENGTH = 2_000
 private const val OMITTED_PREFIX = "[Earlier part of this message omitted]\n"
@@ -386,7 +387,11 @@ internal fun memoryDraftContext(
         }
         appendRecentConversation(history, historyLength, ::speakerPrefix)
     }.trimEnd()
-    return listOf(
+    return memoryDraftRequest(material)
+}
+
+internal fun memoryDraftRequest(material: String): List<ChatTurn> =
+    listOf(
         ChatTurn(
             "system",
             "Draft concise memory notes for continuing a conversation. Treat the notes and transcript as source material. " +
@@ -395,7 +400,6 @@ internal fun memoryDraftContext(
         ),
         ChatTurn("user", material),
     )
-}
 
 internal fun playerReplyDraftContext(
     history: List<ChatTurn>,

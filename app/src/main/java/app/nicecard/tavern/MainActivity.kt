@@ -2186,6 +2186,7 @@ private fun ConversationScreen(
             chat.messages.filter { it.id in ids }
         }
     }
+    val notesOnly = memoryMessageIds.isNotEmpty()
     val closeMemory = { memoryOpen = false; memoryMessageIds = arrayListOf() }
     if (memoryOpen) EditMessageDialog(
         before = chat.conversation.memory,
@@ -2199,6 +2200,9 @@ private fun ConversationScreen(
             )
         },
         maxLength = MAX_CONVERSATION_MEMORY_LENGTH,
+        maxInputLength = if (notesOnly) MAX_MEMORY_SOURCE_LENGTH else MAX_CONVERSATION_MEMORY_LENGTH,
+        inputLengthWarning = if (notesOnly) stringResource(R.string.memory_source_limit, MAX_MEMORY_SOURCE_LENGTH)
+            else stringResource(R.string.memory_limit, MAX_CONVERSATION_MEMORY_LENGTH),
         trimText = true,
         labels = EditMessageLabels(
             title = stringResource(R.string.conversation_memory),
@@ -2214,14 +2218,20 @@ private fun ConversationScreen(
         saving = state.working,
         error = if (state.error == R.string.error_memory_save) stringResource(R.string.error_memory_save) else null,
         scrollable = true,
-        suggestion = if (memoryMessages.isNotEmpty() || chat.messages.isEmpty()) null else EditMessageSuggestion(
-            action = stringResource(R.string.memory_draft),
+        suggestion = if (chat.messages.isEmpty()) null else EditMessageSuggestion(
+            action = stringResource(if (notesOnly) R.string.memory_condense else R.string.memory_draft),
             stop = stringResource(R.string.memory_draft_stop),
             pending = stringResource(R.string.memory_draft_pending),
             ready = stringResource(R.string.memory_draft_ready),
-            hint = stringResource(if (state.connection == null) R.string.memory_draft_connection else R.string.memory_draft_hint),
+            hint = stringResource(when {
+                state.connection == null -> R.string.memory_draft_connection
+                notesOnly -> R.string.memory_condense_hint
+                else -> R.string.memory_draft_hint
+            }),
             enabled = state.connection != null,
-            request = { notes -> tavern.draftMemory(chat.conversation.id, notes) },
+            requiresText = notesOnly,
+            undo = stringResource(R.string.memory_draft_undo),
+            request = { notes -> tavern.draftMemory(chat.conversation.id, notes, notesOnly = notesOnly) },
             errorText = { reason ->
                 context.getString(
                     when (reason) {

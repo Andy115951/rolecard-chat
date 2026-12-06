@@ -16,8 +16,17 @@ suspend fun ModelClient.draftMemory(
     val request = withContext(Dispatchers.Default) {
         memoryDraftContext(history, notes.trim(), userName, assistantName, historyLength)
     }
-    return collectDraft(connection, request, MAX_CONVERSATION_MEMORY_LENGTH, "memory_size", "memory_timeout")
+    return collectMemoryDraft(connection, request)
 }
+
+suspend fun ModelClient.condenseMemory(connection: ModelConnection, notes: String): String {
+    require(notes.isNotBlank() && notes.length <= MAX_MEMORY_SOURCE_LENGTH)
+    return collectMemoryDraft(connection, memoryDraftRequest(notes.trim()))
+}
+
+private suspend fun ModelClient.collectMemoryDraft(connection: ModelConnection, request: List<ChatTurn>): String =
+    collectDraft(connection, request, MAX_CONVERSATION_MEMORY_LENGTH, "memory_size", "memory_timeout")
+        .ifBlank { throw ModelError("stream") }
 
 suspend fun ModelClient.draftPlayerReply(
     connection: ModelConnection,

@@ -26,6 +26,8 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 
 ## Cross-platform preview acceptance
 
+- Add several fictional bookmarks totalling more than 4,000 characters to memory and edit the text. Choose **Condense into memory** and verify that the request contains the editor text with no surrounding chat history. Test a request failure and restoring the text before drafting. Test sources over 48,000 characters. Verify that saving requires at most 4,000 characters and that the stored notes change only after Save.
+
 - Import a fictional SillyTavern JSONL with two historical summaries and a stale copy on the final message. Verify that the most recent eligible summary appears in **Conversation memory** and in **Request preview** after reopening. Repeat with an account ZIP and with import into a chosen character. Export a solo chat and a group chat with **Include conversation memory** off, then on. Verify message counts and reply versions, inspect the summary on the penultimate record, and reimport each file. Check the unchecked state and cancel both the options dialog and file picker.
 
 - Read two fictional completed replies in succession, then use **Stop reading**. Check that links are spoken using their label. Try changing the active reply variant, removing the reply, and leaving the chat during playback. On Android, check that playback stops when the app moves to the background and that a missing offline voice yields a dismissible hint. On macOS, check that stopping playback also ends the system speech process.

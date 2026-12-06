@@ -71,6 +71,7 @@ import app.nicecard.tavern.withSavedReplyCharacter
 import app.nicecard.tavern.withoutSavedReplyCharacter
 import app.nicecard.tavern.cleanConversationTitle
 import app.nicecard.tavern.canExtendReply
+import app.nicecard.tavern.condenseMemory
 import app.nicecard.tavern.draftMemory
 import app.nicecard.tavern.draftPlayerReply
 import app.nicecard.tavern.extendReply
@@ -821,10 +822,11 @@ internal class DesktopTavern(
         return model.draftPlayerReply(connection, chat.prompt(), chat.backup.turns, draft)
     }
 
-    suspend fun draftMemory(id: UUID, notes: String): String {
+    suspend fun draftMemory(id: UUID, notes: String, notesOnly: Boolean = false): String {
         val snapshot = state.value
         val chat = snapshot.active?.takeIf { it.summary.id == id } ?: throw CancellationException()
         val connection = snapshot.connection ?: throw ModelError("memory_connection")
+        if (notesOnly) return model.condenseMemory(connection, notes)
         val backup = chat.backup
         return model.draftMemory(
             connection, backup.turns, notes, backup.userName, chat.card?.chatName.orEmpty(),

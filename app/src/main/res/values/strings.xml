@@ -156,6 +156,10 @@
     <string name="memory_notes">Memory notes</string>
     <string name="memory_limit">Memory can contain up to %1$d characters.</string>
     <string name="memory_draft">Draft from chat</string>
+    <string name="memory_condense">Condense into memory</string>
+    <string name="memory_condense_hint">Sends only the text above to this chat’s model.</string>
+    <string name="memory_draft_undo">Restore text before drafting</string>
+    <string name="memory_source_limit">Shorten the text to %1$d characters to draft memory.</string>
     <string name="memory_draft_stop">Stop drafting</string>
     <string name="memory_draft_pending">Drafting memory…</string>
     <string name="memory_draft_ready">Draft ready. Review it before saving.</string>

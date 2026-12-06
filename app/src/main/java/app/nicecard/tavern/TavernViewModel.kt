@@ -945,10 +945,11 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         return modelClient.draftPlayerReply(connection, chat.prompt(), history, draft)
     }
 
-    suspend fun draftMemory(chatId: String, notes: String): String {
+    suspend fun draftMemory(chatId: String, notes: String, notesOnly: Boolean = false): String {
         val state = ui.value
         val chat = state.active?.takeIf { it.conversation.id == chatId } ?: throw CancellationException()
         val connection = state.connection ?: throw ModelError("memory_connection")
+        if (notesOnly) return modelClient.condenseMemory(connection, notes)
         val history = withContext(Dispatchers.Default) { chat.messages.map(Message::toTurn) }
         return modelClient.draftMemory(
             connection, history, notes, chat.conversation.userName, chat.card?.chatName.orEmpty(),
