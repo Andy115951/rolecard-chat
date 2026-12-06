@@ -11,18 +11,19 @@ class ChatPrompt(
 ) {
     fun request(history: List<ChatTurn>, generation: ChatGeneration = ChatGeneration.Normal): List<ChatTurn> {
         val turns = if (generation == ChatGeneration.Regenerate) history.dropLast(1) else history
-        val context = chatContext(
+        val replyAction = when {
+            generation == ChatGeneration.Continue -> continueReplyPrompt(turns.last())
+            turns.lastOrNull()?.role == "assistant" -> nextReplyPrompt(card != null)
+            else -> null
+        }
+        return chatContext(
             card, turns, userName, worldInfo, memory,
             userPersona = userPersona,
             historyLength = historyLength,
             generation = generation,
             replyInstructions = replyInstructions,
+            replyAction = replyAction,
         )
-        return when {
-            generation == ChatGeneration.Continue -> context + continueReplyPrompt(turns.last())
-            turns.lastOrNull()?.role == "assistant" -> context + nextReplyPrompt(card != null)
-            else -> context
-        }
     }
 
     fun preview(history: List<ChatTurn>, draft: String): ChatRequestPreview {

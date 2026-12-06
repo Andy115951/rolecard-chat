@@ -83,7 +83,7 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 角色卡文本、身份描述和世界书可以引用当前的称呼、角色描述、性格、场景和玩家身份。例如，`{{scenario}}` 会展开为卡片里的场景，`<USER>` 会展开为玩家称呼。开场白预览和发给模型的请求使用同一套替换规则。 [SillyTavern 占位符](https://docs.sillytavern.app/usage/core-concepts/macros/#common-macros-by-category)
 
-在「更多角色设定」里，可以编辑角色系统提示词和角色卡回复指令。系统提示词留空时使用应用默认的角色扮演提示。在自定义提示词里写入 `{{original}}` 可以带入默认内容。「查看角色卡」显示保存的原文，「请求预览」可以查看展开后的内容和会话单独设置的回复要求。[V2 角色卡规范](https://github.com/malfoyslastname/character-card-spec-v2/blob/main/spec_v2.md#system_prompt)
+在「更多角色设定」里，可以编辑角色系统提示词和角色卡回复指令。系统提示词留空时使用应用默认的角色扮演提示。在自定义提示词里写入 `{{original}}` 可以带入默认内容。「查看角色卡」显示保存的原文。在「请求预览」里，角色卡回复指令和会话回复要求出现在聊天记录之后，附在发给模型的最后一条用户消息中。[V2 角色卡规范](https://github.com/malfoyslastname/character-card-spec-v2/blob/main/spec_v2.md#system_prompt)
 
 在会话列表点「角色库」，可直接用已有会话中的角色卡新聊，也能选到归档会话里的角色。相同的角色卡文件只显示一次，取最近更新的那条会话。可以按角色名或卡片自带的标签搜索。角色库、卡片详情和会话会显示 PNG 卡片里的头像。没有可用图片时显示名字的首字。
 

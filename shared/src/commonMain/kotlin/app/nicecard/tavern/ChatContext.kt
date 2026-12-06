@@ -315,6 +315,7 @@ fun chatContext(
     historyLength: HistoryLength = HistoryLength.Standard,
     generation: ChatGeneration = ChatGeneration.Normal,
     replyInstructions: String = "",
+    replyAction: ChatTurn? = null,
 ): List<ChatTurn> {
     val (recent, shortenedFirst) = recentHistory(history, historyLength.characters)
     var hasHistoricalSpeaker = false
@@ -338,39 +339,56 @@ fun chatContext(
         ?.let { "Conversation memory\n$it" }
     val personaBlock = macros.field("persona", MAX_USER_PERSONA_LENGTH).takeIf(String::isNotBlank)
         ?.let { "User persona\n$it" }
-    val instructionsBlock = replyInstructions.take(MAX_REPLY_INSTRUCTIONS_LENGTH).takeIf(String::isNotBlank)
-        ?.let { "Reply instructions\n$it" }
+    val instructions = listOfNotNull(
+        card?.postHistory?.takeIf(String::isNotBlank)?.let {
+            macros.render(it.replace(originalPromptMacro, "")).trim().takeIf(String::isNotBlank)
+        }?.let { "Character reply instructions\n$it" },
+        replyInstructions.take(MAX_REPLY_INSTRUCTIONS_LENGTH).takeIf(String::isNotBlank)?.let { "Reply instructions\n$it" },
+    ).joinToString("\n\n")
     val hasUserRole = userName.isNotBlank() || personaBlock != null
-    if (card == null) {
+    val system = if (card == null) {
         val setting = activeLore.filterNot { it.position is LorePosition.InChat }
             .joinToString("\n") { macros.render(it.content, 12_000) }.take(12_000)
         val name = if (hasUserRole) "User name: ${macros.playerName}" else null
-        val system = listOfNotNull(
-            setting.takeIf(String::isNotBlank),
-            name, personaBlock, memoryBlock, speakerGuidance, instructionsBlock,
-        ).joinToString("\n\n")
-        return if (system.isEmpty()) historyWithLore else listOf(ChatTurn("system", system)) + historyWithLore
-    }
-    fun lore(position: LorePosition) = activeLore.filter { it.position == position }
-        .joinToString("\n") { macros.render(it.content, 6_000) }.take(6_000)
+        listOfNotNull(setting.takeIf(String::isNotBlank), name, personaBlock, memoryBlock, speakerGuidance)
+            .joinToString("\n\n")
+    } else {
+        fun lore(position: LorePosition) = activeLore.filter { it.position == position }
+            .joinToString("\n") { macros.render(it.content, 6_000) }.take(6_000)
 
-    val statement = buildList {
-        val mainPrompt = card.systemPrompt.ifBlank { DEFAULT_ROLEPLAY_PROMPT }
-            .replace(originalPromptMacro) { DEFAULT_ROLEPLAY_PROMPT }
-        add(macros.render(mainPrompt))
-        add(lore(LorePosition.BeforeCharacter))
-        add("Character: ${macros.characterName}")
-        if (hasUserRole) add("User name: ${macros.playerName}")
-        add(macros.field("description"))
-        macros.field("personality").takeIf(String::isNotBlank)?.let { add("Personality: $it") }
-        macros.field("scenario").takeIf(String::isNotBlank)?.let { add("Scenario: $it") }
-        add(lore(LorePosition.AfterCharacter))
-        macros.render(card.examples).takeIf(String::isNotBlank)?.let { add("Example dialogue:\n$it") }
-        // The app has no global post-history instructions. Per-chat instructions are appended separately.
-        if (card.postHistory.isNotBlank()) add(macros.render(card.postHistory.replace(originalPromptMacro, "")))
-    }.filter { it.isNotBlank() }.joinToString("\n\n")
-    val system = listOfNotNull(statement, personaBlock, memoryBlock, speakerGuidance, instructionsBlock).joinToString("\n\n")
-    return listOf(ChatTurn("system", system)) + historyWithLore
+        buildList {
+            val mainPrompt = card.systemPrompt.ifBlank { DEFAULT_ROLEPLAY_PROMPT }
+                .replace(originalPromptMacro) { DEFAULT_ROLEPLAY_PROMPT }
+            add(macros.render(mainPrompt))
+            add(lore(LorePosition.BeforeCharacter))
+            add("Character: ${macros.characterName}")
+            if (hasUserRole) add("User name: ${macros.playerName}")
+            add(macros.field("description"))
+            macros.field("personality").takeIf(String::isNotBlank)?.let { add("Personality: $it") }
+            macros.field("scenario").takeIf(String::isNotBlank)?.let { add("Scenario: $it") }
+            add(lore(LorePosition.AfterCharacter))
+            macros.render(card.examples).takeIf(String::isNotBlank)?.let { add("Example dialogue:\n$it") }
+            personaBlock?.let(::add)
+            memoryBlock?.let(::add)
+            speakerGuidance?.let(::add)
+        }.filter { it.isNotBlank() }.joinToString("\n\n")
+    }
+
+    val context = if (system.isEmpty()) historyWithLore else listOf(ChatTurn("system", system)) + historyWithLore
+    return context.withReplyInstructions(instructions, replyAction)
+}
+
+private fun List<ChatTurn>.withReplyInstructions(instructions: String, replyAction: ChatTurn?): List<ChatTurn> {
+    if (instructions.isEmpty()) return if (replyAction == null) this else this + replyAction
+    if (replyAction != null) return this + replyAction.copy(content = "$instructions\n\n${replyAction.content}")
+
+    // A final user turn works with models that use it as the generation boundary.
+    val latest = lastOrNull()
+    return if (latest?.role == "user") {
+        dropLast(1) + latest.copy(content = "${latest.content}\n\n$instructions")
+    } else {
+        this + ChatTurn("user", instructions)
+    }
 }
 
 private fun List<ChatTurn>.withInChatLore(

@@ -53,10 +53,13 @@ class CharacterCardsTest {
         ).preview(emptyList(), "Show me the atlas.").messages
         assertTrue(preview.first().content.startsWith("Roleplay as Iona. Stay in character and respond to the latest message."))
         assertTrue("Address Mira by name." in preview.first().content)
-        assertTrue("Mention the moon." in preview.first().content)
-        assertTrue(preview.first().content.endsWith("Reply instructions\nUse one short paragraph."))
+        assertFalse("Mention the moon." in preview.first().content)
         assertFalse("{{original}}" in preview.first().content.lowercase())
-        assertEquals(ChatTurn("user", "Show me the atlas."), preview.last())
+        assertEquals(
+            ChatTurn("user", "Show me the atlas.\n\nCharacter reply instructions\nMention the moon.\n\n" +
+                "Reply instructions\nUse one short paragraph."),
+            preview.last(),
+        )
         assertTrue("{{ORIGINAL}}" in created.decodeToString())
         assertTrue("{{original}}" in created.decodeToString())
 
@@ -67,7 +70,39 @@ class CharacterCardsTest {
         assertFalse("Roleplay as Iona." in system)
         val cleared = CharacterCards.read(CharacterCards.edit(created, details.copy(systemPrompt = "", postHistory = "")))
         assertTrue(chatContext(cleared, turns).first().content.startsWith("Roleplay as Iona."))
-        assertFalse("Mention the moon." in chatContext(cleared, turns).first().content)
+        assertEquals(turns.single(), chatContext(cleared, turns).last())
+    }
+
+    @Test
+    fun keepsReplyInstructionsLateInEveryGenerationAction() {
+        val card = CharacterCards.read(fixture).copy(postHistory = "Use {{char}}'s voice.")
+        val rules = "Character reply instructions\nUse ${card.chatName}'s voice.\n\nReply instructions\nUse short paragraphs."
+        val prompt = ChatPrompt(card, "", null, "", "", HistoryLength.Standard, "Use short paragraphs.")
+        val history = listOf(
+            ChatTurn("user", "Do you have the map?"),
+            ChatTurn("assistant", "I found it."),
+        )
+        val user = ChatTurn("user", "Please open it.")
+        val rejected = ChatTurn("assistant", "The map is still folded.")
+        val userWithRules = user.copy(content = "${user.content}\n\n$rules")
+
+        val send = prompt.preview(history, user.content)
+        val retry = prompt.preview(history + user, "")
+        assertEquals(ChatPreviewAction.Send, send.action)
+        assertEquals(ChatPreviewAction.Retry, retry.action)
+        assertEquals(send.messages, retry.messages)
+        assertEquals(history + userWithRules, send.messages.drop(1))
+        assertEquals(send.messages, prompt.request(history + user + rejected, ChatGeneration.Regenerate))
+        assertEquals(user, (history + user).last())
+
+        val next = prompt.preview(history, "")
+        assertEquals(ChatPreviewAction.Next, next.action)
+        assertEquals(history, next.messages.drop(1).dropLast(1))
+        assertEquals(ChatTurn("user", "$rules\n\n${nextReplyPrompt(true).content}"), next.messages.last())
+
+        val continued = prompt.request(history, ChatGeneration.Continue)
+        assertEquals(history, continued.drop(1).dropLast(1))
+        assertEquals(ChatTurn("user", "$rules\n\n${continueReplyPrompt(history.last()).content}"), continued.last())
     }
 
     @Test
@@ -383,11 +418,12 @@ class CharacterCardsTest {
         assertTrue("Arden watches North gate." in system)
         assertTrue("Personality: Patient with Mira." in system)
         assertTrue("Example dialogue:\nMira and Arden enter North gate." in system)
-        assertTrue("Keep this player role: Mira carries a lens." in system)
+        assertFalse("Keep this player role: Mira carries a lens." in system)
         assertTrue(memory in system)
         assertEquals(ChatTurn("assistant", "Wait for <USER>."), preview[1])
         assertEquals(ChatTurn("user", draft), preview[2])
         assertEquals(ChatTurn("system", "A signal for Mira carries a lens."), preview[3])
+        assertEquals(ChatTurn("user", "Character reply instructions\nKeep this player role: Mira carries a lens."), preview[4])
     }
 
     @Test

@@ -2363,12 +2363,16 @@ class DesktopTavernTest {
                     messages.getJSONObject(index).let { ChatTurn(it.getString("role"), it.getString("content")) }
                 }
                 assertEquals(preview.messages, sent)
-                assertEquals("Conversation memory\n$memory\n\nReply instructions\n$instructions", messages.getJSONObject(0).getString("content"))
+                assertEquals(ChatTurn("system", "Conversation memory\n$memory"), sent.first())
+                assertEquals(ChatTurn("user", "Where is the map?\n\nReply instructions\n$instructions"), sent.last())
                 assertEquals(history[0].content, messages.getJSONObject(1).getString("content"))
                 assertEquals(history[1].content, messages.getJSONObject(2).getString("content"))
                 assertFalse(payload.has("historyLength"))
                 assertFalse(payload.has("thinking"))
-                assertEquals(history, store.open(source.summary.id).backup.turns.take(history.size))
+                assertEquals(
+                    history + ChatTurn("user", "Where is the map?") + ChatTurn("assistant", "On the desk."),
+                    store.open(source.summary.id).backup.turns,
+                )
             }
         } finally {
             scope.cancel()
@@ -2666,11 +2670,13 @@ class DesktopTavernTest {
 
                     val firstTry = requestReply(ReplyAction.Next, stream("An interrupted reply.", finishReason = "aborted"))
                     assertEquals(history, store.open(id).backup.turns)
-                    assertTrue(firstTry.first().content.contains("Use short sentences."))
+                    val instructionPrefix = "Reply instructions\nUse short sentences.\n\n"
+                    val firstDialogueIndex = if (originalCard == null) 0 else 1
                     val prompt = firstTry.last()
                     assertEquals("user", prompt.role)
-                    assertTrue(prompt.content.startsWith(if (originalCard == null) "Write a new follow-up" else "Advance the scene"))
-                    assertEquals(history, firstTry.drop(1).dropLast(1))
+                    val actionPrefix = if (originalCard == null) "Write a new follow-up" else "Advance the scene"
+                    assertTrue(prompt.content.startsWith(instructionPrefix + actionPrefix))
+                    assertEquals(history, firstTry.drop(firstDialogueIndex).dropLast(1))
 
                     assertEquals(firstTry, requestReply(ReplyAction.Next, stream("The hall lights up.")))
                     assertEquals(history + ChatTurn("assistant", "The hall lights up."), store.open(id).backup.turns)
@@ -2683,14 +2689,14 @@ class DesktopTavernTest {
                     val earlierTurns = history.dropLast(1)
                     val combined = "${greeting.content}\n\nA light appears."
                     val extended = requestReply(ReplyAction.Continue, stream(" It moves closer."))
-                    assertEquals(earlierTurns + ChatTurn("assistant", combined), extended.drop(1).dropLast(1))
-                    assertTrue(extended.last().content.startsWith("Continue your last reply"))
+                    assertEquals(earlierTurns + ChatTurn("assistant", combined), extended.drop(firstDialogueIndex).dropLast(1))
+                    assertTrue(extended.last().content.startsWith(instructionPrefix + "Continue your last reply"))
                     val afterExtension = history + ChatTurn("assistant", "A light appears. It moves closer.")
                     val preview = store.open(id).prompt().preview(afterExtension, "")
                     assertEquals(ChatPreviewAction.Next, preview.action)
                     val following = requestReply(ReplyAction.Next, stream("The light stops."))
                     assertEquals(preview.messages, following)
-                    assertEquals(earlierTurns + ChatTurn("assistant", "$combined It moves closer."), following.drop(1).dropLast(1))
+                    assertEquals(earlierTurns + ChatTurn("assistant", "$combined It moves closer."), following.drop(firstDialogueIndex).dropLast(1))
                     assertEquals(afterExtension + ChatTurn("assistant", "The light stops."), store.open(id).backup.turns)
                     assertEquals(draft, tavern.state.value.draft)
                 }

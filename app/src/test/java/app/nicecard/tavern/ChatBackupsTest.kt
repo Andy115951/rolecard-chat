@@ -206,9 +206,9 @@ class ChatBackupsTest {
             assertEquals(turns, restored.turns)
             val restoredCard = restored.originalCard?.let(CharacterCards::read)
             val request = chatContext(restoredCard, restored.turns, replyInstructions = restored.replyInstructions)
-            assertEquals("system", request.first().role)
-            assertTrue(request.first().content.endsWith("Reply instructions\n$instructions"))
-            assertEquals(turns, request.drop(1))
+            val dialogue = if (restoredCard == null) request else request.drop(1)
+            assertEquals(turns.dropLast(1), dialogue.dropLast(1))
+            assertEquals(turns.last().copy(content = "Hello\n\nReply instructions\n$instructions"), dialogue.last())
         }
         assertEquals("", roundTrip(ChatBackup(null, turns)).replyInstructions)
         assertThrows(IllegalArgumentException::class.java) {
