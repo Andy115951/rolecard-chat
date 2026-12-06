@@ -66,6 +66,8 @@ Choose **Message actions → Delete message** and confirm to remove a single mes
 
 If the connection drops while a reply is streaming, the app saves the text received so far. Choose **Continue reply** in the interruption message to resume. If the connection drops before the reply starts, use **Generate reply**.
 
+If Android closes the app during generation, reopen the conversation to recover the reply through its latest local save. The recovered reply can be continued in the chat.
+
 While a provider streams reasoning before an answer, the chat shows **Model is thinking…**. You can stop the request at any point. The conversation saves the visible reply.
 
 Choose **Message actions → Generate next reply** on the latest assistant message to let the model add a new turn. It works in free chats and character chats, including after a character’s opening. Your unsent draft stays in the composer.

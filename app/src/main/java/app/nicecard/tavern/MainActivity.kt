@@ -1701,7 +1701,7 @@ private fun ConversationScreen(
                 R.string.error_auth, R.string.error_endpoint, R.string.error_network, R.string.error_image_input,
                 R.string.error_chat_model_unavailable -> R.string.fix_model_connection
                 R.string.error_generation_rejected, R.string.error_output_limit, R.string.error_request_size -> R.string.generation_settings
-                R.string.interrupted_reply_saved ->
+                R.string.interrupted_reply_saved, R.string.recovered_reply ->
                     R.string.continue_reply.takeIf { latestReply?.let { canExtendReply(it.content) } == true }
                 else -> null
             }

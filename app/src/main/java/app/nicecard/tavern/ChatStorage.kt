@@ -130,6 +130,26 @@ internal data class ChatWorldInfo(
     val bytes: ByteArray,
 )
 
+@Entity(foreignKeys = [ForeignKey(
+    entity = Conversation::class,
+    parentColumns = ["id"],
+    childColumns = ["conversationId"],
+    onDelete = ForeignKey.CASCADE,
+)])
+internal data class ReplyCheckpoint(
+    @PrimaryKey val conversationId: String,
+    val anchorMessageId: Long,
+    val originalReply: String?,
+    val content: String,
+    val speakerName: String?,
+    val replyCharacterMetadata: ByteArray?,
+    val useCurrentSpeaker: Boolean,
+) {
+    fun matches(anchor: Message?): Boolean = anchor != null &&
+        anchor.conversationId == conversationId && anchor.id == anchorMessageId &&
+        (originalReply == null || (anchor.role == "assistant" && anchor.content == originalReply))
+}
+
 @Entity
 internal data class RestoredCardBatch(@PrimaryKey val id: String)
 
@@ -290,6 +310,15 @@ internal interface TavernDao {
     @Query("UPDATE Conversation SET updatedAt = :time WHERE id = :id")
     suspend fun touch(id: String, time: Long)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveReplyCheckpoint(checkpoint: ReplyCheckpoint)
+
+    @Query("SELECT * FROM ReplyCheckpoint WHERE conversationId = :id")
+    suspend fun replyCheckpoint(id: String): ReplyCheckpoint?
+
+    @Query("DELETE FROM ReplyCheckpoint WHERE conversationId = :id")
+    suspend fun discardReplyCheckpoint(id: String)
+
     @Query("SELECT * FROM ChatWorldInfo WHERE conversationId = :id")
     suspend fun worldInfo(id: String): ChatWorldInfo?
 
@@ -317,9 +346,10 @@ internal interface TavernDao {
 
 @Database(
     entities = [
-        Conversation::class, Message::class, ReplyVariant::class, ChatWorldInfo::class, RestoredCardBatch::class, StoredReplyCharacter::class,
+        Conversation::class, Message::class, ReplyVariant::class, ChatWorldInfo::class,
+        RestoredCardBatch::class, StoredReplyCharacter::class, ReplyCheckpoint::class,
     ],
-    version = 22,
+    version = 23,
 )
 @TypeConverters(MessageImageConverter::class)
 internal abstract class TavernDatabase : RoomDatabase() {
@@ -472,6 +502,19 @@ internal abstract class TavernDatabase : RoomDatabase() {
             }
         }
 
+        private val addReplyCheckpoints = object : Migration(22, 23) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE ReplyCheckpoint (
+                        conversationId TEXT NOT NULL PRIMARY KEY, anchorMessageId INTEGER NOT NULL,
+                        originalReply TEXT, content TEXT NOT NULL, speakerName TEXT, replyCharacterMetadata BLOB,
+                        useCurrentSpeaker INTEGER NOT NULL,
+                        FOREIGN KEY(conversationId) REFERENCES Conversation(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+            }
+        }
+
         fun get(context: Context): TavernDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, TavernDatabase::class.java, "nicecard.db")
                 .addMigrations(
@@ -479,7 +522,7 @@ internal abstract class TavernDatabase : RoomDatabase() {
                     addWorldInfo, addMemory, addUserPersona, addModelOverride, addPinnedChat, addRestoredCardBatches,
                     addGenerationSettings, addHistoryLength, addReplySpeakers, addReplyInstructions, addDeepSeekThinking,
                     addMessageBookmarks, addReplyCharacters, addPreferredReplyCharacter,
-                    addSavedReplyCharacters, addReplyRoundOrder, addMessageImages,
+                    addSavedReplyCharacters, addReplyRoundOrder, addMessageImages, addReplyCheckpoints,
                 )
                 .build().also { instance = it }
         }
@@ -729,6 +772,10 @@ internal class ChatStorage(private val context: Context) {
     }
 
     suspend fun append(id: String, turn: ChatTurn, replyCharacter: ReplyCharacterCard? = null) = db.withTransaction {
+        appendTurn(id, turn, replyCharacter)
+    }
+
+    private suspend fun appendTurn(id: String, turn: ChatTurn, replyCharacter: ReplyCharacterCard?) {
         require(turn.replyCharacterId == replyCharacter?.id)
         val image = turn.images.singleOrNull()
         if (image != null) {
@@ -833,10 +880,37 @@ internal class ChatStorage(private val context: Context) {
         else dao.saveWorldInfo(ChatWorldInfo(id, world.name, world.original))
     }
 
-    suspend fun regenerate(id: String, messageId: Long, reply: String, useCurrentSpeaker: Boolean = false) = db.withTransaction {
-        val last = requireNotNull(dao.latestMessage(id))
-        check(last.id == messageId)
-        saveReplyVersion(last, reply, useCurrentSpeaker)
+    suspend fun saveGeneratedReply(checkpoint: ReplyCheckpoint) = db.withTransaction {
+        val anchor = dao.latestMessage(checkpoint.conversationId)
+        check(checkpoint.matches(anchor))
+        commitGeneratedReply(checkpoint, requireNotNull(anchor))
+    }
+
+    suspend fun recoverReply(id: String): Boolean = db.withTransaction {
+        val checkpoint = dao.replyCheckpoint(id) ?: return@withTransaction false
+        val anchor = dao.latestMessage(id)
+        if (!checkpoint.matches(anchor)) {
+            dao.discardReplyCheckpoint(id)
+            return@withTransaction false
+        }
+        commitGeneratedReply(checkpoint, requireNotNull(anchor))
+        true
+    }
+
+    private suspend fun commitGeneratedReply(checkpoint: ReplyCheckpoint, anchor: Message) {
+        require(checkpoint.content.isNotBlank() && checkpoint.content.length <= ChatBackups.MAX_TURN_CHARS)
+        if (checkpoint.originalReply != null) {
+            saveReplyVersion(anchor, checkpoint.content, checkpoint.useCurrentSpeaker)
+        } else {
+            val snapshot = checkpoint.replyCharacterMetadata?.let(ReplyCharacterCard::from)
+            appendTurn(
+                checkpoint.conversationId,
+                ChatTurn("assistant", checkpoint.content, checkpoint.speakerName, replyCharacterId = snapshot?.id),
+                snapshot,
+            )
+        }
+        // The committed reply and checkpoint removal must reach disk together.
+        dao.discardReplyCheckpoint(checkpoint.conversationId)
     }
 
     suspend fun editReply(id: String, messageId: Long, reply: String) = db.withTransaction {

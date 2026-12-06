@@ -13,6 +13,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -858,13 +861,23 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     }
 
     fun open(conversation: Conversation, revealMessageId: Long? = null) = work(R.string.error_storage) {
-        val (active, draft) = withContext(Dispatchers.IO) {
-            val card = if (conversation.isPlain) null
-            else CharacterCards.read(storage.originalCard(conversation).readBytes())
-            val chat = readChat(conversation, card).copy(openingMessageId = revealMessageId)
-            chat to storage.loadDraft(conversation.id, chat.lastUserIndex)
+        val (active, draft, recovered) = withContext(Dispatchers.IO) {
+            val restored = storage.recoverReply(conversation.id)
+            val updated = if (restored) requireNotNull(storage.dao.conversation(conversation.id)) else conversation
+            val card = if (updated.isPlain) null else CharacterCards.read(storage.originalCard(updated).readBytes())
+            val chat = readChat(updated, card)
+            val openingMessageId = revealMessageId ?: chat.lastAssistantMessage?.id.takeIf { restored }
+            Triple(chat.copy(openingMessageId = openingMessageId), storage.loadDraft(updated.id, chat.lastUserIndex), restored)
         }
-        mutable.update { it.copy(active = active, draft = draft?.text.orEmpty(), draftImage = draft?.image) }
+        mutable.update {
+            it.copy(
+                active = active,
+                draft = draft?.text.orEmpty(),
+                draftImage = draft?.image,
+                error = if (recovered) R.string.recovered_reply else null,
+            )
+        }
+        if (recovered) refreshConversations()
     }
 
     fun clearOpeningMessage(chatId: String, messageId: Long) = mutable.update { current ->
@@ -1724,17 +1737,25 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             val response = StringBuilder()
             var replySnapshot = nextSnapshot
             var replyName = speakerName
-            suspend fun saveReply() = withContext(NonCancellable) {
-                val result = response.toString()
-                val content = previousText?.let { extendReply(it, result) } ?: result
-                withContext(Dispatchers.IO) {
-                    if (replacedReply == null) storage.append(
-                        id, ChatTurn("assistant", content, replyName, replyCharacterId = replySnapshot?.id), replySnapshot,
-                    ) else storage.regenerate(
-                        id, replacedReply.id, content,
-                        useCurrentSpeaker = action == SendAction.Regenerate && storedCharacterId == null,
-                    )
+            var anchorMessageId: Long? = null
+            fun checkpoint(fragment: String) = ReplyCheckpoint(
+                conversationId = id,
+                anchorMessageId = requireNotNull(anchorMessageId),
+                originalReply = replacedReply?.content,
+                content = previousText?.let { extendReply(it, fragment) } ?: fragment,
+                speakerName = replyName,
+                replyCharacterMetadata = replySnapshot?.metadata,
+                useCurrentSpeaker = action == SendAction.Regenerate && storedCharacterId == null,
+            )
+            suspend fun rejectReply(@StringRes cause: Int) {
+                val discarded = withContext(NonCancellable + Dispatchers.IO) {
+                    runCatching { storage.dao.discardReplyCheckpoint(id) }.isSuccess
                 }
+                setError(if (discarded) cause else R.string.error_storage)
+            }
+            suspend fun saveReply() = withContext(NonCancellable) {
+                val completed = checkpoint(response.toString())
+                withContext(Dispatchers.IO) { storage.saveGeneratedReply(completed) }
                 savedReply = true
             }
             suspend fun savePartialReply(onSaved: () -> Unit) {
@@ -1742,7 +1763,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     saveReply()
                     onSaved()
                 } catch (_: ModelError) {
-                    setError(R.string.error_reply_size)
+                    rejectReply(R.string.error_reply_size)
                 } catch (_: Exception) {
                     setError(R.string.error_storage)
                 }
@@ -1791,20 +1812,44 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                             it.copy(active = roundChat.copy(messages = messages), partial = "", thinking = false, replyingSpeaker = replyName)
                         }
                     }
+                    anchorMessageId = messages.last().id
                     val context = withContext(Dispatchers.Default) {
                         active.prompt().request(
                             messages.map(Message::toTurn), action.generation,
                             replyAs = participant?.card ?: storedCard ?: nextSnapshot?.card,
                         )
                     }
-                    modelClient.replyUpdates(requireNotNull(connection), context, generation).collect { update ->
-                        when (update) {
-                            ReplyUpdate.Thinking -> mutable.update { it.copy(thinking = true) }
-                            is ReplyUpdate.Text -> {
-                                response.append(update.delta)
-                                mutable.update { it.copy(partial = response.toString()) }
+                    // Keep the latest fragment queued even if the model pauses between text events.
+                    val checkpoints = Channel<String>(Channel.CONFLATED)
+                    val checkpointWriter = launch {
+                        for (fragment in checkpoints) {
+                            try {
+                                val pending = checkpoint(fragment)
+                                withContext(Dispatchers.IO) { storage.dao.saveReplyCheckpoint(pending) }
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                // A checkpoint failure should not interrupt the visible reply.
+                            }
+                            delay(1_000)
+                        }
+                    }
+                    try {
+                        modelClient.replyUpdates(requireNotNull(connection), context, generation).collect { update ->
+                            when (update) {
+                                ReplyUpdate.Thinking -> mutable.update { it.copy(thinking = true) }
+                                is ReplyUpdate.Text -> {
+                                    response.append(update.delta)
+                                    val fragment = response.toString()
+                                    if (fragment.isNotBlank()) checkpoints.trySend(fragment)
+                                    mutable.update { it.copy(partial = fragment) }
+                                }
                             }
                         }
+                    } finally {
+                        // Stop writes before the final transaction removes the checkpoint.
+                        checkpoints.cancel()
+                        withContext(NonCancellable) { checkpointWriter.cancelAndJoin() }
                     }
                     coroutineContext.ensureActive()
                     saveReply()
@@ -1821,8 +1866,8 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             } catch (failure: ModelError) {
                 if (failure.canSavePartialReply && !savedReply && response.isNotBlank()) {
                     savePartialReply { setError(R.string.interrupted_reply_saved) }
-                } else setError(
-                    when (failure.reason) {
+                } else {
+                    rejectReply(when (failure.reason) {
                         "auth" -> R.string.error_auth
                         "quota" -> R.string.error_quota
                         "endpoint" -> R.string.error_endpoint
@@ -1836,8 +1881,8 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         "empty" -> R.string.error_empty
                         "network" -> R.string.error_network
                         else -> R.string.error_reply
-                    },
-                )
+                    })
+                }
             } catch (_: ChatImageCapacityExceeded) {
                 setError(R.string.error_image_capacity)
             } catch (failure: Exception) {
