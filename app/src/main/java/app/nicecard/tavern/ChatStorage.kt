@@ -49,6 +49,7 @@ internal data class Conversation(
     val historyLength: String? = null,
     @ColumnInfo(defaultValue = "''") val replyInstructions: String = "",
     val deepSeekThinking: String? = null,
+    val preferredReplyCharacterId: String? = null,
 ) {
     fun generationSettings() = GenerationSettings(
         generationTemperature, maxOutputTokens, HistoryLength.fromId(historyLength), DeepSeekThinking.fromId(deepSeekThinking),
@@ -146,6 +147,9 @@ internal interface TavernDao {
     @Query("UPDATE Conversation SET modelOverride = :modelOverride WHERE id = :id")
     suspend fun setModelOverride(id: String, modelOverride: String?): Int
 
+    @Query("UPDATE Conversation SET preferredReplyCharacterId = :cardId WHERE id = :id")
+    suspend fun setPreferredReplyCharacter(id: String, cardId: String?): Int
+
     @Query("UPDATE Conversation SET memory = :memory, updatedAt = :time WHERE id = :id")
     suspend fun setMemory(id: String, memory: String, time: Long): Int
 
@@ -211,6 +215,8 @@ internal interface TavernDao {
                 UNION
                 SELECT ReplyVariant.replyCharacterId FROM ReplyVariant JOIN Message ON ReplyVariant.messageId = Message.id
                     WHERE Message.conversationId = :id AND ReplyVariant.replyCharacterId IS NOT NULL
+                UNION
+                SELECT preferredReplyCharacterId FROM Conversation WHERE id = :id AND preferredReplyCharacterId IS NOT NULL
             )
     """)
     suspend fun pruneReplyCharacters(id: String)
@@ -268,7 +274,7 @@ internal interface TavernDao {
     entities = [
         Conversation::class, Message::class, ReplyVariant::class, ChatWorldInfo::class, RestoredCardBatch::class, StoredReplyCharacter::class,
     ],
-    version = 18,
+    version = 19,
 )
 internal abstract class TavernDatabase : RoomDatabase() {
     abstract fun dao(): TavernDao
@@ -396,13 +402,19 @@ internal abstract class TavernDatabase : RoomDatabase() {
             }
         }
 
+        private val addPreferredReplyCharacter = object : Migration(18, 19) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE Conversation ADD COLUMN preferredReplyCharacterId TEXT")
+            }
+        }
+
         fun get(context: Context): TavernDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, TavernDatabase::class.java, "nicecard.db")
                 .addMigrations(
                     addPlainConversations, addReplyVariants, addArchivedConversations, addUserNames,
                     addWorldInfo, addMemory, addUserPersona, addModelOverride, addPinnedChat, addRestoredCardBatches,
                     addGenerationSettings, addHistoryLength, addReplySpeakers, addReplyInstructions, addDeepSeekThinking,
-                    addMessageBookmarks, addReplyCharacters,
+                    addMessageBookmarks, addReplyCharacters, addPreferredReplyCharacter,
                 )
                 .build().also { instance = it }
         }
@@ -549,6 +561,7 @@ internal class ChatStorage(private val context: Context) {
             historyLength = backup.generationSettings.historyLength.storedId,
             replyInstructions = backup.replyInstructions,
             deepSeekThinking = backup.generationSettings.deepSeekThinking.storedId,
+            preferredReplyCharacterId = backup.preferredReplyCharacterId,
         )
         require(conversation.isPlain == (bytes == null))
         val file = bytes?.let { originalCard(conversation) }
@@ -669,6 +682,15 @@ internal class ChatStorage(private val context: Context) {
         check(dao.deleteMessage(id, messageId) == 1)
         dao.pruneReplyCharacters(id)
         dao.touch(id, updatedAt)
+    }
+
+    suspend fun setPreferredReplyCharacter(id: String, snapshot: ReplyCharacterCard?) = db.withTransaction {
+        check(dao.setPreferredReplyCharacter(id, snapshot?.id) == 1)
+        dao.pruneReplyCharacters(id)
+        if (snapshot != null) {
+            require(canStoreReplyCharacter(id, snapshot))
+            dao.insertReplyCharacter(StoredReplyCharacter(id, snapshot.id, snapshot.metadata))
+        }
     }
 
     suspend fun canStoreReplyCharacter(id: String, snapshot: ReplyCharacterCard): Boolean =

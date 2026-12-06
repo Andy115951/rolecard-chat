@@ -1091,7 +1091,7 @@ private fun ColumnScope.ChatPane(
                 }
             }
         }
-    } else if (interactive && waitingForReply && (state.nextSpeaker == null || state.draft.isNotBlank())) {
+    } else if (interactive && waitingForReply && state.nextSpeaker == null) {
         TextButton(
             onClick = { focus.clearFocus(); tavern.send(ReplyAction.Retry) },
             modifier = Modifier.heightIn(min = 48.dp),
@@ -1101,11 +1101,21 @@ private fun ColumnScope.ChatPane(
     }
     if (interactive) state.nextSpeaker?.let { speaker ->
         ReplyCharacterBar(
-            selectedLabel = tr("Next reply · ${speaker.chatName}", "下一位发言 · ${speaker.chatName}"),
-            clearLabel = tr("Clear", "取消指定"),
+            selectedLabel = if (state.usingPreferredSpeaker) {
+                tr("Current speaker · ${speaker.chatName}", "当前发言 · ${speaker.chatName}")
+            } else tr("Next reply · ${speaker.chatName}", "下一位发言 · ${speaker.chatName}"),
+            optionsLabel = tr("Options", "发言设置"),
+            keepLabel = if (state.usingPreferredSpeaker) null else tr("Keep this speaker", "保持此角色发言"),
+            keep = tavern::keepReplyCharacter,
+            chooseLabel = tr("Choose next speaker", "选择下一位发言角色"),
+            choose = { focus.clearFocus(); selectReplyCharacter = true },
+            clearLabel = if (state.usingPreferredSpeaker) tr("Restore default speaker", "恢复默认发言")
+            else tr("Clear", "取消指定"),
             clear = tavern::clearReplyCharacter,
-            replyLabel = tr("Reply now", "立即回复"),
-            reply = if (state.draft.isBlank() && turns.isNotEmpty()) ({
+            replyLabel = if (state.draft.isBlank()) tr("Reply now", "立即回复")
+            else tr("Reply to last message", "回复上一条消息"),
+            replyInOptions = state.draft.isNotBlank(),
+            reply = if (turns.isNotEmpty() && (state.draft.isBlank() || waitingForReply)) ({
                 focus.clearFocus()
                 tavern.send(if (waitingForReply) ReplyAction.Retry else ReplyAction.Next)
             }) else null,

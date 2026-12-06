@@ -1620,6 +1620,76 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun keepsSpeakerAcrossRepliesAndReopeningWhileAllowingAOneReplyOverride() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val store = DesktopStorage(root.resolve("conversations"))
+        val main = CharacterCards.create("Iona", "Keeps the fictional archive.", "")
+        val preferred = CharacterCards.create("Arden", "Draws fictional maps.", "")
+        val guest = CharacterCards.create("Tess", "Repairs fictional clocks.", "")
+        store.savedCharacters.save(preferred)
+        store.savedCharacters.save(guest)
+        val user = ChatTurn("user", "Is the tower open?")
+        val original = store.create(ChatBackup(main, listOf(user), title = "Tower"))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val tavern = DesktopTavern(
+                    scope, store, TestConnections(ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")),
+                )
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(original.summary.id)).join()
+                val cards = tavern.listCharacters().filter { it.saved }.associateBy { it.name }
+                requireNotNull(tavern.selectReplyCharacter(original.summary.id, cards.getValue("Arden")) {}).join()
+                tavern.draft("An unsent fictional draft.")
+                tavern.keepReplyCharacter()
+                val saved = withTimeout(5_000) { tavern.state.first { !it.busy && it.usingPreferredSpeaker } }
+                assertEquals("An unsent fictional draft.", saved.draft)
+                val preferredId = characterCardId(preferred)
+                assertEquals(preferredId, store.open(original.summary.id).backup.preferredReplyCharacterId)
+                assertEquals(0, server.requestCount)
+
+                requireNotNull(tavern.open(original.summary.id)).join()
+                assertTrue(tavern.state.value.usingPreferredSpeaker)
+                assertEquals("Arden", tavern.state.value.nextSpeaker?.name)
+                assertEquals("An unsent fictional draft.", tavern.state.value.draft)
+
+                suspend fun send(expectedSpeaker: String, expectedRules: String, answer: String) {
+                    tavern.draft("Can you check the door?")
+                    val before = tavern.state.value
+                    val session = requireNotNull(before.active)
+                    val preview = session.prompt().preview(session.backup.turns, before.draft, before.nextSpeaker).messages
+                    assertTrue(preview.first().content.contains(expectedRules))
+                    server.enqueue(stream(answer))
+                    tavern.send()
+                    val body = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8()
+                    val messages = JSONObject(body).getJSONArray("messages")
+                    assertEquals(preview.map { it.content }, List(messages.length()) { messages.getJSONObject(it).getString("content") })
+                    val replied = withTimeout(5_000) { tavern.state.first {
+                        it.partial == null && it.active?.backup?.turns?.lastOrNull()?.content == answer
+                    } }
+                    assertEquals(expectedSpeaker, replied.active?.backup?.turns?.last()?.speakerName)
+                }
+
+                send("Arden", "Draws fictional maps.", "The tower is open.")
+                assertTrue(tavern.state.value.usingPreferredSpeaker)
+                requireNotNull(tavern.selectReplyCharacter(original.summary.id, cards.getValue("Tess")) {}).join()
+                send("Tess", "Repairs fictional clocks.", "I will check the tower clock.")
+                assertTrue(tavern.state.value.usingPreferredSpeaker)
+                send("Arden", "Draws fictional maps.", "I'll mark that on the map.")
+                tavern.clearReplyCharacter()
+                val cleared = withTimeout(5_000) { tavern.state.first { !it.busy && it.nextSpeaker == null } }
+                assertNull(cleared.active?.backup?.preferredReplyCharacterId)
+                val persisted = store.open(original.summary.id).backup
+                assertNull(persisted.preferredReplyCharacterId)
+                assertEquals(setOf(preferredId, characterCardId(guest)), persisted.replyCharacterCards.keys)
+                assertEquals(3, server.requestCount)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun selectedCharacterRepliesInPlaceAndSurvivesAnEmptyFailureUntilRetried() = runBlocking {
         val root = temporary.newFolder().toPath()
         val store = DesktopStorage(root.resolve("conversations"))

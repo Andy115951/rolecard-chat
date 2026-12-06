@@ -27,6 +27,7 @@ data class ChatBackup(
     val replyInstructions: String = "",
     val replyCharacterCards: Map<String, ByteArray> = emptyMap(),
     val alternativeCharacterIds: Map<Int, List<String?>> = emptyMap(),
+    val preferredReplyCharacterId: String? = null,
 )
 
 data class ReplyVersion(val content: String, val speakerName: String? = null, val replyCharacterId: String? = null)
@@ -38,12 +39,19 @@ private val replyCharacterIdPattern = Regex("[A-Za-z0-9_-]{43}")
 fun ChatBackup.usedReplyCharacterIds(): Set<String> = buildSet {
     turns.mapNotNullTo(this, ChatTurn::replyCharacterId)
     alternativeCharacterIds.values.forEach { ids -> ids.filterNotNullTo(this) }
+    preferredReplyCharacterId?.let(::add)
 }
 
 fun ChatBackup.withReferencedReplyCards(): ChatBackup {
     val ids = usedReplyCharacterIds()
     return copy(replyCharacterCards = replyCharacterCards.filterKeys { it in ids })
 }
+
+fun ChatBackup.withPreferredReplyCharacter(snapshot: ReplyCharacterCard?): ChatBackup = copy(
+    preferredReplyCharacterId = snapshot?.id,
+    replyCharacterCards = if (snapshot == null) replyCharacterCards
+    else replyCharacterCards + (snapshot.id to snapshot.metadata),
+).withReferencedReplyCards()
 
 internal fun normalizedSpeaker(value: Any?): String? =
     (value as? String)?.let(::cleanConversationTitle)?.ifBlank { null }
@@ -127,6 +135,7 @@ object ChatBackups {
     private const val CARD_FREE_PERSONA_VERSION = 6
     private const val CHARX_VERSION = 7
     private const val REPLY_CHARACTER_VERSION = 8
+    private const val PREFERRED_REPLY_CHARACTER_VERSION = 9
     private const val REPLY_CARDS_PREFIX = "reply-cards/"
     private const val MANIFEST = "conversation.json"
     private const val PNG = "card.png"
@@ -238,6 +247,7 @@ object ChatBackups {
         val memory = backup.memory.takeIf(String::isNotBlank)
         val userPersona = backup.userPersona.takeIf(String::isNotBlank)
         val version = when {
+            backup.preferredReplyCharacterId != null -> PREFERRED_REPLY_CHARACTER_VERSION
             replyCharacterIds.isNotEmpty() -> REPLY_CHARACTER_VERSION
             filename == CHARX -> CHARX_VERSION
             userPersona != null && filename == null -> CARD_FREE_PERSONA_VERSION
@@ -252,6 +262,7 @@ object ChatBackups {
             .put("card", filename ?: JSONObject.NULL)
             .put("messages", turns)
             .apply {
+                backup.preferredReplyCharacterId?.let { put("preferredReplyCharacterId", it) }
                 backup.title?.let(::cleanConversationTitle)?.takeIf(String::isNotEmpty)?.let { put("title", it) }
                 cleanConversationTitle(backup.userName).takeIf(String::isNotEmpty)?.let { put("userName", it) }
                 backup.worldInfo?.let { put("worldInfoName", it.name) }
@@ -380,11 +391,17 @@ object ChatBackups {
         val replyInstructions = if (manifest.has("replyInstructions")) {
             (manifest.get("replyInstructions") as String).also { require(it.length <= MAX_REPLY_INSTRUCTIONS_LENGTH) }
         } else ""
+        val preferredReplyCharacterId = if (version == PREFERRED_REPLY_CHARACTER_VERSION) {
+            manifest.get("preferredReplyCharacterId") as String
+        } else {
+            require(!manifest.has("preferredReplyCharacterId"))
+            null
+        }
         val backup = ChatBackup(
             card, turns, alternatives, title, userName, worldInfo, memory, userPersona, generation, alternativeSpeakers,
-            replyInstructions, replyCards, alternativeCharacterIds,
+            replyInstructions, replyCards, alternativeCharacterIds, preferredReplyCharacterId,
         )
-        require((version == REPLY_CHARACTER_VERSION) == replyCards.isNotEmpty())
+        require((version >= REPLY_CHARACTER_VERSION) == replyCards.isNotEmpty())
         require(replyCards.keys == backup.usedReplyCharacterIds())
         return backup
     }
@@ -398,7 +415,7 @@ object ChatBackups {
     private fun decodeManifest(bytes: ByteArray): JSONObject {
         val manifest = JSONObject(bytes.decodeToString(throwOnInvalidSequence = true))
         val version = manifest.get("version")
-        require(manifest.get("format") == FORMAT && version is Int && version in 1..REPLY_CHARACTER_VERSION)
+        require(manifest.get("format") == FORMAT && version is Int && version in 1..PREFERRED_REPLY_CHARACTER_VERSION)
         return manifest
     }
 

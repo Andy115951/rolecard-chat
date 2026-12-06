@@ -1,6 +1,7 @@
 package app.nicecard.tavern.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -17,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -128,12 +131,19 @@ internal fun <T : Any> ChatCharacterPicker(
 @Composable
 internal fun ReplyCharacterBar(
     selectedLabel: String,
+    optionsLabel: String,
+    keepLabel: String?,
+    keep: () -> Unit,
+    chooseLabel: String,
+    choose: () -> Unit,
     clearLabel: String,
     clear: () -> Unit,
     replyLabel: String,
     reply: (() -> Unit)?,
+    replyInOptions: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    var optionsOpen by remember { mutableStateOf(false) }
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
@@ -146,9 +156,35 @@ internal fun ReplyCharacterBar(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        if (reply != null) TextButton(onClick = reply, modifier = Modifier.heightIn(min = 48.dp)) {
+        if (reply != null && !replyInOptions) TextButton(onClick = reply, modifier = Modifier.heightIn(min = 48.dp)) {
             Text(replyLabel)
         }
-        TextButton(onClick = clear, modifier = Modifier.heightIn(min = 48.dp)) { Text(clearLabel) }
+        Box {
+            TextButton(onClick = { optionsOpen = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(optionsLabel)
+            }
+            DropdownMenu(expanded = optionsOpen, onDismissRequest = { optionsOpen = false }) {
+                if (reply != null && replyInOptions) DropdownMenuItem(
+                    text = { Text(replyLabel) },
+                    onClick = { optionsOpen = false; reply() },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                )
+                if (keepLabel != null) DropdownMenuItem(
+                    text = { Text(keepLabel) },
+                    onClick = { optionsOpen = false; keep() },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                )
+                DropdownMenuItem(
+                    text = { Text(chooseLabel) },
+                    onClick = { optionsOpen = false; choose() },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                )
+                DropdownMenuItem(
+                    text = { Text(clearLabel) },
+                    onClick = { optionsOpen = false; clear() },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                )
+            }
+        }
     }
 }

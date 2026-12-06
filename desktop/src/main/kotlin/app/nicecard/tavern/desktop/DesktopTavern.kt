@@ -50,6 +50,7 @@ import app.nicecard.tavern.draftPlayerReply
 import app.nicecard.tavern.extendReply
 import app.nicecard.tavern.readBounded
 import app.nicecard.tavern.freezeAssistantSpeakers
+import app.nicecard.tavern.withPreferredReplyCharacter
 import app.nicecard.tavern.withReplyVersion
 import app.nicecard.tavern.withoutTurn
 import kotlinx.coroutines.CancellationException
@@ -109,9 +110,11 @@ internal data class DesktopState(
     val feedback: String? = null,
     val canRepairConnection: Boolean = false,
 ) {
-    val nextReplySnapshot: ReplyCharacterCard? get() =
+    val temporaryReplySnapshot: ReplyCharacterCard? get() =
         nextReplyCharacter?.takeIf { it.chatId == active?.summary?.id }?.snapshot
+    val nextReplySnapshot: ReplyCharacterCard? get() = temporaryReplySnapshot ?: active?.preferredReplySnapshot
     val nextSpeaker: CharacterCard? get() = nextReplySnapshot?.card
+    val usingPreferredSpeaker: Boolean get() = temporaryReplySnapshot == null && active?.preferredReplySnapshot != null
     val modelOverride: String? get() = active?.modelOverride
     val connection: ModelConnection? get() = profiles.forChat(modelOverride)
     val configurationProfile: ModelConnection? get() = if (configurationChatId == null) profiles.active else connection ?: profiles.active
@@ -941,6 +944,7 @@ internal class DesktopTavern(
         }
 
         val nextSnapshot = before.nextReplySnapshot.takeIf { !addWithoutReply && action.generation == ChatGeneration.Normal }
+        val consumesTemporarySpeaker = nextSnapshot != null && before.temporaryReplySnapshot != null
         val lastReply = turns.lastOrNull().takeIf { replacesReply }
         val storedCharacterId = lastReply?.replyCharacterId
         val speakerName = if (action == ReplyAction.Continue || storedCharacterId != null) lastReply?.speakerName
@@ -1058,7 +1062,7 @@ internal class DesktopTavern(
                             draft = if (sent && it.committingMessage) "" else it.draft,
                             committingMessage = false,
                             replyingSpeaker = null,
-                            nextReplyCharacter = it.nextReplyCharacter.takeUnless { savedReply && nextSnapshot != null },
+                            nextReplyCharacter = it.nextReplyCharacter.takeUnless { savedReply && consumesTemporarySpeaker },
                         )
                     }
                     refresh()
@@ -1138,8 +1142,32 @@ internal class DesktopTavern(
             onSelected()
         }
 
+    fun keepReplyCharacter() {
+        val snapshot = state.value.temporaryReplySnapshot ?: return
+        setPreferredReplyCharacter(snapshot)
+    }
+
     fun clearReplyCharacter() {
-        if (!state.value.busy && state.value.partial == null) state.update { it.copy(nextReplyCharacter = null) }
+        val before = state.value
+        if (before.busy || before.partial != null) return
+        if (before.temporaryReplySnapshot != null) state.update { it.copy(nextReplyCharacter = null) }
+        else if (before.usingPreferredSpeaker) setPreferredReplyCharacter(null)
+    }
+
+    private fun setPreferredReplyCharacter(snapshot: ReplyCharacterCard?) = work(
+        tr("Couldn’t save this chat’s speaker.", "无法保存此会话的发言角色。"),
+    ) {
+        val session = state.value.active ?: return@work
+        val saved = withContext(Dispatchers.IO) {
+            storage.save(session, session.backup.withPreferredReplyCharacter(snapshot))
+        }
+        state.update {
+            it.copy(
+                active = saved,
+                nextReplyCharacter = it.nextReplyCharacter.takeUnless { pending -> pending?.chatId == session.summary.id },
+            )
+        }
+        refresh()
     }
 
     fun continueWithCard(chatId: UUID, path: Path) = continueWithCard(chatId) { storage.readCard(path) }
@@ -1156,7 +1184,9 @@ internal class DesktopTavern(
             val card = CharacterCards.read(bytes)
             val title = cleanConversationTitle("${card.name} · ${sessionTitle(source.summary)}")
             val formerSpeaker = source.card?.name ?: tr("Assistant", "助手")
-            val backup = source.backup.freezeAssistantSpeakers(formerSpeaker).copy(originalCard = bytes, title = title)
+            val backup = source.backup.freezeAssistantSpeakers(formerSpeaker)
+                .copy(originalCard = bytes, title = title)
+                .withPreferredReplyCharacter(null)
             storage.create(backup, modelOverride = source.modelOverride)
         }
         openNew(continuation)

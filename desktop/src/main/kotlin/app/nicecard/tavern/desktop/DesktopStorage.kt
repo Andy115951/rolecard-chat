@@ -6,6 +6,7 @@ import app.nicecard.tavern.ChatBackup
 import app.nicecard.tavern.ChatPrompt
 import app.nicecard.tavern.ChatReadingPosition
 import app.nicecard.tavern.ChatBackups
+import app.nicecard.tavern.ReplyCharacterCard
 import app.nicecard.tavern.withReferencedReplyCards
 import app.nicecard.tavern.ChatDraft
 import app.nicecard.tavern.ChatExportFormat
@@ -57,6 +58,10 @@ internal data class DesktopSession(
     val readingPosition: ChatReadingPosition? = null,
 ) {
     val lastUserIndex: Int get() = backup.turns.indexOfLast { it.role == "user" }
+
+    val preferredReplySnapshot: ReplyCharacterCard? by lazy {
+        backup.preferredReplyCharacterId?.let { id -> ReplyCharacterCard.from(backup.replyCharacterCards.getValue(id)) }
+    }
 
     fun prompt() = ChatPrompt(
         card = card,

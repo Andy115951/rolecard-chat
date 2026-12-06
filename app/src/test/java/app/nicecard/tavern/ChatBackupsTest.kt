@@ -640,6 +640,27 @@ class ChatBackupsTest {
     }
 
     @Test
+    fun restoresPreferredCharacterBeforeItsFirstReplyAndPrunesItWhenCleared() {
+        val guest = ReplyCharacterCard.from(CharacterCards.create("Iona", "Keeps a fictional archive.", ""))
+        val earlier = ReplyCharacterCard.from(CharacterCards.create("Arden", "Draws fictional maps.", ""))
+        val historical = ChatTurn("assistant", "The map is upstairs.", "Arden", replyCharacterId = earlier.id)
+        val source = ChatBackup(null, listOf(historical), replyCharacterCards = mapOf(earlier.id to earlier.metadata))
+        val selected = source.withPreferredReplyCharacter(guest)
+        val restored = roundTrip(selected)
+        assertEquals(guest.id, restored.preferredReplyCharacterId)
+        assertEquals(listOf(historical), restored.turns)
+        assertArrayEquals(guest.metadata, restored.replyCharacterCards.getValue(guest.id))
+        assertEquals(setOf(guest.id), roundTrip(restored.withoutTurn(0)).replyCharacterCards.keys)
+
+        val cleared = roundTrip(restored.withPreferredReplyCharacter(null))
+        assertNull(cleared.preferredReplyCharacterId)
+        assertEquals(setOf(earlier.id), cleared.replyCharacterCards.keys)
+        assertThrows(IllegalArgumentException::class.java) {
+            roundTrip(selected.copy(replyCharacterCards = source.replyCharacterCards))
+        }
+    }
+
+    @Test
     fun branchSpeakersSurviveReplySelectionAndExports() {
         val earlier = ChatTurn("assistant", "The first archive is open.")
         val question = ChatTurn("user", "Where is the atlas?")

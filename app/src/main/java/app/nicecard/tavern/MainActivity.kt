@@ -1430,7 +1430,7 @@ private fun ConversationScreen(
                 }) else null,
             )
         }
-        if (!state.streaming && waitingForReply && (state.nextSpeaker == null || state.draft.isNotBlank())) {
+        if (!state.streaming && waitingForReply && state.nextSpeaker == null) {
             TextButton(
                 onClick = { focus.clearFocus(); tavern.send(SendAction.Retry) },
                 enabled = interactive,
@@ -1441,11 +1441,22 @@ private fun ConversationScreen(
         }
         if (interactive) state.nextSpeaker?.let { speaker ->
             ReplyCharacterBar(
-                selectedLabel = stringResource(R.string.next_reply_character, speaker.chatName),
-                clearLabel = stringResource(R.string.clear_reply_character),
+                selectedLabel = stringResource(
+                    if (state.usingPreferredSpeaker) R.string.preferred_reply_character else R.string.next_reply_character,
+                    speaker.chatName,
+                ),
+                optionsLabel = stringResource(R.string.reply_character_options),
+                keepLabel = if (state.usingPreferredSpeaker) null else stringResource(R.string.keep_reply_character),
+                keep = tavern::keepReplyCharacter,
+                chooseLabel = stringResource(R.string.select_reply_character),
+                choose = { focus.clearFocus(); selectReplyCharacter = true },
+                clearLabel = stringResource(
+                    if (state.usingPreferredSpeaker) R.string.restore_reply_character else R.string.clear_reply_character,
+                ),
                 clear = tavern::clearReplyCharacter,
-                replyLabel = stringResource(R.string.reply_now),
-                reply = if (state.draft.isBlank() && chat.messages.isNotEmpty()) ({
+                replyLabel = stringResource(if (state.draft.isBlank()) R.string.reply_now else R.string.reply_to_last_message),
+                replyInOptions = state.draft.isNotBlank(),
+                reply = if (chat.messages.isNotEmpty() && (state.draft.isBlank() || waitingForReply)) ({
                     focus.clearFocus()
                     tavern.send(if (waitingForReply) SendAction.Retry else SendAction.Next)
                 }) else null,

@@ -41,6 +41,11 @@
     <string name="reuse_reply_character">Use as next speaker</string>
     <string name="select_reply_character_hint">Choose a character to write the next reply in this chat.</string>
     <string name="next_reply_character">Next reply · %1$s</string>
+    <string name="preferred_reply_character">Current speaker · %1$s</string>
+    <string name="reply_character_options">Options</string>
+    <string name="keep_reply_character">Keep this speaker</string>
+    <string name="restore_reply_character">Restore default speaker</string>
+    <string name="error_preferred_reply_character">Couldn’t save this chat’s speaker.</string>
     <string name="clear_reply_character">Clear</string>
     <string name="reply_now">Reply now</string>
     <string name="error_reply_character">Couldn’t open this character card.</string>
