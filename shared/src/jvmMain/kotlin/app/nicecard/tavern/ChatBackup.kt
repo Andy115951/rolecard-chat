@@ -182,16 +182,31 @@ private fun ChatBackup.withVersions(index: Int, selected: ChatTurn, versions: Li
     )
 }
 
-fun ChatBackup.withoutTurn(index: Int): ChatBackup = copy(
-    turns = turns.toMutableList().apply { removeAt(index) },
-    alternatives = alternatives.withoutPosition(index),
-    alternativeSpeakers = alternativeSpeakers.withoutPosition(index),
-    alternativeCharacterIds = alternativeCharacterIds.withoutPosition(index),
-).withReferencedReplyCards()
+fun ChatBackup.withoutTurn(index: Int): ChatBackup = withoutTurns(setOf(index))
 
-private fun <T> Map<Int, T>.withoutPosition(index: Int): Map<Int, T> = buildMap {
-    for ((position, value) in this@withoutPosition) {
-        if (position != index) put(if (position < index) position else position - 1, value)
+fun ChatBackup.withoutTurns(indices: Set<Int>): ChatBackup {
+    if (indices.isEmpty()) return this
+    if (indices.any { it !in turns.indices }) throw IndexOutOfBoundsException("Message index outside the conversation")
+    val newPositions = IntArray(turns.size) { -1 }
+    val remaining = buildList {
+        for ((index, turn) in turns.withIndex()) {
+            if (index in indices) continue
+            newPositions[index] = size
+            add(turn)
+        }
+    }
+    return copy(
+        turns = remaining,
+        alternatives = alternatives.reindex(newPositions),
+        alternativeSpeakers = alternativeSpeakers.reindex(newPositions),
+        alternativeCharacterIds = alternativeCharacterIds.reindex(newPositions),
+    ).withReferencedReplyCards()
+}
+
+private fun <T> Map<Int, T>.reindex(newPositions: IntArray): Map<Int, T> = buildMap {
+    for ((position, value) in this@reindex) {
+        val revised = newPositions[position]
+        if (revised >= 0) put(revised, value)
     }
 }
 

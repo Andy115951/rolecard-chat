@@ -60,7 +60,7 @@ To explore another path, open a message’s menu and choose **Branch from here**
 
 Use **Edit reply** in the assistant message menu to save a correction. Editing the latest reply creates another version in the current chat. For an earlier reply, **Save in this chat** adds a new version and keeps later messages. **Save to new branch** starts a branch at the corrected reply. Both edits are saved locally.
 
-Choose **Message actions → Delete message** and confirm to remove a single message and all its saved versions. The other messages and your draft stay in the conversation.
+Choose **Message actions → Delete message** and confirm to remove a single message and all its saved versions. To remove several at once, choose **More → Delete multiple messages**. Search by speaker or message text and select the rows you want, then review the total and confirm. The other messages and your draft stay in the conversation.
 
 **Stop** saves the reply text already received. Choose **Message actions → Continue reply** on the latest model response to extend it. The original and extended replies are available as alternatives in the same message.
 

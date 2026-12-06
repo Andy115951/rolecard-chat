@@ -296,8 +296,8 @@ internal interface TavernDao {
     @Query("UPDATE Message SET excludedFromContext = :excluded WHERE conversationId = :id AND id = :messageId")
     suspend fun setMessageExcluded(id: String, messageId: Long, excluded: Boolean): Int
 
-    @Query("DELETE FROM Message WHERE conversationId = :id AND id = :messageId")
-    suspend fun deleteMessage(id: String, messageId: Long): Int
+    @Query("DELETE FROM Message WHERE conversationId = :id AND id IN (:messageIds)")
+    suspend fun deleteMessages(id: String, messageIds: List<Long>): Int
 
     @Insert
     suspend fun insertVariants(variants: List<ReplyVariant>)
@@ -826,8 +826,12 @@ internal class ChatStorage(private val context: Context) {
         dao.touch(id, updatedAt)
     }
 
-    suspend fun deleteMessage(id: String, messageId: Long, updatedAt: Long) = db.withTransaction {
-        check(dao.deleteMessage(id, messageId) == 1)
+    suspend fun deleteMessages(id: String, messageIds: Set<Long>, updatedAt: Long) = db.withTransaction {
+        require(messageIds.isNotEmpty())
+        // Leave room for the conversation ID on SQLite builds with a 999-parameter limit.
+        for (batch in messageIds.chunked(500)) {
+            check(dao.deleteMessages(id, batch) == batch.size)
+        }
         dao.pruneReplyCharacters(id)
         dao.touch(id, updatedAt)
     }

@@ -3201,19 +3201,19 @@ class DesktopTavernTest {
     }
 
     @Test
-    fun deletingMessagesReindexesRemainingVersionsAndKeepsTheDraftAfterReopening() = runBlocking {
+    fun batchDeletionReindexesRemainingVersionsAndKeepsTheDraftAfterReopening() = runBlocking {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val turns = listOf(
             ChatTurn("user", "Where is the garden?"),
             ChatTurn("assistant", "Follow the stones."),
             ChatTurn("user", "Remove this question."),
-            ChatTurn("assistant", "Remove this answer."),
             ChatTurn("user", "Where is the lantern?"),
+            ChatTurn("assistant", "Remove this answer."),
             ChatTurn("assistant", "Near the gate."),
         )
         val versions = mapOf(
             1 to listOf(turns[1].content, "Take the bridge."),
-            3 to listOf(turns[3].content, "Discard this alternate reply."),
+            4 to listOf(turns[4].content, "Discard this alternate reply."),
             5 to listOf(turns[5].content, "By the oak."),
         )
         val source = store.create(ChatBackup(null, turns, versions, title = "Garden fixture"))
@@ -3227,16 +3227,22 @@ class DesktopTavernTest {
                 withTimeout(5_000) { tavern.state.first { !it.busy } }
                 requireNotNull(tavern.open(source.summary.id)).join()
                 tavern.draft(draft)
-                requireNotNull(tavern.deleteMessage(3)).join()
-                requireNotNull(tavern.deleteMessage(2)).join()
+                val picture = temporary.newFile("fictional-garden.png")
+                assertTrue(ImageIO.write(BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB), "png", picture))
+                requireNotNull(tavern.attachDraftImage(source.summary.id, picture.toPath())).join()
+                val image = requireNotNull(tavern.state.value.draftImage)
+                assertNull(tavern.deleteMessages(untouched.summary.id, setOf(2, 4)))
+                assertNull(tavern.deleteMessages(source.summary.id, setOf(2, 6)))
+                assertEquals(turns, store.open(source.summary.id).backup.turns)
+                requireNotNull(tavern.deleteMessages(source.summary.id, setOf(2, 4))).join()
 
                 val cleaned = store.open(source.summary.id)
                 assertEquals("Garden fixture", cleaned.summary.title)
-                assertEquals(listOf(turns[0], turns[1], turns[4], turns[5]), cleaned.backup.turns)
+                assertEquals(listOf(turns[0], turns[1], turns[3], turns[5]), cleaned.backup.turns)
                 assertEquals(mapOf(1 to versions.getValue(1), 3 to versions.getValue(5)), cleaned.backup.alternatives)
                 assertEquals(turns, store.open(untouched.summary.id).backup.turns)
                 assertEquals(0, server.requestCount)
-                assertEquals(ChatDraft(2, draft, beforeDeletion = 3), store.readDraft(source.summary.id))
+                assertEquals(ChatDraft(2, draft, beforeDeletion = 3, image = image), store.readDraft(source.summary.id))
 
                 val export = temporary.newFolder().toPath().resolve("remaining-garden.zip")
                 tavern.export(export, ChatExportFormat.Backup)
@@ -3248,6 +3254,7 @@ class DesktopTavernTest {
                 requireNotNull(tavern.open(untouched.summary.id)).join()
                 requireNotNull(tavern.open(source.summary.id)).join()
                 assertEquals(draft, tavern.state.value.draft)
+                assertEquals(image, tavern.state.value.draftImage)
                 requireNotNull(tavern.deleteMessage(3)).join()
                 assertEquals("user", tavern.state.value.active?.backup?.turns?.last()?.role)
                 server.enqueue(stream("Of course."))
@@ -3259,7 +3266,7 @@ class DesktopTavernTest {
                 assertTrue(request.contains(draft))
                 assertTrue(request.contains(turns[0].content))
                 assertFalse(request.contains(turns[2].content))
-                assertFalse(request.contains(turns[3].content))
+                assertFalse(request.contains(turns[4].content))
                 assertFalse(request.contains(turns[5].content))
                 assertEquals("", tavern.state.value.draft)
             }

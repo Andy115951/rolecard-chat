@@ -333,6 +333,14 @@
     <string name="archive_chat">归档会话</string>
     <string name="unarchive_chat">移回会话列表</string>
     <string name="delete_chat">永久删除</string>
+    <string name="delete_selected_messages">批量删除消息</string>
+    <string name="select_message_search_results">全选当前结果</string>
+    <string name="clear_message_selection">清空选择</string>
+    <string name="review_message_deletion">删除所选（%1$d）</string>
+    <string name="confirm_delete_selected_messages">删除所选消息？</string>
+    <string name="delete_selected_messages_explanation">将永久删除 %1$d 条已选消息及其所有候选回复。</string>
+    <string name="error_delete_selected_messages">无法删除所选消息。</string>
+    <string name="selected_messages_deleted">已删除所选消息。</string>
     <string name="delete_message">删除消息</string>
     <string name="confirm_delete_message">删除这条消息？</string>
     <string name="delete_message_explanation">这条消息和它的所有候选回复都会从本会话删除。此操作无法撤销。</string>

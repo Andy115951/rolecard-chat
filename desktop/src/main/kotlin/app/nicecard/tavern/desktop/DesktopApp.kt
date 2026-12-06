@@ -131,6 +131,9 @@ import app.nicecard.tavern.ChatImportIssue
 import app.nicecard.tavern.ui.ChatImportResultDialog
 import app.nicecard.tavern.ui.ChatImportResultLabels
 import app.nicecard.tavern.ui.ChatSelectionDialog
+import app.nicecard.tavern.ui.DeletableMessage
+import app.nicecard.tavern.ui.MessageDeletionDialog
+import app.nicecard.tavern.ui.MessageDeletionLabels
 import app.nicecard.tavern.ui.ChatSelectionItem
 import app.nicecard.tavern.ui.ChatSelectionLabels
 import app.nicecard.tavern.ui.LibraryExportDialog
@@ -1044,6 +1047,7 @@ private fun ColumnScope.ChatPane(
     val hasModelHistory = remember(turns) { turns.any { !it.excludedFromContext } }
     val interactive = !state.busy && state.partial == null
     var edit by remember(active.summary.id) { mutableStateOf<Int?>(null) }
+    var deletingMessages by remember(active.summary.id) { mutableStateOf(false) }
     var deletingMessage by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var branchingMessage by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var managingReplyVersions by remember(active.summary.id) { mutableStateOf(false) }
@@ -1224,6 +1228,7 @@ private fun ColumnScope.ChatPane(
                     when (option) {
                         ChatOption.FindMessages -> openChatSearch()
                         ChatOption.BookmarkedMessages -> { focus.clearFocus(); bookmarksOpen = true }
+                        ChatOption.DeleteMessages -> { focus.clearFocus(); deletingMessages = true }
                         ChatOption.SelectReplyCharacter -> { focus.clearFocus(); selectReplyCharacter = true }
                         ChatOption.ManageSpeakers -> { focus.clearFocus(); speakerListOpen = true }
                         ChatOption.ContinueCharacter -> { focus.clearFocus(); continueCharacter = true }
@@ -2187,6 +2192,57 @@ private fun ColumnScope.ChatPane(
             )
         }
     }
+    fun moveAfterDeletion(indices: Set<Int>) {
+        if (speech.state.value.message?.let { replying -> indices.any { it <= replying } } == true) speech.stop()
+        highlightedMessage = null
+        val removedRows = indices.mapTo(mutableSetOf()) { turns.lastIndex - it + 1 }
+        val first = messageList.firstVisibleItemIndex
+        val nextFirst = first - removedRows.count { it < first }
+        val offset = if (first in removedRows) 0 else messageList.firstVisibleItemScrollOffset
+        messageList.requestScrollToItem(nextFirst.coerceIn(0, turns.size - indices.size), offset)
+    }
+    if (deletingMessages) MessageDeletionDialog(
+        messages = remember(turns, user, assistant) {
+            turns.mapIndexed { index, turn ->
+                DeletableMessage(
+                    index.toLong(),
+                    turn.speakerName ?: if (turn.role == "user") user else assistant,
+                    turn.content,
+                    hasImage = turn.images.isNotEmpty(),
+                )
+            }
+        },
+        labels = MessageDeletionLabels(
+            title = tr("Delete multiple messages", "批量删除消息"),
+            search = tr("Search messages", "搜索消息"),
+            clearSearch = tr("Clear", "清空"),
+            noMatches = tr("No messages match. Try another word or phrase.", "没有匹配的消息，请换个词试试。"),
+            selectResults = tr("Select all results", "全选当前结果"),
+            clearSelection = tr("Clear selection", "清空选择"),
+            image = tr("Attached image", "已添加的图片"),
+            review = { count -> tr("Delete selected ($count)", "删除所选（$count）") },
+            confirm = tr("Delete the selected messages?", "删除所选消息？"),
+            consequence = { count ->
+                tr(
+                    "This permanently deletes the selected messages ($count) and all their saved reply versions.",
+                    "将永久删除 $count 条已选消息及其所有候选回复。",
+                )
+            },
+            delete = tr("Delete permanently", "永久删除"),
+            back = tr("Back", "返回"),
+            close = tr("Close", "关闭"),
+        ),
+        busy = !interactive,
+        error = state.feedback?.takeIf { it == deleteMessagesError() },
+        delete = { keys ->
+            val indices = keys.mapTo(mutableSetOf(), Long::toInt)
+            tavern.deleteMessages(active.summary.id, indices) {
+                deletingMessages = false
+                moveAfterDeletion(indices)
+            }
+        },
+        close = { deletingMessages = false },
+    )
     deletingMessage?.let { index ->
         turns.getOrNull(index)?.let { turn ->
             ConfirmRemovalDialog(
@@ -2201,15 +2257,7 @@ private fun ColumnScope.ChatPane(
                 onDismiss = { deletingMessage = null },
                 onRemove = {
                     deletingMessage = null
-                    tavern.deleteMessage(index) {
-                        if (speech.state.value.message?.let { index <= it } == true) speech.stop()
-                        highlightedMessage = null
-                        val removedRow = turns.lastIndex - index + 1
-                        val first = messageList.firstVisibleItemIndex
-                        val nextFirst = if (removedRow < first) first - 1 else first
-                        val offset = if (removedRow == first) 0 else messageList.firstVisibleItemScrollOffset
-                        messageList.requestScrollToItem(nextFirst.coerceAtMost(turns.lastIndex), offset)
-                    }
+                    tavern.deleteMessage(index) { moveAfterDeletion(setOf(index)) }
                 },
             )
         }
@@ -2705,6 +2753,7 @@ private fun backupFileFilter() = FileNameExtensionFilter(tr("Chat backup (ZIP)",
 private fun chatOptionLabel(option: ChatOption, session: SessionSummary): String = when (option) {
     ChatOption.FindMessages -> tr("Find in chat", "查找消息")
     ChatOption.BookmarkedMessages -> tr("Bookmarked messages", "已收藏的消息")
+    ChatOption.DeleteMessages -> tr("Delete multiple messages", "批量删除消息")
     ChatOption.SelectReplyCharacter -> tr("Choose next speaker", "选择下一位发言角色")
     ChatOption.ManageSpeakers -> tr("Manage speakers", "管理发言名单")
     ChatOption.ContinueCharacter -> tr("Continue with a character card", "用角色卡续聊")

@@ -333,6 +333,14 @@
     <string name="archive_chat">Archive chat</string>
     <string name="unarchive_chat">Move to chats</string>
     <string name="delete_chat">Delete permanently</string>
+    <string name="delete_selected_messages">Delete multiple messages</string>
+    <string name="select_message_search_results">Select all results</string>
+    <string name="clear_message_selection">Clear selection</string>
+    <string name="review_message_deletion">Delete selected (%1$d)</string>
+    <string name="confirm_delete_selected_messages">Delete the selected messages?</string>
+    <string name="delete_selected_messages_explanation">This permanently deletes the selected messages (%1$d) and all their saved reply versions.</string>
+    <string name="error_delete_selected_messages">Couldn’t delete the selected messages.</string>
+    <string name="selected_messages_deleted">Selected messages deleted.</string>
     <string name="delete_message">Delete message</string>
     <string name="confirm_delete_message">Delete this message?</string>
     <string name="delete_message_explanation">This removes the message and any saved versions from this chat. You can’t undo this.</string>

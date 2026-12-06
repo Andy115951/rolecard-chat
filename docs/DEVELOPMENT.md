@@ -26,6 +26,8 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 
 ## Cross-platform preview acceptance
 
+- In a fictional chat, select several non-adjacent messages under **Delete multiple messages**. Filter by message text and speaker, select the current results, then change the search and verify previous selections count toward the total. Back out of confirmation once. Confirm the deletion with an unsent draft image and check that the draft, other messages, bookmarks, and reply versions survive reopening. Check that deletion sends no model requests and that the next request and backup use only the surviving messages.
+
 - Open **Translate message** on a fictional opening and a player turn. Check the device-language default and choose another language. Verify that opening the dialog sends zero requests. Confirm that the chat’s configured model receives only the selected text and translation instruction. Stop, retry, copy the translation, and switch back to the original. Use a truncating mock response and check that the dialog reports the output limit. Reopen the chat to check its original transcript and draft.
 
 - Upgrade an Android fixture from Room schema 23 to 24 and check that existing messages are included in context. Exclude an older fictional message with an image and a world info trigger, then compare the preview with the mock model request. Reopen the chat and check that the message and draft remain available. Exclude the latest reply and check that other reply versions remain accessible. Reinclude it and verify the action and request context. Restore a NiceCard ZIP and round-trip solo and group SillyTavern JSONL. Backups containing excluded messages use format version 12.

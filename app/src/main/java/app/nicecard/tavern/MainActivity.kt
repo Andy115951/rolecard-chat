@@ -116,6 +116,9 @@ import app.nicecard.tavern.ui.PendingReply
 import app.nicecard.tavern.ui.ChatImportResultDialog
 import app.nicecard.tavern.ui.ChatImportResultLabels
 import app.nicecard.tavern.ui.ChatSelectionDialog
+import app.nicecard.tavern.ui.DeletableMessage
+import app.nicecard.tavern.ui.MessageDeletionDialog
+import app.nicecard.tavern.ui.MessageDeletionLabels
 import app.nicecard.tavern.ui.ChatSelectionItem
 import app.nicecard.tavern.ui.ChatSelectionLabels
 import app.nicecard.tavern.ui.LibraryExportDialog
@@ -1341,6 +1344,7 @@ private fun ConversationScreen(
     export: (ChatExportFormat, includeMemory: Boolean) -> Unit,
 ) {
     var editingId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
+    var deletingMessages by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var deletingMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var branchingMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var managingReplyVersions by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
@@ -1545,6 +1549,7 @@ private fun ConversationScreen(
                         when (option) {
                             ChatOption.FindMessages -> openChatSearch()
                             ChatOption.BookmarkedMessages -> { focus.clearFocus(); bookmarksOpen = true }
+                            ChatOption.DeleteMessages -> { focus.clearFocus(); deletingMessages = true }
                             ChatOption.SelectReplyCharacter -> { focus.clearFocus(); selectReplyCharacter = true }
                             ChatOption.ManageSpeakers -> { focus.clearFocus(); speakerListOpen = true }
                             ChatOption.ContinueCharacter -> { focus.clearFocus(); continueCharacter = true }
@@ -2409,6 +2414,38 @@ private fun ConversationScreen(
             onSave = { role -> tavern.changeUserRole(role.name, role.description) { editingRole = false } },
         )
     }
+    if (deletingMessages) MessageDeletionDialog(
+        messages = remember(chat.messages, user, assistant) {
+            chat.messages.map { message ->
+                DeletableMessage(
+                    message.id,
+                    message.speakerName ?: if (message.role == "user") user else assistant,
+                    message.content,
+                    hasImage = message.image != null,
+                )
+            }
+        },
+        labels = MessageDeletionLabels(
+            title = stringResource(R.string.delete_selected_messages),
+            search = stringResource(R.string.search_messages),
+            clearSearch = stringResource(R.string.clear_search),
+            noMatches = stringResource(R.string.no_matching_messages),
+            selectResults = stringResource(R.string.select_message_search_results),
+            clearSelection = stringResource(R.string.clear_message_selection),
+            image = stringResource(R.string.chat_image),
+            review = { count -> stringResource(R.string.review_message_deletion, count) },
+            confirm = stringResource(R.string.confirm_delete_selected_messages),
+            consequence = { count -> stringResource(R.string.delete_selected_messages_explanation, count) },
+            delete = stringResource(R.string.delete_chat),
+            back = stringResource(R.string.back),
+            close = stringResource(R.string.preview_close),
+        ),
+        busy = !interactive,
+        error = state.error?.takeIf { it == R.string.error_delete_message || it == R.string.error_delete_selected_messages }
+            ?.let { stringResource(it) },
+        delete = { ids -> tavern.deleteMessages(ids) { deletingMessages = false } },
+        close = { deletingMessages = false },
+    )
     deletingMessageId?.let { id -> chat.messages.firstOrNull { it.id == id } }?.let { message ->
         ConfirmRemovalDialog(
             itemName = cleanConversationTitle(message.content).ifBlank { if (message.role == "user") user else assistant },
@@ -2561,6 +2598,7 @@ private fun connectionName(profile: ModelConnection): String {
 private fun chatOptionLabel(option: ChatOption, conversation: Conversation): Int = when (option) {
     ChatOption.FindMessages -> R.string.find_in_chat
     ChatOption.BookmarkedMessages -> R.string.bookmarked_messages
+    ChatOption.DeleteMessages -> R.string.delete_selected_messages
     ChatOption.SelectReplyCharacter -> R.string.select_reply_character
     ChatOption.ManageSpeakers -> R.string.manage_speakers
     ChatOption.ContinueCharacter -> R.string.continue_character

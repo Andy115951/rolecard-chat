@@ -705,6 +705,35 @@ class ChatBackupsTest {
     }
 
     @Test
+    fun removesNonAdjacentTurnsAndKeepsTheRemainingReplySettingsTogether() {
+        val remaining = ReplyCharacterCard.from(CharacterCards.create("Arden", "Keeps the fictional atlas.", ""))
+        val removed = ReplyCharacterCard.from(CharacterCards.create("Iona", "Keeps the fictional door.", ""))
+        val selected = ChatTurn(
+            "assistant", "Take the atlas.", "Arden", bookmarked = true,
+            replyCharacterId = remaining.id, excludedFromContext = true,
+        )
+        val transcript = listOf(
+            ChatTurn("user", "I approach."),
+            ChatTurn("user", "May I see the atlas?"),
+            ChatTurn("assistant", "Welcome.", "Iona", replyCharacterId = removed.id),
+            selected,
+        )
+        val backup = ChatBackup(
+            null, transcript,
+            alternatives = mapOf(2 to listOf("Welcome.", "Wait outside."), 3 to listOf(selected.content, "Open the atlas.")),
+            alternativeSpeakers = mapOf(3 to listOf("Arden", "Mira")),
+            alternativeCharacterIds = mapOf(3 to listOf(remaining.id, null)),
+            replyCharacterCards = mapOf(remaining.id to remaining.metadata, removed.id to removed.metadata),
+        )
+        val restored = roundTrip(backup.withoutTurns(setOf(0, 2)))
+        assertEquals(listOf(transcript[1], selected), restored.turns)
+        assertEquals(mapOf(1 to backup.alternatives.getValue(3)), restored.alternatives)
+        assertEquals(mapOf(1 to listOf("Arden", "Mira")), restored.alternativeSpeakers)
+        assertEquals(mapOf(1 to listOf(remaining.id, null)), restored.alternativeCharacterIds)
+        assertEquals(setOf(remaining.id), restored.replyCharacterCards.keys)
+    }
+
+    @Test
     fun matchesSavedCharacterSettingsToTheSelectedReplyVersion() {
         val scratch = ReplyCharacterCard.from(CharacterCards.create("Iona", "First fictional archive.", ""))
         val revised = ReplyCharacterCard.from(CharacterCards.create("Iona", "Second fictional archive.", ""))

@@ -1175,27 +1175,38 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     }
 
     fun deleteMessage(messageId: Long) {
+        deleteMessages(setOf(messageId))
+    }
+
+    fun deleteMessages(messageIds: Set<Long>, onDeleted: () -> Unit = {}) {
+        if (messageIds.isEmpty()) return
         val current = ui.value
         val chat = current.active ?: return
-        val remaining = chat.messages.filterNot { it.id == messageId }
-        if (remaining.size == chat.messages.size) return
+        val remaining = chat.messages.filterNot { it.id in messageIds }
+        if (chat.messages.size - remaining.size != messageIds.size) return
         val id = chat.conversation.id
         val before = chat.lastUserIndex
         val after = remaining.indexOfLast { it.role == "user" }
-        work(R.string.error_delete_message) {
+        work(if (messageIds.size == 1) R.string.error_delete_message else R.string.error_delete_selected_messages) {
             val updatedAt = System.currentTimeMillis()
             withContext(NonCancellable + Dispatchers.IO) {
                 if (after != before) {
                     storage.saveDraft(id, ChatDraft(after, current.draft, beforeDeletion = before, image = current.draftImage), durable = true)
                 }
-                storage.deleteMessage(id, messageId, updatedAt)
+                storage.deleteMessages(id, messageIds, updatedAt)
             }
             val updated = chat.copy(
                 conversation = chat.conversation.copy(updatedAt = updatedAt),
                 messages = remaining,
-                replyVariants = chat.replyVariants - messageId,
+                replyVariants = chat.replyVariants - messageIds,
             )
-            mutable.update { it.copy(active = updated, notice = R.string.message_deleted) }
+            mutable.update {
+                it.copy(
+                    active = updated,
+                    notice = if (messageIds.size == 1) R.string.message_deleted else R.string.selected_messages_deleted,
+                )
+            }
+            onDeleted()
             refreshConversations()
         }
     }

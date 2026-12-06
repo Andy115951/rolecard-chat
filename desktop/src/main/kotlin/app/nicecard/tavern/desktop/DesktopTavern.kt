@@ -81,7 +81,7 @@ import app.nicecard.tavern.readBounded
 import app.nicecard.tavern.freezeAssistantSpeakers
 import app.nicecard.tavern.withPreferredReplyCharacter
 import app.nicecard.tavern.withReplyVersion
-import app.nicecard.tavern.withoutTurn
+import app.nicecard.tavern.withoutTurns
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -1511,11 +1511,16 @@ internal class DesktopTavern(
     }
 
     fun deleteMessage(index: Int, onDeleted: () -> Unit = {}): Job? {
+        val id = state.value.active?.summary?.id ?: return null
+        return deleteMessages(id, setOf(index), onDeleted)
+    }
+
+    fun deleteMessages(chatId: UUID, indices: Set<Int>, onDeleted: () -> Unit = {}): Job? {
         val current = state.value
-        val session = current.active ?: return null
-        if (index !in session.backup.turns.indices) return null
-        return work(tr("Couldn’t delete the message.", "无法删除消息。")) {
-            val backup = session.backup.withoutTurn(index)
+        val session = current.active?.takeIf { it.summary.id == chatId } ?: return null
+        if (indices.isEmpty() || indices.any { it !in session.backup.turns.indices }) return null
+        return work(deleteMessagesError()) {
+            val backup = session.backup.withoutTurns(indices)
             val before = session.lastUserIndex
             val after = backup.turns.indexOfLast { it.role == "user" }
             val saved = withContext(NonCancellable + Dispatchers.IO) {
@@ -1524,7 +1529,9 @@ internal class DesktopTavern(
                 }
                 storage.save(session, backup)
             }
-            state.update { it.copy(active = saved, feedback = tr("Message deleted.", "消息已删除。")) }
+            val notice = if (indices.size == 1) tr("Message deleted.", "消息已删除。")
+            else tr("Selected messages deleted.", "已删除所选消息。")
+            state.update { it.copy(active = saved, feedback = notice) }
             onDeleted()
             refresh()
         }
@@ -1790,6 +1797,8 @@ internal fun groupSpeakerCapacityError() =
 
 private fun replySizeError() =
     tr("The continuation is too long to save. Your original reply is still here.", "续写太长，无法保存。原回复仍保留。")
+
+internal fun deleteMessagesError() = tr("Couldn’t delete the selected messages.", "无法删除所选消息。")
 
 internal fun recoveredReply() = tr("Recovered the reply that was in progress.", "已找回中断前保存的回复。")
 
