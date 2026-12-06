@@ -7,6 +7,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.URLDecoder
 import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
@@ -16,6 +17,8 @@ data class PreparedSillyTavernBackup(
     val file: File,
     val overview: LibraryBackupOverview,
     val skippedFiles: Int,
+    val importedImages: Int = 0,
+    val skippedImages: Int = 0,
 )
 
 object SillyTavernBackup {
@@ -25,7 +28,11 @@ object SillyTavernBackup {
     private const val MAX_SETTINGS_BYTES = 8 * 1024 * 1024
 
     /** A document provider can return a stream without random access. Keep the source copy private and temporary. */
-    suspend fun prepare(source: InputStream, cache: File): PreparedSillyTavernBackup? {
+    suspend fun prepare(
+        source: InputStream,
+        cache: File,
+        encodeImage: ((ByteArray) -> ChatImage)? = null,
+    ): PreparedSillyTavernBackup? {
         val snapshot = File.createTempFile("silly-tavern-source-", ".zip", cache)
         try {
             val context = currentCoroutineContext()
@@ -38,13 +45,17 @@ object SillyTavernBackup {
                     output.write(buffer, 0, count)
                 }
             }
-            return prepare(snapshot, cache)
+            return prepare(snapshot, cache, encodeImage)
         } finally {
             snapshot.delete()
         }
     }
 
-    suspend fun prepare(source: File, cache: File? = null): PreparedSillyTavernBackup? {
+    suspend fun prepare(
+        source: File,
+        cache: File? = null,
+        encodeImage: ((ByteArray) -> ChatImage)? = null,
+    ): PreparedSillyTavernBackup? {
         val context = currentCoroutineContext()
         return ZipFile(source).use { zip ->
             // NiceCard backups can have their index after another entry.
@@ -52,7 +63,11 @@ object SillyTavernBackup {
             val candidates = zip.entries().asSequence().filter { !it.isDirectory }
                 .mapNotNull { entry -> classify(entry)?.let { it to entry } }.take(MAX_FILES + 1).toList()
             if (candidates.none { it.first != Kind.Group }) return null
-            require(candidates.size <= MAX_FILES && candidates.sumOf { it.second.size.coerceAtLeast(0) } <= MAX_ARCHIVE_BYTES)
+            val sourceBytes = candidates.sumOf { it.second.size.coerceAtLeast(0) }
+            require(candidates.size <= MAX_FILES && sourceBytes <= MAX_ARCHIVE_BYTES)
+            val images = encodeImage?.let { ArchiveImages(zip, MAX_ARCHIVE_BYTES - sourceBytes, it, context::ensureActive) }
+            var importedImages = 0
+            var skippedImages = 0
             require(candidates.map { it.second.name }.toSet().size == candidates.size)
             val byKind = candidates.groupBy({ it.first }, { it.second })
             var skipped = 0
@@ -131,10 +146,16 @@ object SillyTavernBackup {
                 for (chat in group.chats) groupsByChat.getOrPut(chat) { mutableListOf() }.add(group)
             }
             val chats = (byKind[Kind.SoloChat].orEmpty() + byKind[Kind.GroupChat].orEmpty()).sortedBy { it.name }
-            fun readChat(entry: ZipEntry): ImportedSillyTavernChat = zip.getInputStream(entry).use {
-                ChatImports.readSillyTavernRecord(it, entry.filename, preservePlayerNames = true)
+            fun readChat(entry: ZipEntry, validate: Boolean): ImportedSillyTavernChat = zip.getInputStream(entry).use {
+                ChatImports.readSillyTavernRecord(
+                    it, entry.filename, preservePlayerNames = true,
+                    loadImage = images?.let { source -> { url, imageOnly ->
+                        // Text makes the record importable without decoding its picture twice.
+                        if (!validate || imageOnly) source.read(url) else null
+                    } },
+                )
             }
-            val chatFiles = chats.filter { entry -> read(entry, ::readChat) != null }
+            val chatFiles = chats.filter { entry -> read(entry) { readChat(it, validate = true) } != null }
             require(chatFiles.isNotEmpty() || cardFiles.isNotEmpty() || uniqueBooks.isNotEmpty() ||
                 uniquePhrases.isNotEmpty() || savedRoles.isNotEmpty())
 
@@ -154,7 +175,9 @@ object SillyTavernBackup {
                     ) { index ->
                         context.ensureActive()
                         val entry = chatFiles[index]
-                        val imported = readChat(entry)
+                        val imported = readChat(entry, validate = false)
+                        importedImages += imported.backup.turns.count { it.images.isNotEmpty() }
+                        skippedImages += imported.skippedImages
                         val group = groupsByChat[entry.stem]?.singleOrNull()
                             .takeIf { entry.name.startsWith("group chats/") }
                         val card = if (entry.name.startsWith("chats/")) {
@@ -206,11 +229,57 @@ object SillyTavernBackup {
                 }
                 val overview = output.inputStream().use(ChatLibrary::readOverview)
                 finished = true
-                PreparedSillyTavernBackup(output, overview, skipped)
+                PreparedSillyTavernBackup(output, overview, skipped, importedImages, skippedImages)
             } finally {
                 if (!finished) output.delete()
             }
         }
+    }
+
+    private class ArchiveImages(
+        private val archive: ZipFile,
+        private var remaining: Long,
+        private val encode: (ByteArray) -> ChatImage,
+        private val ensureActive: () -> Unit,
+    ) {
+        private val admitted = hashSetOf<String>()
+        private val cache = object : LinkedHashMap<String, ChatImage?>(32, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ChatImage?>): Boolean = size > 32
+        }
+
+        fun read(url: String): ChatImage? {
+            ensureActive()
+            val path = imagePath(url) ?: return null
+            if (cache.containsKey(path)) return cache[path]
+            val image = try {
+                val entry = archive.getEntry(path)?.takeIf { it.name == path && !it.isDirectory }
+                if (entry == null || entry.size !in 1L..MAX_CHAT_IMAGE_SOURCE_BYTES.toLong()) null
+                else if (path !in admitted && entry.size > remaining) null
+                else {
+                    if (admitted.add(path)) remaining -= entry.size
+                    val bytes = archive.read(entry, entry.size.toInt())
+                    require(bytes.size.toLong() == entry.size)
+                    encode(bytes)
+                }
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                null
+            }
+            cache[path] = image
+            return image
+        }
+    }
+
+    private fun imagePath(url: String): String? {
+        if (url.length !in 1..4096 || '?' in url || '#' in url) return null
+        val path = try {
+            URLDecoder.decode(url.removePrefix("/").replace("+", "%2B"), Charsets.UTF_8.name())
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
+        if (!path.startsWith("user/images/") && !path.startsWith("images/")) return null
+        if (path.split('/').any { it.isEmpty() || it == "." || it == ".." || '\\' in it || it.any(Char::isISOControl) }) return null
+        return path.takeIf { it.substringAfterLast('.').lowercase() in setOf("png", "jpeg", "jpg") }
     }
 
     private enum class Kind { Card, SoloChat, GroupChat, Book, Group, QuickReplies, Settings }

@@ -734,7 +734,7 @@ internal class DesktopTavern(
                         else ChatImports.readForCharacter(input, name, source)
                     } catch (failure: Exception) {
                         if (failure is CancellationException || !tryMigration) throw failure
-                        val migration = SillyTavernBackup.prepare(path.toFile()) ?: throw failure
+                        val migration = SillyTavernBackup.prepare(path.toFile(), encodeImage = ::encodeSelectedChatImage) ?: throw failure
                         setLibraryRestore(PendingLibraryRestore(path, migration.overview, migration))
                         return@withContext null
                     }

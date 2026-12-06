@@ -599,7 +599,9 @@
     <string name="sillytavern_archive_imported">SillyTavern backup imported.</string>
     <string name="sillytavern_archive_importing">Importing backup…</string>
     <string name="sillytavern_archive_skipped">Unreadable or oversized files</string>
-    <string name="sillytavern_archive_scope">Chats include text and reply versions. Use NiceCard’s model settings to connect to a provider.</string>
+    <string name="sillytavern_archive_images">Chat images</string>
+    <string name="sillytavern_archive_skipped_images">Skipped chat images</string>
+    <string name="sillytavern_archive_scope">Use NiceCard’s model settings to connect to a provider.</string>
     <string name="restore_library_cards">Saved character cards</string>
     <string name="restore_library_roles">Includes reusable roles</string>
     <string name="restore_library_preset_merge">Presets with the same name and different settings get numbered names.</string>

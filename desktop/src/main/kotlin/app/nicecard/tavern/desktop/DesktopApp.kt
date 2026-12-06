@@ -816,15 +816,19 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                 else tr("Importing backup…", "正在导入备份…"),
                 restore = if (preview.migration == null) tr("Restore", "恢复") else tr("Import", "导入"),
                 skippedFiles = tr("Unreadable or oversized files", "无法读取或超限的文件"),
+                images = tr("Chat images", "聊天图片"),
+                skippedImages = tr("Skipped chat images", "跳过的聊天图片"),
                 cancel = tr("Cancel", "取消"),
             ),
             restoring = state.busy,
             error = state.feedback,
             cancel = tavern::dismissLibraryRestore,
             skippedFiles = preview.migration?.skippedFiles ?: 0,
+            importedImages = preview.migration?.importedImages ?: 0,
+            skippedImages = preview.migration?.skippedImages ?: 0,
             sourceNote = if (preview.migration == null || preview.overview.chatCount == 0) null else tr(
-                "Chats include text and reply versions. Use NiceCard’s model settings to connect to a provider.",
-                "会话包含文字和回复版本。请在好人卡的模型连接中配置供应商。",
+                "Use NiceCard’s model settings to connect to a provider.",
+                "请在好人卡的模型连接中配置供应商。",
             ),
             confirm = {
                 tavern.confirmLibraryRestore {
@@ -1044,7 +1048,7 @@ private fun ColumnScope.ChatPane(
     val previewActions = chatPreviewActions(turns, state.draft, state.draftImage)
     val waitingForReply = ChatPreviewAction.Retry in previewActions
     val canGenerateNext = ChatPreviewAction.Next in previewActions
-    val hasModelHistory = remember(turns) { turns.any { !it.excludedFromContext } }
+    val hasModelHistory = remember(turns) { turns.any { it.includedInModelHistory } }
     val interactive = !state.busy && state.partial == null
     var edit by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var deletingMessages by remember(active.summary.id) { mutableStateOf(false) }

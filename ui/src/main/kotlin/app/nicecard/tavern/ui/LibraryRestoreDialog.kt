@@ -42,6 +42,8 @@ internal data class LibraryRestoreLabels(
     val restore: String,
     val cancel: String,
     val skippedFiles: String,
+    val images: String,
+    val skippedImages: String,
 )
 
 @Composable
@@ -54,6 +56,8 @@ internal fun LibraryRestoreDialog(
     cancel: () -> Unit,
     confirm: () -> Unit,
     skippedFiles: Int = 0,
+    importedImages: Int = 0,
+    skippedImages: Int = 0,
     sourceNote: String? = null,
 ) {
     AlertDialog(
@@ -69,6 +73,8 @@ internal fun LibraryRestoreDialog(
                 if (overview.chatCount > 0) RestoreCount(labels.chats, overview.chatCount)
                 if (overview.archivedCount > 0) RestoreCount(labels.archived, overview.archivedCount)
                 if (overview.savedCardCount > 0) RestoreCount(labels.cards, overview.savedCardCount)
+                if (importedImages > 0) RestoreCount(labels.images, importedImages)
+                if (skippedImages > 0) RestoreCount(labels.skippedImages, skippedImages)
                 if (skippedFiles > 0) RestoreCount(labels.skippedFiles, skippedFiles)
                 if (overview.hasSavedRoles) Text(labels.rolesIncluded)
                 if (overview.generationPresetCount > 0) {

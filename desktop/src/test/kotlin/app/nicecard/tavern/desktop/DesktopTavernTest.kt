@@ -1271,6 +1271,76 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun importsChatPicturesFromTheSelectedSillyTavernAccountBackup() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val archive = root.resolve("fictional-picture-backup.zip")
+        fun picture(color: Int): ByteArray {
+            val pixels = BufferedImage(10, 10, BufferedImage.TYPE_INT_RGB)
+            pixels.setRGB(3, 5, color)
+            return ByteArrayOutputStream().also { check(ImageIO.write(pixels, "png", it)) }.toByteArray()
+        }
+        val selected = picture(0xff388aea.toInt())
+        val legacy = picture(0xffae4aae.toInt())
+        val files = linkedMapOf(
+            "chats/Fictional archivist/Gallery.jsonl" to """
+                {"chat_metadata":{}}
+                {"name":"Mira","is_user":true,"mes":"The fictional blue map.","extra":{"media_index":1,"media":[{"type":"image","url":"/user/images/Gallery/older.png"},{"type":"image","url":"/user/images/Gallery/Blue%20map.png"}]}}
+                {"name":"Iona","is_user":false,"mes":"","extra":{"image":"/user/images/Gallery/Legacy.png"}}
+                {"name":"Mira","is_user":true,"mes":"Keep this fictional text.","extra":{"media":[{"type":"image","url":"https://example.test/remote.png"},{"type":"image","url":"/user/images/%2e%2e/Unrelated.png"},{"type":"image","url":"/user/images/Gallery/Missing.png"},{"type":"image","url":"/user/images/Gallery/Broken.png"}]}}
+            """.trimIndent().encodeToByteArray(),
+            "group chats/Picture only.jsonl" to """
+                {"chat_metadata":{}}
+                {"name":"Mira","is_user":true,"mes":"","extra":{"image":"/user/images/Gallery/Blue%20map.png"}}
+            """.trimIndent().encodeToByteArray(),
+            "chats/Fictional archivist/Unavailable.jsonl" to """
+                {"chat_metadata":{}}
+                {"name":"Mira","is_user":true,"mes":"","extra":{"image":"/user/images/Gallery/Missing.png"}}
+            """.trimIndent().encodeToByteArray(),
+            "user/images/Gallery/Blue map.png" to selected,
+            "user/images/Gallery/Legacy.png" to legacy,
+            "user/images/Gallery/older.png" to picture(0xff549f65.toInt()),
+            "user/images/Gallery/Broken.png" to "This fixture is not an image.".encodeToByteArray(),
+            "user/Unrelated.png" to picture(0xff110022.toInt()),
+        )
+        ZipOutputStream(Files.newOutputStream(archive)).use { zip ->
+            for ((name, bytes) in files) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+        }
+
+        val storage = DesktopStorage(root.resolve("chats"))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, storage, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            requireNotNull(tavern.importConversation(archive)).join()
+            val preview = requireNotNull(tavern.state.value.libraryRestore?.migration)
+            assertEquals(2, preview.overview.chatCount)
+            assertEquals(3, preview.importedImages)
+            assertEquals(5, preview.skippedImages)
+            assertEquals(1, preview.skippedFiles)
+            assertTrue(storage.list().isEmpty())
+            requireNotNull(tavern.confirmLibraryRestore()).join()
+
+            val chats = storage.list().associateBy { it.title }
+            val gallery = storage.open(chats.getValue("Gallery").id).backup.turns
+            val blue = encodeSelectedChatImage(selected)
+            assertEquals(listOf("The fictional blue map.", "", "Keep this fictional text."), gallery.map(ChatTurn::content))
+            assertEquals(listOf(blue), gallery.first().images)
+            assertEquals("assistant", gallery[1].role)
+            assertEquals(listOf(encodeSelectedChatImage(legacy)), gallery[1].images)
+            assertTrue(gallery.last().images.isEmpty())
+            val onlyPicture = storage.open(chats.getValue("Picture only").id).backup.turns.single()
+            assertEquals("", onlyPicture.content)
+            assertEquals(listOf(blue), onlyPicture.images)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun previewsAndConfirmsAnEntireBackupThroughTheChatImportAction() = runBlocking {
         val root = temporary.newFolder().toPath()
         val source = DesktopStorage(root.resolve("source"))

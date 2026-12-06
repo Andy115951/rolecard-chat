@@ -78,7 +78,7 @@ class ChatPrompt(
                 turn.copy(speakerName = card?.name ?: "Assistant")
             } else turn
         }
-        val lastIncluded = turns.lastOrNull { !it.excludedFromContext }
+        val lastIncluded = turns.lastOrNull(ChatTurn::includedInModelHistory)
         val replyAction = when {
             generation == ChatGeneration.Continue -> {
                 val target = requireNotNull(lastIncluded)
@@ -139,13 +139,13 @@ fun chatPreviewActions(history: List<ChatTurn>, draft: String, image: ChatImage?
     if (draft.isNotBlank() || image != null) add(ChatPreviewAction.Send)
     val last = history.lastOrNull() ?: return@buildList
     when {
-        last.excludedFromContext -> {
-            if (history.any { !it.excludedFromContext }) add(ChatPreviewAction.Next)
+        !last.includedInModelHistory -> {
+            if (history.any(ChatTurn::includedInModelHistory)) add(ChatPreviewAction.Next)
         }
         last.role == "user" -> add(ChatPreviewAction.Retry)
         last.role == "assistant" -> {
             add(ChatPreviewAction.Next)
-            if ((0 until history.lastIndex).any { !history[it].excludedFromContext }) {
+            if ((0 until history.lastIndex).any { history[it].includedInModelHistory }) {
                 add(ChatPreviewAction.Regenerate)
                 if (canExtendReply(last.content)) add(ChatPreviewAction.Continue)
             }
@@ -165,7 +165,7 @@ private fun List<ChatTurn>.withRecentRequestImages(): List<ChatTurn> {
     var remaining = MAX_REQUEST_IMAGES
     return asReversed().mapNotNull { turn ->
         if (turn.images.isEmpty()) return@mapNotNull turn
-        val images = turn.images.takeLast(remaining)
+        val images = if (turn.role == "user") turn.images.takeLast(remaining) else emptyList()
         remaining -= images.size
         if (images.isEmpty() && turn.content.isBlank()) null else turn.copy(images = images)
     }.asReversed()

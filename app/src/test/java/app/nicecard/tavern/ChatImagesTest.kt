@@ -11,7 +11,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
+import java.nio.file.Files
 import java.util.concurrent.TimeUnit
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class ChatImagesTest {
     private val fictionalJpeg = requireNotNull(javaClass.getResourceAsStream("/fictional-color-card.jpg")).use { it.readBytes() }
@@ -82,6 +85,61 @@ class ChatImagesTest {
         assertEquals(history, group.turns)
         assertEquals(withSpeaker.savedReplyCharacterIds, group.savedReplyCharacterIds)
         assertEquals(guest.id, group.preferredReplyCharacterId)
+    }
+
+    @Test
+    fun preparesPicturesWhenAnAccountBackupArrivesAsAnInputStream() = runBlocking {
+        val picture = image(12)
+        val source = ByteArrayOutputStream().also { buffer ->
+            ZipOutputStream(buffer).use { zip ->
+                val entries = mapOf(
+                    "chats/Archivist/Fictional gallery.jsonl" to
+                        """{"name":"Mira","is_user":true,"mes":"","extra":{"image":"/user/images/Blue+map.jpg"}}""".encodeToByteArray(),
+                    "user/images/Blue+map.jpg" to picture.jpeg(),
+                )
+                for ((name, bytes) in entries) {
+                    zip.putNextEntry(ZipEntry(name))
+                    zip.write(bytes)
+                    zip.closeEntry()
+                }
+            }
+        }
+        val cache = Files.createTempDirectory("fictional-picture-backup").toFile()
+        try {
+            val preview = source.toByteArray().inputStream().use {
+                requireNotNull(SillyTavernBackup.prepare(it, cache, ChatImage::fromJpeg))
+            }
+            assertEquals(1, preview.importedImages)
+            assertEquals(0, preview.skippedImages)
+            assertEquals(listOf(preview.file), cache.listFiles()?.toList())
+            val restored = mutableListOf<ChatBackup>()
+            ChatLibrary.read(preview.file.inputStream(), expectedOverview = preview.overview) { _, item -> restored += item }
+            assertEquals(listOf(picture), restored.single().turns.single().images)
+        } finally {
+            cache.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun keepsAssistantPicturesInBackupsAndOutOfVisionRequests() {
+        val userImage = image(14)
+        val assistantImage = image(15)
+        val user = ChatTurn("user", "", images = listOf(userImage), bookmarked = true)
+        val assistant = ChatTurn("assistant", "Here is a fictional map.", images = listOf(assistantImage))
+        val pictureOnly = ChatTurn("assistant", "", images = listOf(assistantImage))
+        val history = listOf(user, assistant, pictureOnly)
+        val backup = ChatBackup(null, history)
+        val output = ByteArrayOutputStream().also { ChatBackups.write(it, backup) }
+        assertEquals(history, ChatBackups.read(output.toByteArray().inputStream()).turns)
+
+        val prompt = ChatPrompt(null, "", null, "", "", HistoryLength.Standard, "")
+        assertEquals(emptyList<ChatPreviewAction>(), chatPreviewActions(listOf(pictureOnly), ""))
+        assertEquals(listOf(ChatPreviewAction.Next), chatPreviewActions(history, ""))
+        val preview = prompt.preview(history, "")
+        assertEquals(listOf(userImage), preview.messages.flatMap(ChatTurn::images))
+        assertTrue(preview.messages.any { it.content.contains(assistant.content) })
+        assertTrue(preview.messages.none { it.role == "assistant" && it.content.isBlank() })
+        assertEquals(listOf(userImage), prompt.request(history).flatMap(ChatTurn::images))
     }
 
     @Test

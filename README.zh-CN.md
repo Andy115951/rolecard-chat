@@ -214,6 +214,8 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 想一次迁移多条酒馆会话，可以在 SillyTavern 打开「用户设置 → 账户 → 下载备份」，再在好人卡的「导入聊天或备份」中单独选择这个 ZIP。核对数量后确认导入。角色卡和独立世界书会进入资料库，单聊和群聊会作为新会话加入。同一 ZIP 中有对应文件时，会话会带入原角色卡、该会话关联的世界书或群聊发言名单，并保留文字与回复版本。模型连接需要单独配置。 [SillyTavern 账户备份](https://docs.sillytavern.app/usage/user-settings/#account-management)
 
+账户 ZIP 里的 PNG 和 JPEG 聊天图片也可以迁移。每条消息恢复一张图，优先取备份中选中的那张。预览会列出可恢复和跳过的图片数量，导入后点图即可放大或保存。角色回复里的图片可以在会话中查看。玩家发的图片可以随请求发送给支持图像的模型。 [SillyTavern 消息附件](https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/chats.js#L186)
+
 酒馆的玩家身份会以名称和描述的形式导入「角色库 → 常用身份」。如果会话在酒馆里锁定了身份，导入后会沿用其名称，同时保留旧消息上的原署名。设为标准提示词位置的描述也会在该会话中生效，其他位置的描述保存在常用身份中，可以按需应用。此导入支持身份文字和明确绑定到会话的身份，描述上限为 2,000 字符。 [SillyTavern 玩家身份](https://docs.sillytavern.app/usage/core-concepts/personas/)
 
 在聊天页选择「更多 → 导入与导出 → 导出聊天备份」，即可把会话标题、消息和当前角色卡（如有）保存为 ZIP。在首页选择「导入聊天或备份」，可以把 ZIP 打开为新会话。也可以按原格式单独导出角色卡。

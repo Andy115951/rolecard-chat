@@ -139,7 +139,10 @@ data class ChatTurn(
     val replyCharacterId: String? = null,
     val images: List<ChatImage> = emptyList(),
     val excludedFromContext: Boolean = false,
-)
+) {
+    val includedInModelHistory: Boolean
+        get() = !excludedFromContext && !(role == "assistant" && content.isBlank() && images.isNotEmpty())
+}
 
 data class RecentReplySpeaker(val id: String, val name: String, val sample: String)
 
@@ -329,7 +332,7 @@ private fun recentHistory(
     characterLimit: Int,
     framingLength: (ChatTurn) -> Int = { it.historicalSpeakerPrefix().length },
 ): RecentHistory {
-    val latestIndex = history.indexOfLast { !it.excludedFromContext }
+    val latestIndex = history.indexOfLast(ChatTurn::includedInModelHistory)
     if (latestIndex < 0) return RecentHistory(emptyList())
     val latest = history[latestIndex]
     val turns = mutableListOf(latest)
@@ -337,7 +340,7 @@ private fun recentHistory(
     for (index in latestIndex - 1 downTo 0) {
         if (remaining <= 0) break
         val turn = history[index]
-        if (turn.excludedFromContext) continue
+        if (!turn.includedInModelHistory) continue
         val overhead = framingLength(turn)
         val length = turn.content.length + overhead
         if (length <= remaining) {

@@ -607,6 +607,8 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
                 quickPhrases = stringResource(R.string.quick_phrases),
                 bookMerge = stringResource(R.string.restore_library_world_book_merge),
                 skippedFiles = stringResource(R.string.sillytavern_archive_skipped),
+                images = stringResource(R.string.sillytavern_archive_images),
+                skippedImages = stringResource(R.string.sillytavern_archive_skipped_images),
                 chatCopies = stringResource(R.string.restore_library_chat_copies),
                 restoring = stringResource(if (preview.migration == null) R.string.restoring_library else R.string.sillytavern_archive_importing),
                 restore = stringResource(if (preview.migration == null) R.string.restore_library_action else R.string.import_sillytavern_archive_action),
@@ -617,6 +619,8 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
             cancel = tavern::dismissLibraryRestore,
             confirm = tavern::confirmLibraryRestore,
             skippedFiles = preview.migration?.skippedFiles ?: 0,
+            importedImages = preview.migration?.importedImages ?: 0,
+            skippedImages = preview.migration?.skippedImages ?: 0,
             sourceNote = if (preview.migration == null || preview.overview.chatCount == 0) null
             else stringResource(R.string.sillytavern_archive_scope),
         )
@@ -1454,7 +1458,7 @@ private fun ConversationScreen(
     val latestReply = chat.latestReply.takeIf { ChatPreviewAction.Regenerate in previewActions }
     val waitingForReply = ChatPreviewAction.Retry in previewActions
     val canGenerateNext = ChatPreviewAction.Next in previewActions
-    val hasModelHistory = remember(turns) { turns.any { !it.excludedFromContext } }
+    val hasModelHistory = remember(turns) { turns.any { it.includedInModelHistory } }
     val interactive = !state.working && !state.streaming
     val title = conversationTitle(chat.conversation)
     val assistant = chat.card?.name ?: stringResource(R.string.assistant)

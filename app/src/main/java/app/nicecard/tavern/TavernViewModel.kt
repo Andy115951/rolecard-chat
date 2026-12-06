@@ -707,7 +707,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 } catch (failure: Exception) {
                     if (failure is CancellationException || !tryMigration) throw failure
                     check(migrationCache.isDirectory || migrationCache.mkdirs())
-                    val migration = openHistory(uri).use { SillyTavernBackup.prepare(it, migrationCache) } ?: throw failure
+                    val migration = openHistory(uri).use { SillyTavernBackup.prepare(it, migrationCache, ::encodeSelectedChatImage) } ?: throw failure
                     setLibraryRestore(PendingLibraryRestore(uri, name, migration.overview, migration))
                     return@withContext null
                 }

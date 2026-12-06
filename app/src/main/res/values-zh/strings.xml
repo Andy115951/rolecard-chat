@@ -599,7 +599,9 @@
     <string name="sillytavern_archive_imported">已导入酒馆备份。</string>
     <string name="sillytavern_archive_importing">正在导入备份…</string>
     <string name="sillytavern_archive_skipped">无法读取或超限的文件</string>
-    <string name="sillytavern_archive_scope">会话包含文字和回复版本。请在好人卡的模型连接中配置供应商。</string>
+    <string name="sillytavern_archive_images">聊天图片</string>
+    <string name="sillytavern_archive_skipped_images">跳过的聊天图片</string>
+    <string name="sillytavern_archive_scope">请在好人卡的模型连接中配置供应商。</string>
     <string name="restore_library_cards">已保存的角色卡</string>
     <string name="restore_library_roles">包含常用身份</string>
     <string name="restore_library_preset_merge">同名不同参数会编号保留。</string>

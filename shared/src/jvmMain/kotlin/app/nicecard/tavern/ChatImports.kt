@@ -20,6 +20,7 @@ internal data class ImportedSillyTavernChat(
     val personaId: String?,
     val userName: String,
     val avatars: List<String?>,
+    val skippedImages: Int,
 )
 
 object ChatImports {
@@ -100,6 +101,7 @@ object ChatImports {
         filename: String?,
         originalCard: ByteArray? = null,
         preservePlayerNames: Boolean = false,
+        loadImage: ((url: String, imageOnly: Boolean) -> ChatImage?)? = null,
     ): ImportedSillyTavernChat = source.use {
         val text = it.readBounded(MAX_JSONL_BYTES).decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
         val messages = mutableListOf<ImportedMessage>()
@@ -112,6 +114,8 @@ object ChatImports {
         var previousRecordSummary: String? = null
         var summary: String? = null
         var recordCount = 0
+        var imageBytes = 0L
+        var skippedImages = 0
         for (line in text.lineSequence()) {
             if (line.isBlank()) continue
             val parser = JSONTokener(line)
@@ -148,7 +152,15 @@ object ChatImports {
             requireNotNull(user) { "Invalid message role" }
             val body = entry.get("mes") as? String ?: error("Invalid message text")
             require(body.length <= ChatBackups.MAX_TURN_CHARS)
-            if (body.isBlank()) continue
+            val imageOnly = body.isBlank()
+            val references = if (loadImage != null) extra?.imageReferences().orEmpty() else emptyList()
+            val image = references.firstNotNullOfOrNull { url ->
+                if (imageBytes >= MAX_CONVERSATION_IMAGE_BYTES) null
+                else loadImage?.invoke(url, imageOnly)?.takeIf { imageBytes + it.size <= MAX_CONVERSATION_IMAGE_BYTES }
+            }
+            imageBytes += image?.size ?: 0
+            skippedImages += references.size - if (image == null) 0 else 1
+            if (imageOnly && image == null) continue
             require(messages.size < ChatBackups.MAX_TURNS)
 
             val avatar = if (user) null else (entry.opt("original_avatar") as? String)?.takeIf(String::isNotBlank)
@@ -159,8 +171,11 @@ object ChatImports {
                 if (firstAssistantName == null) firstAssistantName = name
             }
             val speaker = entry.readSpeaker()
-            val turn = ChatTurn(if (user) "user" else "assistant", body, speaker, excludedFromContext = excluded)
-            val replies = if (user) emptyList() else readReplies(entry, ReplyVersion(body, speaker))
+            val turn = ChatTurn(
+                if (user) "user" else "assistant", if (imageOnly) "" else body, speaker,
+                images = listOfNotNull(image), excludedFromContext = excluded,
+            )
+            val replies = if (user || imageOnly) emptyList() else readReplies(entry, ReplyVersion(body, speaker))
             messages += ImportedMessage(turn, name, replies, avatar)
         }
         require(messages.isNotEmpty())
@@ -185,8 +200,30 @@ object ChatImports {
         val backup = ChatBackup(originalCard, turns, alternatives, title, memory = memory, alternativeSpeakers = alternativeSpeakers)
             .also(ChatBackups::validateImportedMessages)
         val player = userName.ifEmpty { messages.firstOrNull { it.turn.role == "user" }?.sourceName.orEmpty() }
-        ImportedSillyTavernChat(backup, bookName, personaId, player, messages.map(ImportedMessage::avatar))
+        ImportedSillyTavernChat(backup, bookName, personaId, player, messages.map(ImportedMessage::avatar), skippedImages)
     }
+
+    private fun JSONObject.imageReferences(): List<String> = buildList {
+        val media = optJSONArray("media")
+        if (media != null) {
+            fun imageAt(index: Int): String? {
+                val item = media.optJSONObject(index) ?: return null
+                return (item.opt("url") as? String)?.takeIf { it.isNotBlank() && item.opt("type") == "image" }
+            }
+            val selected = optInt("media_index", -1)
+            imageAt(selected)?.let(::add)
+            for (index in 0 until media.length()) {
+                if (index != selected) imageAt(index)?.let(::add)
+            }
+        }
+        (opt("image") as? String)?.takeIf(String::isNotBlank)?.let(::add)
+        val previousImages = optJSONArray("image_swipes")
+        if (previousImages != null) {
+            for (index in 0 until previousImages.length()) {
+                (previousImages.opt(index) as? String)?.takeIf(String::isNotBlank)?.let(::add)
+            }
+        }
+    }.distinct()
 
     private fun readReplies(entry: JSONObject, selected: ReplyVersion): List<ReplyVersion> {
         val swipes = entry.optJSONArray("swipes") ?: return emptyList()
