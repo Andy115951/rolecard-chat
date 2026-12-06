@@ -62,6 +62,7 @@ internal data class DesktopSession(
         card = card,
         userName = backup.userName,
         worldInfo = backup.worldInfo?.lore,
+        worldInfoName = backup.worldInfo?.name,
         memory = backup.memory,
         userPersona = backup.userPersona,
         historyLength = backup.generationSettings.historyLength,

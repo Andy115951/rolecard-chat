@@ -110,6 +110,12 @@
     <string name="preview_generating_next">When generating the next reply</string>
     <string name="preview_role_system">System</string>
     <string name="preview_role_user">User</string>
+    <string name="preview_world_info">Show included world info (%1$d)</string>
+    <string name="preview_hide_world_info">Hide included world info (%1$d)</string>
+    <string name="preview_no_world_info">No world info entries in this request</string>
+    <string name="preview_untitled_entry">Untitled entry</string>
+    <string name="preview_world_keyword">Keyword match</string>
+    <string name="preview_world_recursive">Triggered by other entries</string>
     <string name="preview_close">Close</string>
     <string name="generation_deepseek_thinking">DeepSeek thinking</string>
     <string name="generation_deepseek_thinking_hint">Thinking can take longer. DeepSeek applies the temperature setting when thinking is off.</string>

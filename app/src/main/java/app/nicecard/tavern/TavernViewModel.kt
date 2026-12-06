@@ -45,6 +45,7 @@ internal data class ActiveChat(
         card = card,
         userName = conversation.userName,
         worldInfo = worldInfo?.lore,
+        worldInfoName = worldInfo?.name,
         memory = conversation.memory,
         userPersona = conversation.userPersona,
         historyLength = HistoryLength.fromId(conversation.historyLength),

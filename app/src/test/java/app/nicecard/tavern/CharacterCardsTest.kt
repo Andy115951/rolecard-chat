@@ -106,6 +106,71 @@ class CharacterCardsTest {
     }
 
     @Test
+    fun previewReportsIncludedLoreForTheNextSpeakerAndAttachedBook() {
+        val main = cardWithLore(2, """
+            {"entries":[{"name":"Old room","constant":true,"content":"The former room is quiet."}]}
+        """.trimIndent())
+        val guest = cardWithLore(2, """
+            {"entries":[{"name":"Rain","constant":true,"content":"Rain taps on the window."}]}
+        """.trimIndent())
+        val book = WorldInfo.read(
+            """
+            {"entries":{
+                "0":{"comment":"Lantern","key":["lantern"],"content":"The lantern hangs near the tower.","order":1},
+                "1":{"comment":"Tower","key":["tower"],"content":"A bell rings.","order":2},
+                "2":{"comment":"Harbor","key":["harbor"],"content":"A boat arrives.","order":3}
+            }}
+            """.trimIndent().encodeToByteArray(),
+            "Lantern book",
+        ).withSettings(WorldInfoSettings(scanDepth = 4, recursive = true))
+        val prompt = ChatPrompt(main, "", book.lore, "", "", HistoryLength.Standard, "", book.name)
+        val draft = "Check the lantern."
+        val preview = prompt.preview(emptyList(), draft, replyAs = guest)
+        assertEquals(prompt.request(listOf(ChatTurn("user", draft)), replyAs = guest), preview.messages)
+        assertEquals("Lantern book", preview.worldInfoName)
+        assertEquals(
+            listOf(
+                IncludedLore("Rain", true, LoreActivation.Always),
+                IncludedLore("Lantern", false, LoreActivation.Keyword),
+                IncludedLore("Tower", false, LoreActivation.Recursive),
+            ),
+            preview.worldInfo,
+        )
+        val freeChat = ChatPrompt(null, "", book.lore, "", "", HistoryLength.Standard, "")
+        assertEquals(emptyList<IncludedLore>(), freeChat.preview(emptyList(), "Good morning.").worldInfo)
+    }
+
+    @Test
+    fun previewOmitsLoreWithNoContentInTheRequest() {
+        val book = WorldInfo.read(
+            """
+            {"entries":{
+                "0":{"key":["lantern"],"content":"${"a".repeat(6_000)}","position":4,"order":0},
+                "1":{"comment":"Too late in chat","key":[],"constant":true,"content":"A chime.","position":4,"order":1},
+                "2":{"comment":"Blank after expansion","key":[],"constant":true,"content":"{{persona}}","order":2},
+                "3":{"comment":"Full setting","key":[],"constant":true,"content":"${"b".repeat(12_000)}","order":3},
+                "4":{"comment":"Too late in setting","key":[],"constant":true,"content":"A map.","order":4}
+            }}
+            """.trimIndent().encodeToByteArray(),
+            "Lantern book",
+        )
+        val prompt = ChatPrompt(null, "", book.lore, "", "", HistoryLength.Standard, "")
+        val draft = "Check the lantern."
+        val preview = prompt.preview(emptyList(), draft)
+        assertEquals(prompt.request(listOf(ChatTurn("user", draft))), preview.messages)
+        assertEquals(
+            listOf(
+                IncludedLore("lantern", false, LoreActivation.Keyword),
+                IncludedLore("Full setting", false, LoreActivation.Always),
+            ),
+            preview.worldInfo,
+        )
+        assertFalse(preview.messages.any { "A chime." in it.content || "A map." in it.content })
+        val noBook = ChatPrompt(null, "", null, "", "", HistoryLength.Standard, "")
+        assertEquals(null, noBook.preview(emptyList(), draft).worldInfo)
+    }
+
+    @Test
     fun editsPromptsInBothPngRepresentationsAndKeepsOmittedFields() {
         val metadata = "Fictional portrait metadata".encodeToByteArray()
         val png = pngWithCards("note" to metadata, "chara" to fixture, "ccv3" to v3Fixture)

@@ -21,11 +21,19 @@ class ChatPrompt(
     private val userPersona: String,
     private val historyLength: HistoryLength,
     private val replyInstructions: String,
+    private val worldInfoName: String? = null,
 ) {
     fun request(
         history: List<ChatTurn>,
         generation: ChatGeneration = ChatGeneration.Normal,
         replyAs: CharacterCard? = null,
+    ): List<ChatTurn> = request(history, generation, replyAs, onLoreIncluded = null)
+
+    private fun request(
+        history: List<ChatTurn>,
+        generation: ChatGeneration,
+        replyAs: CharacterCard?,
+        onLoreIncluded: ((IncludedLore) -> Unit)?,
     ): List<ChatTurn> {
         val earlier = if (generation == ChatGeneration.Regenerate) history.dropLast(1) else history
         val speaker = replyAs
@@ -47,6 +55,7 @@ class ChatPrompt(
             generation = generation,
             replyInstructions = replyInstructions,
             replyAction = replyAction,
+            onLoreIncluded = onLoreIncluded,
         )
     }
 
@@ -61,13 +70,22 @@ class ChatPrompt(
             else -> ChatPreviewAction.Retry
         }
         val turns = if (pending.isEmpty()) history else history + ChatTurn("user", pending)
-        return ChatRequestPreview(action, modelRequestTurns(request(turns, replyAs = replyAs)))
+        val currentCard = replyAs ?: card
+        val hasLore = worldInfo != null || currentCard?.let { it.embeddedLore.isNotEmpty() || it.lore.isNotEmpty() } == true
+        val included = mutableListOf<IncludedLore>()
+        val messages = request(turns, ChatGeneration.Normal, replyAs, included::add)
+        return ChatRequestPreview(action, modelRequestTurns(messages), included.takeIf { hasLore }, worldInfoName)
     }
 }
 
 enum class ChatPreviewAction { Send, Retry, Next }
 
-data class ChatRequestPreview(val action: ChatPreviewAction, val messages: List<ChatTurn>)
+data class ChatRequestPreview(
+    val action: ChatPreviewAction,
+    val messages: List<ChatTurn>,
+    val worldInfo: List<IncludedLore>? = null,
+    val worldInfoName: String? = null,
+)
 
 internal fun modelRequestTurns(turns: List<ChatTurn>): List<ChatTurn> = buildList {
     var assistant: StringBuilder? = null

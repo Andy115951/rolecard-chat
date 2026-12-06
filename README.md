@@ -144,7 +144,7 @@ Choose **Message actions → Add to memory** to append the message and its speak
 
 Choose **More → Chat settings → Reply instructions** to set the language, tone, or format of replies in a free chat or character chat. The saved instructions apply to future replies in this chat. You can enter up to 2,000 characters or save an empty field to clear them. Branches and ZIP backups carry their own copy.
 
-Choose **More → Chat settings → Request preview** to see the messages prepared for the model, including the current draft, matched world info and the history that fits your settings. With an empty draft, the preview shows the retry or next-reply request. Opening the preview keeps the draft on your device.
+Choose **More → Chat settings → Request preview** to see the messages prepared for the model, including the current draft, matched world info and the history that fits your settings. Expand **Show included world info** to see which entries made it into the request, their source, and what triggered them. With an empty draft, the preview shows the retry or next-reply request. Opening the preview keeps the draft on your device.
 
 ## Run the macOS preview
 

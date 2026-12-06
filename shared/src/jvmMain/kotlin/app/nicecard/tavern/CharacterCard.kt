@@ -422,8 +422,9 @@ object CharacterCards {
                 val content = item.text("content")
                 val skipped = isV3 && (item.optBoolean("use_regex") || content.lineSequence().any { it.trimStart().startsWith("@@") })
                 val alwaysOn = item.optBoolean("constant")
+                val title = item.text("name").ifBlank { item.text("comment") }.take(MAX_NAME_LENGTH)
                 embeddedLore += EmbeddedLoreEntry(
-                    index, item.text("name").ifBlank { item.text("comment") }.take(MAX_NAME_LENGTH),
+                    index, title,
                     keywords, secondary, content, enabled, alwaysOn, skipped,
                 )
                 if (!enabled) return@repeat
@@ -459,6 +460,7 @@ object CharacterCards {
                         preventRecursion = extensions?.optBoolean("prevent_recursion") == true,
                         matchSources = extensions?.loreSources(embeddedLoreSources).orEmpty(),
                         generationTriggers = triggers,
+                        title = title,
                     ),
                 )
             }

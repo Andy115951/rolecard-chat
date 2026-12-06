@@ -249,6 +249,7 @@ class WorldInfo private constructor(
                         preventRecursion = details.rules.preventRecursion,
                         matchSources = details.rules.matchSources,
                         generationTriggers = triggers,
+                        title = details.title,
                     ))
                 }
             }.sortedBy { it.order }

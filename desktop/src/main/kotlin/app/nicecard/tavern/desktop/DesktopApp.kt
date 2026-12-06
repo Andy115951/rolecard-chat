@@ -72,6 +72,7 @@ import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.ChatExports
 import app.nicecard.tavern.ChatGeneration
 import app.nicecard.tavern.ChatPreviewAction
+import app.nicecard.tavern.LoreActivation
 import app.nicecard.tavern.ConnectionInputError
 import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.HistoryLength
@@ -1363,6 +1364,21 @@ private fun ColumnScope.ChatPane(
                     "user" -> tr("User", "用户")
                     "assistant" -> tr("Assistant", "助手")
                     else -> role
+                }
+            },
+            worldInfo = { count, expanded ->
+                if (expanded) tr("Hide included world info ($count)", "收起带入的世界书条目（$count）")
+                else tr("Show included world info ($count)", "查看带入的世界书条目（$count）")
+            },
+            noWorldInfo = tr("No world info entries in this request", "本次请求未带入世界书条目"),
+            cardWorldInfo = tr("Card world info", "卡内世界书"),
+            attachedWorldInfo = tr("World info", "世界书"),
+            untitledEntry = tr("Untitled entry", "未命名条目"),
+            activation = { activation ->
+                when (activation) {
+                    LoreActivation.Always -> tr("Always active", "始终生效")
+                    LoreActivation.Keyword -> tr("Keyword match", "关键词命中")
+                    LoreActivation.Recursive -> tr("Triggered by other entries", "由其他条目触发")
                 }
             },
             close = tr("Close", "关闭"),

@@ -1653,6 +1653,20 @@ private fun ConversationScreen(
                     else -> role
                 }
             },
+            worldInfo = { count, expanded ->
+                stringResource(if (expanded) R.string.preview_hide_world_info else R.string.preview_world_info, count)
+            },
+            noWorldInfo = stringResource(R.string.preview_no_world_info),
+            cardWorldInfo = stringResource(R.string.embedded_world_info),
+            attachedWorldInfo = stringResource(R.string.world_info),
+            untitledEntry = stringResource(R.string.preview_untitled_entry),
+            activation = { activation ->
+                stringResource(when (activation) {
+                    LoreActivation.Always -> R.string.world_entry_always
+                    LoreActivation.Keyword -> R.string.preview_world_keyword
+                    LoreActivation.Recursive -> R.string.preview_world_recursive
+                })
+            },
             close = stringResource(R.string.preview_close),
         ),
         load = { chat.prompt().preview(chat.messages.map(Message::toTurn), state.draft, state.nextSpeaker) },
