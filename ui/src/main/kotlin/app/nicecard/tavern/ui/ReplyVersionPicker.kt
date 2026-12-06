@@ -8,15 +8,18 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -26,6 +29,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import app.nicecard.tavern.ReplyVersion
 
 @Composable
 internal fun ReplyVersionPager(
@@ -57,62 +61,95 @@ internal fun ReplyVersionPager(
     }
 }
 
-internal data class BranchReplyLabels(
+internal data class ReplyVersionsLabels(
     val title: String,
     val current: String,
     val previous: String,
     val next: String,
     val position: (Int, Int) -> String,
-    val create: String,
+    val action: String,
+    val close: String,
+)
+
+internal data class ReplyVersionDeleteLabels(
+    val action: String,
+    val confirm: String,
+    val message: String,
     val cancel: String,
 )
 
 @Composable
-internal fun BranchReplyDialog(
-    replies: List<String>,
+internal fun ReplyVersionsDialog(
+    replies: List<ReplyVersion>,
     current: String,
-    labels: BranchReplyLabels,
-    creating: Boolean,
+    labels: ReplyVersionsLabels,
+    busy: Boolean,
     error: String?,
+    allowCurrent: Boolean,
     close: () -> Unit,
-    create: (String) -> Unit,
+    choose: (String) -> Unit,
+    deleteLabels: ReplyVersionDeleteLabels? = null,
+    delete: ((String) -> Unit)? = null,
 ) {
-    val original = replies.indexOf(current)
+    val original = replies.indexOfFirst { it.content == current }
+    if (original < 0) return
     var preview by rememberSaveable(replies, original) { mutableIntStateOf(original) }
+    var confirming by rememberSaveable(replies, original) { mutableStateOf(false) }
     val selected = preview.coerceIn(replies.indices)
+    val reply = replies[selected]
+    val position = labels.position(selected + 1, replies.size)
+    if (confirming && selected != original && deleteLabels != null && delete != null) {
+        ConfirmRemovalDialog(
+            itemName = position,
+            heading = deleteLabels.confirm,
+            message = deleteLabels.message,
+            removeLabel = deleteLabels.action,
+            dismissLabel = deleteLabels.cancel,
+            onDismiss = { confirming = false },
+            onRemove = { confirming = false; delete(reply.content) },
+        )
+        return
+    }
     AlertDialog(
-        onDismissRequest = { if (!creating) close() },
+        onDismissRequest = { if (!busy) close() },
         modifier = Modifier.widthIn(max = 540.dp).fillMaxWidth(0.9f),
         properties = DialogProperties(usePlatformDefaultWidth = false),
         title = { Text(labels.title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val scroll = rememberScrollState()
+            LaunchedEffect(selected) { scroll.scrollTo(0) }
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 400.dp).verticalScroll(scroll),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 ReplyVersionPager(
-                    selected, replies.size, !creating, labels.previous, labels.next,
-                    labels.position(selected + 1, replies.size) +
-                        if (selected == original) " · ${labels.current}" else "",
+                    selected, replies.size, !busy, labels.previous, labels.next,
+                    position + if (selected == original) " · ${labels.current}" else "",
                 ) { direction -> preview = (preview + direction).coerceIn(replies.indices) }
-                key(selected) {
-                    Text(
-                        replies[selected],
-                        Modifier.fillMaxWidth().heightIn(max = 240.dp).verticalScroll(rememberScrollState()),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-                if (creating) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                reply.speakerName?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
+                SelectionContainer { Text(reply.content, style = MaterialTheme.typography.bodyMedium) }
+                if (selected != original && deleteLabels != null && delete != null) {
+                    TextButton(
+                        onClick = { confirming = true },
+                        enabled = !busy,
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(deleteLabels.action) }
+                }
             }
         },
         confirmButton = {
             TextButton(
-                onClick = { create(replies[selected]) },
-                enabled = !creating,
+                onClick = { choose(reply.content) },
+                enabled = !busy && (allowCurrent || selected != original),
                 modifier = Modifier.heightIn(min = 48.dp),
-            ) { Text(labels.create) }
+            ) { Text(labels.action) }
         },
         dismissButton = {
-            TextButton(onClick = close, enabled = !creating, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(labels.cancel)
+            TextButton(onClick = close, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(labels.close)
             }
         },
     )

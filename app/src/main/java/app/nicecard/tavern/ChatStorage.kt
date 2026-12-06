@@ -192,6 +192,12 @@ internal interface TavernDao {
     @Query("SELECT * FROM ReplyVariant WHERE messageId = :id ORDER BY id")
     suspend fun variantsForMessage(id: Long): List<ReplyVariant>
 
+    @Query("SELECT * FROM Message WHERE conversationId = :id AND id = :messageId")
+    suspend fun message(id: String, messageId: Long): Message?
+
+    @Query("DELETE FROM ReplyVariant WHERE messageId = :messageId AND (content = :content OR :clearAll)")
+    suspend fun deleteReplyVariant(messageId: Long, content: String, clearAll: Boolean): Int
+
     @Query("SELECT * FROM Message WHERE conversationId = :id ORDER BY id DESC LIMIT 1")
     suspend fun latestMessage(id: String): Message?
 
@@ -730,6 +736,17 @@ internal class ChatStorage(private val context: Context) {
         }
         val selected = replies.first { it.content == reply }
         dao.selectReply(messageId, reply, selected.speakerName, selected.replyCharacterId)
+        dao.touch(id, System.currentTimeMillis())
+    }
+
+    suspend fun deleteReplyVersion(id: String, messageId: Long, content: String) = db.withTransaction {
+        val message = requireNotNull(dao.message(id, messageId))
+        require(message.role == "assistant" && message.content != content)
+        val variants = dao.variantsForMessage(messageId)
+        val remaining = variants.filterNot { it.content == content }
+        require(remaining.size < variants.size && remaining.any { it.content == message.content })
+        check(dao.deleteReplyVariant(messageId, content, clearAll = remaining.size == 1) > 0)
+        dao.pruneReplyCharacters(id)
         dao.touch(id, System.currentTimeMillis())
     }
 

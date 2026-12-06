@@ -99,16 +99,28 @@ fun ChatBackup.withReplyVersion(
     val current = ReplyVersion(last.content, last.speakerName, last.replyCharacterId)
     val versions = replyVersions(current, versionsAt(index), ReplyVersion(content, speakerName, replyCharacterId))
     val selected = versions.first { it.content == content }
+    val updated = last.copy(content = content, speakerName = selected.speakerName, replyCharacterId = selected.replyCharacterId)
+    return copy(turns = turns.dropLast(1) + updated).withVersions(index, updated, versions)
+}
+
+fun ChatBackup.withoutReplyVersion(index: Int, content: String): ChatBackup {
+    val turn = turns[index]
+    require(turn.role == "assistant" && turn.content != content)
+    val versions = versionsAt(index)
+    val remaining = versions.filterNot { it.content == content }
+    require(remaining.size < versions.size && remaining.any { it.content == turn.content })
+    return withVersions(index, turn, remaining).withReferencedReplyCards()
+}
+
+private fun ChatBackup.withVersions(index: Int, selected: ChatTurn, versions: List<ReplyVersion>): ChatBackup {
+    val multiple = versions.size > 1
     val names = versions.map(ReplyVersion::speakerName)
     val ids = versions.map(ReplyVersion::replyCharacterId)
     return copy(
-        turns = turns.dropLast(1) + last.copy(
-            content = content, speakerName = selected.speakerName, replyCharacterId = selected.replyCharacterId,
-        ),
-        alternatives = if (versions.size > 1) alternatives + (index to versions.map { it.content }) else alternatives - index,
-        alternativeSpeakers = if (names.any { it != selected.speakerName }) alternativeSpeakers + (index to names)
+        alternatives = if (multiple) alternatives + (index to versions.map { it.content }) else alternatives - index,
+        alternativeSpeakers = if (multiple && names.any { it != selected.speakerName }) alternativeSpeakers + (index to names)
         else alternativeSpeakers - index,
-        alternativeCharacterIds = if (ids.any { it != selected.replyCharacterId }) alternativeCharacterIds + (index to ids)
+        alternativeCharacterIds = if (multiple && ids.any { it != selected.replyCharacterId }) alternativeCharacterIds + (index to ids)
         else alternativeCharacterIds - index,
     )
 }

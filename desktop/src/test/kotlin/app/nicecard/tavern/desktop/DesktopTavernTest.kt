@@ -3051,6 +3051,69 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun managesReplyVersionsWithoutChangingEarlierMessagesOrDrafts() = runBlocking<Unit> {
+        val root = temporary.newFolder().toPath()
+        val store = DesktopStorage(root)
+        val obsolete = CharacterCards.create("Fictional guest", "Sorts maps.", "")
+        val keeper = CharacterCards.create("Fictional keeper", "Holds keys.", "")
+        val obsoleteId = characterCardId(obsolete)
+        val keeperId = characterCardId(keeper)
+        val turns = listOf(
+            ChatTurn("user", "Where is the map?"),
+            ChatTurn("assistant", "The map is folded.", bookmarked = true),
+            ChatTurn("user", "Where is the key?"),
+            ChatTurn("assistant", "The key is by the window."),
+        )
+        val before = store.create(ChatBackup(
+            null, turns,
+            alternatives = mapOf(
+                1 to listOf(turns[1].content, "The map is upstairs."),
+                3 to listOf(turns[3].content, "The key is in the cupboard.", "The key is under the lantern."),
+            ),
+            alternativeSpeakers = mapOf(1 to listOf(null, "Fictional guest"), 3 to listOf(null, "Fictional keeper", null)),
+            alternativeCharacterIds = mapOf(1 to listOf(null, obsoleteId), 3 to listOf(null, keeperId, null)),
+            replyCharacterCards = mapOf(obsoleteId to obsolete, keeperId to keeper),
+            preferredReplyCharacterId = keeperId,
+        ))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, store, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            requireNotNull(tavern.open(before.summary.id)).join()
+            tavern.draft("Keep the fictional draft.")
+            assertNull(tavern.chooseReplyVersion(1, "The map is upstairs."))
+            requireNotNull(tavern.deleteReplyVersion(1, turns[1].content)).join()
+            assertEquals(replyVersionDeleteError(), tavern.state.value.feedback)
+
+            requireNotNull(tavern.deleteReplyVersion(1, "The map is upstairs.")).join()
+            val withoutOld = store.open(before.summary.id).backup
+            assertEquals(turns, withoutOld.turns)
+            assertTrue(withoutOld.versionsAt(1).isEmpty())
+            assertEquals(setOf(keeperId), withoutOld.replyCharacterCards.keys)
+
+            requireNotNull(tavern.chooseReplyVersion(3, "The key is in the cupboard.")).join()
+            requireNotNull(tavern.deleteReplyVersion(3, turns[3].content)).join()
+            val updated = store.open(before.summary.id).backup
+            assertEquals(turns.dropLast(1), updated.turns.dropLast(1))
+            assertEquals("Fictional keeper", updated.turns.last().speakerName)
+            assertEquals(keeperId, updated.turns.last().replyCharacterId)
+            assertEquals(keeperId, updated.preferredReplyCharacterId)
+            assertEquals(listOf("The key is in the cupboard.", "The key is under the lantern."), updated.alternatives[3])
+            assertEquals(listOf(keeperId, null), updated.versionsAt(3).map { it.replyCharacterId })
+            assertEquals("Keep the fictional draft.", tavern.state.value.draft)
+
+            val exported = root.resolve("fictional-versions.zip")
+            store.export(exported, updated, ChatExportFormat.Backup)
+            val restored = Files.newInputStream(exported).use { ChatBackups.read(it) }
+            assertEquals(updated.turns, restored.turns)
+            assertEquals(updated.versionsAt(3), restored.versionsAt(3))
+            assertEquals(setOf(keeperId), restored.replyCharacterCards.keys)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun editReplyKeepsLatestVersionsAndBranchesEarlierRepliesWithoutSending() = runBlocking {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val card = """{"spec":"chara_card_v2","spec_version":"2.0","data":{"name":"Iona"}}""".encodeToByteArray()

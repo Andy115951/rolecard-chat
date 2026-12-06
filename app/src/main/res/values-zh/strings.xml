@@ -440,6 +440,13 @@
     <string name="error_export">未能完整保存导出文件。请检查保存位置和可用空间。</string>
     <string name="regenerate">重新生成回复</string>
     <string name="regenerate_stopped">已停止重新生成，原回复仍然保留。</string>
+    <string name="reply_versions">回复版本</string>
+    <string name="use_reply_version">使用此回复</string>
+    <string name="delete_reply_version">删除此版本</string>
+    <string name="confirm_delete_reply_version">删除这个回复版本？</string>
+    <string name="delete_reply_version_explanation">此版本将从会话及今后导出的文件中移除。</string>
+    <string name="reply_version_deleted">已删除回复版本。</string>
+    <string name="error_delete_reply_version">无法删除此回复版本。</string>
     <string name="previous_reply">上一个回复</string>
     <string name="next_reply">下一个回复</string>
     <string name="reply_position">%1$d / %2$d</string>

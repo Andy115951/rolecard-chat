@@ -1150,13 +1150,33 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val selection = replies.indexOf(last.content)
         if (selection < 0) return
         val content = replies.getOrNull(selection + direction) ?: return
+        chooseReplyVersion(last.id, content)
+    }
+
+    fun chooseReplyVersion(messageId: Long, content: String, onSaved: () -> Unit = {}) {
+        val chat = ui.value.active ?: return
+        if (chat.lastAssistantMessage?.id != messageId) return
         work(R.string.error_storage) {
             val active = withContext(Dispatchers.IO) {
-                storage.switchReply(chat.conversation.id, last.id, content)
+                storage.switchReply(chat.conversation.id, messageId, content)
                 readChat(chat.conversation, chat.card)
             }
             mutable.update { it.copy(active = active) }
             refreshConversations()
+            onSaved()
+        }
+    }
+
+    fun deleteReplyVersion(messageId: Long, content: String, onSaved: () -> Unit) {
+        val chat = ui.value.active ?: return
+        work(R.string.error_delete_reply_version) {
+            val active = withContext(Dispatchers.IO) {
+                storage.deleteReplyVersion(chat.conversation.id, messageId, content)
+                readChat(chat.conversation, chat.card)
+            }
+            mutable.update { it.copy(active = active, notice = R.string.reply_version_deleted) }
+            refreshConversations()
+            onSaved()
         }
     }
 

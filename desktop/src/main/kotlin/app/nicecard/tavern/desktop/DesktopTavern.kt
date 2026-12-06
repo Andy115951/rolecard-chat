@@ -20,6 +20,7 @@ import app.nicecard.tavern.ChatImportResult
 import app.nicecard.tavern.ChatImports
 import app.nicecard.tavern.ChatLibrary
 import app.nicecard.tavern.ChatTurn
+import app.nicecard.tavern.withoutReplyVersion
 import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.ConnectionId
 import app.nicecard.tavern.ConnectionProfiles
@@ -1098,11 +1099,30 @@ internal class DesktopTavern(
         val current = session.backup.turns.getOrNull(index) ?: return
         val alternatives = session.backup.alternatives[index] ?: return
         val next = alternatives.getOrNull(alternatives.indexOf(current.content) + direction) ?: return
-        work(tr("Couldn’t switch replies.", "无法切换回复。")) {
-            val backup = session.backup.withReplyVersion(next)
+        chooseReplyVersion(index, next)
+    }
+
+    fun chooseReplyVersion(index: Int, content: String, onSaved: () -> Unit = {}): Job? {
+        val session = state.value.active ?: return null
+        if (index != session.backup.turns.lastIndex || content !in session.backup.alternatives[index].orEmpty()) return null
+        return work(replyVersionSwitchError()) {
+            val backup = session.backup.withReplyVersion(content)
             val saved = withContext(Dispatchers.IO) { storage.save(session, backup) }
             state.update { it.copy(active = saved) }
             refresh()
+            onSaved()
+        }
+    }
+
+    fun deleteReplyVersion(index: Int, content: String, onSaved: () -> Unit = {}): Job? {
+        val session = state.value.active ?: return null
+        if (index !in session.backup.turns.indices) return null
+        return work(replyVersionDeleteError()) {
+            val backup = session.backup.withoutReplyVersion(index, content)
+            val saved = withContext(Dispatchers.IO) { storage.save(session, backup) }
+            state.update { it.copy(active = saved, feedback = tr("Reply version deleted.", "已删除回复版本。")) }
+            refresh()
+            onSaved()
         }
     }
 
@@ -1408,6 +1428,8 @@ internal fun libraryRestoreError() = tr("Couldn’t restore the library backup. 
 
 internal fun editMessageError() = tr("Couldn’t save the edited message.", "无法保存编辑后的消息。")
 
+internal fun replyVersionSwitchError() = tr("Couldn’t switch replies.", "无法切换回复。")
+internal fun replyVersionDeleteError() = tr("Couldn’t delete this reply version.", "无法删除此回复版本。")
 internal fun branchChatError() = tr("Couldn’t create a branch from this message.", "无法从这条消息创建分支。")
 
 internal fun userRoleSaveError() = tr("Couldn’t save your role.", "无法保存你的角色设定。")

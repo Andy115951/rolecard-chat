@@ -440,6 +440,13 @@
     <string name="error_export">Couldn’t save the complete export. Check the destination and available space.</string>
     <string name="regenerate">Regenerate reply</string>
     <string name="regenerate_stopped">Stopped. Your previous reply is still here.</string>
+    <string name="reply_versions">Reply versions</string>
+    <string name="use_reply_version">Use this reply</string>
+    <string name="delete_reply_version">Delete this version</string>
+    <string name="confirm_delete_reply_version">Delete this reply version?</string>
+    <string name="delete_reply_version_explanation">This version will be removed from the chat and future exports.</string>
+    <string name="reply_version_deleted">Reply version deleted.</string>
+    <string name="error_delete_reply_version">Couldn’t delete this reply version.</string>
     <string name="previous_reply">Previous reply</string>
     <string name="next_reply">Next reply</string>
     <string name="reply_position">%1$d / %2$d</string>

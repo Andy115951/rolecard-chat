@@ -133,8 +133,9 @@ import app.nicecard.tavern.ui.CharacterCardInfoLabels
 import app.nicecard.tavern.ui.CharacterLabels
 import app.nicecard.tavern.ui.CharacterNoteLabels
 import app.nicecard.tavern.ui.MessageBubble
-import app.nicecard.tavern.ui.BranchReplyDialog
-import app.nicecard.tavern.ui.BranchReplyLabels
+import app.nicecard.tavern.ui.ReplyVersionDeleteLabels
+import app.nicecard.tavern.ui.ReplyVersionsDialog
+import app.nicecard.tavern.ui.ReplyVersionsLabels
 import app.nicecard.tavern.ui.ReplyVersionPager
 import app.nicecard.tavern.ui.MessageLabels
 import app.nicecard.tavern.ui.MessageLinkLabels
@@ -1161,6 +1162,7 @@ private fun ConversationScreen(
     var editingId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var deletingMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var branchingMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
+    var managingReplyVersions by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var renaming by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var editingRole by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var continueCharacter by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
@@ -1238,6 +1240,7 @@ private fun ConversationScreen(
         stringResource(R.string.edit_message),
         stringResource(R.string.edit_reply),
         stringResource(R.string.branch_from_message),
+        stringResource(R.string.reply_versions),
         stringResource(R.string.continue_reply),
         stringResource(R.string.generate_next_reply),
         stringResource(R.string.reuse_reply_character),
@@ -1373,8 +1376,14 @@ private fun ConversationScreen(
                         searchResultLabel = if (highlightedMessageId == message.id) stringResource(R.string.search_result) else null,
                         branch = if (interactive) ({
                             focus.clearFocus()
+                            managingReplyVersions = false
                             if (replies.size > 1 && message.content in replies) branchingMessageId = message.id
                             else tavern.branchFromMessage(message.id)
+                        }) else null,
+                        replyVersions = if (interactive && replies.size > 1 && message.content in replies) ({
+                            focus.clearFocus()
+                            managingReplyVersions = true
+                            branchingMessageId = message.id
                         }) else null,
                         continueReply = if (interactive && latestReply?.id == message.id && canExtendReply(message.content)) ({
                             focus.clearFocus()
@@ -1871,25 +1880,43 @@ private fun ConversationScreen(
         onRemove = { confirmingDeletion = false; tavern.deleteArchivedChat(chat.conversation.id) },
     )
     chat.messages.firstOrNull { it.id == branchingMessageId }?.let { message ->
-        val replies = chat.alternatives[message.id].orEmpty()
-        if (replies.size > 1 && message.content in replies) {
+        val replies = chat.replyVariants[message.id].orEmpty()
+        if (replies.size > 1 && replies.any { it.content == message.content }) {
             val context = LocalContext.current
-            BranchReplyDialog(
+            val useHere = managingReplyVersions && chat.lastAssistantMessage?.id == message.id
+            val close = { branchingMessageId = null }
+            val action = if (useHere) R.string.use_reply_version else R.string.create_reply_branch
+            ReplyVersionsDialog(
                 replies = replies,
                 current = message.content,
-                labels = BranchReplyLabels(
-                    title = stringResource(R.string.choose_branch_reply),
+                labels = ReplyVersionsLabels(
+                    title = stringResource(if (managingReplyVersions) R.string.reply_versions else R.string.choose_branch_reply),
                     current = stringResource(R.string.current_reply_version),
                     previous = stringResource(R.string.previous_reply_short),
                     next = stringResource(R.string.next_reply_short),
                     position = { selected, count -> context.getString(R.string.reply_position, selected, count) },
-                    create = stringResource(R.string.create_reply_branch),
-                    cancel = stringResource(R.string.cancel),
+                    action = stringResource(action),
+                    close = stringResource(if (managingReplyVersions) R.string.preview_close else R.string.cancel),
                 ),
-                creating = state.working,
-                error = state.error?.takeIf { it == R.string.error_branch_chat }?.let { stringResource(it) },
-                close = { branchingMessageId = null },
-                create = { tavern.branchFromMessage(message.id, it) },
+                busy = state.working,
+                error = state.error?.takeIf {
+                    it == R.string.error_branch_chat || it == R.string.error_delete_reply_version || it == R.string.error_storage
+                }?.let { stringResource(it) },
+                allowCurrent = !useHere,
+                close = close,
+                choose = {
+                    if (useHere) tavern.chooseReplyVersion(message.id, it, close)
+                    else tavern.branchFromMessage(message.id, it)
+                },
+                deleteLabels = if (managingReplyVersions) ReplyVersionDeleteLabels(
+                    action = stringResource(R.string.delete_reply_version),
+                    confirm = stringResource(R.string.confirm_delete_reply_version),
+                    message = stringResource(R.string.delete_reply_version_explanation),
+                    cancel = stringResource(R.string.cancel),
+                ) else null,
+                delete = if (managingReplyVersions) ({ content ->
+                    tavern.deleteReplyVersion(message.id, content) { if (replies.size == 2) close() }
+                }) else null,
             )
         }
     }

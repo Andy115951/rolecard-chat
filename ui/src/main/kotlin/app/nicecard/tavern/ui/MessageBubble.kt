@@ -57,6 +57,7 @@ data class MessageLabels(
     val edit: String,
     val editReply: String,
     val branch: String,
+    val replyVersions: String,
     val continueReply: String,
     val nextReply: String,
     val reuseSpeaker: String,
@@ -75,6 +76,7 @@ fun MessageBubble(
     streaming: Boolean = false,
     searchResultLabel: String? = null,
     branch: (() -> Unit)? = null,
+    replyVersions: (() -> Unit)? = null,
     continueReply: (() -> Unit)? = null,
     nextReply: (() -> Unit)? = null,
     reuseSpeaker: (() -> Unit)? = null,
@@ -117,7 +119,7 @@ fun MessageBubble(
                         )
                     }
                     if (copy != null || edit != null || branch != null || continueReply != null ||
-                        nextReply != null || reuseSpeaker != null || delete != null ||
+                        nextReply != null || reuseSpeaker != null || delete != null || replyVersions != null ||
                         addToMemory != null || quote != null || toggleBookmark != null
                     ) {
                         MessageActions(
@@ -126,6 +128,7 @@ fun MessageBubble(
                             bookmarkLabel = if (bookmarked) labels.removeBookmark else labels.bookmark,
                             toggleBookmark = toggleBookmark,
                             reuseSpeaker = reuseSpeaker,
+                            replyVersions = replyVersions,
                         )
                     }
                 }
@@ -160,6 +163,7 @@ private fun MessageActions(
     bookmarkLabel: String,
     toggleBookmark: (() -> Unit)?,
     reuseSpeaker: (() -> Unit)?,
+    replyVersions: (() -> Unit)?,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
@@ -189,6 +193,10 @@ private fun MessageActions(
             if (edit != null) DropdownMenuItem(
                 text = { Text(editLabel) },
                 onClick = { open = false; edit() },
+            )
+            if (replyVersions != null) DropdownMenuItem(
+                text = { Text(labels.replyVersions) },
+                onClick = { open = false; replyVersions() },
             )
             if (continueReply != null) DropdownMenuItem(
                 text = { Text(labels.continueReply) },
