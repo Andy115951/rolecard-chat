@@ -873,6 +873,7 @@ private fun characterCardInfoLabels() = CharacterCardInfoLabels(
     version = { tr("Version: $it", "版本：$it") },
     notes = tr("Creator notes", "作者备注"),
     description = tr("Description", "角色设定"),
+    tags = tr("Tags", "标签"),
     personality = tr("Personality", "角色性格"),
     scenario = tr("Scenario", "场景"),
     examples = tr("Example dialogue", "示例对话"),
@@ -898,6 +899,8 @@ private fun characterLabels(editing: Boolean) = CharacterLabels(
         if (expanded) tr("Hide character settings", "收起角色设定")
         else tr("More character settings", "更多角色设定")
     },
+    tags = tr("Tags", "标签"),
+    tagsHint = tr("Enter one tag per line.", "每行填写一个标签。"),
     personality = tr("Personality", "角色性格"),
     scenario = tr("Scenario", "场景"),
     examples = tr("Example dialogue", "示例对话"),

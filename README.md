@@ -120,6 +120,8 @@ Choose **Save character to library** from a recent character’s menu, or from *
 
 Open a saved card’s menu in **Characters** and choose **Edit character**. The changes apply to the saved card, its exports, and new conversations started from it. Existing conversations keep their own card settings and history.
 
+Open **More character settings → Tags** when creating or editing a character. Enter one tag per line. Search for these tags in **Characters** and review them in **Card details**. Clearing the field removes all tags from that copy of the card. Tags travel with card exports and backups.
+
 Choose **Card world info** in the same menu to add, edit, disable, or remove embedded entries before starting a chat. New chats and card exports use the saved rules.
 
 Choose **Set portrait** in the menu of a saved character and select a PNG or JPEG up to 12 MB. The portrait appears in the library and in new chats started with that card. JSON cards with a portrait export as PNG, while PNG and CHARX cards keep their format. The portrait also travels in conversation and library backups.

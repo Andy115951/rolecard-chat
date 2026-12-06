@@ -104,6 +104,7 @@ class DesktopTavernTest {
                     personality = "Patient with visitors.",
                     scenario = "An atlas is missing.",
                     examples = "{{char}}: Let’s check the reading room.",
+                    tags = listOf("Imaginary moon charts", "Blue atlas"),
                 )
                 requireNotNull(tavern.editCharacter(edit) {}).join()
                 val saved = store.open(source.summary.id)
@@ -133,6 +134,7 @@ class DesktopTavernTest {
                 assertTrue(system.contains("Iona: Let’s check the reading room."))
                 assertTrue(request.contains(opening.content))
                 assertFalse(request.contains("Organises the old archive."))
+                assertFalse(request.contains("Imaginary moon charts"))
 
                 tavern.newChatWithCharacter()
                 val newChat = withTimeout(5_000) {

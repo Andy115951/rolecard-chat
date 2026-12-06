@@ -42,6 +42,8 @@ data class CharacterLabels(
     val description: String,
     val greeting: String,
     val extraSettings: (Boolean) -> String,
+    val tags: String,
+    val tagsHint: String,
     val personality: String,
     val scenario: String,
     val examples: String,
@@ -96,6 +98,12 @@ fun CharacterDialog(
     }
     var expanded by rememberSaveable(initial) { mutableStateOf(false) }
     var extraSettingsOpen by rememberSaveable(initial) { mutableStateOf(false) }
+    val initialTagText = remember(initial) { initial?.tags.orEmpty().joinToString("\n") }
+    var tagText by rememberSaveable(initial) { mutableStateOf(initialTagText) }
+    val tags = remember(initial, tagText) {
+        if (tagText == initialTagText) initial?.tags
+        else CharacterCards.parseTags(tagText).takeUnless { it.isEmpty() && initial?.tags == null }
+    }
     var personality by rememberSaveable(initial) { mutableStateOf(initial?.personality.orEmpty()) }
     var scenario by rememberSaveable(initial) { mutableStateOf(initial?.scenario.orEmpty()) }
     var examples by rememberSaveable(initial) { mutableStateOf(initial?.examples.orEmpty()) }
@@ -118,6 +126,7 @@ fun CharacterDialog(
         systemPrompt.takeIf { it.isNotEmpty() || initial?.systemPrompt != null },
         postHistory.takeIf { it.isNotEmpty() || initial?.postHistory != null },
         note = characterNote,
+        tags = tags,
     )
     val editedAlternates = alternates.filter { it.isNotBlank() }.takeUnless { it == initialAlternateGreetings }
     val valid = name.isNotBlank() && !invalidDepth && if (initial == null) description.isNotBlank()
@@ -215,6 +224,17 @@ fun CharacterDialog(
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(labels.extraSettings(extraSettingsOpen)) }
                     if (extraSettingsOpen) {
+                        val tagLimit = maxOf(textLimit, initialTagText.length)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            MessageInput(
+                                tagText, { tagText = it }, labels.tags, labels.lengthWarning(tagLimit),
+                                modifier = Modifier.fillMaxWidth(), maxLines = 4, enabled = !saving, maxLength = tagLimit,
+                            )
+                            Text(
+                                labels.tagsHint, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         MessageInput(
                             personality, { personality = it }, labels.personality, labels.lengthWarning(textLimit),
                             modifier = Modifier.fillMaxWidth(), maxLines = 3, enabled = !saving, maxLength = textLimit,

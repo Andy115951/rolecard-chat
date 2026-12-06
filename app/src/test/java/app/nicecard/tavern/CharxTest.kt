@@ -32,12 +32,14 @@ class CharxTest {
         assertArrayEquals(portrait, CharacterCards.portrait(bytes))
         assertSame(bytes, CharacterCards.edit(bytes, card.details))
 
-        val renamed = CharacterCards.edit(bytes, card.details.copy(name = "Archivist Iona"))
+        val tags = listOf("Archive", "Imaginary map")
+        val renamed = CharacterCards.edit(bytes, card.details.copy(name = "Archivist Iona", tags = tags))
         val updated = CharacterCards.editEmbeddedLore(renamed, 0, card.embeddedLore.single().editableDetails().copy(
             content = "The key is in the tower.",
         ))
         val loaded = CharacterCards.read(updated)
         assertEquals("Archivist Iona", loaded.name)
+        assertEquals(tags, loaded.tags)
         assertEquals("The key is in the tower.", loaded.lore.single().content)
         assertEquals(listOf("gate"), loaded.lore.single().keywords)
         val lore = WorldInfoEntryDetails(

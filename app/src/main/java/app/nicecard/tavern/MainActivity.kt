@@ -652,6 +652,7 @@ private fun characterCardInfoLabels(): CharacterCardInfoLabels {
         personality = stringResource(R.string.character_personality),
         scenario = stringResource(R.string.character_scenario),
         examples = stringResource(R.string.character_examples),
+        tags = stringResource(R.string.character_tags),
         systemPrompt = stringResource(R.string.character_system_prompt),
         postHistory = stringResource(R.string.character_reply_instructions),
         characterNote = stringResource(R.string.character_note),
@@ -675,6 +676,8 @@ private fun characterLabels(editing: Boolean): CharacterLabels {
             val label = if (expanded) R.string.character_hide_settings else R.string.character_more_settings
             context.getString(label)
         },
+        tags = stringResource(R.string.character_tags),
+        tagsHint = stringResource(R.string.character_tags_hint),
         personality = stringResource(R.string.character_personality),
         scenario = stringResource(R.string.character_scenario),
         examples = stringResource(R.string.character_examples),

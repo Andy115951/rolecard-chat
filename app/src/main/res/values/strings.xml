@@ -311,6 +311,8 @@
     <string name="character_personality">Personality</string>
     <string name="character_scenario">Scenario</string>
     <string name="character_examples">Example dialogue</string>
+    <string name="character_tags">Tags</string>
+    <string name="character_tags_hint">Enter one tag per line.</string>
     <string name="character_system_prompt">Character system prompt</string>
     <string name="character_system_prompt_hint">Leave blank to use the default. Include {{original}} to keep the default in a custom prompt.</string>
     <string name="character_reply_instructions">Card reply instructions</string>

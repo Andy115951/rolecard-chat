@@ -29,6 +29,7 @@ data class CharacterCard(
         get() = CharacterDetails(
             name, description, opening, personality, scenario, examples,
             systemPrompt.takeIf(String::isNotEmpty), postHistory.takeIf(String::isNotEmpty), note,
+            tags = tags.takeIf { it.isNotEmpty() },
         )
 
     fun creatorNotesFor(language: String): String =
@@ -70,6 +71,7 @@ data class CharacterDetails(
     val systemPrompt: String? = null,
     val postHistory: String? = null,
     val note: CharacterNote? = null,
+    val tags: List<String>? = null,
 )
 
 data class CharacterNote(val content: String, val depth: Int = DEFAULT_DEPTH, val role: LoreRole = LoreRole.System) {

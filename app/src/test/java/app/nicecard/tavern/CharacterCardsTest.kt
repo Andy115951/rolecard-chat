@@ -592,6 +592,42 @@ class CharacterCardsTest {
     }
 
     @Test
+    fun createsAndEditsTagsInJsonAndBothPngRepresentations() {
+        val tags = listOf("Moon maps", "深夜")
+        assertEquals(tags, CharacterCards.parseTags(" Moon maps \r\n\r\nmoon MAPS\n 深夜 "))
+        val details = CharacterDetails("The Archivist", "Keeps maps by moonlight.", "", tags = tags)
+        assertEquals(tags, CharacterCards.read(CharacterCards.create(details)).tags)
+
+        val root = JSONObject(v3Fixture.decodeToString())
+        val originalTags = JSONArray(listOf(" Early tag ", "early TAG", "A second tag"))
+        root.put("tags", originalTags)
+        root.getJSONObject("data").put("tags", originalTags)
+        val v3 = root.toString().encodeToByteArray()
+        val source = CharacterCards.read(v3)
+        assertEquals(listOf("Early tag", "A second tag"), source.tags)
+        val omitted = CharacterCards.edit(v3, source.details.copy(name = "Cartographer", tags = null))
+        val unchanged = CharacterCards.edit(v3, source.details.copy(name = "Cartographer"))
+        assertArrayEquals(omitted, unchanged)
+        assertEquals(
+            originalTags.toString(),
+            JSONObject(unchanged.decodeToString()).getJSONObject("data").getJSONArray("tags").toString(),
+        )
+
+        val asset = "chara-ext-asset_:fixture.txt" to "Fictional map".encodeToByteArray()
+        val png = pngWithCards("chara" to fixture, "ccv3" to v3, asset)
+        val edited = CharacterCards.edit(png, source.details.copy(tags = tags))
+        val v2Edited = CharacterCards.edit(fixture, CharacterCards.read(fixture).details.copy(tags = tags))
+        val v3Edited = CharacterCards.edit(v3, source.details.copy(tags = tags))
+        val update = JSONObject(v3Edited.decodeToString())
+        assertEquals(JSONArray(tags).toString(), update.getJSONArray("tags").toString())
+        assertEquals(tags, CharacterCards.read(edited).tags)
+        assertArrayEquals(pngWithCards("chara" to v2Edited, "ccv3" to v3Edited, asset), edited)
+        assertEquals(emptyList<String>(), CharacterCards.read(
+            CharacterCards.edit(edited, CharacterCards.read(edited).details.copy(tags = emptyList())),
+        ).tags)
+    }
+
+    @Test
     fun editsBothPngCardVersionsWhileKeepingOtherChunks() {
         val note = "A fictional illustration".encodeToByteArray()
         val details = CharacterDetails("The Archivist", "Keeps maps by moonlight.", "The archive is open.", scenario = "The moon is rising.")

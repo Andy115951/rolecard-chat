@@ -55,6 +55,8 @@ object CharacterCards {
         CardFormat.Json -> null
     }
 
+    fun parseTags(text: String): List<String> = text.lineSequence().normalizedTags()
+
     fun create(
         name: String,
         description: String,
@@ -77,7 +79,7 @@ object CharacterCards {
             put("system_prompt", validated.systemPrompt.orEmpty())
             put("post_history_instructions", validated.postHistory.orEmpty())
             put("alternate_greetings", JSONArray(alternatives))
-            put("tags", JSONArray())
+            put("tags", JSONArray(validated.tags.orEmpty()))
             put("creator", "")
             put("character_version", "")
             put("extensions", JSONObject())
@@ -110,7 +112,8 @@ object CharacterCards {
             if (after.postHistory != null && after.postHistory != card.postHistory) put("post_history_instructions", after.postHistory)
         }
         val changedNote = after.note?.takeIf { it != before.note && (it.content.isNotBlank() || before.note != null) }
-        if (changes.isEmpty() && alternatives == null && changedNote == null) return bytes
+        val changedTags = after.tags?.takeUnless { it == card.tags }
+        if (changes.isEmpty() && alternatives == null && changedNote == null && changedTags == null) return bytes
         fun update(metadata: String): ByteArray {
             val root = JSONObject(metadata)
             val data = root.getJSONObject("data")
@@ -119,6 +122,14 @@ object CharacterCards {
                 data.put(key, value)
             }
             changedNote?.let { data.writeCharacterNote(it) }
+            changedTags?.let { tags ->
+                val edited = JSONArray(tags)
+                val original = data.optJSONArray("tags")
+                if (original != null && root.optJSONArray("tags")?.toString() == original.toString()) {
+                    root.put("tags", edited)
+                }
+                data.put("tags", edited)
+            }
             if (alternatives != null) {
                 val key = "alternate_greetings"
                 val previous = data.optJSONArray(key)
@@ -373,8 +384,11 @@ object CharacterCards {
         require(listOfNotNull(description, opening, personality, scenario, examples, systemPrompt, postHistory)
             .all { it.length <= MAX_TEXT_LENGTH })
         require(note == null || note.content.length <= MAX_TEXT_LENGTH && note.depth in 0..CharacterNote.MAX_DEPTH)
-        return copy(name = title, opening = opening.ifBlank { "" })
+        return copy(name = title, opening = opening.ifBlank { "" }, tags = tags?.asSequence()?.normalizedTags())
     }
+
+    private fun Sequence<String>.normalizedTags(): List<String> =
+        map(String::trim).filter(String::isNotEmpty).distinctBy(String::lowercase).toList()
 
     private fun JSONObject.writeCharacterNote(note: CharacterNote) {
         val extensions = optJSONObject("extensions") ?: JSONObject().also { put("extensions", it) }
@@ -641,9 +655,7 @@ object CharacterCards {
                 array.editableGreetingIndices().map(array::getString)
             }.orEmpty(),
             tags = data.optJSONArray("tags")?.let { array ->
-                (0 until array.length()).mapNotNull { index ->
-                    (array.opt(index) as? String)?.trim()?.takeIf(String::isNotEmpty)
-                }.distinctBy(String::lowercase)
+                (0 until array.length()).asSequence().mapNotNull { array.opt(it) as? String }.normalizedTags()
             }.orEmpty(),
             creator = cleanConversationTitle(data.text("creator")),
             characterVersion = cleanConversationTitle(data.text("character_version")),

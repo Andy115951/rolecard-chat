@@ -29,6 +29,7 @@ internal data class CharacterCardInfoLabels(
     val version: (String) -> String,
     val notes: String,
     val description: String,
+    val tags: String,
     val personality: String,
     val scenario: String,
     val examples: String,
@@ -77,6 +78,7 @@ internal fun CharacterCardInfoDialog(
                     val notes = card.creatorNotesFor(language)
                     val settings = listOf(
                         labels.description to card.description,
+                        labels.tags to card.tags.joinToString(" · "),
                         labels.personality to card.personality,
                         labels.scenario to card.scenario,
                         labels.examples to card.examples,
