@@ -42,11 +42,21 @@ data class EmbeddedLoreEntry(
     val index: Int,
     val title: String,
     val keywords: List<String>,
-    val secondaryKeywords: List<String>,
     val content: String,
     val enabled: Boolean,
     val alwaysOn: Boolean,
     val skipped: Boolean,
+    val matching: WorldInfoMatching,
+) {
+    val secondaryKeywords: List<String> get() = matching.secondaryKeywords
+}
+
+data class WorldInfoMatching(
+    val caseSensitive: Boolean = false,
+    val wholeWords: Boolean = false,
+    val scanDepth: Int? = null,
+    val secondaryKeywords: List<String> = emptyList(),
+    val secondaryRule: LoreSecondaryRule = LoreSecondaryRule.Any,
 )
 
 data class CharacterDetails(

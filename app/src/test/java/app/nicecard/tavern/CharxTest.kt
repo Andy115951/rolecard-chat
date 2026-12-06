@@ -40,7 +40,10 @@ class CharxTest {
         assertEquals("Archivist Iona", loaded.name)
         assertEquals("The key is in the tower.", loaded.lore.single().content)
         assertEquals(listOf("gate"), loaded.lore.single().keywords)
-        val lore = WorldInfoEntryDetails("Lantern", listOf("lantern"), "A lantern lights the stairs.", true, false)
+        val lore = WorldInfoEntryDetails(
+            "Lantern", listOf("lantern"), "A lantern lights the stairs.", true, false,
+            WorldInfoEntryRules(matching = WorldInfoMatching(wholeWords = true, scanDepth = 1)),
+        )
         val added = CharacterCards.addEmbeddedLore(updated, lore)
         assertEquals(lore, CharacterCards.read(added).embeddedLore.last().editableDetails())
         val removed = CharacterCards.removeEmbeddedLore(added, 0)

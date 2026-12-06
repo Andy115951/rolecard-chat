@@ -178,9 +178,9 @@ object CharacterCards {
         }
 
     fun editEmbeddedLore(bytes: ByteArray, index: Int, details: WorldInfoEntryDetails): ByteArray =
-        updateEmbeddedLore(bytes, index) { entry ->
+        updateEmbeddedLore(bytes, index, details.rules.matching) { entry ->
             val before = entry.editableDetails()
-            require(details.rules == before.rules && details.validFor(before))
+            require(details.rules == before.rules.copy(matching = details.rules.matching) && details.validFor(before))
             buildMap {
                 if (details.title != before.title) put("name", details.title)
                 if (details.keywords != before.keywords) put("keys", JSONArray(details.keywords))
@@ -191,7 +191,8 @@ object CharacterCards {
         }
 
     fun addEmbeddedLore(bytes: ByteArray, details: WorldInfoEntryDetails): ByteArray {
-        require(details.rules == WorldInfoEntryRules() && details.validFor(null))
+        val matching = details.rules.matching
+        require(details.rules == WorldInfoEntryRules(matching = matching) && details.validFor(null))
         return rewriteEmbeddedLore(bytes) { root, card, alternate ->
             require(card.canAddEmbeddedLore)
             val mirror = alternate?.takeIf {
@@ -216,6 +217,7 @@ object CharacterCards {
                 .put("insertion_order", order)
                 .put("position", "before_char")
                 .put("extensions", JSONObject())
+                .apply { updateLoreMatching(standalone = null, embedded = this, WorldInfoMatching(), matching) }
             entries.put(newEntry().apply { if (root.isV3Card()) put("use_regex", false) })
             mirroredEntries?.put(newEntry().apply { if (mirror?.isV3Card() == true) put("use_regex", false) })
             true
@@ -236,16 +238,23 @@ object CharacterCards {
     private fun updateEmbeddedLore(
         bytes: ByteArray,
         index: Int,
+        matching: WorldInfoMatching? = null,
         changesFor: (EmbeddedLoreEntry) -> Map<String, Any>,
     ): ByteArray = rewriteEmbeddedLore(bytes) { root, card, alternate ->
-        val changes = changesFor(card.embeddedLore.first { it.index == index })
-        if (changes.isEmpty()) return@rewriteEmbeddedLore false
+        val entry = card.embeddedLore.first { it.index == index }
+        val changes = changesFor(entry)
+        val updatedMatching = matching ?: entry.matching
+        if (changes.isEmpty() && updatedMatching == entry.matching) return@rewriteEmbeddedLore false
 
         val entries = requireNotNull(root.embeddedEntries())
         val mirror = alternate?.embeddedEntries()
         val mirrorIndex = entries.mirroredEntryIndex(index, mirror)
-        entries.getJSONObject(index).applyEmbeddedChanges(changes)
-        mirrorIndex?.let { mirror?.getJSONObject(it)?.applyEmbeddedChanges(changes) }
+        fun update(item: JSONObject) {
+            item.applyEmbeddedChanges(changes)
+            updateLoreMatching(standalone = null, embedded = item, entry.matching, updatedMatching)
+        }
+        update(entries.getJSONObject(index))
+        mirrorIndex?.let { update(requireNotNull(mirror).getJSONObject(it)) }
         true
     }
 
@@ -551,14 +560,22 @@ object CharacterCards {
                 val item = entries?.optJSONObject(index) ?: return@repeat
                 val enabled = item.optBoolean("enabled", true)
                 val keywords = item.strings("keys")
-                val secondary = if (item.optBoolean("selective")) item.strings("secondary_keys") else emptyList()
+                val extensions = item.optJSONObject("extensions")
+                val selectiveLogic = extensions?.optInt("selectiveLogic", 0) ?: 0
+                val matching = WorldInfoMatching(
+                    caseSensitive = (extensions?.opt("case_sensitive") as? Boolean) ?: item.optBoolean("case_sensitive"),
+                    wholeWords = extensions?.optBoolean("match_whole_words") == true,
+                    scanDepth = extensions?.optInt("scan_depth", -1)?.takeIf { it >= 0 }?.coerceAtMost(MAX_LORE_SCAN_DEPTH),
+                    secondaryKeywords = if (item.optBoolean("selective")) item.strings("secondary_keys") else emptyList(),
+                    secondaryRule = secondaryLoreRule(selectiveLogic),
+                )
                 val content = item.text("content")
                 val skipped = isV3 && (item.optBoolean("use_regex") || content.lineSequence().any { it.trimStart().startsWith("@@") })
                 val alwaysOn = item.optBoolean("constant")
                 val title = item.text("name").ifBlank { item.text("comment") }.take(MAX_NAME_LENGTH)
                 embeddedLore += EmbeddedLoreEntry(
                     index, title,
-                    keywords, secondary, content, enabled, alwaysOn, skipped,
+                    keywords, content, enabled, alwaysOn, skipped, matching,
                 )
                 if (!enabled) return@repeat
                 if (skipped) {
@@ -566,8 +583,6 @@ object CharacterCards {
                     return@repeat
                 }
                 val position = item.text("position")
-                val extensions = item.optJSONObject("extensions")
-                val selectiveLogic = extensions?.optInt("selectiveLogic", 0) ?: 0
                 val standardPosition = if (position == "after_char") LorePosition.AfterCharacter else LorePosition.BeforeCharacter
                 val extendedPosition = extensions?.sillyTavernLorePosition(standardPosition)
                 val triggers = extensions?.sillyTavernTriggers().orEmpty()
@@ -575,20 +590,20 @@ object CharacterCards {
                     (extensions != null && extendedPosition == null) ||
                     extensions?.keys()?.asSequence()?.any { it !in supportedLoreExtensions } == true ||
                     triggers.any { it !in supportedLoreTriggers } ||
-                    (secondary.isNotEmpty() && selectiveLogic !in 0..3)
+                    (matching.secondaryKeywords.isNotEmpty() && selectiveLogic !in 0..3)
                 ) unsupported = true
                 add(
                     LoreEntry(
                         keywords = keywords,
-                        secondary = secondary,
+                        secondary = matching.secondaryKeywords,
                         content = content,
                         alwaysOn = alwaysOn,
-                        caseSensitive = (extensions?.opt("case_sensitive") as? Boolean) ?: item.optBoolean("case_sensitive"),
+                        caseSensitive = matching.caseSensitive,
                         order = item.optInt("insertion_order"),
                         position = extendedPosition ?: standardPosition,
-                        scanDepth = extensions?.optInt("scan_depth", -1)?.takeIf { it >= 0 }?.coerceAtMost(MAX_LORE_SCAN_DEPTH),
-                        matchWholeWords = extensions?.optBoolean("match_whole_words") == true,
-                        secondaryRule = secondaryLoreRule(selectiveLogic),
+                        scanDepth = matching.scanDepth,
+                        matchWholeWords = matching.wholeWords,
+                        secondaryRule = matching.secondaryRule,
                         excludeRecursion = extensions?.optBoolean("exclude_recursion") == true,
                         preventRecursion = extensions?.optBoolean("prevent_recursion") == true,
                         matchSources = extensions?.loreSources(embeddedLoreSources).orEmpty(),

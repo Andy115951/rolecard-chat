@@ -33,23 +33,15 @@ data class WorldInfoEntryRules(
             matching.validFor(previous?.matching)
 }
 
-data class WorldInfoMatching(
-    val caseSensitive: Boolean = false,
-    val wholeWords: Boolean = false,
-    val scanDepth: Int? = null,
-    val secondaryKeywords: List<String> = emptyList(),
-    val secondaryRule: LoreSecondaryRule = LoreSecondaryRule.Any,
-) {
-    internal fun validFor(previous: WorldInfoMatching?): Boolean =
-        (scanDepth == null || scanDepth in 0..WorldInfo.MAX_SCAN_DEPTH) &&
-            secondaryKeywords.validKeywords(previous?.secondaryKeywords)
-}
+private fun WorldInfoMatching.validFor(previous: WorldInfoMatching?): Boolean =
+    (scanDepth == null || scanDepth in 0..WorldInfo.MAX_SCAN_DEPTH) &&
+        secondaryKeywords.validKeywords(previous?.secondaryKeywords)
 
 private fun List<String>.validKeywords(previous: List<String>?): Boolean =
     this == previous || size <= WorldInfo.MAX_ENTRY_KEYWORDS && all { it.length <= WorldInfo.MAX_ENTRY_TEXT }
 
 fun EmbeddedLoreEntry.editableDetails(): WorldInfoEntryDetails =
-    WorldInfoEntryDetails(title, keywords, content, enabled, alwaysOn)
+    WorldInfoEntryDetails(title, keywords, content, enabled, alwaysOn, WorldInfoEntryRules(matching = matching))
 
 data class WorldInfoEntry(val id: String, val details: WorldInfoEntryDetails)
 
@@ -320,41 +312,45 @@ private fun updateRules(entry: JSONObject, mirror: JSONObject?, previous: WorldI
         entry.put("preventRecursion", updated.preventRecursion)
         extensions?.put("prevent_recursion", updated.preventRecursion)
     }
-    updateMatching(entry, mirror, extensions, previous.matching, updated.matching)
+    updateLoreMatching(entry, mirror, previous.matching, updated.matching)
 }
 
-private fun updateMatching(
-    entry: JSONObject,
-    mirror: JSONObject?,
-    extensions: JSONObject?,
+internal fun updateLoreMatching(
+    standalone: JSONObject?,
+    embedded: JSONObject?,
     before: WorldInfoMatching,
     after: WorldInfoMatching,
 ) {
+    if (after == before) return
+    val extensions = embedded?.let { entry ->
+        entry.optJSONObject("extensions") ?: JSONObject().also { entry.put("extensions", it) }
+    }
     if (after.caseSensitive != before.caseSensitive) {
-        entry.put("caseSensitive", after.caseSensitive)
+        standalone?.put("caseSensitive", after.caseSensitive)
+        if (embedded?.has("case_sensitive") == true) embedded.put("case_sensitive", after.caseSensitive)
         extensions?.put("case_sensitive", after.caseSensitive)
     }
     if (after.wholeWords != before.wholeWords) {
-        entry.put("matchWholeWords", after.wholeWords)
+        standalone?.put("matchWholeWords", after.wholeWords)
         extensions?.put("match_whole_words", after.wholeWords)
     }
     if (after.scanDepth != before.scanDepth) {
         val depth = after.scanDepth ?: JSONObject.NULL
-        entry.put("scanDepth", depth)
+        standalone?.put("scanDepth", depth)
         extensions?.put("scan_depth", depth)
     }
-    if (after.secondaryKeywords != before.secondaryKeywords) {
+    val keywordsChanged = after.secondaryKeywords != before.secondaryKeywords
+    if (keywordsChanged) {
         val keys = JSONArray(after.secondaryKeywords)
         val selective = after.secondaryKeywords.isNotEmpty()
-        entry.put("keysecondary", keys).put("selective", selective)
-        mirror?.put("secondary_keys", keys)?.put("selective", selective)
+        standalone?.put("keysecondary", keys)?.put("selective", selective)
+        embedded?.put("secondary_keys", keys)?.put("selective", selective)
     }
-    if (after.secondaryRule != before.secondaryRule ||
-        after.secondaryKeywords != before.secondaryKeywords && entry.optInt("selectiveLogic") !in 0..3
-    ) {
+    val originalCondition = standalone?.optInt("selectiveLogic") ?: extensions?.optInt("selectiveLogic") ?: 0
+    if (after.secondaryRule != before.secondaryRule || keywordsChanged && originalCondition !in 0..3) {
         val code = after.secondaryRule.ordinal
-        entry.put("selectiveLogic", code)
-        mirror?.put("selectiveLogic", code)
+        standalone?.put("selectiveLogic", code)
+        embedded?.put("selectiveLogic", code)
         extensions?.put("selectiveLogic", code)
     }
 }

@@ -459,19 +459,19 @@ internal fun WorldInfoEntryDialog(
                 )
                 WorldInfoToggle(labels.alwaysOn, alwaysOn, !saving) { alwaysOn = it }
                 WorldInfoToggle(labels.enabled, enabled, !saving) { enabled = it }
-                if (!embedded) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(
                         onClick = { focus.clearFocus(); showMatching = !showMatching },
                         enabled = !saving && (!showMatching || !invalidScanDepth && !invalidSecondary),
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(if (showMatching) labels.matching.hide else labels.matching.show) }
-                    TextButton(
+                    if (!embedded) TextButton(
                         onClick = { focus.clearFocus(); showRules = !showRules },
                         enabled = !saving && (!showRules || !invalidDepth && !invalidActions),
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(if (showRules) labels.rules.hide else labels.rules.show) }
                 }
-                if (!embedded && showMatching) {
+                if (showMatching) {
                     val matchLabels = labels.matching
                     val anchor = remember { BringIntoViewRequester() }
                     OutlinedTextField(

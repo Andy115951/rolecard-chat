@@ -394,8 +394,15 @@ class CharacterCardsTest {
         val note = "Synthetic image metadata".encodeToByteArray()
         val source = pngWithCards("note" to note, "chara" to v2, "ccv3" to v3)
         val original = CharacterCards.read(source)
-        val edit = original.embeddedLore.first().editableDetails().copy(
-            title = "Archive pier", keywords = listOf("pier"), content = "The lantern is kept at the pier.",
+        val before = original.embeddedLore.first().editableDetails()
+        assertEquals(WorldInfoMatching(scanDepth = 2, secondaryKeywords = listOf("moon")), before.rules.matching)
+        val matching = WorldInfoMatching(
+            caseSensitive = true, wholeWords = true, scanDepth = 1,
+            secondaryKeywords = listOf("moon", "lantern"), secondaryRule = LoreSecondaryRule.All,
+        )
+        val edit = before.copy(
+            title = "Archive pier", keywords = listOf("Pier"), content = "The lantern is kept at the pier.",
+            rules = before.rules.copy(matching = matching),
         )
         val edited = CharacterCards.editEmbeddedLore(source, 0, edit)
         val editedV2 = CharacterCards.editEmbeddedLore(v2, 1, edit)
@@ -407,20 +414,32 @@ class CharacterCardsTest {
         assertEquals(edit.title, stored.getString("name"))
         assertEquals(edit.title, stored.getString("comment"))
         assertEquals(17, stored.getInt("insertion_order"))
-        assertEquals(gate.getJSONObject("extensions").toString(), stored.getJSONObject("extensions").toString())
+        val extensions = stored.getJSONObject("extensions")
+        assertEquals("preserve", extensions.getString("fixture_rule"))
+        assertEquals(1, extensions.getInt("scan_depth"))
+        assertTrue(extensions.getBoolean("match_whole_words"))
+        assertTrue(extensions.getBoolean("case_sensitive"))
+        assertEquals(3, extensions.getInt("selectiveLogic"))
 
         val backedUp = java.io.ByteArrayOutputStream().also {
-            ChatBackups.write(it, ChatBackup(edited, listOf(ChatTurn("user", "Look for the pier by moon."))))
+            ChatBackups.write(it, ChatBackup(edited, listOf(ChatTurn("user", "Bring a lantern to Pier under the moon."))))
         }.toByteArray()
         val restored = ChatBackups.read(backedUp.inputStream())
         assertArrayEquals(edited, restored.originalCard)
         val card = CharacterCards.read(requireNotNull(restored.originalCard))
-        assertEquals(listOf("moon"), card.embeddedLore.first().secondaryKeywords)
+        assertEquals(edit, card.embeddedLore.first().editableDetails())
         assertEquals(original.embeddedLore.last(), card.embeddedLore.last())
         assertTrue(chatContext(card, restored.turns).any { edit.content in it.content })
-        assertFalse(chatContext(card, listOf(ChatTurn("user", "Look for the gate by moon."))).any { edit.content in it.content })
-        assertFalse(chatContext(card, listOf(ChatTurn("user", "Look for the pier."))).any { edit.content in it.content })
-        assertEquals(listOf("gate"), CharacterCards.read(source).embeddedLore.first().keywords)
+        for (text in listOf("Bring a lantern to pier under the moon.", "Bring a lantern to Piercing under the moon.", "Look for Pier by moon.")) {
+            assertFalse(chatContext(card, listOf(ChatTurn("user", text))).any { edit.content in it.content })
+        }
+        val olderMatch = restored.turns + ChatTurn("user", "Now where are we?")
+        assertFalse(chatContext(card, olderMatch).any { edit.content in it.content })
+        val reset = edit.copy(rules = edit.rules.copy(matching = WorldInfoMatching()))
+        val resetCard = CharacterCards.read(CharacterCards.editEmbeddedLore(edited, 0, reset))
+        assertEquals(reset, resetCard.embeddedLore.first().editableDetails())
+        assertTrue(chatContext(resetCard, olderMatch).any { edit.content in it.content })
+        assertEquals(before, CharacterCards.read(source).embeddedLore.first().editableDetails())
     }
 
     @Test
