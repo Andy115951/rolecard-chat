@@ -89,6 +89,8 @@ internal data class TavernState(
     val newChatGeneration: GenerationSettings = GenerationSettings(),
     val connectionTest: ConnectionTest? = null,
     val pendingSend: SendAction? = null,
+    val nextReplyCharacter: NextReplyCharacter<String>? = null,
+    val replyingSpeaker: String? = null,
     val draft: String = "",
     val streaming: Boolean = false,
     val thinking: Boolean = false,
@@ -101,6 +103,8 @@ internal data class TavernState(
     @param:StringRes val error: Int? = null,
     @param:StringRes val notice: Int? = null,
 ) {
+    val nextSpeaker: CharacterCard? get() =
+        nextReplyCharacter?.takeIf { it.chatId == active?.conversation?.id }?.card
     val modelOverride: String? get() = active?.conversation?.modelOverride
     val connection: ModelConnection? get() = profiles.forChat(modelOverride)
     val configurationProfile: ModelConnection? get() = if (connectionChatId == null) profiles.active else connection ?: profiles.active
@@ -922,6 +926,25 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
+    fun selectReplyCharacter(chatId: String, uri: Uri) = selectReplyCharacter(chatId, {}) {
+        requireNotNull(app.contentResolver.openInputStream(uri)).use { it.readBounded(CharacterCards.MAX_FILE_BYTES) }
+    }
+
+    fun selectReplyCharacter(chatId: String, character: LibraryCharacter<Conversation>, onSelected: () -> Unit) =
+        selectReplyCharacter(chatId, onSelected) { readLibraryCardBytes(character) }
+
+    private fun selectReplyCharacter(chatId: String, onSelected: () -> Unit, load: () -> ByteArray) =
+        work(R.string.error_reply_character) {
+            if (ui.value.active?.conversation?.id != chatId) return@work
+            val card = withContext(Dispatchers.IO) { CharacterCards.read(load()) }
+            mutable.update { it.copy(nextReplyCharacter = NextReplyCharacter(chatId, card)) }
+            onSelected()
+        }
+
+    fun clearReplyCharacter() {
+        if (!ui.value.working && !ui.value.streaming) mutable.update { it.copy(nextReplyCharacter = null) }
+    }
+
     fun continueWithCard(chatId: String, uri: Uri) = continueWithCard(chatId) {
         requireNotNull(app.contentResolver.openInputStream(uri)).use { it.readBounded(CharacterCards.MAX_FILE_BYTES) }
     }
@@ -1194,8 +1217,13 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             return
         }
 
+        val nextSpeaker = state.nextSpeaker.takeIf { action.generation == ChatGeneration.Normal }
+        val speakerName = if (action == SendAction.Continue) replacedReply?.speakerName else nextSpeaker?.chatName?.let(::cleanConversationTitle)
         mutable.update {
-            it.copy(streaming = true, committingMessage = action == SendAction.Send, partial = "", error = null, notice = null)
+            it.copy(
+                streaming = true, committingMessage = action == SendAction.Send, partial = "",
+                replyingSpeaker = speakerName, error = null, notice = null,
+            )
         }
         reply = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             val id = active.conversation.id
@@ -1206,7 +1234,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 val result = response.toString()
                 val content = previousText?.let { extendReply(it, result) } ?: result
                 withContext(Dispatchers.IO) {
-                    if (replacedReply == null) storage.append(id, ChatTurn("assistant", content))
+                    if (replacedReply == null) storage.append(id, ChatTurn("assistant", content, speakerName))
                     else storage.regenerate(id, replacedReply.id, content, useCurrentSpeaker = action == SendAction.Regenerate)
                 }
                 savedReply = true
@@ -1242,7 +1270,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 }
                 val generation = active.conversation.generationSettings()
                 val context = withContext(Dispatchers.Default) {
-                    active.prompt().request(messages.map(Message::toTurn), action.generation)
+                    active.prompt().request(messages.map(Message::toTurn), action.generation, replyAs = nextSpeaker)
                 }
                 modelClient.replyUpdates(connection, context, generation).collect { update ->
                     when (update) {
@@ -1297,7 +1325,13 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     } catch (failure: Exception) {
                         setError(R.string.error_storage)
                     } finally {
-                        mutable.update { it.copy(streaming = false, thinking = false, committingMessage = false, partial = "") }
+                        mutable.update {
+                            it.copy(
+                                streaming = false, thinking = false, committingMessage = false, partial = "",
+                                replyingSpeaker = null,
+                                nextReplyCharacter = it.nextReplyCharacter.takeUnless { savedReply && nextSpeaker != null },
+                            )
+                        }
                     }
                 }
             }

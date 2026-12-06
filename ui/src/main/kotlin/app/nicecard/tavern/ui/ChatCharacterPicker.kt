@@ -2,6 +2,7 @@ package app.nicecard.tavern.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
@@ -16,18 +17,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.LibraryCharacter
 import kotlinx.coroutines.CancellationException
 
 @Composable
-internal fun <T : Any> ContinueCharacterDialog(
+internal fun <T : Any> ChatCharacterPicker(
     title: String,
     hint: String,
     importLabel: String,
@@ -86,4 +89,32 @@ internal fun <T : Any> ContinueCharacterDialog(
             }
         },
     )
+}
+
+@Composable
+internal fun ReplyCharacterBar(
+    selectedLabel: String,
+    clearLabel: String,
+    clear: () -> Unit,
+    replyLabel: String,
+    reply: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            selectedLabel,
+            modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+            style = MaterialTheme.typography.bodySmall,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (reply != null) TextButton(onClick = reply, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(replyLabel)
+        }
+        TextButton(onClick = clear, modifier = Modifier.heightIn(min = 48.dp)) { Text(clearLabel) }
+    }
 }

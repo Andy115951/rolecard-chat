@@ -142,7 +142,8 @@ import app.nicecard.tavern.ui.CardLinkLabels
 import app.nicecard.tavern.ui.CharacterChatSummary
 import app.nicecard.tavern.ui.CharacterLibraryPicker
 import app.nicecard.tavern.ui.CharacterListLabels
-import app.nicecard.tavern.ui.ContinueCharacterDialog
+import app.nicecard.tavern.ui.ChatCharacterPicker
+import app.nicecard.tavern.ui.ReplyCharacterBar
 import app.nicecard.tavern.ui.MessageBubble
 import app.nicecard.tavern.ui.BranchReplyDialog
 import app.nicecard.tavern.ui.BranchReplyLabels
@@ -831,6 +832,7 @@ private fun ColumnScope.ChatPane(
     var renaming by remember(active.summary.id) { mutableStateOf(false) }
     var editingRole by remember(active.summary.id) { mutableStateOf(false) }
     var continueCharacter by remember(active.summary.id) { mutableStateOf(false) }
+    var selectReplyCharacter by remember(active.summary.id) { mutableStateOf(false) }
     var showCardDetails by remember(active.summary.id) { mutableStateOf(false) }
     var editingCharacter by remember(active.summary.id) { mutableStateOf(false) }
     var worldInfoOpen by remember(active.summary.id) { mutableStateOf(false) }
@@ -958,6 +960,7 @@ private fun ColumnScope.ChatPane(
                     when (option) {
                         ChatOption.FindMessages -> { focus.clearFocus(); searching = true }
                         ChatOption.BookmarkedMessages -> { focus.clearFocus(); bookmarksOpen = true }
+                        ChatOption.SelectReplyCharacter -> { focus.clearFocus(); selectReplyCharacter = true }
                         ChatOption.ContinueCharacter -> { focus.clearFocus(); continueCharacter = true }
                         ChatOption.NewCharacterChat -> tavern.newChatWithCharacter()
                         ChatOption.CardDetails -> { focus.clearFocus(); showCardDetails = true }
@@ -996,7 +999,7 @@ private fun ColumnScope.ChatPane(
                 if (it.isBlank()) {
                     PendingReply(if (state.thinking) tr("Model is thinking…", "模型正在思考…") else tr("Waiting for a reply…", "正在等待回复…"))
                 } else {
-                    MessageBubble(assistant, it, own = false, labels = messageLabels, streaming = true)
+                    MessageBubble(state.replyingSpeaker ?: assistant, it, own = false, labels = messageLabels, streaming = true)
                 }
             }
         }
@@ -1072,6 +1075,19 @@ private fun ColumnScope.ChatPane(
         }
     } else if (interactive && turns.lastOrNull()?.role == "user") {
         TextButton(onClick = { tavern.send(ReplyAction.Retry) }) { Text(tr("Retry reply", "重试回复")) }
+    }
+    if (interactive) state.nextSpeaker?.let { speaker ->
+        ReplyCharacterBar(
+            selectedLabel = tr("Next reply · ${speaker.chatName}", "下一位发言 · ${speaker.chatName}"),
+            clearLabel = tr("Clear", "取消指定"),
+            clear = tavern::clearReplyCharacter,
+            replyLabel = tr("Reply now", "立即回复"),
+            reply = if (state.draft.isBlank() && turns.lastOrNull()?.role == "assistant") ({
+                focus.clearFocus()
+                tavern.send(ReplyAction.Next)
+            }) else null,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
     key(active.summary.id) {
         ChatComposer(
@@ -1185,27 +1201,34 @@ private fun ColumnScope.ChatPane(
             revealMessage(index)
         },
     )
-    if (continueCharacter) ContinueCharacterDialog(
-        title = tr("Continue with a character card", "用角色卡续聊"),
-        hint = tr(
-            "Choose a card to continue this history in a new branch.",
-            "选择一张角色卡，在新分支中接着聊。",
-        ),
+    if (continueCharacter || selectReplyCharacter) ChatCharacterPicker(
+        title = if (selectReplyCharacter) tr("Choose next speaker", "选择下一位发言角色")
+        else tr("Continue with a character card", "用角色卡续聊"),
+        hint = if (selectReplyCharacter) tr(
+            "Choose a character to write the next reply in this chat.", "选择在当前会话中写下一条回复的角色。",
+        ) else tr("Choose a card to continue this history in a new branch.", "选择一张角色卡，在新分支中接着聊。"),
         importLabel = tr("Choose card file", "选择角色卡文件"),
         closeLabel = tr("Cancel", "取消"),
         listLabels = characterListLabels().copy(empty = tr("The character library is empty.", "角色库里还没有卡片。")),
         enabled = interactive,
-        error = state.feedback?.takeIf { it == continueCharacterError() },
+        error = state.feedback?.takeIf { it == if (selectReplyCharacter) replyCharacterError() else continueCharacterError() },
         revision = state.characterLibraryRevision,
         load = tavern::listCharacters,
         loadPortrait = { tavern.readLibraryPortrait(it)?.let(::decodeCardPortrait) },
         sourceLabel = { librarySourceLabel(it) },
-        choose = { tavern.continueWithCard(active.summary.id, it) },
-        importCard = {
-            chooseFile(tr("Choose card file", "选择角色卡文件"), characterCardFilter())
-                ?.let { tavern.continueWithCard(active.summary.id, it) }
+        choose = {
+            if (selectReplyCharacter) {
+                tavern.selectReplyCharacter(active.summary.id, it) { selectReplyCharacter = false }
+            } else tavern.continueWithCard(active.summary.id, it)
         },
-        close = { continueCharacter = false },
+        importCard = {
+            chooseFile(tr("Choose card file", "选择角色卡文件"), characterCardFilter())?.let {
+                if (selectReplyCharacter) {
+                    tavern.selectReplyCharacter(active.summary.id, it) { selectReplyCharacter = false }
+                } else tavern.continueWithCard(active.summary.id, it)
+            }
+        },
+        close = { continueCharacter = false; selectReplyCharacter = false },
     )
 
     if (showCardDetails && active.card != null) CharacterCardInfoDialog(
@@ -1246,7 +1269,7 @@ private fun ColumnScope.ChatPane(
             },
             close = tr("Close", "关闭"),
         ),
-        load = { active.prompt().preview(turns, state.draft) },
+        load = { active.prompt().preview(turns, state.draft, state.nextSpeaker) },
         close = { requestPreviewOpen = false },
     )
     if (generationOpen) GenerationSettingsDialog(
@@ -1838,6 +1861,7 @@ private fun backupFileFilter() = FileNameExtensionFilter(tr("Chat backup (ZIP)",
 private fun chatOptionLabel(option: ChatOption, session: SessionSummary): String = when (option) {
     ChatOption.FindMessages -> tr("Find in chat", "查找消息")
     ChatOption.BookmarkedMessages -> tr("Bookmarked messages", "已收藏的消息")
+    ChatOption.SelectReplyCharacter -> tr("Choose next speaker", "选择下一位发言角色")
     ChatOption.ContinueCharacter -> tr("Continue with a character card", "用角色卡续聊")
     ChatOption.NewCharacterChat -> tr("New chat with this character", "和此角色新聊")
     ChatOption.CardDetails -> tr("Card details", "查看角色卡")

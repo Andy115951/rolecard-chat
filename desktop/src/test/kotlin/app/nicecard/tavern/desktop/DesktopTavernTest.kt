@@ -1548,6 +1548,100 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun selectedCharacterRepliesInPlaceAndSurvivesAnEmptyFailureUntilRetried() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val store = DesktopStorage(root.resolve("conversations"))
+        val primary = CharacterCards.create("Iona", "Keeps the fictional archive.", "")
+        val guest = CharacterCards.create("Arden", "Draws fictional maps.", "Separate opening.")
+        store.savedCharacters.save(guest)
+        val opening = ChatTurn("assistant", "The archive is open.")
+        val original = store.create(
+            ChatBackup(primary, listOf(opening), title = "Archive room", memory = "The lantern is blue."),
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val tavern = DesktopTavern(
+                    scope, store, TestConnections(ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")),
+                )
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(original.summary.id)).join()
+                val card = tavern.listCharacters().single { it.saved }
+                tavern.draft("Who moved the lantern?")
+                requireNotNull(tavern.selectReplyCharacter(original.summary.id, card) {}).join()
+                val selection = tavern.state.value
+                assertEquals("Arden", selection.nextSpeaker?.name)
+                val preview = requireNotNull(selection.active).prompt().preview(
+                    selection.active.backup.turns, selection.draft, selection.nextSpeaker,
+                ).messages
+                assertTrue(preview.first().content.contains("Draws fictional maps."))
+                assertTrue(preview.first().content.contains("The lantern is blue."))
+                assertFalse(preview.first().content.contains("Keeps the fictional archive."))
+                assertEquals(ChatTurn("assistant", "[Speaker: Iona]\nThe archive is open."), preview[1])
+                assertEquals(ChatTurn("user", "Who moved the lantern?"), preview.last())
+                assertEquals(0, server.requestCount)
+
+                fun readRequest(): List<ChatTurn> {
+                    val body = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8()
+                    val messages = JSONObject(body).getJSONArray("messages")
+                    return List(messages.length()) { index ->
+                        val message = messages.getJSONObject(index)
+                        ChatTurn(message.getString("role"), message.getString("content"))
+                    }
+                }
+
+                server.enqueue(MockResponse().setResponseCode(401))
+                tavern.send()
+                assertEquals(preview, readRequest())
+                withTimeout(5_000) { tavern.state.first { it.partial == null && it.feedback != null } }
+                assertEquals("Arden", tavern.state.value.nextSpeaker?.name)
+                assertEquals(listOf(opening, ChatTurn("user", "Who moved the lantern?")), store.open(original.summary.id).backup.turns)
+
+                server.enqueue(stream("I carried it upstairs."))
+                tavern.send(ReplyAction.Retry)
+                assertEquals(preview, readRequest())
+                val replied = withTimeout(5_000) { tavern.state.first {
+                    it.partial == null && it.active?.backup?.turns?.lastOrNull()?.content == "I carried it upstairs."
+                } }
+                assertNull(replied.nextSpeaker)
+                val firstReply = ChatTurn("assistant", "I carried it upstairs.", "Arden")
+                assertEquals(firstReply, replied.active?.backup?.turns?.last())
+                assertArrayEquals(primary, store.open(original.summary.id).backup.originalCard)
+                assertEquals(1, store.list().size)
+
+                tavern.draft("This is an unsent fictional draft.")
+                requireNotNull(tavern.selectReplyCharacter(original.summary.id, card) {}).join()
+                server.enqueue(stream("It is beside the window now."))
+                tavern.send(ReplyAction.Next)
+                val nextRequest = readRequest()
+                assertTrue(nextRequest.any { "[Speaker: Arden]\nI carried it upstairs." in it.content })
+                assertTrue(nextRequest.last().content.startsWith("Advance the scene"))
+                assertFalse(nextRequest.any { "This is an unsent fictional draft." in it.content })
+                val next = withTimeout(5_000) { tavern.state.first {
+                    it.partial == null && it.active?.backup?.turns?.lastOrNull()?.content == "It is beside the window now."
+                } }
+                assertNull(next.nextSpeaker)
+                assertEquals("Arden", next.active?.backup?.turns?.last()?.speakerName)
+                assertEquals("This is an unsent fictional draft.", next.draft)
+                assertEquals(opening, next.active?.backup?.turns?.first())
+
+                val active = requireNotNull(next.active)
+                val defaultPreview = active.prompt().preview(active.backup.turns, next.draft).messages
+                assertTrue(defaultPreview.first().content.contains("Keeps the fictional archive."))
+                server.enqueue(stream("I see it now."))
+                tavern.send()
+                assertEquals(defaultPreview, readRequest())
+                val restored = withTimeout(5_000) { tavern.state.first {
+                    it.partial == null && it.active?.backup?.turns?.lastOrNull()?.content == "I see it now."
+                } }.active
+                assertEquals(ChatTurn("assistant", "I see it now."), restored?.backup?.turns?.last())
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun batchImportsKeepTheSourceAndReportFilesThatNeedAttention() = runBlocking {
         val root = temporary.newFolder().toPath()
         val store = DesktopStorage(root.resolve("conversations"))

@@ -28,6 +28,7 @@ import app.nicecard.tavern.MAX_USER_PERSONA_LENGTH
 import app.nicecard.tavern.ModelClient
 import app.nicecard.tavern.ModelCatalog
 import app.nicecard.tavern.ModelConnection
+import app.nicecard.tavern.NextReplyCharacter
 import app.nicecard.tavern.GenerationSettings
 import app.nicecard.tavern.LibraryBackupOverview
 import app.nicecard.tavern.LibraryCharacter
@@ -91,6 +92,8 @@ internal data class DesktopState(
     val chatImportResult: ChatImportResult? = null,
     val savedUserRoles: List<UserRole> = emptyList(),
     val pending: ReplyAction? = null,
+    val nextReplyCharacter: NextReplyCharacter<UUID>? = null,
+    val replyingSpeaker: String? = null,
     val draft: String = "",
     val committingMessage: Boolean = false,
     val partial: String? = null,
@@ -102,6 +105,8 @@ internal data class DesktopState(
     val feedback: String? = null,
     val canRepairConnection: Boolean = false,
 ) {
+    val nextSpeaker: CharacterCard? get() =
+        nextReplyCharacter?.takeIf { it.chatId == active?.summary?.id }?.card
     val modelOverride: String? get() = active?.modelOverride
     val connection: ModelConnection? get() = profiles.forChat(modelOverride)
     val configurationProfile: ModelConnection? get() = if (configurationChatId == null) profiles.active else connection ?: profiles.active
@@ -912,7 +917,14 @@ internal class DesktopTavern(
             return
         }
 
-        state.update { it.copy(partial = "", committingMessage = action == ReplyAction.Send, feedback = null, canRepairConnection = false) }
+        val nextSpeaker = before.nextSpeaker.takeIf { action.generation == ChatGeneration.Normal }
+        val speakerName = if (action == ReplyAction.Continue) turns.last().speakerName else nextSpeaker?.chatName?.let(::cleanConversationTitle)
+        state.update {
+            it.copy(
+                partial = "", committingMessage = action == ReplyAction.Send, replyingSpeaker = speakerName,
+                feedback = null, canRepairConnection = false,
+            )
+        }
         request = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             val result = StringBuilder()
             var savedReply = false
@@ -920,9 +932,8 @@ internal class DesktopTavern(
                 val fragment = result.toString()
                 val content = previousText?.let { extendReply(it, fragment) } ?: fragment
                 val backup = if (replacesReply) {
-                    val speaker = session.backup.turns.last().speakerName.takeIf { action == ReplyAction.Continue }
-                    session.backup.withReplyVersion(content, speaker)
-                } else session.backup.copy(turns = session.backup.turns + ChatTurn("assistant", content))
+                    session.backup.withReplyVersion(content, speakerName)
+                } else session.backup.copy(turns = session.backup.turns + ChatTurn("assistant", content, speakerName))
                 session = withContext(Dispatchers.IO) { storage.save(session, backup) }
                 savedReply = true
             }
@@ -947,7 +958,7 @@ internal class DesktopTavern(
                     state.update { it.copy(active = session, draft = "", committingMessage = false) }
                 }
                 val context = withContext(Dispatchers.Default) {
-                    session.prompt().request(session.backup.turns, action.generation)
+                    session.prompt().request(session.backup.turns, action.generation, replyAs = nextSpeaker)
                 }
                 model.replyUpdates(connection, context, session.backup.generationSettings).collect { update ->
                     when (update) {
@@ -1008,6 +1019,8 @@ internal class DesktopTavern(
                             thinking = false,
                             draft = if (sent && it.committingMessage) "" else it.draft,
                             committingMessage = false,
+                            replyingSpeaker = null,
+                            nextReplyCharacter = it.nextReplyCharacter.takeUnless { savedReply && nextSpeaker != null },
                         )
                     }
                     refresh()
@@ -1062,6 +1075,24 @@ internal class DesktopTavern(
             onDeleted()
             refresh()
         }
+    }
+
+    fun selectReplyCharacter(chatId: UUID, path: Path, onSelected: () -> Unit) =
+        selectReplyCharacter(chatId, onSelected) { storage.readCard(path) }
+
+    fun selectReplyCharacter(chatId: UUID, character: LibraryCharacter<SessionSummary>, onSelected: () -> Unit) =
+        selectReplyCharacter(chatId, onSelected) { readLibraryCardBytes(character) }
+
+    private fun selectReplyCharacter(chatId: UUID, onSelected: () -> Unit, load: () -> ByteArray) =
+        work(replyCharacterError()) {
+            if (state.value.active?.summary?.id != chatId) return@work
+            val card = withContext(Dispatchers.IO) { CharacterCards.read(load()) }
+            state.update { it.copy(nextReplyCharacter = NextReplyCharacter(chatId, card)) }
+            onSelected()
+        }
+
+    fun clearReplyCharacter() {
+        if (!state.value.busy && state.value.partial == null) state.update { it.copy(nextReplyCharacter = null) }
     }
 
     fun continueWithCard(chatId: UUID, path: Path) = continueWithCard(chatId) { storage.readCard(path) }
@@ -1184,6 +1215,8 @@ internal fun sillyTavernHistoryImportError() = tr(
     "Couldn’t import this chat. Choose a SillyTavern JSONL file up to 8 MB.",
     "无法导入。请选择不超过 8 MB 的酒馆 JSONL 文件。",
 )
+
+internal fun replyCharacterError() = tr("Couldn’t open this character card.", "无法打开这张角色卡。")
 
 internal fun libraryCardImportError() = tr("Couldn’t import this card. Choose a PNG, JSON, or CHARX card.", "无法导入此角色卡。请选择 PNG、JSON 或 CHARX 角色卡。")
 internal fun pasteCardError() = tr(

@@ -36,6 +36,12 @@
     <string name="error_save_character">Couldn’t save the character.</string>
     <string name="search_characters">Search names and tags</string>
     <string name="no_matching_characters">No characters match your search.</string>
+    <string name="select_reply_character">Choose next speaker</string>
+    <string name="select_reply_character_hint">Choose a character to write the next reply in this chat.</string>
+    <string name="next_reply_character">Next reply · %1$s</string>
+    <string name="clear_reply_character">Clear</string>
+    <string name="reply_now">Reply now</string>
+    <string name="error_reply_character">Couldn’t open this character card.</string>
     <string name="continue_character">Continue with a character card</string>
     <string name="continue_character_hint">Choose a card to continue this history in a new branch.</string>
     <string name="continue_character_file">Choose card file</string>

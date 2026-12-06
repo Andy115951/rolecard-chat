@@ -155,6 +155,8 @@ Choose **Export library backup** to save chats, independently saved cards, and r
 
 A group transcript opens as a conversation with its original speaker names and selected replies. You can read it as imported or continue with one selected character card. The card guides new replies, and the model receives the historical speaker labels. [SillyTavern chat files](https://docs.sillytavern.app/usage/core-concepts/chatfilemanagement/#export-as-jsonl)
 
+Choose **More → Choose next speaker** to let another character reply in the same conversation. Pick a card from the library or open a card file. The selected name appears above the composer and **Request preview** uses that character’s settings. Send your message, or choose **Reply now** after an assistant reply with an empty draft. The response is saved under the selected name, and the chat returns to its usual character or assistant. If generation fails before any reply is saved, retry uses the selected character.
+
 Select several files in the picker to add each chat as a new conversation. Use **Import chat or backup** to combine individual chat ZIPs and JSONL files, or import several JSONL files with the same character. The results list any skipped files. Select a whole-library ZIP on its own to review and confirm the restore.
 
 On Android, open a NiceCard ZIP backup or SillyTavern JSONL chat with **NiceCard Tavern** from a file manager, or select the app in the system sharing menu. Single chats open as a new conversation. Library ZIPs restore through the same process as importing from the home screen.

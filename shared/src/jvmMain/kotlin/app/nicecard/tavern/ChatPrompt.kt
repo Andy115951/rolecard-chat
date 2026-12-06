@@ -1,5 +1,7 @@
 package app.nicecard.tavern
 
+data class NextReplyCharacter<T>(val chatId: T, val card: CharacterCard)
+
 class ChatPrompt(
     private val card: CharacterCard?,
     private val userName: String,
@@ -9,15 +11,26 @@ class ChatPrompt(
     private val historyLength: HistoryLength,
     private val replyInstructions: String,
 ) {
-    fun request(history: List<ChatTurn>, generation: ChatGeneration = ChatGeneration.Normal): List<ChatTurn> {
-        val turns = if (generation == ChatGeneration.Regenerate) history.dropLast(1) else history
+    fun request(
+        history: List<ChatTurn>,
+        generation: ChatGeneration = ChatGeneration.Normal,
+        replyAs: CharacterCard? = null,
+    ): List<ChatTurn> {
+        val earlier = if (generation == ChatGeneration.Regenerate) history.dropLast(1) else history
+        val speaker = replyAs.takeIf { generation == ChatGeneration.Normal }
+        val currentCard = speaker ?: card
+        val turns = if (speaker == null) earlier else earlier.map { turn ->
+            if (turn.role == "assistant" && turn.speakerName == null) {
+                turn.copy(speakerName = card?.name ?: "Assistant")
+            } else turn
+        }
         val replyAction = when {
             generation == ChatGeneration.Continue -> continueReplyPrompt(turns.last())
-            turns.lastOrNull()?.role == "assistant" -> nextReplyPrompt(card != null)
+            turns.lastOrNull()?.role == "assistant" -> nextReplyPrompt(currentCard != null)
             else -> null
         }
         return chatContext(
-            card, turns, userName, worldInfo, memory,
+            currentCard, turns, userName, worldInfo, memory,
             userPersona = userPersona,
             historyLength = historyLength,
             generation = generation,
@@ -26,7 +39,7 @@ class ChatPrompt(
         )
     }
 
-    fun preview(history: List<ChatTurn>, draft: String): ChatRequestPreview {
+    fun preview(history: List<ChatTurn>, draft: String, replyAs: CharacterCard? = null): ChatRequestPreview {
         val pending = draft.trim()
         val action = when {
             pending.isNotEmpty() -> ChatPreviewAction.Send
@@ -34,7 +47,7 @@ class ChatPrompt(
             else -> ChatPreviewAction.Retry
         }
         val turns = if (pending.isEmpty()) history else history + ChatTurn("user", pending)
-        return ChatRequestPreview(action, modelRequestTurns(request(turns)))
+        return ChatRequestPreview(action, modelRequestTurns(request(turns, replyAs = replyAs)))
     }
 }
 

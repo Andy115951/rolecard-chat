@@ -153,7 +153,8 @@ import app.nicecard.tavern.ui.CardLinkLabels
 import app.nicecard.tavern.ui.CharacterChatSummary
 import app.nicecard.tavern.ui.CharacterLibraryPicker
 import app.nicecard.tavern.ui.CharacterListLabels
-import app.nicecard.tavern.ui.ContinueCharacterDialog
+import app.nicecard.tavern.ui.ChatCharacterPicker
+import app.nicecard.tavern.ui.ReplyCharacterBar
 import app.nicecard.tavern.ui.EditChatLabelDialog
 import app.nicecard.tavern.ui.SavedConnections
 import app.nicecard.tavern.ui.WorldInfoDialog
@@ -307,6 +308,12 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
         continuationSourceId = null
         if (uri != null && id != null) tavern.continueWithCard(id, uri)
     }
+    var replyCharacterSourceId by rememberSaveable { mutableStateOf<String?>(null) }
+    val replyCharacterPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val id = replyCharacterSourceId
+        replyCharacterSourceId = null
+        if (uri != null && id != null) tavern.selectReplyCharacter(id, uri)
+    }
     var historySourceId by rememberSaveable { mutableStateOf<String?>(null) }
     var historyLibraryId by rememberSaveable { mutableStateOf<String?>(null) }
     val historyPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -444,6 +451,10 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
                 chooseContinuationCard = {
                     continuationSourceId = active.conversation.id
                     continuationPicker.launch(cardTypes)
+                },
+                chooseReplyCharacter = {
+                    replyCharacterSourceId = active.conversation.id
+                    replyCharacterPicker.launch(cardTypes)
                 },
                 selectWorldInfo = {
                     worldChatId = active.conversation.id
@@ -1102,6 +1113,7 @@ private fun ConversationScreen(
     copy: (String) -> Unit,
     importHistory: () -> Unit,
     chooseContinuationCard: () -> Unit,
+    chooseReplyCharacter: () -> Unit,
     selectWorldInfo: () -> Unit,
     exportWorldInfo: () -> Unit,
     export: (ChatExportFormat) -> Unit,
@@ -1112,6 +1124,7 @@ private fun ConversationScreen(
     var renaming by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var editingRole by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var continueCharacter by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var selectReplyCharacter by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var showCardDetails by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var editingCharacter by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var worldInfoOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
@@ -1244,6 +1257,7 @@ private fun ConversationScreen(
                         when (option) {
                             ChatOption.FindMessages -> { focus.clearFocus(); searching = true }
                             ChatOption.BookmarkedMessages -> { focus.clearFocus(); bookmarksOpen = true }
+                            ChatOption.SelectReplyCharacter -> { focus.clearFocus(); selectReplyCharacter = true }
                             ChatOption.ContinueCharacter -> { focus.clearFocus(); continueCharacter = true }
                             ChatOption.NewCharacterChat -> tavern.newChatWithCharacter()
                             ChatOption.CardDetails -> { focus.clearFocus(); showCardDetails = true }
@@ -1286,7 +1300,7 @@ private fun ConversationScreen(
                     if (state.partial.isBlank()) {
                         PendingReply(stringResource(if (state.thinking) R.string.model_thinking else R.string.waiting_reply))
                     } else {
-                        MessageBubble(assistant, state.partial, own = false, labels = messageLabels, streaming = true)
+                        MessageBubble(state.replyingSpeaker ?: assistant, state.partial, own = false, labels = messageLabels, streaming = true)
                     }
                 }
             }
@@ -1407,6 +1421,19 @@ private fun ConversationScreen(
                 Text(stringResource(R.string.retry))
             }
         }
+        if (interactive) state.nextSpeaker?.let { speaker ->
+            ReplyCharacterBar(
+                selectedLabel = stringResource(R.string.next_reply_character, speaker.chatName),
+                clearLabel = stringResource(R.string.clear_reply_character),
+                clear = tavern::clearReplyCharacter,
+                replyLabel = stringResource(R.string.reply_now),
+                reply = if (state.draft.isBlank() && chat.lastAssistantMessage != null) ({
+                    focus.clearFocus()
+                    tavern.send(SendAction.Next)
+                }) else null,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            )
+        }
         key(chat.conversation.id) {
             ChatComposer(
                 state.draft,
@@ -1483,21 +1510,32 @@ private fun ConversationScreen(
             revealMessage(index)
         },
     )
-    if (continueCharacter) ContinueCharacterDialog(
-        title = stringResource(R.string.continue_character),
-        hint = stringResource(R.string.continue_character_hint),
+    if (continueCharacter || selectReplyCharacter) ChatCharacterPicker(
+        title = stringResource(if (selectReplyCharacter) R.string.select_reply_character else R.string.continue_character),
+        hint = stringResource(if (selectReplyCharacter) R.string.select_reply_character_hint else R.string.continue_character_hint),
         importLabel = stringResource(R.string.continue_character_file),
         closeLabel = stringResource(R.string.cancel),
         listLabels = characterListLabels().copy(empty = stringResource(R.string.continue_character_empty)),
         enabled = interactive,
-        error = state.error?.takeIf { it == R.string.error_continue_character }?.let { stringResource(it) },
+        error = state.error?.takeIf {
+            it == if (selectReplyCharacter) R.string.error_reply_character else R.string.error_continue_character
+        }?.let { stringResource(it) },
         revision = state.characterLibraryRevision,
         load = tavern::listCharacters,
         loadPortrait = { tavern.readLibraryPortrait(it)?.let(::decodeCardPortrait) },
         sourceLabel = { librarySourceLabel(it) },
-        choose = { tavern.continueWithCard(chat.conversation.id, it) },
-        importCard = chooseContinuationCard,
-        close = { continueCharacter = false },
+        choose = {
+            if (selectReplyCharacter) {
+                tavern.selectReplyCharacter(chat.conversation.id, it) { selectReplyCharacter = false }
+            } else tavern.continueWithCard(chat.conversation.id, it)
+        },
+        importCard = {
+            if (selectReplyCharacter) {
+                selectReplyCharacter = false
+                chooseReplyCharacter()
+            } else chooseContinuationCard()
+        },
+        close = { continueCharacter = false; selectReplyCharacter = false },
     )
 
     if (showCardDetails && chat.card != null) CharacterCardInfoDialog(
@@ -1538,7 +1576,7 @@ private fun ConversationScreen(
             },
             close = stringResource(R.string.preview_close),
         ),
-        load = { chat.prompt().preview(chat.messages.map(Message::toTurn), state.draft) },
+        load = { chat.prompt().preview(chat.messages.map(Message::toTurn), state.draft, state.nextSpeaker) },
         close = { requestPreviewOpen = false },
     )
     if (generationOpen) GenerationSettingsDialog(
@@ -1777,6 +1815,7 @@ private fun connectionName(profile: ModelConnection): String {
 private fun chatOptionLabel(option: ChatOption, conversation: Conversation): Int = when (option) {
     ChatOption.FindMessages -> R.string.find_in_chat
     ChatOption.BookmarkedMessages -> R.string.bookmarked_messages
+    ChatOption.SelectReplyCharacter -> R.string.select_reply_character
     ChatOption.ContinueCharacter -> R.string.continue_character
     ChatOption.NewCharacterChat -> R.string.new_character_chat
     ChatOption.CardDetails -> R.string.card_details

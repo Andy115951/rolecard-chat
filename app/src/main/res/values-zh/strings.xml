@@ -36,6 +36,12 @@
     <string name="error_save_character">无法保存角色。</string>
     <string name="search_characters">搜索名字和标签</string>
     <string name="no_matching_characters">没有匹配的角色。</string>
+    <string name="select_reply_character">选择下一位发言角色</string>
+    <string name="select_reply_character_hint">选择在当前会话中写下一条回复的角色。</string>
+    <string name="next_reply_character">下一位发言 · %1$s</string>
+    <string name="clear_reply_character">取消指定</string>
+    <string name="reply_now">立即回复</string>
+    <string name="error_reply_character">无法打开这张角色卡。</string>
     <string name="continue_character">用角色卡续聊</string>
     <string name="continue_character_hint">选择一张角色卡，在新分支中接着聊。</string>
     <string name="continue_character_file">选择角色卡文件</string>
