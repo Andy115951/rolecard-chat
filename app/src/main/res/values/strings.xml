@@ -282,6 +282,14 @@
     <string name="choose_opening_role">Choose a role</string>
     <string name="edit_opening_role">Edit for this chat</string>
     <string name="opening_user_role">My role · %1$s</string>
+    <string name="opening_settings_model">Model</string>
+    <string name="opening_settings_no_models">No saved models.</string>
+    <string name="opening_settings_initial_generation">Use starting settings</string>
+    <string name="opening_settings_no_book">No standalone book</string>
+    <string name="opening_settings_original_book">Keep original book</string>
+    <string name="opening_settings_search">Search options</string>
+    <string name="opening_settings_no_matches">No options match your search.</string>
+    <string name="opening_settings_error">Couldn’t load saved choices.</string>
     <string name="error_saved_roles">Couldn’t load or save reusable roles.</string>
     <string name="archive_chat">Archive chat</string>
     <string name="unarchive_chat">Move to chats</string>

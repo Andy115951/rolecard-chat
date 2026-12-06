@@ -118,6 +118,8 @@ import app.nicecard.tavern.ui.GenerationSettingsLabels
 import app.nicecard.tavern.ui.UserRoleDialog
 import app.nicecard.tavern.ui.UserRoleLabels
 import app.nicecard.tavern.ui.OpeningRolePicker
+import app.nicecard.tavern.ui.OpeningSettingsButton
+import app.nicecard.tavern.ui.OpeningSettingsLabels
 import app.nicecard.tavern.ui.SavedRolesDialog
 import app.nicecard.tavern.ui.SavedRolesLabels
 import app.nicecard.tavern.ui.displayName
@@ -536,6 +538,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
                         enabled = !state.working,
                         select = tavern::chooseOpeningRole,
                     )
+                    CharacterOpeningSettings(tavern, state, selection)
                 }
             },
             onBackToEdit = tavern::dismissImport,
@@ -549,7 +552,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
             ImportDialog(
                 selection, state.working, state.error, state.savedUserRoles,
                 tavern::chooseOpeningRole, tavern::dismissImport, tavern::confirmImport, tavern::saveImportedCard,
-            )
+            ) { CharacterOpeningSettings(tavern, state, selection) }
         }
     }
     state.libraryRestore?.let { preview ->
@@ -2627,6 +2630,42 @@ private fun ConnectionTest.message(): Int = when (this) {
 }
 
 @Composable
+private fun CharacterOpeningSettings(tavern: TavernViewModel, state: TavernState, selection: CardImport) {
+    val initial = OpeningChatSettings(
+        selection.modelOverride, selection.setup?.generationSettings ?: state.newChatGeneration, selection.setup?.worldInfo,
+    )
+    OpeningSettingsButton(
+        initial = initial,
+        current = selection.openingSettings ?: initial,
+        profiles = state.profiles,
+        labels = OpeningSettingsLabels(
+            title = stringResource(R.string.chat_settings),
+            model = stringResource(R.string.opening_settings_model),
+            automaticModel = stringResource(R.string.follow_default_model),
+            missingModel = stringResource(R.string.chat_model_unavailable),
+            emptyModels = stringResource(R.string.opening_settings_no_models),
+            presets = stringResource(R.string.generation_presets),
+            initialGeneration = stringResource(R.string.opening_settings_initial_generation),
+            emptyPresets = stringResource(R.string.generation_presets_empty),
+            world = stringResource(R.string.saved_world_books),
+            noBook = stringResource(R.string.opening_settings_no_book),
+            originalBook = stringResource(R.string.opening_settings_original_book),
+            emptyBooks = stringResource(R.string.saved_world_book_empty),
+            search = stringResource(R.string.opening_settings_search),
+            clear = stringResource(R.string.clear_search),
+            noMatches = stringResource(R.string.opening_settings_no_matches),
+            loadError = stringResource(R.string.opening_settings_error),
+            back = stringResource(R.string.back),
+        ),
+        enabled = !state.working,
+        connectionName = { connectionName(it) },
+        loadPresets = tavern::loadGenerationPresets,
+        loadBooks = tavern::loadSavedWorldBooks,
+        change = tavern::chooseOpeningSettings,
+    )
+}
+
+@Composable
 private fun ImportDialog(
     imported: CardImport,
     working: Boolean,
@@ -2636,6 +2675,7 @@ private fun ImportDialog(
     onDismiss: () -> Unit,
     onConfirm: (Int?) -> Unit,
     onSaveCard: () -> Unit,
+    openingSettings: @Composable () -> Unit,
 ) {
     val card = imported.card
     var selected by rememberSaveable(imported.bytes) { mutableStateOf<Int?>(0) }
@@ -2681,6 +2721,7 @@ private fun ImportDialog(
                     enabled = !working,
                     select = chooseRole,
                 )
+                openingSettings()
                 CharacterOpenings(
                     card = card, selected = selected, enabled = !working,
                     openingLabel = { stringResource(R.string.greeting_option, it) },

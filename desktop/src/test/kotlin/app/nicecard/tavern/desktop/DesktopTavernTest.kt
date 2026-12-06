@@ -33,6 +33,7 @@ import app.nicecard.tavern.versionsAt
 import app.nicecard.tavern.ModelClient
 import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.ModelError
+import app.nicecard.tavern.OpeningChatSettings
 import app.nicecard.tavern.LibraryBackupOverview
 import app.nicecard.tavern.LibraryChat
 import app.nicecard.tavern.UserRole
@@ -528,6 +529,74 @@ class DesktopTavernTest {
             assertEquals("Welcome, Mira. A cartographer from the valley.", characterStarts.backup.turns.single().content)
             assertTrue(store.open(playerStarts.summary.id).backup.turns.isEmpty())
             assertArrayEquals(card, store.savedCharacters.read(character.id))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun usesOpeningSelectionsOnTheFirstRequestWithoutChangingDefaults() = runBlocking<Unit> {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val card = CharacterCards.create("Iona", "Keeps a fictional atlas.", "The archive is open.")
+        val source = store.create(ChatBackup(card, listOf(ChatTurn("assistant", "Welcome.")), title = "Old entry"))
+        store.savedCharacters.save(card)
+        val atlas = WorldInfo.create("Quay atlas").withEntry(null, WorldInfoEntryDetails(
+            "Green lamp", listOf("quay"), "The fictional quay has a green lamp.", true, false,
+        ))
+        val preset = GenerationPreset("Measured", GenerationSettings(temperature = 0.45, maxOutputTokens = 750))
+        store.savedWorldBooks.save("Atlas", atlas)
+        store.savedGenerationPresets.save(preset)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val default = ModelConnection(server.url("/v1"), "fixture-default", "synthetic-test-key")
+                val model = ModelConnection(server.url("/v1"), "fixture-opening", "synthetic-test-key")
+                val connections = TestConnections(default).apply { save(model, makeDefault = false) }
+                val tavern = DesktopTavern(scope, store, connections)
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(source.summary.id)).join()
+                tavern.draft("Keep the source draft.")
+                val character = tavern.listCharacters().single()
+                val book = tavern.loadSavedWorldBooks().single()
+                val selected = OpeningChatSettings(model.storageKey, preset.settings, null, preset.name, book)
+
+                requireNotNull(tavern.newChatWithCharacter(character, showSetup = true)).join()
+                tavern.chooseOpeningSettings(selected)
+                tavern.dismissCardSelection()
+                assertEquals(source.summary.id, tavern.state.value.active?.summary?.id)
+                assertEquals("Keep the source draft.", tavern.state.value.draft)
+                assertEquals(1, store.list().size)
+                assertEquals(0, server.requestCount)
+
+                requireNotNull(tavern.newChatWithCharacter(character, showSetup = true)).join()
+                assertNull(tavern.state.value.cardSelection?.openingSettings)
+                tavern.chooseOpeningSettings(selected)
+                tavern.confirmCard(null)
+                val opened = withTimeout(5_000) {
+                    requireNotNull(tavern.state.first { !it.busy && it.active?.summary?.id != source.summary.id }.active)
+                }
+                assertEquals(model.storageKey, opened.modelOverride)
+                assertEquals(preset.settings, opened.backup.generationSettings)
+                assertEquals("Atlas", opened.backup.worldInfo?.name)
+                assertArrayEquals(atlas.original, opened.backup.worldInfo?.original)
+                assertTrue(opened.backup.turns.isEmpty())
+                assertEquals(default.id, tavern.state.value.profiles.active?.id)
+                assertEquals(GenerationSettings(), tavern.state.value.newChatGeneration)
+                assertEquals(0, server.requestCount)
+
+                server.enqueue(stream("Follow the light."))
+                tavern.draft("Where is the quay?")
+                tavern.send()
+                withTimeout(5_000) { tavern.state.first { it.active?.backup?.turns?.lastOrNull()?.content == "Follow the light." } }
+                val request = JSONObject(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
+                assertEquals(model.model, request.getString("model"))
+                assertEquals(0.45, request.getDouble("temperature"), 0.001)
+                assertEquals(750, request.getInt("max_tokens"))
+                assertTrue(request.getJSONArray("messages").getJSONObject(0).getString("content").contains(
+                    "The fictional quay has a green lamp.",
+                ))
+                assertNull(store.open(source.summary.id).backup.worldInfo)
+            }
         } finally {
             scope.cancel()
         }

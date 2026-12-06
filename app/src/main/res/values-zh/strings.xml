@@ -282,6 +282,14 @@
     <string name="choose_opening_role">选用身份</string>
     <string name="edit_opening_role">为本次会话编辑</string>
     <string name="opening_user_role">我的角色 · %1$s</string>
+    <string name="opening_settings_model">模型</string>
+    <string name="opening_settings_no_models">还没有保存的模型。</string>
+    <string name="opening_settings_initial_generation">沿用初始设置</string>
+    <string name="opening_settings_no_book">不使用独立世界书</string>
+    <string name="opening_settings_original_book">沿用原有世界书</string>
+    <string name="opening_settings_search">搜索选项</string>
+    <string name="opening_settings_no_matches">没有匹配的选项。</string>
+    <string name="opening_settings_error">无法读取已保存的选项。</string>
     <string name="error_saved_roles">无法读取或保存常用身份。</string>
     <string name="archive_chat">归档会话</string>
     <string name="unarchive_chat">移回会话列表</string>

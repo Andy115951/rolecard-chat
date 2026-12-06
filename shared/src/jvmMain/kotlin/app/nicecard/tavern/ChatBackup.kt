@@ -53,6 +53,17 @@ fun ChatBackup.withOpening(card: CharacterCard, greeting: Int?, role: UserRole):
     )
 }
 
+data class OpeningChatSettings(
+    val modelOverride: String?,
+    val generation: GenerationSettings,
+    val world: WorldInfo?,
+    val presetName: String? = null,
+    val savedBook: SavedWorldBook? = null,
+) {
+    fun applyTo(backup: ChatBackup): ChatBackup =
+        backup.copy(generationSettings = generation, worldInfo = savedBook?.open() ?: world)
+}
+
 data class ReplyVersion(val content: String, val speakerName: String? = null, val replyCharacterId: String? = null)
 
 const val MAX_REPLY_CHARACTER_BYTES = 8 * 1024 * 1024

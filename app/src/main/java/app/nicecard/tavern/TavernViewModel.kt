@@ -77,6 +77,7 @@ internal data class CardImport(
     val canSaveToLibrary: Boolean = false,
     val setup: ChatBackup? = null,
     val modelOverride: String? = null,
+    val openingSettings: OpeningChatSettings? = null,
 )
 
 internal enum class SendAction(val generation: ChatGeneration = ChatGeneration.Normal) {
@@ -576,6 +577,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         it.copy(imported = it.imported?.copy(openingRole = role))
     }
 
+    fun chooseOpeningSettings(settings: OpeningChatSettings) = mutable.update {
+        it.copy(imported = it.imported?.copy(openingSettings = settings))
+    }
+
     fun confirmImport(greeting: Int?) {
         val card = ui.value.imported ?: return
         work(R.string.error_storage) { createChat(card, greeting) }
@@ -583,8 +588,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     private suspend fun createChat(imported: CardImport, greeting: Int?) {
         val setup = imported.setup ?: ChatBackup(imported.bytes, emptyList(), generationSettings = ui.value.newChatGeneration)
-        val backup = setup.withOpening(imported.card, greeting, imported.openingRole)
-        openCreatedChat(backup, imported.card, imported.modelOverride)
+        val settings = imported.openingSettings
+        val configured = if (settings == null) setup else withContext(Dispatchers.IO) { settings.applyTo(setup) }
+        val backup = configured.withOpening(imported.card, greeting, imported.openingRole)
+        openCreatedChat(backup, imported.card, if (settings == null) imported.modelOverride else settings.modelOverride)
     }
 
     fun startPlainChat() {

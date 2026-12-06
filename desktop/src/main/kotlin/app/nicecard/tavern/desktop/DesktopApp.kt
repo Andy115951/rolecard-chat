@@ -91,6 +91,7 @@ import app.nicecard.tavern.MAX_REPLY_INSTRUCTIONS_LENGTH
 import app.nicecard.tavern.ModelCatalog
 import app.nicecard.tavern.ModelPreset
 import app.nicecard.tavern.ModelConnection
+import app.nicecard.tavern.OpeningChatSettings
 import app.nicecard.tavern.ModelEndpoint
 import app.nicecard.tavern.UserRole
 import app.nicecard.tavern.WorldInfo
@@ -128,6 +129,8 @@ import app.nicecard.tavern.ui.GenerationSettingsLabels
 import app.nicecard.tavern.ui.UserRoleDialog
 import app.nicecard.tavern.ui.UserRoleLabels
 import app.nicecard.tavern.ui.OpeningRolePicker
+import app.nicecard.tavern.ui.OpeningSettingsButton
+import app.nicecard.tavern.ui.OpeningSettingsLabels
 import app.nicecard.tavern.ui.SavedRolesDialog
 import app.nicecard.tavern.ui.SavedRolesLabels
 import app.nicecard.tavern.ui.displayName
@@ -826,6 +829,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                         enabled = !state.busy,
                         select = tavern::chooseOpeningRole,
                     )
+                    CharacterOpeningSettings(tavern, state, selection)
                 }
             },
             onBackToEdit = tavern::dismissCardSelection,
@@ -839,7 +843,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
             CardDialog(
                 selection, state.busy, state.feedback, state.savedUserRoles,
                 tavern::chooseOpeningRole, tavern::dismissCardSelection, tavern::confirmCard, { tavern.saveImportedCard() },
-            )
+            ) { CharacterOpeningSettings(tavern, state, selection) }
         }
     }
 }
@@ -2155,6 +2159,42 @@ private fun ConnectionTest.message(): String = when (this) {
 }
 
 @Composable
+private fun CharacterOpeningSettings(tavern: DesktopTavern, state: DesktopState, selection: CardSelection) {
+    val initial = OpeningChatSettings(
+        selection.modelOverride, selection.setup?.generationSettings ?: state.newChatGeneration, selection.setup?.worldInfo,
+    )
+    OpeningSettingsButton(
+        initial = initial,
+        current = selection.openingSettings ?: initial,
+        profiles = state.profiles,
+        labels = OpeningSettingsLabels(
+            title = tr("Chat settings", "会话设置"),
+            model = tr("Model", "模型"),
+            automaticModel = tr("Use default model", "使用默认模型"),
+            missingModel = tr("Model unavailable", "模型不可用"),
+            emptyModels = tr("No saved models.", "还没有保存的模型。"),
+            presets = tr("Generation presets", "生成预设"),
+            initialGeneration = tr("Use starting settings", "沿用初始设置"),
+            emptyPresets = tr("No saved generation presets.", "还没有保存的生成预设。"),
+            world = tr("Saved world books", "已保存的世界书"),
+            noBook = tr("No standalone book", "不使用独立世界书"),
+            originalBook = tr("Keep original book", "沿用原有世界书"),
+            emptyBooks = tr("No saved world books yet.", "还没有保存的世界书。"),
+            search = tr("Search options", "搜索选项"),
+            clear = tr("Clear", "清除"),
+            noMatches = tr("No options match your search.", "没有匹配的选项。"),
+            loadError = tr("Couldn’t load saved choices.", "无法读取已保存的选项。"),
+            back = tr("Back", "返回"),
+        ),
+        enabled = !state.busy,
+        connectionName = { connectionName(it) },
+        loadPresets = tavern::loadGenerationPresets,
+        loadBooks = tavern::loadSavedWorldBooks,
+        change = tavern::chooseOpeningSettings,
+    )
+}
+
+@Composable
 private fun CardDialog(
     selection: CardSelection,
     busy: Boolean,
@@ -2164,6 +2204,7 @@ private fun CardDialog(
     close: () -> Unit,
     confirm: (Int?) -> Unit,
     saveCard: () -> Unit,
+    openingSettings: @Composable () -> Unit,
 ) {
     var selected by remember(selection.bytes) { mutableStateOf<Int?>(0) }
     val portrait = selection.bytes.takeIf { CharacterCards.format(it) != CardFormat.Json }
@@ -2204,6 +2245,7 @@ private fun CardDialog(
                     enabled = !busy,
                     select = chooseRole,
                 )
+                openingSettings()
                 CharacterOpenings(
                     card = card, selected = selected, enabled = !busy,
                     openingLabel = { tr("Opening $it", "开场白 $it") },

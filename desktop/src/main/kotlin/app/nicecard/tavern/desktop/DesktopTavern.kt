@@ -31,6 +31,7 @@ import app.nicecard.tavern.MAX_USER_PERSONA_LENGTH
 import app.nicecard.tavern.ModelClient
 import app.nicecard.tavern.ModelCatalog
 import app.nicecard.tavern.ModelConnection
+import app.nicecard.tavern.OpeningChatSettings
 import app.nicecard.tavern.NextReplyCharacter
 import app.nicecard.tavern.ReplyCharacterCard
 import app.nicecard.tavern.MAX_REPLY_CHARACTER_BYTES
@@ -88,6 +89,7 @@ internal data class CardSelection(
     val canSaveToLibrary: Boolean = false,
     val setup: ChatBackup? = null,
     val modelOverride: String? = null,
+    val openingSettings: OpeningChatSettings? = null,
 )
 
 internal data class PendingLibraryRestore(val path: Path, val overview: LibraryBackupOverview)
@@ -561,6 +563,10 @@ internal class DesktopTavern(
         it.copy(cardSelection = it.cardSelection?.copy(openingRole = role))
     }
 
+    fun chooseOpeningSettings(settings: OpeningChatSettings) = state.update {
+        it.copy(cardSelection = it.cardSelection?.copy(openingSettings = settings))
+    }
+
     fun confirmCard(greeting: Int?) {
         val selection = state.value.cardSelection ?: return
         work(tr("Couldn’t save this character.", "无法保存角色。")) { createCharacterChat(selection, greeting) }
@@ -568,8 +574,12 @@ internal class DesktopTavern(
 
     private suspend fun createCharacterChat(selection: CardSelection, greeting: Int?) {
         val setup = selection.setup ?: ChatBackup(selection.bytes, emptyList(), generationSettings = state.value.newChatGeneration)
-        val backup = setup.withOpening(selection.card, greeting, selection.openingRole)
-        openNew(withContext(Dispatchers.IO) { storage.create(backup, modelOverride = selection.modelOverride) })
+        val settings = selection.openingSettings
+        val model = if (settings == null) selection.modelOverride else settings.modelOverride
+        openNew(withContext(Dispatchers.IO) {
+            val backup = (settings?.applyTo(setup) ?: setup).withOpening(selection.card, greeting, selection.openingRole)
+            storage.create(backup, modelOverride = model)
+        })
     }
 
     fun importConversation(path: Path, withCurrentCard: Boolean = false, onOpened: () -> Unit = {}): Job? =
