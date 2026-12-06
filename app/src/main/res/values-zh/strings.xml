@@ -495,6 +495,8 @@
     <string name="bookmark_message">收藏消息</string>
     <string name="remove_message_bookmark">取消收藏</string>
     <string name="message_bookmarked">已收藏</string>
+    <string name="bookmarks_memory_title">从收藏加入记忆</string>
+    <string name="bookmarks_memory_review">预览记忆（%1$d）</string>
     <string name="bookmarked_messages">已收藏的消息</string>
     <string name="no_bookmarked_messages">在消息操作中点「收藏消息」，就能在这里找到它。</string>
     <string name="quote_draft_title">缩减引用草稿</string>

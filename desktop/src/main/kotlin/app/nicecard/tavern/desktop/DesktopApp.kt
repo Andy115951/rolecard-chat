@@ -97,7 +97,7 @@ import app.nicecard.tavern.canExtendReply
 import app.nicecard.tavern.cleanConversationTitle
 import app.nicecard.tavern.conversationSearchCandidates
 import app.nicecard.tavern.chatDraftWithQuote
-import app.nicecard.tavern.memoryDraftWithMessage
+import app.nicecard.tavern.memoryDraftWithMessages
 import app.nicecard.tavern.recentReplySpeakers
 import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.ChatComposer
@@ -128,6 +128,7 @@ import app.nicecard.tavern.ui.OpeningRolePicker
 import app.nicecard.tavern.ui.SavedRolesDialog
 import app.nicecard.tavern.ui.SavedRolesLabels
 import app.nicecard.tavern.ui.displayName
+import app.nicecard.tavern.ui.BookmarkMemoryLabels
 import app.nicecard.tavern.ui.BookmarkedMessagesDialog
 import app.nicecard.tavern.ui.ChatMessageSearchDialog
 import app.nicecard.tavern.ui.ChatSearchNavigation
@@ -926,7 +927,7 @@ private fun ColumnScope.ChatPane(
     var editingCharacter by remember(active.summary.id) { mutableStateOf(false) }
     var worldInfoOpen by remember(active.summary.id) { mutableStateOf(false) }
     var memoryOpen by remember(active.summary.id) { mutableStateOf(false) }
-    var memoryMessageIndex by remember(active.summary.id) { mutableStateOf<Int?>(null) }
+    var memoryMessageIndices by remember(active.summary.id) { mutableStateOf(emptyList<Int>()) }
     var quoteMessageIndex by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var replyInstructionsOpen by remember(active.summary.id) { mutableStateOf(false) }
     var generationOpen by remember(active.summary.id) { mutableStateOf(false) }
@@ -1186,7 +1187,7 @@ private fun ColumnScope.ChatPane(
                 }) else null,
                 addToMemory = if (interactive && turn.content.isNotBlank()) ({
                     focus.clearFocus()
-                    memoryMessageIndex = index
+                    memoryMessageIndices = listOf(index)
                     memoryOpen = true
                 }) else null,
                 bookmarked = turn.bookmarked,
@@ -1441,6 +1442,17 @@ private fun ColumnScope.ChatPane(
             activeSearch = ""
             revealMessage(index)
         },
+        memoryLabels = BookmarkMemoryLabels(
+            title = tr("Add bookmarks to memory", "从收藏加入记忆"),
+            add = tr("Add to memory", "加入会话记忆"),
+            review = { count -> tr("Review notes ($count)", "预览记忆（$count）") },
+            back = tr("Back", "返回"),
+        ),
+        addToMemory = if (interactive) ({ indices ->
+            memoryMessageIndices = indices
+            bookmarksOpen = false
+            memoryOpen = true
+        }) else null,
     )
     if (continueCharacter || selectReplyCharacter) ChatCharacterPicker(
         title = if (selectReplyCharacter) tr("Choose next speaker", "选择下一位发言角色")
@@ -1577,23 +1589,28 @@ private fun ColumnScope.ChatPane(
         error = state.feedback?.takeIf { it == replyInstructionsSaveError() },
         scrollable = true,
     )
-    val memoryTurn = memoryMessageIndex?.let { turns.getOrNull(it) }
-    val closeMemory = { memoryOpen = false; memoryMessageIndex = null }
+    val memoryTurns = remember(turns, memoryMessageIndices) { memoryMessageIndices.mapNotNull(turns::getOrNull) }
+    val closeMemory = { memoryOpen = false; memoryMessageIndices = emptyList() }
     if (memoryOpen) EditMessageDialog(
         before = active.backup.memory,
-        initialText = memoryTurn?.let { turn ->
-            val speaker = turn.speakerName ?: if (turn.role == "user") user else assistant
-            memoryDraftWithMessage(active.backup.memory, speaker, turn.content)
-        } ?: active.backup.memory,
+        initialText = remember(active.backup.memory, memoryTurns, user, assistant) {
+            if (memoryTurns.isEmpty()) active.backup.memory else memoryDraftWithMessages(
+                active.backup.memory,
+                memoryTurns.map { turn ->
+                    val speaker = turn.speakerName ?: if (turn.role == "user") user else assistant
+                    speaker to turn.content
+                },
+            )
+        },
         maxLength = MAX_CONVERSATION_MEMORY_LENGTH,
         trimText = true,
         labels = EditMessageLabels(
             title = tr("Conversation memory", "会话记忆"),
-            hint = if (memoryTurn == null) tr(
+            hint = if (memoryTurns.isEmpty()) tr(
                 "Saved notes guide future replies. To clear them, empty the field and save.",
                 "保存的笔记用于后续回复。留空并保存即可清除。",
             ) else tr(
-                "Review the added message and your existing notes before saving.",
+                "Review the added messages and your existing notes before saving.",
                 "检查加入的消息和原有笔记后再保存。",
             ),
             field = tr("Memory notes", "记忆笔记"),
@@ -1609,7 +1626,8 @@ private fun ColumnScope.ChatPane(
         allowEmpty = true,
         saving = state.busy,
         error = state.feedback?.takeIf { it == memorySaveError() },
-        suggestion = if (memoryTurn != null || turns.isEmpty()) null else EditMessageSuggestion(
+        scrollable = true,
+        suggestion = if (memoryTurns.isNotEmpty() || turns.isEmpty()) null else EditMessageSuggestion(
             action = tr("Draft from chat", "根据对话起草"),
             stop = tr("Stop drafting", "停止起草"),
             pending = tr("Drafting memory…", "正在起草会话记忆…"),

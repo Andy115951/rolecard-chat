@@ -314,11 +314,16 @@ private fun recentHistory(
     return RecentHistory(turns.asReversed())
 }
 
-fun memoryDraftWithMessage(notes: String, speaker: String, content: String): String = buildString {
+fun memoryDraftWithMessage(notes: String, speaker: String, content: String): String =
+    memoryDraftWithMessages(notes, listOf(speaker to content))
+
+fun memoryDraftWithMessages(notes: String, messages: List<Pair<String, String>>): String = buildString {
     append(notes.trimEnd())
-    if (isNotEmpty()) append("\n\n")
-    append('[').append(cleanConversationTitle(speaker)).append("]\n")
-    append(content.trimEnd())
+    for ((speaker, content) in messages) {
+        if (isNotEmpty()) append("\n\n")
+        append('[').append(cleanConversationTitle(speaker)).append("]\n")
+        append(content.trimEnd())
+    }
 }
 
 internal fun memoryDraftContext(

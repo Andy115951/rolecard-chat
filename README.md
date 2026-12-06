@@ -156,6 +156,8 @@ Open **More → Chat settings → Conversation memory** to keep important notes 
 
 Choose **Message actions → Add to memory** to append the message and its speaker to the notes editor. Edit the combined notes and choose **Save** to use them. Shorten the notes if they exceed the 4,000-character limit.
 
+To add several messages at once, open **More → Bookmarked messages → Add to memory**, select the messages, and choose **Review notes**. The editor appends the selected messages and their speakers to your existing notes in conversation order. Review and save the notes when ready.
+
 Choose **More → Chat settings → Reply instructions** to set the language, tone, or format of replies in a free chat or character chat. The saved instructions apply to future replies in this chat. You can enter up to 2,000 characters or save an empty field to clear them. Branches and ZIP backups carry their own copy.
 
 Choose **More → Chat settings → Request preview** to see the messages prepared for the model, including the current draft, matched world info and the history that fits your settings. Expand **Show included world info** to see which entries made it into the request, their source, and what triggered them. Use the action menu at the top to switch between sending the draft, replying to the last message, generating the next reply, regenerating, or continuing, when available. Regenerating and continuing preview the character settings used for the latest reply. Opening or switching previews keeps your draft on the device.

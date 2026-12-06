@@ -119,6 +119,7 @@ import app.nicecard.tavern.ui.OpeningRolePicker
 import app.nicecard.tavern.ui.SavedRolesDialog
 import app.nicecard.tavern.ui.SavedRolesLabels
 import app.nicecard.tavern.ui.displayName
+import app.nicecard.tavern.ui.BookmarkMemoryLabels
 import app.nicecard.tavern.ui.BookmarkedMessagesDialog
 import app.nicecard.tavern.ui.ChatMessageSearchDialog
 import app.nicecard.tavern.ui.ChatSearchNavigation
@@ -1233,7 +1234,7 @@ private fun ConversationScreen(
     var editingCharacter by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var worldInfoOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var memoryOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
-    var memoryMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
+    var memoryMessageIds by rememberSaveable(chat.conversation.id) { mutableStateOf(arrayListOf<Long>()) }
     var quoteMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var replyInstructionsOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var generationOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
@@ -1508,7 +1509,7 @@ private fun ConversationScreen(
                         }) else null,
                         addToMemory = if (interactive && message.content.isNotBlank()) ({
                             focus.clearFocus()
-                            memoryMessageId = message.id
+                            memoryMessageIds = arrayListOf(message.id)
                             memoryOpen = true
                         }) else null,
                         bookmarked = message.bookmarked,
@@ -1743,6 +1744,17 @@ private fun ConversationScreen(
             activeSearch = ""
             revealMessage(index)
         },
+        memoryLabels = BookmarkMemoryLabels(
+            title = stringResource(R.string.bookmarks_memory_title),
+            add = stringResource(R.string.add_message_to_memory),
+            review = { count -> stringResource(R.string.bookmarks_memory_review, count) },
+            back = stringResource(R.string.back),
+        ),
+        addToMemory = if (interactive) ({ indices ->
+            memoryMessageIds = ArrayList(indices.map { chat.messages[it].id })
+            bookmarksOpen = false
+            memoryOpen = true
+        }) else null,
     )
     if (continueCharacter || selectReplyCharacter) ChatCharacterPicker(
         title = stringResource(if (selectReplyCharacter) R.string.select_reply_character else R.string.continue_character),
@@ -1871,19 +1883,29 @@ private fun ConversationScreen(
         error = state.error?.takeIf { it == R.string.error_reply_instructions_save }?.let { stringResource(it) },
         scrollable = true,
     )
-    val memoryMessage = memoryMessageId?.let { id -> chat.messages.firstOrNull { it.id == id } }
-    val closeMemory = { memoryOpen = false; memoryMessageId = null }
+    val memoryMessages = remember(chat.messages, memoryMessageIds) {
+        if (memoryMessageIds.isEmpty()) emptyList() else {
+            val ids = memoryMessageIds.toSet()
+            chat.messages.filter { it.id in ids }
+        }
+    }
+    val closeMemory = { memoryOpen = false; memoryMessageIds = arrayListOf() }
     if (memoryOpen) EditMessageDialog(
         before = chat.conversation.memory,
-        initialText = memoryMessage?.let { message ->
-            val speaker = message.speakerName ?: if (message.role == "user") user else assistant
-            memoryDraftWithMessage(chat.conversation.memory, speaker, message.content)
-        } ?: chat.conversation.memory,
+        initialText = remember(chat.conversation.memory, memoryMessages, user, assistant) {
+            if (memoryMessages.isEmpty()) chat.conversation.memory else memoryDraftWithMessages(
+                chat.conversation.memory,
+                memoryMessages.map { message ->
+                    val speaker = message.speakerName ?: if (message.role == "user") user else assistant
+                    speaker to message.content
+                },
+            )
+        },
         maxLength = MAX_CONVERSATION_MEMORY_LENGTH,
         trimText = true,
         labels = EditMessageLabels(
             title = stringResource(R.string.conversation_memory),
-            hint = stringResource(if (memoryMessage == null) R.string.memory_hint else R.string.memory_add_message_hint),
+            hint = stringResource(if (memoryMessages.isEmpty()) R.string.memory_hint else R.string.memory_add_message_hint),
             field = stringResource(R.string.memory_notes),
             lengthWarning = stringResource(R.string.memory_limit, MAX_CONVERSATION_MEMORY_LENGTH),
             confirm = stringResource(R.string.save_chat_title),
@@ -1894,7 +1916,8 @@ private fun ConversationScreen(
         allowEmpty = true,
         saving = state.working,
         error = if (state.error == R.string.error_memory_save) stringResource(R.string.error_memory_save) else null,
-        suggestion = if (memoryMessage != null || chat.messages.isEmpty()) null else EditMessageSuggestion(
+        scrollable = true,
+        suggestion = if (memoryMessages.isNotEmpty() || chat.messages.isEmpty()) null else EditMessageSuggestion(
             action = stringResource(R.string.memory_draft),
             stop = stringResource(R.string.memory_draft_stop),
             pending = stringResource(R.string.memory_draft_pending),

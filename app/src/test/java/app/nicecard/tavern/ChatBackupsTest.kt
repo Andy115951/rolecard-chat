@@ -33,6 +33,23 @@ class ChatBackupsTest {
         assertTrue(memoryDraftWithMessage(before, "Iona", longMessage).endsWith(longMessage))
     }
 
+    @Test
+    fun preparesSeveralBookmarkedMessagesForMemoryReviewInOrder() {
+        val notes = "The archive closes at dusk."
+        val selections = listOf(
+            "Iona\nVale" to "Use the blue key.\n    map.txt",
+            "Mira" to "I’ll bring it to the gate.",
+        )
+        val draft = memoryDraftWithMessages(notes, selections)
+        assertEquals(
+            "The archive closes at dusk.\n\n[Iona Vale]\nUse the blue key.\n    map.txt\n\n[Mira]\nI’ll bring it to the gate.",
+            draft,
+        )
+        val restored = roundTrip(ChatBackup(null, emptyList(), memory = draft))
+        assertEquals(draft, restored.memory)
+        assertTrue(chatContext(null, emptyList(), memory = restored.memory).first().content.contains(draft))
+    }
+
     private val turns = listOf(ChatTurn("assistant", "欢迎"), ChatTurn("user", "Hello"))
 
     @Test

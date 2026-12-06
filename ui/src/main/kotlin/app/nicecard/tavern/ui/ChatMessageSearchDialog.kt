@@ -5,10 +5,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -19,13 +22,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -35,6 +42,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.ChatMessageMatch
 import app.nicecard.tavern.MessageSearchMatch
 import app.nicecard.tavern.findChatMessages
@@ -165,8 +173,15 @@ private fun ChatSearchNavigationButton(glyph: String, label: String, enabled: Bo
     }
 }
 
+internal data class BookmarkMemoryLabels(
+    val title: String,
+    val add: String,
+    val review: @Composable (Int) -> String,
+    val back: String,
+)
+
 @Composable
-fun BookmarkedMessagesDialog(
+internal fun BookmarkedMessagesDialog(
     title: String,
     empty: String,
     closeLabel: String,
@@ -175,28 +190,82 @@ fun BookmarkedMessagesDialog(
     content: (Int) -> String,
     close: () -> Unit,
     select: (Int) -> Unit,
+    memoryLabels: BookmarkMemoryLabels,
+    addToMemory: ((List<Int>) -> Unit)?,
 ) {
+    var selecting by rememberSaveable { mutableStateOf(false) }
+    var selection by rememberSaveable { mutableStateOf(arrayListOf<Int>()) }
+    val back = {
+        selecting = false
+        selection = arrayListOf()
+    }
+    val choosing = selecting && addToMemory != null
+    val eligible = if (choosing || addToMemory != null) indices.filter { content(it).isNotBlank() } else emptyList()
+    val selected = remember(eligible, selection) { selection.toSet().intersect(eligible.toSet()) }
+    val rows = if (choosing) eligible else indices
     AlertDialog(
-        onDismissRequest = close,
-        title = { Text(title) },
+        onDismissRequest = if (choosing) back else close,
+        modifier = if (choosing) Modifier.widthIn(max = 540.dp).fillMaxWidth(0.9f) else Modifier,
+        properties = DialogProperties(usePlatformDefaultWidth = !choosing),
+        title = { Text(if (choosing) memoryLabels.title else title) },
         text = {
-            if (indices.isEmpty()) Text(empty)
-            else LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                items(indices, key = { it }) { index ->
-                    MessageLocationItem(speaker(index), { select(index) }) {
-                        val message = content(index)
-                        val excerpt = message.take(240).trimEnd { it.isHighSurrogate() }
-                        Text(
-                            excerpt + if (excerpt.length < message.length) "…" else "",
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+            if (rows.isEmpty()) Text(empty)
+            else LazyColumn(
+                Modifier.heightIn(max = 360.dp),
+                verticalArrangement = Arrangement.spacedBy(if (choosing) 4.dp else 0.dp),
+            ) {
+                items(rows, key = { it }) { index ->
+                    val message = content(index)
+                    val name = speaker(index)
+                    if (choosing) {
+                        val checked = index in selected
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .toggleable(checked, role = Role.Checkbox, onValueChange = { value ->
+                                    selection = ArrayList(if (value) selected + index else selected - index)
+                                })
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked, onCheckedChange = null)
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(name, style = MaterialTheme.typography.labelMedium)
+                                BookmarkExcerpt(message)
+                            }
+                        }
+                    } else {
+                        MessageLocationItem(name, { select(index) }) { BookmarkExcerpt(message) }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = close) { Text(closeLabel) } },
+        confirmButton = {
+            if (choosing) TextButton(
+                onClick = { addToMemory?.invoke(selected.sorted()) },
+                enabled = selected.isNotEmpty(),
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(memoryLabels.review(selected.size)) }
+            else TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text(closeLabel) }
+        },
+        dismissButton = {
+            if (choosing) TextButton(onClick = back, modifier = Modifier.heightIn(min = 48.dp)) { Text(memoryLabels.back) }
+            else if (eligible.isNotEmpty()) TextButton(
+                onClick = { selecting = true },
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(memoryLabels.add) }
+        },
+    )
+}
+
+@Composable
+private fun BookmarkExcerpt(message: String) {
+    val excerpt = message.take(240).trimEnd { it.isHighSurrogate() }
+    Text(
+        excerpt + if (excerpt.length < message.length) "…" else "",
+        style = MaterialTheme.typography.bodyMedium,
+        maxLines = 3,
+        overflow = TextOverflow.Ellipsis,
     )
 }
 

@@ -101,7 +101,7 @@
     <string name="error_embedded_world_info_save">Couldn’t update the card’s world info entry.</string>
     <string name="conversation_memory">Conversation memory</string>
     <string name="memory_hint">Saved notes guide future replies. To clear them, empty the field and save.</string>
-    <string name="memory_add_message_hint">Review the added message and your existing notes before saving.</string>
+    <string name="memory_add_message_hint">Review the added messages and your existing notes before saving.</string>
     <string name="reply_instructions">Reply instructions</string>
     <string name="reply_instructions_field">How to reply</string>
     <string name="reply_instructions_hint">Set the language, tone, or format for replies in this chat. Save an empty field to clear the instructions.</string>
@@ -495,6 +495,8 @@
     <string name="bookmark_message">Bookmark message</string>
     <string name="remove_message_bookmark">Remove bookmark</string>
     <string name="message_bookmarked">Bookmarked</string>
+    <string name="bookmarks_memory_title">Add bookmarks to memory</string>
+    <string name="bookmarks_memory_review">Review notes (%1$d)</string>
     <string name="bookmarked_messages">Bookmarked messages</string>
     <string name="no_bookmarked_messages">Bookmark a message from its actions menu to find it here.</string>
     <string name="quote_draft_title">Shorten quoted draft</string>
