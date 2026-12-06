@@ -72,13 +72,14 @@ object ChatImports {
         return ChatImportResult(added, failures)
     }
 
+    private data class ImportedMessage(val turn: ChatTurn, val sourceName: String?, val replies: List<ReplyVersion>)
+
     fun readSillyTavern(source: InputStream, filename: String?, originalCard: ByteArray? = null): ChatBackup = source.use {
         val text = it.readBounded(MAX_JSONL_BYTES).decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
-        val turns = mutableListOf<ChatTurn>()
-        val alternatives = mutableMapOf<Int, List<String>>()
-        val alternativeSpeakers = mutableMapOf<Int, List<String?>>()
+        val messages = mutableListOf<ImportedMessage>()
         var firstLine = true
-        var assistantName: String? = null
+        var firstAssistantName: String? = null
+        var groupTranscript = false
         for (line in text.lineSequence()) {
             if (line.isBlank()) continue
             val parser = JSONTokener(line)
@@ -96,26 +97,35 @@ object ChatImports {
             val body = entry.get("mes") as? String ?: error("Invalid message text")
             require(body.length <= ChatBackups.MAX_TURN_CHARS)
             if (body.isBlank()) continue
-            require(turns.size < ChatBackups.MAX_TURNS)
-            if (user) {
-                turns += ChatTurn("user", body)
-                continue
+            require(messages.size < ChatBackups.MAX_TURNS)
+
+            val name = normalizedSpeaker(entry.opt("name"))
+            if (!user) {
+                // Group records carry an original avatar. Older exports can have only the speaker names.
+                val hasAvatar = (entry.opt("original_avatar") as? String)?.isNotBlank() == true
+                val differentName = name != null && firstAssistantName?.equals(name, ignoreCase = true) == false
+                groupTranscript = groupTranscript || hasAvatar || differentName
+                if (firstAssistantName == null) firstAssistantName = name
             }
-            val name = (entry.opt("name") as? String)?.trim()?.ifBlank { null }
-            if (name != null) {
-                require(assistantName == null || assistantName.equals(name, ignoreCase = true))
-                assistantName = name
-            }
-            val selected = ReplyVersion(body, entry.readSpeaker())
-            val replies = readReplies(entry, selected)
-            if (replies.size > 1) {
-                alternatives[turns.size] = replies.map { it.content }
-                val speakers = replies.map { it.speakerName }
-                if (speakers.any { it != selected.speakerName }) alternativeSpeakers[turns.size] = speakers
-            }
-            turns += ChatTurn("assistant", selected.content, selected.speakerName)
+            val speaker = entry.readSpeaker()
+            val turn = ChatTurn(if (user) "user" else "assistant", body, speaker)
+            val replies = if (user) emptyList() else readReplies(entry, ReplyVersion(body, speaker))
+            messages += ImportedMessage(turn, name, replies)
         }
-        require(turns.isNotEmpty())
+        require(messages.isNotEmpty())
+
+        val alternatives = mutableMapOf<Int, List<String>>()
+        val alternativeSpeakers = mutableMapOf<Int, List<String?>>()
+        val turns = messages.mapIndexed { index, (turn, sourceName, replies) ->
+            val defaultSpeaker = sourceName.takeIf { groupTranscript }
+            val speaker = turn.speakerName ?: defaultSpeaker
+            if (replies.size > 1) {
+                alternatives[index] = replies.map(ReplyVersion::content)
+                val speakers = replies.map { it.speakerName ?: defaultSpeaker }
+                if (speakers.any { it != speaker }) alternativeSpeakers[index] = speakers
+            }
+            turn.copy(speakerName = speaker)
+        }
         val label = filename?.substringAfterLast('/')?.substringAfterLast('\\')
         val stem = if (label?.endsWith(".jsonl", ignoreCase = true) == true) label.dropLast(6) else label
         val title = stem?.let(::cleanConversationTitle)?.ifBlank { null }

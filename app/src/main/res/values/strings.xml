@@ -391,8 +391,8 @@
     <string name="restore_library_action">Restore</string>
     <string name="error_library_restore">Couldn’t restore the library backup. Check the file and try again.</string>
     <string name="card_exported">Character card saved.</string>
-    <string name="error_import_history">Couldn’t import this chat. Choose a NiceCard ZIP backup or a one-on-one SillyTavern JSONL file up to 8 MB.</string>
-    <string name="error_import_sillytavern_history">Couldn’t import this chat. Choose a one-on-one SillyTavern JSONL file up to 8 MB.</string>
+    <string name="error_import_history">Couldn’t import this chat. Choose a NiceCard ZIP backup or a SillyTavern JSONL file up to 8 MB.</string>
+    <string name="error_import_sillytavern_history">Couldn’t import this chat. Choose a SillyTavern JSONL file up to 8 MB.</string>
     <string name="error_export">Couldn’t save the complete export. Check the destination and available space.</string>
     <string name="regenerate">Regenerate reply</string>
     <string name="regenerate_stopped">Stopped. Your previous reply is still here.</string>

@@ -226,11 +226,10 @@ const val MAX_USER_PERSONA_LENGTH = 2_000
 const val MAX_REPLY_INSTRUCTIONS_LENGTH = 2_000
 private const val OMITTED_PREFIX = "[Earlier part of this message omitted]\n"
 private const val SPEAKER_GUIDANCE =
-    "A leading [Speaker: …] line identifies who spoke an earlier assistant message. Use the current role for new replies. " +
+    "A leading [Speaker: …] line identifies who spoke in the conversation. Use the current role for new replies. " +
         "When continuing a marked reply from where it ended, write in its original speaker's voice."
 
 internal fun ChatTurn.historicalSpeakerPrefix(): String {
-    if (role != "assistant") return ""
     val name = speakerName?.let(::cleanConversationTitle).orEmpty()
     return if (name.isEmpty()) "" else "[Speaker: $name]\n"
 }
@@ -283,8 +282,8 @@ internal fun memoryDraftContext(
     val user = cleanConversationTitle(userName).ifBlank { DEFAULT_USER_NAME }
     val assistant = cleanConversationTitle(assistantName).ifBlank { "Assistant" }
     fun speakerPrefix(turn: ChatTurn): String {
-        val name = if (turn.role == "user") user else {
-            turn.speakerName?.let(::cleanConversationTitle).orEmpty().ifBlank { assistant }
+        val name = turn.speakerName?.let(::cleanConversationTitle).orEmpty().ifBlank {
+            if (turn.role == "user") user else assistant
         }
         return "[$name] "
     }

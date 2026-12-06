@@ -169,7 +169,7 @@ object ChatBackups {
             require(turn.role in roles && turn.content.length <= MAX_TURN_CHARS)
             contentLength += turn.content.length
             require(contentLength <= MAX_METADATA)
-            require(turn.speakerName == null || turn.role == "assistant" && turn.speakerName == normalizedSpeaker(turn.speakerName))
+            require(turn.speakerName == normalizedSpeaker(turn.speakerName))
             val message = JSONObject().put("role", turn.role).put("content", turn.content)
                 .put("speakerName", turn.speakerName)
             if (turn.bookmarked) message.put("bookmarked", true)
@@ -328,7 +328,7 @@ object ChatBackups {
         val role = message.getString("role")
         val content = message.get("content") as String
         require(role in roles && content.length <= MAX_TURN_CHARS)
-        val speakerName = if (role == "assistant") normalizedSpeaker(message.opt("speakerName")) else null
+        val speakerName = normalizedSpeaker(message.opt("speakerName"))
         return ChatTurn(role, content, speakerName, bookmarked = message.opt("bookmarked") == true)
     }
 

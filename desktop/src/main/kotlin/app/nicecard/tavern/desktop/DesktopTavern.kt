@@ -505,8 +505,8 @@ internal class DesktopTavern(
         if (files.isEmpty()) return null
         val error = if (readCharacterSource == null) {
             tr(
-                "Couldn’t import this chat. Choose a NiceCard ZIP backup or a one-on-one SillyTavern JSONL file up to 8 MB.",
-                "无法导入。请选择好人卡 ZIP 备份，或不超过 8 MB 的酒馆单聊 JSONL 文件。",
+                "Couldn’t import this chat. Choose a NiceCard ZIP backup or a SillyTavern JSONL file up to 8 MB.",
+                "无法导入。请选择好人卡 ZIP 备份，或不超过 8 MB 的酒馆 JSONL 文件。",
             )
         } else {
             sillyTavernHistoryImportError()
@@ -1181,8 +1181,8 @@ internal fun interruptedReplySaved() =
     tr("Connection lost. Text saved.", "连接中断，已保存部分回复。")
 
 internal fun sillyTavernHistoryImportError() = tr(
-    "Couldn’t import this chat. Choose a one-on-one SillyTavern JSONL file up to 8 MB.",
-    "无法导入。请选择不超过 8 MB 的酒馆单聊 JSONL 文件。",
+    "Couldn’t import this chat. Choose a SillyTavern JSONL file up to 8 MB.",
+    "无法导入。请选择不超过 8 MB 的酒馆 JSONL 文件。",
 )
 
 internal fun libraryCardImportError() = tr("Couldn’t import this card. Choose a PNG, JSON, or CHARX card.", "无法导入此角色卡。请选择 PNG、JSON 或 CHARX 角色卡。")

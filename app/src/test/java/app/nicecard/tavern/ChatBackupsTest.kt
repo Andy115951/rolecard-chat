@@ -447,6 +447,69 @@ class ChatBackupsTest {
     }
 
     @Test
+    fun importsAndBacksUpGroupHistoryWithParticipantNamesAndReplies() {
+        val input = requireNotNull(javaClass.getResourceAsStream("/archive-group-history.jsonl")).use { it.readBytes() }
+        val history = ChatImports.read(input.inputStream(), "Archive circle.jsonl")
+        val turns = listOf(
+            ChatTurn("assistant", "The archive is open.", "Iona"),
+            ChatTurn("user", "Where is the blue atlas?", "Mira"),
+            ChatTurn("assistant", "I moved it to the desk.", "Arden"),
+            ChatTurn("assistant", "I'll check the desk.", "Iona"),
+            ChatTurn("user", "I'll come with you.", "The visitor"),
+        )
+        val variants = listOf(ReplyVersion("Try the tower.", "Arden"), ReplyVersion("I moved it to the desk.", "Arden"))
+        assertEquals("Archive circle", history.title)
+        assertNull(history.originalCard)
+        assertEquals(turns, history.turns)
+        assertEquals(variants, history.versionsAt(2))
+        assertEquals(history, roundTrip(history))
+
+        val older = input.decodeToString().lineSequence().filter(String::isNotBlank).drop(1)
+            .map { JSONObject(it).apply { remove("original_avatar") }.toString() }.joinToString("\n")
+        assertEquals(history, ChatImports.read(older.byteInputStream(), "Archive circle.jsonl"))
+
+        val exported = ByteArrayOutputStream()
+        ChatExports.write(exported, history, ChatExportFormat.SillyTavern)
+        assertEquals(history, ChatImports.read(exported.toByteArray().inputStream(), "Archive circle.jsonl"))
+
+        val markdown = ByteArrayOutputStream()
+        ChatExports.write(markdown, history, ChatExportFormat.Markdown)
+        assertEquals(
+            listOf("**Iona**", "**Mira**", "**Arden**", "**Iona**", "**The visitor**"),
+            markdown.toString(Charsets.UTF_8.name()).lines().filter { it.startsWith("**") },
+        )
+
+        val card = CharacterCards.create("Iona", "An archivist.", "unused opening")
+        val continued = ChatImports.readForCharacter(
+            input.inputStream(), "Archive circle.jsonl", ChatBackup(card, emptyList(), userName = "A new visitor"),
+        )
+        assertArrayEquals(card, continued.originalCard)
+        assertEquals(turns, continued.turns)
+        val request = ChatPrompt(
+            CharacterCards.read(card), continued.userName, null, "", "", HistoryLength.Standard, "",
+        ).preview(continued.turns, "Let's go.").messages
+        assertTrue(request.first().content.contains("Character: Iona"))
+        assertTrue(request.first().content.contains("User name: A new visitor"))
+        assertEquals(
+            listOf(
+                ChatTurn("assistant", "[Speaker: Iona]\nThe archive is open."),
+                ChatTurn("user", "[Speaker: Mira]\nWhere is the blue atlas?"),
+                ChatTurn("assistant", "[Speaker: Arden]\nI moved it to the desk.\n\n[Speaker: Iona]\nI'll check the desk."),
+                ChatTurn("user", "[Speaker: The visitor]\nI'll come with you."),
+                ChatTurn("user", "Let's go."),
+            ),
+            request.drop(1).map { ChatTurn(it.role, it.content) },
+        )
+    }
+
+    @Test
+    fun keepsTheNameWhenOnlyOneGroupMemberHasSpoken() {
+        val line = """{"name":"Iona","is_user":false,"original_avatar":"iona.png","mes":"The archive is open."}"""
+        val restored = ChatImports.read(line.byteInputStream(), "An opening.jsonl")
+        assertEquals(listOf(ChatTurn("assistant", "The archive is open.", "Iona")), restored.turns)
+    }
+
+    @Test
     fun exportsSillyTavernRowsWithTheSelectedSwipeAndOriginalText() {
         val card = requireNotNull(javaClass.getResourceAsStream("/moonlit-archive.json")).use { it.readBytes() }
         val selected = "夜空🌙\n\"The moon is up.\""
@@ -569,10 +632,9 @@ class ChatBackupsTest {
     }
 
     @Test
-    fun rejectsMalformedAndMultipleCharacterHistoryWithoutReturningPartialMessages() {
+    fun rejectsMalformedHistoryWithoutReturningPartialMessages() {
         val first = """{"name":"Arden","is_user":false,"mes":"First"}"""
-        val other = """{"name":"Iona","is_user":false,"mes":"Second"}"""
-        for (file in listOf("$first\n$other", "$first\ntruncated", "$first unexpected", """{"chat_metadata":{}}""")) {
+        for (file in listOf("$first\ntruncated", "$first unexpected", """{"chat_metadata":{}}""")) {
             assertThrows(Exception::class.java) {
                 ChatImports.read(file.byteInputStream(), "history.jsonl")
             }
