@@ -92,6 +92,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ChatImagePreview
@@ -155,6 +158,8 @@ import app.nicecard.tavern.ui.CharacterCardInfoLabels
 import app.nicecard.tavern.ui.CharacterLabels
 import app.nicecard.tavern.ui.CharacterNoteLabels
 import app.nicecard.tavern.ui.MessageBubble
+import app.nicecard.tavern.ui.MessageSpeechAction
+import app.nicecard.tavern.ui.ReplySpeechBar
 import app.nicecard.tavern.ui.ReplyVersionDeleteLabels
 import app.nicecard.tavern.ui.ReplyVersionsDialog
 import app.nicecard.tavern.ui.ReplyVersionsLabels
@@ -1388,6 +1393,24 @@ private fun ConversationScreen(
         focusDraft = true
     }
     val scope = rememberCoroutineScope()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val speaker = remember(chat.conversation.id, context.applicationContext) { AndroidReplySpeaker(context) }
+    val speech = remember(scope, speaker) { ReplySpeech<Long>(scope, speaker::speak) }
+    val speechState by speech.state.collectAsStateWithLifecycle()
+    DisposableEffect(lifecycle, speech, speaker) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) speech.stop()
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            speech.stop()
+            speaker.close()
+        }
+    }
+    LaunchedEffect(speech, chat.messages) {
+        speech.stopIfChanged { id -> chat.messages.firstOrNull { it.id == id }?.content }
+    }
     fun revealMessage(index: Int) {
         highlightedMessageId = chat.messages.getOrNull(index)?.id ?: return
         val bottomItems = if (state.streaming) 2 else 1
@@ -1580,6 +1603,9 @@ private fun ConversationScreen(
                         own,
                         labels = messageLabels,
                         copy = copy.takeIf { message.content.isNotBlank() },
+                        speechAction = if (own || message.content.isBlank()) null else MessageSpeechAction(
+                            stringResource(if (speechState.message == message.id) R.string.stop_reading_reply else R.string.read_reply),
+                        ) { speech.toggle(message.id, message.content) },
                         attachment = message.image?.let { image ->
                             { ChatImagePreview(image, stringResource(R.string.chat_image), ::decodeChatImage,
                                 Modifier.widthIn(max = 260.dp).fillMaxWidth().height(if (compactHeight) 104.dp else 168.dp)) }
@@ -1737,6 +1763,19 @@ private fun ConversationScreen(
                 modifier = Modifier.padding(horizontal = 12.dp).heightIn(min = 48.dp),
             ) { Text(stringResource(R.string.saved_reply_characters)) }
         }
+        ReplySpeechBar(
+            state = speechState,
+            reading = stringResource(R.string.reading_reply),
+            stopLabel = stringResource(R.string.stop_reading_reply),
+            dismissLabel = stringResource(R.string.preview_close),
+            error = when (speechState.issue) {
+                SpeechIssue.Empty -> stringResource(R.string.speech_empty)
+                SpeechIssue.VoiceUnavailable -> stringResource(R.string.speech_voice_unavailable)
+                SpeechIssue.PlaybackFailed -> stringResource(R.string.speech_playback_failed)
+                null -> null
+            },
+            stop = speech::stop,
+        )
         key(chat.conversation.id) {
             ChatComposer(
                 state.draft,

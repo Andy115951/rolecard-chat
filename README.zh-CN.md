@@ -186,6 +186,10 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 桌面聊天文件保存在应用的 Application Support 目录，连接配置使用 macOS 钥匙串。Android 与 macOS 可以用同一种 ZIP 备份迁移会话。
 
+### 朗读回复
+
+在已完成的回复上打开「消息操作 → 朗读」。点输入框上方的「停止朗读」即可结束。朗读使用已安装的系统语音，已保存的聊天无需连接模型就能朗读。安卓提示缺少语音时，请安装回复语言对应的离线语音。
+
 ### 常用短语
 
 在聊天中打开「发送选项 → 常用短语」，可以新建短语，也可以把当前草稿保存为短语。选择短语后，内容会追加到草稿，仍可编辑后再发送。在同一个列表里可以搜索、编辑或移除短语。好人卡整库备份会保留短语。导入 SillyTavern 账户备份时，快捷回复集里的纯文字条目也会进入常用短语。 [SillyTavern 快捷回复](https://docs.sillytavern.app/usage/st-script/#quick-replies-script-library-and-auto-execution)

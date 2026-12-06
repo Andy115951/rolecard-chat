@@ -45,6 +45,8 @@ import app.nicecard.tavern.MessageStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+data class MessageSpeechAction(val label: String, val perform: () -> Unit)
+
 data class MessageLabels(
     val actions: String,
     val copy: String,
@@ -86,6 +88,7 @@ fun MessageBubble(
     bookmarked: Boolean = false,
     toggleBookmark: (() -> Unit)? = null,
     attachment: (@Composable () -> Unit)? = null,
+    speechAction: MessageSpeechAction? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val destination = remember(content) { mutableStateOf<String?>(null) }
@@ -121,7 +124,7 @@ fun MessageBubble(
                     }
                     if (copy != null || edit != null || branch != null || continueReply != null ||
                         nextReply != null || reuseSpeaker != null || delete != null || replyVersions != null ||
-                        addToMemory != null || quote != null || toggleBookmark != null
+                        addToMemory != null || quote != null || toggleBookmark != null || speechAction != null
                     ) {
                         MessageActions(
                             labels, if (own) labels.edit else labels.editReply,
@@ -130,6 +133,7 @@ fun MessageBubble(
                             toggleBookmark = toggleBookmark,
                             reuseSpeaker = reuseSpeaker,
                             replyVersions = replyVersions,
+                            speechAction = speechAction,
                         )
                     }
                 }
@@ -166,6 +170,7 @@ private fun MessageActions(
     toggleBookmark: (() -> Unit)?,
     reuseSpeaker: (() -> Unit)?,
     replyVersions: (() -> Unit)?,
+    speechAction: MessageSpeechAction?,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
@@ -176,6 +181,10 @@ private fun MessageActions(
             Text("⋯", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.headlineSmall)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (speechAction != null) DropdownMenuItem(
+                text = { Text(speechAction.label) },
+                onClick = { open = false; speechAction.perform() },
+            )
             if (copy != null) DropdownMenuItem(
                 text = { Text(labels.copy) },
                 onClick = { open = false; copy() },

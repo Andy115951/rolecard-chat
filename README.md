@@ -186,6 +186,10 @@ On Apple silicon macOS, install a full JDK 21 and run `./gradlew :desktop:runLoc
 
 Desktop chat files live in the app’s Application Support folder. The connection is stored in macOS Keychain. The same ZIP backup format moves conversations between Android and macOS.
 
+### Read replies aloud
+
+Open **Message actions → Read aloud** on a completed reply. Use **Stop reading** above the message box to end playback. Playback uses an installed system voice and works for saved chats without a model connection. On Android, install an offline voice for the reply’s language if prompted.
+
 ### Quick phrases
 
 Open **Send options → Quick phrases** in a chat to create reusable text or save the current draft as a phrase. Choose a phrase to append it to the current draft, where you can edit it before sending. Search, edit, and remove phrases from the same list. Full NiceCard library backups include quick phrases. When you import a SillyTavern account backup, text entries in its Quick Replies sets become reusable phrases. [SillyTavern Quick Replies](https://docs.sillytavern.app/usage/st-script/#quick-replies-script-library-and-auto-execution)

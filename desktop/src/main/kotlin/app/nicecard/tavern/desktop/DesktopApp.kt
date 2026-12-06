@@ -75,6 +75,8 @@ import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.ChatExports
 import app.nicecard.tavern.ChatGeneration
+import app.nicecard.tavern.ReplySpeech
+import app.nicecard.tavern.SpeechIssue
 import app.nicecard.tavern.ChatPreviewAction
 import app.nicecard.tavern.versionsAt
 import app.nicecard.tavern.chatPreviewActions
@@ -183,6 +185,8 @@ import app.nicecard.tavern.ui.ReplyCharacterBar
 import app.nicecard.tavern.ui.SavedReplyCharacterControls
 import app.nicecard.tavern.ui.HistoricalSpeakerControls
 import app.nicecard.tavern.ui.MessageBubble
+import app.nicecard.tavern.ui.MessageSpeechAction
+import app.nicecard.tavern.ui.ReplySpeechBar
 import app.nicecard.tavern.ui.ReplyVersionDeleteLabels
 import app.nicecard.tavern.ui.ReplyVersionsDialog
 import app.nicecard.tavern.ui.ReplyVersionsLabels
@@ -1095,6 +1099,13 @@ private fun ColumnScope.ChatPane(
         focusDraft = true
     }
     val scope = rememberCoroutineScope()
+    val speaker = remember(active.summary.id) { MacReplySpeaker() }
+    val speech = remember(scope, speaker) { ReplySpeech<Int>(scope, speaker::speak) }
+    val speechState by speech.state.collectAsState()
+    DisposableEffect(speech) { onDispose { speech.stop() } }
+    LaunchedEffect(speech, turns) {
+        speech.stopIfChanged { index -> turns.getOrNull(index)?.content }
+    }
     fun revealMessage(index: Int) {
         if (index !in turns.indices) return
         highlightedMessage = index
@@ -1273,6 +1284,9 @@ private fun ColumnScope.ChatPane(
             MessageBubble(
                 speaker,
                 turn.content, own, messageLabels, copy = copy.takeIf { turn.content.isNotBlank() },
+                speechAction = if (own || turn.content.isBlank()) null else MessageSpeechAction(
+                    if (speechState.message == index) tr("Stop reading", "停止朗读") else tr("Read aloud", "朗读"),
+                ) { speech.toggle(index, turn.content) },
                 attachment = turn.images.singleOrNull()?.let { image ->
                     { ChatImagePreview(image, tr("Attached image", "已添加的图片"), ::decodeChatImage,
                         Modifier.widthIn(max = 260.dp).fillMaxWidth().height(if (compactHeight) 104.dp else 168.dp)) }
@@ -1394,6 +1408,22 @@ private fun ColumnScope.ChatPane(
             modifier = Modifier.heightIn(min = 48.dp),
         ) { Text(tr("Saved speakers", "发言名单")) }
     }
+    ReplySpeechBar(
+        state = speechState,
+        reading = tr("Reading reply", "正在朗读"),
+        stopLabel = tr("Stop reading", "停止朗读"),
+        dismissLabel = tr("Close", "关闭"),
+        error = when (speechState.issue) {
+            SpeechIssue.Empty -> tr("This reply has no text to read.", "这条回复没有可朗读的文字。")
+            SpeechIssue.VoiceUnavailable -> tr(
+                "Install a system voice for the reply’s language to read it aloud.",
+                "请先在系统设置中安装这条回复所用语言的声音。",
+            )
+            SpeechIssue.PlaybackFailed -> tr("Couldn’t read this reply. Check the system speech settings.", "无法朗读这条回复。请检查系统朗读设置。")
+            null -> null
+        },
+        stop = speech::stop,
+    )
     key(active.summary.id) {
         ChatComposer(
             state.draft,
@@ -2046,6 +2076,7 @@ private fun ColumnScope.ChatPane(
                 onRemove = {
                     deletingMessage = null
                     tavern.deleteMessage(index) {
+                        if (speech.state.value.message?.let { index <= it } == true) speech.stop()
                         highlightedMessage = null
                         val removedRow = turns.lastIndex - index + 1
                         val first = messageList.firstVisibleItemIndex
