@@ -1178,22 +1178,44 @@ internal class DesktopTavern(
         }
     }
 
-    fun edit(index: Int, text: String) {
-        val session = state.value.active ?: return
-        val turn = session.backup.turns.getOrNull(index) ?: return
+    fun editMessage(
+        index: Int,
+        text: String,
+        sendInNewChat: Boolean = false,
+        onSaved: () -> Unit = {},
+    ): Job? {
+        val session = state.value.active ?: return null
+        val turn = session.backup.turns.getOrNull(index) ?: return null
         val value = text.trim()
-        if (turn.role != "user" || value.isEmpty() || value.length > MAX_CHAT_DRAFT_LENGTH || value == turn.content) return
-        val backup = session.backup.copy(
-            turns = session.backup.turns.take(index) + turn.copy(content = value, bookmarked = false),
-            alternatives = session.backup.alternatives.filterKeys { it < index },
-            alternativeSpeakers = session.backup.alternativeSpeakers.filterKeys { it < index },
-            alternativeCharacterIds = session.backup.alternativeCharacterIds.filterKeys { it < index },
-        )
-        work(tr("Couldn’t create the edited chat.", "无法创建编辑后的会话。")) {
-            openNew(withContext(Dispatchers.IO) { storage.create(backup, modelOverride = session.modelOverride) })
-        }?.invokeOnCompletion { cause ->
-            if (cause == null && state.value.active?.summary?.id != session.summary.id) send(ReplyAction.Retry)
+        if (turn.role != "user" || value.isEmpty() || value.length > MAX_CHAT_DRAFT_LENGTH || value == turn.content) return null
+        val edited = turn.copy(content = value, bookmarked = turn.bookmarked && !sendInNewChat)
+        if (!sendInNewChat && index == session.backup.turns.lastIndex) {
+            return work(editMessageError()) {
+                val backup = session.backup.copy(turns = session.backup.turns.dropLast(1) + edited)
+                val saved = withContext(Dispatchers.IO) { storage.save(session, backup) }
+                state.update { it.copy(active = saved) }
+                onSaved()
+                refresh()
+            }
         }
+
+        var createdId: UUID? = null
+        val job = work(branchChatError()) {
+            check(drafts.flush())
+            val prefix = prefixBackup(session, index)
+            val backup = prefix.copy(
+                title = prefix.title.takeUnless { sendInNewChat },
+                turns = prefix.turns.dropLast(1) + edited,
+            )
+            val branch = withContext(Dispatchers.IO) { storage.create(backup, modelOverride = session.modelOverride) }
+            openNew(branch)
+            createdId = branch.summary.id
+            onSaved()
+        }
+        if (sendInNewChat) job?.invokeOnCompletion { cause ->
+            if (cause == null && createdId != null && state.value.active?.summary?.id == createdId) send(ReplyAction.Retry)
+        }
+        return job
     }
 
     fun editReply(index: Int, content: String) {
@@ -1319,6 +1341,8 @@ private fun chatModelSaveError() = tr("Couldn’t save this chat’s model.", "�
 internal fun newChatGenerationSaveError() = tr("Couldn’t save new chat defaults.", "无法保存新会话默认设置。")
 
 internal fun libraryRestoreError() = tr("Couldn’t restore the library backup. Check the file and try again.", "无法恢复整库备份。请检查文件后重试。")
+
+internal fun editMessageError() = tr("Couldn’t save the edited message.", "无法保存编辑后的消息。")
 
 internal fun branchChatError() = tr("Couldn’t create a branch from this message.", "无法从这条消息创建分支。")
 

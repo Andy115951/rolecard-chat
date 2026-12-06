@@ -447,7 +447,9 @@
     <string name="copy_code">Copy code</string>
     <string name="message_copied">Copied to clipboard.</string>
     <string name="copy_failed">Couldn’t copy to the clipboard.</string>
-    <string name="edit_message_hint">Send the edit in a new conversation. This conversation stays as it is.</string>
+    <string name="edit_latest_message_hint">Save the change in this chat and generate a reply when you’re ready.</string>
+    <string name="edit_older_message_hint">Start a branch ending at the edited message.</string>
+    <string name="error_edit_message">Couldn’t save the edited message.</string>
     <string name="send_in_new_chat">Send in new chat</string>
     <string name="edit_reply">Edit reply</string>
     <string name="reply_label">Reply</string>

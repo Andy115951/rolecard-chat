@@ -215,6 +215,9 @@ internal interface TavernDao {
     """)
     suspend fun pruneReplyCharacters(id: String)
 
+    @Query("UPDATE Message SET content = :content WHERE conversationId = :id AND id = :messageId AND role = 'user'")
+    suspend fun updateUserMessageContent(id: String, messageId: Long, content: String): Int
+
     @Query("UPDATE Message SET bookmarked = :bookmarked WHERE conversationId = :id AND id = :messageId")
     suspend fun setMessageBookmark(id: String, messageId: Long, bookmarked: Boolean): Int
 
@@ -649,6 +652,12 @@ internal class ChatStorage(private val context: Context) {
         ))
         if (turn.role == "user") dao.namePlainChat(id, cleanConversationTitle(turn.content))
         dao.touch(id, System.currentTimeMillis())
+    }
+
+    suspend fun editLatestUserMessage(id: String, messageId: Long, content: String, updatedAt: Long) = db.withTransaction {
+        check(dao.latestMessage(id)?.id == messageId)
+        check(dao.updateUserMessageContent(id, messageId, content) == 1)
+        dao.touch(id, updatedAt)
     }
 
     suspend fun setMessageBookmark(id: String, messageId: Long, bookmarked: Boolean, updatedAt: Long) = db.withTransaction {

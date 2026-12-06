@@ -136,6 +136,7 @@ import app.nicecard.tavern.ui.BranchReplyLabels
 import app.nicecard.tavern.ui.ReplyVersionPager
 import app.nicecard.tavern.ui.MessageLabels
 import app.nicecard.tavern.ui.MessageLinkLabels
+import app.nicecard.tavern.ui.EditMessageAlternateAction
 import app.nicecard.tavern.ui.EditMessageDialog
 import app.nicecard.tavern.ui.EditMessageLabels
 import app.nicecard.tavern.ui.EditMessageSuggestion
@@ -1824,7 +1825,8 @@ private fun ConversationScreen(
     }
     chat.messages.firstOrNull { it.id == editingId }?.let { message ->
         val own = message.role == "user"
-        val latest = message.id == chat.lastAssistantMessage?.id
+        val latest = message.id == chat.messages.lastOrNull()?.id
+        val close = { editingId = null }
         val limit = if (own) MAX_CHAT_DRAFT_LENGTH else ChatBackups.MAX_TURN_CHARS
         EditMessageDialog(
             before = message.content,
@@ -1833,24 +1835,34 @@ private fun ConversationScreen(
             labels = EditMessageLabels(
                 title = stringResource(if (own) R.string.edit_message else R.string.edit_reply),
                 hint = stringResource(when {
-                    own -> R.string.edit_message_hint
+                    own && latest -> R.string.edit_latest_message_hint
+                    own -> R.string.edit_older_message_hint
                     latest -> R.string.edit_latest_reply_hint
                     else -> R.string.edit_older_reply_hint
                 }),
                 field = stringResource(if (own) R.string.message_label else R.string.reply_label),
                 lengthWarning = stringResource(if (own) R.string.message_too_long else R.string.edited_reply_too_long, limit),
                 confirm = stringResource(when {
-                    own -> R.string.send_in_new_chat
+                    own && latest -> R.string.save_chat_title
                     latest -> R.string.save_reply_version
                     else -> R.string.save_edited_branch
                 }),
                 cancel = stringResource(R.string.cancel),
             ),
-            onDismiss = { editingId = null },
-            onSave = {
-                editingId = null
-                if (own) tavern.editMessage(message.id, it) else tavern.editReply(message.id, it)
+            onDismiss = close,
+            onSave = { text ->
+                if (own) tavern.editMessage(message.id, text, onSaved = close)
+                else {
+                    close()
+                    tavern.editReply(message.id, text)
+                }
             },
+            saving = own && !interactive,
+            error = state.error?.takeIf { own && (it == R.string.error_edit_message || it == R.string.error_branch_chat) }
+                ?.let { stringResource(it) },
+            alternateAction = if (own) EditMessageAlternateAction(stringResource(R.string.send_in_new_chat)) { text ->
+                tavern.editMessage(message.id, text, sendInNewChat = true, onSaved = close)
+            } else null,
         )
     }
 }

@@ -151,6 +151,7 @@ import app.nicecard.tavern.ui.BranchReplyLabels
 import app.nicecard.tavern.ui.ReplyVersionPager
 import app.nicecard.tavern.ui.MessageLabels
 import app.nicecard.tavern.ui.MessageLinkLabels
+import app.nicecard.tavern.ui.EditMessageAlternateAction
 import app.nicecard.tavern.ui.EditMessageDialog
 import app.nicecard.tavern.ui.EditMessageLabels
 import app.nicecard.tavern.ui.EditMessageSuggestion
@@ -1209,6 +1210,7 @@ private fun ColumnScope.ChatPane(
         turns.getOrNull(index)?.let { turn ->
             val own = turn.role == "user"
             val latest = index == turns.lastIndex
+            val close = { edit = null }
             val limit = if (own) MAX_CHAT_DRAFT_LENGTH else ChatBackups.MAX_TURN_CHARS
             EditMessageDialog(
                 before = turn.content,
@@ -1217,7 +1219,8 @@ private fun ColumnScope.ChatPane(
                 labels = EditMessageLabels(
                     title = if (own) tr("Edit message", "编辑消息") else tr("Edit reply", "编辑回复"),
                     hint = when {
-                        own -> tr("Send the edit in a new conversation and keep the current one.", "编辑后的消息会发到新会话，当前会话仍然保留。")
+                        own && latest -> tr("Save the change in this chat and generate a reply when you’re ready.", "在当前会话保存改动，准备好后再生成回复。")
+                        own -> tr("Start a branch ending at the edited message.", "新分支会保留这条编辑后的消息和它之前的对话。")
                         latest -> tr("Save your changes as another version of this reply.", "将改动保存为这条回复的另一个版本。")
                         else -> tr("Start a new branch at this edited reply. You can still open the original conversation.", "从编辑后的回复开启新分支，原会话仍可打开。")
                     },
@@ -1225,17 +1228,25 @@ private fun ColumnScope.ChatPane(
                     lengthWarning = if (own) messageLengthWarning()
                     else tr("An edited reply can be up to $limit characters.", "编辑后的回复最多 $limit 个字符。"),
                     confirm = when {
-                        own -> tr("Send in new chat", "发到新会话")
+                        own && latest -> tr("Save", "保存")
                         latest -> tr("Save version", "保存版本")
                         else -> tr("Save to new branch", "保存到新分支")
                     },
                     cancel = tr("Cancel", "取消"),
                 ),
-                onDismiss = { edit = null },
-                onSave = {
-                    edit = null
-                    if (own) tavern.edit(index, it) else tavern.editReply(index, it)
+                onDismiss = close,
+                onSave = { text ->
+                    if (own) tavern.editMessage(index, text, onSaved = close)
+                    else {
+                        close()
+                        tavern.editReply(index, text)
+                    }
                 },
+                saving = own && !interactive,
+                error = state.feedback?.takeIf { own && (it == editMessageError() || it == branchChatError()) },
+                alternateAction = if (own) EditMessageAlternateAction(tr("Send in new chat", "发到新会话")) { text ->
+                    tavern.editMessage(index, text, sendInNewChat = true, onSaved = close)
+                } else null,
             )
         }
     }

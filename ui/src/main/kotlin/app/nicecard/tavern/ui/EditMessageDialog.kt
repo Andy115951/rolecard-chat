@@ -54,6 +54,8 @@ data class EditMessageSuggestion(
     val errorText: (String?) -> String,
 )
 
+data class EditMessageAlternateAction(val label: String, val invoke: (String) -> Unit)
+
 @Composable
 fun EditMessageDialog(
     before: String,
@@ -66,7 +68,8 @@ fun EditMessageDialog(
     saving: Boolean = false,
     error: String? = null,
     suggestion: EditMessageSuggestion? = null,
-    scrollable: Boolean = suggestion != null,
+    alternateAction: EditMessageAlternateAction? = null,
+    scrollable: Boolean = suggestion != null || alternateAction != null,
     initialText: String = before,
 ) {
     // A pasted message can temporarily exceed the editor limit.
@@ -84,6 +87,8 @@ fun EditMessageDialog(
     var suggestionReady by remember { mutableStateOf(false) }
     val drafting = request != null
     val edited = if (trimText) text.trim() else text
+    val canSave = !saving && !drafting && text.length <= maxLength &&
+        (allowEmpty || edited.isNotBlank()) && edited != before
     val dialogWidth = if (scrollable) Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f) else Modifier
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
@@ -153,13 +158,18 @@ fun EditMessageDialog(
                     }
                 }
                 if (scrollable || suggestion != null) Text(labels.hint, style = MaterialTheme.typography.bodySmall)
+                if (alternateAction != null) TextButton(
+                    onClick = { alternateAction.invoke(edited) },
+                    enabled = canSave,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(alternateAction.label) }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
             TextButton(
                 onClick = { onSave(edited) },
-                enabled = !saving && !drafting && text.length <= maxLength && (allowEmpty || edited.isNotBlank()) && edited != before,
+                enabled = canSave,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) { Text(labels.confirm) }
         },

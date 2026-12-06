@@ -1022,24 +1022,53 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         )
     }
 
-    fun editMessage(messageId: Long, content: String) {
-        val chat = ui.value.active ?: return
+    fun editMessage(
+        messageId: Long,
+        content: String,
+        sendInNewChat: Boolean = false,
+        onSaved: () -> Unit = {},
+    ): Job? {
+        val state = ui.value
+        val chat = state.active ?: return null
         val index = chat.messages.indexOfFirst { it.id == messageId && it.role == "user" }
+        val message = chat.messages.getOrNull(index) ?: return null
         val text = content.trim()
-        if (index == -1 || text.isEmpty() || text.length > MAX_CHAT_DRAFT_LENGTH || text == chat.messages[index].content) return
-        val preceding = chat.messages.take(index)
-        work(R.string.error_storage) {
-            val backup = withContext(Dispatchers.IO) {
-                chat.toBackup(readCardBytes(chat.conversation), title = null, included = preceding)
+        if (text.isEmpty() || text.length > MAX_CHAT_DRAFT_LENGTH || text == message.content) return null
+        val edited = message.copy(content = text, bookmarked = message.bookmarked && !sendInNewChat)
+        val id = chat.conversation.id
+        if (!sendInNewChat && index == chat.messages.lastIndex) {
+            return work(R.string.error_edit_message) {
+                val updatedAt = System.currentTimeMillis()
+                withContext(Dispatchers.IO) { storage.editLatestUserMessage(id, messageId, text, updatedAt) }
+                mutable.update {
+                    it.copy(active = chat.copy(
+                        conversation = chat.conversation.copy(updatedAt = updatedAt),
+                        messages = chat.messages.dropLast(1) + edited,
+                    ))
+                }
+                onSaved()
+                refreshConversations()
             }
-            openCreatedChat(
-                backup.copy(turns = backup.turns + ChatTurn("user", text)),
-                chat.card,
-                chat.conversation.modelOverride,
-            )
-        }?.invokeOnCompletion { cause ->
-            if (cause == null && ui.value.active?.conversation?.id != chat.conversation.id) send(SendAction.Retry)
         }
+
+        var createdId: String? = null
+        val job = work(R.string.error_branch_chat) {
+            val backup = withContext(Dispatchers.IO) {
+                storage.saveDraft(id, ChatDraft(chat.lastUserIndex, state.draft), durable = true)
+                val prefix = prefixBackup(chat, index)
+                prefix.copy(
+                    title = prefix.title.takeUnless { sendInNewChat },
+                    turns = prefix.turns.dropLast(1) + edited.toTurn(),
+                )
+            }
+            openCreatedChat(backup, chat.card, chat.conversation.modelOverride)
+            createdId = ui.value.active?.conversation?.id
+            onSaved()
+        }
+        if (sendInNewChat) job?.invokeOnCompletion { cause ->
+            if (cause == null && createdId != null && ui.value.active?.conversation?.id == createdId) send(SendAction.Retry)
+        }
+        return job
     }
 
     fun editReply(messageId: Long, content: String) {

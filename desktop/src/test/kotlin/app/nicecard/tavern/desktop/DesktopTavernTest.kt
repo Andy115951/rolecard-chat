@@ -1186,7 +1186,7 @@ class DesktopTavernTest {
                 assertTrue(server.takeRequest(2, TimeUnit.SECONDS) != null)
 
                 server.enqueue(stream("Edited ", "reply"))
-                tavern.edit(1, "Which map is on the desk?")
+                tavern.editMessage(1, "Which map is on the desk?", sendInNewChat = true)
                 val branch = withTimeout(5_000) { tavern.state.first {
                     !it.busy && it.partial == null && it.active?.backup?.turns?.last()?.content == "Edited reply"
                 }.active!! }
@@ -1203,6 +1203,75 @@ class DesktopTavernTest {
                 assertArrayEquals(card, archive.originalCard)
                 assertEquals(branch.backup.turns, archive.turns)
                 assertEquals(branch.summary.title, archive.title)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun savesUserEditsInPlaceOrInABranchUntilAReplyIsRequested() = runBlocking {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val card = CharacterCards.create("Iona", "A fictional archivist.", "")
+        val guest = CharacterCards.create("Arden", "Keeps fictional maps.", "")
+        val guestId = characterCardId(guest)
+        val guestReply = ChatTurn("assistant", "The archive is open.", "Arden", replyCharacterId = guestId)
+        val earlier = ChatTurn("user", "I brought the red atlas.", "Mira", bookmarked = true)
+        val latest = ChatTurn("user", "I left it in the wrong room.", "Mira", bookmarked = true)
+        val history = listOf(guestReply, earlier, ChatTurn("assistant", "Thank you."), latest)
+        val variants = mapOf(0 to listOf("Come in.", guestReply.content))
+        val backup = ChatBackup(
+            card, history, variants, title = "Fictional archive", memory = "Keep the blue lamp lit.",
+            replyCharacterCards = mapOf(guestId to guest),
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val model = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
+                val storeConnections = TestConnections(model)
+                val source = store.create(backup, modelOverride = model.storageKey)
+                val tavern = DesktopTavern(scope, store, storeConnections)
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(source.summary.id)).join()
+                val draft = "A separate fictional draft."
+                tavern.draft(draft)
+
+                val corrected = latest.copy(content = "I left it by the blue lamp.")
+                requireNotNull(tavern.editMessage(history.lastIndex, "  ${corrected.content}  ")).join()
+                val savedHistory = history.dropLast(1) + corrected
+                assertEquals(source.summary.id, tavern.state.value.active?.summary?.id)
+                assertEquals(source.summary.title, tavern.state.value.active?.summary?.title)
+                assertEquals(draft, tavern.state.value.draft)
+                assertEquals(savedHistory, store.open(source.summary.id).backup.turns)
+                assertEquals(1, store.list().size)
+
+                val revisedEarlier = earlier.copy(content = "I brought the blue atlas.")
+                requireNotNull(tavern.editMessage(1, revisedEarlier.content)).join()
+                val branch = requireNotNull(tavern.state.value.active)
+                assertTrue(source.summary.id != branch.summary.id)
+                assertEquals("", tavern.state.value.draft)
+                assertEquals(listOf(guestReply, revisedEarlier), branch.backup.turns)
+                assertEquals(variants, branch.backup.alternatives)
+                assertEquals(listOf(guestId, guestId), branch.backup.versionsAt(0).map { it.replyCharacterId })
+                assertArrayEquals(guest, branch.backup.replyCharacterCards.getValue(guestId))
+                assertEquals(backup.memory, branch.backup.memory)
+                assertEquals(source.modelOverride, branch.modelOverride)
+                assertEquals(savedHistory, store.open(source.summary.id).backup.turns)
+                assertEquals(0, server.requestCount)
+
+                server.enqueue(stream("I'll put it beside the lamp."))
+                tavern.send(ReplyAction.Retry)
+                val messages = JSONObject(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
+                    .getJSONArray("messages")
+                assertEquals("[Speaker: Mira]\n${revisedEarlier.content}", messages.getJSONObject(messages.length() - 1).getString("content"))
+                assertFalse(messages.toString().contains(earlier.content))
+                assertFalse(messages.toString().contains(corrected.content))
+                withTimeout(5_000) { tavern.state.first {
+                    it.partial == null && it.active?.backup?.turns?.lastOrNull()?.content == "I'll put it beside the lamp."
+                } }
+                requireNotNull(tavern.open(source.summary.id)).join()
+                assertEquals(draft, tavern.state.value.draft)
+                assertEquals(savedHistory, tavern.state.value.active?.backup?.turns)
             }
         } finally {
             scope.cancel()
