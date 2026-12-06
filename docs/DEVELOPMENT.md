@@ -26,6 +26,8 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 
 ## Cross-platform preview acceptance
 
+- Open a wide and a tall fictional image from its message, its unsent draft, and the request preview. Pinch or use the zoom buttons, then pan to the image edges and choose **Fit**. On Mac, repeat with mouse drag and the keyboard. Check compact portrait, landscape, and dark mode with enlarged text. Close the image viewer and check the preceding screen and unsent draft.
+
 - Add several fictional bookmarks totalling more than 4,000 characters to memory and edit the text. Choose **Condense into memory** and verify that the request contains the editor text with no surrounding chat history. Test a request failure and restoring the text before drafting. Test sources over 48,000 characters. Verify that saving requires at most 4,000 characters and that the stored notes change only after Save.
 
 - Import a fictional SillyTavern JSONL with two historical summaries and a stale copy on the final message. Verify that the most recent eligible summary appears in **Conversation memory** and in **Request preview** after reopening. Repeat with an account ZIP and with import into a chosen character. Export a solo chat and a group chat with **Include conversation memory** off, then on. Verify message counts and reply versions, inspect the summary on the penultimate record, and reimport each file. Check the unchecked state and cancel both the options dialog and file picker.

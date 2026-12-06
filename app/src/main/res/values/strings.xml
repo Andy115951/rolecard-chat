@@ -434,6 +434,13 @@
     <string name="replace_chat_image">Replace image</string>
     <string name="remove_chat_image">Remove image</string>
     <string name="chat_image">Attached image</string>
+    <string name="open_chat_image">View image</string>
+    <string name="chat_image_viewer">Image preview</string>
+    <string name="chat_image_zoom_in">Zoom in</string>
+    <string name="chat_image_zoom_out">Zoom out</string>
+    <string name="chat_image_fit">Fit</string>
+    <string name="chat_image_loading">Loading image…</string>
+    <string name="chat_image_unreadable">Couldn’t open the image.</string>
     <string name="error_chat_image">Choose a readable PNG or JPEG up to 20 MB.</string>
     <string name="error_image_input">The model rejected the image request. Try a model that accepts images.</string>
     <string name="error_image_capacity">This chat has reached its image storage limit. Remove an older image or start a new chat.</string>

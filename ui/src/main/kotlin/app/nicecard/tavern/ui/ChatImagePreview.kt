@@ -2,6 +2,7 @@ package app.nicecard.tavern.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -14,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
 import app.nicecard.tavern.ChatImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -27,10 +29,28 @@ internal fun ChatImagePreview(
     label: String,
     decode: (ChatImage) -> ImageBitmap?,
     modifier: Modifier,
+    openLabel: String,
+    onOpen: () -> Unit,
 ) {
-    val bitmap by produceState<ImageBitmap?>(null, image) {
-        value = null
-        value = withContext(imageDispatcher) {
+    val preview = loadChatImage(image, decode)
+    Box(
+        modifier.clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(role = Role.Button, onClickLabel = openLabel, onClick = onOpen),
+        contentAlignment = Alignment.Center,
+    ) {
+        val picture = preview.bitmap
+        if (picture == null) Text(label, style = MaterialTheme.typography.labelMedium)
+        else Image(picture, label, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+    }
+}
+
+internal data class ChatImageLoad(val bitmap: ImageBitmap? = null, val loading: Boolean = true)
+
+@Composable
+internal fun loadChatImage(image: ChatImage, decode: (ChatImage) -> ImageBitmap?): ChatImageLoad {
+    val preview by produceState(ChatImageLoad(), image) {
+        value = ChatImageLoad()
+        val bitmap = withContext(imageDispatcher) {
             try {
                 decode(image)
             } catch (failure: Exception) {
@@ -38,13 +58,7 @@ internal fun ChatImagePreview(
                 null
             }
         }
+        value = ChatImageLoad(bitmap, loading = false)
     }
-    Box(
-        modifier.clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceVariant),
-        contentAlignment = Alignment.Center,
-    ) {
-        val picture = bitmap
-        if (picture == null) Text(label, style = MaterialTheme.typography.labelMedium)
-        else Image(picture, label, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-    }
+    return preview
 }

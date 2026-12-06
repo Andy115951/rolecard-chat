@@ -434,6 +434,13 @@
     <string name="replace_chat_image">替换图片</string>
     <string name="remove_chat_image">移除图片</string>
     <string name="chat_image">已添加的图片</string>
+    <string name="open_chat_image">查看图片</string>
+    <string name="chat_image_viewer">图片预览</string>
+    <string name="chat_image_zoom_in">放大</string>
+    <string name="chat_image_zoom_out">缩小</string>
+    <string name="chat_image_fit">适应窗口</string>
+    <string name="chat_image_loading">正在打开图片…</string>
+    <string name="chat_image_unreadable">无法打开图片。</string>
     <string name="error_chat_image">请选择不超过 20 MB 的 PNG 或 JPEG 图片。</string>
     <string name="error_image_input">模型拒绝了图片请求，请换用支持图片输入的模型。</string>
     <string name="error_image_capacity">此会话的图片已达存储上限。可删除一条旧图片消息，或新开会话。</string>

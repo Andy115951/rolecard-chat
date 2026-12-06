@@ -75,6 +75,7 @@ import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.ChatExports
 import app.nicecard.tavern.ChatGeneration
+import app.nicecard.tavern.ChatImage
 import app.nicecard.tavern.ReplySpeech
 import app.nicecard.tavern.SpeechIssue
 import app.nicecard.tavern.ChatPreviewAction
@@ -111,6 +112,8 @@ import app.nicecard.tavern.historicalSpeakerNames
 import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ChatImagePreview
+import app.nicecard.tavern.ui.ChatImageViewer
+import app.nicecard.tavern.ui.ChatImageViewerLabels
 import app.nicecard.tavern.ui.DraftImageControls
 import app.nicecard.tavern.ui.QuickPhraseLabels
 import app.nicecard.tavern.ui.QuickPhrasesDialog
@@ -1089,6 +1092,8 @@ private fun ColumnScope.ChatPane(
     val composerFocus = remember { FocusRequester() }
     var focusDraft by remember { mutableStateOf(false) }
     var playerDraftOpen by remember(active.summary.id) { mutableStateOf(false) }
+    var viewedImage by remember(active.summary.id) { mutableStateOf<ChatImage?>(null) }
+    val openImageLabel = tr("View image", "查看图片")
     LaunchedEffect(focusDraft) {
         if (focusDraft) {
             composerFocus.requestFocus()
@@ -1294,8 +1299,14 @@ private fun ColumnScope.ChatPane(
                     if (speechState.message == index) tr("Stop reading", "停止朗读") else tr("Read aloud", "朗读"),
                 ) { speech.toggle(index, turn.content) },
                 attachment = turn.images.singleOrNull()?.let { image ->
-                    { ChatImagePreview(image, tr("Attached image", "已添加的图片"), ::decodeChatImage,
-                        Modifier.widthIn(max = 260.dp).fillMaxWidth().height(if (compactHeight) 104.dp else 168.dp)) }
+                    {
+                        ChatImagePreview(
+                            image, tr("Attached image", "已添加的图片"), ::decodeChatImage,
+                            Modifier.widthIn(max = 260.dp).fillMaxWidth().height(if (compactHeight) 104.dp else 168.dp),
+                            openLabel = openImageLabel,
+                            onOpen = { focus.clearFocus(); viewedImage = image },
+                        )
+                    }
                 },
                 edit = if (interactive) ({
                     focus.clearFocus()
@@ -1467,8 +1478,13 @@ private fun ColumnScope.ChatPane(
                     chooseFile(tr("Choose an image", "选择图片"), filter)?.let { tavern.attachDraftImage(active.summary.id, it) }
                 },
                 remove = { tavern.removeDraftImage(active.summary.id) },
-                preview = { image -> ChatImagePreview(image, tr("Attached image", "已添加的图片"), ::decodeChatImage,
-                    Modifier.size(if (compactHeight) 48.dp else 56.dp)) },
+                preview = { image ->
+                    ChatImagePreview(
+                        image, tr("Attached image", "已添加的图片"), ::decodeChatImage,
+                        Modifier.size(if (compactHeight) 48.dp else 56.dp), openLabel = openImageLabel,
+                        onOpen = { focus.clearFocus(); viewedImage = image },
+                    )
+                },
             ),
         )
     }
@@ -1859,8 +1875,27 @@ private fun ColumnScope.ChatPane(
         actions = chatPreviewActions(turns, state.draft, state.draftImage),
         load = { tavern.requestPreview(state, it) },
         close = { requestPreviewOpen = false },
-        imagePreview = { image -> ChatImagePreview(image, tr("Attached image", "已添加的图片"), ::decodeChatImage, Modifier.size(88.dp)) },
+        imagePreview = { image ->
+            ChatImagePreview(image, tr("Attached image", "已添加的图片"), ::decodeChatImage, Modifier.size(88.dp),
+                openLabel = openImageLabel, onOpen = { viewedImage = image })
+        },
     )
+    viewedImage?.let { image ->
+        ChatImageViewer(
+            image, ::decodeChatImage,
+            ChatImageViewerLabels(
+                title = tr("Image preview", "图片预览"),
+                image = tr("Attached image", "已添加的图片"),
+                close = tr("Close", "关闭"),
+                zoomIn = tr("Zoom in", "放大"),
+                zoomOut = tr("Zoom out", "缩小"),
+                fit = tr("Fit", "适应窗口"),
+                loading = tr("Loading image…", "正在打开图片…"),
+                unreadable = tr("Couldn’t open the image.", "无法打开图片。"),
+            ),
+            close = { viewedImage = null },
+        )
+    }
     if (generationOpen) GenerationSettingsDialog(
         initial = active.backup.generationSettings,
         labels = generationSettingsLabels(

@@ -98,6 +98,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ChatImagePreview
+import app.nicecard.tavern.ui.ChatImageViewer
+import app.nicecard.tavern.ui.ChatImageViewerLabels
 import app.nicecard.tavern.ui.DraftImageControls
 import app.nicecard.tavern.ui.QuickPhraseLabels
 import app.nicecard.tavern.ui.QuickPhrasesDialog
@@ -1380,6 +1382,8 @@ private fun ConversationScreen(
     val context = LocalContext.current
     val focus = LocalFocusManager.current
     val composerFocus = remember { FocusRequester() }
+    var viewedImage by remember(chat.conversation.id) { mutableStateOf<ChatImage?>(null) }
+    val openImageLabel = stringResource(R.string.open_chat_image)
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { tavern.attachDraftImage(chat.conversation.id, it) }
     }
@@ -1615,8 +1619,14 @@ private fun ConversationScreen(
                             stringResource(if (speechState.message == message.id) R.string.stop_reading_reply else R.string.read_reply),
                         ) { speech.toggle(message.id, message.content) },
                         attachment = message.image?.let { image ->
-                            { ChatImagePreview(image, stringResource(R.string.chat_image), ::decodeChatImage,
-                                Modifier.widthIn(max = 260.dp).fillMaxWidth().height(if (compactHeight) 104.dp else 168.dp)) }
+                            {
+                                ChatImagePreview(
+                                    image, stringResource(R.string.chat_image), ::decodeChatImage,
+                                    Modifier.widthIn(max = 260.dp).fillMaxWidth().height(if (compactHeight) 104.dp else 168.dp),
+                                    openLabel = openImageLabel,
+                                    onOpen = { focus.clearFocus(); viewedImage = image },
+                                )
+                            }
                         },
                         edit = if (interactive) ({
                             focus.clearFocus()
@@ -1817,8 +1827,13 @@ private fun ConversationScreen(
                     removeLabel = stringResource(R.string.remove_chat_image),
                     choose = { focus.clearFocus(); imagePicker.launch(arrayOf("image/jpeg", "image/png")) },
                     remove = { tavern.removeDraftImage(chat.conversation.id) },
-                    preview = { image -> ChatImagePreview(image, stringResource(R.string.chat_image), ::decodeChatImage,
-                        Modifier.size(if (compactHeight) 48.dp else 56.dp)) },
+                    preview = { image ->
+                        ChatImagePreview(
+                            image, stringResource(R.string.chat_image), ::decodeChatImage,
+                            Modifier.size(if (compactHeight) 48.dp else 56.dp), openLabel = openImageLabel,
+                            onOpen = { focus.clearFocus(); viewedImage = image },
+                        )
+                    },
                 ),
             )
         }
@@ -2147,8 +2162,27 @@ private fun ConversationScreen(
         actions = chatPreviewActions(chat.messages.map(Message::toTurn), state.draft, state.draftImage),
         load = { tavern.requestPreview(state, it) },
         close = { requestPreviewOpen = false },
-        imagePreview = { image -> ChatImagePreview(image, stringResource(R.string.chat_image), ::decodeChatImage, Modifier.size(88.dp)) },
+        imagePreview = { image ->
+            ChatImagePreview(image, stringResource(R.string.chat_image), ::decodeChatImage, Modifier.size(88.dp),
+                openLabel = openImageLabel, onOpen = { viewedImage = image })
+        },
     )
+    viewedImage?.let { image ->
+        ChatImageViewer(
+            image, ::decodeChatImage,
+            ChatImageViewerLabels(
+                title = stringResource(R.string.chat_image_viewer),
+                image = stringResource(R.string.chat_image),
+                close = stringResource(R.string.preview_close),
+                zoomIn = stringResource(R.string.chat_image_zoom_in),
+                zoomOut = stringResource(R.string.chat_image_zoom_out),
+                fit = stringResource(R.string.chat_image_fit),
+                loading = stringResource(R.string.chat_image_loading),
+                unreadable = stringResource(R.string.chat_image_unreadable),
+            ),
+            close = { viewedImage = null },
+        )
+    }
     if (generationOpen) GenerationSettingsDialog(
         initial = chat.conversation.generationSettings(),
         labels = generationSettingsLabels(
