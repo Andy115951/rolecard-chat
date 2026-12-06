@@ -127,6 +127,7 @@ import app.nicecard.tavern.ui.CharacterAvatar
 import app.nicecard.tavern.ui.CharacterCardInfoDialog
 import app.nicecard.tavern.ui.CharacterCardInfoLabels
 import app.nicecard.tavern.ui.CharacterLabels
+import app.nicecard.tavern.ui.CharacterNoteLabels
 import app.nicecard.tavern.ui.MessageBubble
 import app.nicecard.tavern.ui.BranchReplyDialog
 import app.nicecard.tavern.ui.BranchReplyLabels
@@ -564,6 +565,12 @@ private fun cardLinkError(error: Int?): String? = when (error) {
     else -> null
 }
 
+private fun LoreRole.labelResource(): Int = when (this) {
+    LoreRole.System -> R.string.world_rules_system
+    LoreRole.User -> R.string.world_rules_user
+    LoreRole.Assistant -> R.string.assistant
+}
+
 @Composable
 private fun characterCardInfoLabels(): CharacterCardInfoLabels {
     val context = LocalContext.current
@@ -578,6 +585,8 @@ private fun characterCardInfoLabels(): CharacterCardInfoLabels {
         examples = stringResource(R.string.character_examples),
         systemPrompt = stringResource(R.string.character_system_prompt),
         postHistory = stringResource(R.string.character_reply_instructions),
+        characterNote = stringResource(R.string.character_note),
+        notePlacement = { context.getString(R.string.character_note_placement, it.depth, context.getString(it.role.labelResource())) },
         empty = stringResource(R.string.card_details_empty),
         unavailable = stringResource(R.string.card_details_unavailable),
         startChat = stringResource(R.string.start_chat),
@@ -603,6 +612,14 @@ private fun characterLabels(editing: Boolean): CharacterLabels {
         systemPrompt = stringResource(R.string.character_system_prompt),
         systemPromptHint = stringResource(R.string.character_system_prompt_hint),
         postHistory = stringResource(R.string.character_reply_instructions),
+        note = CharacterNoteLabels(
+            content = stringResource(R.string.character_note),
+            depth = stringResource(R.string.world_rules_depth),
+            depthHint = stringResource(R.string.world_rules_depth_hint),
+            invalidDepth = stringResource(R.string.world_rules_invalid_depth, CharacterNote.MAX_DEPTH),
+            messageRole = stringResource(R.string.world_rules_role),
+            role = { context.getString(it.labelResource()) },
+        ),
         alternateOpenings = { count, expanded ->
             val label = if (expanded) R.string.character_hide_alternate_openings else R.string.character_alternate_openings
             context.getString(label, count)
@@ -1845,17 +1862,13 @@ private fun worldInfoLabels(): WorldInfoLabels {
                 depthHint = stringResource(R.string.world_rules_depth_hint),
                 invalidDepth = stringResource(R.string.world_rules_invalid_depth, WorldInfo.MAX_INSERTION_DEPTH),
                 messageRole = stringResource(R.string.world_rules_role),
-                role = { context.getString(when (it) {
-                    LoreRole.System -> R.string.world_rules_system
-                    LoreRole.User -> R.string.world_rules_user
-                    LoreRole.Assistant -> R.string.assistant
-                }) },
+                role = { context.getString(it.labelResource()) },
                 matchSources = stringResource(R.string.world_rules_sources),
                 source = { context.getString(when (it) {
                     LoreSource.Persona -> R.string.world_rules_persona
                     LoreSource.Description -> R.string.character_description
                     LoreSource.Personality -> R.string.character_personality
-                    LoreSource.DepthNote -> R.string.world_rules_character_note
+                    LoreSource.DepthNote -> R.string.character_note
                     LoreSource.Scenario -> R.string.character_scenario
                     LoreSource.CreatorNotes -> R.string.world_rules_creator_notes
                 }) },

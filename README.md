@@ -85,6 +85,8 @@ Card text, persona templates, and world info can refer to the current names, des
 
 In **More character settings**, you can edit the card’s system prompt and reply instructions. A blank system prompt uses the app’s roleplay prompt. Include `{{original}}` in a custom system prompt to insert that default. Card details show the saved text. In **Request preview**, the card’s reply instructions and any per-chat reply instructions appear after the conversation, in the final user message sent to the model. [Character Card V2 specification](https://github.com/malfoyslastname/character-card-spec-v2/blob/main/spec_v2.md#system_prompt)
 
+**More character settings** also lets you edit the character note and choose where it appears in the model’s chat history and which message role it uses. Depth 0 places it after the latest message and depth 1 places it before that message. Leave the note blank to clear it. Imported settings travel with the card and its backups. [SillyTavern character notes](https://docs.sillytavern.app/usage/core-concepts/characterdesign/#characters-note)
+
 Open **Characters** from the conversation list to start with a card from an existing chat, including an archived chat. Identical card files appear once, using the most recently updated chat. Search by character name or by tags stored in the card. PNG portraits appear in the character library, card details, and chats. Cards without a readable portrait display an initial.
 
 Open the menu beside a card and choose **Chat history** to see the conversations using that card, newest activity first. Archived chats are marked in the list. Select a chat to reopen its messages and draft.

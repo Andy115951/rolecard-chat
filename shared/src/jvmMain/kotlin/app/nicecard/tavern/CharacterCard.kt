@@ -76,6 +76,7 @@ object CharacterCards {
             put("creator", "")
             put("character_version", "")
             put("extensions", JSONObject())
+            validated.note?.takeIf { it.content.isNotBlank() }?.let { writeCharacterNote(it) }
         }
         return JSONObject()
             .put("spec", "chara_card_v2")
@@ -103,7 +104,8 @@ object CharacterCards {
             if (after.systemPrompt != null && after.systemPrompt != card.systemPrompt) put("system_prompt", after.systemPrompt)
             if (after.postHistory != null && after.postHistory != card.postHistory) put("post_history_instructions", after.postHistory)
         }
-        if (changes.isEmpty() && alternatives == null) return bytes
+        val changedNote = after.note?.takeIf { it != before.note && (it.content.isNotBlank() || before.note != null) }
+        if (changes.isEmpty() && alternatives == null && changedNote == null) return bytes
         fun update(metadata: String): ByteArray {
             val root = JSONObject(metadata)
             val data = root.getJSONObject("data")
@@ -111,6 +113,7 @@ object CharacterCards {
                 if (root.has(key) && root.opt(key) == data.opt(key)) root.put(key, value)
                 data.put(key, value)
             }
+            changedNote?.let { data.writeCharacterNote(it) }
             if (alternatives != null) {
                 val key = "alternate_greetings"
                 val previous = data.optJSONArray(key)
@@ -233,7 +236,14 @@ object CharacterCards {
         require(title.isNotEmpty() && name.length <= MAX_NAME_LENGTH)
         require(listOfNotNull(description, opening, personality, scenario, examples, systemPrompt, postHistory)
             .all { it.length <= MAX_TEXT_LENGTH })
+        require(note == null || note.content.length <= MAX_TEXT_LENGTH && note.depth in 0..CharacterNote.MAX_DEPTH)
         return copy(name = title, opening = opening.ifBlank { "" })
+    }
+
+    private fun JSONObject.writeCharacterNote(note: CharacterNote) {
+        val extensions = optJSONObject("extensions") ?: JSONObject().also { put("extensions", it) }
+        val field = extensions.optJSONObject("depth_prompt") ?: JSONObject().also { extensions.put("depth_prompt", it) }
+        field.put("prompt", note.content).put("depth", note.depth).put("role", note.role.wireRole)
     }
 
     private fun String.singleLineName() = lineSequence().joinToString(" ").trim()
@@ -391,7 +401,7 @@ object CharacterCards {
         val entries = book?.optJSONArray("entries")
         val cardExtensions = data.optJSONObject("extensions")
         var unsupported = (isV3 && v3Version != 3.0) ||
-            cardExtensions?.length()?.let { it > 0 } == true ||
+            cardExtensions?.keys()?.asSequence()?.any { it != "depth_prompt" } == true ||
             (entries?.length() ?: 0) > MAX_EMBEDDED_LORE_ENTRIES
         val embeddedLore = mutableListOf<EmbeddedLoreEntry>()
         val lore = buildList {
@@ -472,10 +482,21 @@ object CharacterCards {
             creator = cleanConversationTitle(data.text("creator")),
             characterVersion = cleanConversationTitle(data.text("character_version")),
             creatorNotes = data.text("creator_notes"),
-            depthNote = cardExtensions?.optJSONObject("depth_prompt")?.text("prompt").orEmpty(),
+            note = cardExtensions?.optJSONObject("depth_prompt")?.readCharacterNote(),
             localizedCreatorNotes = if (isV3) data.localizedNotes() else emptyMap(),
             embeddedLore = embeddedLore,
         )
+    }
+
+    private fun JSONObject.readCharacterNote(): CharacterNote? {
+        val content = text("prompt").takeIf(String::isNotBlank) ?: return null
+        val depth = optInt("depth", CharacterNote.DEFAULT_DEPTH).coerceIn(0, CharacterNote.MAX_DEPTH)
+        val role = when (val value = opt("role")) {
+            is String -> LoreRole.entries.find { it.wireRole == value }
+            is Number -> LoreRole.entries.find { it.ordinal.toDouble() == value.toDouble() }
+            else -> null
+        } ?: LoreRole.System
+        return CharacterNote(content, depth, role)
     }
 
     private fun JSONObject.localizedNotes(): Map<String, String> {

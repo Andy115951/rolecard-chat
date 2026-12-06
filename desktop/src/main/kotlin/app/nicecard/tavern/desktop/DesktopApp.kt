@@ -76,6 +76,7 @@ import app.nicecard.tavern.ConnectionInputError
 import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.HistoryLength
 import app.nicecard.tavern.DeepSeekThinking
+import app.nicecard.tavern.CharacterNote
 import app.nicecard.tavern.LoreRole
 import app.nicecard.tavern.LoreSecondaryRule
 import app.nicecard.tavern.LoreSource
@@ -127,6 +128,7 @@ import app.nicecard.tavern.ui.CharacterAvatar
 import app.nicecard.tavern.ui.CharacterCardInfoDialog
 import app.nicecard.tavern.ui.CharacterCardInfoLabels
 import app.nicecard.tavern.ui.CharacterLabels
+import app.nicecard.tavern.ui.CharacterNoteLabels
 import app.nicecard.tavern.ui.ConversationActionsMenu
 import app.nicecard.tavern.ui.ConversationSearchField
 import app.nicecard.tavern.ui.ConfirmRemovalDialog
@@ -687,6 +689,12 @@ private fun librarySourceLabel(recent: SessionSummary): String {
     return "${summary.title} · ${summary.activity}"
 }
 
+private fun loreRoleLabel(role: LoreRole): String = when (role) {
+    LoreRole.System -> tr("System", "系统")
+    LoreRole.User -> tr("User", "用户")
+    LoreRole.Assistant -> tr("Assistant", "助手")
+}
+
 private fun characterCardInfoLabels() = CharacterCardInfoLabels(
     action = tr("Card details", "查看角色卡"),
     creator = { tr("Creator: $it", "作者：$it") },
@@ -698,6 +706,11 @@ private fun characterCardInfoLabels() = CharacterCardInfoLabels(
     examples = tr("Example dialogue", "示例对话"),
     systemPrompt = tr("Character system prompt", "角色系统提示词"),
     postHistory = tr("Card reply instructions", "角色卡回复指令"),
+    characterNote = tr("Character note", "角色备注"),
+    notePlacement = {
+        val role = loreRoleLabel(it.role)
+        tr("Depth ${it.depth} · $role", "深度 ${it.depth} · $role")
+    },
     empty = tr("No additional details.", "暂无其他详情。"),
     unavailable = tr("Couldn’t open this character card.", "无法打开这张角色卡。"),
     startChat = tr("Start chat", "开始聊天"),
@@ -722,6 +735,17 @@ private fun characterLabels(editing: Boolean) = CharacterLabels(
         "留空使用默认提示词。在自定义提示词中填写 {{original}} 可带入默认内容。",
     ),
     postHistory = tr("Card reply instructions", "角色卡回复指令"),
+    note = CharacterNoteLabels(
+        content = tr("Character note", "角色备注"),
+        depth = tr("Insertion depth", "插入深度"),
+        depthHint = tr("0 goes after the latest message. 1 goes before it.", "0 在最新消息之后，1 在它之前。"),
+        invalidDepth = tr(
+            "Enter a whole number from 0 to ${CharacterNote.MAX_DEPTH}.",
+            "请输入 0 到 ${CharacterNote.MAX_DEPTH} 之间的整数。",
+        ),
+        messageRole = tr("Message role", "消息角色"),
+        role = ::loreRoleLabel,
+    ),
     alternateOpenings = { count, expanded ->
         if (expanded) tr("Hide alternate openings ($count)", "收起候选开场白（$count）")
         else tr("Alternate openings ($count)", "候选开场白（$count）")
@@ -1895,20 +1919,14 @@ private fun worldInfoLabels() = WorldInfoLabels(
             depthHint = tr("0 goes after the latest message. 1 goes before it.", "0 在最新消息之后，1 在它之前。"),
             invalidDepth = tr("Enter a whole number from 0 to ${WorldInfo.MAX_INSERTION_DEPTH}.", "请输入 0 到 ${WorldInfo.MAX_INSERTION_DEPTH} 之间的整数。"),
             messageRole = tr("Message role", "消息角色"),
-            role = {
-                when (it) {
-                    LoreRole.System -> tr("System", "系统")
-                    LoreRole.User -> tr("User", "用户")
-                    LoreRole.Assistant -> tr("Assistant", "助手")
-                }
-            },
+            role = ::loreRoleLabel,
             matchSources = tr("Also match in", "额外匹配来源"),
             source = {
                 when (it) {
                     LoreSource.Persona -> tr("Player description", "玩家身份描述")
                     LoreSource.Description -> tr("Character description", "角色设定")
                     LoreSource.Personality -> tr("Personality", "角色性格")
-                    LoreSource.DepthNote -> tr("Character depth note", "角色深度提示")
+                    LoreSource.DepthNote -> tr("Character note", "角色备注")
                     LoreSource.Scenario -> tr("Scenario", "场景")
                     LoreSource.CreatorNotes -> tr("Creator notes", "作者备注")
                 }

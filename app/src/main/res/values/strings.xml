@@ -186,7 +186,6 @@
     <string name="world_rules_user">User</string>
     <string name="world_rules_sources">Also match in</string>
     <string name="world_rules_persona">Player description</string>
-    <string name="world_rules_character_note">Character depth note</string>
     <string name="world_rules_creator_notes">Creator notes</string>
     <string name="world_rules_actions">Trigger on</string>
     <string name="world_rules_any_action">Any chat action</string>
@@ -252,6 +251,8 @@
     <string name="character_system_prompt">Character system prompt</string>
     <string name="character_system_prompt_hint">Leave blank to use the default. Include {{original}} to keep the default in a custom prompt.</string>
     <string name="character_reply_instructions">Card reply instructions</string>
+    <string name="character_note">Character note</string>
+    <string name="character_note_placement">Depth %1$d · %2$s</string>
     <string name="character_opening_optional">Opening message (optional)</string>
     <string name="character_alternate_openings">Alternate openings (%1$d)</string>
     <string name="character_hide_alternate_openings">Hide alternate openings (%1$d)</string>

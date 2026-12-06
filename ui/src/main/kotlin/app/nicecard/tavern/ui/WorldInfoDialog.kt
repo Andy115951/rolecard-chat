@@ -413,7 +413,7 @@ internal fun WorldInfoEntryDialog(
                     )
                     if (secondaryKeys.isNotEmpty()) {
                         Text(matchLabels.secondaryCondition, style = MaterialTheme.typography.titleSmall)
-                        WorldInfoChoices(
+                        OptionChips(
                             LoreSecondaryRule.entries, !saving, matchLabels.condition, { it == secondaryRule }, { secondaryRule = it },
                         )
                     }
@@ -423,7 +423,7 @@ internal fun WorldInfoEntryDialog(
                     val anchor = remember { BringIntoViewRequester() }
                     Text(ruleLabels.position, Modifier.bringIntoViewRequester(anchor), style = MaterialTheme.typography.titleSmall)
                     LaunchedEffect(Unit) { anchor.bringIntoView() }
-                    WorldInfoChoices(
+                    OptionChips(
                         WorldInfoPlacement.entries.filter { it != WorldInfoPlacement.Imported || rules.position == null },
                         !saving, ruleLabels.placement, { it == placement }, { placement = it },
                     )
@@ -435,16 +435,16 @@ internal fun WorldInfoEntryDialog(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), isError = invalidDepth,
                         )
                         Text(ruleLabels.messageRole, style = MaterialTheme.typography.titleSmall)
-                        WorldInfoChoices(LoreRole.entries, !saving, ruleLabels.role, { it == role }, { role = it })
+                        OptionChips(LoreRole.entries, !saving, ruleLabels.role, { it == role }, { role = it })
                     }
                     Text(ruleLabels.matchSources, style = MaterialTheme.typography.titleSmall)
-                    WorldInfoChoices(LoreSource.entries, !saving, ruleLabels.source, { it in sources }) {
+                    OptionChips(LoreSource.entries, !saving, ruleLabels.source, { it in sources }) {
                         sources = if (it in sources) sources - it else sources + it
                     }
                     Text(ruleLabels.actions, style = MaterialTheme.typography.titleSmall)
                     WorldInfoToggle(ruleLabels.anyAction, anyAction, !saving) { anyAction = it }
                     if (!anyAction) {
-                        WorldInfoChoices(ChatGeneration.entries, !saving, ruleLabels.action, { it.loreTrigger in actionKeys }) {
+                        OptionChips(ChatGeneration.entries, !saving, ruleLabels.action, { it.loreTrigger in actionKeys }) {
                             val key = it.loreTrigger
                             actionKeys = if (key in actionKeys) actionKeys - key else actionKeys + key
                         }
@@ -472,7 +472,7 @@ internal fun WorldInfoEntryDialog(
 }
 
 @Composable
-private fun <T> WorldInfoChoices(
+internal fun <T> OptionChips(
     values: List<T>,
     enabled: Boolean,
     label: (T) -> String,

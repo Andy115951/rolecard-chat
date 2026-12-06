@@ -21,13 +21,13 @@ data class CharacterCard(
     val characterVersion: String = "",
     val creatorNotes: String = "",
     val localizedCreatorNotes: Map<String, String> = emptyMap(),
-    val depthNote: String = "",
+    val note: CharacterNote? = null,
     val embeddedLore: List<EmbeddedLoreEntry> = emptyList(),
 ) {
     val details: CharacterDetails
         get() = CharacterDetails(
             name, description, opening, personality, scenario, examples,
-            systemPrompt.takeIf(String::isNotEmpty), postHistory.takeIf(String::isNotEmpty),
+            systemPrompt.takeIf(String::isNotEmpty), postHistory.takeIf(String::isNotEmpty), note,
         )
 
     fun creatorNotesFor(language: String): String =
@@ -58,7 +58,15 @@ data class CharacterDetails(
     val examples: String? = null,
     val systemPrompt: String? = null,
     val postHistory: String? = null,
+    val note: CharacterNote? = null,
 )
+
+data class CharacterNote(val content: String, val depth: Int = DEFAULT_DEPTH, val role: LoreRole = LoreRole.System) {
+    companion object {
+        const val DEFAULT_DEPTH = 4
+        const val MAX_DEPTH = 10_000
+    }
+}
 
 data class LoreEntry(
     val keywords: List<String>,
@@ -167,7 +175,7 @@ private class LoreScan(
             LoreSource.Description -> macros.field("description", LORE_SCAN_CHARACTER_LIMIT)
             LoreSource.Personality -> macros.field("personality", LORE_SCAN_CHARACTER_LIMIT)
             LoreSource.Scenario -> macros.field("scenario", LORE_SCAN_CHARACTER_LIMIT)
-            LoreSource.DepthNote -> resolve(card?.depthNote.orEmpty())
+            LoreSource.DepthNote -> resolve(card?.note?.content.orEmpty())
             LoreSource.CreatorNotes -> resolve(card?.creatorNotes.orEmpty())
         }
     }
@@ -212,6 +220,7 @@ private fun List<LoreEntry>.activeLore(context: LoreScan, scanDepth: Int, recurs
 
 private const val LORE_SCAN_CHARACTER_LIMIT = 24_000
 private const val IN_CHAT_LORE_CHARACTER_LIMIT = 6_000
+private const val CHARACTER_NOTE_LIMIT = 12_000
 const val MAX_CONVERSATION_MEMORY_LENGTH = 4_000
 const val MAX_USER_PERSONA_LENGTH = 2_000
 const val MAX_REPLY_INSTRUCTIONS_LENGTH = 2_000
@@ -332,8 +341,12 @@ fun chatContext(
     val attached = worldInfo?.let { it.entries.activeLore(scan, it.scanDepth, it.recursive) }.orEmpty()
     val activeLore = (card?.lore?.activeLore(scan, card.scanDepth, card.recursiveLore).orEmpty() + attached)
         .sortedBy { it.order }
-    val historyWithLore = requestHistory.withInChatLore(
-        activeLore, macros, continuingReply = generation == ChatGeneration.Continue,
+    val note = card?.note?.let { savedNote ->
+        val rendered = macros.render(savedNote.content.trim(), CHARACTER_NOTE_LIMIT).trim()
+        rendered.takeIf(String::isNotEmpty)?.let { savedNote.copy(content = it) }
+    }
+    val historyWithInsertions = requestHistory.withInChatContext(
+        activeLore, note, macros, continuingReply = generation == ChatGeneration.Continue,
     )
     val memoryBlock = memory.take(MAX_CONVERSATION_MEMORY_LENGTH).takeIf(String::isNotBlank)
         ?.let { "Conversation memory\n$it" }
@@ -374,8 +387,12 @@ fun chatContext(
         }.filter { it.isNotBlank() }.joinToString("\n\n")
     }
 
-    val context = if (system.isEmpty()) historyWithLore else listOf(ChatTurn("system", system)) + historyWithLore
-    return context.withReplyInstructions(instructions, replyAction)
+    val context = if (system.isEmpty()) historyWithInsertions else listOf(ChatTurn("system", system)) + historyWithInsertions
+    // Keep a user generation boundary after a depth-zero note with a trailing system or assistant role.
+    val followUp = if (replyAction == null && instructions.isEmpty() && note?.depth == 0 &&
+        generation != ChatGeneration.Continue && history.lastOrNull()?.role == "user" && context.last().role != "user"
+    ) ChatTurn("user", "Respond to the latest user message.") else replyAction
+    return context.withReplyInstructions(instructions, followUp)
 }
 
 private fun List<ChatTurn>.withReplyInstructions(instructions: String, replyAction: ChatTurn?): List<ChatTurn> {
@@ -391,8 +408,9 @@ private fun List<ChatTurn>.withReplyInstructions(instructions: String, replyActi
     }
 }
 
-private fun List<ChatTurn>.withInChatLore(
+private fun List<ChatTurn>.withInChatContext(
     lore: List<LoreEntry>,
+    note: CharacterNote?,
     macros: CardMacros,
     continuingReply: Boolean,
 ): List<ChatTurn> {
@@ -408,6 +426,9 @@ private fun List<ChatTurn>.withInChatLore(
         contents.getOrPut(position, ::mutableListOf).add(content)
         remaining -= content.length + separatorLength
     }
+    if (note != null) {
+        contents.getOrPut(LorePosition.InChat(note.depth, note.role), ::mutableListOf).add(note.content)
+    }
     if (contents.isEmpty()) return this
     val minimumDepth = if (continuingReply) 1 else 0
     val turnsAtIndex = contents.entries
@@ -417,10 +438,10 @@ private fun List<ChatTurn>.withInChatLore(
             valueTransform = { (position, entries) -> ChatTurn(position.role.wireRole, entries.joinToString("\n")) },
         )
     return buildList {
-        this@withInChatLore.forEachIndexed { index, turn ->
+        this@withInChatContext.forEachIndexed { index, turn ->
             addAll(turnsAtIndex[index].orEmpty())
             add(turn)
         }
-        addAll(turnsAtIndex[this@withInChatLore.size].orEmpty())
+        addAll(turnsAtIndex[this@withInChatContext.size].orEmpty())
     }
 }

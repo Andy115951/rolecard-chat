@@ -6,10 +6,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,11 +26,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.CharacterCard
 import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.CharacterDetails
+import app.nicecard.tavern.CharacterNote
+import app.nicecard.tavern.LoreRole
 import app.nicecard.tavern.UserRole
 
 data class CharacterLabels(
@@ -43,6 +48,7 @@ data class CharacterLabels(
     val systemPrompt: String,
     val systemPromptHint: String,
     val postHistory: String,
+    val note: CharacterNoteLabels,
     val alternateOpenings: (Int, Boolean) -> String,
     val alternateOpening: (Int) -> String,
     val addOpening: String,
@@ -55,6 +61,15 @@ data class CharacterLabels(
     val confirm: String,
     val cancel: String,
     val hint: String? = null,
+)
+
+data class CharacterNoteLabels(
+    val content: String,
+    val depth: String,
+    val depthHint: String,
+    val invalidDepth: String,
+    val messageRole: String,
+    val role: (LoreRole) -> String,
 )
 
 @Composable
@@ -85,15 +100,26 @@ fun CharacterDialog(
     var examples by rememberSaveable(initial) { mutableStateOf(initial?.examples.orEmpty()) }
     var systemPrompt by rememberSaveable(initial) { mutableStateOf(initial?.systemPrompt.orEmpty()) }
     var postHistory by rememberSaveable(initial) { mutableStateOf(initial?.postHistory.orEmpty()) }
+    val savedNote = initial?.note
+    var noteContent by rememberSaveable(initial) { mutableStateOf(savedNote?.content.orEmpty()) }
+    var noteDepth by rememberSaveable(initial) {
+        mutableStateOf((savedNote?.depth ?: CharacterNote.DEFAULT_DEPTH).toString())
+    }
+    var noteRole by rememberSaveable(initial) { mutableStateOf(savedNote?.role ?: LoreRole.System) }
+    val parsedDepth = noteDepth.trim().toIntOrNull()?.takeIf { it in 0..CharacterNote.MAX_DEPTH }
+    val invalidDepth = noteContent.isNotBlank() && parsedDepth == null
+    val characterNote = if (noteContent.isBlank()) savedNote?.copy(content = "")
+        else CharacterNote(noteContent, parsedDepth ?: CharacterNote.DEFAULT_DEPTH, noteRole)
     var focusOpening by remember { mutableIntStateOf(-1) }
     val focusRequester = remember { FocusRequester() }
     val details = CharacterDetails(
         name, description, greeting, personality, scenario, examples,
         systemPrompt.takeIf { it.isNotEmpty() || initial?.systemPrompt != null },
         postHistory.takeIf { it.isNotEmpty() || initial?.postHistory != null },
+        note = characterNote,
     )
     val editedAlternates = alternates.filter { it.isNotBlank() }.takeUnless { it == initialAlternateGreetings }
-    val valid = name.isNotBlank() && if (initial == null) description.isNotBlank()
+    val valid = name.isNotBlank() && !invalidDepth && if (initial == null) description.isNotBlank()
         else details != initial || editedAlternates != null
     val textLimit = CharacterCards.MAX_TEXT_LENGTH
     val nameLimit = CharacterCards.MAX_NAME_LENGTH
@@ -213,6 +239,23 @@ fun CharacterDialog(
                             postHistory, { postHistory = it }, labels.postHistory, labels.lengthWarning(textLimit),
                             modifier = Modifier.fillMaxWidth(), maxLines = 4, enabled = !saving, maxLength = textLimit,
                         )
+                        MessageInput(
+                            noteContent, { noteContent = it }, labels.note.content, labels.lengthWarning(textLimit),
+                            modifier = Modifier.fillMaxWidth(), maxLines = 4, enabled = !saving, maxLength = textLimit,
+                        )
+                        if (noteContent.isNotBlank()) {
+                            OutlinedTextField(
+                                noteDepth, { noteDepth = it }, Modifier.fillMaxWidth(), enabled = !saving,
+                                singleLine = true, isError = invalidDepth,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                label = { Text(labels.note.depth) },
+                                supportingText = {
+                                    Text(if (invalidDepth) labels.note.invalidDepth else labels.note.depthHint)
+                                },
+                            )
+                            Text(labels.note.messageRole, style = MaterialTheme.typography.titleSmall)
+                            OptionChips(LoreRole.entries, !saving, labels.note.role, { it == noteRole }) { noteRole = it }
+                        }
                     }
                 }
                 if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())

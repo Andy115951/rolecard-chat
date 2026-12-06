@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.CharacterCard
+import app.nicecard.tavern.CharacterNote
 
 internal data class CharacterCardInfoLabels(
     val action: String,
@@ -33,6 +34,8 @@ internal data class CharacterCardInfoLabels(
     val examples: String,
     val systemPrompt: String,
     val postHistory: String,
+    val characterNote: String,
+    val notePlacement: (CharacterNote) -> String,
     val empty: String,
     val unavailable: String,
     val startChat: String,
@@ -103,7 +106,14 @@ internal fun CharacterCardInfoDialog(
                                 Text(heading, style = MaterialTheme.typography.titleSmall)
                                 Text(value)
                             }
-                            if (notes.isBlank() && settings.isEmpty() &&
+                            card.note?.let { note ->
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(labels.characterNote, style = MaterialTheme.typography.titleSmall)
+                                    Text(labels.notePlacement(note), style = MaterialTheme.typography.bodySmall)
+                                    Text(note.content)
+                                }
+                            }
+                            if (notes.isBlank() && settings.isEmpty() && card.note == null &&
                                 card.creator.isBlank() && card.characterVersion.isBlank()
                             ) Text(labels.empty)
                         }

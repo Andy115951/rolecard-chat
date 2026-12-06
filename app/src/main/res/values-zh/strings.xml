@@ -186,7 +186,6 @@
     <string name="world_rules_user">用户</string>
     <string name="world_rules_sources">额外匹配来源</string>
     <string name="world_rules_persona">玩家身份描述</string>
-    <string name="world_rules_character_note">角色深度提示</string>
     <string name="world_rules_creator_notes">作者备注</string>
     <string name="world_rules_actions">触发操作</string>
     <string name="world_rules_any_action">任意聊天操作</string>
@@ -252,6 +251,8 @@
     <string name="character_system_prompt">角色系统提示词</string>
     <string name="character_system_prompt_hint">留空使用默认提示词。在自定义提示词中填写 {{original}} 可带入默认内容。</string>
     <string name="character_reply_instructions">角色卡回复指令</string>
+    <string name="character_note">角色备注</string>
+    <string name="character_note_placement">深度 %1$d · %2$s</string>
     <string name="character_opening_optional">开场白（可选）</string>
     <string name="character_alternate_openings">候选开场白（%1$d）</string>
     <string name="character_hide_alternate_openings">收起候选开场白（%1$d）</string>

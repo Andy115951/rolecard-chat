@@ -129,6 +129,78 @@ class CharacterCardsTest {
     }
 
     @Test
+    fun placesCharacterNotesAtTheirDepthForNewRepliesAndContinuations() {
+        val details = CharacterDetails("Iona", "An archivist.", "")
+        val note = CharacterNote("Keep the scene between {{user}} and {{char}} quiet.", 2, LoreRole.User)
+        val card = CharacterCards.read(CharacterCards.create(details.copy(note = note)))
+        assertEquals(note, card.details.note)
+        assertFalse(card.hasUnsupportedFeatures)
+
+        val opening = ChatTurn("assistant", "The archive is open.")
+        val question = ChatTurn("user", "Can I see the atlas?")
+        val answer = ChatTurn("assistant", "The atlas is on the table.")
+        val history = listOf(opening, question, answer)
+        val draft = ChatTurn("user", "I'll open the atlas.")
+        val rendered = "Keep the scene between Mira and Iona quiet."
+        val noteTurn = ChatTurn("user", rendered)
+        val prompt = ChatPrompt(card, "Mira", null, "", "", HistoryLength.Standard, "")
+        assertEquals(listOf(opening, question, noteTurn, answer, draft), prompt.preview(history, draft.content).messages.drop(1))
+
+        val late = ChatPrompt(
+            card.copy(note = note.copy(depth = 0, role = LoreRole.System)), "Mira", null, "", "", HistoryLength.Standard, "",
+        )
+        val lateNote = ChatTurn("system", rendered)
+        val request = late.preview(history, draft.content).messages
+        assertEquals(history + listOf(draft, lateNote, ChatTurn("user", "Respond to the latest user message.")), request.drop(1))
+        assertEquals(request, late.preview(history + draft, "").messages)
+        assertEquals(request, late.request(history + draft + answer, ChatGeneration.Regenerate))
+        assertEquals(history + listOf(lateNote, nextReplyPrompt(true)), late.request(history).drop(1))
+        assertEquals(
+            listOf(opening, question, lateNote, answer, continueReplyPrompt(answer)),
+            late.request(history, ChatGeneration.Continue).drop(1),
+        )
+    }
+
+    @Test
+    fun editsClearsAndPreservesTheCharacterNoteAcrossCardFormats() {
+        val note = CharacterNote("Remember the blue lantern.", role = LoreRole.Assistant)
+        val data = JSONObject(v3Fixture.decodeToString()).apply {
+            getJSONObject("data").put("extensions", JSONObject()
+                .put("fictional_setting", "preserve")
+                .put("depth_prompt", JSONObject()
+                    .put("prompt", note.content)
+                    .put("role", 2)
+                    .put("fictional_label", "preserve")))
+        }.toString().encodeToByteArray()
+
+        assertEquals(note, CharacterCards.read(data).note)
+        val newNote = CharacterNote("Mention a moonlit map.", depth = 1, role = LoreRole.User)
+        val v2 = CharacterCards.read(fixture)
+        val v3 = CharacterCards.read(data)
+        val png = pngWithCards("chara" to fixture, "ccv3" to data)
+        assertSame(png, CharacterCards.edit(png, v3.details.copy(note = null)))
+        val edited = CharacterCards.edit(png, v3.details.copy(note = newNote))
+        val v3Edited = CharacterCards.edit(data, v3.details.copy(note = newNote))
+        assertArrayEquals(
+            pngWithCards("chara" to CharacterCards.edit(fixture, v2.details.copy(note = newNote)), "ccv3" to v3Edited),
+            edited,
+        )
+        val backup = ByteArrayOutputStream().also {
+            ChatBackups.write(it, ChatBackup(edited, listOf(ChatTurn("user", "Hello."))))
+        }.toByteArray()
+        val restored = ChatBackups.read(backup.inputStream())
+        val restoredCard = CharacterCards.read(requireNotNull(restored.originalCard))
+        assertEquals(newNote, restoredCard.note)
+        val extensions = JSONObject(v3Edited.decodeToString()).getJSONObject("data").getJSONObject("extensions")
+        assertEquals("preserve", extensions.getString("fictional_setting"))
+        val noteJson = extensions.getJSONObject("depth_prompt")
+        assertEquals("preserve", noteJson.getString("fictional_label"))
+        assertEquals("user", noteJson.getString("role"))
+        val cleared = CharacterCards.edit(edited, restoredCard.details.copy(note = newNote.copy(content = "")))
+        assertEquals(null, CharacterCards.read(cleared).note)
+    }
+
+    @Test
     fun togglesAnEmbeddedEntryWithoutLosingItsRules() {
         val entry = JSONObject("""
             {"id":8,"keys":["gate"],"secondary_keys":["moon"],"selective":true,
