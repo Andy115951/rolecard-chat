@@ -1776,6 +1776,7 @@ private fun ConversationScreen(
     )
     if (replyRoundOpen && interactive) ReplyRoundDialog(
         speakers = roundSpeakers,
+        initialOrder = chat.replyRoundOrder,
         labels = ReplyRoundLabels(
             title = stringResource(R.string.reply_round),
             instructions = stringResource(R.string.reply_round_instructions),
@@ -1783,6 +1784,7 @@ private fun ConversationScreen(
             originalCharacter = stringResource(R.string.reply_round_original_character),
             confirm = { context.getString(R.string.reply_round_start, it) },
             cancel = stringResource(R.string.cancel),
+            clear = stringResource(R.string.reply_round_clear),
         ),
         onDismiss = { replyRoundOpen = false },
         onConfirm = {

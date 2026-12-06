@@ -2407,6 +2407,7 @@ class DesktopTavernTest {
                 val guestId = ReplyCharacterCard.from(guestBytes).id
                 assertEquals(guestId, savedGroup.preferredReplyCharacterId)
                 assertEquals(setOf(guestId, ReplyCharacterCard.from(host).id), savedGroup.savedReplyCharacterIds)
+                assertEquals(listOf(guestId, ReplyCharacterCard.from(host).id), savedGroup.replyRoundOrder)
                 assertEquals(listOf(
                     ChatTurn("user", "Where is the fictional atlas?"),
                     ChatTurn("assistant", "The atlas is on the table.", "Night Guide", replyCharacterId = guestId),
@@ -2518,6 +2519,7 @@ class DesktopTavernTest {
                 assertEquals(listOf(null, "Neri", "Pip"), complete.turns.map { it.speakerName })
                 assertEquals(listOf(null, guest.id, ReplyCharacterCard.from(original).id), complete.turns.map { it.replyCharacterId })
                 assertEquals(setOf(guest.id, third.id), complete.savedReplyCharacterIds)
+                assertEquals(listOf(guest.id, originalKey), complete.replyRoundOrder)
                 assertEquals(third.id, tavern.state.value.temporaryReplySnapshot?.id)
                 assertEquals("", tavern.state.value.draft)
 
@@ -2533,6 +2535,11 @@ class DesktopTavernTest {
                 assertEquals(listOf("Neri", "Pip"), interrupted.takeLast(2).map { it.speakerName })
                 assertEquals(listOf("There is also a comet.", "It is near"), interrupted.takeLast(2).map { it.content })
                 assertEquals(third.id, tavern.state.value.temporaryReplySnapshot?.id)
+                assertEquals(listOf(guest.id, originalKey, third.id), store.open(id).backup.replyRoundOrder)
+                tavern.removeSavedReplyCharacter(guest.id)
+                withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.replyRoundOrder == listOf(originalKey, third.id) } }
+                assertEquals(listOf(originalKey, third.id), store.open(id).backup.replyRoundOrder)
+                assertEquals(interrupted, store.open(id).backup.turns)
             }
         } finally {
             scope.cancel()

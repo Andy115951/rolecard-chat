@@ -1,5 +1,7 @@
 package app.nicecard.tavern
 
+import org.json.JSONArray
+
 data class NextReplyCharacter<T>(val chatId: T, val snapshot: ReplyCharacterCard)
 
 class ReplyCharacterCard private constructor(val metadata: ByteArray, val card: CharacterCard) {
@@ -13,8 +15,10 @@ class ReplyCharacterCard private constructor(val metadata: ByteArray, val card: 
     }
 }
 
+private const val ORIGINAL_ROUND_SPEAKER_KEY = "original-character"
+
 data class ReplyRoundSpeaker(val card: CharacterCard, val snapshot: ReplyCharacterCard? = null) {
-    val key: String get() = snapshot?.id ?: "original-character"
+    val key: String get() = snapshot?.id ?: ORIGINAL_ROUND_SPEAKER_KEY
     val name: String get() = cleanConversationTitle(card.chatName)
 }
 
@@ -30,6 +34,19 @@ fun chooseReplyRound(speakers: List<ReplyRoundSpeaker>, keys: List<String>): Lis
     val byKey = speakers.associateBy(ReplyRoundSpeaker::key)
     return keys.map { byKey[it] ?: return null }
 }
+
+fun validReplyRoundOrder(order: List<String>, saved: Set<String>, hasOriginalCard: Boolean): List<String> =
+    order.filter { it in saved || hasOriginalCard && it == ORIGINAL_ROUND_SPEAKER_KEY }
+        .distinct().takeIf { it.size >= 2 }.orEmpty()
+
+fun encodeReplyRoundOrder(order: List<String>): String? =
+    order.takeIf { it.isNotEmpty() }?.let { JSONArray(it).toString() }
+
+fun decodeReplyRoundOrder(value: String?): List<String> =
+    value?.let { readReplyRoundOrder(JSONArray(it)) }.orEmpty()
+
+internal fun readReplyRoundOrder(order: JSONArray): List<String> =
+    List(order.length(), order::getString)
 
 class ChatPrompt(
     private val card: CharacterCard?,

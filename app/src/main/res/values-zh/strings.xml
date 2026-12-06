@@ -416,6 +416,7 @@
     <string name="reply_round_send_draft">开始后会先发送当前草稿。</string>
     <string name="reply_round_original_character">会话原角色</string>
     <string name="reply_round_start">开始发言（%1$d）</string>
+    <string name="reply_round_clear">清空选择</string>
     <string name="generate_player_draft">生成草稿</string>
     <string name="use_player_draft">用作草稿</string>
     <string name="player_draft_review">点「用作草稿」后，文字会放进输入框，等你发送。</string>

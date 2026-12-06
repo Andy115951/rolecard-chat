@@ -50,6 +50,7 @@ internal data class Conversation(
     @ColumnInfo(defaultValue = "''") val replyInstructions: String = "",
     val deepSeekThinking: String? = null,
     val preferredReplyCharacterId: String? = null,
+    val replyRoundOrder: String? = null,
 ) {
     fun generationSettings() = GenerationSettings(
         generationTemperature, maxOutputTokens, HistoryLength.fromId(historyLength), DeepSeekThinking.fromId(deepSeekThinking),
@@ -155,6 +156,9 @@ internal interface TavernDao {
     @Query("UPDATE Conversation SET preferredReplyCharacterId = :cardId WHERE id = :id")
     suspend fun setPreferredReplyCharacter(id: String, cardId: String?): Int
 
+    @Query("UPDATE Conversation SET replyRoundOrder = :order WHERE id = :id")
+    suspend fun setReplyRoundOrder(id: String, order: String?): Int
+
     @Query("UPDATE Conversation SET memory = :memory, updatedAt = :time WHERE id = :id")
     suspend fun setMemory(id: String, memory: String, time: Long): Int
 
@@ -214,6 +218,9 @@ internal interface TavernDao {
 
     @Query("SELECT metadata FROM StoredReplyCharacter WHERE conversationId = :id AND savedForChat")
     suspend fun savedReplyCharacters(id: String): List<ByteArray>
+
+    @Query("SELECT cardId FROM StoredReplyCharacter WHERE conversationId = :id AND savedForChat")
+    suspend fun savedReplyCharacterIds(id: String): List<String>
 
     @Query("UPDATE StoredReplyCharacter SET savedForChat = :saved WHERE conversationId = :id AND cardId = :cardId")
     suspend fun setSavedReplyCharacter(id: String, cardId: String, saved: Boolean): Int
@@ -295,7 +302,7 @@ internal interface TavernDao {
     entities = [
         Conversation::class, Message::class, ReplyVariant::class, ChatWorldInfo::class, RestoredCardBatch::class, StoredReplyCharacter::class,
     ],
-    version = 20,
+    version = 21,
 )
 internal abstract class TavernDatabase : RoomDatabase() {
     abstract fun dao(): TavernDao
@@ -435,6 +442,12 @@ internal abstract class TavernDatabase : RoomDatabase() {
             }
         }
 
+        private val addReplyRoundOrder = object : Migration(20, 21) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE Conversation ADD COLUMN replyRoundOrder TEXT")
+            }
+        }
+
         fun get(context: Context): TavernDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, TavernDatabase::class.java, "nicecard.db")
                 .addMigrations(
@@ -442,7 +455,7 @@ internal abstract class TavernDatabase : RoomDatabase() {
                     addWorldInfo, addMemory, addUserPersona, addModelOverride, addPinnedChat, addRestoredCardBatches,
                     addGenerationSettings, addHistoryLength, addReplySpeakers, addReplyInstructions, addDeepSeekThinking,
                     addMessageBookmarks, addReplyCharacters, addPreferredReplyCharacter,
-                    addSavedReplyCharacters,
+                    addSavedReplyCharacters, addReplyRoundOrder,
                 )
                 .build().also { instance = it }
         }
@@ -592,6 +605,7 @@ internal class ChatStorage(private val context: Context) {
             replyInstructions = backup.replyInstructions,
             deepSeekThinking = backup.generationSettings.deepSeekThinking.storedId,
             preferredReplyCharacterId = backup.preferredReplyCharacterId,
+            replyRoundOrder = encodeReplyRoundOrder(backup.replyRoundOrder),
         )
         require(conversation.isPlain == (bytes == null))
         val file = bytes?.let { originalCard(conversation) }
@@ -743,7 +757,7 @@ internal class ChatStorage(private val context: Context) {
         }
     }
 
-    suspend fun replaceSpeakerList(id: String, update: SpeakerListUpdate) = db.withTransaction {
+    suspend fun replaceSpeakerList(id: String, update: SpeakerListUpdate): String? = db.withTransaction {
         dao.clearSavedReplyCharacters(id)
         check(dao.setPreferredReplyCharacter(id, update.preferred?.id) == 1)
         dao.pruneReplyCharacters(id)
@@ -752,11 +766,22 @@ internal class ChatStorage(private val context: Context) {
             if (!canStoreReplyCharacter(id, snapshot)) throw SpeakerSettingsLimit()
             dao.insertReplyCharacter(StoredReplyCharacter(id, snapshot.id, snapshot.metadata))
         }
+        pruneReplyRoundOrder(id)
     }
 
-    suspend fun removeSavedReplyCharacter(id: String, cardId: String) = db.withTransaction {
+    suspend fun removeSavedReplyCharacter(id: String, cardId: String): Unit = db.withTransaction {
         check(dao.setSavedReplyCharacter(id, cardId, false) == 1)
         dao.pruneReplyCharacters(id)
+        pruneReplyRoundOrder(id)
+    }
+
+    private suspend fun pruneReplyRoundOrder(id: String): String? {
+        val conversation = requireNotNull(dao.conversation(id))
+        val stored = conversation.replyRoundOrder ?: return null
+        val order = validReplyRoundOrder(decodeReplyRoundOrder(stored), dao.savedReplyCharacterIds(id).toSet(), !conversation.isPlain)
+        val revised = encodeReplyRoundOrder(order)
+        if (revised != stored) check(dao.setReplyRoundOrder(id, revised) == 1)
+        return revised
     }
 
     suspend fun fillMissingTitles() = db.withTransaction {

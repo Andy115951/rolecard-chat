@@ -35,6 +35,7 @@ internal data class ActiveChat(
     val savedReplyCharacters: List<ReplyCharacterCard> = emptyList(),
 ) {
     val alternatives = replyVariants.mapValues { (_, replies) -> replies.map { it.content } }
+    val replyRoundOrder: List<String> get() = decodeReplyRoundOrder(conversation.replyRoundOrder)
 
     val lastUserIndex: Int get() = messages.indexOfLast { it.role == "user" }
 
@@ -794,6 +795,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             alternativeCharacterIds = backupAlternativeCharacterIds(included),
             preferredReplyCharacterId = conversation.preferredReplyCharacterId,
             savedReplyCharacterIds = savedCards.keys,
+            replyRoundOrder = validReplyRoundOrder(replyRoundOrder, savedCards.keys, originalCard != null),
         )
         val cards = backup.usedReplyCharacterIds().associateWith { id ->
             savedCards[id] ?: requireNotNull(storage.dao.replyCharacter(conversation.id, id))
@@ -1164,17 +1166,20 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     fun editSpeakerList(chatId: String, edit: SpeakerListEdit<Conversation>, onSaved: () -> Unit) =
         work(R.string.error_manage_speakers) {
             val chat = ui.value.active?.takeIf { it.conversation.id == chatId } ?: return@work
-            val update = try {
+            val (update, roundOrder) = try {
                 withContext(Dispatchers.IO) {
-                    resolveSpeakerList(edit, chat.savedReplyCharacters, chat.preferredReplySnapshot, ::readLibraryCardBytes)
-                        .also { storage.replaceSpeakerList(chatId, it) }
+                    val update = resolveSpeakerList(edit, chat.savedReplyCharacters, chat.preferredReplySnapshot, ::readLibraryCardBytes)
+                    update to storage.replaceSpeakerList(chatId, update)
                 }
             } catch (_: SpeakerSettingsLimit) {
                 setError(R.string.error_manage_speakers_capacity)
                 return@work
             }
             val revised = chat.copy(
-                conversation = chat.conversation.copy(preferredReplyCharacterId = update.preferred?.id),
+                conversation = chat.conversation.copy(
+                    preferredReplyCharacterId = update.preferred?.id,
+                    replyRoundOrder = roundOrder,
+                ),
                 savedReplyCharacters = update.saved,
                 preferredReplySnapshot = update.preferred,
             )
@@ -1199,11 +1204,17 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val chat = ui.value.active ?: return
         val id = chat.conversation.id
         work(R.string.error_saved_reply_character) {
-            val saved = withContext(Dispatchers.IO) {
+            val (saved, conversation) = withContext(Dispatchers.IO) {
                 change(id)
-                storage.dao.savedReplyCharacters(id).map(ReplyCharacterCard::from)
+                storage.dao.savedReplyCharacters(id).map(ReplyCharacterCard::from) to requireNotNull(storage.dao.conversation(id))
             }
-            mutable.update { it.copy(active = chat.copy(savedReplyCharacters = saved), notice = notice) }
+            mutable.update { state ->
+                state.copy(
+                    active = chat.copy(savedReplyCharacters = saved, conversation = conversation),
+                    conversations = state.conversations.map { if (it.id == id) conversation else it },
+                    notice = notice,
+                )
+            }
             onSaved()
         }
     }
@@ -1568,6 +1579,13 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     fun send(action: SendAction) = send(action, null)
 
+    private suspend fun rememberRoundOrder(chat: ActiveChat, keys: List<String>): ActiveChat {
+        val encoded = encodeReplyRoundOrder(keys)
+        if (chat.conversation.replyRoundOrder == encoded) return chat
+        withContext(Dispatchers.IO) { check(storage.dao.setReplyRoundOrder(chat.conversation.id, encoded) == 1) }
+        return chat.copy(conversation = chat.conversation.copy(replyRoundOrder = encoded))
+    }
+
     private fun send(action: SendAction, round: List<ReplyRoundSpeaker>?) {
         val state = ui.value
         val active = state.active ?: return
@@ -1585,9 +1603,23 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val previousText = if (action == SendAction.Continue) requireNotNull(replacedReply).content else null
         if (previousText != null && !canExtendReply(previousText)) return
         val connection = state.connection
+        val orderedKeys = round?.map(ReplyRoundSpeaker::key)
         if (connection == null && !addWithoutReply) {
-            if (round != null) openConnection(active.conversation.id)
-            else if (state.modelOverride != null) setError(R.string.error_chat_model_unavailable)
+            if (orderedKeys != null) {
+                if (orderedKeys == active.replyRoundOrder) openConnection(active.conversation.id)
+                else work(R.string.error_storage) {
+                    val revised = rememberRoundOrder(active, orderedKeys)
+                    mutable.update {
+                        it.copy(
+                            active = revised,
+                            conversations = it.conversations.map { conversation ->
+                                if (conversation.id == revised.conversation.id) revised.conversation else conversation
+                            },
+                        )
+                    }
+                    openConnection(active.conversation.id)
+                }
+            } else if (state.modelOverride != null) setError(R.string.error_chat_model_unavailable)
             else mutable.update { it.copy(showConnection = true, connectionChatId = null, pendingSend = action, error = null) }
             return
         }
@@ -1636,6 +1668,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 }
             }
             try {
+                val roundChat = if (orderedKeys == null) active else rememberRoundOrder(active, orderedKeys)
                 val originalSnapshot = if (round?.any { it.snapshot == null } == true) {
                     withContext(Dispatchers.IO) {
                         val snapshot = ReplyCharacterCard.from(requireNotNull(readCardBytes(active.conversation)))
@@ -1657,7 +1690,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         it.copy(
                             draft = "",
                             committingMessage = false,
-                            active = active.copy(messages = messages),
+                            active = roundChat.copy(messages = messages),
                         )
                     }
                 }
@@ -1674,7 +1707,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         replySnapshot = participant.snapshot ?: originalSnapshot
                         replyName = participant.name
                         mutable.update {
-                            it.copy(active = active.copy(messages = messages), partial = "", thinking = false, replyingSpeaker = replyName)
+                            it.copy(active = roundChat.copy(messages = messages), partial = "", thinking = false, replyingSpeaker = replyName)
                         }
                     }
                     val context = withContext(Dispatchers.Default) {

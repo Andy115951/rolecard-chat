@@ -29,6 +29,7 @@ data class ChatBackup(
     val alternativeCharacterIds: Map<Int, List<String?>> = emptyMap(),
     val preferredReplyCharacterId: String? = null,
     val savedReplyCharacterIds: Set<String> = emptySet(),
+    val replyRoundOrder: List<String> = emptyList(),
 )
 
 fun ChatBackup.freshSetup(): ChatBackup = ChatBackup(
@@ -41,6 +42,7 @@ fun ChatBackup.freshSetup(): ChatBackup = ChatBackup(
     replyInstructions = replyInstructions,
     preferredReplyCharacterId = preferredReplyCharacterId,
     savedReplyCharacterIds = savedReplyCharacterIds,
+    replyRoundOrder = replyRoundOrder,
     replyCharacterCards = replyCharacterCards.filterKeys { it == preferredReplyCharacterId || it in savedReplyCharacterIds },
 )
 
@@ -81,7 +83,10 @@ fun ChatBackup.usedReplyCharacterIds(): Set<String> = buildSet {
 
 fun ChatBackup.withReferencedReplyCards(): ChatBackup {
     val ids = usedReplyCharacterIds()
-    return copy(replyCharacterCards = replyCharacterCards.filterKeys { it in ids })
+    return copy(
+        replyCharacterCards = replyCharacterCards.filterKeys { it in ids },
+        replyRoundOrder = validReplyRoundOrder(replyRoundOrder, savedReplyCharacterIds, originalCard != null),
+    )
 }
 
 fun ChatBackup.withPreferredReplyCharacter(snapshot: ReplyCharacterCard?): ChatBackup = copy(
@@ -332,6 +337,10 @@ object ChatBackups {
                 if (backup.savedReplyCharacterIds.isNotEmpty()) {
                     put("savedReplyCharacterIds", JSONArray(backup.savedReplyCharacterIds.sorted()))
                 }
+                if (backup.replyRoundOrder.isNotEmpty()) {
+                    require(backup.replyRoundOrder == validReplyRoundOrder(backup.replyRoundOrder, backup.savedReplyCharacterIds, filename != null))
+                    put("replyRoundOrder", JSONArray(backup.replyRoundOrder))
+                }
                 backup.title?.let(::cleanConversationTitle)?.takeIf(String::isNotEmpty)?.let { put("title", it) }
                 cleanConversationTitle(backup.userName).takeIf(String::isNotEmpty)?.let { put("userName", it) }
                 backup.worldInfo?.let { put("worldInfoName", it.name) }
@@ -480,9 +489,17 @@ object ChatBackups {
             require(!manifest.has("savedReplyCharacterIds"))
             emptySet()
         }
+        val replyRoundOrder = if (manifest.has("replyRoundOrder")) {
+            val order = manifest.getJSONArray("replyRoundOrder")
+            require(version == SAVED_REPLY_CHARACTERS_VERSION)
+            require(order.length() in 2..(savedReplyCharacterIds.size + if (card == null) 0 else 1))
+            readReplyRoundOrder(order).also {
+                require(it == validReplyRoundOrder(it, savedReplyCharacterIds, card != null))
+            }
+        } else emptyList()
         val backup = ChatBackup(
             card, turns, alternatives, title, userName, worldInfo, memory, userPersona, generation, alternativeSpeakers,
-            replyInstructions, replyCards, alternativeCharacterIds, preferredReplyCharacterId, savedReplyCharacterIds,
+            replyInstructions, replyCards, alternativeCharacterIds, preferredReplyCharacterId, savedReplyCharacterIds, replyRoundOrder,
         )
         require((version >= REPLY_CHARACTER_VERSION) == replyCards.isNotEmpty())
         require(replyCards.keys == backup.usedReplyCharacterIds())

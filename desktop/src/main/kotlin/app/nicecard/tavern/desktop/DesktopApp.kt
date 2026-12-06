@@ -1433,6 +1433,7 @@ private fun ColumnScope.ChatPane(
     )
     if (replyRoundOpen && interactive) ReplyRoundDialog(
         speakers = roundSpeakers,
+        initialOrder = active.backup.replyRoundOrder,
         labels = ReplyRoundLabels(
             title = tr("Let several characters reply", "让多位角色回复"),
             instructions = tr(
@@ -1445,6 +1446,7 @@ private fun ColumnScope.ChatPane(
             originalCharacter = tr("Chat’s character", "会话原角色"),
             confirm = { tr("Start round ($it)", "开始发言（$it）") },
             cancel = tr("Cancel", "取消"),
+            clear = tr("Clear selection", "清空选择"),
         ),
         onDismiss = { replyRoundOpen = false },
         onConfirm = {

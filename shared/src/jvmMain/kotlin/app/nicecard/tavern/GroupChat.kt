@@ -38,5 +38,6 @@ suspend fun <T : Any> prepareGroupChat(
         replyCharacterCards = speakers,
         preferredReplyCharacterId = speakers.keys.first(),
         savedReplyCharacterIds = speakers.keys.toSet(),
+        replyRoundOrder = speakers.keys.toList(),
     )
 }

@@ -22,6 +22,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,18 +42,24 @@ internal data class ReplyRoundLabels(
     val originalCharacter: String,
     val confirm: (Int) -> String,
     val cancel: String,
+    val clear: String,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ReplyRoundDialog(
     speakers: List<ReplyRoundSpeaker>,
+    initialOrder: List<String>,
     labels: ReplyRoundLabels,
     onDismiss: () -> Unit,
     onConfirm: (List<String>) -> Unit,
 ) {
-    var selectedKeys by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
-    val selected = selectedKeys.filter { key -> speakers.any { it.key == key } }
+    val available = remember(speakers) { speakers.mapTo(hashSetOf(), ReplyRoundSpeaker::key) }
+    var selectedKeys by rememberSaveable {
+        val remembered = initialOrder.filter { it in available }.takeIf { it.size >= 2 }.orEmpty()
+        mutableStateOf(ArrayList(remembered))
+    }
+    val selected = selectedKeys.filter { it in available }
     BasicAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.92f),
@@ -107,6 +114,10 @@ internal fun ReplyRoundDialog(
                     }
                 }
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                    if (selected.isNotEmpty()) TextButton(
+                        onClick = { selectedKeys = arrayListOf() },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(labels.clear) }
                     TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(labels.cancel)
                     }

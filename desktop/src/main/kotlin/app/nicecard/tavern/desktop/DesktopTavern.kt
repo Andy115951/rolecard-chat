@@ -1103,6 +1103,11 @@ internal class DesktopTavern(
 
     fun send(action: ReplyAction = ReplyAction.Send) = send(action, null)
 
+    private suspend fun rememberRoundOrder(chat: DesktopSession, keys: List<String>): DesktopSession =
+        if (chat.backup.replyRoundOrder == keys) chat else withContext(Dispatchers.IO) {
+            storage.save(chat, chat.backup.copy(replyRoundOrder = keys))
+        }
+
     private fun send(action: ReplyAction, round: List<ReplyRoundSpeaker>?) {
         val before = state.value
         var session = before.active ?: return
@@ -1119,9 +1124,17 @@ internal class DesktopTavern(
         val previousText = if (action == ReplyAction.Continue) turns.last().content else null
         if (previousText != null && !canExtendReply(previousText)) return
         val connection = before.connection
+        val orderedKeys = round?.map(ReplyRoundSpeaker::key)
         if (connection == null && !addWithoutReply) {
-            if (round != null) openConfiguration(session.summary.id)
-            else if (before.modelOverride != null) feedback(
+            if (orderedKeys != null) {
+                if (session.backup.replyRoundOrder == orderedKeys) openConfiguration(session.summary.id)
+                else work(tr("Couldn’t save the conversation.", "无法保存会话。")) {
+                    val revised = rememberRoundOrder(session, orderedKeys)
+                    state.update { it.copy(active = revised) }
+                    refresh()
+                    openConfiguration(session.summary.id)
+                }
+            } else if (before.modelOverride != null) feedback(
                 tr("This chat’s model is unavailable. Choose a different model or update the connection.", "此会话的模型已不可用，请选择其他模型或更新连接。"),
                 canRepairConnection = true,
             ) else state.update {
@@ -1190,10 +1203,15 @@ internal class DesktopTavern(
                     session = withContext(Dispatchers.IO + NonCancellable) {
                         // Remove any deletion fallback before a committed send advances the position.
                         drafts.commit(session.summary.id, ChatDraft(session.lastUserIndex, before.draft))
-                        storage.save(session, session.backup.copy(turns = turns + ChatTurn("user", message)))
+                        storage.save(session, session.backup.copy(
+                            turns = turns + ChatTurn("user", message),
+                            replyRoundOrder = orderedKeys ?: session.backup.replyRoundOrder,
+                        ))
                     }
                     drafts.update(session.summary.id, ChatDraft(-1, ""))
                     state.update { it.copy(active = session, draft = "", committingMessage = false) }
+                } else if (orderedKeys != null) {
+                    session = rememberRoundOrder(session, orderedKeys)
                 }
                 if (addWithoutReply) return@launch
 
