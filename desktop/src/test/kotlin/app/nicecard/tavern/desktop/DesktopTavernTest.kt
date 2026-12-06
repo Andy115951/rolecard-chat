@@ -3807,6 +3807,63 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun excludingAMessageSurvivesReopenAndKeepsItOutOfModelRequests() = runBlocking {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val included = ChatTurn("user", "May I see the atlas?")
+        val excluded = ChatTurn("assistant", "A fictional sidebar aside.")
+        val source = store.create(ChatBackup(null, listOf(included, excluded)))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val connection = ModelConnection(server.url("/v1"), "context-fixture", "synthetic-test-key")
+                val tavern = DesktopTavern(scope, store, TestConnections(connection))
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(source.summary.id)).join()
+                val draft = "I can return it tomorrow."
+                tavern.draft(draft)
+                assertTrue(tavern.flushLocalChanges())
+                requireNotNull(tavern.setMessageExcluded(1, true)).join()
+                assertEquals(0, server.requestCount)
+                requireNotNull(tavern.open(source.summary.id)).join()
+                val reopened = requireNotNull(tavern.state.value.active)
+                assertEquals(listOf(included, excluded.copy(excludedFromContext = true)), reopened.backup.turns)
+                assertEquals(draft, tavern.state.value.draft)
+
+                val preview = tavern.requestPreview(tavern.state.value, ChatPreviewAction.Send)
+                assertEquals(listOf(included.content, draft), preview.messages.map(ChatTurn::content))
+                tavern.send(ReplyAction.Continue)
+                assertEquals(0, server.requestCount)
+
+                fun checkRequest() {
+                    val payload = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8()
+                    assertTrue(payload.contains(included.content))
+                    assertFalse(payload.contains(excluded.content))
+                }
+                server.enqueue(stream("The visitor wants the atlas."))
+                tavern.draftMemory(source.summary.id, "")
+                checkRequest()
+                server.enqueue(stream("I will sign for it."))
+                tavern.draftPlayerReply(source.summary.id, "")
+                checkRequest()
+
+                server.enqueue(stream("The atlas is ready."))
+                tavern.send()
+                checkRequest()
+                withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.turns?.size == 4 } }
+                requireNotNull(tavern.setMessageExcluded(1, false)).join()
+                val restored = requireNotNull(tavern.state.value.active)
+                assertEquals(excluded, restored.backup.turns[1])
+                assertTrue(tavern.requestPreview(tavern.state.value, ChatPreviewAction.Next).messages.any {
+                    it.content == excluded.content
+                })
+                assertEquals(3, server.requestCount)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun draftsAsThePlayerWithTheChatModelAndKeepsTheComposerAndTranscriptUntilAccepted() = runBlocking {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val card = CharacterCards.create("Iona", "An archivist.", "")

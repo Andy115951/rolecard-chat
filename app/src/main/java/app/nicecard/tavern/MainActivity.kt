@@ -1442,8 +1442,12 @@ private fun ConversationScreen(
         remember(chat.messages) { chat.messages.map { it.content } }
     } else emptyList()
     val searchMatches = rememberChatMessageMatches(searchableMessages, searchTerm)
-    val latestReply = chat.latestReply
-    val waitingForReply = chat.messages.lastOrNull()?.role == "user"
+    val turns = remember(chat.messages) { chat.messages.map(Message::toTurn) }
+    val previewActions = chatPreviewActions(turns, state.draft, state.draftImage)
+    val latestReply = chat.latestReply.takeIf { ChatPreviewAction.Regenerate in previewActions }
+    val waitingForReply = ChatPreviewAction.Retry in previewActions
+    val canGenerateNext = ChatPreviewAction.Next in previewActions
+    val hasModelHistory = remember(turns) { turns.any { !it.excludedFromContext } }
     val interactive = !state.working && !state.streaming
     val title = conversationTitle(chat.conversation)
     val assistant = chat.card?.name ?: stringResource(R.string.assistant)
@@ -1455,6 +1459,9 @@ private fun ConversationScreen(
         stringResource(R.string.bookmark_message),
         stringResource(R.string.remove_message_bookmark),
         stringResource(R.string.message_bookmarked),
+        stringResource(R.string.exclude_from_model_context),
+        stringResource(R.string.include_in_model_context),
+        stringResource(R.string.excluded_from_model_context),
         stringResource(R.string.add_message_to_memory),
         stringResource(R.string.copy_code),
         stringResource(R.string.edit_message),
@@ -1527,7 +1534,7 @@ private fun ConversationScreen(
                     includeMemoryLabel = stringResource(R.string.sillytavern_export_memory),
                     exportLabel = stringResource(R.string.sillytavern_export_continue),
                     cancelLabel = stringResource(R.string.cancel),
-                    canPreviewRequest = chat.messages.isNotEmpty() || state.hasDraft,
+                    canPreviewRequest = previewActions.isNotEmpty(),
                     archived = chat.conversation.isArchived,
                     label = { option -> stringResource(chatOptionLabel(option, chat.conversation)) },
                     onSelect = { option, includeMemory ->
@@ -1652,11 +1659,11 @@ private fun ConversationScreen(
                             managingReplyVersions = true
                             branchingMessageId = message.id
                         }) else null,
-                        continueReply = if (interactive && latestReply?.id == message.id && canExtendReply(message.content)) ({
+                        continueReply = if (interactive && latestReply?.id == message.id && ChatPreviewAction.Continue in previewActions) ({
                             focus.clearFocus()
                             tavern.send(SendAction.Continue)
                         }) else null,
-                        nextReply = if (interactive && chat.lastAssistantMessage?.id == message.id) ({
+                        nextReply = if (interactive && canGenerateNext && chat.messages.lastOrNull()?.id == message.id) ({
                             focus.clearFocus()
                             tavern.send(SendAction.Next)
                         }) else null,
@@ -1674,6 +1681,10 @@ private fun ConversationScreen(
                             focus.clearFocus()
                             memoryMessageIds = arrayListOf(message.id)
                             memoryOpen = true
+                        }) else null,
+                        excludedFromContext = message.excludedFromContext,
+                        toggleContextExclusion = if (interactive) ({
+                            tavern.setMessageExcluded(message.id, !message.excludedFromContext)
                         }) else null,
                         bookmarked = message.bookmarked,
                         toggleBookmark = if (interactive && (message.bookmarked || message.content.isNotBlank())) ({
@@ -1720,7 +1731,7 @@ private fun ConversationScreen(
                 R.string.error_chat_model_unavailable -> R.string.fix_model_connection
                 R.string.error_generation_rejected, R.string.error_output_limit, R.string.error_request_size -> R.string.generation_settings
                 R.string.interrupted_reply_saved, R.string.recovered_reply ->
-                    R.string.continue_reply.takeIf { latestReply?.let { canExtendReply(it.content) } == true }
+                    R.string.continue_reply.takeIf { ChatPreviewAction.Continue in previewActions }
                 else -> null
             }
             InlineError(
@@ -1776,7 +1787,7 @@ private fun ConversationScreen(
                 clear = tavern::clearReplyCharacter,
                 replyLabel = stringResource(if (!state.hasDraft) R.string.reply_now else R.string.reply_to_last_message),
                 replyInOptions = state.hasDraft,
-                reply = if (chat.messages.isNotEmpty() && (!state.hasDraft || waitingForReply)) ({
+                reply = if (waitingForReply || canGenerateNext && !state.hasDraft) ({
                     focus.clearFocus()
                     tavern.send(if (waitingForReply) SendAction.Retry else SendAction.Next)
                 }) else null,
@@ -1816,11 +1827,11 @@ private fun ConversationScreen(
                 addWithoutReplyLabel = stringResource(R.string.add_without_reply),
                 addWithoutReply = { focus.clearFocus(); tavern.send(SendAction.AddWithoutReply) },
                 draftReplyLabel = stringResource(R.string.draft_my_reply),
-                draftReply = if (chat.messages.isEmpty()) null else {
+                draftReply = if (!hasModelHistory) null else {
                     { focus.clearFocus(); playerDraftOpen = true }
                 },
                 replyRoundLabel = stringResource(R.string.reply_round),
-                replyRound = if (roundSpeakers.size >= 2 && (chat.messages.isNotEmpty() || state.hasDraft)) {
+                replyRound = if (roundSpeakers.size >= 2 && previewActions.isNotEmpty()) {
                     { focus.clearFocus(); replyRoundOpen = true }
                 } else null,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (compactHeight) 4.dp else 8.dp),
@@ -2167,7 +2178,7 @@ private fun ConversationScreen(
             unavailable = stringResource(R.string.preview_unavailable),
             close = stringResource(R.string.preview_close),
         ),
-        actions = chatPreviewActions(chat.messages.map(Message::toTurn), state.draft, state.draftImage),
+        actions = previewActions,
         load = { tavern.requestPreview(state, it) },
         close = { requestPreviewOpen = false },
         imagePreview = { image ->
@@ -2267,7 +2278,7 @@ private fun ConversationScreen(
         saving = state.working,
         error = if (state.error == R.string.error_memory_save) stringResource(R.string.error_memory_save) else null,
         scrollable = true,
-        suggestion = if (chat.messages.isEmpty()) null else EditMessageSuggestion(
+        suggestion = if (!hasModelHistory && !notesOnly) null else EditMessageSuggestion(
             action = stringResource(if (notesOnly) R.string.memory_condense else R.string.memory_draft),
             stop = stringResource(R.string.memory_draft_stop),
             pending = stringResource(R.string.memory_draft_pending),

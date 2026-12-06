@@ -134,15 +134,23 @@ object ChatImports {
             previousRecordSummary = (entry.optJSONObject("extra")?.opt(SILLY_TAVERN_MEMORY_KEY) as? String)
                 ?.trim()?.takeIf(String::isNotEmpty)
             recordCount++
-            if (entry.optBoolean("is_system")) continue
-
-            val user = entry.get("is_user") as? Boolean ?: error("Invalid message role")
+            val excluded = entry.optBoolean("is_system")
+            val name = normalizedSpeaker(entry.opt("name"))
+            val user = entry.opt("is_user") as? Boolean
+            val extra = entry.optJSONObject("extra")
+            // SillyTavern also uses is_system for application notices and tool calls.
+            if (excluded && user != true && (
+                    user == null || name == null || name == "SillyTavern System" ||
+                        name == "System" && extra == null ||
+                        extra?.has("type") == true || extra?.has("tool_invocations") == true
+                    )
+            ) continue
+            requireNotNull(user) { "Invalid message role" }
             val body = entry.get("mes") as? String ?: error("Invalid message text")
             require(body.length <= ChatBackups.MAX_TURN_CHARS)
             if (body.isBlank()) continue
             require(messages.size < ChatBackups.MAX_TURNS)
 
-            val name = normalizedSpeaker(entry.opt("name"))
             val avatar = if (user) null else (entry.opt("original_avatar") as? String)?.takeIf(String::isNotBlank)
             if (!user) {
                 // Group records carry an original avatar. Older exports can have only the speaker names.
@@ -151,7 +159,7 @@ object ChatImports {
                 if (firstAssistantName == null) firstAssistantName = name
             }
             val speaker = entry.readSpeaker()
-            val turn = ChatTurn(if (user) "user" else "assistant", body, speaker)
+            val turn = ChatTurn(if (user) "user" else "assistant", body, speaker, excludedFromContext = excluded)
             val replies = if (user) emptyList() else readReplies(entry, ReplyVersion(body, speaker))
             messages += ImportedMessage(turn, name, replies, avatar)
         }

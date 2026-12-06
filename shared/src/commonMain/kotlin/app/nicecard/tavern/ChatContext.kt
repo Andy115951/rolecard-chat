@@ -138,6 +138,7 @@ data class ChatTurn(
     val bookmarked: Boolean = false,
     val replyCharacterId: String? = null,
     val images: List<ChatImage> = emptyList(),
+    val excludedFromContext: Boolean = false,
 )
 
 data class RecentReplySpeaker(val id: String, val name: String, val sample: String)
@@ -328,12 +329,15 @@ private fun recentHistory(
     characterLimit: Int,
     framingLength: (ChatTurn) -> Int = { it.historicalSpeakerPrefix().length },
 ): RecentHistory {
-    val latest = history.lastOrNull() ?: return RecentHistory(emptyList())
+    val latestIndex = history.indexOfLast { !it.excludedFromContext }
+    if (latestIndex < 0) return RecentHistory(emptyList())
+    val latest = history[latestIndex]
     val turns = mutableListOf(latest)
     var remaining = characterLimit - latest.content.length - framingLength(latest)
-    for (index in history.lastIndex - 1 downTo 0) {
+    for (index in latestIndex - 1 downTo 0) {
         if (remaining <= 0) break
         val turn = history[index]
+        if (turn.excludedFromContext) continue
         val overhead = framingLength(turn)
         val length = turn.content.length + overhead
         if (length <= remaining) {
@@ -538,7 +542,7 @@ fun chatContext(
     val context = if (system.isEmpty()) historyWithInsertions else listOf(ChatTurn("system", system)) + historyWithInsertions
     // Keep a user generation boundary after a depth-zero note with a trailing system or assistant role.
     val followUp = if (replyAction == null && instructions.isEmpty() && note?.depth == 0 &&
-        generation != ChatGeneration.Continue && history.lastOrNull()?.role == "user" && context.last().role != "user"
+        generation != ChatGeneration.Continue && recent.lastOrNull()?.role == "user" && context.last().role != "user"
     ) ChatTurn("user", "Respond to the latest user message.") else replyAction
     return context.withReplyInstructions(instructions, followUp)
 }

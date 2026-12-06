@@ -26,6 +26,8 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 
 ## Cross-platform preview acceptance
 
+- Upgrade an Android fixture from Room schema 23 to 24 and check that existing messages are included in context. Exclude an older fictional message with an image and a world info trigger, then compare the preview with the mock model request. Reopen the chat and check that the message and draft remain available. Exclude the latest reply and check that other reply versions remain accessible. Reinclude it and verify the action and request context. Restore a NiceCard ZIP and round-trip solo and group SillyTavern JSONL. Backups containing excluded messages use format version 12.
+
 - Open a wide and a tall fictional image from its message, its unsent draft, and the request preview. Pinch or use the zoom buttons, then pan to the image edges and choose **Fit**. On Mac, repeat with mouse drag and the keyboard. Check compact portrait, landscape, and dark mode with enlarged text. Save from each entry point and open the exported JPEG. Cancel the picker and verify that the current image and zoom stay open. Close the image viewer and check the preceding screen and unsent draft.
 
 - Add several fictional bookmarks totalling more than 4,000 characters to memory and edit the text. Choose **Condense into memory** and verify that the request contains the editor text with no surrounding chat history. Test a request failure and restoring the text before drafting. Test sources over 48,000 characters. Verify that saving requires at most 4,000 characters and that the stored notes change only after Save.

@@ -52,6 +52,39 @@ class ChatImagesTest {
     }
 
     @Test
+    fun excludesHiddenImagesAndTheirWorldInfoTriggersWhilePreservingTheBackup() {
+        val picture = image(1)
+        val hidden = ChatTurn("user", "A fictional amber beacon.", images = listOf(picture), excludedFromContext = true)
+        val visible = ChatTurn("user", "A fictional stone bridge.")
+        val history = listOf(visible, hidden)
+        val lore = LoreEntry(
+            listOf("beacon"), emptyList(), "The beacon matches.", false, false, 0, LorePosition.BeforeCharacter,
+        )
+        val prompt = ChatPrompt(null, "", LoreBook(listOf(lore), 2, false), "", "", HistoryLength.Standard, "")
+        assertEquals(emptyList<ChatPreviewAction>(), chatPreviewActions(listOf(hidden), ""))
+        assertEquals(listOf(ChatPreviewAction.Next), chatPreviewActions(history, ""))
+        assertEquals(listOf(visible), prompt.preview(history, "").messages)
+        assertTrue(prompt.request(history).none { it.images.isNotEmpty() || it.content.contains("beacon") })
+        assertTrue(prompt.request(listOf(visible, hidden.copy(excludedFromContext = false))).any { it.content.contains(lore.content) })
+
+        val backup = ChatBackup(null, history)
+        val zip = ByteArrayOutputStream().also { ChatBackups.write(it, backup) }
+        assertEquals(history, ChatBackups.read(zip.toByteArray().inputStream()).turns)
+        val groupZip = ByteArrayOutputStream()
+        val guest = ReplyCharacterCard.from(CharacterCards.create("Iona", "Keeps a fictional beacon.", ""))
+        val withSpeaker = backup.copy(
+            savedReplyCharacterIds = setOf(guest.id),
+            preferredReplyCharacterId = guest.id,
+            replyCharacterCards = mapOf(guest.id to guest.metadata),
+        )
+        ChatBackups.write(groupZip, withSpeaker)
+        val group = ChatBackups.read(groupZip.toByteArray().inputStream())
+        assertEquals(history, group.turns)
+        assertEquals(withSpeaker.savedReplyCharacterIds, group.savedReplyCharacterIds)
+        assertEquals(guest.id, group.preferredReplyCharacterId)
+    }
+
+    @Test
     fun sendsRecentImagesAndCaptionsWithTheCorrectPartsForEachProvider() = runBlocking {
         val oldPictures = List(4) { image(it + 2) }
         val latest = image(6)

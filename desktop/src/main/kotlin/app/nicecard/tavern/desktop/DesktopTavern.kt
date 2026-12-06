@@ -13,6 +13,7 @@ import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.ChatGeneration
 import app.nicecard.tavern.ChatPreviewAction
+import app.nicecard.tavern.chatPreviewActions
 import app.nicecard.tavern.ChatRequestPreview
 import app.nicecard.tavern.ChatDraft
 import app.nicecard.tavern.QuickPhrase
@@ -70,7 +71,6 @@ import app.nicecard.tavern.withOpening
 import app.nicecard.tavern.withSavedReplyCharacter
 import app.nicecard.tavern.withoutSavedReplyCharacter
 import app.nicecard.tavern.cleanConversationTitle
-import app.nicecard.tavern.canExtendReply
 import app.nicecard.tavern.condenseMemory
 import app.nicecard.tavern.draftMemory
 import app.nicecard.tavern.draftPlayerReply
@@ -97,8 +97,15 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
 
-internal enum class ReplyAction(val generation: ChatGeneration = ChatGeneration.Normal) {
-    Send, AddWithoutReply, Retry, Next, Regenerate(ChatGeneration.Regenerate), Continue(ChatGeneration.Continue)
+internal enum class ReplyAction(val previewAction: ChatPreviewAction?) {
+    Send(ChatPreviewAction.Send),
+    AddWithoutReply(null),
+    Retry(ChatPreviewAction.Retry),
+    Next(ChatPreviewAction.Next),
+    Regenerate(ChatPreviewAction.Regenerate),
+    Continue(ChatPreviewAction.Continue);
+
+    val generation: ChatGeneration get() = previewAction?.generation ?: ChatGeneration.Normal
 }
 
 internal data class CardSelection(
@@ -1213,7 +1220,7 @@ internal class DesktopTavern(
         val speakers = chooseReplyRound(replyRoundOptions(chat.card, chat.savedReplyCharacters), orderedKeys) ?: return
         val action = when {
             before.hasDraft -> ReplyAction.Send
-            chat.backup.turns.lastOrNull()?.role == "assistant" -> ReplyAction.Next
+            ChatPreviewAction.Next in chatPreviewActions(chat.backup.turns, "") -> ReplyAction.Next
             else -> ReplyAction.Retry
         }
         send(action, speakers)
@@ -1235,12 +1242,9 @@ internal class DesktopTavern(
         val addWithoutReply = action == ReplyAction.AddWithoutReply
         val commitsDraft = action == ReplyAction.Send || addWithoutReply
         if (commitsDraft && !before.hasDraft) return
-        if (action == ReplyAction.Retry && turns.lastOrNull()?.role != "user") return
-        if (action == ReplyAction.Next && turns.lastOrNull()?.role != "assistant") return
+        if (!commitsDraft && action.previewAction !in chatPreviewActions(turns, "")) return
         val replacesReply = action == ReplyAction.Regenerate || action == ReplyAction.Continue
-        if (replacesReply && !canRegenerate(turns)) return
         val previousText = if (action == ReplyAction.Continue) turns.last().content else null
-        if (previousText != null && !canExtendReply(previousText)) return
         val connection = before.connection
         val orderedKeys = round?.map(ReplyRoundSpeaker::key)
         if (connection == null && !addWithoutReply) {
@@ -1484,6 +1488,19 @@ internal class DesktopTavern(
         }
     }
 
+    fun setMessageExcluded(index: Int, excluded: Boolean): Job? {
+        val session = state.value.active ?: return null
+        val turn = session.backup.turns.getOrNull(index) ?: return null
+        if (turn.excludedFromContext == excluded) return null
+        return work(tr("Couldn’t save the conversation.", "无法保存会话。")) {
+            val turns = session.backup.turns.toMutableList()
+            turns[index] = turn.copy(excludedFromContext = excluded)
+            val saved = withContext(Dispatchers.IO) { storage.save(session, session.backup.copy(turns = turns)) }
+            state.update { it.copy(active = saved) }
+            refresh()
+        }
+    }
+
     fun deleteMessage(index: Int, onDeleted: () -> Unit = {}): Job? {
         val current = state.value
         val session = current.active ?: return null
@@ -1674,7 +1691,11 @@ internal class DesktopTavern(
         val turn = session.backup.turns.getOrNull(index) ?: return null
         val value = text.trim()
         if (turn.role != "user" || value.isEmpty() || value.length > MAX_CHAT_DRAFT_LENGTH || value == turn.content) return null
-        val edited = turn.copy(content = value, bookmarked = turn.bookmarked && !sendInNewChat)
+        val edited = turn.copy(
+            content = value,
+            bookmarked = turn.bookmarked && !sendInNewChat,
+            excludedFromContext = turn.excludedFromContext && !sendInNewChat,
+        )
         if (!sendInNewChat && (saveInThisChat || index == session.backup.turns.lastIndex)) {
             return work(editMessageError()) {
                 val turns = session.backup.turns.toMutableList().apply { set(index, edited) }
@@ -1757,9 +1778,6 @@ internal fun duplicateGroupSpeakersError() =
     tr("Two selected cards have the same character settings. Choose one copy.", "选中的两张角色卡设定相同，请只选其中一张。")
 internal fun groupSpeakerCapacityError() =
     tr("These characters exceed the settings limit for one chat. Deselect some cards.", "所选角色的设定超过单个会话的容量，请减少选择。")
-
-internal fun canRegenerate(turns: List<ChatTurn>): Boolean =
-    turns.size > 1 && turns.last().role == "assistant"
 
 private fun replySizeError() =
     tr("The continuation is too long to save. Your original reply is still here.", "续写太长，无法保存。原回复仍保留。")

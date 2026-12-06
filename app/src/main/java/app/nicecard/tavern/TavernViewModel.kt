@@ -83,8 +83,15 @@ internal data class CardImport(
     val openingSettings: OpeningChatSettings? = null,
 )
 
-internal enum class SendAction(val generation: ChatGeneration = ChatGeneration.Normal) {
-    Send, AddWithoutReply, Retry, Next, Regenerate(ChatGeneration.Regenerate), Continue(ChatGeneration.Continue)
+internal enum class SendAction(val previewAction: ChatPreviewAction?) {
+    Send(ChatPreviewAction.Send),
+    AddWithoutReply(null),
+    Retry(ChatPreviewAction.Retry),
+    Next(ChatPreviewAction.Next),
+    Regenerate(ChatPreviewAction.Regenerate),
+    Continue(ChatPreviewAction.Continue);
+
+    val generation: ChatGeneration get() = previewAction?.generation ?: ChatGeneration.Normal
 }
 
 internal data class PendingLibraryRestore(
@@ -1142,6 +1149,23 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
+    fun setMessageExcluded(messageId: Long, excluded: Boolean) {
+        val chat = ui.value.active ?: return
+        val index = chat.messages.indexOfFirst { it.id == messageId }
+        val message = chat.messages.getOrNull(index) ?: return
+        if (message.excludedFromContext == excluded) return
+        work(R.string.error_storage) {
+            val updatedAt = System.currentTimeMillis()
+            storage.setMessageExcluded(chat.conversation.id, messageId, excluded, updatedAt)
+            val messages = chat.messages.toMutableList()
+            messages[index] = message.copy(excludedFromContext = excluded)
+            mutable.update {
+                it.copy(active = chat.copy(conversation = chat.conversation.copy(updatedAt = updatedAt), messages = messages))
+            }
+            refreshConversations()
+        }
+    }
+
     fun deleteMessage(messageId: Long) {
         val current = ui.value
         val chat = current.active ?: return
@@ -1357,7 +1381,11 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val message = chat.messages.getOrNull(index) ?: return null
         val text = content.trim()
         if (text.isEmpty() || text.length > MAX_CHAT_DRAFT_LENGTH || text == message.content) return null
-        val edited = message.copy(content = text, bookmarked = message.bookmarked && !sendInNewChat)
+        val edited = message.copy(
+            content = text,
+            bookmarked = message.bookmarked && !sendInNewChat,
+            excludedFromContext = message.excludedFromContext && !sendInNewChat,
+        )
         val id = chat.conversation.id
         if (!sendInNewChat && (saveInThisChat || index == chat.messages.lastIndex)) {
             return work(R.string.error_edit_message) {
@@ -1711,7 +1739,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val speakers = chooseReplyRound(replyRoundOptions(chat.card, chat.savedReplyCharacters), orderedKeys) ?: return
         val action = when {
             state.hasDraft -> SendAction.Send
-            chat.lastAssistantMessage != null -> SendAction.Next
+            ChatPreviewAction.Next in chatPreviewActions(chat.messages.map(Message::toTurn), "") -> SendAction.Next
             else -> SendAction.Retry
         }
         send(action, speakers)
@@ -1734,14 +1762,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val addWithoutReply = action == SendAction.AddWithoutReply
         val commitsDraft = action == SendAction.Send || addWithoutReply
         if (commitsDraft && !state.hasDraft) return
-        if (action == SendAction.Retry && active.messages.lastOrNull()?.role != "user") return
-        if (action == SendAction.Next && active.lastAssistantMessage == null) return
+        if (!commitsDraft && action.previewAction !in chatPreviewActions(active.messages.map(Message::toTurn), "")) return
         val replacedReply = when (action) {
             SendAction.Regenerate, SendAction.Continue -> active.latestReply ?: return
             else -> null
         }
         val previousText = if (action == SendAction.Continue) requireNotNull(replacedReply).content else null
-        if (previousText != null && !canExtendReply(previousText)) return
         val connection = state.connection
         val orderedKeys = round?.map(ReplyRoundSpeaker::key)
         if (connection == null && !addWithoutReply) {

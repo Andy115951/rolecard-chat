@@ -77,8 +77,9 @@ internal data class Message(
     @ColumnInfo(defaultValue = "0") val bookmarked: Boolean = false,
     val replyCharacterId: String? = null,
     val image: ChatImage? = null,
+    @ColumnInfo(defaultValue = "0") val excludedFromContext: Boolean = false,
 ) {
-    fun toTurn() = ChatTurn(role, content, speakerName, bookmarked, replyCharacterId, listOfNotNull(image))
+    fun toTurn() = ChatTurn(role, content, speakerName, bookmarked, replyCharacterId, listOfNotNull(image), excludedFromContext)
 }
 
 internal class MessageImageConverter {
@@ -292,6 +293,9 @@ internal interface TavernDao {
     @Query("UPDATE Message SET bookmarked = :bookmarked WHERE conversationId = :id AND id = :messageId")
     suspend fun setMessageBookmark(id: String, messageId: Long, bookmarked: Boolean): Int
 
+    @Query("UPDATE Message SET excludedFromContext = :excluded WHERE conversationId = :id AND id = :messageId")
+    suspend fun setMessageExcluded(id: String, messageId: Long, excluded: Boolean): Int
+
     @Query("DELETE FROM Message WHERE conversationId = :id AND id = :messageId")
     suspend fun deleteMessage(id: String, messageId: Long): Int
 
@@ -349,7 +353,7 @@ internal interface TavernDao {
         Conversation::class, Message::class, ReplyVariant::class, ChatWorldInfo::class,
         RestoredCardBatch::class, StoredReplyCharacter::class, ReplyCheckpoint::class,
     ],
-    version = 23,
+    version = 24,
 )
 @TypeConverters(MessageImageConverter::class)
 internal abstract class TavernDatabase : RoomDatabase() {
@@ -515,6 +519,12 @@ internal abstract class TavernDatabase : RoomDatabase() {
             }
         }
 
+        private val addMessageExclusion = object : Migration(23, 24) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE Message ADD COLUMN excludedFromContext INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun get(context: Context): TavernDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, TavernDatabase::class.java, "nicecard.db")
                 .addMigrations(
@@ -522,7 +532,7 @@ internal abstract class TavernDatabase : RoomDatabase() {
                     addWorldInfo, addMemory, addUserPersona, addModelOverride, addPinnedChat, addRestoredCardBatches,
                     addGenerationSettings, addHistoryLength, addReplySpeakers, addReplyInstructions, addDeepSeekThinking,
                     addMessageBookmarks, addReplyCharacters, addPreferredReplyCharacter,
-                    addSavedReplyCharacters, addReplyRoundOrder, addMessageImages, addReplyCheckpoints,
+                    addSavedReplyCharacters, addReplyRoundOrder, addMessageImages, addReplyCheckpoints, addMessageExclusion,
                 )
                 .build().also { instance = it }
         }
@@ -694,6 +704,7 @@ internal class ChatStorage(private val context: Context) {
                     Message(
                         conversationId = conversation.id, role = it.role, content = it.content,
                         speakerName = it.speakerName, bookmarked = it.bookmarked, replyCharacterId = it.replyCharacterId,
+                        excludedFromContext = it.excludedFromContext,
                         image = it.images.singleOrNull(),
                     )
                 })
@@ -788,7 +799,7 @@ internal class ChatStorage(private val context: Context) {
         }
         dao.insertMessage(Message(
             conversationId = id, role = turn.role, content = turn.content, speakerName = turn.speakerName,
-            replyCharacterId = turn.replyCharacterId, image = image,
+            replyCharacterId = turn.replyCharacterId, image = image, excludedFromContext = turn.excludedFromContext,
         ))
         if (turn.role == "user") dao.namePlainChat(id, cleanConversationTitle(turn.content))
         dao.touch(id, System.currentTimeMillis())
@@ -807,6 +818,11 @@ internal class ChatStorage(private val context: Context) {
 
     suspend fun setMessageBookmark(id: String, messageId: Long, bookmarked: Boolean, updatedAt: Long) = db.withTransaction {
         check(dao.setMessageBookmark(id, messageId, bookmarked) == 1)
+        dao.touch(id, updatedAt)
+    }
+
+    suspend fun setMessageExcluded(id: String, messageId: Long, excluded: Boolean, updatedAt: Long) = db.withTransaction {
+        check(dao.setMessageExcluded(id, messageId, excluded) == 1)
         dao.touch(id, updatedAt)
     }
 

@@ -98,7 +98,7 @@ object ChatExports {
                 val message = JSONObject()
                     .put("name", if (group) speaker else defaultName)
                     .put("is_user", isUser)
-                    .put("is_system", false)
+                    .put("is_system", turn.excludedFromContext)
                     .put("mes", turn.content.ifEmpty { if (turn.images.isEmpty()) "" else "[Image attached]" })
                     .put("extra", sillyTavernExtra(speaker, messageSummary))
                 val replies = backup.versionsAt(index)

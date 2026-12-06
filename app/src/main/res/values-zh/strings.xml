@@ -635,6 +635,9 @@
     <string name="quote_message">引用消息</string>
     <string name="bookmark_message">收藏消息</string>
     <string name="remove_message_bookmark">取消收藏</string>
+    <string name="exclude_from_model_context">不发给模型</string>
+    <string name="include_in_model_context">重新纳入上下文</string>
+    <string name="excluded_from_model_context">模型不可见</string>
     <string name="message_bookmarked">已收藏</string>
     <string name="bookmarks_memory_title">从收藏加入记忆</string>
     <string name="bookmarks_memory_review">预览记忆（%1$d）</string>

@@ -815,6 +815,29 @@ class ChatBackupsTest {
     }
 
     @Test
+    fun roundTripsExcludedSillyTavernMessagesAndSkipsSystemNotices() {
+        val jsonl = """
+            {"chat_metadata":{}}
+            {"name":"Mira","is_user":true,"is_system":true,"mes":"A fictional player aside."}
+            {"name":"Iona","is_user":false,"is_system":true,"mes":"The earlier map.","swipes":["The earlier map.","The updated map."],"swipe_id":0}
+            {"name":"SillyTavern System","is_user":false,"is_system":true,"mes":"A fictional notice."}
+            {"name":"Iona","is_user":false,"is_system":true,"mes":"A fictional tool call.","extra":{"tool_invocations":[]}}
+            {"name":"Iona","is_user":false,"is_system":false,"mes":"Take the atlas."}
+        """.trimIndent()
+        val imported = ChatImports.read(jsonl.byteInputStream(), "Archive.jsonl")
+        assertEquals(listOf("user", "assistant", "assistant"), imported.turns.map(ChatTurn::role))
+        assertEquals(listOf(true, true, false), imported.turns.map(ChatTurn::excludedFromContext))
+        assertEquals(listOf("The earlier map.", "The updated map."), imported.alternatives[1])
+        for (format in listOf(ChatExportFormat.SillyTavern, ChatExportFormat.SillyTavernGroup)) {
+            val exported = ByteArrayOutputStream().also { ChatExports.write(it, imported, format) }
+            val restored = ChatImports.read(exported.toByteArray().inputStream(), "Archive.jsonl")
+            assertEquals(imported.turns.map(ChatTurn::content), restored.turns.map(ChatTurn::content))
+            assertEquals(imported.turns.map(ChatTurn::excludedFromContext), restored.turns.map(ChatTurn::excludedFromContext))
+            assertEquals(imported.alternatives, restored.alternatives)
+        }
+    }
+
+    @Test
     fun importsSillyTavernsCurrentSummaryIntoConversationMemory() {
         val summary = "The fictional map is in the blue cabinet."
         val jsonl = """

@@ -168,6 +168,8 @@ In a chat with messages, choose **Send options → Draft my reply** and **Genera
 
 Choose **Message actions → Quote message** to add the selected message and its speaker beneath your current draft. You can edit the quote in the composer. If the combined text exceeds 24,000 characters, shorten it in the editor before saving.
 
+Choose **Message actions → Exclude from model context** to keep a message in the conversation while leaving its text and images out of future prompts, world info keyword matching, and drafts generated from chat history. **Include in model context** restores it. Use **Request preview** to check what the next request will include. NiceCard ZIP backups and SillyTavern JSONL carry the exclusion. [SillyTavern message visibility](https://docs.sillytavern.app/usage/chatting/#message-visibility)
+
 Choose **Message actions → Bookmark message** to save your place. Open **More → Bookmarked messages** and select an item to jump to it. Use **Remove bookmark** in the same message menu to clear it. Bookmarks follow the message as you switch reply versions and are included in ZIP backups.
 
 New messages and edits to user messages support up to 24,000 characters. Any shortened history is marked in the request. The original messages stay in your conversation and exports.

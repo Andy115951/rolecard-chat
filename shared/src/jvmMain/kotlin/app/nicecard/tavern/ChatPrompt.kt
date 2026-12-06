@@ -78,9 +78,14 @@ class ChatPrompt(
                 turn.copy(speakerName = card?.name ?: "Assistant")
             } else turn
         }
+        val lastIncluded = turns.lastOrNull { !it.excludedFromContext }
         val replyAction = when {
-            generation == ChatGeneration.Continue -> continueReplyPrompt(turns.last())
-            turns.lastOrNull()?.role == "assistant" -> nextReplyPrompt(currentCard != null)
+            generation == ChatGeneration.Continue -> {
+                val target = requireNotNull(lastIncluded)
+                require(target == turns.lastOrNull() && target.role == "assistant")
+                continueReplyPrompt(target)
+            }
+            lastIncluded?.role == "assistant" -> nextReplyPrompt(currentCard != null)
             else -> null
         }
         return chatContext(
@@ -132,12 +137,15 @@ enum class ChatPreviewAction(val generation: ChatGeneration = ChatGeneration.Nor
 
 fun chatPreviewActions(history: List<ChatTurn>, draft: String, image: ChatImage? = null): List<ChatPreviewAction> = buildList {
     if (draft.isNotBlank() || image != null) add(ChatPreviewAction.Send)
-    val last = history.lastOrNull()
-    when (last?.role) {
-        "user" -> add(ChatPreviewAction.Retry)
-        "assistant" -> {
+    val last = history.lastOrNull() ?: return@buildList
+    when {
+        last.excludedFromContext -> {
+            if (history.any { !it.excludedFromContext }) add(ChatPreviewAction.Next)
+        }
+        last.role == "user" -> add(ChatPreviewAction.Retry)
+        last.role == "assistant" -> {
             add(ChatPreviewAction.Next)
-            if (history.size > 1) {
+            if ((0 until history.lastIndex).any { !history[it].excludedFromContext }) {
                 add(ChatPreviewAction.Regenerate)
                 if (canExtendReply(last.content)) add(ChatPreviewAction.Continue)
             }

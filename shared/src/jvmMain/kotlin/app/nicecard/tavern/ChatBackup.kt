@@ -207,6 +207,7 @@ object ChatBackups {
     private const val PREFERRED_REPLY_CHARACTER_VERSION = 9
     private const val SAVED_REPLY_CHARACTERS_VERSION = 10
     private const val MESSAGE_IMAGES_VERSION = 11
+    private const val EXCLUDED_MESSAGES_VERSION = 12
     private const val IMAGES_PREFIX = "images/"
     private const val REPLY_CARDS_PREFIX = "reply-cards/"
     private const val MANIFEST = "conversation.json"
@@ -302,6 +303,7 @@ object ChatBackups {
             require(turn.replyCharacterId == null || turn.role == "assistant" && turn.speakerName != null)
             message.put("replyCharacterId", turn.replyCharacterId)
             if (turn.bookmarked) message.put("bookmarked", true)
+            if (turn.excludedFromContext) message.put("excludedFromContext", true)
             if (turn.images.isNotEmpty()) {
                 require(turn.role == "user")
                 imageBytes += turn.images.single().size
@@ -329,6 +331,7 @@ object ChatBackups {
         val memory = backup.memory.takeIf(String::isNotBlank)
         val userPersona = backup.userPersona.takeIf(String::isNotBlank)
         val version = when {
+            backup.turns.any(ChatTurn::excludedFromContext) -> EXCLUDED_MESSAGES_VERSION
             imageBytes > 0 -> MESSAGE_IMAGES_VERSION
             backup.savedReplyCharacterIds.isNotEmpty() -> SAVED_REPLY_CHARACTERS_VERSION
             backup.preferredReplyCharacterId != null -> PREFERRED_REPLY_CHARACTER_VERSION
@@ -453,7 +456,7 @@ object ChatBackups {
             }
         } else ""
         val messages = readMessages(manifest)
-        require(images.isNotEmpty() == (version == MESSAGE_IMAGES_VERSION))
+        if (version < EXCLUDED_MESSAGES_VERSION) require(images.isNotEmpty() == (version == MESSAGE_IMAGES_VERSION))
         val alternatives = mutableMapOf<Int, List<String>>()
         val alternativeSpeakers = mutableMapOf<Int, List<String?>>()
         val alternativeCharacterIds = mutableMapOf<Int, List<String?>>()
@@ -494,6 +497,7 @@ object ChatBackups {
             }
         }
         require(images.isEmpty())
+        require(turns.any(ChatTurn::excludedFromContext) == (version == EXCLUDED_MESSAGES_VERSION))
         val title = (manifest.opt("title") as? String)?.let(::cleanConversationTitle)?.ifBlank { null }
         val userName = (manifest.opt("userName") as? String)?.let(::cleanConversationTitle).orEmpty()
         val generation = if (manifest.has("generationSettings")) {
@@ -504,7 +508,7 @@ object ChatBackups {
         } else ""
         val preferredReplyCharacterId = when (version) {
             PREFERRED_REPLY_CHARACTER_VERSION -> manifest.get("preferredReplyCharacterId") as String
-            SAVED_REPLY_CHARACTERS_VERSION, MESSAGE_IMAGES_VERSION -> if (manifest.has("preferredReplyCharacterId")) {
+            SAVED_REPLY_CHARACTERS_VERSION, MESSAGE_IMAGES_VERSION, EXCLUDED_MESSAGES_VERSION -> if (manifest.has("preferredReplyCharacterId")) {
                 manifest.get("preferredReplyCharacterId") as String
             } else null
             else -> {
@@ -513,7 +517,7 @@ object ChatBackups {
             }
         }
         val savedReplyCharacterIds = if (version == SAVED_REPLY_CHARACTERS_VERSION ||
-            version == MESSAGE_IMAGES_VERSION && manifest.has("savedReplyCharacterIds")
+            version >= MESSAGE_IMAGES_VERSION && manifest.has("savedReplyCharacterIds")
         ) {
             val saved = manifest.getJSONArray("savedReplyCharacterIds")
             require(saved.length() in 1..replyCards.size)
@@ -552,7 +556,7 @@ object ChatBackups {
     private fun decodeManifest(bytes: ByteArray): JSONObject {
         val manifest = JSONObject(bytes.decodeToString(throwOnInvalidSequence = true))
         val version = manifest.get("version")
-        require(manifest.get("format") == FORMAT && version is Int && version in 1..MESSAGE_IMAGES_VERSION)
+        require(manifest.get("format") == FORMAT && version is Int && version in 1..EXCLUDED_MESSAGES_VERSION)
         return manifest
     }
 
@@ -566,7 +570,12 @@ object ChatBackups {
         val speakerName = normalizedSpeaker(message.opt("speakerName"))
         val id = if (message.isNull("replyCharacterId")) null else message.get("replyCharacterId") as String
         require(id == null || role == "assistant" && speakerName != null && replyCharacterIdPattern.matches(id))
-        return ChatTurn(role, content, speakerName, bookmarked = message.opt("bookmarked") == true, replyCharacterId = id)
+        return ChatTurn(
+            role, content, speakerName,
+            bookmarked = message.opt("bookmarked") == true,
+            replyCharacterId = id,
+            excludedFromContext = message.opt("excludedFromContext") == true,
+        )
     }
 
     private fun validateReplyCards(cards: Map<String, ByteArray>) {

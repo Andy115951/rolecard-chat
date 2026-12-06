@@ -102,7 +102,6 @@ import app.nicecard.tavern.OpeningChatSettings
 import app.nicecard.tavern.ModelEndpoint
 import app.nicecard.tavern.UserRole
 import app.nicecard.tavern.WorldInfo
-import app.nicecard.tavern.canExtendReply
 import app.nicecard.tavern.cleanConversationTitle
 import app.nicecard.tavern.conversationSearchCandidates
 import app.nicecard.tavern.chatDraftWithQuote
@@ -698,7 +697,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                         Text(tr("Fix model connection", "修复模型连接"))
                                     }
                                 (it == interruptedReplySaved() || it == recoveredReply()) &&
-                                    canRegenerate(turns) && canExtendReply(turns.last().content) ->
+                                    ChatPreviewAction.Continue in chatPreviewActions(turns, "") ->
                                     TextButton(
                                         onClick = { tavern.send(ReplyAction.Continue) },
                                         modifier = Modifier.heightIn(min = 48.dp),
@@ -1037,7 +1036,10 @@ private fun ColumnScope.ChatPane(
     compactHeight: Boolean,
 ) {
     val turns = active.backup.turns
-    val waitingForReply = turns.lastOrNull()?.role == "user"
+    val previewActions = chatPreviewActions(turns, state.draft, state.draftImage)
+    val waitingForReply = ChatPreviewAction.Retry in previewActions
+    val canGenerateNext = ChatPreviewAction.Next in previewActions
+    val hasModelHistory = remember(turns) { turns.any { !it.excludedFromContext } }
     val interactive = !state.busy && state.partial == null
     var edit by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var deletingMessage by remember(active.summary.id) { mutableStateOf<Int?>(null) }
@@ -1138,6 +1140,9 @@ private fun ColumnScope.ChatPane(
         tr("Bookmark message", "收藏消息"),
         tr("Remove bookmark", "取消收藏"),
         tr("Bookmarked", "已收藏"),
+        tr("Exclude from model context", "不发给模型"),
+        tr("Include in model context", "重新纳入上下文"),
+        tr("Excluded from model context", "模型不可见"),
         tr("Add to memory", "加入会话记忆"),
         tr("Copy code", "复制代码"),
         tr("Edit message", "编辑消息"),
@@ -1208,7 +1213,7 @@ private fun ColumnScope.ChatPane(
                 includeMemoryLabel = tr("Include conversation memory", "包含会话记忆"),
                 exportLabel = tr("Continue to save", "继续保存"),
                 cancelLabel = tr("Cancel", "取消"),
-                canPreviewRequest = turns.isNotEmpty() || state.hasDraft,
+                canPreviewRequest = previewActions.isNotEmpty(),
                 archived = active.summary.isArchived,
                 label = { chatOptionLabel(it, active.summary) },
                 onSelect = { option, includeMemory ->
@@ -1324,11 +1329,11 @@ private fun ColumnScope.ChatPane(
                     managingReplyVersions = true
                     branchingMessage = index
                 }) else null,
-                continueReply = if (interactive && index == turns.lastIndex && canRegenerate(turns) && canExtendReply(turn.content)) ({
+                continueReply = if (interactive && index == turns.lastIndex && ChatPreviewAction.Continue in previewActions) ({
                     focus.clearFocus()
                     tavern.send(ReplyAction.Continue)
                 }) else null,
-                nextReply = if (interactive && !own && index == turns.lastIndex) ({
+                nextReply = if (interactive && canGenerateNext && index == turns.lastIndex) ({
                     focus.clearFocus()
                     tavern.send(ReplyAction.Next)
                 }) else null,
@@ -1347,6 +1352,10 @@ private fun ColumnScope.ChatPane(
                     memoryMessageIndices = listOf(index)
                     memoryOpen = true
                 }) else null,
+                excludedFromContext = turn.excludedFromContext,
+                toggleContextExclusion = if (interactive) ({
+                    tavern.setMessageExcluded(index, !turn.excludedFromContext)
+                }) else null,
                 bookmarked = turn.bookmarked,
                 toggleBookmark = if (interactive && (turn.bookmarked || turn.content.isNotBlank())) ({
                     tavern.setMessageBookmark(index, !turn.bookmarked)
@@ -1362,7 +1371,7 @@ private fun ColumnScope.ChatPane(
             )
         }
     }
-    val regenerate = canRegenerate(turns)
+    val regenerate = ChatPreviewAction.Regenerate in previewActions
     if (interactive && turns.lastOrNull()?.role == "assistant") {
         val replies = active.backup.alternatives[turns.lastIndex].orEmpty()
         val selected = replies.indexOf(turns.last().content)
@@ -1412,7 +1421,7 @@ private fun ColumnScope.ChatPane(
             replyLabel = if (!state.hasDraft) tr("Reply now", "立即回复")
             else tr("Reply to last message", "回复上一条消息"),
             replyInOptions = state.hasDraft,
-            reply = if (turns.isNotEmpty() && (!state.hasDraft || waitingForReply)) ({
+            reply = if (waitingForReply || canGenerateNext && !state.hasDraft) ({
                 focus.clearFocus()
                 tavern.send(if (waitingForReply) ReplyAction.Retry else ReplyAction.Next)
             }) else null,
@@ -1455,11 +1464,11 @@ private fun ColumnScope.ChatPane(
             addWithoutReplyLabel = tr("Add without reply", "仅记入会话"),
             addWithoutReply = { focus.clearFocus(); tavern.send(ReplyAction.AddWithoutReply) },
             draftReplyLabel = tr("Draft my reply", "帮我起草回复"),
-            draftReply = if (turns.isEmpty()) null else {
+            draftReply = if (!hasModelHistory) null else {
                 { focus.clearFocus(); playerDraftOpen = true }
             },
             replyRoundLabel = tr("Let several characters reply", "让多位角色回复"),
-            replyRound = if (roundSpeakers.size >= 2 && (turns.isNotEmpty() || state.hasDraft)) {
+            replyRound = if (roundSpeakers.size >= 2 && previewActions.isNotEmpty()) {
                 { focus.clearFocus(); replyRoundOpen = true }
             } else null,
             modifier = Modifier.fillMaxWidth(),
@@ -1872,7 +1881,7 @@ private fun ColumnScope.ChatPane(
             unavailable = tr("Couldn’t prepare this request preview.", "无法准备此请求预览。"),
             close = tr("Close", "关闭"),
         ),
-        actions = chatPreviewActions(turns, state.draft, state.draftImage),
+        actions = previewActions,
         load = { tavern.requestPreview(state, it) },
         close = { requestPreviewOpen = false },
         imagePreview = { image ->
@@ -1988,7 +1997,7 @@ private fun ColumnScope.ChatPane(
         saving = state.busy,
         error = state.feedback?.takeIf { it == memorySaveError() },
         scrollable = true,
-        suggestion = if (turns.isEmpty()) null else EditMessageSuggestion(
+        suggestion = if (!hasModelHistory && !notesOnly) null else EditMessageSuggestion(
             action = if (notesOnly) tr("Condense into memory", "整理为记忆") else tr("Draft from chat", "根据对话起草"),
             stop = tr("Stop drafting", "停止起草"),
             pending = tr("Drafting memory…", "正在起草会话记忆…"),

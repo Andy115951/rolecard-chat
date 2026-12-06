@@ -635,6 +635,9 @@
     <string name="quote_message">Quote message</string>
     <string name="bookmark_message">Bookmark message</string>
     <string name="remove_message_bookmark">Remove bookmark</string>
+    <string name="exclude_from_model_context">Exclude from model context</string>
+    <string name="include_in_model_context">Include in model context</string>
+    <string name="excluded_from_model_context">Excluded from model context</string>
     <string name="message_bookmarked">Bookmarked</string>
     <string name="bookmarks_memory_title">Add bookmarks to memory</string>
     <string name="bookmarks_memory_review">Review notes (%1$d)</string>

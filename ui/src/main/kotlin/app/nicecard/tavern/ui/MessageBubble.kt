@@ -54,6 +54,9 @@ data class MessageLabels(
     val bookmark: String,
     val removeBookmark: String,
     val bookmarked: String,
+    val excludeFromContext: String,
+    val includeInContext: String,
+    val excludedFromContext: String,
     val addToMemory: String,
     val copyCode: String,
     val edit: String,
@@ -87,6 +90,8 @@ fun MessageBubble(
     quote: (() -> Unit)? = null,
     bookmarked: Boolean = false,
     toggleBookmark: (() -> Unit)? = null,
+    excludedFromContext: Boolean = false,
+    toggleContextExclusion: (() -> Unit)? = null,
     attachment: (@Composable () -> Unit)? = null,
     speechAction: MessageSpeechAction? = null,
 ) {
@@ -124,18 +129,24 @@ fun MessageBubble(
                     }
                     if (copy != null || edit != null || branch != null || continueReply != null ||
                         nextReply != null || reuseSpeaker != null || delete != null || replyVersions != null ||
-                        addToMemory != null || quote != null || toggleBookmark != null || speechAction != null
+                        addToMemory != null || quote != null || toggleBookmark != null || speechAction != null ||
+                        toggleContextExclusion != null
                     ) {
                         MessageActions(
                             labels, if (own) labels.edit else labels.editReply,
                             copy?.let { { it(content) } }, edit, branch, continueReply, nextReply, delete, addToMemory, quote,
                             bookmarkLabel = if (bookmarked) labels.removeBookmark else labels.bookmark,
                             toggleBookmark = toggleBookmark,
+                            contextLabel = if (excludedFromContext) labels.includeInContext else labels.excludeFromContext,
+                            toggleContextExclusion = toggleContextExclusion,
                             reuseSpeaker = reuseSpeaker,
                             replyVersions = replyVersions,
                             speechAction = speechAction,
                         )
                     }
+                }
+                if (excludedFromContext) {
+                    Text(labels.excludedFromContext, style = MaterialTheme.typography.labelMedium)
                 }
                 attachment?.invoke()
                 if (streaming) {
@@ -168,6 +179,8 @@ private fun MessageActions(
     quote: (() -> Unit)?,
     bookmarkLabel: String,
     toggleBookmark: (() -> Unit)?,
+    contextLabel: String,
+    toggleContextExclusion: (() -> Unit)?,
     reuseSpeaker: (() -> Unit)?,
     replyVersions: (() -> Unit)?,
     speechAction: MessageSpeechAction?,
@@ -196,6 +209,10 @@ private fun MessageActions(
             if (toggleBookmark != null) DropdownMenuItem(
                 text = { Text(bookmarkLabel) },
                 onClick = { open = false; toggleBookmark() },
+            )
+            if (toggleContextExclusion != null) DropdownMenuItem(
+                text = { Text(contextLabel) },
+                onClick = { open = false; toggleContextExclusion() },
             )
             if (addToMemory != null) DropdownMenuItem(
                 text = { Text(labels.addToMemory) },
