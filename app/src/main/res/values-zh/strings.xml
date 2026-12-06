@@ -440,7 +440,11 @@
     <string name="backup_exported">聊天备份已保存。</string>
     <string name="sillytavern_exported">酒馆聊天已保存。</string>
     <string name="markdown_exported">Markdown 文件已保存。</string>
-    <string name="export_library">导出整库备份</string>
+    <string name="export_library">导出资料库备份</string>
+    <string name="export_full_library">导出整个资料库</string>
+    <string name="choose_chats_to_export">选择要导出的会话</string>
+    <string name="export_selected_chats">导出所选（%1$d）</string>
+    <string name="search_chat_titles">搜索会话标题</string>
     <string name="library_restored">备份已恢复。</string>
     <string name="restore_library_title">恢复整库备份</string>
     <string name="restore_library_cards">已保存的角色卡</string>

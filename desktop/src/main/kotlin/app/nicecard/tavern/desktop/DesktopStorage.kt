@@ -250,12 +250,15 @@ internal class DesktopStorage(private val root: Path) {
         writeAtomically(file) { it.write(world.original) }
     }
 
-    suspend fun exportLibrary(file: Path) {
-        val sessions = list()
+    suspend fun exportLibrary(file: Path, chatIds: Set<UUID>? = null) {
+        val allSessions = list()
+        val sessions = if (chatIds == null) allSessions else {
+            allSessions.filter { it.id in chatIds }.also { require(it.isNotEmpty() && it.size == chatIds.size) }
+        }
         val index = sessions.map { LibraryChat(it.updatedAt, it.isArchived, it.isPinned) }
-        val cards = savedCharacters.ids()
-        val roles = savedUserRoles.load()
-        val presets = savedGenerationPresets.load()
+        val cards = if (chatIds == null) savedCharacters.ids() else emptyList()
+        val roles = if (chatIds == null) savedUserRoles.load() else emptyList()
+        val presets = if (chatIds == null) savedGenerationPresets.load() else emptyList()
         writeAtomically(file) { output ->
             ChatLibrary.write(
                 output, index,

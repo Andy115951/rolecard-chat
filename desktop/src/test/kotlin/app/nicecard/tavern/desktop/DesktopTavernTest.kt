@@ -907,6 +907,44 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun exportsOnlySelectedChatsAndTheirAttachedData() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val source = DesktopStorage(root.resolve("source"))
+        val card = """{"spec":"chara_card_v2","spec_version":"2.0","data":{"name":"Iona"}}""".encodeToByteArray()
+        val archivedChat = ChatBackup(card, listOf(ChatTurn("assistant", "Have you seen the map?")), title = "Archive map")
+        val currentChat = ChatBackup(null, listOf(ChatTurn("user", "We could try the northern road.")), title = "Routes")
+        val archived = source.create(archivedChat, LibraryChat(5000, archived = true, pinned = true)).summary
+        val current = source.create(currentChat, LibraryChat(7000, archived = false)).summary
+        source.create(ChatBackup(null, emptyList(), title = "Other notes"), LibraryChat(9000, archived = false))
+        source.savedCharacters.save(card)
+        source.savedUserRoles.save(UserRole("Mira", "Draws imaginary maps."))
+        source.savedGenerationPresets.save(GenerationPreset("Notes", GenerationSettings(temperature = 0.7)))
+
+        val archive = root.resolve("selected.zip")
+        source.exportLibrary(archive, setOf(archived.id, current.id))
+        val overview = Files.newInputStream(archive).use(ChatLibrary::readOverview)
+        assertEquals(LibraryBackupOverview(2, 1, 0, false), overview)
+        val restored = DesktopStorage(root.resolve("restored"))
+        Files.newInputStream(archive).use { restored.restoreLibrary(it, overview) }
+
+        val chats = restored.list().associateBy { it.title }
+        assertEquals(setOf("Archive map", "Routes"), chats.keys)
+        val restoredArchived = chats.getValue("Archive map")
+        assertEquals(archived.copy(id = restoredArchived.id), restoredArchived)
+        assertArrayEquals(card, restored.open(restoredArchived.id).backup.originalCard)
+        assertEquals(archivedChat.turns, restored.open(restoredArchived.id).backup.turns)
+        assertEquals(currentChat.turns, restored.open(chats.getValue("Routes").id).backup.turns)
+        assertTrue(restored.savedCharacters.ids().isEmpty())
+        assertTrue(restored.savedUserRoles.load().isEmpty())
+        assertTrue(restored.savedGenerationPresets.load().isEmpty())
+
+        val originalBytes = Files.readAllBytes(archive)
+        val missingSelection = runCatching { source.exportLibrary(archive, setOf(current.id, UUID.randomUUID())) }
+        assertTrue(missingSelection.exceptionOrNull() is IllegalArgumentException)
+        assertArrayEquals(originalBytes, Files.readAllBytes(archive))
+    }
+
+    @Test
     fun previewsAndConfirmsAnEntireBackupThroughTheChatImportAction() = runBlocking {
         val root = temporary.newFolder().toPath()
         val source = DesktopStorage(root.resolve("source"))

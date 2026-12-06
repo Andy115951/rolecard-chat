@@ -441,6 +441,10 @@
     <string name="sillytavern_exported">SillyTavern chat saved.</string>
     <string name="markdown_exported">Markdown file saved.</string>
     <string name="export_library">Export library backup</string>
+    <string name="export_full_library">Export entire library</string>
+    <string name="choose_chats_to_export">Choose chats to export</string>
+    <string name="export_selected_chats">Export selected (%1$d)</string>
+    <string name="search_chat_titles">Search chat titles</string>
     <string name="library_restored">Backup restored.</string>
     <string name="restore_library_title">Restore library backup</string>
     <string name="restore_library_cards">Saved character cards</string>

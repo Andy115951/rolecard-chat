@@ -140,6 +140,8 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 
 - Restore a library ZIP containing only fictional generation presets. Check the preset count in the preview and try cancelling before restoring. Use a target with a same-name preset that has different settings, verify both values and numbered names, then restore the same ZIP a second time. Export the target and check a mixed archive with chats, cards, roles and presets. Try restoring a file with a preset count that differs from its contents and verify the whole import rolls back.
 
+- Choose **Export library backup → Choose chats to export**. Select a regular chat and an archived chat by searching for each title. Verify the selection count survives the search changes and exporting starts only with a selection. Open the ZIP on the other platform and check the two chats, including their cards, transcript, archive and pin status. Check that unrelated chats, standalone saved cards, reusable roles, and presets are absent. Repeat with **Export entire library** and verify the complete contents.
+
 ## Acceptance for an internal APK
 
 - From a clean install, open a card-free chat, connect a test model, and see a streaming reply.

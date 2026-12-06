@@ -108,6 +108,9 @@ import app.nicecard.tavern.ui.PendingReply
 import app.nicecard.tavern.ChatImportIssue
 import app.nicecard.tavern.ui.ChatImportResultDialog
 import app.nicecard.tavern.ui.ChatImportResultLabels
+import app.nicecard.tavern.ui.LibraryExportChat
+import app.nicecard.tavern.ui.LibraryExportDialog
+import app.nicecard.tavern.ui.LibraryExportLabels
 import app.nicecard.tavern.ui.LibraryRestoreDialog
 import app.nicecard.tavern.ui.LibraryRestoreLabels
 import app.nicecard.tavern.ui.ChatOption
@@ -264,6 +267,7 @@ private fun RenameChatDialog(title: String, dismiss: () -> Unit, save: (String) 
 @Composable
 private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
     var characterLibraryOpen by remember { mutableStateOf(false) }
+    var libraryExportOpen by remember { mutableStateOf(false) }
     var showList by remember { mutableStateOf(true) }
     var renameId by remember { mutableStateOf<UUID?>(null) }
     var search by remember { mutableStateOf("") }
@@ -282,6 +286,13 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                 if (success) tr("Copied to clipboard.", "已复制到剪贴板。")
                 else tr("Couldn’t copy to the clipboard.", "无法复制到剪贴板。"),
             )
+        }
+    }
+    fun exportLibrary(chatIds: List<String>?) {
+        libraryExportOpen = false
+        val filename = if (chatIds == null) "nicecard-library.zip" else "nicecard-selected-chats.zip"
+        chooseFile(tr("Export library backup", "导出资料库备份"), backupFileFilter(), filename)?.let { path ->
+            tavern.exportLibrary(path, chatIds?.map(UUID::fromString)?.toSet())
         }
     }
     val interactive = !state.busy && state.partial == null
@@ -494,11 +505,10 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                     ) {
                         TextButton(
                             onClick = {
-                                chooseFile(tr("Export library backup", "导出整库备份"), backupFileFilter(), "nicecard-library.zip")
-                                    ?.let(tavern::exportLibrary)
+                                if (state.sessions.isEmpty()) exportLibrary(null) else libraryExportOpen = true
                             },
                             enabled = interactive,
-                        ) { Text(tr("Export library backup", "导出整库备份")) }
+                        ) { Text(tr("Export library backup", "导出资料库备份")) }
                     }
                     if (!wide && state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     HorizontalDivider()
@@ -647,6 +657,27 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+    }
+    if (libraryExportOpen) {
+        LibraryExportDialog(
+            chats = remember(state.sessions) {
+                state.sessions.map { LibraryExportChat(it.id.toString(), it.title, it.updatedAt, it.isArchived) }
+            },
+            labels = LibraryExportLabels(
+                title = tr("Export library backup", "导出资料库备份"),
+                full = tr("Export entire library", "导出整个资料库"),
+                choose = tr("Choose chats to export", "选择要导出的会话"),
+                selected = { count -> tr("Export selected ($count)", "导出所选（$count）") },
+                search = tr("Search chat titles", "搜索会话标题"),
+                clear = tr("Clear", "清除"),
+                noMatches = tr("No matching chats.", "没有匹配的会话。"),
+                archived = tr("Archived", "已归档"),
+                cancel = tr("Cancel", "取消"),
+                back = tr("Back", "返回"),
+            ),
+            export = ::exportLibrary,
+            close = { libraryExportOpen = false },
+        )
     }
     state.libraryRestore?.let { preview ->
         LibraryRestoreDialog(

@@ -100,6 +100,9 @@ import app.nicecard.tavern.ui.CompactChatHeight
 import app.nicecard.tavern.ui.PendingReply
 import app.nicecard.tavern.ui.ChatImportResultDialog
 import app.nicecard.tavern.ui.ChatImportResultLabels
+import app.nicecard.tavern.ui.LibraryExportChat
+import app.nicecard.tavern.ui.LibraryExportDialog
+import app.nicecard.tavern.ui.LibraryExportLabels
 import app.nicecard.tavern.ui.LibraryRestoreDialog
 import app.nicecard.tavern.ui.LibraryRestoreLabels
 import app.nicecard.tavern.ui.ChatOption
@@ -395,8 +398,13 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
         val (mime, filename) = cardExportTarget(character.format)
         createLibraryCard.launch(exportDocument(mime, filename))
     }
+    var libraryExportIds by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
     val createLibrary = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
-        if (uri != null) tavern.exportLibrary(uri)
+        val chatIds = libraryExportIds
+        libraryExportIds = null
+        if (uri != null && chatIds != null) {
+            tavern.exportLibrary(uri, chatIds.takeIf { it.isNotEmpty() }?.toSet())
+        }
     }
     fun export(conversation: Conversation, format: ChatExportFormat) {
         exportId = conversation.id
@@ -486,7 +494,10 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
                 { showCreateCharacter = true },
                 pickCard = { picker.launch(cardTypes) },
                 pickHistory = { pickHistory() },
-                exportLibrary = { createLibrary.launch("nicecard-library.zip") },
+                exportLibrary = { chatIds ->
+                    libraryExportIds = ArrayList(chatIds.orEmpty())
+                    createLibrary.launch(if (chatIds == null) "nicecard-library.zip" else "nicecard-selected-chats.zip")
+                },
                 pickLibraryCard = { libraryPicker.launch(cardTypes) },
                 pickLibraryHistory = { character -> pickHistory(character.source?.id, character.id) },
                 exportLibraryCard = ::exportLibraryCard,
@@ -697,7 +708,7 @@ private fun HomeScreen(
     createCharacter: () -> Unit,
     pickCard: () -> Unit,
     pickHistory: () -> Unit,
-    exportLibrary: () -> Unit,
+    exportLibrary: (List<String>?) -> Unit,
     pickLibraryCard: () -> Unit,
     pickLibraryHistory: (LibraryCharacter<Conversation>) -> Unit,
     exportLibraryCard: (LibraryCharacter<Conversation>) -> Unit,
@@ -705,6 +716,7 @@ private fun HomeScreen(
 ) {
     var renameId by rememberSaveable { mutableStateOf<String?>(null) }
     var characterLibraryOpen by rememberSaveable { mutableStateOf(false) }
+    var libraryExportOpen by rememberSaveable { mutableStateOf(false) }
     val characters: @Composable () -> Unit = {
         TextButton(
             onClick = { characterLibraryOpen = true },
@@ -765,7 +777,7 @@ private fun HomeScreen(
                     characters = characters,
                 )
                 if (state.hasSavedCharacters || state.savedUserRoles.isNotEmpty() || state.hasSavedGenerationPresets) {
-                    TextButton(onClick = exportLibrary, enabled = !state.working, modifier = Modifier.heightIn(min = 48.dp)) {
+                    TextButton(onClick = { exportLibrary(null) }, enabled = !state.working, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.export_library))
                     }
                 }
@@ -819,7 +831,7 @@ private fun HomeScreen(
                         }
                     }
                     TextButton(
-                        onClick = exportLibrary,
+                        onClick = { libraryExportOpen = true },
                         enabled = !state.working,
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(stringResource(R.string.export_library)) }
@@ -899,6 +911,33 @@ private fun HomeScreen(
             }
             if (!archivedOnly && !compactHeight) actions(Modifier.padding(horizontal = 24.dp))
         }
+    }
+    if (libraryExportOpen) {
+        val fallback = stringResource(R.string.plain_chat)
+        LibraryExportDialog(
+            chats = remember(state.conversations, fallback) {
+                state.conversations.map {
+                    LibraryExportChat(it.id, it.title.ifBlank { fallback }, it.updatedAt, it.isArchived)
+                }
+            },
+            labels = LibraryExportLabels(
+                title = stringResource(R.string.export_library),
+                full = stringResource(R.string.export_full_library),
+                choose = stringResource(R.string.choose_chats_to_export),
+                selected = { count -> stringResource(R.string.export_selected_chats, count) },
+                search = stringResource(R.string.search_chat_titles),
+                clear = stringResource(R.string.clear_search),
+                noMatches = stringResource(R.string.no_matching_chats),
+                archived = stringResource(R.string.view_archived),
+                cancel = stringResource(R.string.cancel),
+                back = stringResource(R.string.back),
+            ),
+            export = { ids ->
+                libraryExportOpen = false
+                exportLibrary(ids)
+            },
+            close = { libraryExportOpen = false },
+        )
     }
     if (characterLibraryOpen) {
         CharacterLibraryAction(tavern, state, pickLibraryCard, pickLibraryHistory, exportLibraryCard) {

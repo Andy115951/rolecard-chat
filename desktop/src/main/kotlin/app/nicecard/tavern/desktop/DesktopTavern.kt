@@ -631,8 +631,8 @@ internal class DesktopTavern(
         }
     }
 
-    fun exportLibrary(path: Path) = work(tr("Couldn’t save the complete export.", "未能完整保存导出文件。")) {
-        withContext(Dispatchers.IO) { storage.exportLibrary(path) }
+    fun exportLibrary(path: Path, chatIds: Set<UUID>?) = work(tr("Couldn’t save the complete export.", "未能完整保存导出文件。")) {
+        withContext(Dispatchers.IO) { storage.exportLibrary(path, chatIds) }
         feedback(tr("Chat backup saved.", "聊天备份已保存。"))
     }
 

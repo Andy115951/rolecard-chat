@@ -674,20 +674,24 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         mutable.update { it.copy(notice = notice) }
     }
 
-    fun exportLibrary(uri: Uri) = work(R.string.error_export) {
+    fun exportLibrary(uri: Uri, chatIds: Set<String>?) = work(R.string.error_export) {
         withContext(Dispatchers.IO) {
-            val conversations = storage.dao.conversations()
+            val allConversations = storage.dao.conversations()
+            val conversations = if (chatIds == null) allConversations else {
+                allConversations.filter { it.id in chatIds }.also { require(it.isNotEmpty() && it.size == chatIds.size) }
+            }
             val index = conversations.map { LibraryChat(it.updatedAt, it.isArchived, it.isPinned) }
-            val cards = savedCharacters.ids()
+            val cards = if (chatIds == null) savedCharacters.ids() else emptyList()
             val staged = File.createTempFile("nicecard-library-", ".zip", app.cacheDir)
             try {
-                val roles = savedUserRoles.load()
+                val roles = if (chatIds == null) savedUserRoles.load() else emptyList()
+                val presets = if (chatIds == null) storage.savedGenerationPresets.load() else emptyList()
                 ChatLibrary.write(
                     staged.outputStream(), index,
                     savedCardCount = cards.size,
                     cardAt = { savedCharacters.read(cards[it]) },
                     savedRoles = roles,
-                    generationPresets = storage.savedGenerationPresets.load(),
+                    generationPresets = presets,
                 ) { position ->
                     readBackup(conversations[position])
                 }
