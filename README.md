@@ -10,7 +10,7 @@ NiceCard Tavern (好人卡) is an independent roleplay chat app for Android and 
 
 ## First milestone
 
-- Import V2 and V3 character cards in PNG or JSON format, with solo greetings and keyword-triggered lore. Embedded SillyTavern lore can use per-entry scan depth, whole-word and case-sensitive matches, secondary keyword rules, and recursion filters.
+- Import V2 and V3 character cards in PNG or JSON, and V3 CHARX files, with solo greetings and keyword-triggered lore. Embedded SillyTavern lore can use per-entry scan depth, whole-word and case-sensitive matches, secondary keyword rules, and recursion filters.
 - Connect to an OpenAI-compatible chat endpoint with a user-provided API key.
 - Stream a reply, save the conversation locally, and reopen it after restarting the app.
 
@@ -87,11 +87,13 @@ Open **Characters** from the conversation list to start with a card from an exis
 
 Open the menu beside a card and choose **Chat history** to see the conversations using that card, newest activity first. Archived chats are marked in the list. Select a chat to reopen its messages and draft.
 
-In **Characters**, choose **Create character** to write and save a card for later, or **Import cards → Import from files** to add PNG or JSON files. Select several files at once to import a batch. The library reports how many cards were added, skipped as duplicates, or failed to import. The menu beside each character lets you export its card or open **Card details** to read the character settings and creator notes before starting a chat. In a character chat, open **More → Card details** to read them again.
+In **Characters**, choose **Create character** to write and save a card for later, or **Import cards → Import from files** to add PNG, JSON, or CHARX files. Select several files at once to import a batch. The library reports how many cards were added, skipped as duplicates, or failed to import. The menu beside each character lets you export its card or open **Card details** to read the character settings and creator notes before starting a chat. In a character chat, open **More → Card details** to read them again.
 
-To import copied V2 or V3 character card JSON, open **Characters → Import cards → Paste card JSON**. JSON copied with a Markdown code fence also works. For a direct HTTPS link to a PNG or JSON card, choose **Import from link**, then **Download and preview**. In the preview, choose an opening and start chatting, or save the card to the library for later.
+To import copied V2 or V3 character card JSON, open **Characters → Import cards → Paste card JSON**. JSON copied with a Markdown code fence also works. For a direct HTTPS link to a PNG, JSON, or CHARX card, choose **Import from link**, then **Download and preview**. In the preview, choose an opening and start chatting, or save the card to the library for later.
 
-On Android, share a single PNG or JSON character card from your file manager to **NiceCard Tavern**. The preview lets you save it to **Characters** or start a chat.
+Open a `.charx` file directly to use its character and see its embedded main portrait if supported by your device. Saving, editing, exporting, and backing up the card preserve the packaged assets. Backups with CHARX cards require an app version that supports the format. [Character Card V3 specification](https://github.com/kwaroran/character-card-spec-v3/blob/main/SPEC_V3.md#charx)
+
+On Android, share a single PNG, JSON, or CHARX character card from your file manager to **NiceCard Tavern**. The preview lets you save it to **Characters** or start a chat.
 
 You can also share a direct HTTPS card link from your Android browser to **NiceCard Tavern**. Review or edit the prefilled address, then choose **Download and preview**.
 
@@ -139,7 +141,7 @@ Desktop chat files live in the app’s Application Support folder. The connectio
 
 ## Move a conversation
 
-Open a chat and choose **More → Import and export → Export chat backup** to save a ZIP containing its title, messages and current card if present. Use **Import chat or backup** on the home screen to open a ZIP as a new conversation. You can also export the card separately as PNG or JSON.
+Open a chat and choose **More → Import and export → Export chat backup** to save a ZIP containing its title, messages and current card if present. Use **Import chat or backup** on the home screen to open a ZIP as a new conversation. You can also export the character card separately in its original format.
 
 Choose **More → Import and export → Export Markdown** to save a readable transcript with the chat title, speakers, and currently selected replies. Each turn preserves its message Markdown.
 

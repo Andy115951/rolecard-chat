@@ -17,7 +17,7 @@ data class LibraryCharacter<T : Any>(
     val name: String,
     val sources: List<T>,
     val saved: Boolean,
-    val isPng: Boolean,
+    val format: CardFormat,
     val tags: List<String> = emptyList(),
 ) {
     val source: T? get() = sources.firstOrNull()
@@ -185,7 +185,7 @@ class SavedCharacterCards(
                 val previous = recent.remove(stored.contentId)
                 LibraryCharacter(
                     id, card.name, previous?.sources.orEmpty(),
-                    saved = true, isPng = CharacterCards.isPng(stored.bytes), tags = card.tags,
+                    saved = true, format = CharacterCards.format(stored.bytes), tags = card.tags,
                 )
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
@@ -193,7 +193,7 @@ class SavedCharacterCards(
             }
         }
         return saved + recent.values.map {
-            LibraryCharacter(it.id, it.name, it.sources, saved = false, isPng = it.isPng, tags = it.tags)
+            LibraryCharacter(it.id, it.name, it.sources, saved = false, format = it.format, tags = it.tags)
         }
     }
 

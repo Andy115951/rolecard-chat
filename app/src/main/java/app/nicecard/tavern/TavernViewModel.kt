@@ -157,12 +157,17 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
-    fun imageFile(conversation: Conversation): File? =
-        if (conversation.isPng) storage.originalCard(conversation) else null
+    fun cardFile(conversation: Conversation): File? =
+        if (conversation.isPlain) null else storage.originalCard(conversation)
+
+    fun cardFormat(conversation: Conversation): CardFormat = if (conversation.isPng) CardFormat.Png else {
+        runCatching { CharacterCards.format(storage.originalCard(conversation)) }.getOrDefault(CardFormat.Json)
+    }
 
     fun importCard(uri: Uri) = work(R.string.error_import) {
         val imported = withContext(Dispatchers.IO) { readCard(uri) }
-        prepareCharacterChat(imported, showPreview = imported.card.hasUnsupportedFeatures)
+        val preview = imported.card.hasUnsupportedFeatures || CharacterCards.format(imported.bytes) == CardFormat.Charx
+        prepareCharacterChat(imported, showPreview = preview)
     }
 
     fun pasteCard(text: CharSequence?, onPreview: () -> Unit) = work(R.string.error_paste_card) {
@@ -441,7 +446,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     }
 
     fun readLibraryPortrait(character: LibraryCharacter<Conversation>): ByteArray? =
-        if (character.isPng) readLibraryCardBytes(character) else null
+        if (character.format != CardFormat.Json) readLibraryCardBytes(character) else null
 
     private fun readLibraryCardBytes(character: LibraryCharacter<Conversation>): ByteArray =
         if (character.saved) savedCharacters.read(character.id)

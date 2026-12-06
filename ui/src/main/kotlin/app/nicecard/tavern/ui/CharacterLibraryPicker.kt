@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import app.nicecard.tavern.CardFormat
 import app.nicecard.tavern.CharacterCard
 import app.nicecard.tavern.CharacterDetails
 import app.nicecard.tavern.LibraryCharacter
@@ -259,7 +260,7 @@ internal fun <T : Any> CharacterLibraryPicker(
             loading = result == null || (character != null && details == null),
             avatar = {
                 if (character != null) {
-                    CharacterAvatar(character.name, imageKey = character.takeIf { it.isPng }, size = 52.dp) {
+                    CharacterAvatar(character.name, imageKey = character.takeIf { it.format != CardFormat.Json }, size = 52.dp) {
                         loadPortrait(character)
                     }
                 }
@@ -438,7 +439,7 @@ internal fun <T : Any> CharacterCardList(
                             leadingIcon = {
                                 CharacterAvatar(
                                     character.name,
-                                    imageKey = character.takeIf { it.isPng },
+                                    imageKey = character.takeIf { it.format != CardFormat.Json },
                                     size = 36.dp,
                                 ) { loadPortrait(character) }
                             },

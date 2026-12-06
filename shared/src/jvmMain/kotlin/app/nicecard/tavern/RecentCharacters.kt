@@ -10,7 +10,7 @@ data class RecentCharacter<T>(
     val sources: List<T>,
     val name: String,
     val id: String,
-    val isPng: Boolean,
+    val format: CardFormat,
     val tags: List<String> = emptyList(),
 ) {
     val source: T get() = sources.first()
@@ -38,7 +38,7 @@ suspend fun <T> recentCharacters(sources: List<T>, readCard: (T) -> ByteArray?):
                 val card = CharacterCards.read(bytes)
                 val group = mutableListOf(source)
                 matches[id] = group
-                characters.add(RecentCharacter(group, card.name, id, CharacterCards.isPng(bytes), card.tags))
+                characters.add(RecentCharacter(group, card.name, id, CharacterCards.format(bytes), card.tags))
             }
         } catch (failure: Exception) {
             if (failure is CancellationException) throw failure

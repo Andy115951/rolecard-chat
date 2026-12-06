@@ -63,6 +63,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import app.nicecard.tavern.CardFormat
 import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.CardImportStatus
 import app.nicecard.tavern.ChatBackups
@@ -307,7 +308,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                 cardLink = CardLinkLabels(
                                     title = tr("Import from link", "从链接导入"),
                                     field = tr("HTTPS link", "HTTPS 链接"),
-                                    hint = tr("Use a direct link to the PNG or JSON card.", "请使用角色卡 PNG 或 JSON 文件的直链。"),
+                                    hint = tr("Use a direct link to a PNG, JSON, or CHARX card.", "请使用 PNG、JSON 或 CHARX 角色卡的直链。"),
                                     invalid = tr("Enter a complete HTTPS link.", "请输入完整的 HTTPS 链接。"),
                                     download = tr("Download and preview", "下载并预览"),
                                     downloading = tr("Downloading card…", "正在下载角色卡…"),
@@ -382,8 +383,9 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                 }
                             },
                             exportCard = { character ->
-                                val filename = if (character.isPng) "nicecard-character.png" else "nicecard-character.json"
-                                chooseFile(tr("Export character card", "导出角色卡"), characterCardFilter(), filename)
+                                val extension = character.format.extension
+                                val filter = FileNameExtensionFilter(tr("Character card", "角色卡"), extension)
+                                chooseFile(tr("Export character card", "导出角色卡"), filter, "nicecard-character.$extension")
                                     ?.let { tavern.exportLibraryCard(it, character) }
                             },
                             saveRecentCard = tavern::saveRecentLibraryCharacter,
@@ -845,7 +847,7 @@ private fun ColumnScope.ChatPane(
             tr("Couldn’t open this link.", "无法打开这个链接。"),
         ),
     )
-    val portraitBytes = active.backup.originalCard?.takeIf(CharacterCards::isPng)
+    val portraitBytes = active.backup.originalCard?.takeIf { CharacterCards.format(it) != CardFormat.Json }
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1677,12 +1679,18 @@ private fun CardDialog(
     saveCard: () -> Unit,
 ) {
     var selected by remember(selection.bytes) { mutableStateOf(0) }
+    val portrait = selection.bytes.takeIf { CharacterCards.format(it) != CardFormat.Json }
     val card = selection.card
     AlertDialog(
         onDismissRequest = { if (!busy) close() },
         modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(0.92f),
         properties = DialogProperties(usePlatformDefaultWidth = false),
-        title = { Text(card.name) },
+        title = {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (portrait != null) CharacterAvatar(card.name, imageKey = portrait) { decodeCardPortrait(portrait) }
+                Text(card.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        },
         text = {
             Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                 if (selection.canSaveToLibrary) {
@@ -1759,7 +1767,7 @@ private fun providerName(provider: ModelPreset): String = when (provider) {
 }
 
 private fun characterCardFilter() =
-    FileNameExtensionFilter(tr("Character cards (PNG, JSON)", "角色卡（PNG、JSON）"), "png", "json")
+    FileNameExtensionFilter(tr("Character cards (PNG, JSON, CHARX)", "角色卡（PNG、JSON、CHARX）"), "png", "json", "charx")
 
 private fun backupFileFilter() = FileNameExtensionFilter(tr("Chat backup (ZIP)", "聊天备份（ZIP）"), "zip")
 
@@ -1931,7 +1939,7 @@ private fun transferChat(option: ChatOption, tavern: DesktopTavern, active: Desk
             ?.let { tavern.importConversation(it, withCurrentCard = true) }
         ChatOption.ExportCard -> {
             val bytes = active.backup.originalCard ?: return
-            val extension = if (CharacterCards.isPng(bytes)) "png" else "json"
+            val extension = CharacterCards.format(bytes).extension
             val filter = FileNameExtensionFilter(tr("Character card", "角色卡"), extension)
             chooseFile(title, filter, "nicecard-character.$extension")?.let { tavern.export(it, ChatExportFormat.OriginalCard) }
         }

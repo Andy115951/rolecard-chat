@@ -1,5 +1,6 @@
 package app.nicecard.tavern.desktop
 
+import app.nicecard.tavern.CardFormat
 import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.CardImportStatus
 import app.nicecard.tavern.characterCardId
@@ -671,7 +672,7 @@ class DesktopTavernTest {
             assertEquals(listOf("Archive", "Mystery"), saved.tags)
             assertEquals("The fictional maps are arranged by color.", tavern.loadLibraryCard(saved).creatorNotesFor("en"))
             assertTrue(saved.saved)
-            assertFalse(saved.isPng)
+            assertEquals(CardFormat.Json, saved.format)
             assertNull(saved.source)
             assertNull(tavern.state.value.active)
             assertTrue(store.list().isEmpty())

@@ -286,7 +286,12 @@ private val NightPalette = darkColorScheme(
 
 @Composable
 private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: SharedDocument?, consumeShared: () -> Unit) {
-    val cardTypes = remember { arrayOf("image/png", "application/json", "application/octet-stream", "text/plain") }
+    val cardTypes = remember {
+        arrayOf(
+            "image/png", "application/json", SharedDocumentTypes.CHARX,
+            "application/zip", "application/x-zip-compressed", SharedDocumentTypes.BINARY, "text/plain",
+        )
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) tavern.importCard(uri)
     }
@@ -367,7 +372,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
     fun exportLibraryCard(character: LibraryCharacter<Conversation>) {
         libraryCardId = character.id
         libraryCardSourceId = character.source?.id?.takeUnless { character.saved }
-        val (mime, filename) = cardExportTarget(character.isPng)
+        val (mime, filename) = cardExportTarget(character.format)
         createLibraryCard.launch(exportDocument(mime, filename))
     }
     val createLibrary = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
@@ -380,7 +385,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
             ChatExportFormat.Backup -> "application/zip" to "nicecard-conversation.zip"
             ChatExportFormat.SillyTavern -> "application/octet-stream" to "nicecard-conversation.jsonl"
             ChatExportFormat.Markdown -> "text/markdown" to ChatExports.markdownFilename(conversation.title)
-            ChatExportFormat.OriginalCard -> cardExportTarget(conversation.isPng)
+            ChatExportFormat.OriginalCard -> cardExportTarget(tavern.cardFormat(conversation))
         }
         createDocument.launch(exportDocument(mime, filename))
     }
@@ -793,7 +798,7 @@ private fun HomeScreen(
                                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Avatar(title, tavern.imageFile(recent))
+                                Avatar(title, tavern.cardFile(recent))
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     messageMatch?.let { MessageSearchExcerpt(it) }
@@ -855,8 +860,14 @@ private fun exportDocument(mime: String, filename: String) = Intent(Intent.ACTIO
     putExtra(Intent.EXTRA_TITLE, filename)
 }
 
-private fun cardExportTarget(isPng: Boolean) =
-    if (isPng) "image/png" to "nicecard-character.png" else "application/json" to "nicecard-character.json"
+private fun cardExportTarget(format: CardFormat): Pair<String, String> {
+    val mime = when (format) {
+        CardFormat.Png -> "image/png"
+        CardFormat.Json -> "application/json"
+        CardFormat.Charx -> SharedDocumentTypes.CHARX
+    }
+    return mime to "nicecard-character.${format.extension}"
+}
 
 @Composable
 private fun userRoleLabels(editingPreset: Boolean = false): UserRoleLabels {
@@ -1148,7 +1159,7 @@ private fun ConversationScreen(
             TextButton(onClick = tavern::home, enabled = !state.streaming, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.back))
             }
-            if (!chat.conversation.isPlain) Avatar(assistant, tavern.imageFile(chat.conversation))
+            if (!chat.conversation.isPlain) Avatar(assistant, tavern.cardFile(chat.conversation))
             Column(Modifier.weight(1f)) {
                 Text(
                     title,
@@ -1452,7 +1463,7 @@ private fun ConversationScreen(
         card = chat.card,
         language = LocalConfiguration.current.locales[0]?.language.orEmpty(),
         labels = characterCardInfoLabels(),
-        avatar = { Avatar(chat.card.name, tavern.imageFile(chat.conversation)) },
+        avatar = { Avatar(chat.card.name, tavern.cardFile(chat.conversation)) },
         close = { showCardDetails = false },
     )
 
@@ -2131,7 +2142,7 @@ private fun ImportDialog(
                 Text(if (card.greetings.size > 1) stringResource(R.string.select_greeting) else card.name)
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val portrait = imported.bytes.takeIf(CharacterCards::isPng)
+                    val portrait = imported.bytes.takeIf { CharacterCards.format(it) != CardFormat.Json }
                     CharacterAvatar(card.name, imageKey = portrait) { portrait?.let(::decodeCardPortrait) }
                     Text(card.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }

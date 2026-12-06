@@ -1,6 +1,7 @@
 package app.nicecard.tavern.desktop
 
 import app.nicecard.tavern.CharacterCard
+import app.nicecard.tavern.CardFormat
 import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.CardImportStatus
 import app.nicecard.tavern.CardDownloadClient
@@ -177,12 +178,12 @@ internal class DesktopTavern(
         } else current
     }
 
-    fun importCard(path: Path) = work(tr("Choose a V2 or V3 PNG or JSON character card.", "请选择 V2 或 V3 的 PNG 或 JSON 角色卡。")) {
+    fun importCard(path: Path) = work(tr("Choose a PNG, JSON, or CHARX character card.", "请选择 PNG、JSON 或 CHARX 角色卡。")) {
         val selection = withContext(Dispatchers.IO) {
             val bytes = storage.readCard(path)
-            CardSelection(bytes, CharacterCards.read(bytes))
+            CardSelection(bytes, CharacterCards.read(bytes), canSaveToLibrary = CharacterCards.format(bytes) == CardFormat.Charx)
         }
-        prepareCharacterChat(selection, showCompatibility = selection.card.hasUnsupportedFeatures)
+        prepareCharacterChat(selection, showCompatibility = selection.canSaveToLibrary || selection.card.hasUnsupportedFeatures)
     }
 
     fun pasteCard(text: String?, onPreview: () -> Unit) = work(pasteCardError()) {
@@ -420,9 +421,9 @@ internal class DesktopTavern(
     }
 
     fun readLibraryPortrait(character: LibraryCharacter<SessionSummary>): ByteArray? =
-        if (character.isPng) readLibraryCardBytes(character) else null
+        if (character.format != CardFormat.Json) readLibraryCardBytes(character) else null
 
-    fun readSessionPortrait(id: UUID): ByteArray? = storage.readOriginalCard(id, pngOnly = true)
+    fun readSessionPortrait(id: UUID): ByteArray? = storage.readOriginalCard(id, portraitOnly = true)
 
     private fun readLibraryCardBytes(character: LibraryCharacter<SessionSummary>): ByteArray =
         if (character.saved) storage.savedCharacters.read(character.id)
@@ -1159,7 +1160,7 @@ internal fun sillyTavernHistoryImportError() = tr(
     "无法导入。请选择不超过 8 MB 的酒馆单聊 JSONL 文件。",
 )
 
-internal fun libraryCardImportError() = tr("Couldn’t import this card. Choose a V2 or V3 PNG or JSON card.", "无法导入此角色卡。请选择 V2 或 V3 的 PNG 或 JSON 格式。")
+internal fun libraryCardImportError() = tr("Couldn’t import this card. Choose a PNG, JSON, or CHARX card.", "无法导入此角色卡。请选择 PNG、JSON 或 CHARX 角色卡。")
 internal fun pasteCardError() = tr(
     "Copy a valid V2 or V3 character card as JSON, then try again.",
     "请先复制有效的 V2 或 V3 角色卡 JSON，再试一次。",
@@ -1169,8 +1170,8 @@ internal fun cardDownloadError() = tr(
     "无法下载角色卡。请检查链接后重试。",
 )
 internal fun downloadedCardError() = tr(
-    "Use a direct link to a V2 or V3 PNG or JSON character card.",
-    "请使用 V2 或 V3 角色卡 PNG 或 JSON 文件的直链。",
+    "Use a direct link to a PNG, JSON, or CHARX character card.",
+    "请使用 PNG、JSON 或 CHARX 角色卡的直链。",
 )
 internal fun libraryCardExportError() = tr("Couldn’t export this character card.", "无法导出此角色卡。")
 internal fun libraryCardSaveError() = tr("Couldn’t save the character.", "无法保存角色。")
@@ -1192,8 +1193,8 @@ internal fun memoryDraftConnectionHint() = tr("Connect a model for this chat to 
 internal fun generationSaveError() = tr("Couldn’t save generation settings.", "无法保存生成设置。")
 
 internal fun continueCharacterError() = tr(
-    "Couldn’t continue with this character. Choose a V2 or V3 PNG or JSON card.",
-    "无法用此角色卡续聊。请选择 V2 或 V3 的 PNG 或 JSON 角色卡。",
+    "Couldn’t continue with this character. Choose a PNG, JSON, or CHARX card.",
+    "无法用此角色卡续聊。请选择 PNG、JSON 或 CHARX 角色卡。",
 )
 
 internal fun requestSizeError() = tr(

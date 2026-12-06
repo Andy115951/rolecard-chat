@@ -311,8 +311,8 @@ internal class DesktopStorage(private val root: Path) {
         it.readBounded(CharacterCards.MAX_FILE_BYTES)
     }
 
-    fun readOriginalCard(id: UUID, pngOnly: Boolean = false): ByteArray? =
-        ChatBackups.readOriginalCard(archive(id).toFile(), pngOnly)
+    fun readOriginalCard(id: UUID, portraitOnly: Boolean = false): ByteArray? =
+        ChatBackups.readOriginalCard(archive(id).toFile(), portraitOnly)
 
     private fun readReadingPosition(id: UUID): ChatReadingPosition? = runCatching {
         val file = folder(id).resolve("reading-position")

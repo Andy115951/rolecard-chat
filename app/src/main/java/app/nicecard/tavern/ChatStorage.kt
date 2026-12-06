@@ -417,6 +417,7 @@ internal class ChatStorage(private val context: Context) {
         if (durable) check(edit.commit()) else edit.apply()
     }
 
+    // Non-PNG cards share the legacy storage suffix. Their bytes determine the export format.
     fun originalCard(conversation: Conversation): File = File(
         cards,
         "${conversation.id}.${if (conversation.isPng) "png" else "json"}",

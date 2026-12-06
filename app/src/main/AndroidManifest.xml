@@ -24,6 +24,7 @@
                 <data android:mimeType="text/plain" />
                 <data android:mimeType="image/png" />
                 <data android:mimeType="application/json" />
+                <data android:mimeType="application/x-charx" />
                 <data android:mimeType="application/zip" />
                 <data android:mimeType="application/x-zip-compressed" />
                 <data android:mimeType="application/jsonl" />
@@ -37,6 +38,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="content" />
+                <data android:mimeType="application/x-charx" />
                 <data android:mimeType="application/zip" />
                 <data android:mimeType="application/x-zip-compressed" />
                 <data android:mimeType="application/jsonl" />

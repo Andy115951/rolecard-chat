@@ -4,6 +4,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.File
 import java.nio.ByteBuffer
 import java.util.zip.CRC32
 import kotlin.io.encoding.Base64
@@ -29,6 +31,24 @@ object CharacterCards {
 
     fun isPng(bytes: ByteArray) =
         bytes.size >= pngSignature.size && pngSignature.indices.all { bytes[it] == pngSignature[it] }
+
+    fun format(bytes: ByteArray): CardFormat = when {
+        isPng(bytes) -> CardFormat.Png
+        Charx.hasSignature(bytes) -> CardFormat.Charx
+        else -> CardFormat.Json
+    }
+
+    fun format(file: File): CardFormat {
+        val header = ByteArray(pngSignature.size)
+        DataInputStream(file.inputStream()).use { it.readFully(header) }
+        return format(header)
+    }
+
+    fun portrait(bytes: ByteArray): ByteArray? = when (format(bytes)) {
+        CardFormat.Png -> bytes
+        CardFormat.Charx -> Charx.portrait(bytes, MAX_METADATA_BYTES)
+        CardFormat.Json -> null
+    }
 
     fun create(
         name: String,
@@ -107,7 +127,11 @@ object CharacterCards {
             }
             return root.toString().encodeToByteArray().also { require(it.size <= MAX_METADATA_BYTES) }
         }
-        val updated = if (isPng(bytes)) updatePng(bytes) { metadata, _ -> update(metadata) } else update(decodeMetadata(bytes))
+        val updated = when (format(bytes)) {
+            CardFormat.Png -> updatePng(bytes) { metadata, _ -> update(metadata) }
+            CardFormat.Charx -> Charx.replaceMetadata(bytes, update(decodeMetadata(Charx.metadata(bytes, MAX_METADATA_BYTES))))
+            CardFormat.Json -> update(decodeMetadata(bytes))
+        }
         require(updated.size <= MAX_FILE_BYTES)
         return updated
     }
@@ -136,10 +160,15 @@ object CharacterCards {
         changesFor: (EmbeddedLoreEntry) -> Map<String, Any>,
     ): ByteArray {
         require(bytes.size <= MAX_FILE_BYTES && index in 0 until MAX_EMBEDDED_LORE_ENTRIES)
-        val png = if (isPng(bytes)) readPrimaryPngCard(bytes) else null
-        if (png == null) require(bytes.size <= MAX_METADATA_BYTES)
-        val root = JSONObject(png?.metadata ?: decodeMetadata(bytes))
-        val card = png?.card ?: parseJson(root, requireV3 = false)
+        val format = format(bytes)
+        val png = if (format == CardFormat.Png) readPrimaryPngCard(bytes) else null
+        val metadata = when (format) {
+            CardFormat.Png -> requireNotNull(png).metadata
+            CardFormat.Charx -> decodeMetadata(Charx.metadata(bytes, MAX_METADATA_BYTES))
+            CardFormat.Json -> decodeMetadata(bytes.also { require(it.size <= MAX_METADATA_BYTES) })
+        }
+        val root = JSONObject(metadata)
+        val card = png?.card ?: parseJson(root, requireV3 = format == CardFormat.Charx)
         val entries = requireNotNull(root.embeddedEntries())
         val selected = entries.getJSONObject(index)
         val changes = changesFor(card.embeddedLore.first { it.index == index })
@@ -151,7 +180,7 @@ object CharacterCards {
         } else null
         selected.applyEmbeddedChanges(changes)
         val changed = root.encodedMetadata()
-        if (png == null) return changed
+        if (png == null) return if (format == CardFormat.Charx) Charx.replaceMetadata(bytes, changed) else changed
 
         return updatePng(bytes) { metadata, chunk ->
             if (chunk == png.chunk) return@updatePng changed
@@ -220,9 +249,11 @@ object CharacterCards {
 
     fun read(bytes: ByteArray): CharacterCard {
         require(bytes.size <= MAX_FILE_BYTES)
-        if (isPng(bytes)) return readPngCard(bytes)
-        require(bytes.size <= MAX_METADATA_BYTES)
-        return fromJson(decodeMetadata(bytes))
+        return when (format(bytes)) {
+            CardFormat.Png -> readPngCard(bytes)
+            CardFormat.Charx -> parseJson(decodeMetadata(Charx.metadata(bytes, MAX_METADATA_BYTES)), requireV3 = true)
+            CardFormat.Json -> fromJson(decodeMetadata(bytes.also { require(it.size <= MAX_METADATA_BYTES) }))
+        }
     }
 
     fun readPastedJson(text: CharSequence): Pair<ByteArray, CharacterCard> {

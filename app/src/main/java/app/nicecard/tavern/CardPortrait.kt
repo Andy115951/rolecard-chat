@@ -6,11 +6,16 @@ import androidx.compose.ui.graphics.asImageBitmap
 import app.nicecard.tavern.ui.avatarSampleSize
 import java.io.File
 
-internal fun decodeCardPortrait(file: File): ImageBitmap? =
-    decodeSampledPortrait { BitmapFactory.decodeFile(file.path, it) }
+internal fun decodeCardPortrait(file: File): ImageBitmap? = when (CharacterCards.format(file)) {
+    CardFormat.Png -> decodeSampledPortrait { BitmapFactory.decodeFile(file.path, it) }
+    CardFormat.Charx -> file.inputStream().use { decodeCardPortrait(it.readBounded(CharacterCards.MAX_FILE_BYTES)) }
+    CardFormat.Json -> null
+}
 
-internal fun decodeCardPortrait(bytes: ByteArray): ImageBitmap? =
-    decodeSampledPortrait { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, it) }
+internal fun decodeCardPortrait(bytes: ByteArray): ImageBitmap? {
+    val portrait = CharacterCards.portrait(bytes) ?: return null
+    return decodeSampledPortrait { BitmapFactory.decodeByteArray(portrait, 0, portrait.size, it) }
+}
 
 private fun decodeSampledPortrait(decode: (BitmapFactory.Options) -> android.graphics.Bitmap?): ImageBitmap? {
     val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }

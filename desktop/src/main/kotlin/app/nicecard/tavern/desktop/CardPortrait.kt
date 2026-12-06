@@ -9,18 +9,20 @@ import javax.imageio.ImageIO
 import javax.imageio.stream.MemoryCacheImageInputStream
 
 internal fun decodeCardPortrait(bytes: ByteArray): ImageBitmap? {
-    if (!CharacterCards.isPng(bytes)) return null
-    val reader = ImageIO.getImageReadersByFormatName("PNG").asSequence().firstOrNull() ?: return null
+    val portrait = CharacterCards.portrait(bytes) ?: return null
     return try {
-        MemoryCacheImageInputStream(bytes.inputStream()).use { input ->
-            reader.setInput(input, true, true)
-            val sample = avatarSampleSize(reader.getWidth(0), reader.getHeight(0)) ?: return null
-            val params = reader.defaultReadParam.apply { setSourceSubsampling(sample, sample, 0, 0) }
-            reader.read(0, params).toComposeImageBitmap()
+        MemoryCacheImageInputStream(portrait.inputStream()).use { input ->
+            val reader = ImageIO.getImageReaders(input).asSequence().firstOrNull() ?: return null
+            try {
+                reader.setInput(input, true, true)
+                val sample = avatarSampleSize(reader.getWidth(0), reader.getHeight(0)) ?: return null
+                val params = reader.defaultReadParam.apply { setSourceSubsampling(sample, sample, 0, 0) }
+                reader.read(0, params).toComposeImageBitmap()
+            } finally {
+                reader.dispose()
+            }
         }
     } catch (_: IOException) {
         null
-    } finally {
-        reader.dispose()
     }
 }

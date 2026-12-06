@@ -38,7 +38,7 @@ class CardDownloadClient(
 ) {
     suspend fun fetch(url: HttpUrl): Pair<ByteArray, CharacterCard> = suspendCancellableCoroutine { continuation ->
         require(url.isCardLink())
-        val request = Request.Builder().url(url).header("Accept", "image/png, application/json, */*;q=0.5").build()
+        val request = Request.Builder().url(url).header("Accept", "image/png, application/json, application/zip, */*;q=0.5").build()
         val call = client.newCall(request)
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
