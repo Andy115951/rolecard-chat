@@ -180,6 +180,8 @@
     <string name="generation_thinking_on">Thinking on</string>
     <string name="generation_thinking_off">Thinking off</string>
     <string name="generation_hint">Leave temperature or output limit blank to use the model default.</string>
+    <string name="generation_claude_hint">Leave the output limit blank to use %1$,d tokens.</string>
+    <string name="generation_claude_sampling">Claude uses its own sampling settings.</string>
     <string name="generation_presets">Generation presets</string>
     <string name="save_generation_preset">Save as preset</string>
     <string name="generation_preset_name">Preset name</string>
@@ -462,6 +464,8 @@
     <string name="error_chat_model_save">Couldn’t save this chat’s model.</string>
     <string name="provider_deepseek">DeepSeek</string>
     <string name="provider_openai">OpenAI</string>
+    <string name="provider_anthropic">Claude (Anthropic)</string>
+    <string name="provider_anthropic_key_hint">Use an API key from Claude Console.</string>
     <string name="provider_openrouter">OpenRouter</string>
     <string name="provider_siliconflow">SiliconFlow</string>
     <string name="provider_custom">Custom</string>

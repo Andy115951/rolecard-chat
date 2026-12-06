@@ -1086,7 +1086,7 @@ internal class DesktopTavern(
         val turns = session.backup.turns
         val speaker = if (action.generation == ChatGeneration.Normal) snapshot.nextSpeaker
         else turns.lastOrNull()?.replyCharacterId?.let { session.storedReplyCard(it) }
-        return session.prompt().preview(turns, snapshot.draft, speaker, action)
+        return session.prompt().preview(turns, snapshot.draft, speaker, action, snapshot.connection)
     }
 
     fun replyRound(chatId: UUID, orderedKeys: List<String>) {

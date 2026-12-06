@@ -1562,7 +1562,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val chat = requireNotNull(state.active)
         val speaker = if (action.generation == ChatGeneration.Normal) state.nextSpeaker
         else chat.latestReply?.replyCharacterId?.let { storedReplyCard(chat.conversation.id, it) }
-        return chat.prompt().preview(chat.messages.map(Message::toTurn), state.draft, speaker, action)
+        return chat.prompt().preview(chat.messages.map(Message::toTurn), state.draft, speaker, action, state.connection)
     }
 
     fun replyRound(chatId: String, orderedKeys: List<String>) {

@@ -18,6 +18,7 @@ enum class ConnectionInputError(val field: ConnectionField) {
 class ModelEndpoint(val address: HttpUrl, val apiKey: String) {
     val modelsUrl: HttpUrl
         get() {
+            if (address.usesClaudeMessages) return address.newBuilder().encodedPath("/v1/models").build()
             val segments = address.pathSegments.dropLastWhile(String::isEmpty)
             val prefix = if (segments.takeLast(2) == listOf("chat", "completions")) segments.dropLast(2) else segments
             val base = address.newBuilder()

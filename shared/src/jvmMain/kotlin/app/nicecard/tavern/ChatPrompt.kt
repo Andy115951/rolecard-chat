@@ -102,13 +102,16 @@ class ChatPrompt(
         draft: String,
         replyAs: CharacterCard? = null,
         action: ChatPreviewAction = chatPreviewActions(history, draft).firstOrNull() ?: ChatPreviewAction.Retry,
+        connection: ModelConnection? = null,
     ): ChatRequestPreview {
         val turns = if (action == ChatPreviewAction.Send) history + ChatTurn("user", draft.trim()) else history
         val currentCard = replyAs ?: card
         val hasLore = worldInfo != null || currentCard?.let { it.embeddedLore.isNotEmpty() || it.lore.isNotEmpty() } == true
         val included = mutableListOf<IncludedLore>()
         val messages = request(turns, action.generation, replyAs, included::add)
-        return ChatRequestPreview(action, modelRequestTurns(messages), included.takeIf { hasLore }, worldInfoName)
+        val request = if (connection?.usesClaudeMessages == true) claudeRequestTurns(messages, connection.model)
+        else modelRequestTurns(messages)
+        return ChatRequestPreview(action, request, included.takeIf { hasLore }, worldInfoName)
     }
 }
 

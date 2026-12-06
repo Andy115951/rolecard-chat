@@ -56,6 +56,7 @@ internal data class GenerationSettingsLabels(
     val save: String,
     val cancel: String,
     val deepSeekThinking: DeepSeekThinkingLabels? = null,
+    val fixedTemperatureHint: String? = null,
 )
 
 internal data class DeepSeekThinkingLabels(
@@ -81,6 +82,7 @@ internal fun GenerationSettingsDialog(
     val sampling = temperature.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..2.0 }
     val tokenLimit = maxOutputTokens.trim().toIntOrNull()?.takeIf { it > 0 }
     val invalidTemperature = temperature.isNotBlank() && sampling == null
+    val editTemperature = labels.fixedTemperatureHint == null
     val invalidTokenLimit = maxOutputTokens.isNotBlank() && tokenLimit == null
     val updated = if (invalidTemperature || invalidTokenLimit) null
     else GenerationSettings(sampling, tokenLimit, historyLength, deepSeekThinking)
@@ -118,13 +120,13 @@ internal fun GenerationSettingsDialog(
                     DeepSeekThinkingMenu(deepSeekThinking, it, enabled = !saving, onSelect = { deepSeekThinking = it })
                 }
                 Text(labels.hint, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedTextField(
+                if (editTemperature) OutlinedTextField(
                     temperature, { temperature = it }, Modifier.fillMaxWidth(), enabled = !saving,
                     label = { Text(labels.temperature) },
                     supportingText = { Text(if (invalidTemperature) labels.invalidTemperature else labels.temperatureHint) },
                     isError = invalidTemperature, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                )
+                ) else Text(requireNotNull(labels.fixedTemperatureHint), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(
                     maxOutputTokens, { maxOutputTokens = it }, Modifier.fillMaxWidth(), enabled = !saving,
                     label = { Text(labels.maxOutputTokens) },
@@ -133,9 +135,9 @@ internal fun GenerationSettingsDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
                 val canResetThinking = labels.deepSeekThinking != null && deepSeekThinking != DeepSeekThinking.Default
-                if (temperature.isNotEmpty() || maxOutputTokens.isNotEmpty() || canResetThinking) TextButton(
+                if ((editTemperature && temperature.isNotEmpty()) || maxOutputTokens.isNotEmpty() || canResetThinking) TextButton(
                     onClick = {
-                        temperature = ""
+                        if (editTemperature) temperature = ""
                         maxOutputTokens = ""
                         if (canResetThinking) deepSeekThinking = DeepSeekThinking.Default
                     },

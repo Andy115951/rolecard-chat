@@ -65,6 +65,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import app.nicecard.tavern.CardFormat
+import app.nicecard.tavern.CLAUDE_DEFAULT_MAX_OUTPUT_TOKENS
 import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.renderDescription
 import app.nicecard.tavern.CardImportStatus
@@ -1755,6 +1756,7 @@ private fun ColumnScope.ChatPane(
         labels = generationSettingsLabels(
             forNewChats = false,
             showThinking = state.connection?.supportsDeepSeekThinking == true,
+            claude = state.connection?.usesClaudeMessages == true,
         ),
         presets = generationPresetControls(tavern),
         saving = state.busy,
@@ -2019,9 +2021,12 @@ private fun generationPresetControls(tavern: DesktopTavern) = GenerationPresetCo
     remove = tavern::removeGenerationPreset,
 )
 
-private fun generationSettingsLabels(forNewChats: Boolean, showThinking: Boolean = false) = GenerationSettingsLabels(
+private fun generationSettingsLabels(forNewChats: Boolean, showThinking: Boolean = false, claude: Boolean = false) = GenerationSettingsLabels(
     title = if (forNewChats) tr("New chat defaults", "新会话默认设置") else tr("Generation settings", "生成设置"),
-    hint = if (forNewChats) tr(
+    hint = if (claude) {
+        val tokens = NumberFormat.getIntegerInstance().format(CLAUDE_DEFAULT_MAX_OUTPUT_TOKENS)
+        tr("Leave the output limit blank to use $tokens tokens.", "输出上限留空时使用 $tokens Token。")
+    } else if (forNewChats) tr(
         "New free and character chats start with these settings. Leave fields blank to use the model defaults.",
         "新开的自由聊天和角色会话会带入这些设置。温度或输出上限留空时，使用模型默认值。",
     ) else tr(
@@ -2030,6 +2035,7 @@ private fun generationSettingsLabels(forNewChats: Boolean, showThinking: Boolean
     ),
     temperature = tr("Temperature", "温度"),
     temperatureHint = tr("Higher values can make replies more varied.", "值越高，回复通常越多变。"),
+    fixedTemperatureHint = if (claude) tr("Claude uses its own sampling settings.", "Claude 使用自己的采样设置。") else null,
     invalidTemperature = tr("Enter a number from 0 to 2.", "请输入 0 到 2 之间的数字。"),
     maxOutputTokens = tr("Maximum output tokens", "输出 Token 上限"),
     maxOutputTokensHint = tr("This limit can include reasoning tokens.", "这个上限可能包含推理 Token。"),
@@ -2156,7 +2162,9 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                             "Saving a new key updates all models at this address.",
                             "保存新密钥时，该地址下所有模型都会更新。",
                         )
-                    },
+                    } ?: if (preset == ModelPreset.Anthropic) tr(
+                        "Use an API key from Claude Console.", "使用在 Claude Console 创建的 API Key。",
+                    ) else null,
                     errorText = { it.message() },
                     changeAddress = { address = it; resetValidation() },
                     changeModel = { model = it; resetValidation() },
@@ -2438,6 +2446,7 @@ private fun connectionName(profile: ModelConnection): String {
 }
 
 private fun providerName(provider: ModelPreset): String = when (provider) {
+    ModelPreset.Anthropic -> "Claude (Anthropic)"
     ModelPreset.Custom -> tr("Custom", "自定义")
     ModelPreset.SiliconFlow -> tr("SiliconFlow", "硅基流动")
     else -> provider.name

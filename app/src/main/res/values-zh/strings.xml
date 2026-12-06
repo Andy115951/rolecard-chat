@@ -180,6 +180,8 @@
     <string name="generation_thinking_on">开启推理</string>
     <string name="generation_thinking_off">关闭推理</string>
     <string name="generation_hint">温度或输出上限留空时，使用模型默认值。</string>
+    <string name="generation_claude_hint">输出上限留空时使用 %1$,d Token。</string>
+    <string name="generation_claude_sampling">Claude 使用自己的采样设置。</string>
     <string name="generation_presets">生成预设</string>
     <string name="save_generation_preset">保存为预设</string>
     <string name="generation_preset_name">预设名称</string>
@@ -462,6 +464,8 @@
     <string name="error_chat_model_save">无法保存此会话的模型。</string>
     <string name="provider_deepseek">DeepSeek</string>
     <string name="provider_openai">OpenAI</string>
+    <string name="provider_anthropic">Claude (Anthropic)</string>
+    <string name="provider_anthropic_key_hint">使用在 Claude Console 创建的 API Key。</string>
     <string name="provider_openrouter">OpenRouter</string>
     <string name="provider_siliconflow">硅基流动</string>
     <string name="provider_custom">自定义</string>

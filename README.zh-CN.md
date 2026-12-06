@@ -20,11 +20,13 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 使用 JDK 21 和 Android SDK Platform 36。在仓库根目录运行 `./gradlew :app:assembleDebug :app:testDebugUnitTest`，APK 输出到 `app/build/outputs/apk/debug/app-debug.apk`。
 
-首次试用可以直接开始聊天，也可以导入[虚构 V2 角色卡](app/src/test/resources/moonlit-archive.json)。选择 DeepSeek、OpenAI、OpenRouter 或硅基流动即可预填地址和模型，请使用自己的 API Key。也可以选择「自定义」，填写兼容 OpenAI 的 HTTPS 接口。
+首次试用可以直接开始聊天，也可以导入[虚构 V2 角色卡](app/src/test/resources/moonlit-archive.json)。选择 DeepSeek、OpenAI、Claude (Anthropic)、OpenRouter 或硅基流动即可预填地址和模型，请使用自己的 API Key。也可以选择「自定义」，填写兼容 OpenAI 的 HTTPS 接口。
 
 在首页点「新建群聊」，从角色库或近期角色会话中选至少两张卡。最先选中的角色默认发言。开始群聊时会保存发言名单，并打开一条空白会话。准备好后，可以发送第一条消息，也可以用「发送选项 → 让多位角色回复」。
 
 在「模型连接」中选择「测试连接」，可以确认模型是否能返回有效回复并正常结束响应。测试会发送一条短消息，可能消耗供应商额度。测试结果独立于已保存的连接和聊天记录。
+
+选择「Claude (Anthropic)」，填入 Claude Console 工作区的 API Key，即可直连 Claude。预设是 Claude Haiku 5.5。可以点「查找模型」选择该密钥可用的模型，也可以手动输入模型 ID。直连时使用 Claude 的采样设置，输出上限留空时由应用设为 4,096 Token。[Claude Messages API](https://platform.claude.com/docs/en/api/messages/create) · [Claude 模型 ID](https://platform.claude.com/docs/en/models/overview)
 
 填好服务地址和密钥后，可以点「查找模型」，在服务返回的列表里搜索并选填模型 ID。地址、模型 ID 或密钥需要修正时，应用会在对应输入框旁提示。点击「保存连接」后生效。服务没有提供列表时，可以手动填写模型 ID。
 

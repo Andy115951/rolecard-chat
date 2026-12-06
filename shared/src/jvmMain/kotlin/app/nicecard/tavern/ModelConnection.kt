@@ -18,6 +18,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okhttp3.ResponseBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -29,6 +30,7 @@ data class ConnectionId(val address: HttpUrl, val model: String)
 
 class ModelConnection(val address: HttpUrl, val model: String, val apiKey: String) {
     val id: ConnectionId get() = ConnectionId(address, model)
+    val usesClaudeMessages: Boolean get() = address.usesClaudeMessages
     val supportsDeepSeekThinking: Boolean
         get() = address.isHttps && address.host == "api.deepseek.com" && address.port == 443 &&
             (model == "deepseek-flash" || model == "deepseek-v4-pro")
@@ -38,6 +40,7 @@ class ModelConnection(val address: HttpUrl, val model: String, val apiKey: Strin
     }
     val chatUrl: HttpUrl
         get() {
+            if (usesClaudeMessages) return address.newBuilder().encodedPath("/v1/messages").build()
             val segments = address.pathSegments.filter { it.isNotEmpty() }
             if (segments.takeLast(2) == listOf("chat", "completions")) return address
             val base = address.newBuilder()
@@ -101,7 +104,8 @@ class ModelClient(
 ) {
     suspend fun testConnection(config: ModelConnection): ConnectionTest = try {
         withTimeoutOrNull(25_000) {
-            reply(config, listOf(ChatTurn("user", "Reply with OK."))).collect()
+            val generation = if (config.usesClaudeMessages) GenerationSettings(maxOutputTokens = 1024) else GenerationSettings()
+            reply(config, listOf(ChatTurn("user", "Reply with OK.")), generation).collect()
             ConnectionTest.Passed
         } ?: ConnectionTest.Timeout
     } catch (failure: ModelError) {
@@ -116,15 +120,8 @@ class ModelClient(
     }
 
     suspend fun listModels(endpoint: ModelEndpoint): ModelCatalog {
-        val request = Request.Builder().url(endpoint.modelsUrl)
-            .header("Authorization", "Bearer ${endpoint.apiKey}")
-            .header("Accept", "application/json")
-            .get()
-            .build()
         return try {
-            val ids = withTimeoutOrNull(25_000) {
-                execute<List<String>>(request) { response, emit -> emit(readModels(response)) }.first()
-            }
+            val ids = withTimeoutOrNull(25_000) { requestModelIds(endpoint) }
             when {
                 ids == null -> ModelCatalog.Failure.Timeout
                 ids.isEmpty() -> ModelCatalog.Failure.Empty
@@ -141,6 +138,28 @@ class ModelClient(
         }
     }
 
+    private suspend fun requestModelIds(endpoint: ModelEndpoint): List<String> {
+        val native = endpoint.address.usesClaudeMessages
+        val ids = mutableSetOf<String>()
+        val seenCursors = mutableSetOf<String>()
+        var after: String? = null
+        do {
+            val url = endpoint.modelsUrl.newBuilder().apply {
+                if (native) addQueryParameter("limit", "1000")
+                after?.let { addQueryParameter("after_id", it) }
+            }.build()
+            val request = Request.Builder().url(url)
+                .authenticateModel(endpoint.address, endpoint.apiKey)
+                .header("Accept", "application/json")
+                .get()
+                .build()
+            val page = execute<ModelPage>(request) { response, emit -> emit(readModels(response, native)) }.first()
+            ids += page.ids
+            after = page.after?.also { if (!seenCursors.add(it)) throw ModelError("model_list") }
+        } while (after != null)
+        return ids.sorted()
+    }
+
     fun reply(
         config: ModelConnection,
         turns: List<ChatTurn>,
@@ -152,24 +171,33 @@ class ModelClient(
         turns: List<ChatTurn>,
         generation: GenerationSettings = GenerationSettings(),
     ): Flow<ReplyUpdate> {
-        val effective = if (config.supportsDeepSeekThinking) generation
-        else generation.copy(deepSeekThinking = DeepSeekThinking.Default)
-        val data = JSONObject().put("model", config.model).put("stream", true).put("messages", requestMessages(turns))
-        effective.deepSeekThinking.storedId?.let { data.put("thinking", JSONObject().put("type", it)) }
-        effective.temperature?.let { data.put("temperature", it) }
-        effective.maxOutputTokens?.let { limit ->
-            val key = if (config.address.host == "api.openai.com") "max_completion_tokens" else "max_tokens"
-            data.put(key, limit)
+        val effective = generation.copy(
+            temperature = generation.temperature.takeUnless { config.usesClaudeMessages },
+            deepSeekThinking = generation.deepSeekThinking.takeIf { config.supportsDeepSeekThinking } ?: DeepSeekThinking.Default,
+        )
+        val data = if (config.usesClaudeMessages) {
+            claudeRequest(config, turns, effective.maxOutputTokens)
+        } else {
+            JSONObject().put("model", config.model).put("stream", true).put("messages", requestMessages(turns)).apply {
+                effective.deepSeekThinking.storedId?.let { put("thinking", JSONObject().put("type", it)) }
+                effective.temperature?.let { put("temperature", it) }
+                effective.maxOutputTokens?.let { limit ->
+                    val key = if (config.address.host == "api.openai.com") "max_completion_tokens" else "max_tokens"
+                    put(key, limit)
+                }
+            }
         }
         val request = Request.Builder().url(config.chatUrl)
-            .header("Authorization", "Bearer ${config.apiKey}")
+            .authenticateModel(config.address, config.apiKey)
             .header("Accept", "text/event-stream")
             .post(data.toString().toRequestBody("application/json".toMediaType())).build()
         return execute<ReplyUpdate>(request) { response, emit ->
             if (!effective.usesModelDefaults && (response.code == 400 || response.code == 422)) {
                 throw ModelError("generation_settings")
             }
-            readReply(response, emit)
+            requireSuccess(response)
+            val body = response.body ?: throw ModelError("empty")
+            if (config.usesClaudeMessages) readClaudeReply(body, emit) else readReply(body, emit)
         }.buffer(Channel.UNLIMITED)
     }
 
@@ -195,18 +223,26 @@ class ModelClient(
         awaitClose { call.cancel() }
     }
 
-    private fun readModels(response: Response): List<String> {
+    private data class ModelPage(val ids: Set<String>, val after: String?)
+
+    private fun readModels(response: Response, paginated: Boolean): ModelPage {
         if (response.code == 405) throw ModelError("endpoint")
         requireSuccess(response)
         val source = response.body?.source() ?: throw ModelError("empty")
         if (source.request(8 * 1024 * 1024 + 1L)) throw ModelError("model_list")
-        val records = JSONObject(source.readUtf8()).getJSONArray("data")
-        return buildSet {
+        val document = JSONObject(source.readUtf8())
+        val records = document.getJSONArray("data")
+        val ids = buildSet {
             repeat(records.length()) { index ->
                 val id = (records.optJSONObject(index)?.opt("id") as? String)?.trim() ?: return@repeat
                 if (id.length in 1..MAX_MODEL_ID_LENGTH && id.none { it.code < 32 || it.code == 127 }) add(id)
             }
-        }.sorted()
+        }
+        val after = if (paginated && document.optBoolean("has_more")) {
+            (document.opt("last_id") as? String)?.takeIf { it.length in 1..MAX_MODEL_ID_LENGTH }
+                ?: throw ModelError("model_list")
+        } else null
+        return ModelPage(ids, after)
     }
 
     private fun requireSuccess(response: Response) {
@@ -222,12 +258,10 @@ class ModelClient(
         )
     }
 
-    private fun readReply(response: Response, emit: (ReplyUpdate) -> Unit) {
-        requireSuccess(response)
-        val body = response.body ?: throw ModelError("empty")
+    private fun readReply(body: ResponseBody, emit: (ReplyUpdate) -> Unit) {
         if (body.contentType()?.subtype == "json") {
             val source = body.source()
-            if (source.request(256 * 1024 + 1L)) throw ModelError("stream")
+            if (source.request(MAX_MODEL_EVENT_SIZE + 1L)) throw ModelError("stream")
             val choice = checkedChoice(JSONObject(source.readUtf8()))
             val text = choice?.optJSONObject("message")?.opt("content") as? String
             if (text.isNullOrBlank()) throw ModelError(if (choice?.opt("finish_reason") == "length") "output_limit" else "empty")
@@ -240,12 +274,11 @@ class ModelClient(
         var finished = false
         var hitOutputLimit = false
         var characters = 0
-        val event = StringBuilder()
-        val eventLimit = 256 * 1024
-        fun handleEvent(): Boolean {
-            val payload = event.toString()
-            event.clear()
-            if (payload == "[DONE]") return true
+        fun handleEvent(payload: String): Boolean {
+            if (payload == "[DONE]") {
+                finished = true
+                return true
+            }
             if (payload.isBlank()) return false
             val choice = checkedChoice(JSONObject(payload)) ?: return false
             val delta = choice.optJSONObject("delta")
@@ -256,7 +289,7 @@ class ModelClient(
             }
             if (!content.isNullOrEmpty()) {
                 characters += content.length
-                if (characters > 128_000) throw ModelError("stream")
+                if (characters > MAX_MODEL_REPLY_CHARS) throw ModelError("stream")
                 emit(ReplyUpdate.Text(content))
                 hasOutput = hasOutput || content.isNotBlank()
             }
@@ -268,21 +301,9 @@ class ModelClient(
             return false
         }
         try {
-            while (!source.exhausted()) {
-                val line = source.readUtf8LineStrict(eventLimit.toLong())
-                if (line.startsWith("data:")) {
-                    if (event.isNotEmpty()) event.append('\n')
-                    event.append(line.removePrefix("data:").removePrefix(" "))
-                    if (event.length > eventLimit) throw ModelError("stream")
-                }
-                if (line.isEmpty() && handleEvent()) {
-                    finished = true
-                    break
-                }
-            }
-            if (event.isNotEmpty() && handleEvent()) finished = true
+            readModelEvents(source, ::handleEvent)
         } catch (failure: IOException) {
-            if (failure is ModelError || source.buffer.size > eventLimit) throw failure
+            if (failure is ModelError || source.buffer.size > MAX_MODEL_EVENT_SIZE) throw failure
             if (!finished) throw ModelError("stream", canSavePartialReply = hasOutput)
         }
         if (!hasOutput) throw ModelError(if (hitOutputLimit) "output_limit" else "empty")

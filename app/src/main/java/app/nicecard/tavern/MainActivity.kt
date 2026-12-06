@@ -2039,6 +2039,7 @@ private fun ConversationScreen(
         labels = generationSettingsLabels(
             forNewChats = false,
             showThinking = state.connection?.supportsDeepSeekThinking == true,
+            claude = state.connection?.usesClaudeMessages == true,
         ),
         presets = generationPresetControls(tavern),
         saving = state.working,
@@ -2518,11 +2519,13 @@ private fun generationPresetControls(tavern: TavernViewModel) = GenerationPreset
 )
 
 @Composable
-private fun generationSettingsLabels(forNewChats: Boolean, showThinking: Boolean = false) = GenerationSettingsLabels(
+private fun generationSettingsLabels(forNewChats: Boolean, showThinking: Boolean = false, claude: Boolean = false) = GenerationSettingsLabels(
     title = stringResource(if (forNewChats) R.string.new_chat_generation else R.string.generation_settings),
-    hint = stringResource(if (forNewChats) R.string.new_chat_generation_hint else R.string.generation_hint),
+    hint = if (claude) stringResource(R.string.generation_claude_hint, CLAUDE_DEFAULT_MAX_OUTPUT_TOKENS)
+    else stringResource(if (forNewChats) R.string.new_chat_generation_hint else R.string.generation_hint),
     temperature = stringResource(R.string.generation_temperature),
     temperatureHint = stringResource(R.string.generation_temperature_hint),
+    fixedTemperatureHint = if (claude) stringResource(R.string.generation_claude_sampling) else null,
     invalidTemperature = stringResource(R.string.generation_invalid_temperature),
     maxOutputTokens = stringResource(R.string.generation_max_output_tokens),
     maxOutputTokensHint = stringResource(R.string.generation_max_output_hint),
@@ -2660,7 +2663,7 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                 keyLabel = stringResource(R.string.api_key),
                 keyHint = existingKey?.let {
                     stringResource(if (apiKey.isBlank()) R.string.saved_api_key else R.string.replace_api_key)
-                },
+                } ?: if (provider == ModelPreset.Anthropic) stringResource(R.string.provider_anthropic_key_hint) else null,
                 errorText = { stringResource(it.message()) },
                 changeAddress = { address = it; resetValidation() },
                 changeModel = { model = it; resetValidation() },
