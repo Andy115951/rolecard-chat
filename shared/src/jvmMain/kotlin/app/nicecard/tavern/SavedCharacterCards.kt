@@ -19,6 +19,7 @@ data class LibraryCharacter<T : Any>(
     val saved: Boolean,
     val format: CardFormat,
     val tags: List<String> = emptyList(),
+    val contentId: String = id,
 ) {
     val source: T? get() = sources.firstOrNull()
 }
@@ -88,12 +89,18 @@ class SavedCharacterCards(
         return SavedCharacterEditor(CharacterCards.read(stored.bytes), stored.contentId)
     }
 
+    fun edit(id: String, expectedContentId: String, details: CharacterDetails, alternateGreetings: List<String>?) =
+        update(id, expectedContentId) { CharacterCards.edit(it, details, alternateGreetings) }
+
+    fun setPortrait(id: String, expectedContentId: String, portrait: ByteArray) =
+        update(id, expectedContentId) { CharacterCards.withPortrait(it, portrait) }
+
     @Synchronized
-    fun edit(id: String, expectedContentId: String, details: CharacterDetails, alternateGreetings: List<String>?) {
+    private fun update(id: String, expectedContentId: String, change: (ByteArray) -> ByteArray) {
         val stored = readRecord(id)
         require(stored.contentId == expectedContentId)
-        val updated = CharacterCards.edit(stored.bytes, details, alternateGreetings)
-        if (updated === stored.bytes) return
+        val updated = change(stored.bytes)
+        if (updated.contentEquals(stored.bytes)) return
         val contentId = characterCardId(updated)
         require(!containsContent(contentId, contentIndex()))
         write(stored.file, updated, contentId = contentId)
@@ -185,7 +192,7 @@ class SavedCharacterCards(
                 val previous = recent.remove(stored.contentId)
                 LibraryCharacter(
                     id, card.name, previous?.sources.orEmpty(),
-                    saved = true, format = CharacterCards.format(stored.bytes), tags = card.tags,
+                    saved = true, format = CharacterCards.format(stored.bytes), tags = card.tags, contentId = stored.contentId,
                 )
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure

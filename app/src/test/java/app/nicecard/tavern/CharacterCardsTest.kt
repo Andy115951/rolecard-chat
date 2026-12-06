@@ -20,6 +20,27 @@ class CharacterCardsTest {
     private val v3Fixture = requireNotNull(javaClass.getResourceAsStream("/cobalt-observatory-v3.json")).readBytes()
 
     @Test
+    fun addsPortraitsToBothJsonFormatsAndPreservesDualPngCardMetadata() {
+        val portrait = Base64.getDecoder().decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ogfsAAAAASUVORK5CYII=",
+        )
+        for (json in listOf(fixture, v3Fixture)) {
+            val updated = CharacterCards.withPortrait(json, portrait)
+            assertEquals(CardFormat.Png, CharacterCards.format(updated))
+            assertEquals(CharacterCards.read(json), CharacterCards.read(updated))
+            assertArrayEquals(json, ReplyCharacterCard.from(updated).metadata)
+            assertArrayEquals(updated, CharacterCards.withPortrait(updated, portrait))
+        }
+        val asset = "chara-ext-asset_:fixture.txt" to "Fictional asset".encodeToByteArray()
+        val oldPng = pngWithCards("chara" to fixture, "ccv3" to v3Fixture, asset)
+        val updated = CharacterCards.withPortrait(oldPng, portrait)
+        val expected = portrait.copyOfRange(0, portrait.size - 12) + oldPng.copyOfRange(8, oldPng.size)
+        assertArrayEquals(expected, updated)
+        assertEquals(CharacterCards.read(oldPng), CharacterCards.read(updated))
+        assertThrows(IllegalArgumentException::class.java) { CharacterCards.withPortrait(fixture, oldPng) }
+    }
+
+    @Test
     fun readsPastedV2AndV3JsonWithOrWithoutCodeFences() {
         for (fixtureBytes in listOf(fixture, v3Fixture)) {
             val json = fixtureBytes.decodeToString().trim()

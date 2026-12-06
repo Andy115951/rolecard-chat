@@ -53,6 +53,31 @@ class CharxTest {
     }
 
     @Test
+    fun setsMainPortraitInCharxWhileKeepingTheOtherResources() {
+        val local = fixture()
+        val files = entries(local)
+        val remote = archive(
+            "card.json" to metadata("https://example.test/portrait.png").encodeToByteArray(),
+            extrasPath to extras,
+        )
+        val photo = Base64.getDecoder().decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ogfsAAAAASUVORK5CYII=",
+        )
+        for (source in listOf(local, remote)) {
+            val updated = CharacterCards.withPortrait(source, photo)
+            val changed = entries(updated)
+            assertEquals(CardFormat.Charx, CharacterCards.format(updated))
+            assertEquals(CharacterCards.read(source), CharacterCards.read(updated))
+            assertArrayEquals(photo, CharacterCards.portrait(updated))
+            assertArrayEquals(extras, changed.getValue(extrasPath))
+            assertEquals(entries(source).keys + "assets/icon/images/nicecard-portrait-1.png", changed.keys)
+            val replaced = CharacterCards.withPortrait(updated, photo)
+            assertEquals(changed.keys, entries(replaced).keys)
+            if (portraitPath in changed) assertArrayEquals(files.getValue(portraitPath), changed.getValue(portraitPath))
+        }
+    }
+
+    @Test
     fun roundTripsTheUneditedPackageThroughBothBackupFormats() = runBlocking {
         val bytes = fixture()
         val turn = ChatTurn("user", "Do you have the key?")

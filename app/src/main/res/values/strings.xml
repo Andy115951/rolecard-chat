@@ -32,6 +32,9 @@
     <string name="remove_saved_character_message">This removes the saved card from the library. Existing chats keep their own cards.</string>
     <string name="error_character_library">Couldn’t update the character library.</string>
     <string name="save_character">Save character to library</string>
+    <string name="set_character_portrait">Set portrait</string>
+    <string name="character_portrait_saved">Character portrait updated.</string>
+    <string name="error_character_portrait">Couldn’t set the portrait. Choose a PNG or JPEG up to 12 MB.</string>
     <string name="character_saved">Character saved to the library.</string>
     <string name="error_save_character">Couldn’t save the character.</string>
     <string name="search_characters">Search names and tags</string>

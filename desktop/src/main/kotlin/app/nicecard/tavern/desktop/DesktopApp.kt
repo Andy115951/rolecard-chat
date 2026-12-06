@@ -335,6 +335,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                 savedRoles = tr("Saved roles", "常用身份"),
                                 exportCard = tr("Export character card", "导出角色卡"),
                                 saveCard = tr("Save character to library", "保存角色到角色库"),
+                                setPortrait = tr("Set portrait", "设置头像"),
                                 cardActions = { name -> tr("Card actions for $name", "$name 的卡片操作") },
                                 remove = tr("Remove", "移除"),
                                 confirmRemove = tr("Remove this saved character?", "移除已保存的角色？"),
@@ -355,10 +356,13 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                     "Added ${it.added} · Duplicates ${it.duplicates} · Failed ${it.failed}",
                                     "新增 ${it.added} 张 · 重复 ${it.duplicates} 张 · 失败 ${it.failed} 张",
                                 )
-                            } ?: state.feedback?.takeIf { it == libraryCardSaved() || it == libraryCardExported() },
+                            } ?: state.feedback?.takeIf {
+                                it == libraryCardSaved() || it == libraryCardExported() || it == libraryPortraitSaved()
+                            },
                             transferError = state.feedback?.takeIf {
                                 it == libraryCardImportError() || it == libraryCardExportError() ||
-                                    it == libraryCardSaveError() || it == sillyTavernHistoryImportError() || it == pasteCardError()
+                                    it == libraryCardSaveError() || it == libraryPortraitError() ||
+                                    it == sillyTavernHistoryImportError() || it == pasteCardError()
                             },
                             linkError = state.feedback?.takeIf { it == cardDownloadError() || it == downloadedCardError() },
                             creationError = state.feedback?.takeIf { it == characterCreateError() },
@@ -404,6 +408,12 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                     ?.let { tavern.exportLibraryCard(it, character) }
                             },
                             saveRecentCard = tavern::saveRecentLibraryCharacter,
+                            setPortrait = { character ->
+                                chooseFile(
+                                    tr("Set portrait", "设置头像"),
+                                    FileNameExtensionFilter(tr("Images (PNG, JPEG)", "图片（PNG、JPEG）"), "png", "jpg", "jpeg"),
+                                )?.let { tavern.setLibraryPortrait(character, it) }
+                            },
                             createCard = tavern::saveNewLibraryCharacter,
                             editCard = tavern::editSavedLibraryCharacter,
                             remove = tavern::removeSavedCharacter,

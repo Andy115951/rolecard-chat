@@ -411,6 +411,15 @@ internal class DesktopTavern(
         }
     }
 
+    fun setLibraryPortrait(character: LibraryCharacter<SessionSummary>, path: Path) = work(libraryPortraitError()) {
+        withContext(Dispatchers.IO) {
+            require(character.saved)
+            val bytes = Files.newInputStream(path).use { it.readBounded(CharacterCards.MAX_FILE_BYTES) }
+            storage.savedCharacters.setPortrait(character.id, character.contentId, encodeSelectedPortrait(bytes))
+        }
+        onCharacterSaved(libraryPortraitSaved())
+    }
+
     fun exportLibraryCard(path: Path, character: LibraryCharacter<SessionSummary>) = work(libraryCardExportError()) {
         withContext(Dispatchers.IO) {
             val source = character.source?.takeUnless { character.saved }
@@ -422,12 +431,12 @@ internal class DesktopTavern(
         feedback(libraryCardExported())
     }
 
-    private fun onCharacterSaved() {
+    private fun onCharacterSaved(message: String = libraryCardSaved()) {
         state.update {
             it.copy(
                 characterLibraryRevision = it.characterLibraryRevision + 1,
                 hasSavedCharacters = true,
-                feedback = libraryCardSaved(),
+                feedback = message,
             )
         }
     }
@@ -1338,6 +1347,11 @@ internal fun downloadedCardError() = tr(
     "请使用 PNG、JSON 或 CHARX 角色卡的直链。",
 )
 internal fun libraryCardExportError() = tr("Couldn’t export this character card.", "无法导出此角色卡。")
+internal fun libraryPortraitError() = tr(
+    "Couldn’t set the portrait. Choose a PNG or JPEG up to 12 MB.",
+    "无法设置头像。请选择不超过 12 MB 的 PNG 或 JPEG。",
+)
+internal fun libraryPortraitSaved() = tr("Character portrait updated.", "角色头像已更新。")
 internal fun libraryCardSaveError() = tr("Couldn’t save the character.", "无法保存角色。")
 internal fun libraryCardSaved() = tr("Character saved to the library.", "角色已保存到角色库。")
 internal fun libraryCardExported() = tr("Character card exported.", "角色卡已导出。")

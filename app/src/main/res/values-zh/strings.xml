@@ -32,6 +32,9 @@
     <string name="remove_saved_character_message">这会从角色库移除已保存的角色卡。已有会话保留各自的角色卡。</string>
     <string name="error_character_library">无法更新角色库。</string>
     <string name="save_character">保存角色到角色库</string>
+    <string name="set_character_portrait">设置头像</string>
+    <string name="character_portrait_saved">角色头像已更新。</string>
+    <string name="error_character_portrait">无法设置头像。请选择不超过 12 MB 的 PNG 或 JPEG。</string>
     <string name="character_saved">角色已保存到角色库。</string>
     <string name="error_save_character">无法保存角色。</string>
     <string name="search_characters">搜索名字和标签</string>

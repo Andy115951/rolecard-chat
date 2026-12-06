@@ -80,6 +80,7 @@ internal data class CharacterLibraryLabels(
     val savedRoles: String,
     val exportCard: String,
     val saveCard: String,
+    val setPortrait: String,
     val cardActions: @Composable (String) -> String,
     val remove: String,
     val confirmRemove: String,
@@ -118,6 +119,7 @@ internal fun <T : Any> CharacterLibraryPicker(
     importHistory: (LibraryCharacter<T>, onOpened: () -> Unit) -> Unit,
     exportCard: (LibraryCharacter<T>) -> Unit,
     saveRecentCard: (LibraryCharacter<T>) -> Unit,
+    setPortrait: (LibraryCharacter<T>) -> Unit,
     createCard: (CharacterDetails, List<String>) -> Unit,
     editCard: (String, String, CharacterDetails, List<String>?) -> Unit,
     remove: suspend (String) -> Unit,
@@ -285,46 +287,6 @@ internal fun <T : Any> CharacterLibraryPicker(
         title = { Text(labels.title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(
-                        onClick = {
-                            submittedAtRevision = null
-                            creating = true
-                        },
-                        enabled = enabled && !removing,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) { Text(creationLabels.title) }
-                    Box {
-                        TextButton(
-                            onClick = { importMenuOpen = true },
-                            enabled = enabled && !removing,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) { Text(labels.importCard) }
-                        DropdownMenu(expanded = importMenuOpen, onDismissRequest = { importMenuOpen = false }) {
-                            DropdownMenuItem(
-                                text = { Text(labels.importFiles) },
-                                onClick = { importMenuOpen = false; removalFailed = false; importCard() },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(labels.pasteCard) },
-                                onClick = { importMenuOpen = false; removalFailed = false; pasteCard { open = false } },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(labels.cardLink.title) },
-                                onClick = { importMenuOpen = false; linkingCard = true },
-                            )
-                        }
-                    }
-                    TextButton(
-                        onClick = { managingRoles = true },
-                        enabled = enabled && !removing,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) { Text(labels.savedRoles) }
-                }
-                if (importing) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text(labels.importing, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                }
                 CharacterCardList(
                     result = result,
                     labels = labels.list,
@@ -334,6 +296,51 @@ internal fun <T : Any> CharacterLibraryPicker(
                     loadPortrait = loadPortrait,
                     sourceLabel = sourceLabel,
                     choose = { character -> open = false; select(character) },
+                    modifier = Modifier.weight(1f, fill = false),
+                    header = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(
+                                    onClick = {
+                                        submittedAtRevision = null
+                                        creating = true
+                                    },
+                                    enabled = enabled && !removing,
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) { Text(creationLabels.title) }
+                                Box {
+                                    TextButton(
+                                        onClick = { importMenuOpen = true },
+                                        enabled = enabled && !removing,
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                    ) { Text(labels.importCard) }
+                                    DropdownMenu(expanded = importMenuOpen, onDismissRequest = { importMenuOpen = false }) {
+                                        DropdownMenuItem(
+                                            text = { Text(labels.importFiles) },
+                                            onClick = { importMenuOpen = false; removalFailed = false; importCard() },
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(labels.pasteCard) },
+                                            onClick = { importMenuOpen = false; removalFailed = false; pasteCard { open = false } },
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(labels.cardLink.title) },
+                                            onClick = { importMenuOpen = false; linkingCard = true },
+                                        )
+                                    }
+                                }
+                                TextButton(
+                                    onClick = { managingRoles = true },
+                                    enabled = enabled && !removing,
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) { Text(labels.savedRoles) }
+                            }
+                            if (importing) {
+                                LinearProgressIndicator(Modifier.fillMaxWidth())
+                                Text(labels.importing, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                            }
+                        }
+                    },
                 ) { character ->
                     CharacterFileMenu(
                         title = labels.cardActions(character.name),
@@ -358,6 +365,7 @@ internal fun <T : Any> CharacterLibraryPicker(
                             removalFailed = false
                             saveRecentCard(character)
                         }),
+                        setPortrait = if (character.saved) ({ setPortrait(character) }) else null,
                         remove = if (character.saved) ({ pendingRemoval = character }) else null,
                     )
                 }
@@ -417,22 +425,22 @@ internal fun <T : Any> CharacterCardList(
     choose: (LibraryCharacter<T>) -> Unit,
     additionalItems: (LazyListScope.(String) -> Boolean)? = null,
     libraryHeading: String? = null,
+    modifier: Modifier = Modifier,
+    header: (@Composable () -> Unit)? = null,
     actions: (@Composable (LibraryCharacter<T>) -> Unit)? = null,
 ) {
     val loaded = result?.getOrNull()
     val query = search.trim()
-    if (additionalItems == null && (search.isNotBlank() ||
-        loaded != null && (loaded.size > 1 || loaded.any { it.tags.isNotEmpty() }))
-    ) {
-        ConversationSearchField(search, onSearch, labels.search, labels.clear)
-    }
+    val showSearch = additionalItems != null || search.isNotBlank() ||
+        loaded != null && (loaded.size > 1 || loaded.any { it.tags.isNotEmpty() })
     val matching = loaded.orEmpty().filter { character ->
         character.name.contains(query, ignoreCase = true) ||
             character.tags.any { it.contains(query, ignoreCase = true) }
     }
-    val listHeight = if (additionalItems == null) 256.dp else 336.dp
-    LazyColumn(Modifier.fillMaxWidth().heightIn(max = listHeight)) {
-        if (additionalItems != null) item {
+    val listHeight = if (additionalItems == null && header == null) 256.dp else 336.dp
+    LazyColumn(modifier.fillMaxWidth().heightIn(max = listHeight)) {
+        if (header != null) item { header() }
+        if (showSearch) item {
             Column(Modifier.padding(bottom = 8.dp)) {
                 ConversationSearchField(search, onSearch, labels.search, labels.clear)
             }
@@ -569,6 +577,7 @@ private fun CharacterFileMenu(
     export: () -> Unit,
     editLabel: String,
     edit: (() -> Unit)?,
+    setPortrait: (() -> Unit)?,
     save: (() -> Unit)?,
     remove: (() -> Unit)?,
 ) {
@@ -596,6 +605,11 @@ private fun CharacterFileMenu(
                 text = { Text(editLabel) },
                 enabled = enabled,
                 onClick = { open = false; edit() },
+            )
+            if (setPortrait != null) DropdownMenuItem(
+                text = { Text(labels.setPortrait) },
+                enabled = enabled,
+                onClick = { open = false; setPortrait() },
             )
             if (save != null) DropdownMenuItem(
                 text = { Text(labels.saveCard) },

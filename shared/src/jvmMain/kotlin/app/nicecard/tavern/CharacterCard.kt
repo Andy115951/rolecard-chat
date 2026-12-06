@@ -13,6 +13,8 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 
 object CharacterCards {
     const val MAX_FILE_BYTES = 12 * 1024 * 1024
+    const val MAX_PORTRAIT_EDGE = 768
+    const val MAX_PORTRAIT_BYTES = 4 * 1024 * 1024
     const val MAX_NAME_LENGTH = 100
     const val MAX_TEXT_LENGTH = 12_000
     const val MAX_ALTERNATE_GREETINGS = 19
@@ -21,12 +23,15 @@ object CharacterCards {
     private const val MAX_LORE_SCAN_DEPTH = 12
     private const val MAX_EMBEDDED_LORE_ENTRIES = 128
     private const val PNG_TEXT = 0x74455874
+    private const val PNG_END = 0x49454E44
+    private val pngAssetPrefix = "chara-ext-asset_:".encodeToByteArray()
     private val pngSignature = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10)
     private val supportedLoreExtensions = setOf(
         "case_sensitive", "match_whole_words", "scan_depth", "selectiveLogic",
         "exclude_recursion", "prevent_recursion", "position", "depth", "role", "triggers",
     ) + embeddedLoreSources.keys
     private data class TextChunk(val start: Int, val payload: Int, val end: Int, val requireV3: Boolean)
+    private data class PngLayout(val cards: List<TextChunk>, val assets: List<IntRange>, val endOffset: Int)
     private data class PngCard(val chunk: TextChunk, val metadata: String, val card: CharacterCard)
 
     fun isPng(bytes: ByteArray) =
@@ -137,6 +142,34 @@ object CharacterCards {
         }
         require(updated.size <= MAX_FILE_BYTES)
         return updated
+    }
+
+    fun withPortrait(bytes: ByteArray, portrait: ByteArray): ByteArray {
+        require(portrait.size <= MAX_PORTRAIT_BYTES && isPng(portrait))
+        val target = pngLayout(portrait)
+        require(target.cards.isEmpty() && target.assets.isEmpty() && target.endOffset + 12 == portrait.size)
+        read(bytes)
+        val format = format(bytes)
+        if (format == CardFormat.Charx) return Charx.replacePortrait(bytes, portrait, MAX_METADATA_BYTES)
+        val output = ByteArrayOutputStream(portrait.size)
+        output.write(portrait, 0, target.endOffset)
+        when (format) {
+            CardFormat.Png -> {
+                val original = pngLayout(bytes)
+                val ranges = original.cards.map { (it.start - 8) until (it.end + 4) } + original.assets
+                for (range in ranges.sortedBy { it.first }) {
+                    output.write(bytes, range.first, range.last - range.first + 1)
+                }
+            }
+            CardFormat.Json -> {
+                val metadata = decodeMetadata(bytes)
+                val keyword = if (JSONObject(metadata).isV3Card()) "ccv3" else "chara"
+                output.writePngCardChunk((keyword + '\u0000').encodeToByteArray(), metadata.encodeToByteArray())
+            }
+            CardFormat.Charx -> error("CHARX portraits are stored in the archive.")
+        }
+        output.write(portrait, target.endOffset, 12)
+        return output.toByteArray().also { require(it.size <= MAX_FILE_BYTES) }
     }
 
     fun setEmbeddedLoreEnabled(bytes: ByteArray, index: Int, enabled: Boolean): ByteArray =
@@ -396,8 +429,12 @@ object CharacterCards {
         }
     }
 
-    private fun findPngCards(bytes: ByteArray): List<TextChunk> {
+    private fun findPngCards(bytes: ByteArray): List<TextChunk> =
+        pngLayout(bytes).cards.also { require(it.isNotEmpty()) }
+
+    private fun pngLayout(bytes: ByteArray): PngLayout {
         val chunks = ByteBuffer.wrap(bytes).apply { position(pngSignature.size) }
+        val assets = mutableListOf<IntRange>()
         var v2: TextChunk? = null
         var v3: TextChunk? = null
         while (chunks.remaining() >= 12) {
@@ -416,11 +453,16 @@ object CharacterCards {
                         require(v3 == null)
                         v3 = TextChunk(start, start + 5, end, requireV3 = true)
                     }
+                    else -> if (length > pngAssetPrefix.size &&
+                        pngAssetPrefix.indices.all { bytes[start + it] == pngAssetPrefix[it] }
+                    ) {
+                        assets += (start - 8) until (end + 4)
+                    }
                 }
             }
-            if (type == 0x49454E44) {
+            if (type == PNG_END) {
                 require(length == 0)
-                return listOfNotNull(v3, v2).also { require(it.isNotEmpty()) }
+                return PngLayout(listOfNotNull(v3, v2), assets, start - 8)
             }
             chunks.position(end + 4)
         }
@@ -461,23 +503,27 @@ object CharacterCards {
                 continue
             }
             val updated = update(metadata, chunk) ?: continue
-            val encoded = Base64.encodeToByteArray(updated)
-            val keywordSize = chunk.payload - chunk.start
-            val header = ByteBuffer.allocate(8).putInt(keywordSize + encoded.size).putInt(PNG_TEXT).array()
-            val crc = CRC32().apply {
-                update(header, 4, 4)
-                update(bytes, chunk.start, keywordSize)
-                update(encoded)
-            }
             output.write(bytes, start, chunk.start - 8 - start)
-            output.write(header)
-            output.write(bytes, chunk.start, keywordSize)
-            output.write(encoded)
-            output.write(ByteBuffer.allocate(4).putInt(crc.value.toInt()).array())
+            output.writePngCardChunk(bytes.copyOfRange(chunk.start, chunk.payload), updated)
             start = chunk.end + 4
         }
         output.write(bytes, start, bytes.size - start)
         return output.toByteArray()
+    }
+
+    @OptIn(ExperimentalEncodingApi::class)
+    private fun ByteArrayOutputStream.writePngCardChunk(keyword: ByteArray, metadata: ByteArray) {
+        val encoded = Base64.encodeToByteArray(metadata)
+        val header = ByteBuffer.allocate(8).putInt(keyword.size + encoded.size).putInt(PNG_TEXT).array()
+        val crc = CRC32().apply {
+            update(header, 4, 4)
+            update(keyword)
+            update(encoded)
+        }
+        write(header)
+        write(keyword)
+        write(encoded)
+        write(ByteBuffer.allocate(4).putInt(crc.value.toInt()).array())
     }
 
     fun fromJson(metadata: String): CharacterCard = parseJson(metadata, requireV3 = false)

@@ -29,14 +29,15 @@ private const val MAX_IMAGE_PIXELS = 40_000_000L
 private const val MAX_AVATAR_EDGE = 256
 private val portraitDispatcher = Dispatchers.IO.limitedParallelism(2)
 
-internal fun avatarSampleSize(width: Int, height: Int): Int? {
+internal fun avatarSampleSize(width: Int, height: Int, targetEdge: Int = MAX_AVATAR_EDGE): Int? {
+    require(targetEdge > 0)
     if (width !in 1..MAX_IMAGE_EDGE || height !in 1..MAX_IMAGE_EDGE || width.toLong() * height > MAX_IMAGE_PIXELS) {
         return null
     }
     var sample = 1
     val edge = maxOf(width, height)
     // Android's bitmap decoder rounds a sample down to a power of two.
-    while (edge > MAX_AVATAR_EDGE * sample) sample *= 2
+    while (edge > targetEdge * sample) sample *= 2
     return sample
 }
 

@@ -981,6 +981,15 @@ private fun CharacterLibraryAction(
     exportCard: (LibraryCharacter<Conversation>) -> Unit,
 ) {
     val context = LocalContext.current
+    var portraitCardId by rememberSaveable { mutableStateOf<String?>(null) }
+    var portraitContentId by rememberSaveable { mutableStateOf<String?>(null) }
+    val portraitPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val id = portraitCardId
+        val contentId = portraitContentId
+        portraitCardId = null
+        portraitContentId = null
+        if (uri != null && id != null && contentId != null) tavern.setLibraryPortrait(id, contentId, uri)
+    }
     CharacterLibraryPicker(
         labels = CharacterLibraryLabels(
             title = stringResource(R.string.character_library),
@@ -998,6 +1007,7 @@ private fun CharacterLibraryAction(
             savedRoles = stringResource(R.string.saved_roles),
             exportCard = stringResource(R.string.export_card),
             saveCard = stringResource(R.string.save_character),
+            setPortrait = stringResource(R.string.set_character_portrait),
             cardActions = { name -> stringResource(R.string.library_card_actions, name) },
             remove = stringResource(R.string.remove),
             confirmRemove = stringResource(R.string.confirm_remove_saved_character),
@@ -1011,11 +1021,14 @@ private fun CharacterLibraryAction(
         importing = state.cardImport == CardImportStatus.Importing,
         transferNotice = (state.cardImport as? CardImportStatus.Complete)?.let {
             stringResource(R.string.library_card_import_result, it.added, it.duplicates, it.failed)
-        } ?: state.notice?.takeIf { it == R.string.character_saved || it == R.string.card_exported }
+        } ?: state.notice?.takeIf {
+            it == R.string.character_saved || it == R.string.card_exported || it == R.string.character_portrait_saved
+        }
             ?.let { stringResource(it) },
         transferError = state.error?.takeIf {
             it == R.string.error_import_library_card || it == R.string.error_export_library_card ||
-                it == R.string.error_save_character || it == R.string.error_import_sillytavern_history || it == R.string.error_paste_card
+                it == R.string.error_save_character || it == R.string.error_character_portrait ||
+                it == R.string.error_import_sillytavern_history || it == R.string.error_paste_card
         }
             ?.let { stringResource(it) },
         linkError = cardLinkError(state.error),
@@ -1043,6 +1056,11 @@ private fun CharacterLibraryAction(
         importHistory = { character, _ -> importHistory(character) },
         exportCard = exportCard,
         saveRecentCard = tavern::saveRecentLibraryCharacter,
+        setPortrait = { character ->
+            portraitCardId = character.id
+            portraitContentId = character.contentId
+            portraitPicker.launch(arrayOf("image/png", "image/jpeg"))
+        },
         createCard = tavern::saveNewLibraryCharacter,
         editCard = tavern::editSavedLibraryCharacter,
         remove = tavern::removeSavedCharacter,

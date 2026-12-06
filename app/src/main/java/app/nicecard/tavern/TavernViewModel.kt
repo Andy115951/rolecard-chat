@@ -437,6 +437,16 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
+    fun setLibraryPortrait(id: String, contentId: String, uri: Uri) = work(R.string.error_character_portrait) {
+        withContext(Dispatchers.IO) {
+            val bytes = requireNotNull(app.contentResolver.openInputStream(uri)).use {
+                it.readBounded(CharacterCards.MAX_FILE_BYTES)
+            }
+            savedCharacters.setPortrait(id, contentId, encodeSelectedPortrait(bytes))
+        }
+        onCharacterSaved(R.string.character_portrait_saved)
+    }
+
     fun exportLibraryCard(uri: Uri, cardId: String, sourceId: String?) = work(R.string.error_export_library_card) {
         withContext(Dispatchers.IO) {
             val bytes = if (sourceId == null) savedCharacters.read(cardId) else {
@@ -448,12 +458,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         mutable.update { it.copy(notice = R.string.card_exported) }
     }
 
-    private fun onCharacterSaved() {
+    private fun onCharacterSaved(@StringRes notice: Int = R.string.character_saved) {
         mutable.update {
             it.copy(
                 characterLibraryRevision = it.characterLibraryRevision + 1,
                 hasSavedCharacters = true,
-                notice = R.string.character_saved,
+                notice = notice,
             )
         }
     }
