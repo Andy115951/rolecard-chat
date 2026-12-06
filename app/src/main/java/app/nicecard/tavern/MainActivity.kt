@@ -479,7 +479,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
                 ?.let { stringResource(it) },
             onDismiss = { showCreateCharacter = false },
             choosingFrom = state.imported?.card,
-            openingUserName = state.imported?.openingRole?.name.orEmpty(),
+            openingRole = state.imported?.openingRole ?: UserRole(),
             openingOptions = {
                 state.imported?.let { selection ->
                     OpeningRolePicker(
@@ -2154,8 +2154,11 @@ private fun ImportDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (imported.canSaveToLibrary) {
-                    if (card.description.isNotBlank()) {
-                        Text(card.description, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                    val description = remember(card, imported.openingRole) {
+                        card.renderDescription(imported.openingRole.name, imported.openingRole.description)
+                    }
+                    if (description.isNotBlank()) {
+                        Text(description, maxLines = 4, overflow = TextOverflow.Ellipsis)
                     }
                     TextButton(onClick = onSaveCard, enabled = !working, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.save_character))
@@ -2173,7 +2176,7 @@ private fun ImportDialog(
                     card = card, selected = selected, enabled = !working,
                     openingLabel = { stringResource(R.string.greeting_option, it) },
                     select = { selected = it },
-                    userName = imported.openingRole.name,
+                    userRole = imported.openingRole,
                 )
                 error?.let { InlineError(it) }
             }

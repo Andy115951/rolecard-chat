@@ -65,6 +65,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import app.nicecard.tavern.CardFormat
 import app.nicecard.tavern.CharacterCards
+import app.nicecard.tavern.renderDescription
 import app.nicecard.tavern.CardImportStatus
 import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatExportFormat
@@ -637,7 +638,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
             error = state.feedback?.takeIf { it == characterCreateError() || state.cardSelection != null },
             onDismiss = { showCreateCharacter = false },
             choosingFrom = state.cardSelection?.card,
-            openingUserName = state.cardSelection?.openingRole?.name.orEmpty(),
+            openingRole = state.cardSelection?.openingRole ?: UserRole(),
             openingOptions = {
                 state.cardSelection?.let { selection ->
                     OpeningRolePicker(
@@ -1694,8 +1695,11 @@ private fun CardDialog(
         text = {
             Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                 if (selection.canSaveToLibrary) {
-                    if (card.description.isNotBlank()) {
-                        Text(card.description, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                    val description = remember(card, selection.openingRole) {
+                        card.renderDescription(selection.openingRole.name, selection.openingRole.description)
+                    }
+                    if (description.isNotBlank()) {
+                        Text(description, maxLines = 4, overflow = TextOverflow.Ellipsis)
                     }
                     TextButton(onClick = saveCard, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(tr("Save character to library", "保存角色到角色库"))
@@ -1715,7 +1719,7 @@ private fun CardDialog(
                     card = card, selected = selected, enabled = !busy,
                     openingLabel = { tr("Opening $it", "开场白 $it") },
                     select = { selected = it },
-                    userName = selection.openingRole.name,
+                    userRole = selection.openingRole,
                 )
                 feedback?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }

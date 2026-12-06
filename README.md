@@ -81,6 +81,8 @@ Open **Matching rules** on an entry to set whole-word matching, case sensitivity
 
 In a character chat, open **World info → Card world info** to search or read entries embedded in its character card. Choose an entry to edit its title, main keywords, text, or activation settings. The changes apply to this chat’s card copy and are included in card exports, conversation branches, and ZIP backups.
 
+Card text, persona templates, and world info can refer to the current names, description, personality, scenario, and persona. For example, `{{scenario}}` inserts the card’s scenario and `<USER>` inserts the player name. Opening previews and requests use the same substitutions. [SillyTavern macros](https://docs.sillytavern.app/usage/core-concepts/macros/#common-macros-by-category)
+
 In **More character settings**, you can edit the card’s system prompt and reply instructions. A blank system prompt uses the app’s roleplay prompt. Include `{{original}}` in a custom system prompt to insert that default. Card details show the saved text, and **Request preview** shows how it will be sent with any per-chat reply instructions. [Character Card V2 specification](https://github.com/malfoyslastname/character-card-spec-v2/blob/main/spec_v2.md#system_prompt)
 
 Open **Characters** from the conversation list to start with a card from an existing chat, including an archived chat. Identical card files appear once, using the most recently updated chat. Search by character name or by tags stored in the card. PNG portraits appear in the character library, card details, and chats. Cards without a readable portrait display an initial.

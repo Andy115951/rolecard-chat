@@ -29,6 +29,7 @@ import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.CharacterCard
 import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.CharacterDetails
+import app.nicecard.tavern.UserRole
 
 data class CharacterLabels(
     val title: String,
@@ -65,7 +66,7 @@ fun CharacterDialog(
     initial: CharacterDetails? = null,
     initialAlternateGreetings: List<String> = emptyList(),
     choosingFrom: CharacterCard? = null,
-    openingUserName: String = "",
+    openingRole: UserRole = UserRole(),
     openingOptions: (@Composable () -> Unit)? = null,
     onBackToEdit: () -> Unit = {},
     onStartChat: (Int) -> Unit = {},
@@ -124,7 +125,7 @@ fun CharacterDialog(
                         enabled = !saving,
                         openingLabel = { labels.openingOption(it) },
                         select = { selected = it },
-                        userName = openingUserName,
+                        userRole = openingRole,
                     )
                 } else {
                     labels.hint?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }

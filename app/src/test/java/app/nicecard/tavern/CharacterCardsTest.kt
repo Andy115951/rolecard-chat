@@ -342,6 +342,70 @@ class CharacterCardsTest {
     }
 
     @Test
+    fun expandsCardFieldsAndLegacyNamesInOpeningsAndRecursiveLore() {
+        val card = CharacterCards.read(v3Fixture).copy(
+            description = "<CHAR> watches {{scenario}}.",
+            personality = "Patient with <USER>.",
+            scenario = "North gate",
+            systemPrompt = "{{ original }}\nStart in {{ scenario }}.",
+            postHistory = "Keep this player role: {{persona}}.",
+            examples = "{{user}} and {{charIfNotGroup}} enter {{scenario}}.",
+            recursiveLore = true,
+            lore = listOf(
+                LoreEntry(
+                    listOf("{{scenario}}"), emptyList(), "{{description}}",
+                    false, false, 0, LorePosition.BeforeCharacter,
+                ),
+                LoreEntry(
+                    listOf("Arden watches"), emptyList(), "A signal for {{persona}}.",
+                    false, false, 1, LorePosition.InChat(0, LoreRole.System),
+                ),
+            ),
+        )
+        val persona = "{{user}} carries a lens"
+        val opening = "At {{ scenario }}, <USER> meets {{charIfNotGroup}}. {{persona}}."
+        assertEquals(
+            "At North gate, Mira meets Arden. Mira carries a lens.",
+            card.renderOpening(opening, "Mira", persona),
+        )
+        assertEquals("User and Arden", card.renderOpening("<USER> and <GROUP>"))
+        assertEquals("Unknown {{roll:2d6}}", card.renderOpening("Unknown {{roll:2d6}}"))
+
+        val draft = "North gate. Keep {{description}} in this sentence."
+        val memory = "A literal {{scenario}} appears in the note."
+        val history = listOf(ChatTurn("assistant", "Wait for <USER>."))
+        val prompt = ChatPrompt(card, "Mira", null, memory, persona, HistoryLength.Standard, "")
+        val preview = prompt.preview(history, draft).messages
+        assertEquals(prompt.request(history + ChatTurn("user", draft)), preview)
+        val system = preview.first().content
+        assertTrue(system.startsWith("Roleplay as Arden."))
+        assertTrue("Start in North gate." in system)
+        assertTrue("Arden watches North gate." in system)
+        assertTrue("Personality: Patient with Mira." in system)
+        assertTrue("Example dialogue:\nMira and Arden enter North gate." in system)
+        assertTrue("Keep this player role: Mira carries a lens." in system)
+        assertTrue(memory in system)
+        assertEquals(ChatTurn("assistant", "Wait for <USER>."), preview[1])
+        assertEquals(ChatTurn("user", draft), preview[2])
+        assertEquals(ChatTurn("system", "A signal for Mira carries a lens."), preview[3])
+    }
+
+    @Test
+    fun boundsRepeatedAndCircularFieldReferences() {
+        val card = CharacterCards.read(v3Fixture)
+        val circular = card.copy(description = "{{scenario}}", scenario = "{{description}}")
+        assertEquals("{{description}}", circular.renderOpening("{{description}}"))
+        val empty = card.copy(
+            description = "{{personality}}".repeat(100),
+            personality = "{{scenario}}".repeat(100),
+            scenario = "{{persona}}".repeat(100),
+        )
+        assertEquals("", empty.renderOpening("{{description}}"))
+        val long = card.copy(scenario = "a".repeat(12_000))
+        assertEquals(24_000, long.renderOpening("{{scenario}}".repeat(8)).length)
+    }
+
+    @Test
     fun readsTagsFromBothCardFormatsAndPreservesTheirStoredValues() {
         val tags = JSONArray(listOf("  Mystery  ", "mystery", "森林", "", 42))
         val v2 = JSONObject(fixture.decodeToString()).apply {

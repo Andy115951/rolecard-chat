@@ -102,19 +102,13 @@ data class ChatTurn(
 
 const val DEFAULT_USER_NAME = "User"
 
-private val nameMacro = Regex("""\{\{(char|user)\}\}|<(?:char|bot)>""", RegexOption.IGNORE_CASE)
-private val originalPromptMacro = Regex("""\{\{original\}\}""", RegexOption.IGNORE_CASE)
+private val originalPromptMacro = Regex("""\{\{[ \t]*original[ \t]*\}\}""", RegexOption.IGNORE_CASE)
 private const val DEFAULT_ROLEPLAY_PROMPT = "Roleplay as {{char}}. Stay in character and respond to the latest message."
 
-fun addNames(text: String, name: String, userName: String = ""): String =
-    nameMacro.replace(text) { match ->
-        if (match.groupValues[1].equals("user", true)) userName.ifBlank { DEFAULT_USER_NAME } else name
-    }
-
-private class LoreMatch(val entry: LoreEntry, resolveNames: (String) -> String) {
-    private val keywords = entry.keywords.map(resolveNames)
+private class LoreMatch(val entry: LoreEntry, resolve: (String) -> String) {
+    private val keywords = entry.keywords.map(resolve)
     private var primaryFound = false
-    private val unmatchedSecondary = entry.secondary.map(resolveNames).toMutableList()
+    private val unmatchedSecondary = entry.secondary.map(resolve).toMutableList()
     val active: Boolean
         get() = entry.alwaysOn || primaryFound && secondaryMatches()
 
@@ -156,30 +150,26 @@ private fun Char?.isLoreWordCharacter(): Boolean = this != null &&
 private class LoreScan(
     private val history: List<ChatTurn>,
     private val card: CharacterCard?,
-    private val userName: String,
-    private val persona: String,
+    private val macros: CardMacros,
     val generation: ChatGeneration,
 ) {
     private val historyByDepth = mutableMapOf<Int, String>()
     private val sources = mutableMapOf<LoreSource, String>()
-    private val characterName = card?.chatName ?: "Assistant"
-
-    fun resolveNames(text: String): String = addNames(text, characterName, userName)
+    fun resolve(text: String): String = macros.render(text, LORE_SCAN_CHARACTER_LIMIT)
 
     fun messages(depth: Int): String = historyByDepth.getOrPut(depth) {
         history.takeLast(depth).joinToString("\n") { it.content }.takeLast(LORE_SCAN_CHARACTER_LIMIT)
     }
 
     fun source(source: LoreSource): String = sources.getOrPut(source) {
-        val text = when (source) {
-            LoreSource.Persona -> persona
-            LoreSource.Description -> card?.description
-            LoreSource.Personality -> card?.personality
-            LoreSource.DepthNote -> card?.depthNote
-            LoreSource.Scenario -> card?.scenario
-            LoreSource.CreatorNotes -> card?.creatorNotes
+        when (source) {
+            LoreSource.Persona -> macros.field("persona", LORE_SCAN_CHARACTER_LIMIT)
+            LoreSource.Description -> macros.field("description", LORE_SCAN_CHARACTER_LIMIT)
+            LoreSource.Personality -> macros.field("personality", LORE_SCAN_CHARACTER_LIMIT)
+            LoreSource.Scenario -> macros.field("scenario", LORE_SCAN_CHARACTER_LIMIT)
+            LoreSource.DepthNote -> resolve(card?.depthNote.orEmpty())
+            LoreSource.CreatorNotes -> resolve(card?.creatorNotes.orEmpty())
         }
-        resolveNames(text.orEmpty()).take(LORE_SCAN_CHARACTER_LIMIT)
     }
 }
 
@@ -189,7 +179,7 @@ private fun List<LoreEntry>.activeLore(context: LoreScan, scanDepth: Int, recurs
             return@mapNotNull null
         }
         val depth = entry.scanDepth ?: scanDepth
-        LoreMatch(entry, context::resolveNames).apply {
+        LoreMatch(entry, context::resolve).apply {
             if (!entry.alwaysOn && depth > 0) {
                 scan(context.messages(depth))
                 entry.matchSources.forEach { scan(context.source(it)) }
@@ -202,7 +192,7 @@ private fun List<LoreEntry>.activeLore(context: LoreScan, scanDepth: Int, recurs
     var activated = matches.filter { it.active }
     while (pending.isNotEmpty()) {
         val sources = activated.mapNotNull { match ->
-            match.entry.content.takeUnless { match.entry.preventRecursion || it.isBlank() }
+            match.entry.content.takeUnless { match.entry.preventRecursion || it.isBlank() }?.let(context::resolve)
         }
         if (sources.isEmpty()) break
         val next = mutableListOf<LoreMatch>()
@@ -336,55 +326,56 @@ fun chatContext(
     }
     val speakerGuidance = SPEAKER_GUIDANCE.takeIf { hasHistoricalSpeaker }
     val persona = userPersona.take(MAX_USER_PERSONA_LENGTH)
-    val scan = LoreScan(recent, card, userName, persona, generation)
+    val macros = CardMacros(card, userName, persona)
+    val scan = LoreScan(recent, card, macros, generation)
     val attached = worldInfo?.let { it.entries.activeLore(scan, it.scanDepth, it.recursive) }.orEmpty()
     val activeLore = (card?.lore?.activeLore(scan, card.scanDepth, card.recursiveLore).orEmpty() + attached)
         .sortedBy { it.order }
     val historyWithLore = requestHistory.withInChatLore(
-        activeLore, card?.chatName ?: "Assistant", userName, continuingReply = generation == ChatGeneration.Continue,
+        activeLore, macros, continuingReply = generation == ChatGeneration.Continue,
     )
     val memoryBlock = memory.take(MAX_CONVERSATION_MEMORY_LENGTH).takeIf(String::isNotBlank)
         ?.let { "Conversation memory\n$it" }
-    val personaBlock = persona.takeIf(String::isNotBlank)
+    val personaBlock = macros.field("persona", MAX_USER_PERSONA_LENGTH).takeIf(String::isNotBlank)
         ?.let { "User persona\n$it" }
     val instructionsBlock = replyInstructions.take(MAX_REPLY_INSTRUCTIONS_LENGTH).takeIf(String::isNotBlank)
         ?.let { "Reply instructions\n$it" }
     val hasUserRole = userName.isNotBlank() || personaBlock != null
     if (card == null) {
-        val setting = activeLore.filterNot { it.position is LorePosition.InChat }.joinToString("\n") { it.content }.take(12_000)
-        val name = if (hasUserRole) "User name: ${userName.ifBlank { DEFAULT_USER_NAME }}" else null
+        val setting = activeLore.filterNot { it.position is LorePosition.InChat }
+            .joinToString("\n") { macros.render(it.content, 12_000) }.take(12_000)
+        val name = if (hasUserRole) "User name: ${macros.playerName}" else null
         val system = listOfNotNull(
-            setting.takeIf(String::isNotBlank)?.let { addNames(it, "Assistant", userName) },
+            setting.takeIf(String::isNotBlank),
             name, personaBlock, memoryBlock, speakerGuidance, instructionsBlock,
         ).joinToString("\n\n")
         return if (system.isEmpty()) historyWithLore else listOf(ChatTurn("system", system)) + historyWithLore
     }
     fun lore(position: LorePosition) = activeLore.filter { it.position == position }
-        .joinToString("\n") { it.content }.take(6_000)
+        .joinToString("\n") { macros.render(it.content, 6_000) }.take(6_000)
 
     val statement = buildList {
-        add(card.systemPrompt.ifBlank { DEFAULT_ROLEPLAY_PROMPT }.replace(originalPromptMacro) { DEFAULT_ROLEPLAY_PROMPT })
+        val mainPrompt = card.systemPrompt.ifBlank { DEFAULT_ROLEPLAY_PROMPT }
+            .replace(originalPromptMacro) { DEFAULT_ROLEPLAY_PROMPT }
+        add(macros.render(mainPrompt))
         add(lore(LorePosition.BeforeCharacter))
-        add("Character: {{char}}")
-        if (hasUserRole) add("User name: {{user}}")
-        if (card.description.isNotBlank()) add(card.description)
-        if (card.personality.isNotBlank()) add("Personality: ${card.personality}")
-        if (card.scenario.isNotBlank()) add("Scenario: ${card.scenario}")
+        add("Character: ${macros.characterName}")
+        if (hasUserRole) add("User name: ${macros.playerName}")
+        add(macros.field("description"))
+        macros.field("personality").takeIf(String::isNotBlank)?.let { add("Personality: $it") }
+        macros.field("scenario").takeIf(String::isNotBlank)?.let { add("Scenario: $it") }
         add(lore(LorePosition.AfterCharacter))
-        if (card.examples.isNotBlank()) add("Example dialogue:\n${card.examples}")
+        macros.render(card.examples).takeIf(String::isNotBlank)?.let { add("Example dialogue:\n$it") }
         // The app has no global post-history instructions. Per-chat instructions are appended separately.
-        if (card.postHistory.isNotBlank()) add(card.postHistory.replace(originalPromptMacro, ""))
+        if (card.postHistory.isNotBlank()) add(macros.render(card.postHistory.replace(originalPromptMacro, "")))
     }.filter { it.isNotBlank() }.joinToString("\n\n")
-    val system = listOfNotNull(
-        addNames(statement, card.chatName, userName), personaBlock, memoryBlock, speakerGuidance, instructionsBlock,
-    ).joinToString("\n\n")
+    val system = listOfNotNull(statement, personaBlock, memoryBlock, speakerGuidance, instructionsBlock).joinToString("\n\n")
     return listOf(ChatTurn("system", system)) + historyWithLore
 }
 
 private fun List<ChatTurn>.withInChatLore(
     lore: List<LoreEntry>,
-    characterName: String,
-    userName: String,
+    macros: CardMacros,
     continuingReply: Boolean,
 ): List<ChatTurn> {
     val contents = mutableMapOf<LorePosition.InChat, MutableList<String>>()
@@ -393,7 +384,7 @@ private fun List<ChatTurn>.withInChatLore(
         if (remaining == 0) break
         val position = entry.position as? LorePosition.InChat ?: continue
         val separatorLength = if (position in contents) 1 else 0
-        val content = addNames(entry.content, characterName, userName).trim()
+        val content = macros.render(entry.content.trim(), IN_CHAT_LORE_CHARACTER_LIMIT).trim()
             .take(remaining - separatorLength).trimEnd().dropLastWhile(Char::isHighSurrogate)
         if (content.isEmpty()) continue
         contents.getOrPut(position, ::mutableListOf).add(content)

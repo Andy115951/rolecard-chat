@@ -12,12 +12,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.nicecard.tavern.CharacterCard
-import app.nicecard.tavern.addNames
+import app.nicecard.tavern.UserRole
+import app.nicecard.tavern.renderOpening
 
 @Composable
 fun CharacterOpenings(
@@ -26,14 +28,17 @@ fun CharacterOpenings(
     enabled: Boolean,
     openingLabel: @Composable (Int) -> String,
     select: (Int) -> Unit,
-    userName: String = "",
+    userRole: UserRole = UserRole(),
 ) {
-    val onlyOpening = card.greetings.singleOrNull()
+    val openings = remember(card, userRole) {
+        card.greetings.map { card.renderOpening(it, userRole.name, userRole.description) }
+    }
+    val onlyOpening = openings.singleOrNull()
     if (onlyOpening != null) {
-        Text(addNames(onlyOpening, card.chatName, userName))
-    } else if (card.greetings.isNotEmpty()) {
+        Text(onlyOpening)
+    } else if (openings.isNotEmpty()) {
         Column(Modifier.selectableGroup()) {
-            card.greetings.forEachIndexed { index, opening ->
+            openings.forEachIndexed { index, opening ->
                 Row(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         .selectable(selected == index, enabled = enabled, role = Role.RadioButton, onClick = { select(index) })
@@ -44,7 +49,7 @@ fun CharacterOpenings(
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(openingLabel(index + 1), style = MaterialTheme.typography.labelLarge)
                         Text(
-                            addNames(opening, card.chatName, userName),
+                            opening,
                             maxLines = if (selected == index) Int.MAX_VALUE else 3,
                             overflow = TextOverflow.Ellipsis,
                         )

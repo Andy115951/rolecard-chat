@@ -37,7 +37,7 @@ import app.nicecard.tavern.ReplyStopped
 import app.nicecard.tavern.UserRole
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.WorldInfoEntryDetails
-import app.nicecard.tavern.addNames
+import app.nicecard.tavern.renderOpening
 import app.nicecard.tavern.cleanConversationTitle
 import app.nicecard.tavern.canExtendReply
 import app.nicecard.tavern.draftMemory
@@ -463,8 +463,8 @@ internal class DesktopTavern(
 
     private suspend fun createCharacterChat(selection: CardSelection, greeting: Int) {
         val opening = selection.card.greetings.getOrNull(greeting)?.let {
-            addNames(it, selection.card.chatName, selection.openingRole.name)
-        }
+            selection.card.renderOpening(it, selection.openingRole.name, selection.openingRole.description)
+        }?.takeIf(String::isNotBlank)
         val turns = opening?.let { listOf(ChatTurn("assistant", it)) }.orEmpty()
         val backup = ChatBackup(
             selection.bytes, turns, userName = selection.openingRole.name, userPersona = selection.openingRole.description,

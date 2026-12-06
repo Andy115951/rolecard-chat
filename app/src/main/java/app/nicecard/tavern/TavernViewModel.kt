@@ -477,10 +477,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     }
 
     private suspend fun createChat(imported: CardImport, greeting: Int) {
-        val opening = imported.card.greetings.getOrNull(greeting).orEmpty()
-        val turns = if (opening.isBlank()) emptyList() else listOf(
-            ChatTurn("assistant", addNames(opening, imported.card.chatName, imported.openingRole.name)),
-        )
+        val opening = imported.card.greetings.getOrNull(greeting)?.let {
+            imported.card.renderOpening(it, imported.openingRole.name, imported.openingRole.description)
+        }?.takeIf(String::isNotBlank)
+        val turns = opening?.let { listOf(ChatTurn("assistant", it)) }.orEmpty()
         openCreatedChat(
             ChatBackup(
                 imported.bytes, turns, userName = imported.openingRole.name, userPersona = imported.openingRole.description,
