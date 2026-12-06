@@ -55,10 +55,10 @@ internal fun UserRoleDialog(
     saving: Boolean,
     error: String?,
     onDismiss: () -> Unit,
-    onRemoveRole: (UserRole) -> Unit,
+    onRemoveRole: ((UserRole) -> Unit)? = null,
     onSave: (UserRole) -> Unit,
     editingPreset: Boolean = false,
-    onSaveRole: (UserRole) -> Unit = {},
+    onSaveRole: ((UserRole) -> Unit)? = null,
 ) {
     var name by rememberSaveable(currentRole.name) { mutableStateOf(currentRole.name) }
     var description by rememberSaveable(currentRole.description) { mutableStateOf(currentRole.description) }
@@ -66,7 +66,7 @@ internal fun UserRoleDialog(
     val changed = role != currentRole
     val duplicate = editingPreset && changed && role in savedRoles
     val canSave = changed && !saving && !duplicate && (!editingPreset || !role.isBlank)
-    val removable = (if (editingPreset) currentRole else role).takeIf { it in savedRoles }
+    val removable = (if (editingPreset) currentRole else role).takeIf { onRemoveRole != null && it in savedRoles }
     var confirmingRemoval by rememberSaveable { mutableStateOf(false) }
     if (confirmingRemoval && removable != null) {
         ConfirmRemovalDialog(
@@ -78,7 +78,7 @@ internal fun UserRoleDialog(
             onDismiss = { confirmingRemoval = false },
             onRemove = {
                 confirmingRemoval = false
-                onRemoveRole(removable)
+                onRemoveRole?.invoke(removable)
             },
         )
         return
@@ -116,9 +116,9 @@ internal fun UserRoleDialog(
                     description, { description = it }, labels.description, labels.lengthWarning(MAX_USER_PERSONA_LENGTH),
                     modifier = Modifier.fillMaxWidth(), maxLines = 5, enabled = !saving, maxLength = MAX_USER_PERSONA_LENGTH,
                 )
-                if (removable != null || (!editingPreset && !role.isBlank)) {
+                if (removable != null || (!editingPreset && !role.isBlank && onSaveRole != null)) {
                     TextButton(
-                        onClick = { if (removable != null) confirmingRemoval = true else onSaveRole(role) },
+                        onClick = { if (removable != null) confirmingRemoval = true else onSaveRole?.invoke(role) },
                         enabled = !saving,
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(if (removable != null) labels.removeRole else labels.saveRole) }
@@ -148,23 +148,62 @@ internal val UserRole.displayName: String get() = name.ifBlank { "User" }
 internal fun OpeningRolePicker(
     savedRoles: List<UserRole>,
     initialRole: UserRole,
+    currentRole: UserRole,
     label: String,
+    editLabel: String,
+    labels: UserRoleLabels,
     enabled: Boolean,
     select: (UserRole) -> Unit,
 ) {
-    if (savedRoles.isEmpty()) return
+    var editing by rememberSaveable { mutableStateOf(false) }
     val options = (listOf(initialRole, UserRole()) + savedRoles).distinct()
-    UserRoleMenu(label, options, enabled, select)
+    if (savedRoles.isEmpty()) {
+        TextButton(onClick = { editing = true }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    } else {
+        UserRoleMenu(label, options, enabled, edit = editLabel to { editing = true }, select = select)
+    }
+    if (editing) {
+        UserRoleDialog(
+            currentRole = currentRole,
+            labels = labels,
+            savedRoles = options.filterNot { it == currentRole || (savedRoles.isEmpty() && it.isBlank) },
+            saving = !enabled,
+            error = null,
+            onDismiss = { editing = false },
+            onSave = { role ->
+                editing = false
+                select(role)
+            },
+        )
+    }
 }
 
 @Composable
-private fun UserRoleMenu(label: String, roles: List<UserRole>, enabled: Boolean, select: (UserRole) -> Unit) {
+private fun UserRoleMenu(
+    label: String,
+    roles: List<UserRole>,
+    enabled: Boolean,
+    edit: Pair<String, () -> Unit>? = null,
+    select: (UserRole) -> Unit,
+) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         TextButton(onClick = { expanded = true }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
             Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            edit?.let { (editLabel, onEdit) ->
+                DropdownMenuItem(
+                    enabled = enabled,
+                    text = { Text(editLabel) },
+                    onClick = {
+                        expanded = false
+                        onEdit()
+                    },
+                )
+            }
             roles.forEach { role ->
                 DropdownMenuItem(
                     enabled = enabled,

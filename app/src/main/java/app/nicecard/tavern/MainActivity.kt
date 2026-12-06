@@ -66,7 +66,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -525,6 +524,9 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
                     OpeningRolePicker(
                         savedRoles = state.savedUserRoles,
                         initialRole = selection.initialRole,
+                        currentRole = selection.openingRole,
+                        editLabel = stringResource(R.string.edit_opening_role),
+                        labels = openingRoleLabels(),
                         label = stringResource(R.string.opening_user_role, selection.openingRole.displayName),
                         enabled = !state.working,
                         select = tavern::chooseOpeningRole,
@@ -693,6 +695,7 @@ private fun characterLabels(editing: Boolean): CharacterLabels {
         removeOpening = { context.getString(R.string.character_remove_opening, it) },
         chooseOpening = stringResource(R.string.select_greeting),
         openingOption = { context.getString(R.string.greeting_option, it) },
+        withoutOpening = stringResource(R.string.start_without_opening),
         startChat = stringResource(R.string.start_chat),
         back = stringResource(R.string.back),
         lengthWarning = { context.getString(R.string.character_length_warning, it) },
@@ -1010,6 +1013,13 @@ private fun userRoleLabels(editingPreset: Boolean = false): UserRoleLabels {
 }
 
 @Composable
+private fun openingRoleLabels() = userRoleLabels().copy(
+    hint = stringResource(R.string.opening_role_hint),
+    save = stringResource(R.string.apply_opening_role),
+    savedRoles = stringResource(R.string.choose_opening_role),
+)
+
+@Composable
 private fun characterListLabels() = CharacterListLabels(
     loading = stringResource(R.string.loading_character_library),
     search = stringResource(R.string.search_characters),
@@ -1063,6 +1073,7 @@ private fun CharacterLibraryAction(
             cardLink = cardLinkLabels(),
             importHistory = stringResource(R.string.import_sillytavern_history),
             chatHistory = stringResource(R.string.character_chat_history),
+            setUpChat = stringResource(R.string.set_up_character_chat),
             chatsWith = { context.getString(R.string.character_chats_with, it) },
             noChats = stringResource(R.string.character_chats_empty),
             importing = stringResource(R.string.importing_library_cards),
@@ -1111,6 +1122,7 @@ private fun CharacterLibraryAction(
         describeChat = { libraryChatSummary(it) },
         openChat = { tavern.open(it) },
         select = { tavern.newChatWithCharacter(it) },
+        setUpChat = { tavern.newChatWithCharacter(it, showSetup = true) },
         importCard = importCard,
         pasteCard = { onPreview ->
             val text = runCatching {
@@ -2524,11 +2536,11 @@ private fun ImportDialog(
     savedRoles: List<UserRole>,
     chooseRole: (UserRole) -> Unit,
     onDismiss: () -> Unit,
-    onConfirm: (Int) -> Unit,
+    onConfirm: (Int?) -> Unit,
     onSaveCard: () -> Unit,
 ) {
     val card = imported.card
-    var selected by remember(imported.bytes) { mutableIntStateOf(0) }
+    var selected by rememberSaveable(imported.bytes) { mutableStateOf<Int?>(0) }
     AlertDialog(
         onDismissRequest = { if (!working) onDismiss() },
         modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(0.92f),
@@ -2564,6 +2576,9 @@ private fun ImportDialog(
                 OpeningRolePicker(
                     savedRoles = savedRoles,
                     initialRole = imported.initialRole,
+                    currentRole = imported.openingRole,
+                    editLabel = stringResource(R.string.edit_opening_role),
+                    labels = openingRoleLabels(),
                     label = stringResource(R.string.opening_user_role, imported.openingRole.displayName),
                     enabled = !working,
                     select = chooseRole,
@@ -2571,6 +2586,7 @@ private fun ImportDialog(
                 CharacterOpenings(
                     card = card, selected = selected, enabled = !working,
                     openingLabel = { stringResource(R.string.greeting_option, it) },
+                    withoutOpeningLabel = stringResource(R.string.start_without_opening),
                     select = { selected = it },
                     userRole = imported.openingRole,
                 )

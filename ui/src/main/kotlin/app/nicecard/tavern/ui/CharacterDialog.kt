@@ -55,6 +55,7 @@ data class CharacterLabels(
     val removeOpening: (Int) -> String,
     val chooseOpening: String,
     val openingOption: (Int) -> String,
+    val withoutOpening: String,
     val startChat: String,
     val back: String,
     val lengthWarning: (Int) -> String,
@@ -84,7 +85,7 @@ fun CharacterDialog(
     openingRole: UserRole = UserRole(),
     openingOptions: (@Composable () -> Unit)? = null,
     onBackToEdit: () -> Unit = {},
-    onStartChat: (Int) -> Unit = {},
+    onStartChat: (Int?) -> Unit = {},
     onSave: (CharacterDetails, List<String>?) -> Unit,
 ) {
     var name by rememberSaveable(initial) { mutableStateOf(initial?.name.orEmpty()) }
@@ -123,7 +124,7 @@ fun CharacterDialog(
         else details != initial || editedAlternates != null
     val textLimit = CharacterCards.MAX_TEXT_LENGTH
     val nameLimit = CharacterCards.MAX_NAME_LENGTH
-    var selected by rememberSaveable(choosingFrom) { mutableIntStateOf(0) }
+    var selected by rememberSaveable(choosingFrom) { mutableStateOf<Int?>(0) }
     val dismiss = if (choosingFrom == null) onDismiss else onBackToEdit
     val title = when {
         choosingFrom == null -> labels.title
@@ -150,6 +151,7 @@ fun CharacterDialog(
                         selected = selected,
                         enabled = !saving,
                         openingLabel = { labels.openingOption(it) },
+                        withoutOpeningLabel = labels.withoutOpening,
                         select = { selected = it },
                         userRole = openingRole,
                     )

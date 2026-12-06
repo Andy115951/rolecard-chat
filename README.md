@@ -70,6 +70,8 @@ Choose **More → Edit character** to update this chat’s copy of a card, inclu
 
 In a character chat, choose **More → New chat with this character** to reuse the card in a fresh conversation. Choose an opening if the card offers several. The earlier conversation and its draft remain available.
 
+Open a character’s menu in **Characters → Set up new chat** to review even a single opening. Select **My role** to set a name and description for the new chat or choose a saved role. The preview changes as soon as you apply it. Choose an opening or **I’ll write the first message** to start with the card and an empty transcript. Selecting the character directly still uses the quick start flow.
+
 Choose **More → Chat settings → New chat with these settings** to reuse the character, player role, world info, reply instructions, generation settings, model selection, and pinned speaker. A character chat starts at an opening and a free chat starts empty. Story memory and drafts stay with the source conversation.
 
 In a conversation with messages, choose **More → Continue with a character card** and select a card from **Characters** or open a card file. The app creates a new branch with the existing history and the selected card. Reply alternatives, the player role, chat memory, standalone world info, and model settings carry over. Earlier replies keep their speaker names, including in the history sent to the model. New replies and regenerations use the selected character’s name. **Continue reply** asks the model to extend the selected reply in its original speaker’s voice. Speaker names carry through reply alternatives, ZIP backups, and Markdown exports. The original conversation keeps its draft.

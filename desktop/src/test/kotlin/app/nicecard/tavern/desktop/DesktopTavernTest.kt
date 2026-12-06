@@ -489,6 +489,47 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun configuresASingleOpeningWithATemporaryRoleOrLetsThePlayerStart() = runBlocking {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val card = CharacterCards.create(CharacterDetails("Iona", "The archivist.", "Welcome, {{user}}. {{persona}}"))
+        store.savedCharacters.save(card)
+        val role = UserRole("Mira", "A cartographer from the valley.")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, store, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            val character = tavern.listCharacters().single()
+
+            requireNotNull(tavern.newChatWithCharacter(character, showSetup = true)).join()
+            assertEquals(1, tavern.state.value.cardSelection?.card?.greetings?.size)
+            assertTrue(store.list().isEmpty())
+            tavern.chooseOpeningRole(role)
+            tavern.confirmCard(null)
+            val playerStarts = withTimeout(5_000) {
+                requireNotNull(tavern.state.first { !it.busy && it.active != null }.active)
+            }
+            assertTrue(playerStarts.backup.turns.isEmpty())
+            assertEquals(role.name, playerStarts.backup.userName)
+            assertEquals(role.description, playerStarts.backup.userPersona)
+            assertArrayEquals(card, playerStarts.backup.originalCard)
+            assertTrue(store.savedUserRoles.load().isEmpty())
+
+            requireNotNull(tavern.newChatWithCharacter(character, showSetup = true)).join()
+            assertEquals(UserRole(), tavern.state.value.cardSelection?.openingRole)
+            tavern.chooseOpeningRole(role)
+            tavern.confirmCard(0)
+            val characterStarts = withTimeout(5_000) {
+                requireNotNull(tavern.state.first { !it.busy && it.active?.summary?.id != playerStarts.summary.id }.active)
+            }
+            assertEquals("Welcome, Mira. A cartographer from the valley.", characterStarts.backup.turns.single().content)
+            assertTrue(store.open(playerStarts.summary.id).backup.turns.isEmpty())
+            assertArrayEquals(card, store.savedCharacters.read(character.id))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun createsEditsAndRemovesReusableRolesWithoutChangingAnExistingChat() = runBlocking {
         val directory = temporary.newFolder().toPath()
         val store = DesktopStorage(directory)

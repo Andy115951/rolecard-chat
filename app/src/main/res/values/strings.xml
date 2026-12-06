@@ -260,6 +260,12 @@
     <string name="remove_saved_role">Remove saved role</string>
     <string name="confirm_remove_saved_role">Remove this saved role?</string>
     <string name="remove_saved_role_explanation">Your existing chats keep their roles.</string>
+    <string name="set_up_character_chat">Set up new chat</string>
+    <string name="start_without_opening">I’ll write the first message</string>
+    <string name="opening_role_hint">These details are saved in the new chat.</string>
+    <string name="apply_opening_role">Apply</string>
+    <string name="choose_opening_role">Choose a role</string>
+    <string name="edit_opening_role">Edit for this chat</string>
     <string name="opening_user_role">My role · %1$s</string>
     <string name="error_saved_roles">Couldn’t load or save reusable roles.</string>
     <string name="archive_chat">Archive chat</string>

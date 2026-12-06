@@ -524,13 +524,13 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         if (character.saved) savedCharacters.read(character.id)
         else requireNotNull(readCardBytes(requireNotNull(character.source))).also { check(characterCardId(it) == character.id) }
 
-    fun newChatWithCharacter(character: LibraryCharacter<Conversation>) = work(R.string.error_storage) {
+    fun newChatWithCharacter(character: LibraryCharacter<Conversation>, showSetup: Boolean = false) = work(R.string.error_storage) {
         val imported = withContext(Dispatchers.IO) {
             val source = character.source
             val bytes = readLibraryCardBytes(character)
             CardImport(bytes, CharacterCards.read(bytes), UserRole(source?.userName.orEmpty(), source?.userPersona.orEmpty()))
         }
-        prepareCharacterChat(imported, showPreview = false)
+        prepareCharacterChat(imported, showPreview = showSetup)
     }
 
     private suspend fun prepareCharacterChat(imported: CardImport, showPreview: Boolean) {
@@ -543,12 +543,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         it.copy(imported = it.imported?.copy(openingRole = role))
     }
 
-    fun confirmImport(greeting: Int) {
+    fun confirmImport(greeting: Int?) {
         val card = ui.value.imported ?: return
         work(R.string.error_storage) { createChat(card, greeting) }
     }
 
-    private suspend fun createChat(imported: CardImport, greeting: Int) {
+    private suspend fun createChat(imported: CardImport, greeting: Int?) {
         val setup = imported.setup ?: ChatBackup(imported.bytes, emptyList(), generationSettings = ui.value.newChatGeneration)
         val backup = setup.withOpening(imported.card, greeting, imported.openingRole)
         openCreatedChat(backup, imported.card, imported.modelOverride)

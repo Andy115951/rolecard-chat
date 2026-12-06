@@ -502,7 +502,7 @@ internal class DesktopTavern(
             check(characterCardId(it) == character.id)
         }
 
-    fun newChatWithCharacter(character: LibraryCharacter<SessionSummary>) = work(
+    fun newChatWithCharacter(character: LibraryCharacter<SessionSummary>, showSetup: Boolean = false) = work(
         tr("Couldn’t start a chat with this character.", "无法和此角色新聊。"),
     ) {
         if (!drafts.flush()) return@work
@@ -512,7 +512,7 @@ internal class DesktopTavern(
             else requireNotNull(source?.backup?.originalCard)
             CardSelection(bytes, CharacterCards.read(bytes), UserRole(source?.backup?.userName.orEmpty(), source?.backup?.userPersona.orEmpty()))
         }
-        prepareCharacterChat(selection, showCompatibility = false)
+        prepareCharacterChat(selection, showCompatibility = showSetup)
     }
 
     private suspend fun prepareCharacterChat(selection: CardSelection, showCompatibility: Boolean) {
@@ -527,12 +527,12 @@ internal class DesktopTavern(
         it.copy(cardSelection = it.cardSelection?.copy(openingRole = role))
     }
 
-    fun confirmCard(greeting: Int) {
+    fun confirmCard(greeting: Int?) {
         val selection = state.value.cardSelection ?: return
         work(tr("Couldn’t save this character.", "无法保存角色。")) { createCharacterChat(selection, greeting) }
     }
 
-    private suspend fun createCharacterChat(selection: CardSelection, greeting: Int) {
+    private suspend fun createCharacterChat(selection: CardSelection, greeting: Int?) {
         val setup = selection.setup ?: ChatBackup(selection.bytes, emptyList(), generationSettings = state.value.newChatGeneration)
         val backup = setup.withOpening(selection.card, greeting, selection.openingRole)
         openNew(withContext(Dispatchers.IO) { storage.create(backup, modelOverride = selection.modelOverride) })

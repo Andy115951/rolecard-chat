@@ -75,6 +75,7 @@ internal data class CharacterLibraryLabels(
     val cardLink: CardLinkLabels,
     val importHistory: String,
     val chatHistory: String,
+    val setUpChat: String,
     val chatsWith: (String) -> String,
     val noChats: String,
     val importing: String,
@@ -119,6 +120,7 @@ internal fun <T : Any> CharacterLibraryPicker(
     describeChat: @Composable (T) -> CharacterChatSummary,
     openChat: (T) -> Unit,
     select: (LibraryCharacter<T>) -> Unit,
+    setUpChat: (LibraryCharacter<T>) -> Unit,
     importCard: () -> Unit,
     pasteCard: (onPreview: () -> Unit) -> Unit,
     downloadCard: (HttpUrl, onPreview: () -> Unit) -> Job?,
@@ -367,6 +369,7 @@ internal fun <T : Any> CharacterLibraryPicker(
                         enabled = enabled && !removing,
                         detailsLabel = infoLabels.action,
                         showDetails = { viewingKey = character.libraryKey },
+                        setUpChat = { close(); setUpChat(character) },
                         showChatHistory = if (character.sources.isNotEmpty()) ({
                             chatHistoryKey = character.libraryKey
                         }) else null,
@@ -592,6 +595,7 @@ private fun CharacterFileMenu(
     enabled: Boolean,
     detailsLabel: String,
     showDetails: () -> Unit,
+    setUpChat: () -> Unit,
     showChatHistory: (() -> Unit)?,
     importHistory: () -> Unit,
     export: () -> Unit,
@@ -612,6 +616,11 @@ private fun CharacterFileMenu(
             Text("⋯", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.headlineSmall)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(labels.setUpChat) },
+                enabled = enabled,
+                onClick = { open = false; setUpChat() },
+            )
             if (showChatHistory != null) DropdownMenuItem(
                 text = { Text(labels.chatHistory) },
                 enabled = enabled,

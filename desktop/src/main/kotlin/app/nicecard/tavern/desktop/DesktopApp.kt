@@ -355,6 +355,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                 ),
                                 importHistory = tr("Import SillyTavern chat", "导入酒馆聊天"),
                                 chatHistory = tr("Chat history", "会话记录"),
+                                setUpChat = tr("Set up new chat", "设置后开聊"),
                                 chatsWith = { tr("Chats with $it", "与${it}的会话") },
                                 noChats = tr("No chats use this card yet.", "还没有使用这张卡片的会话。"),
                                 importing = tr("Importing cards…", "正在导入卡片…"),
@@ -414,6 +415,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                 tavern.open(it.id)
                             },
                             select = { tavern.newChatWithCharacter(it) },
+                            setUpChat = { tavern.newChatWithCharacter(it, showSetup = true) },
                             importCard = {
                                 tavern.importLibraryCards(
                                     choosePaths(tr("Import character cards", "导入角色卡"), characterCardFilter(), multiple = true),
@@ -763,6 +765,9 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                     OpeningRolePicker(
                         savedRoles = state.savedUserRoles,
                         initialRole = selection.initialRole,
+                        currentRole = selection.openingRole,
+                        editLabel = tr("Edit for this chat", "为本次会话编辑"),
+                        labels = openingRoleLabels(),
                         label = openingRoleLabel(selection.openingRole),
                         enabled = !state.busy,
                         select = tavern::chooseOpeningRole,
@@ -872,6 +877,7 @@ private fun characterLabels(editing: Boolean) = CharacterLabels(
     removeOpening = { tr("Remove alternate opening $it", "移除候选开场白 $it") },
     chooseOpening = tr("Choose an opening", "选择开场白"),
     openingOption = { tr("Opening $it", "开场白 $it") },
+    withoutOpening = tr("I’ll write the first message", "由我先开口"),
     startChat = tr("Start chat", "开始聊天"),
     back = tr("Back", "返回"),
     lengthWarning = { tr("Use up to $it characters.", "请输入不超过 $it 个字符。") },
@@ -2062,10 +2068,10 @@ private fun CardDialog(
     savedRoles: List<UserRole>,
     chooseRole: (UserRole) -> Unit,
     close: () -> Unit,
-    confirm: (Int) -> Unit,
+    confirm: (Int?) -> Unit,
     saveCard: () -> Unit,
 ) {
-    var selected by remember(selection.bytes) { mutableStateOf(0) }
+    var selected by remember(selection.bytes) { mutableStateOf<Int?>(0) }
     val portrait = selection.bytes.takeIf { CharacterCards.format(it) != CardFormat.Json }
     val card = selection.card
     AlertDialog(
@@ -2097,6 +2103,9 @@ private fun CardDialog(
                 OpeningRolePicker(
                     savedRoles = savedRoles,
                     initialRole = selection.initialRole,
+                    currentRole = selection.openingRole,
+                    editLabel = tr("Edit for this chat", "为本次会话编辑"),
+                    labels = openingRoleLabels(),
                     label = openingRoleLabel(selection.openingRole),
                     enabled = !busy,
                     select = chooseRole,
@@ -2104,6 +2113,7 @@ private fun CardDialog(
                 CharacterOpenings(
                     card = card, selected = selected, enabled = !busy,
                     openingLabel = { tr("Opening $it", "开场白 $it") },
+                    withoutOpeningLabel = tr("I’ll write the first message", "由我先开口"),
                     select = { selected = it },
                     userRole = selection.openingRole,
                 )
@@ -2135,6 +2145,12 @@ private fun userRoleLabels(editingPreset: Boolean = false) = UserRoleLabels(
     confirmRemove = tr("Remove this saved role?", "移除这个常用身份？"),
     removeExplanation = tr("Your existing chats keep their roles.", "已有会话会保留各自的角色设定。"),
     duplicateRole = tr("This role is already saved.", "这个身份已保存。"),
+)
+
+private fun openingRoleLabels() = userRoleLabels().copy(
+    hint = tr("These details are saved in the new chat.", "设定会保存到新会话。"),
+    save = tr("Apply", "应用"),
+    savedRoles = tr("Choose a role", "选用身份"),
 )
 
 private fun openingRoleLabel(role: UserRole) = tr("My role · ${role.displayName}", "我的角色 · ${role.displayName}")

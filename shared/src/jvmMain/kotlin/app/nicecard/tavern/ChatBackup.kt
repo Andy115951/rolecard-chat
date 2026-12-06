@@ -42,8 +42,8 @@ fun ChatBackup.freshSetup(): ChatBackup = ChatBackup(
     replyCharacterCards = replyCharacterCards.filterKeys { it == preferredReplyCharacterId },
 )
 
-fun ChatBackup.withOpening(card: CharacterCard, greeting: Int, role: UserRole): ChatBackup {
-    val opening = card.greetings.getOrNull(greeting)
+fun ChatBackup.withOpening(card: CharacterCard, greeting: Int?, role: UserRole): ChatBackup {
+    val opening = greeting?.let(card.greetings::getOrNull)
         ?.let { card.renderOpening(it, role.name, role.description) }
         ?.takeIf(String::isNotBlank)
     return copy(
