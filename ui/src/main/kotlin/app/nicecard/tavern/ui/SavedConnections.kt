@@ -1,8 +1,10 @@
 package app.nicecard.tavern.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -19,11 +21,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.nicecard.tavern.ConnectionProfiles
@@ -126,6 +130,36 @@ internal data class ChatModelLabels(
     val unavailable: String,
 )
 
+internal val CompactChatHeight = 480.dp
+
+@Composable
+internal fun ChatHeaderIdentity(
+    title: String,
+    titleStyle: TextStyle,
+    compactHeight: Boolean,
+    modifier: Modifier = Modifier,
+    modelPicker: @Composable (Modifier) -> Unit,
+) {
+    if (compactHeight) {
+        Row(
+            modifier,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                title, modifier = Modifier.weight(1.5f),
+                style = titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            modelPicker(Modifier.weight(1f, fill = false))
+        }
+    } else {
+        Column(modifier) {
+            Text(title, style = titleStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            modelPicker(Modifier)
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ChatModelPicker(
@@ -137,6 +171,7 @@ internal fun ChatModelPicker(
     select: (ConnectionId?) -> Unit,
     openSettings: () -> Unit,
     openChatSettings: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val canChoose = profiles.entries.isNotEmpty() || modelOverride != null
     val connection = profiles.forChat(modelOverride)
@@ -148,7 +183,7 @@ internal fun ChatModelPicker(
         ModelChoice(enabled, isCurrent, labels.current, { open = false; select(id) }, text)
     }
 
-    Box {
+    Box(modifier) {
         TextButton(
             onClick = { if (canChoose) open = true else openSettings() },
             enabled = enabled,

@@ -98,7 +98,9 @@ import app.nicecard.tavern.memoryDraftWithMessage
 import app.nicecard.tavern.recentReplySpeakers
 import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.ChatComposer
+import app.nicecard.tavern.ui.ChatHeaderIdentity
 import app.nicecard.tavern.ui.ChatHistory
+import app.nicecard.tavern.ui.CompactChatHeight
 import app.nicecard.tavern.ui.PendingReply
 import app.nicecard.tavern.ChatImportIssue
 import app.nicecard.tavern.ui.ChatImportResultDialog
@@ -292,6 +294,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
     val startChat: () -> Unit = { showNewChat(); tavern.newChat() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 720.dp
+        val compactChatHeight = maxHeight < CompactChatHeight
         Row(Modifier.fillMaxSize()) {
             if (wide || showList || active == null) {
                 Column(
@@ -575,7 +578,11 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                     if (active == null) {
                         EmptyChat(startChat, interactive)
                     } else {
-                        ChatPane(tavern, state, active, copy, if (wide) null else { { showList = true } })
+                        ChatPane(
+                            tavern, state, active, copy,
+                            back = if (wide) null else { { showList = true } },
+                            compactHeight = compactChatHeight,
+                        )
                     }
                     if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     state.feedback?.takeUnless { state.configuring || libraryInputError }?.let {
@@ -827,6 +834,7 @@ private fun ColumnScope.ChatPane(
     active: DesktopSession,
     copy: (String) -> Unit,
     back: (() -> Unit)?,
+    compactHeight: Boolean,
 ) {
     val turns = active.backup.turns
     val waitingForReply = turns.lastOrNull()?.role == "user"
@@ -927,11 +935,12 @@ private fun ColumnScope.ChatPane(
         if (active.card != null) {
             CharacterAvatar(assistant, imageKey = portraitBytes) { portraitBytes?.let(::decodeCardPortrait) }
         }
-        Column(Modifier.weight(1f)) {
-            Text(
-                sessionTitle(active.summary), style = MaterialTheme.typography.headlineSmall,
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
+        ChatHeaderIdentity(
+            title = sessionTitle(active.summary),
+            titleStyle = MaterialTheme.typography.headlineSmall,
+            compactHeight = compactHeight,
+            modifier = Modifier.weight(1f),
+        ) { pickerModifier ->
             key(active.summary.id) {
                 ChatModelPicker(
                     profiles = state.profiles,
@@ -948,6 +957,7 @@ private fun ColumnScope.ChatPane(
                     select = tavern::selectChatModel,
                     openSettings = tavern::configure,
                     openChatSettings = tavern::configureForChat,
+                    modifier = pickerModifier,
                 )
             }
         }
@@ -1004,7 +1014,7 @@ private fun ColumnScope.ChatPane(
         saveReadingPosition = { tavern.rememberReadingPosition(active.summary.id, it) },
         jumpLabel = tr("Jump to latest", "回到最新消息"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp),
+        modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = if (compactHeight) 4.dp else 12.dp),
     ) {
         state.partial?.let {
             item(key = "stream") {
@@ -1142,6 +1152,7 @@ private fun ColumnScope.ChatPane(
             modifier = Modifier.fillMaxWidth(),
             committingMessage = state.committingMessage,
             inputModifier = Modifier.focusRequester(composerFocus),
+            maxVisibleLines = if (compactHeight) 2 else 4,
         )
     }
     if (interactive && state.feedback in listOf(generationRejectedError(), outputLimitError(), requestSizeError())) {

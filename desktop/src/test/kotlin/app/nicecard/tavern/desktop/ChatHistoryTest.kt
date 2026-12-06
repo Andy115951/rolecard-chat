@@ -1,7 +1,10 @@
 package app.nicecard.tavern.desktop
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
@@ -12,17 +15,75 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.nicecard.tavern.ChatReadingPosition
+import app.nicecard.tavern.ConnectionProfiles
+import app.nicecard.tavern.ui.ChatComposer
+import app.nicecard.tavern.ui.ChatHeaderIdentity
 import app.nicecard.tavern.ui.ChatHistory
+import app.nicecard.tavern.ui.ChatModelLabels
+import app.nicecard.tavern.ui.ChatModelPicker
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalComposeUiApi::class)
 class ChatHistoryTest {
+    @Test
+    fun compactChatMakesRoomForHistoryAtLargeTextSizes() {
+        var compact by mutableStateOf(false)
+        var headerHeight = 0
+        var historyHeight = 0
+        val scene = ImageComposeScene(
+            640, 375, density = Density(1f, 2f), coroutineContext = Dispatchers.Unconfined,
+        ) {
+            MaterialTheme {
+                Column(Modifier.fillMaxSize()) {
+                    ChatHeaderIdentity(
+                        title = "Fictional tower archive with a deliberately long title",
+                        titleStyle = MaterialTheme.typography.headlineSmall,
+                        compactHeight = compact,
+                        modifier = Modifier.fillMaxWidth().onSizeChanged { headerHeight = it.height },
+                    ) { pickerModifier ->
+                        ChatModelPicker(
+                            profiles = ConnectionProfiles(),
+                            modelOverride = null,
+                            labels = ChatModelLabels("Model connection", "Chat model", "Use default", "Current", "Unavailable"),
+                            enabled = true, connectionName = { it.model }, select = {},
+                            openSettings = {}, openChatSettings = {}, modifier = pickerModifier,
+                        )
+                    }
+                    Box(Modifier.weight(1f).fillMaxWidth().onSizeChanged { historyHeight = it.height })
+                    ChatComposer(
+                        draft = "A fictional draft.\nA second line.\nA third line.\nA fourth line.",
+                        changeDraft = {}, generating = false, working = false, fieldLabel = "Message",
+                        lengthWarning = "Draft too long", actionLabel = "Send", onAction = {},
+                        optionsLabel = "Send options", addWithoutReplyLabel = "Add without reply", addWithoutReply = {},
+                        draftReplyLabel = "Draft my reply", draftReply = null,
+                        maxVisibleLines = if (compact) 2 else 4,
+                    )
+                }
+            }
+        }
+        try {
+            scene.render().close()
+            val regularHeaderHeight = headerHeight
+            val regularHistoryHeight = historyHeight
+            compact = true
+            repeat(3) { scene.render().close() }
+            assertTrue("Title and model should fit in one short row", headerHeight < regularHeaderHeight)
+            assertTrue("A compact chat should leave room for a message", historyHeight >= 96)
+            assertTrue("Compacting the chat should reclaim history space", historyHeight > regularHistoryHeight)
+        } finally {
+            scene.close()
+        }
+    }
+
     @Test
     fun startingAReplyReturnsToLatestAndLaterUpdatesPreserveTheReadingPosition() {
         val list = LazyListState(firstVisibleItemIndex = 20)

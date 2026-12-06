@@ -94,7 +94,9 @@ import androidx.core.content.IntentCompat
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nicecard.tavern.ui.ChatComposer
+import app.nicecard.tavern.ui.ChatHeaderIdentity
 import app.nicecard.tavern.ui.ChatHistory
+import app.nicecard.tavern.ui.CompactChatHeight
 import app.nicecard.tavern.ui.PendingReply
 import app.nicecard.tavern.ui.ChatImportResultDialog
 import app.nicecard.tavern.ui.ChatImportResultLabels
@@ -1212,6 +1214,8 @@ private fun ConversationScreen(
             stringResource(R.string.error_open_link),
         ),
     )
+    val configuration = LocalConfiguration.current
+    val compactHeight = configuration.screenHeightDp.dp < CompactChatHeight
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
@@ -1222,13 +1226,12 @@ private fun ConversationScreen(
                 Text(stringResource(R.string.back))
             }
             if (!chat.conversation.isPlain) Avatar(assistant, tavern.cardFile(chat.conversation))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    title,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif),
-                )
+            ChatHeaderIdentity(
+                title = title,
+                titleStyle = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif),
+                compactHeight = compactHeight,
+                modifier = Modifier.weight(1f),
+            ) { pickerModifier ->
                 key(chat.conversation.id) {
                     ChatModelPicker(
                         profiles = state.profiles,
@@ -1245,6 +1248,7 @@ private fun ConversationScreen(
                         select = tavern::selectChatModel,
                         openSettings = tavern::showConnection,
                         openChatSettings = { focus.clearFocus(); tavern.showChatConnection() },
+                        modifier = pickerModifier,
                     )
                 }
             }
@@ -1400,7 +1404,6 @@ private fun ConversationScreen(
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         state.error?.let { error ->
-            val configuration = LocalConfiguration.current
             val actionLabel = when (error) {
                 R.string.error_auth, R.string.error_endpoint, R.string.error_network,
                 R.string.error_chat_model_unavailable -> R.string.fix_model_connection
@@ -1412,7 +1415,7 @@ private fun ConversationScreen(
             InlineError(
                 error, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 inlineAction = actionLabel == R.string.continue_reply &&
-                    configuration.screenWidthDp >= 600 && configuration.screenHeightDp < 480,
+                    configuration.screenWidthDp >= 600 && compactHeight,
                 action = if (actionLabel != null && interactive) ({
                     TextButton(
                         onClick = {
@@ -1480,9 +1483,10 @@ private fun ConversationScreen(
                 draftReply = if (chat.messages.isEmpty()) null else {
                     { focus.clearFocus(); playerDraftOpen = true }
                 },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (compactHeight) 4.dp else 8.dp),
                 committingMessage = state.committingMessage,
                 inputModifier = Modifier.focusRequester(composerFocus),
+                maxVisibleLines = if (compactHeight) 2 else 4,
             )
         }
     }

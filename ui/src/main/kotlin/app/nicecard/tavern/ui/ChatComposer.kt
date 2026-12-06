@@ -43,6 +43,7 @@ fun ChatComposer(
     modifier: Modifier = Modifier,
     committingMessage: Boolean = false,
     inputModifier: Modifier = Modifier,
+    maxVisibleLines: Int = 4,
 ) {
     Row(
         modifier,
@@ -55,7 +56,7 @@ fun ChatComposer(
             label = fieldLabel,
             lengthWarning = lengthWarning,
             modifier = Modifier.weight(1f).then(inputModifier),
-            maxLines = 4,
+            maxLines = maxVisibleLines,
             enabled = !working && !committingMessage,
         )
         val canSubmit = !working && !committingMessage && draft.isNotBlank()
