@@ -1,7 +1,7 @@
 package app.nicecard.tavern
 
-import org.json.JSONObject
 import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -214,6 +214,79 @@ class ChatBackupsTest {
         assertThrows(IllegalArgumentException::class.java) {
             roundTrip(ChatBackup(null, turns, replyInstructions = "x".repeat(MAX_REPLY_INSTRUCTIONS_LENGTH + 1)))
         }
+    }
+
+    @Test
+    fun mergesWorldInfoWithoutReplacingSettingsOrCollidingWithExistingIds() {
+        val target = WorldInfo.create("Garden").withEntry(
+            null, WorldInfoEntryDetails("Fountain", listOf("water"), "The fountain has a brass handle.", true, false),
+        ).withSettings(WorldInfoSettings(2, true))
+        val source = WorldInfo.read("""
+            {
+              "entries": {
+                "0": {
+                  "uid": 0, "comment": "Bridge", "key": ["stone"], "content": "The bridge is made of slate.",
+                  "position": 4, "role": 0, "depth": 1, "scanDepth": 3, "matchWholeWords": true,
+                  "extensions": {"fictionalNote": "Slate bridge"}
+                },
+                "1": {
+                  "uid": 1, "comment": "Gate", "key": ["gate"], "content": "A decorative gate.",
+                  "sticky": 3
+                }
+              },
+              "originalData": {
+                "recursive_scanning": false, "scan_depth": 8,
+                "entries": [{"id": 0, "comment": "Bridge", "extensions": {"fictionalNote": "Slate bridge"}}]
+              }
+            }
+        """.trimIndent().encodeToByteArray(), "River")
+        val merged = target.withEntriesFrom(source)
+        assertEquals("Garden", merged.name)
+        assertEquals(target.settings, merged.settings)
+        assertEquals(listOf("Fountain", "Bridge", "Gate"), merged.entries.map { it.details.title })
+        assertEquals(listOf("Fountain", "Bridge"), merged.lore.entries.map { it.title })
+        assertEquals(3, merged.entries[1].details.rules.matching.scanDepth)
+        assertEquals(LorePosition.InChat(1, LoreRole.System), merged.entries[1].details.rules.position)
+        assertTrue(merged.limited)
+        val raw = JSONObject(merged.original.decodeToString())
+        val records = raw.getJSONObject("entries")
+        assertEquals(1, records.getJSONObject("1").getInt("uid"))
+        assertEquals(3, records.getJSONObject("2").getInt("sticky"))
+        val mirror = raw.getJSONObject("originalData").getJSONArray("entries").getJSONObject(0)
+        assertEquals(1, mirror.getInt("id"))
+        assertEquals("Slate bridge", mirror.getJSONObject("extensions").getString("fictionalNote"))
+        assertArrayEquals(merged.original, merged.withEntriesFrom(source).original)
+        val restored = WorldInfo.read(merged.original, merged.name)
+        assertArrayEquals(merged.original, restored.withEntriesFrom(source).original)
+        assertEquals("0", target.entries.single().id)
+        assertEquals("0", source.entries.first().id)
+    }
+
+    @Test
+    fun rejectsWorldInfoMergeThatWouldOverflowTheBook() {
+        val full = WorldInfo.read(
+            JSONObject().put("entries", JSONObject().apply {
+                repeat(128) { put(it.toString(), JSONObject().put("key", JSONArray()).put("content", "Entry $it")) }
+            }).toString().encodeToByteArray(), "Full book",
+        )
+        val source = WorldInfo.create("Other book").withEntry(
+            null, WorldInfoEntryDetails("Bridge", listOf("stone"), "The bridge is made of slate.", true, false),
+        )
+        val original = full.original.copyOf()
+        assertThrows(IllegalArgumentException::class.java) { full.withEntriesFrom(source) }
+        assertArrayEquals(original, full.original)
+        assertEquals(128, full.entries.size)
+
+        fun largeBook(title: String, letter: Char): WorldInfo {
+            val entry = JSONObject().put("key", JSONArray()).put("content", letter.toString().repeat(270_000))
+            val book = JSONObject().put("entries", JSONObject().put("0", entry))
+            return WorldInfo.read(book.toString().encodeToByteArray(), title)
+        }
+        val large = largeBook("Large book", 'a')
+        assertThrows(IllegalArgumentException::class.java) {
+            large.withEntriesFrom(largeBook("Another large book", 'b'))
+        }
+        assertEquals(1, large.entries.size)
     }
 
     @Test

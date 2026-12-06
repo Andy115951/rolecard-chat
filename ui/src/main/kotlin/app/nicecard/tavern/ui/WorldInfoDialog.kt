@@ -58,6 +58,7 @@ internal data class WorldInfoLabels(
     val atLimit: String,
     val importFile: String,
     val replaceFile: String,
+    val mergeFile: String,
     val exportFile: String,
     val remove: String,
     val confirmRemove: String,
@@ -144,13 +145,13 @@ internal fun WorldInfoDialog(
     labels: WorldInfoLabels,
     saving: Boolean,
     error: String?,
-    selectFile: () -> Unit,
+    selectFile: (Boolean) -> Unit,
     exportFile: () -> Unit,
     saveEntry: (String?, WorldInfoEntryDetails, () -> Unit) -> Unit,
     saveSettings: (WorldInfoSettings, () -> Unit) -> Unit,
     removeEntry: (String, () -> Unit) -> Unit,
     loadSources: suspend () -> List<WorldInfoSource>,
-    copyWorldInfo: (String, () -> Unit) -> Unit,
+    copyWorldInfo: (String, Boolean, () -> Unit) -> Unit,
     copyError: String?,
     remove: () -> Unit,
     close: () -> Unit,
@@ -176,7 +177,7 @@ internal fun WorldInfoDialog(
             saving = saving,
             error = copyError,
             load = loadSources,
-            copy = { id -> copyWorldInfo(id) { choosingSource = false; search = "" } },
+            copy = { id, merge -> copyWorldInfo(id, merge) { choosingSource = false; search = "" } },
             close = { choosingSource = false },
         )
         return
@@ -246,6 +247,11 @@ internal fun WorldInfoDialog(
                             enabled = !saving,
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) { Text(labels.book.title) }
+                        if (world != null) TextButton(
+                            onClick = { selectFile(true) },
+                            enabled = !saving,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(labels.mergeFile) }
                     }
                 }
                 if (entries.size > 1 || search.isNotEmpty()) item {
@@ -288,7 +294,7 @@ internal fun WorldInfoDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = selectFile, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
+            TextButton(onClick = { selectFile(false) }, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(if (world == null) labels.importFile else labels.replaceFile)
             }
         },

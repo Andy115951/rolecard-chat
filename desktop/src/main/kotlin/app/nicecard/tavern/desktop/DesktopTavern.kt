@@ -277,20 +277,25 @@ internal class DesktopTavern(
         refresh()
     }
 
-    fun importWorldInfo(id: UUID, path: Path) {
+    fun importWorldInfo(id: UUID, path: Path, merge: Boolean = false) {
         val session = state.value.active?.takeIf { it.summary.id == id } ?: return
-        work(tr(
+        val error = if (merge) worldInfoMergeError() else tr(
             "Couldn’t import this file. Choose a SillyTavern World Info JSON file up to 512 KB.",
             "无法导入。请选择不超过 512 KB 的 SillyTavern 世界书 JSON 文件。",
-        )) {
+        )
+        work(error) {
             val updated = withContext(Dispatchers.IO) {
                 val bytes = Files.newInputStream(path).use { it.readBounded(WorldInfo.MAX_FILE_BYTES) }
-                val world = WorldInfo.read(bytes, path.fileName.toString().substringBeforeLast('.'))
+                val imported = WorldInfo.read(bytes, path.fileName.toString().substringBeforeLast('.'))
+                val world = if (merge) requireNotNull(session.backup.worldInfo).withEntriesFrom(imported) else imported
                 storage.save(session, session.backup.copy(worldInfo = world))
             }
             state.update { it.copy(active = updated) }
-            feedback(if (updated.backup.worldInfo?.limited == true) worldInfoLimited()
-            else tr("World info attached to this chat.", "世界书已添加到此聊天。"))
+            feedback(when {
+                updated.backup.worldInfo?.limited == true -> worldInfoLimited()
+                merge -> tr("World info entries merged.", "世界书条目已合并。")
+                else -> tr("World info attached to this chat.", "世界书已添加到此聊天。")
+            })
             refresh()
         }
     }
@@ -299,10 +304,12 @@ internal class DesktopTavern(
         storage.worldInfoSources(excluding)
     }
 
-    fun copyWorldInfo(sourceId: String, onCopied: () -> Unit) {
+    fun copyWorldInfo(sourceId: String, merge: Boolean = false, onCopied: () -> Unit) {
         if (state.value.active?.summary?.id?.toString() == sourceId) return
-        changeWorldInfo(onCopied, error = worldInfoCopyError()) {
-            requireNotNull(storage.readWorldInfo(UUID.fromString(sourceId)))
+        val error = if (merge) worldInfoMergeError() else worldInfoCopyError()
+        changeWorldInfo(onCopied, error = error) { current ->
+            val source = requireNotNull(storage.readWorldInfo(UUID.fromString(sourceId)))
+            if (merge) requireNotNull(current).withEntriesFrom(source) else source
         }
     }
 
@@ -1488,4 +1495,8 @@ internal fun tr(english: String, chineseText: String) = if (chinese) chineseText
 
 internal fun savedRolesError() = tr("Couldn’t load or save reusable roles.", "无法读取或保存常用身份。")
 
+internal fun worldInfoMergeError() = tr(
+    "Couldn’t merge world info. Use a valid book and keep the combined book within 128 entries and 512 KB.",
+    "无法合并世界书。请确认世界书格式有效，且合并后不超过 128 条或 512 KB。",
+)
 internal fun worldInfoCopyError() = tr("Couldn’t copy this world info.", "无法复制这本世界书。")

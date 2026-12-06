@@ -343,10 +343,13 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
         historyPicker.launch(arrayOf("*/*"))
     }
     var worldChatId by rememberSaveable { mutableStateOf<String?>(null) }
+    var mergeWorldFile by rememberSaveable { mutableStateOf(false) }
     val worldPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val id = worldChatId
+        val merge = mergeWorldFile
         worldChatId = null
-        if (uri != null && id != null) tavern.importWorldInfo(id, uri)
+        mergeWorldFile = false
+        if (uri != null && id != null) tavern.importWorldInfo(id, uri, merge)
     }
     var worldExportId by rememberSaveable { mutableStateOf<String?>(null) }
     val worldExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -475,8 +478,9 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
                     replyCharacterSourceId = active.conversation.id
                     replyCharacterPicker.launch(cardTypes)
                 },
-                selectWorldInfo = {
+                selectWorldInfo = { merge ->
                     worldChatId = active.conversation.id
+                    mergeWorldFile = merge
                     worldPicker.launch(arrayOf("*/*"))
                 },
                 exportWorldInfo = {
@@ -1201,7 +1205,7 @@ private fun ConversationScreen(
     importHistory: () -> Unit,
     chooseContinuationCard: () -> Unit,
     chooseReplyCharacter: () -> Unit,
-    selectWorldInfo: () -> Unit,
+    selectWorldInfo: (Boolean) -> Unit,
     exportWorldInfo: () -> Unit,
     export: (ChatExportFormat) -> Unit,
 ) {
@@ -1909,14 +1913,15 @@ private fun ConversationScreen(
         labels = worldInfoLabels(),
         saving = state.working,
         error = state.error?.takeIf { it == R.string.error_world_info_save }?.let { stringResource(it) },
-        selectFile = { worldInfoOpen = false; selectWorldInfo() },
+        selectFile = { merge -> worldInfoOpen = false; selectWorldInfo(merge) },
         exportFile = { worldInfoOpen = false; exportWorldInfo() },
         saveEntry = tavern::saveWorldInfoEntry,
         saveSettings = tavern::saveWorldInfoSettings,
         removeEntry = tavern::removeWorldInfoEntry,
         loadSources = { tavern.worldInfoSources(chat.conversation.id) },
         copyWorldInfo = tavern::copyWorldInfo,
-        copyError = state.error?.takeIf { it == R.string.error_world_info_copy }?.let { stringResource(it) },
+        copyError = state.error?.takeIf { it == R.string.error_world_info_copy || it == R.string.error_world_info_merge }
+            ?.let { stringResource(it) },
         remove = { worldInfoOpen = false; tavern.removeWorldInfo() },
         close = { worldInfoOpen = false },
         embedded = chat.card?.let { card ->
@@ -2136,6 +2141,7 @@ private fun worldInfoLabels(): WorldInfoLabels {
         atLimit = stringResource(R.string.world_info_at_limit),
         importFile = stringResource(R.string.world_info_import),
         replaceFile = stringResource(R.string.world_info_replace),
+        mergeFile = stringResource(R.string.world_info_merge_json),
         exportFile = stringResource(R.string.world_info_export),
         remove = stringResource(R.string.world_info_remove),
         confirmRemove = stringResource(R.string.world_info_confirm_remove),
@@ -2160,8 +2166,9 @@ private fun worldInfoLabels(): WorldInfoLabels {
             archived = stringResource(R.string.view_archived),
             back = stringResource(R.string.back),
             replace = stringResource(R.string.world_info_copy_replace),
-            confirmReplace = stringResource(R.string.world_info_copy_confirm),
-            replaceMessage = stringResource(R.string.world_info_copy_replace_message),
+            merge = stringResource(R.string.world_info_merge_entries),
+            chooseAction = stringResource(R.string.world_info_copy_action),
+            mergeDescription = stringResource(R.string.world_info_merge_description),
         ),
         entry = WorldInfoEntryLabels(
             add = stringResource(R.string.world_entry_add),

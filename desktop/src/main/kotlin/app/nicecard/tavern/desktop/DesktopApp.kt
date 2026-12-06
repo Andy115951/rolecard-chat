@@ -1628,12 +1628,12 @@ private fun ColumnScope.ChatPane(
         labels = worldInfoLabels(),
         saving = state.busy,
         error = state.feedback?.takeIf { it == worldInfoSaveError() },
-        selectFile = {
+        selectFile = { merge ->
             worldInfoOpen = false
             chooseFile(
-                tr("Import world info", "导入世界书"),
+                if (merge) tr("Merge world info JSON", "从 JSON 合并条目") else tr("Import world info", "导入世界书"),
                 FileNameExtensionFilter(tr("World info (JSON)", "世界书（JSON）"), "json"),
-            )?.let { tavern.importWorldInfo(active.summary.id, it) }
+            )?.let { tavern.importWorldInfo(active.summary.id, it, merge) }
         },
         exportFile = {
             worldInfoOpen = false
@@ -1648,7 +1648,7 @@ private fun ColumnScope.ChatPane(
         removeEntry = tavern::removeWorldInfoEntry,
         loadSources = { tavern.worldInfoSources(active.summary.id) },
         copyWorldInfo = tavern::copyWorldInfo,
-        copyError = state.feedback?.takeIf { it == worldInfoCopyError() },
+        copyError = state.feedback?.takeIf { it == worldInfoCopyError() || it == worldInfoMergeError() },
         remove = { worldInfoOpen = false; tavern.removeWorldInfo() },
         close = { worldInfoOpen = false },
         embedded = active.card?.let { card ->
@@ -2210,6 +2210,7 @@ private fun worldInfoLabels() = WorldInfoLabels(
     atLimit = tr("This book has reached the 128-entry limit for adding entries.", "这本世界书已达到 128 条的新增上限。"),
     importFile = tr("Import JSON", "导入 JSON"),
     replaceFile = tr("Replace JSON", "替换 JSON"),
+    mergeFile = tr("Merge entries from JSON", "从 JSON 合并条目"),
     exportFile = tr("Export JSON", "导出 JSON"),
     remove = tr("Remove from chat", "从聊天移除"),
     confirmRemove = tr("Remove this world info?", "移除这本世界书？"),
@@ -2242,9 +2243,10 @@ private fun worldInfoLabels() = WorldInfoLabels(
         unavailable = tr("Couldn’t load world info from other chats.", "无法读取其他会话的世界书。"),
         archived = tr("Archived", "已归档"),
         back = tr("Back", "返回"),
-        replace = tr("Replace", "替换"),
-        confirmReplace = tr("Replace this chat’s world info?", "替换此会话的世界书？"),
-        replaceMessage = tr("The selected chat’s world info will become the working copy in this chat.", "所选会话的世界书会复制到此会话，替换当前使用的版本。"),
+        replace = tr("Replace book", "替换整本"),
+        merge = tr("Merge entries", "合并条目"),
+        chooseAction = tr("Copy world info", "复制世界书"),
+        mergeDescription = tr("Merging keeps this chat’s existing entries and book settings.", "合并会保留当前世界书的条目和书籍设置。"),
     ),
     entry = WorldInfoEntryLabels(
         add = tr("Add entry", "添加条目"),

@@ -174,9 +174,13 @@
     <string name="world_info_search_source">Search source chats</string>
     <string name="world_info_source_empty">Add world info to another chat to reuse it here.</string>
     <string name="world_info_sources_unavailable">Couldn’t load world info from other chats.</string>
-    <string name="world_info_copy_replace">Replace</string>
-    <string name="world_info_copy_confirm">Replace this chat’s world info?</string>
-    <string name="world_info_copy_replace_message">The selected chat’s world info will become the working copy in this chat.</string>
+    <string name="world_info_copy_replace">Replace book</string>
+    <string name="world_info_copy_action">Copy world info</string>
+    <string name="world_info_merge_entries">Merge entries</string>
+    <string name="world_info_merge_description">Merging keeps this chat’s existing entries and book settings.</string>
+    <string name="world_info_merge_json">Merge entries from JSON</string>
+    <string name="world_info_merged">World info entries merged.</string>
+    <string name="error_world_info_merge">Couldn’t merge world info. Use a valid book and keep the combined book within 128 entries and 512 KB.</string>
     <string name="error_world_info_copy">Couldn’t copy this world info.</string>
     <string name="world_info_import">Import JSON</string>
     <string name="world_info_replace">Replace JSON</string>

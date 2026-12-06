@@ -80,6 +80,8 @@ Open **Characters → Saved roles** to create, edit, or remove reusable roles. I
 
 Choose **More → Chat settings → World info** to add an entry or import a standalone SillyTavern World Info JSON, including in a card-free chat. Search entries by title, keyword, or content. Open an entry to edit it, set it to always active, disable it, or remove it. The same screen can export the working copy as JSON. ZIP backups and conversation branches preserve the current copy. Use **Copy from chat** to reuse standalone world info from another chat, including an archived one. Each chat keeps its own copy. [SillyTavern World Info](https://docs.sillytavern.app/usage/core-concepts/worldinfo/)
 
+When the chat already has a book, choose **Copy from chat → Merge entries** to add entries from another chat. Choose **Merge entries from JSON** to add entries from a file. Both keep the current book’s name and scan settings, adding a copy of each new entry with its rules. Identical entries are skipped. The merged book must fit within 128 entries and 512 KB. Choose **Replace book** or **Replace JSON** when you want to switch to a different book.
+
 Imported standalone and embedded SillyTavern world info can place matched entries at a specified depth in the history sent to the model. Depth 0 goes after the latest message, and depth 1 goes before it. When extending a reply, depth 0 goes before that reply. The configured system, user, or assistant role applies to the model request.
 
 Entries can also match against selected sources such as the player’s role description, character details, or scenario. Action filters apply to regular messages, regenerations, and continuations. A regular retry uses the same rules as sending the original message.

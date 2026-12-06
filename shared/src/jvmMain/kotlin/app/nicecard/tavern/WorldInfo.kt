@@ -131,6 +131,47 @@ class WorldInfo private constructor(
         return read(root.toString().encodeToByteArray(), name)
     }
 
+    fun withEntriesFrom(source: WorldInfo): WorldInfo {
+        val root = document(original)
+        val records = root.getJSONObject("entries")
+        var mirror = root.originalEntries()
+        val incoming = document(source.original)
+        val incomingRecords = incoming.getJSONObject("entries")
+        val incomingMirror = incoming.originalEntries()
+
+        val knownEntries = records.keys().asSequence().map { key ->
+            val record = records.getJSONObject(key)
+            val originalEntry = mirror?.entryFor(key, record)
+            record.mergeFields() to originalEntry?.mergeFields()
+        }.toMutableSet()
+        var changed = false
+        for (key in incomingRecords.keys().asSequence().sorted()) {
+            val record = incomingRecords.getJSONObject(key)
+            val originalEntry = incomingMirror?.entryFor(key, record)
+            if (!knownEntries.add(record.mergeFields() to originalEntry?.mergeFields())) continue
+
+            require(records.length() < MAX_ENTRIES)
+            val id = nextEntryId(records, mirror)
+            record.put("uid", id)
+            if (record.has("id")) record.put("id", id)
+            records.put(id.toString(), record)
+            if (originalEntry != null) {
+                val output = mirror ?: JSONArray().also { entries ->
+                    val originalBook = root.optJSONObject("originalData") ?: JSONObject()
+                    originalBook.put("entries", entries)
+                    root.put("originalData", originalBook)
+                    mirror = entries
+                }
+                val copy = JSONObject(originalEntry.toString()).put("id", id)
+                if (copy.has("uid")) copy.put("uid", id)
+                output.put(copy)
+            }
+            changed = true
+        }
+        if (!changed) return this
+        return read(root.toString().encodeToByteArray(), name)
+    }
+
     fun withoutEntry(id: String): WorldInfo {
         val root = document(original)
         val records = root.getJSONObject("entries")
@@ -158,7 +199,11 @@ class WorldInfo private constructor(
 
         private fun nextEntryId(records: JSONObject, mirror: JSONArray?): Int {
             val occupied = records.keys().asSequence().toMutableSet()
-            for (key in records.keys()) records.getJSONObject(key).opt("uid")?.toString()?.let(occupied::add)
+            for (key in records.keys()) {
+                val entry = records.getJSONObject(key)
+                entry.opt("uid")?.toString()?.let(occupied::add)
+                entry.opt("id")?.toString()?.let(occupied::add)
+            }
             mirror?.let { copy ->
                 repeat(copy.length()) { index ->
                     copy.optJSONObject(index)?.let { item ->
@@ -175,6 +220,20 @@ class WorldInfo private constructor(
             return (0 until length()).filter { index ->
                 optJSONObject(index)?.let { it.opt("uid")?.toString() == id || it.opt("id")?.toString() == id } == true
             }.singleOrNull()
+        }
+
+        private fun JSONArray.entryFor(key: String, record: JSONObject): JSONObject? =
+            findOriginalIndex(key, record)?.let(::getJSONObject)
+
+        private fun JSONObject.mergeFields(): Map<String, Any?> =
+            keys().asSequence().filterNot { it == "uid" || it == "id" || it == "displayIndex" }
+                .associateWith { get(it).comparableJson() }
+
+        private fun Any.comparableJson(): Any? = when (this) {
+            is JSONObject -> keys().asSequence().associateWith { get(it).comparableJson() }
+            is JSONArray -> List(length()) { get(it).comparableJson() }
+            JSONObject.NULL -> null
+            else -> this
         }
 
         private fun JSONObject.entryDetails(): WorldInfoEntryDetails {

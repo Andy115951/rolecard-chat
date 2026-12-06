@@ -174,9 +174,13 @@
     <string name="world_info_search_source">搜索来源会话</string>
     <string name="world_info_source_empty">在另一段会话添加世界书后，就可以在这里选用。</string>
     <string name="world_info_sources_unavailable">无法读取其他会话的世界书。</string>
-    <string name="world_info_copy_replace">替换</string>
-    <string name="world_info_copy_confirm">替换此会话的世界书？</string>
-    <string name="world_info_copy_replace_message">所选会话的世界书会复制到此会话，替换当前使用的版本。</string>
+    <string name="world_info_copy_replace">替换整本</string>
+    <string name="world_info_copy_action">复制世界书</string>
+    <string name="world_info_merge_entries">合并条目</string>
+    <string name="world_info_merge_description">合并会保留当前世界书的条目和书籍设置。</string>
+    <string name="world_info_merge_json">从 JSON 合并条目</string>
+    <string name="world_info_merged">世界书条目已合并。</string>
+    <string name="error_world_info_merge">无法合并世界书。请确认世界书格式有效，且合并后不超过 128 条或 512 KB。</string>
     <string name="error_world_info_copy">无法复制这本世界书。</string>
     <string name="world_info_import">导入 JSON</string>
     <string name="world_info_replace">替换 JSON</string>

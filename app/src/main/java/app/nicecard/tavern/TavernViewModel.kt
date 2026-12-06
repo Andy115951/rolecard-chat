@@ -297,16 +297,22 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
-    fun importWorldInfo(id: String, uri: Uri) {
+    fun importWorldInfo(id: String, uri: Uri, merge: Boolean) {
         val chat = ui.value.active?.takeIf { it.conversation.id == id } ?: return
-        work(R.string.error_world_info) {
+        work(if (merge) R.string.error_world_info_merge else R.string.error_world_info) {
             val world = withContext(Dispatchers.IO) {
                 val resolver = app.contentResolver
                 val bytes = requireNotNull(resolver.openInputStream(uri)).use { it.readBounded(WorldInfo.MAX_FILE_BYTES) }
                 val name = documentName(uri)
-                WorldInfo.read(bytes, name?.substringBeforeLast('.').orEmpty()).also { storage.setWorldInfo(id, it) }
+                val imported = WorldInfo.read(bytes, name?.substringBeforeLast('.').orEmpty())
+                val world = if (merge) requireNotNull(chat.worldInfo).withEntriesFrom(imported) else imported
+                world.also { storage.setWorldInfo(id, it) }
             }
-            val notice = if (world.limited) R.string.world_info_limited else R.string.world_info_attached
+            val notice = when {
+                world.limited -> R.string.world_info_limited
+                merge -> R.string.world_info_merged
+                else -> R.string.world_info_attached
+            }
             mutable.update { it.copy(active = chat.copy(worldInfo = world), notice = notice) }
         }
     }
@@ -317,10 +323,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
-    fun copyWorldInfo(sourceId: String, onCopied: () -> Unit) {
+    fun copyWorldInfo(sourceId: String, merge: Boolean, onCopied: () -> Unit) {
         if (ui.value.active?.conversation?.id == sourceId) return
-        changeWorldInfo(onCopied, error = R.string.error_world_info_copy) {
-            requireNotNull(storage.worldInfo(sourceId))
+        val error = if (merge) R.string.error_world_info_merge else R.string.error_world_info_copy
+        changeWorldInfo(onCopied, error = error) { current ->
+            val source = requireNotNull(storage.worldInfo(sourceId))
+            if (merge) requireNotNull(current).withEntriesFrom(source) else source
         }
     }
 
