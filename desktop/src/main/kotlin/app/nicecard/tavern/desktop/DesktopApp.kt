@@ -1736,8 +1736,7 @@ private fun ColumnScope.ChatPane(
         close = { worldInfoOpen = false },
         embedded = active.card?.let { card ->
             EmbeddedWorldInfoControls(
-                entries = card.embeddedLore,
-                canAdd = card.canAddEmbeddedLore,
+                card = card,
                 error = state.feedback?.takeIf { it == embeddedWorldInfoSaveError() },
                 edit = tavern::editEmbeddedLore,
             )

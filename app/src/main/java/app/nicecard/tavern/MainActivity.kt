@@ -1999,8 +1999,7 @@ private fun ConversationScreen(
         close = { worldInfoOpen = false },
         embedded = chat.card?.let { card ->
             EmbeddedWorldInfoControls(
-                entries = card.embeddedLore,
-                canAdd = card.canAddEmbeddedLore,
+                card = card,
                 error = state.error?.takeIf { it == R.string.error_embedded_world_info_save }?.let { stringResource(it) },
                 edit = tavern::editEmbeddedLore,
             )

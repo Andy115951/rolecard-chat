@@ -98,7 +98,7 @@
     <string name="embedded_world_info_limited">Uses matching rules skipped by this app.</string>
     <string name="embedded_world_info_enable">Enable entry</string>
     <string name="embedded_world_info_disable">Disable entry</string>
-    <string name="error_embedded_world_info_save">Couldn’t update the card’s world info entry.</string>
+    <string name="error_embedded_world_info_save">Couldn’t update the card’s world info.</string>
     <string name="conversation_memory">Conversation memory</string>
     <string name="memory_hint">Saved notes guide future replies. To clear them, empty the field and save.</string>
     <string name="memory_add_message_hint">Review the added messages and your existing notes before saving.</string>

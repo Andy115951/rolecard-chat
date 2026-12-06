@@ -98,7 +98,7 @@
     <string name="embedded_world_info_limited">含有应用会跳过的匹配规则。</string>
     <string name="embedded_world_info_enable">启用条目</string>
     <string name="embedded_world_info_disable">停用条目</string>
-    <string name="error_embedded_world_info_save">无法更新卡内世界书条目。</string>
+    <string name="error_embedded_world_info_save">无法更新卡内世界书。</string>
     <string name="conversation_memory">会话记忆</string>
     <string name="memory_hint">保存的笔记用于后续回复。留空并保存即可清除。</string>
     <string name="memory_add_message_hint">检查加入的消息和原有笔记后再保存。</string>

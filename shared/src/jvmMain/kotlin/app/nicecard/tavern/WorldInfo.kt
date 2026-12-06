@@ -19,19 +19,10 @@ data class WorldInfoEntryDetails(
             rules.validFor(previous?.rules)
 }
 
-data class WorldInfoEntryRules(
-    val position: LorePosition? = LorePosition.BeforeCharacter,
-    val matchSources: Set<LoreSource> = emptySet(),
-    val generationTriggers: Set<String> = emptySet(),
-    val matching: WorldInfoMatching = WorldInfoMatching(),
-    val excludeRecursion: Boolean = false,
-    val preventRecursion: Boolean = false,
-) {
-    internal fun validFor(previous: WorldInfoEntryRules?): Boolean =
-        (position != null || previous != null && previous.position == null) &&
-            (position !is LorePosition.InChat || position.depth in 0..WorldInfo.MAX_INSERTION_DEPTH) &&
-            matching.validFor(previous?.matching)
-}
+private fun WorldInfoEntryRules.validFor(previous: WorldInfoEntryRules?): Boolean =
+    (position != null || previous != null && previous.position == null) &&
+        (position !is LorePosition.InChat || position.depth in 0..WorldInfo.MAX_INSERTION_DEPTH) &&
+        matching.validFor(previous?.matching)
 
 private fun WorldInfoMatching.validFor(previous: WorldInfoMatching?): Boolean =
     (scanDepth == null || scanDepth in 0..WorldInfo.MAX_SCAN_DEPTH) &&
@@ -41,13 +32,14 @@ private fun List<String>.validKeywords(previous: List<String>?): Boolean =
     this == previous || size <= WorldInfo.MAX_ENTRY_KEYWORDS && all { it.length <= WorldInfo.MAX_ENTRY_TEXT }
 
 fun EmbeddedLoreEntry.editableDetails(): WorldInfoEntryDetails =
-    WorldInfoEntryDetails(title, keywords, content, enabled, alwaysOn, WorldInfoEntryRules(matching = matching))
+    WorldInfoEntryDetails(title, keywords, content, enabled, alwaysOn, rules)
 
 sealed interface EmbeddedLoreEdit {
     data class Add(val details: WorldInfoEntryDetails) : EmbeddedLoreEdit
     data class Update(val index: Int, val details: WorldInfoEntryDetails) : EmbeddedLoreEdit
     data class SetEnabled(val index: Int, val enabled: Boolean) : EmbeddedLoreEdit
     data class Remove(val index: Int) : EmbeddedLoreEdit
+    data class SetBookSettings(val settings: WorldInfoSettings) : EmbeddedLoreEdit
 }
 
 data class WorldInfoEntry(val id: String, val details: WorldInfoEntryDetails)
@@ -127,7 +119,7 @@ class WorldInfo private constructor(
             entry.put("constant", details.alwaysOn)
             originalEntry?.put("constant", details.alwaysOn)
         }
-        updateRules(entry, originalEntry, before?.rules ?: WorldInfoEntryRules(), details.rules)
+        updateLoreRules(entry, originalEntry, before?.rules ?: WorldInfoEntryRules(), details.rules)
         return read(root.toString().encodeToByteArray(), name)
     }
 
@@ -344,9 +336,14 @@ class WorldInfo private constructor(
     }
 }
 
-private fun updateRules(entry: JSONObject, mirror: JSONObject?, previous: WorldInfoEntryRules, updated: WorldInfoEntryRules) {
+internal fun updateLoreRules(
+    standalone: JSONObject?,
+    embedded: JSONObject?,
+    previous: WorldInfoEntryRules,
+    updated: WorldInfoEntryRules,
+) {
     if (previous == updated) return
-    val extensions = mirror?.let { it.optJSONObject("extensions") ?: JSONObject().also { fields -> it.put("extensions", fields) } }
+    val extensions = embedded?.let { it.optJSONObject("extensions") ?: JSONObject().also { fields -> it.put("extensions", fields) } }
     if (updated.position != previous.position) {
         val position = when (updated.position) {
             LorePosition.BeforeCharacter -> 0
@@ -354,43 +351,41 @@ private fun updateRules(entry: JSONObject, mirror: JSONObject?, previous: WorldI
             is LorePosition.InChat -> 4
             null -> error("A new placement must be supported")
         }
-        entry.put("position", position)
-        mirror?.put("position", if (position == 0) "before_char" else "after_char")
+        standalone?.put("position", position)
+        embedded?.put("position", if (position == 0) "before_char" else "after_char")
         extensions?.put("position", position)
         val atDepth = updated.position as? LorePosition.InChat
         if (atDepth != null) {
-            entry.put("depth", atDepth.depth).put("role", atDepth.role.ordinal)
+            standalone?.put("depth", atDepth.depth)?.put("role", atDepth.role.ordinal)
             extensions?.put("depth", atDepth.depth)?.put("role", atDepth.role.ordinal)
         }
     }
-    entry.updateLoreSources(standaloneLoreSources, previous.matchSources, updated.matchSources)
+    standalone?.updateLoreSources(standaloneLoreSources, previous.matchSources, updated.matchSources)
     extensions?.updateLoreSources(embeddedLoreSources, previous.matchSources, updated.matchSources)
     if (updated.generationTriggers != previous.generationTriggers) {
         val triggers = JSONArray(updated.generationTriggers.toList())
-        entry.put("triggers", triggers)
+        standalone?.put("triggers", triggers)
         extensions?.put("triggers", triggers)
     }
     if (updated.excludeRecursion != previous.excludeRecursion) {
-        entry.put("excludeRecursion", updated.excludeRecursion)
+        standalone?.put("excludeRecursion", updated.excludeRecursion)
         extensions?.put("exclude_recursion", updated.excludeRecursion)
     }
     if (updated.preventRecursion != previous.preventRecursion) {
-        entry.put("preventRecursion", updated.preventRecursion)
+        standalone?.put("preventRecursion", updated.preventRecursion)
         extensions?.put("prevent_recursion", updated.preventRecursion)
     }
-    updateLoreMatching(entry, mirror, previous.matching, updated.matching)
+    updateLoreMatching(standalone, embedded, extensions, previous.matching, updated.matching)
 }
 
-internal fun updateLoreMatching(
+private fun updateLoreMatching(
     standalone: JSONObject?,
     embedded: JSONObject?,
+    extensions: JSONObject?,
     before: WorldInfoMatching,
     after: WorldInfoMatching,
 ) {
     if (after == before) return
-    val extensions = embedded?.let { entry ->
-        entry.optJSONObject("extensions") ?: JSONObject().also { entry.put("extensions", it) }
-    }
     if (after.caseSensitive != before.caseSensitive) {
         standalone?.put("caseSensitive", after.caseSensitive)
         if (embedded?.has("case_sensitive") == true) embedded.put("case_sensitive", after.caseSensitive)

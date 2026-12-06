@@ -188,7 +188,25 @@ object CharacterCards {
         is EmbeddedLoreEdit.Update -> editEmbeddedLore(bytes, edit.index, edit.details)
         is EmbeddedLoreEdit.SetEnabled -> setEmbeddedLoreEnabled(bytes, edit.index, edit.enabled)
         is EmbeddedLoreEdit.Remove -> removeEmbeddedLore(bytes, edit.index)
+        is EmbeddedLoreEdit.SetBookSettings -> editEmbeddedBookSettings(bytes, edit.settings)
     }
+
+    private fun editEmbeddedBookSettings(bytes: ByteArray, settings: WorldInfoSettings): ByteArray =
+        rewriteEmbeddedLore(bytes) { root, card, alternate ->
+            require(card.canEditEmbeddedLoreSettings && settings.scanDepth in 0..MAX_LORE_SCAN_DEPTH)
+            val changeDepth = settings.scanDepth != card.scanDepth
+            val changeRecursion = settings.recursive != card.recursiveLore
+            if (!changeDepth && !changeRecursion) return@rewriteEmbeddedLore false
+
+            fun update(document: JSONObject) {
+                val book = document.getOrCreateEmbeddedBook()
+                if (changeDepth) book.put("scan_depth", settings.scanDepth)
+                if (changeRecursion) book.put("recursive_scanning", settings.recursive)
+            }
+            update(root)
+            alternate?.takeIf { it.isSameCharacterAs(root) && it.canEditEmbeddedBookSettings() }?.let(::update)
+            true
+        }
 
     fun setEmbeddedLoreEnabled(bytes: ByteArray, index: Int, enabled: Boolean): ByteArray =
         updateEmbeddedLore(bytes, index) { entry ->
@@ -196,9 +214,9 @@ object CharacterCards {
         }
 
     fun editEmbeddedLore(bytes: ByteArray, index: Int, details: WorldInfoEntryDetails): ByteArray =
-        updateEmbeddedLore(bytes, index, details.rules.matching) { entry ->
+        updateEmbeddedLore(bytes, index, details.rules) { entry ->
             val before = entry.editableDetails()
-            require(details.rules == before.rules.copy(matching = details.rules.matching) && details.validFor(before))
+            require(details.validFor(before))
             buildMap {
                 if (details.title != before.title) put("name", details.title)
                 if (details.keywords != before.keywords) put("keys", JSONArray(details.keywords))
@@ -209,14 +227,10 @@ object CharacterCards {
         }
 
     fun addEmbeddedLore(bytes: ByteArray, details: WorldInfoEntryDetails): ByteArray {
-        val matching = details.rules.matching
-        require(details.rules == WorldInfoEntryRules(matching = matching) && details.validFor(null))
+        require(details.validFor(null))
         return rewriteEmbeddedLore(bytes) { root, card, alternate ->
             require(card.canAddEmbeddedLore)
-            val mirror = alternate?.takeIf {
-                it.getJSONObject("data").text("name").trim() == root.getJSONObject("data").text("name").trim() &&
-                    it.canAppendEmbeddedEntry()
-            }
+            val mirror = alternate?.takeIf { it.isSameCharacterAs(root) && it.canAppendEmbeddedEntry() }
             val entries = root.getOrCreateEmbeddedEntries()
             val mirroredEntries = mirror?.getOrCreateEmbeddedEntries()
             val existing = entries.embeddedObjects() + mirroredEntries?.embeddedObjects().orEmpty()
@@ -235,7 +249,7 @@ object CharacterCards {
                 .put("insertion_order", order)
                 .put("position", "before_char")
                 .put("extensions", JSONObject())
-                .apply { updateLoreMatching(standalone = null, embedded = this, WorldInfoMatching(), matching) }
+                .apply { updateLoreRules(standalone = null, embedded = this, WorldInfoEntryRules(), details.rules) }
             entries.put(newEntry().apply { if (root.isV3Card()) put("use_regex", false) })
             mirroredEntries?.put(newEntry().apply { if (mirror?.isV3Card() == true) put("use_regex", false) })
             true
@@ -256,20 +270,20 @@ object CharacterCards {
     private fun updateEmbeddedLore(
         bytes: ByteArray,
         index: Int,
-        matching: WorldInfoMatching? = null,
+        rules: WorldInfoEntryRules? = null,
         changesFor: (EmbeddedLoreEntry) -> Map<String, Any>,
     ): ByteArray = rewriteEmbeddedLore(bytes) { root, card, alternate ->
         val entry = card.embeddedLore.first { it.index == index }
         val changes = changesFor(entry)
-        val updatedMatching = matching ?: entry.matching
-        if (changes.isEmpty() && updatedMatching == entry.matching) return@rewriteEmbeddedLore false
+        val updatedRules = rules ?: entry.rules
+        if (changes.isEmpty() && updatedRules == entry.rules) return@rewriteEmbeddedLore false
 
         val entries = requireNotNull(root.embeddedEntries())
         val mirror = alternate?.embeddedEntries()
         val mirrorIndex = entries.mirroredEntryIndex(index, mirror)
         fun update(item: JSONObject) {
             item.applyEmbeddedChanges(changes)
-            updateLoreMatching(standalone = null, embedded = item, entry.matching, updatedMatching)
+            updateLoreRules(standalone = null, embedded = item, entry.rules, updatedRules)
         }
         update(entries.getJSONObject(index))
         mirrorIndex?.let { update(requireNotNull(mirror).getJSONObject(it)) }
@@ -334,6 +348,14 @@ object CharacterCards {
 
     private fun JSONObject.isV3Card() = optString("spec") == "chara_card_v3"
 
+    private fun JSONObject.isSameCharacterAs(other: JSONObject): Boolean =
+        getJSONObject("data").text("name").trim() == other.getJSONObject("data").text("name").trim()
+
+    private fun JSONObject.canEditEmbeddedBookSettings(): Boolean {
+        val data = getJSONObject("data")
+        return data.isNull("character_book") || data.optJSONObject("character_book") != null
+    }
+
     private fun JSONObject.canAppendEmbeddedEntry(): Boolean {
         val data = getJSONObject("data")
         val book = data.optJSONObject("character_book") ?: return data.isNull("character_book")
@@ -341,9 +363,15 @@ object CharacterCards {
         return entries.length() < MAX_EMBEDDED_LORE_ENTRIES
     }
 
-    private fun JSONObject.getOrCreateEmbeddedEntries(): JSONArray {
+    private fun JSONObject.getOrCreateEmbeddedBook(): JSONObject {
         val data = getJSONObject("data")
-        val book = data.optJSONObject("character_book") ?: JSONObject().also { data.put("character_book", it) }
+        return data.optJSONObject("character_book") ?: JSONObject()
+            .put("entries", JSONArray()).put("extensions", JSONObject())
+            .also { data.put("character_book", it) }
+    }
+
+    private fun JSONObject.getOrCreateEmbeddedEntries(): JSONArray {
+        val book = getOrCreateEmbeddedBook()
         if (book.isNull("extensions")) book.put("extensions", JSONObject())
         return book.optJSONArray("entries") ?: JSONArray().also { book.put("entries", it) }
     }
@@ -594,23 +622,32 @@ object CharacterCards {
                 val skipped = isV3 && (item.optBoolean("use_regex") || content.lineSequence().any { it.trimStart().startsWith("@@") })
                 val alwaysOn = item.optBoolean("constant")
                 val title = item.text("name").ifBlank { item.text("comment") }.take(MAX_NAME_LENGTH)
+                val position = item.text("position")
+                val knownPosition = position.isEmpty() || position == "before_char" || position == "after_char"
+                val fallback = if (position == "after_char") LorePosition.AfterCharacter else LorePosition.BeforeCharacter
+                val placement = if (extensions != null && !extensions.isNull("position")) {
+                    extensions.sillyTavernLorePosition(fallback)
+                } else fallback.takeIf { knownPosition }
+                val rules = WorldInfoEntryRules(
+                    position = placement,
+                    matchSources = extensions?.loreSources(embeddedLoreSources).orEmpty(),
+                    generationTriggers = extensions?.sillyTavernTriggers().orEmpty(),
+                    matching = matching,
+                    excludeRecursion = extensions?.optBoolean("exclude_recursion") == true,
+                    preventRecursion = extensions?.optBoolean("prevent_recursion") == true,
+                )
                 embeddedLore += EmbeddedLoreEntry(
                     index, title,
-                    keywords, content, enabled, alwaysOn, skipped, matching,
+                    keywords, content, enabled, alwaysOn, skipped, rules,
                 )
                 if (!enabled) return@repeat
                 if (skipped) {
                     unsupported = true
                     return@repeat
                 }
-                val position = item.text("position")
-                val standardPosition = if (position == "after_char") LorePosition.AfterCharacter else LorePosition.BeforeCharacter
-                val extendedPosition = extensions?.sillyTavernLorePosition(standardPosition)
-                val triggers = extensions?.sillyTavernTriggers().orEmpty()
-                if ((position.isNotEmpty() && position !in listOf("before_char", "after_char")) ||
-                    (extensions != null && extendedPosition == null) ||
+                if (!knownPosition || placement == null ||
                     extensions?.keys()?.asSequence()?.any { it !in supportedLoreExtensions } == true ||
-                    triggers.any { it !in supportedLoreTriggers } ||
+                    rules.generationTriggers.any { it !in supportedLoreTriggers } ||
                     (matching.secondaryKeywords.isNotEmpty() && selectiveLogic !in 0..3)
                 ) unsupported = true
                 add(
@@ -621,14 +658,14 @@ object CharacterCards {
                         alwaysOn = alwaysOn,
                         caseSensitive = matching.caseSensitive,
                         order = item.optInt("insertion_order"),
-                        position = extendedPosition ?: standardPosition,
+                        position = rules.position ?: fallback,
                         scanDepth = matching.scanDepth,
                         matchWholeWords = matching.wholeWords,
                         secondaryRule = matching.secondaryRule,
-                        excludeRecursion = extensions?.optBoolean("exclude_recursion") == true,
-                        preventRecursion = extensions?.optBoolean("prevent_recursion") == true,
-                        matchSources = extensions?.loreSources(embeddedLoreSources).orEmpty(),
-                        generationTriggers = triggers,
+                        excludeRecursion = rules.excludeRecursion,
+                        preventRecursion = rules.preventRecursion,
+                        matchSources = rules.matchSources,
+                        generationTriggers = rules.generationTriggers,
                         title = title,
                     ),
                 )
@@ -664,6 +701,7 @@ object CharacterCards {
             localizedCreatorNotes = if (isV3) data.localizedNotes() else emptyMap(),
             embeddedLore = embeddedLore,
             canAddEmbeddedLore = root.canAppendEmbeddedEntry(),
+            canEditEmbeddedLoreSettings = root.canEditEmbeddedBookSettings(),
         )
     }
 

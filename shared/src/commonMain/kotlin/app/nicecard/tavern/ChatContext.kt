@@ -24,6 +24,7 @@ data class CharacterCard(
     val note: CharacterNote? = null,
     val embeddedLore: List<EmbeddedLoreEntry> = emptyList(),
     val canAddEmbeddedLore: Boolean = true,
+    val canEditEmbeddedLoreSettings: Boolean = true,
 ) {
     val details: CharacterDetails
         get() = CharacterDetails(
@@ -47,10 +48,19 @@ data class EmbeddedLoreEntry(
     val enabled: Boolean,
     val alwaysOn: Boolean,
     val skipped: Boolean,
-    val matching: WorldInfoMatching,
+    val rules: WorldInfoEntryRules,
 ) {
-    val secondaryKeywords: List<String> get() = matching.secondaryKeywords
+    val secondaryKeywords: List<String> get() = rules.matching.secondaryKeywords
 }
+
+data class WorldInfoEntryRules(
+    val position: LorePosition? = LorePosition.BeforeCharacter,
+    val matchSources: Set<LoreSource> = emptySet(),
+    val generationTriggers: Set<String> = emptySet(),
+    val matching: WorldInfoMatching = WorldInfoMatching(),
+    val excludeRecursion: Boolean = false,
+    val preventRecursion: Boolean = false,
+)
 
 data class WorldInfoMatching(
     val caseSensitive: Boolean = false,

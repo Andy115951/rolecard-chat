@@ -1469,7 +1469,7 @@ internal fun worldInfoLimited() =
     tr("Some entries use advanced rules or exceed the import limit.", "部分条目使用了高级规则或超出导入上限，已跳过。")
 
 internal fun worldInfoSaveError() = tr("Couldn’t save the world info entry.", "无法保存世界书条目。")
-internal fun embeddedWorldInfoSaveError() = tr("Couldn’t update the card’s world info entry.", "无法更新卡内世界书条目。")
+internal fun embeddedWorldInfoSaveError() = tr("Couldn’t update the card’s world info.", "无法更新卡内世界书。")
 
 internal fun memorySaveError() = tr("Couldn’t save the conversation memory.", "无法保存会话记忆。")
 

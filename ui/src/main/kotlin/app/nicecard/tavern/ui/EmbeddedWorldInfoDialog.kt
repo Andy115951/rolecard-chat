@@ -28,10 +28,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import app.nicecard.tavern.CharacterCard
 import app.nicecard.tavern.EmbeddedLoreEdit
 import app.nicecard.tavern.EmbeddedLoreEntry
 import app.nicecard.tavern.SavedCharacterEditor
 import app.nicecard.tavern.WorldInfoEntry
+import app.nicecard.tavern.WorldInfoSettings
 import app.nicecard.tavern.editableDetails
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -48,8 +50,7 @@ internal data class EmbeddedWorldInfoLabels(
 )
 
 internal data class EmbeddedWorldInfoControls(
-    val entries: List<EmbeddedLoreEntry>,
-    val canAdd: Boolean,
+    val card: CharacterCard,
     val error: String?,
     val edit: (EmbeddedLoreEdit, () -> Unit) -> Unit,
 )
@@ -94,8 +95,7 @@ internal fun SavedCardWorldInfoDialog(
     var failed by remember { mutableStateOf(false) }
     EmbeddedWorldInfoDialog(
         controls = EmbeddedWorldInfoControls(
-            entries = editor.card.embeddedLore,
-            canAdd = editor.card.canAddEmbeddedLore,
+            card = editor.card,
             error = saveError.takeIf { failed },
             edit = { change, onSaved ->
                 if (!saving) {
@@ -131,8 +131,22 @@ internal fun EmbeddedWorldInfoDialog(
     var search by rememberSaveable { mutableStateOf("") }
     var selectedIndex by rememberSaveable { mutableStateOf<Int?>(null) }
     var editing by rememberSaveable { mutableStateOf(false) }
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
     val embedded = labels.embedded
-    val selected = controls.entries.firstOrNull { it.index == selectedIndex }
+    val card = controls.card
+    val entries = card.embeddedLore
+    val selected = entries.firstOrNull { it.index == selectedIndex }
+    if (settingsOpen && card.canEditEmbeddedLoreSettings) {
+        WorldInfoSettingsDialog(
+            settings = WorldInfoSettings(card.scanDepth, card.recursiveLore),
+            labels = labels,
+            saving = saving,
+            error = controls.error,
+            close = { settingsOpen = false },
+            save = { controls.edit(EmbeddedLoreEdit.SetBookSettings(it)) { settingsOpen = false } },
+        )
+        return
+    }
     if (editing) {
         WorldInfoEntryDialog(
             entry = selected?.let { WorldInfoEntry(it.index.toString(), it.editableDetails()) },
@@ -156,7 +170,6 @@ internal fun EmbeddedWorldInfoDialog(
                     }
                 }
             },
-            embedded = true,
         )
         return
     }
@@ -169,7 +182,7 @@ internal fun EmbeddedWorldInfoDialog(
         text = {
             if (selected == null) {
                 val query = search.trim()
-                val matching = controls.entries.filter { entry ->
+                val matching = entries.filter { entry ->
                     entry.displayTitle(embedded).contains(query, ignoreCase = true) ||
                         entry.content.contains(query, ignoreCase = true) ||
                         entry.keywords.any { it.contains(query, ignoreCase = true) } ||
@@ -177,14 +190,21 @@ internal fun EmbeddedWorldInfoDialog(
                 }
                 LazyColumn(Modifier.heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     item { Text(embedded.scope, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    if (!controls.canAdd) item {
+                    if (card.canEditEmbeddedLoreSettings) item {
+                        TextButton(
+                            onClick = { settingsOpen = true },
+                            enabled = !saving,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(labels.book.title) }
+                    }
+                    if (!card.canAddEmbeddedLore) item {
                         Text(embedded.cannotAdd, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    if (controls.entries.size > 1 || search.isNotEmpty()) item {
+                    if (entries.size > 1 || search.isNotEmpty()) item {
                         ConversationSearchField(search, { search = it }, labels.search, labels.clear)
                     }
                     if (matching.isEmpty()) item {
-                        Text(if (controls.entries.isEmpty()) labels.empty else labels.noMatches)
+                        Text(if (entries.isEmpty()) labels.empty else labels.noMatches)
                     }
                     items(matching, key = { it.index }) { entry ->
                         DropdownMenuItem(
@@ -244,17 +264,17 @@ internal fun EmbeddedWorldInfoDialog(
                     enabled = !saving,
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) { Text(if (selected.enabled) embedded.disable else embedded.enable) }
-                controls.canAdd -> TextButton(
+                card.canAddEmbeddedLore -> TextButton(
                     onClick = { editing = true },
                     enabled = !saving,
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) { Text(labels.entry.add) }
-                else -> TextButton(onClick = back, modifier = Modifier.heightIn(min = 48.dp)) {
+                else -> TextButton(onClick = back, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(labels.source.back)
                 }
             }
         },
-        dismissButton = if (selected == null && !controls.canAdd) null else {
+        dismissButton = if (selected == null && !card.canAddEmbeddedLore) null else {
             {
                 TextButton(onClick = dismiss, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(labels.source.back)

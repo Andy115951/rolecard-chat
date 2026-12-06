@@ -386,7 +386,7 @@ class CharacterCardsTest {
         val gate = JSONObject("""
             {"id":8,"keys":["gate"],"secondary_keys":["moon"],"selective":true,
              "content":"The gate opens at dusk.","name":"Gate note","comment":"Gate memo","insertion_order":17,
-             "extensions":{"scan_depth":2,"selectiveLogic":0,"fixture_rule":"preserve"}}
+             "extensions":{"scan_depth":2,"selectiveLogic":0,"position":18,"fixture_rule":"preserve"}}
         """.trimIndent())
         val other = JSONObject("""{"id":9,"keys":["harbor"],"content":"The harbor is quiet."}""")
         val v2 = withEmbeddedEntries(fixture, other, gate)
@@ -395,6 +395,7 @@ class CharacterCardsTest {
         val source = pngWithCards("note" to note, "chara" to v2, "ccv3" to v3)
         val original = CharacterCards.read(source)
         val before = original.embeddedLore.first().editableDetails()
+        assertEquals(null, before.rules.position)
         assertEquals(WorldInfoMatching(scanDepth = 2, secondaryKeywords = listOf("moon")), before.rules.matching)
         val matching = WorldInfoMatching(
             caseSensitive = true, wholeWords = true, scanDepth = 1,
@@ -416,6 +417,7 @@ class CharacterCardsTest {
         assertEquals(17, stored.getInt("insertion_order"))
         val extensions = stored.getJSONObject("extensions")
         assertEquals("preserve", extensions.getString("fixture_rule"))
+        assertEquals(18, extensions.getInt("position"))
         assertEquals(1, extensions.getInt("scan_depth"))
         assertTrue(extensions.getBoolean("match_whole_words"))
         assertTrue(extensions.getBoolean("case_sensitive"))
@@ -440,6 +442,68 @@ class CharacterCardsTest {
         assertEquals(reset, resetCard.embeddedLore.first().editableDetails())
         assertTrue(chatContext(resetCard, olderMatch).any { edit.content in it.content })
         assertEquals(before, CharacterCards.read(source).embeddedLore.first().editableDetails())
+    }
+
+    @Test
+    fun authorsAdvancedEmbeddedRulesAndBookSettingsAcrossCardFormats() {
+        val v2 = CharacterCards.create("Iona", "A fictional archivist.", "")
+        val v3 = JSONObject(v2.decodeToString()).put("spec", "chara_card_v3").put("spec_version", "3.0")
+            .toString().encodeToByteArray()
+        val note = "Fictional portrait metadata".encodeToByteArray()
+        val png = pngWithCards("note" to note, "chara" to v2, "ccv3" to v3)
+        val bell = WorldInfoEntryDetails(
+            "Bell", listOf("bell"), "A brass lantern guides visitors.", true, false,
+            WorldInfoEntryRules(
+                position = LorePosition.InChat(1, LoreRole.Assistant),
+                matchSources = setOf(LoreSource.Persona),
+                generationTriggers = setOf(ChatGeneration.Regenerate.loreTrigger),
+            ),
+        )
+        val stairs = WorldInfoEntryDetails(
+            "Stairs", listOf("brass lantern"), "The tower stairs are clear.", true, false,
+            WorldInfoEntryRules(preventRecursion = true),
+        )
+        val door = WorldInfoEntryDetails("Door", listOf("tower stairs"), "The painted door opens.", true, false)
+        val direct = stairs.copy(title = "Direct only", content = "The tower window is open.",
+            rules = WorldInfoEntryRules(excludeRecursion = true))
+        val settings = EmbeddedLoreEdit.SetBookSettings(WorldInfoSettings(2, recursive = true))
+        val changes = listOf(settings) + listOf(bell, stairs, door, direct).map { EmbeddedLoreEdit.Add(it) }
+        fun applyChanges(source: ByteArray) = changes.fold(source, CharacterCards::applyLoreEdit)
+        val edited = applyChanges(png)
+        assertArrayEquals(pngWithCards("note" to note, "chara" to applyChanges(v2), "ccv3" to applyChanges(v3)), edited)
+        assertSame(edited, CharacterCards.applyLoreEdit(edited, settings))
+        assertThrows(IllegalArgumentException::class.java) {
+            CharacterCards.applyLoreEdit(edited, EmbeddedLoreEdit.SetBookSettings(WorldInfoSettings(-1, true)))
+        }
+
+        val history = listOf(ChatTurn("assistant", "The bell is quiet."), ChatTurn("user", "May I enter?"))
+        val zip = ByteArrayOutputStream().also { ChatBackups.write(it, ChatBackup(edited, history)) }
+        val restored = ChatBackups.read(zip.toByteArray().inputStream())
+        assertArrayEquals(edited, restored.originalCard)
+        val card = CharacterCards.read(requireNotNull(restored.originalCard))
+        assertEquals(2, card.scanDepth)
+        assertTrue(card.recursiveLore)
+        assertEquals(listOf(bell, stairs, door, direct), card.embeddedLore.map { it.editableDetails() })
+        val included = mutableListOf<IncludedLore>()
+        val request = chatContext(card, history, generation = ChatGeneration.Regenerate, onLoreIncluded = included::add)
+        assertEquals(listOf(history[0], ChatTurn("assistant", bell.content), history[1]), request.drop(1))
+        assertEquals(setOf("Bell", "Stairs"), included.map { it.title }.toSet())
+        assertTrue(request[0].content.contains(stairs.content))
+        assertFalse(chatContext(card, history).any { bell.content in it.content })
+        assertTrue(chatContext(card, history.takeLast(1), userPersona = "I carry a bell.",
+            generation = ChatGeneration.Regenerate).any { bell.content in it.content })
+        assertFalse(chatContext(card, history.takeLast(1), generation = ChatGeneration.Regenerate)
+            .any { bell.content in it.content })
+
+        val revised = bell.copy(rules = WorldInfoEntryRules(position = LorePosition.AfterCharacter))
+        val revisedBytes = CharacterCards.editEmbeddedLore(edited, 0, revised)
+        val nonrecursive = CharacterCards.read(CharacterCards.applyLoreEdit(
+            revisedBytes, EmbeddedLoreEdit.SetBookSettings(WorldInfoSettings(2, recursive = false)),
+        ))
+        assertEquals(revised, nonrecursive.embeddedLore.first().editableDetails())
+        val ordinary = chatContext(nonrecursive, history)
+        assertTrue(bell.content in ordinary.first().content)
+        assertFalse(stairs.content in ordinary.first().content)
     }
 
     @Test

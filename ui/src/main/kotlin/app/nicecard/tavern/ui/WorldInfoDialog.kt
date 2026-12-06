@@ -19,6 +19,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -305,7 +306,7 @@ internal fun WorldInfoDialog(
 }
 
 @Composable
-private fun WorldInfoSettingsDialog(
+internal fun WorldInfoSettingsDialog(
     settings: WorldInfoSettings,
     labels: WorldInfoLabels,
     saving: Boolean,
@@ -332,6 +333,7 @@ private fun WorldInfoSettingsDialog(
                     isError = updated == null,
                 )
                 WorldInfoToggle(labels.book.recursive, recursive, !saving) { recursive = it }
+                if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
@@ -359,7 +361,6 @@ internal fun WorldInfoEntryDialog(
     onDismiss: () -> Unit,
     onSave: (WorldInfoEntryDetails) -> Unit,
     onRemove: ((String) -> Unit)? = null,
-    embedded: Boolean = false,
 ) {
     val initial = entry?.details
     val initialKeywords = initial?.keywords.orEmpty().joinToString("\n")
@@ -471,7 +472,7 @@ internal fun WorldInfoEntryDialog(
                         enabled = !saving && (!showMatching || !invalidScanDepth && !invalidSecondary),
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(if (showMatching) labels.matching.hide else labels.matching.show) }
-                    if (!embedded) TextButton(
+                    TextButton(
                         onClick = { focus.clearFocus(); showRules = !showRules },
                         enabled = !saving && (!showRules || !invalidDepth && !invalidActions),
                         modifier = Modifier.heightIn(min = 48.dp),
@@ -501,7 +502,7 @@ internal fun WorldInfoEntryDialog(
                         )
                     }
                 }
-                if (!embedded && showRules) {
+                if (showRules) {
                     val ruleLabels = labels.rules
                     val anchor = remember { BringIntoViewRequester() }
                     Text(ruleLabels.position, Modifier.bringIntoViewRequester(anchor), style = MaterialTheme.typography.titleSmall)
