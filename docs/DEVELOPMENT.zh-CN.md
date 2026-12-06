@@ -26,6 +26,8 @@ UI 使用 Kotlin 和 Jetpack Compose，会话用 Room 存储，连接配置用 A
 
 ## 跨端预览验收
 
+- 选择「Gemini (Google)」，检查预设、密钥提示和输出设置。用本地模拟服务核对认证请求头、分页查找模型、流式正文和无效密钥提示。比对角色开场及续写在请求预览和实际请求中的系统指令及聊天历史。收到正文后中断流，确认应用保留已收到的文字。核对已有 Gemini OpenAI 兼容地址沿用原请求格式。[Gemini 生成内容](https://aistudio.google.com/api-reference/generate-content/stream-generate-content) · [模型列表接口](https://aistudio.google.com/api-reference/models/list-models)
+
 - 选择「Claude (Anthropic)」，核对预填地址和模型。使用本地模拟服务验证原生认证请求头、分页模型列表、测试连接和流式正文。比较角色开场、指定位置的系统指令和续写在请求预览与原生请求中的内容，核对输出上限和 Claude 的采样设置。收到正文后中断流，确认应用会保存已收到的文字并可续写。用同一份设置检查现有 OpenAI 兼容连接。[Claude API 版本](https://platform.claude.com/docs/en/api/versioning) · [流式响应](https://platform.claude.com/docs/en/build-with-claude/streaming)
 
 - 复制虚构的 V2 或 V3 角色卡，在角色库选择「导入卡片 → 粘贴角色卡 JSON」。再试一次带 Markdown 代码围栏的 JSON。预览后取消，核对角色库和聊天列表。重新粘贴并保存，从角色库重新打开卡片并开始聊天。粘贴普通文字时，核对导入提示。

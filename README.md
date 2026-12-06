@@ -20,13 +20,15 @@ Android uses Kotlin, Jetpack Compose, and Room. The Mac preview uses Compose Mul
 
 Use JDK 21 and Android SDK Platform 36. Run `./gradlew :app:assembleDebug :app:testDebugUnitTest` from the checkout. The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
-Start a chat directly or try the [fictional V2 card](app/src/test/resources/moonlit-archive.json). Choose DeepSeek, OpenAI, Claude (Anthropic), OpenRouter, or SiliconFlow to prefill the endpoint and model. Bring your own API key, or select Custom to enter an OpenAI-compatible HTTPS endpoint.
+Start a chat directly or try the [fictional V2 card](app/src/test/resources/moonlit-archive.json). Choose DeepSeek, OpenAI, Claude (Anthropic), Gemini (Google), OpenRouter, or SiliconFlow to prefill the endpoint and model. Bring your own API key, or select Custom to enter an OpenAI-compatible HTTPS endpoint.
 
 Choose **New group chat** on the home screen to add two or more cards from your library or recent character chats. The first character you select replies by default. Starting the group saves its speakers and opens a blank chat. When you’re ready, send your first message or use **Send options → Let several characters reply**.
 
 In **Model connection**, choose **Test connection** to check whether the model can return a usable reply and finish the response. The test sends one short prompt, which may use provider credits. Your saved settings and chats stay separate from the test.
 
 Select **Claude (Anthropic)** and enter a Claude Console workspace API key to connect directly to Claude. The preset starts with Claude Haiku 5.5. Use **Find models** to pick a model available to your key, or enter its ID. Direct Claude chats use Claude’s sampling settings and an output limit of 4,096 tokens when the chat’s limit field is blank. [Claude Messages API](https://platform.claude.com/docs/en/api/messages/create) · [Claude model IDs](https://platform.claude.com/docs/en/models/overview)
+
+Select **Gemini (Google)** and enter a Google AI Studio API key to connect to the Gemini Developer API. The preset starts with Gemini 3.5 Flash-Lite. You can use **Find models** or enter a model ID. Direct Gemini chats use Gemini’s sampling settings. Set an output limit for the chat or leave it blank to use the selected model’s default. [Gemini 3.5 Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite) · [Gemini streaming API](https://aistudio.google.com/api-reference/generate-content/stream-generate-content)
 
 Once you enter a service address and key, **Find models** lets you search and select a model ID from the service’s list. Correct any address, model ID, or key errors shown beside the corresponding field. The selection fills the form. Use **Save connection** to apply it. Services without a model list can use a manually entered model ID.
 

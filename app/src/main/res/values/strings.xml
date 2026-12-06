@@ -182,6 +182,8 @@
     <string name="generation_hint">Leave temperature or output limit blank to use the model default.</string>
     <string name="generation_claude_hint">Leave the output limit blank to use %1$,d tokens.</string>
     <string name="generation_claude_sampling">Claude uses its own sampling settings.</string>
+    <string name="generation_gemini_sampling">Gemini uses its own sampling settings.</string>
+    <string name="generation_output_default">Leave the output limit blank to use the model default.</string>
     <string name="generation_presets">Generation presets</string>
     <string name="save_generation_preset">Save as preset</string>
     <string name="generation_preset_name">Preset name</string>
@@ -466,6 +468,8 @@
     <string name="provider_openai">OpenAI</string>
     <string name="provider_anthropic">Claude (Anthropic)</string>
     <string name="provider_anthropic_key_hint">Use an API key from Claude Console.</string>
+    <string name="provider_gemini">Gemini (Google)</string>
+    <string name="provider_gemini_key_hint">Use an API key from Google AI Studio.</string>
     <string name="provider_openrouter">OpenRouter</string>
     <string name="provider_siliconflow">SiliconFlow</string>
     <string name="provider_custom">Custom</string>
@@ -496,6 +500,7 @@
     <string name="connection_address_invalid">Enter an HTTPS address without credentials, a query, or a fragment.</string>
     <string name="connection_model_required">Enter a model ID or choose one with Find models.</string>
     <string name="connection_model_too_long">The model ID is too long.</string>
+    <string name="connection_gemini_model_format">Enter a Gemini model ID, such as gemini-3.5-flash-lite.</string>
     <string name="connection_key_required">Enter the API key for this service.</string>
     <string name="connection_key_invalid">Check that you copied only the API key, without spaces.</string>
     <string name="error_profile">Check the HTTPS address, model ID and API key.</string>
@@ -505,6 +510,7 @@
     <string name="error_request_size">This request exceeds the service’s size limit. Choose a shorter chat history or shorten the message.</string>
     <string name="error_rate">The service is limiting requests. Try again later.</string>
     <string name="error_empty">The model returned an empty reply. Try again or change the model.</string>
+    <string name="error_gemini_blocked">Gemini blocked this reply. Edit the message and try again.</string>
     <string name="error_network">Couldn’t reach the service. Check your connection and API address.</string>
     <string name="error_reply">The service didn’t finish the reply. You can retry your last message.</string>
     <string name="chat_options">More</string>

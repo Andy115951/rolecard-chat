@@ -11,14 +11,20 @@ enum class ConnectionInputError(val field: ConnectionField) {
     Address(ConnectionField.Address),
     ModelRequired(ConnectionField.Model),
     ModelTooLong(ConnectionField.Model),
+    ModelFormat(ConnectionField.Model),
     KeyRequired(ConnectionField.ApiKey),
     KeyFormat(ConnectionField.ApiKey),
 }
 
 class ModelEndpoint(val address: HttpUrl, val apiKey: String) {
+    internal val protocol: ModelProtocol get() = address.modelProtocol
     val modelsUrl: HttpUrl
         get() {
-            if (address.usesClaudeMessages) return address.newBuilder().encodedPath("/v1/models").build()
+            when (protocol) {
+                ModelProtocol.Claude -> return address.newBuilder().encodedPath("/v1/models").build()
+                ModelProtocol.Gemini -> return address.newBuilder().encodedPath("/v1beta/models").build()
+                ModelProtocol.OpenAI -> Unit
+            }
             val segments = address.pathSegments.dropLastWhile(String::isEmpty)
             val prefix = if (segments.takeLast(2) == listOf("chat", "completions")) segments.dropLast(2) else segments
             val base = address.newBuilder()

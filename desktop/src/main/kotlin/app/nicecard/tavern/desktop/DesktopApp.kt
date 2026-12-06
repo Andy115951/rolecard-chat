@@ -1755,8 +1755,7 @@ private fun ColumnScope.ChatPane(
         initial = active.backup.generationSettings,
         labels = generationSettingsLabels(
             forNewChats = false,
-            showThinking = state.connection?.supportsDeepSeekThinking == true,
-            claude = state.connection?.usesClaudeMessages == true,
+            connection = state.connection,
         ),
         presets = generationPresetControls(tavern),
         saving = state.busy,
@@ -2021,21 +2020,32 @@ private fun generationPresetControls(tavern: DesktopTavern) = GenerationPresetCo
     remove = tavern::removeGenerationPreset,
 )
 
-private fun generationSettingsLabels(forNewChats: Boolean, showThinking: Boolean = false, claude: Boolean = false) = GenerationSettingsLabels(
+private fun generationSettingsLabels(forNewChats: Boolean, connection: ModelConnection? = null) = GenerationSettingsLabels(
     title = if (forNewChats) tr("New chat defaults", "新会话默认设置") else tr("Generation settings", "生成设置"),
-    hint = if (claude) {
-        val tokens = NumberFormat.getIntegerInstance().format(CLAUDE_DEFAULT_MAX_OUTPUT_TOKENS)
-        tr("Leave the output limit blank to use $tokens tokens.", "输出上限留空时使用 $tokens Token。")
-    } else if (forNewChats) tr(
-        "New free and character chats start with these settings. Leave fields blank to use the model defaults.",
-        "新开的自由聊天和角色会话会带入这些设置。温度或输出上限留空时，使用模型默认值。",
-    ) else tr(
-        "Leave temperature or output limit blank to use the model default.",
-        "温度或输出上限留空时，使用模型默认值。",
-    ),
+    hint = when {
+        connection?.usesClaudeMessages == true -> {
+            val tokens = NumberFormat.getIntegerInstance().format(CLAUDE_DEFAULT_MAX_OUTPUT_TOKENS)
+            tr("Leave the output limit blank to use $tokens tokens.", "输出上限留空时使用 $tokens Token。")
+        }
+        connection?.usesGeminiContent == true -> tr(
+            "Leave the output limit blank to use the model default.", "输出上限留空时使用模型默认值。",
+        )
+        forNewChats -> tr(
+            "New free and character chats start with these settings. Leave fields blank to use the model defaults.",
+            "新开的自由聊天和角色会话会带入这些设置。温度或输出上限留空时，使用模型默认值。",
+        )
+        else -> tr(
+            "Leave temperature or output limit blank to use the model default.",
+            "温度或输出上限留空时，使用模型默认值。",
+        )
+    },
     temperature = tr("Temperature", "温度"),
     temperatureHint = tr("Higher values can make replies more varied.", "值越高，回复通常越多变。"),
-    fixedTemperatureHint = if (claude) tr("Claude uses its own sampling settings.", "Claude 使用自己的采样设置。") else null,
+    fixedTemperatureHint = when {
+        connection?.usesClaudeMessages == true -> tr("Claude uses its own sampling settings.", "Claude 使用自己的采样设置。")
+        connection?.usesGeminiContent == true -> tr("Gemini uses its own sampling settings.", "Gemini 使用自己的采样设置。")
+        else -> null
+    },
     invalidTemperature = tr("Enter a number from 0 to 2.", "请输入 0 到 2 之间的数字。"),
     maxOutputTokens = tr("Maximum output tokens", "输出 Token 上限"),
     maxOutputTokensHint = tr("This limit can include reasoning tokens.", "这个上限可能包含推理 Token。"),
@@ -2057,7 +2067,7 @@ private fun generationSettingsLabels(forNewChats: Boolean, showThinking: Boolean
     },
     save = tr("Save", "保存"),
     cancel = tr("Cancel", "取消"),
-    deepSeekThinking = if (showThinking) DeepSeekThinkingLabels(
+    deepSeekThinking = if (connection?.supportsDeepSeekThinking == true) DeepSeekThinkingLabels(
         title = tr("DeepSeek thinking", "DeepSeek 推理模式"),
         hint = tr(
             "Thinking can take longer. DeepSeek applies the temperature setting when thinking is off.",
@@ -2162,9 +2172,11 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                             "Saving a new key updates all models at this address.",
                             "保存新密钥时，该地址下所有模型都会更新。",
                         )
-                    } ?: if (preset == ModelPreset.Anthropic) tr(
-                        "Use an API key from Claude Console.", "使用在 Claude Console 创建的 API Key。",
-                    ) else null,
+                    } ?: when (preset) {
+                        ModelPreset.Anthropic -> tr("Use an API key from Claude Console.", "使用在 Claude Console 创建的 API Key。")
+                        ModelPreset.Gemini -> tr("Use an API key from Google AI Studio.", "使用在 Google AI Studio 创建的 API Key。")
+                        else -> null
+                    },
                     errorText = { it.message() },
                     changeAddress = { address = it; resetValidation() },
                     changeModel = { model = it; resetValidation() },
@@ -2255,6 +2267,7 @@ private fun ConnectionInputError.message(): String = when (this) {
     )
     ConnectionInputError.ModelRequired -> tr("Enter a model ID or choose one with Find models.", "请填写模型 ID，或点「查找模型」选择。")
     ConnectionInputError.ModelTooLong -> tr("The model ID is too long.", "模型 ID 太长了。")
+    ConnectionInputError.ModelFormat -> tr("Enter a Gemini model ID, such as gemini-3.5-flash-lite.", "请输入 Gemini 模型 ID，例如 gemini-3.5-flash-lite。")
     ConnectionInputError.KeyRequired -> tr("Enter the API key for this service.", "请填写此服务的 API Key。")
     ConnectionInputError.KeyFormat -> tr("Check that you copied only the API key, without spaces.", "请只复制 API Key 本身，去掉其中的空格。")
 }
@@ -2447,6 +2460,7 @@ private fun connectionName(profile: ModelConnection): String {
 
 private fun providerName(provider: ModelPreset): String = when (provider) {
     ModelPreset.Anthropic -> "Claude (Anthropic)"
+    ModelPreset.Gemini -> "Gemini (Google)"
     ModelPreset.Custom -> tr("Custom", "自定义")
     ModelPreset.SiliconFlow -> tr("SiliconFlow", "硅基流动")
     else -> provider.name

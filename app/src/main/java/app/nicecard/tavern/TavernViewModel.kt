@@ -1748,6 +1748,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         "request_size" -> R.string.error_request_size
                         "generation_settings" -> R.string.error_generation_rejected
                         "output_limit" -> R.string.error_output_limit
+                        "gemini_blocked" -> R.string.error_gemini_blocked
                         "reply_size" -> R.string.error_reply_size
                         "rate" -> R.string.error_rate
                         "empty" -> R.string.error_empty

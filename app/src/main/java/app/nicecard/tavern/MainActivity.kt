@@ -2038,8 +2038,7 @@ private fun ConversationScreen(
         initial = chat.conversation.generationSettings(),
         labels = generationSettingsLabels(
             forNewChats = false,
-            showThinking = state.connection?.supportsDeepSeekThinking == true,
-            claude = state.connection?.usesClaudeMessages == true,
+            connection = state.connection,
         ),
         presets = generationPresetControls(tavern),
         saving = state.working,
@@ -2519,13 +2518,21 @@ private fun generationPresetControls(tavern: TavernViewModel) = GenerationPreset
 )
 
 @Composable
-private fun generationSettingsLabels(forNewChats: Boolean, showThinking: Boolean = false, claude: Boolean = false) = GenerationSettingsLabels(
+private fun generationSettingsLabels(forNewChats: Boolean, connection: ModelConnection? = null) = GenerationSettingsLabels(
     title = stringResource(if (forNewChats) R.string.new_chat_generation else R.string.generation_settings),
-    hint = if (claude) stringResource(R.string.generation_claude_hint, CLAUDE_DEFAULT_MAX_OUTPUT_TOKENS)
-    else stringResource(if (forNewChats) R.string.new_chat_generation_hint else R.string.generation_hint),
+    hint = when {
+        connection?.usesClaudeMessages == true -> stringResource(R.string.generation_claude_hint, CLAUDE_DEFAULT_MAX_OUTPUT_TOKENS)
+        connection?.usesGeminiContent == true -> stringResource(R.string.generation_output_default)
+        forNewChats -> stringResource(R.string.new_chat_generation_hint)
+        else -> stringResource(R.string.generation_hint)
+    },
     temperature = stringResource(R.string.generation_temperature),
     temperatureHint = stringResource(R.string.generation_temperature_hint),
-    fixedTemperatureHint = if (claude) stringResource(R.string.generation_claude_sampling) else null,
+    fixedTemperatureHint = when {
+        connection?.usesClaudeMessages == true -> stringResource(R.string.generation_claude_sampling)
+        connection?.usesGeminiContent == true -> stringResource(R.string.generation_gemini_sampling)
+        else -> null
+    },
     invalidTemperature = stringResource(R.string.generation_invalid_temperature),
     maxOutputTokens = stringResource(R.string.generation_max_output_tokens),
     maxOutputTokensHint = stringResource(R.string.generation_max_output_hint),
@@ -2543,7 +2550,7 @@ private fun generationSettingsLabels(forNewChats: Boolean, showThinking: Boolean
     },
     save = stringResource(R.string.save_chat_title),
     cancel = stringResource(R.string.cancel),
-    deepSeekThinking = if (showThinking) DeepSeekThinkingLabels(
+    deepSeekThinking = if (connection?.supportsDeepSeekThinking == true) DeepSeekThinkingLabels(
         title = stringResource(R.string.generation_deepseek_thinking),
         hint = stringResource(R.string.generation_deepseek_thinking_hint),
         option = { choice ->
@@ -2663,7 +2670,11 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                 keyLabel = stringResource(R.string.api_key),
                 keyHint = existingKey?.let {
                     stringResource(if (apiKey.isBlank()) R.string.saved_api_key else R.string.replace_api_key)
-                } ?: if (provider == ModelPreset.Anthropic) stringResource(R.string.provider_anthropic_key_hint) else null,
+                } ?: when (provider) {
+                    ModelPreset.Anthropic -> stringResource(R.string.provider_anthropic_key_hint)
+                    ModelPreset.Gemini -> stringResource(R.string.provider_gemini_key_hint)
+                    else -> null
+                },
                 errorText = { stringResource(it.message()) },
                 changeAddress = { address = it; resetValidation() },
                 changeModel = { model = it; resetValidation() },
@@ -2740,6 +2751,7 @@ private fun ConnectionInputError.message(): Int = when (this) {
     ConnectionInputError.Address -> R.string.connection_address_invalid
     ConnectionInputError.ModelRequired -> R.string.connection_model_required
     ConnectionInputError.ModelTooLong -> R.string.connection_model_too_long
+    ConnectionInputError.ModelFormat -> R.string.connection_gemini_model_format
     ConnectionInputError.KeyRequired -> R.string.connection_key_required
     ConnectionInputError.KeyFormat -> R.string.connection_key_invalid
 }

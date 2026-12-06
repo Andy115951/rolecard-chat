@@ -109,8 +109,11 @@ class ChatPrompt(
         val hasLore = worldInfo != null || currentCard?.let { it.embeddedLore.isNotEmpty() || it.lore.isNotEmpty() } == true
         val included = mutableListOf<IncludedLore>()
         val messages = request(turns, action.generation, replyAs, included::add)
-        val request = if (connection?.usesClaudeMessages == true) claudeRequestTurns(messages, connection.model)
-        else modelRequestTurns(messages)
+        val request = when (connection?.protocol) {
+            ModelProtocol.Claude -> claudeRequestTurns(messages, connection.model)
+            ModelProtocol.Gemini -> geminiRequestTurns(messages)
+            else -> modelRequestTurns(messages)
+        }
         return ChatRequestPreview(action, request, included.takeIf { hasLore }, worldInfoName)
     }
 }

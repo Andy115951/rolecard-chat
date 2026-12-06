@@ -30,7 +30,9 @@ data class ConnectionId(val address: HttpUrl, val model: String)
 
 class ModelConnection(val address: HttpUrl, val model: String, val apiKey: String) {
     val id: ConnectionId get() = ConnectionId(address, model)
-    val usesClaudeMessages: Boolean get() = address.usesClaudeMessages
+    internal val protocol: ModelProtocol get() = address.modelProtocol
+    val usesClaudeMessages: Boolean get() = protocol == ModelProtocol.Claude
+    val usesGeminiContent: Boolean get() = protocol == ModelProtocol.Gemini
     val supportsDeepSeekThinking: Boolean
         get() = address.isHttps && address.host == "api.deepseek.com" && address.port == 443 &&
             (model == "deepseek-flash" || model == "deepseek-v4-pro")
@@ -40,7 +42,14 @@ class ModelConnection(val address: HttpUrl, val model: String, val apiKey: Strin
     }
     val chatUrl: HttpUrl
         get() {
-            if (usesClaudeMessages) return address.newBuilder().encodedPath("/v1/messages").build()
+            when (protocol) {
+                ModelProtocol.Claude -> return address.newBuilder().encodedPath("/v1/messages").build()
+                ModelProtocol.Gemini -> return address.newBuilder().encodedPath("/v1beta/models")
+                    .addPathSegment("${bareGeminiModel(model)}:streamGenerateContent")
+                    .addQueryParameter("alt", "sse")
+                    .build()
+                ModelProtocol.OpenAI -> Unit
+            }
             val segments = address.pathSegments.filter { it.isNotEmpty() }
             if (segments.takeLast(2) == listOf("chat", "completions")) return address
             val base = address.newBuilder()
@@ -59,7 +68,7 @@ class ModelConnection(val address: HttpUrl, val model: String, val apiKey: Strin
         ): ConnectionInputError? {
             val endpointError = ModelEndpoint.inputError(address, apiKey, saved)
             return if (endpointError == ConnectionInputError.Address) endpointError
-            else modelError(model.trim()) ?: endpointError
+            else modelError(model.trim(), address.trim().toHttpUrlOrNull()?.modelProtocol) ?: endpointError
         }
 
         fun parse(
@@ -69,14 +78,15 @@ class ModelConnection(val address: HttpUrl, val model: String, val apiKey: Strin
             saved: ModelConnection? = null,
         ): ModelConnection? {
             val name = model.trim()
-            if (modelError(name) != null) return null
             val endpoint = ModelEndpoint.parse(address, apiKey, saved) ?: return null
+            if (modelError(name, endpoint.protocol) != null) return null
             return ModelConnection(endpoint.address, name, endpoint.apiKey)
         }
 
-        private fun modelError(name: String): ConnectionInputError? = when {
+        private fun modelError(name: String, protocol: ModelProtocol?): ConnectionInputError? = when {
             name.isEmpty() -> ConnectionInputError.ModelRequired
             name.length > MAX_MODEL_ID_LENGTH -> ConnectionInputError.ModelTooLong
+            protocol == ModelProtocol.Gemini && !validGeminiModel(name) -> ConnectionInputError.ModelFormat
             else -> null
         }
     }
@@ -104,7 +114,8 @@ class ModelClient(
 ) {
     suspend fun testConnection(config: ModelConnection): ConnectionTest = try {
         withTimeoutOrNull(25_000) {
-            val generation = if (config.usesClaudeMessages) GenerationSettings(maxOutputTokens = 1024) else GenerationSettings()
+            val generation = if (config.protocol == ModelProtocol.OpenAI) GenerationSettings()
+            else GenerationSettings(maxOutputTokens = 1024)
             reply(config, listOf(ChatTurn("user", "Reply with OK.")), generation).collect()
             ConnectionTest.Passed
         } ?: ConnectionTest.Timeout
@@ -139,21 +150,30 @@ class ModelClient(
     }
 
     private suspend fun requestModelIds(endpoint: ModelEndpoint): List<String> {
-        val native = endpoint.address.usesClaudeMessages
+        val protocol = endpoint.protocol
         val ids = mutableSetOf<String>()
         val seenCursors = mutableSetOf<String>()
         var after: String? = null
         do {
             val url = endpoint.modelsUrl.newBuilder().apply {
-                if (native) addQueryParameter("limit", "1000")
-                after?.let { addQueryParameter("after_id", it) }
+                when (protocol) {
+                    ModelProtocol.Claude -> {
+                        addQueryParameter("limit", "1000")
+                        after?.let { addQueryParameter("after_id", it) }
+                    }
+                    ModelProtocol.Gemini -> {
+                        addQueryParameter("pageSize", "1000")
+                        after?.let { addQueryParameter("pageToken", it) }
+                    }
+                    ModelProtocol.OpenAI -> Unit
+                }
             }.build()
             val request = Request.Builder().url(url)
-                .authenticateModel(endpoint.address, endpoint.apiKey)
+                .authenticateModel(protocol, endpoint.apiKey)
                 .header("Accept", "application/json")
                 .get()
                 .build()
-            val page = execute<ModelPage>(request) { response, emit -> emit(readModels(response, native)) }.first()
+            val page = execute<ModelPage>(request) { response, emit -> emit(readModels(response, protocol)) }.first()
             ids += page.ids
             after = page.after?.also { if (!seenCursors.add(it)) throw ModelError("model_list") }
         } while (after != null)
@@ -171,14 +191,15 @@ class ModelClient(
         turns: List<ChatTurn>,
         generation: GenerationSettings = GenerationSettings(),
     ): Flow<ReplyUpdate> {
+        val protocol = config.protocol
         val effective = generation.copy(
-            temperature = generation.temperature.takeUnless { config.usesClaudeMessages },
+            temperature = generation.temperature.takeIf { protocol == ModelProtocol.OpenAI },
             deepSeekThinking = generation.deepSeekThinking.takeIf { config.supportsDeepSeekThinking } ?: DeepSeekThinking.Default,
         )
-        val data = if (config.usesClaudeMessages) {
-            claudeRequest(config, turns, effective.maxOutputTokens)
-        } else {
-            JSONObject().put("model", config.model).put("stream", true).put("messages", requestMessages(turns)).apply {
+        val data = when (protocol) {
+            ModelProtocol.Claude -> claudeRequest(config, turns, effective.maxOutputTokens)
+            ModelProtocol.Gemini -> geminiRequest(turns, effective.maxOutputTokens)
+            ModelProtocol.OpenAI -> JSONObject().put("model", config.model).put("stream", true).put("messages", requestMessages(turns)).apply {
                 effective.deepSeekThinking.storedId?.let { put("thinking", JSONObject().put("type", it)) }
                 effective.temperature?.let { put("temperature", it) }
                 effective.maxOutputTokens?.let { limit ->
@@ -188,16 +209,23 @@ class ModelClient(
             }
         }
         val request = Request.Builder().url(config.chatUrl)
-            .authenticateModel(config.address, config.apiKey)
+            .authenticateModel(protocol, config.apiKey)
             .header("Accept", "text/event-stream")
             .post(data.toString().toRequestBody("application/json".toMediaType())).build()
         return execute<ReplyUpdate>(request) { response, emit ->
+            if (protocol == ModelProtocol.Gemini && !response.isSuccessful) {
+                throw geminiHttpError(response, generationChanged = !effective.usesModelDefaults)
+            }
             if (!effective.usesModelDefaults && (response.code == 400 || response.code == 422)) {
                 throw ModelError("generation_settings")
             }
             requireSuccess(response)
             val body = response.body ?: throw ModelError("empty")
-            if (config.usesClaudeMessages) readClaudeReply(body, emit) else readReply(body, emit)
+            when (protocol) {
+                ModelProtocol.Claude -> readClaudeReply(body, emit)
+                ModelProtocol.Gemini -> readGeminiReply(body, emit)
+                ModelProtocol.OpenAI -> readReply(body, emit)
+            }
         }.buffer(Channel.UNLIMITED)
     }
 
@@ -225,23 +253,36 @@ class ModelClient(
 
     private data class ModelPage(val ids: Set<String>, val after: String?)
 
-    private fun readModels(response: Response, paginated: Boolean): ModelPage {
+    private fun readModels(response: Response, protocol: ModelProtocol): ModelPage {
         if (response.code == 405) throw ModelError("endpoint")
+        if (protocol == ModelProtocol.Gemini && !response.isSuccessful) throw geminiHttpError(response, generationChanged = false)
         requireSuccess(response)
         val source = response.body?.source() ?: throw ModelError("empty")
         if (source.request(8 * 1024 * 1024 + 1L)) throw ModelError("model_list")
         val document = JSONObject(source.readUtf8())
-        val records = document.getJSONArray("data")
+        val records = when (protocol) {
+            ModelProtocol.Gemini -> if (document.has("models")) document.getJSONArray("models") else JSONArray()
+            else -> document.getJSONArray("data")
+        }
         val ids = buildSet {
             repeat(records.length()) { index ->
-                val id = (records.optJSONObject(index)?.opt("id") as? String)?.trim() ?: return@repeat
+                val record = records.optJSONObject(index) ?: return@repeat
+                val id = if (protocol == ModelProtocol.Gemini) geminiCatalogId(record)
+                else (record.opt("id") as? String)?.trim()
+                if (id == null) return@repeat
                 if (id.length in 1..MAX_MODEL_ID_LENGTH && id.none { it.code < 32 || it.code == 127 }) add(id)
             }
         }
-        val after = if (paginated && document.optBoolean("has_more")) {
-            (document.opt("last_id") as? String)?.takeIf { it.length in 1..MAX_MODEL_ID_LENGTH }
-                ?: throw ModelError("model_list")
-        } else null
+        val after = when (protocol) {
+            ModelProtocol.OpenAI -> null
+            ModelProtocol.Claude -> if (document.optBoolean("has_more")) {
+                (document.opt("last_id") as? String)?.takeIf { it.length in 1..MAX_MODEL_ID_LENGTH }
+                    ?: throw ModelError("model_list")
+            } else null
+            ModelProtocol.Gemini -> (document.opt("nextPageToken") as? String)?.takeIf { it.isNotBlank() }?.also {
+                if (it.length > 4096) throw ModelError("model_list")
+            }
+        }
         return ModelPage(ids, after)
     }
 

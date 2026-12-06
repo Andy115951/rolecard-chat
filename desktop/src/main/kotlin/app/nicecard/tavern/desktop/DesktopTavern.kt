@@ -1264,6 +1264,7 @@ internal class DesktopTavern(
                     "reply_size" -> replySizeError()
                     "generation_settings" -> generationRejectedError()
                     "output_limit" -> outputLimitError()
+                    "gemini_blocked" -> tr("Gemini blocked this reply. Edit the message and try again.", "Gemini 拒绝生成这条回复。请修改消息再试。")
                     "endpoint" -> tr("Check the service address and model ID.", "请检查服务地址和模型 ID。")
                     "network" -> tr("Couldn’t reach the model service.", "无法连接模型服务。")
                     else -> tr("The reply didn’t finish. You can retry.", "回复未完成，可以重试。")

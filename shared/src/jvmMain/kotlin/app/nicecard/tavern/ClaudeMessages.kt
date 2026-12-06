@@ -1,7 +1,5 @@
 package app.nicecard.tavern
 
-import okhttp3.HttpUrl
-import okhttp3.Request
 import okhttp3.ResponseBody
 import org.json.JSONArray
 import org.json.JSONException
@@ -9,16 +7,7 @@ import org.json.JSONObject
 import java.io.IOException
 
 const val CLAUDE_DEFAULT_MAX_OUTPUT_TOKENS = 4096
-private const val CLAUDE_API_VERSION = "2026-10-21"
-
-internal val HttpUrl.usesClaudeMessages: Boolean
-    get() = isHttps && host == "api.anthropic.com" && port == 443 &&
-        encodedPath.trimEnd('/') in setOf("", "/v1", "/v1/messages")
-
-internal fun Request.Builder.authenticateModel(address: HttpUrl, key: String): Request.Builder =
-    if (address.usesClaudeMessages) {
-        header("x-api-key", key).header("anthropic-version", CLAUDE_API_VERSION)
-    } else header("Authorization", "Bearer $key")
+internal const val CLAUDE_API_VERSION = "2026-10-21"
 
 private val claudeModelsWithSystemTurns = setOf(
     "claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-opus-5", "claude-opus-4-8",
