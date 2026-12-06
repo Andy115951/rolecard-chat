@@ -58,6 +58,7 @@
     <string name="continue_character_file">选择角色卡文件</string>
     <string name="continue_character_empty">角色库里还没有卡片。</string>
     <string name="error_continue_character">无法用此角色卡续聊。请选择 PNG、JSON 或 CHARX 角色卡。</string>
+    <string name="start_fresh_with_settings">按当前设置新聊</string>
     <string name="new_character_chat">和此角色新聊</string>
     <string name="plain_chat">自由聊天</string>
     <string name="search_chats">搜索会话和消息</string>

@@ -46,7 +46,8 @@ import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.WorldInfoEntryDetails
 import app.nicecard.tavern.EmbeddedLoreEdit
 import app.nicecard.tavern.WorldInfoSettings
-import app.nicecard.tavern.renderOpening
+import app.nicecard.tavern.freshSetup
+import app.nicecard.tavern.withOpening
 import app.nicecard.tavern.cleanConversationTitle
 import app.nicecard.tavern.canExtendReply
 import app.nicecard.tavern.draftMemory
@@ -83,6 +84,8 @@ internal data class CardSelection(
     val initialRole: UserRole = UserRole(),
     val openingRole: UserRole = initialRole,
     val canSaveToLibrary: Boolean = false,
+    val setup: ChatBackup? = null,
+    val modelOverride: String? = null,
 )
 
 internal data class PendingLibraryRestore(val path: Path, val overview: LibraryBackupOverview)
@@ -351,6 +354,26 @@ internal class DesktopTavern(
         }
     }
 
+    fun startFreshWithSettings(): Job? {
+        val source = state.value.active ?: return null
+        return work(startFreshError()) {
+            if (!drafts.flush()) return@work
+            val backup = source.backup.freshSetup()
+            val card = source.card
+            if (card == null) {
+                openNew(withContext(Dispatchers.IO) { storage.create(backup, modelOverride = source.modelOverride) })
+            } else {
+                prepareCharacterChat(
+                    CardSelection(
+                        requireNotNull(backup.originalCard), card, UserRole(backup.userName, backup.userPersona),
+                        setup = backup, modelOverride = source.modelOverride,
+                    ),
+                    showCompatibility = false,
+                )
+            }
+        }
+    }
+
     suspend fun listCharacters(): List<LibraryCharacter<SessionSummary>> = withContext(Dispatchers.IO) {
         storage.savedCharacters.list(state.value.sessions) { storage.readOriginalCard(it.id) }
     }
@@ -495,15 +518,9 @@ internal class DesktopTavern(
     }
 
     private suspend fun createCharacterChat(selection: CardSelection, greeting: Int) {
-        val opening = selection.card.greetings.getOrNull(greeting)?.let {
-            selection.card.renderOpening(it, selection.openingRole.name, selection.openingRole.description)
-        }?.takeIf(String::isNotBlank)
-        val turns = opening?.let { listOf(ChatTurn("assistant", it)) }.orEmpty()
-        val backup = ChatBackup(
-            selection.bytes, turns, userName = selection.openingRole.name, userPersona = selection.openingRole.description,
-            generationSettings = state.value.newChatGeneration,
-        )
-        openNew(withContext(Dispatchers.IO) { storage.create(backup) })
+        val setup = selection.setup ?: ChatBackup(selection.bytes, emptyList(), generationSettings = state.value.newChatGeneration)
+        val backup = setup.withOpening(selection.card, greeting, selection.openingRole)
+        openNew(withContext(Dispatchers.IO) { storage.create(backup, modelOverride = selection.modelOverride) })
     }
 
     fun importConversation(path: Path, withCurrentCard: Boolean = false, onOpened: () -> Unit = {}): Job? =
@@ -1430,6 +1447,7 @@ internal fun editMessageError() = tr("Couldn’t save the edited message.", "无
 
 internal fun replyVersionSwitchError() = tr("Couldn’t switch replies.", "无法切换回复。")
 internal fun replyVersionDeleteError() = tr("Couldn’t delete this reply version.", "无法删除此回复版本。")
+private fun startFreshError() = tr("Couldn’t start a chat with these settings.", "无法按当前设置新聊。")
 internal fun branchChatError() = tr("Couldn’t create a branch from this message.", "无法从这条消息创建分支。")
 
 internal fun userRoleSaveError() = tr("Couldn’t save your role.", "无法保存你的角色设定。")

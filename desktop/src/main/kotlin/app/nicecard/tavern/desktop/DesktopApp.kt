@@ -1023,6 +1023,7 @@ private fun ColumnScope.ChatPane(
                         ChatOption.Memory -> memoryOpen = true
                         ChatOption.ReplyInstructions -> replyInstructionsOpen = true
                         ChatOption.Generation -> { focus.clearFocus(); generationOpen = true }
+                        ChatOption.StartFresh -> { focus.clearFocus(); tavern.startFreshWithSettings() }
                         ChatOption.RequestPreview -> { focus.clearFocus(); requestPreviewOpen = true }
                         ChatOption.WorldInfo -> { focus.clearFocus(); worldInfoOpen = true }
                         ChatOption.ToggleArchive -> tavern.setArchived(!active.summary.isArchived)
@@ -2069,6 +2070,7 @@ private fun chatOptionLabel(option: ChatOption, session: SessionSummary): String
     ChatOption.Memory -> tr("Conversation memory", "会话记忆")
     ChatOption.ReplyInstructions -> tr("Reply instructions", "回复要求")
     ChatOption.Generation -> tr("Generation settings", "生成设置")
+    ChatOption.StartFresh -> tr("New chat with these settings", "按当前设置新聊")
     ChatOption.RequestPreview -> tr("Request preview", "请求预览")
     ChatOption.WorldInfo -> tr("World info", "世界书")
     ChatOption.ExportBackup -> tr("Export chat backup", "导出聊天备份")

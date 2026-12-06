@@ -134,6 +134,8 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 - Display common Markdown in completed replies and keep the original turn text for storage, export, and full-message copying. Verify selection and code copying on a narrow screen. Use the CommonMark parser and render local text nodes. [CommonMark parser](https://github.com/commonmark/commonmark-java)
 - In a fictional reply, select a Markdown link with a different label and destination. Check the full address in the dialog, cancel once, then confirm and check the system handoff. Verify only HTTP and HTTPS destinations are actionable. Include a code block, a relative link, and an image label to check that they remain selectable as text.
 
+- In a fictional character conversation with two openings, custom generation settings, an attached world book, reply instructions, a model override and a pinned speaker, choose **New chat with these settings**. Cancel once, then choose the alternate opening. Check that the new chat uses the selected opening and settings and starts with an empty draft and story memory. Reopen the source chat to verify its draft and history. Repeat with a fictional free chat and verify that the new chat starts empty.
+
 ## Acceptance for an internal APK
 
 - From a clean install, open a card-free chat, connect a test model, and see a streaming reply.

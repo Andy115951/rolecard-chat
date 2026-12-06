@@ -30,6 +30,29 @@ data class ChatBackup(
     val preferredReplyCharacterId: String? = null,
 )
 
+fun ChatBackup.freshSetup(): ChatBackup = ChatBackup(
+    originalCard = originalCard,
+    turns = emptyList(),
+    userName = userName,
+    userPersona = userPersona,
+    worldInfo = worldInfo,
+    generationSettings = generationSettings,
+    replyInstructions = replyInstructions,
+    preferredReplyCharacterId = preferredReplyCharacterId,
+    replyCharacterCards = replyCharacterCards.filterKeys { it == preferredReplyCharacterId },
+)
+
+fun ChatBackup.withOpening(card: CharacterCard, greeting: Int, role: UserRole): ChatBackup {
+    val opening = card.greetings.getOrNull(greeting)
+        ?.let { card.renderOpening(it, role.name, role.description) }
+        ?.takeIf(String::isNotBlank)
+    return copy(
+        turns = opening?.let { listOf(ChatTurn("assistant", it)) }.orEmpty(),
+        userName = role.name,
+        userPersona = role.description,
+    )
+}
+
 data class ReplyVersion(val content: String, val speakerName: String? = null, val replyCharacterId: String? = null)
 
 const val MAX_REPLY_CHARACTER_BYTES = 8 * 1024 * 1024

@@ -1322,6 +1322,7 @@ private fun ConversationScreen(
                             ChatOption.Memory -> memoryOpen = true
                             ChatOption.ReplyInstructions -> replyInstructionsOpen = true
                             ChatOption.Generation -> { focus.clearFocus(); generationOpen = true }
+                            ChatOption.StartFresh -> { focus.clearFocus(); tavern.startFreshWithSettings() }
                             ChatOption.RequestPreview -> { focus.clearFocus(); requestPreviewOpen = true }
                             ChatOption.WorldInfo -> { focus.clearFocus(); worldInfoOpen = true }
                             ChatOption.ExportBackup -> export(ChatExportFormat.Backup)
@@ -2012,6 +2013,7 @@ private fun chatOptionLabel(option: ChatOption, conversation: Conversation): Int
     ChatOption.Memory -> R.string.conversation_memory
     ChatOption.ReplyInstructions -> R.string.reply_instructions
     ChatOption.Generation -> R.string.generation_settings
+    ChatOption.StartFresh -> R.string.start_fresh_with_settings
     ChatOption.RequestPreview -> R.string.request_preview
     ChatOption.WorldInfo -> R.string.world_info
     ChatOption.ExportBackup -> R.string.export_backup

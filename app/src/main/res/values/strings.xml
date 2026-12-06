@@ -58,6 +58,7 @@
     <string name="continue_character_file">Choose card file</string>
     <string name="continue_character_empty">The character library is empty.</string>
     <string name="error_continue_character">Couldn’t continue with this character. Choose a PNG, JSON, or CHARX card.</string>
+    <string name="start_fresh_with_settings">New chat with these settings</string>
     <string name="new_character_chat">New chat with this character</string>
     <string name="plain_chat">Free chat</string>
     <string name="search_chats">Search chats and messages</string>

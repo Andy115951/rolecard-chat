@@ -75,6 +75,8 @@ internal data class CardImport(
     val initialRole: UserRole = UserRole(),
     val openingRole: UserRole = initialRole,
     val canSaveToLibrary: Boolean = false,
+    val setup: ChatBackup? = null,
+    val modelOverride: String? = null,
 )
 
 internal enum class SendAction(val generation: ChatGeneration = ChatGeneration.Normal) {
@@ -369,6 +371,30 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
+    fun startFreshWithSettings(): Job? {
+        val state = ui.value
+        val chat = state.active ?: return null
+        return work(R.string.error_storage) {
+            val backup = withContext(Dispatchers.IO) {
+                storage.saveDraft(chat.conversation.id, ChatDraft(chat.lastUserIndex, state.draft), durable = true)
+                chat.toBackup(readCardBytes(chat.conversation), included = emptyList()).freshSetup()
+            }
+            val model = chat.conversation.modelOverride
+            val card = chat.card
+            if (card == null) {
+                openCreatedChat(backup, null, model)
+            } else {
+                prepareCharacterChat(
+                    CardImport(
+                        requireNotNull(backup.originalCard), card, UserRole(backup.userName, backup.userPersona),
+                        setup = backup, modelOverride = model,
+                    ),
+                    showPreview = false,
+                )
+            }
+        }
+    }
+
     suspend fun listCharacters(): List<LibraryCharacter<Conversation>> = withContext(Dispatchers.IO) {
         savedCharacters.list(ui.value.conversations.filterNot { it.isPlain }, ::readCardBytes)
     }
@@ -508,17 +534,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     }
 
     private suspend fun createChat(imported: CardImport, greeting: Int) {
-        val opening = imported.card.greetings.getOrNull(greeting)?.let {
-            imported.card.renderOpening(it, imported.openingRole.name, imported.openingRole.description)
-        }?.takeIf(String::isNotBlank)
-        val turns = opening?.let { listOf(ChatTurn("assistant", it)) }.orEmpty()
-        openCreatedChat(
-            ChatBackup(
-                imported.bytes, turns, userName = imported.openingRole.name, userPersona = imported.openingRole.description,
-                generationSettings = ui.value.newChatGeneration,
-            ),
-            imported.card,
-        )
+        val setup = imported.setup ?: ChatBackup(imported.bytes, emptyList(), generationSettings = ui.value.newChatGeneration)
+        val backup = setup.withOpening(imported.card, greeting, imported.openingRole)
+        openCreatedChat(backup, imported.card, imported.modelOverride)
     }
 
     fun startPlainChat() {

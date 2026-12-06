@@ -18,6 +18,7 @@ import app.nicecard.tavern.ChatImports
 import app.nicecard.tavern.ChatLibrary
 import app.nicecard.tavern.ChatPreviewAction
 import app.nicecard.tavern.ChatTurn
+import app.nicecard.tavern.ReplyCharacterCard
 import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.ConnectionId
 import app.nicecard.tavern.ConnectionProfiles
@@ -2817,6 +2818,93 @@ class DesktopTavernTest {
             requireNotNull(reopened.importConversation(export)).join()
             assertEquals(savedGeneration, reopened.state.value.active?.backup?.generationSettings)
             assertEquals(defaults, reopened.state.value.newChatGeneration)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun startsFreshWithTheCurrentSetupAndKeepsTheSourceScene() = runBlocking<Unit> {
+        val root = temporary.newFolder().toPath()
+        val store = DesktopStorage(root)
+        val card = CharacterCards.create(
+            CharacterDetails("Fictional archivist", "Looks after an imaginary collection.", "Welcome, {{user}}."),
+            listOf("The archive is open, {{user}}."),
+        )
+        val previousSpeaker = ReplyCharacterCard.from(CharacterCards.create("Fictional guest", "Draws maps.", ""))
+        val preferred = ReplyCharacterCard.from(CharacterCards.create("Fictional keeper", "Labels books.", ""))
+        val world = WorldInfo.create("Fictional archive").withEntry(
+            null, WorldInfoEntryDetails("Archive rule", emptyList(), "The fictional key is silver.", true, true),
+        )
+        val generation = GenerationSettings(temperature = 0.3, maxOutputTokens = 300, historyLength = HistoryLength.Short)
+        val oldTurns = listOf(
+            ChatTurn("user", "The fictional map has been found.", bookmarked = true),
+            ChatTurn("assistant", "I will shelve it.", previousSpeaker.card.name, replyCharacterId = previousSpeaker.id),
+        )
+        val example = ChatBackup(
+            card, oldTurns, title = "Old fictional scene", userName = "Mira", worldInfo = world,
+            memory = "Mira found the map.", userPersona = "A fictional visitor.",
+            replyInstructions = "Keep replies to two sentences.", generationSettings = generation,
+            alternatives = mapOf(1 to listOf(oldTurns[1].content, "I will put it on the desk.")),
+            replyCharacterCards = mapOf(previousSpeaker.id to previousSpeaker.metadata, preferred.id to preferred.metadata),
+            preferredReplyCharacterId = preferred.id,
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val model = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
+                val source = store.create(example, LibraryChat(1000, archived = true), modelOverride = model.storageKey)
+                val tavern = DesktopTavern(scope, store, TestConnections(model))
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(source.summary.id)).join()
+                val oldDraft = "Keep this fictional draft."
+                tavern.draft(oldDraft)
+                requireNotNull(tavern.startFreshWithSettings()).join()
+                val pending = requireNotNull(tavern.state.value.cardSelection)
+                assertEquals(UserRole("Mira", example.userPersona), pending.openingRole)
+                tavern.dismissCardSelection()
+                assertEquals(listOf(source.summary.id), store.list().map { it.id })
+                assertEquals(oldDraft, tavern.state.value.draft)
+
+                requireNotNull(tavern.startFreshWithSettings()).join()
+                tavern.confirmCard(1)
+                val started = requireNotNull(withTimeout(5_000) {
+                    tavern.state.first { !it.busy && it.active?.summary?.id != source.summary.id }
+                }.active)
+                val saved = store.open(started.summary.id)
+                assertEquals(listOf(ChatTurn("assistant", "The archive is open, Mira.")), saved.backup.turns)
+                assertArrayEquals(card, saved.backup.originalCard)
+                assertArrayEquals(world.original, saved.backup.worldInfo?.original)
+                assertEquals(generation, saved.backup.generationSettings)
+                assertEquals(example.replyInstructions, saved.backup.replyInstructions)
+                assertEquals(example.userPersona, saved.backup.userPersona)
+                assertEquals(model.storageKey, saved.modelOverride)
+                assertEquals(preferred.id, saved.backup.preferredReplyCharacterId)
+                assertEquals(setOf(preferred.id), saved.backup.replyCharacterCards.keys)
+                assertEquals("", saved.backup.memory)
+                assertTrue(saved.backup.alternatives.isEmpty())
+                assertFalse(saved.summary.isArchived)
+                assertEquals("", tavern.state.value.draft)
+                val original = store.open(source.summary.id)
+                assertEquals(oldTurns, original.backup.turns)
+                assertEquals(example.memory, original.backup.memory)
+                assertEquals(example.alternatives, original.backup.alternatives)
+                assertTrue(original.summary.isArchived)
+                requireNotNull(tavern.open(source.summary.id)).join()
+                assertEquals(oldDraft, tavern.state.value.draft)
+
+                val plain = store.create(example.copy(originalCard = null, title = "Fictional free chat"))
+                requireNotNull(tavern.open(plain.summary.id)).join()
+                requireNotNull(tavern.startFreshWithSettings()).join()
+                val freshPlain = requireNotNull(tavern.state.value.active)
+                assertNull(freshPlain.card)
+                assertNull(freshPlain.modelOverride)
+                assertTrue(freshPlain.backup.turns.isEmpty())
+                assertEquals(generation, freshPlain.backup.generationSettings)
+                assertEquals(example.replyInstructions, freshPlain.backup.replyInstructions)
+                assertEquals(preferred.id, freshPlain.backup.preferredReplyCharacterId)
+                assertEquals(0, server.requestCount)
+            }
         } finally {
             scope.cancel()
         }
