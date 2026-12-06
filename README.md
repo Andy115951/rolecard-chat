@@ -206,6 +206,8 @@ In the speaker bar, choose **Options → Keep this speaker** to use the selected
 
 To keep several guests handy, choose **Options → Save to speaker list** after selecting a guest. **Saved speakers** opens the list beside the composer, including characters who have yet to reply. Pick a speaker for one turn. Removing a list entry keeps past replies and the current speaker. The list survives restarting the app and is included in version 10 chat ZIPs.
 
+Open **More → Chat settings → Manage speakers**, or use **Manage speakers** in the speaker options. Add several cards, remove speakers, and choose who replies by default. Select **Save** to apply the changes together. If you remove the current default in this editor, choose a replacement or use the original character or assistant. Previous replies, their alternatives, and your draft stay in the chat.
+
 **Spoke in this chat** lists characters who have replied with saved settings, with a line from their most recent reply. To use the settings from a particular reply, choose **Message actions → Use as next speaker** on that reply. Both actions work after the card is edited or removed from the library and keep your current draft.
 
 When a guest reply is saved, the conversation keeps the card settings it used. Continue or regenerate that reply with the same settings, even after changing the library card. These settings travel in version 8 chat ZIPs and require a build that supports that version to restore.

@@ -93,6 +93,8 @@ import androidx.core.content.IntentCompat
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nicecard.tavern.ui.ChatComposer
+import app.nicecard.tavern.ui.SpeakerListDialog
+import app.nicecard.tavern.ui.SpeakerListLabels
 import app.nicecard.tavern.ui.NewGroupChatDialog
 import app.nicecard.tavern.ui.NewGroupChatLabels
 import app.nicecard.tavern.ui.ReplyRoundDialog
@@ -1315,6 +1317,7 @@ private fun ConversationScreen(
     var editingRole by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var continueCharacter by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var selectReplyCharacter by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var speakerListOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var replyRoundOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     val roundSpeakers = remember(chat.card, chat.savedReplyCharacters) {
         replyRoundOptions(chat.card, chat.savedReplyCharacters)
@@ -1475,6 +1478,7 @@ private fun ConversationScreen(
                             ChatOption.FindMessages -> openChatSearch()
                             ChatOption.BookmarkedMessages -> { focus.clearFocus(); bookmarksOpen = true }
                             ChatOption.SelectReplyCharacter -> { focus.clearFocus(); selectReplyCharacter = true }
+                            ChatOption.ManageSpeakers -> { focus.clearFocus(); speakerListOpen = true }
                             ChatOption.ContinueCharacter -> { focus.clearFocus(); continueCharacter = true }
                             ChatOption.NewCharacterChat -> tavern.newChatWithCharacter()
                             ChatOption.CardDetails -> { focus.clearFocus(); showCardDetails = true }
@@ -1694,6 +1698,8 @@ private fun ConversationScreen(
                 saveSpeaker = tavern::saveReplyCharacterForChat,
                 chooseLabel = stringResource(R.string.select_reply_character),
                 choose = { focus.clearFocus(); selectReplyCharacter = true },
+                manageLabel = stringResource(R.string.manage_speakers),
+                manage = { focus.clearFocus(); speakerListOpen = true },
                 clearLabel = stringResource(
                     if (state.usingPreferredSpeaker) R.string.restore_reply_character else R.string.clear_reply_character,
                 ),
@@ -1741,6 +1747,33 @@ private fun ConversationScreen(
             )
         }
     }
+    if (speakerListOpen) SpeakerListDialog(
+        savedSpeakers = chat.savedReplyCharacters,
+        preferred = chat.preferredReplySnapshot,
+        labels = SpeakerListLabels(
+            title = stringResource(R.string.manage_speakers),
+            defaultSpeaker = stringResource(R.string.speaker_list_default),
+            originalSpeaker = stringResource(R.string.speaker_list_original, chat.card?.chatName ?: assistant),
+            standaloneSpeaker = stringResource(R.string.speaker_list_standalone),
+            add = stringResource(R.string.speaker_list_add),
+            added = { context.getString(R.string.speaker_list_added, it) },
+            remove = stringResource(R.string.remove),
+            removeSpeaker = { context.getString(R.string.saved_reply_character_remove_description, it) },
+            save = stringResource(R.string.save_chat_title),
+            cancel = stringResource(R.string.cancel),
+            back = stringResource(R.string.back),
+            list = characterListLabels().copy(empty = stringResource(R.string.speaker_list_no_more_cards)),
+        ),
+        busy = !interactive,
+        error = state.error?.takeIf { it == R.string.error_manage_speakers || it == R.string.error_manage_speakers_capacity }
+            ?.let { stringResource(it) },
+        revision = state.characterLibraryRevision,
+        load = tavern::listCharacters,
+        loadPortrait = { tavern.readLibraryPortrait(it)?.let(::decodeCardPortrait) },
+        sourceLabel = { librarySourceLabel(it) },
+        save = { edit -> tavern.editSpeakerList(chat.conversation.id, edit) { speakerListOpen = false } },
+        close = { speakerListOpen = false },
+    )
     if (replyRoundOpen && interactive) ReplyRoundDialog(
         speakers = roundSpeakers,
         labels = ReplyRoundLabels(
@@ -2293,6 +2326,7 @@ private fun chatOptionLabel(option: ChatOption, conversation: Conversation): Int
     ChatOption.FindMessages -> R.string.find_in_chat
     ChatOption.BookmarkedMessages -> R.string.bookmarked_messages
     ChatOption.SelectReplyCharacter -> R.string.select_reply_character
+    ChatOption.ManageSpeakers -> R.string.manage_speakers
     ChatOption.ContinueCharacter -> R.string.continue_character
     ChatOption.NewCharacterChat -> R.string.new_character_chat
     ChatOption.CardDetails -> R.string.card_details

@@ -35,6 +35,11 @@ import app.nicecard.tavern.OpeningChatSettings
 import app.nicecard.tavern.NextReplyCharacter
 import app.nicecard.tavern.ReplyCharacterCard
 import app.nicecard.tavern.ReplyRoundSpeaker
+import app.nicecard.tavern.SpeakerListEdit
+import app.nicecard.tavern.SpeakerSettingsLimit
+import app.nicecard.tavern.keepAfterSpeakerListEdit
+import app.nicecard.tavern.resolveSpeakerList
+import app.nicecard.tavern.withSpeakerList
 import app.nicecard.tavern.chooseReplyRound
 import app.nicecard.tavern.replyRoundOptions
 import app.nicecard.tavern.MAX_REPLY_CHARACTER_BYTES
@@ -1396,6 +1401,31 @@ internal class DesktopTavern(
         }
     }
 
+    fun editSpeakerList(chatId: UUID, edit: SpeakerListEdit<SessionSummary>, onSaved: () -> Unit = {}) =
+        work(speakerListSaveError()) {
+            val chat = state.value.active?.takeIf { it.summary.id == chatId } ?: return@work
+            val (update, revised) = try {
+                withContext(Dispatchers.IO) {
+                    val update = resolveSpeakerList(edit, chat.savedReplyCharacters, chat.preferredReplySnapshot, ::readLibraryCardBytes)
+                    update to storage.save(chat, chat.backup.withSpeakerList(update))
+                }
+            } catch (_: SpeakerSettingsLimit) {
+                feedback(speakerListCapacityError())
+                return@work
+            }
+            state.update { current ->
+                current.copy(
+                    active = revised,
+                    feedback = tr("Speaker list saved.", "已保存发言名单。"),
+                    nextReplyCharacter = current.nextReplyCharacter?.takeIf {
+                        it.keepAfterSpeakerListEdit(chatId, chat.savedReplyCharacters, chat.preferredReplySnapshot, update)
+                    },
+                )
+            }
+            refresh()
+            onSaved()
+        }
+
     private fun changeSavedReplyCharacters(
         notice: String,
         onSaved: () -> Unit = {},
@@ -1596,6 +1626,9 @@ internal fun replyCharacterCapacityError() = tr(
 
 internal fun replyCharacterError() = tr("Couldn’t open this character card.", "无法打开这张角色卡。")
 internal fun savedReplyCharacterError() = tr("Couldn’t update this chat’s speaker list.", "无法更新此会话的发言名单。")
+internal fun speakerListSaveError() = tr("Couldn’t save this speaker list.", "无法保存发言名单。")
+internal fun speakerListCapacityError() =
+    tr("These characters exceed the settings limit for one chat. Remove some new additions.", "所选角色的设定超过单个会话的容量，请减少新增角色。")
 
 internal fun libraryCardImportError() = tr("Couldn’t import this card. Choose a PNG, JSON, or CHARX card.", "无法导入此角色卡。请选择 PNG、JSON 或 CHARX 角色卡。")
 internal fun pasteCardError() = tr(

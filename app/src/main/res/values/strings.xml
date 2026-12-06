@@ -60,6 +60,16 @@
     <string name="historical_speakers_added">Speakers added to this chat.</string>
     <string name="saved_reply_character_added">Speaker saved to this chat.</string>
     <string name="saved_reply_character_removed">Speaker removed from the list.</string>
+    <string name="manage_speakers">Manage speakers</string>
+    <string name="speaker_list_default">Default speaker</string>
+    <string name="speaker_list_original">Use %1$s</string>
+    <string name="speaker_list_standalone">Default only</string>
+    <string name="speaker_list_add">Add characters</string>
+    <string name="speaker_list_added">Back to list (%1$d added)</string>
+    <string name="speaker_list_no_more_cards">No other cards to add. Import or create more in Characters.</string>
+    <string name="speaker_list_updated">Speaker list saved.</string>
+    <string name="error_manage_speakers">Couldn’t save this speaker list.</string>
+    <string name="error_manage_speakers_capacity">These characters exceed the settings limit for one chat. Remove some new additions.</string>
     <string name="saved_reply_character_remove_description">Remove %1$s from the speaker list</string>
     <string name="saved_reply_character_confirm_remove">Remove this saved speaker?</string>
     <string name="saved_reply_character_remove_message">Past replies and the current speaker stay in this chat.</string>

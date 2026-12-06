@@ -218,6 +218,9 @@ internal interface TavernDao {
     @Query("UPDATE StoredReplyCharacter SET savedForChat = :saved WHERE conversationId = :id AND cardId = :cardId")
     suspend fun setSavedReplyCharacter(id: String, cardId: String, saved: Boolean): Int
 
+    @Query("UPDATE StoredReplyCharacter SET savedForChat = 0 WHERE conversationId = :id AND savedForChat")
+    suspend fun clearSavedReplyCharacters(id: String)
+
     @Query("SELECT COALESCE(SUM(length(metadata)), 0) FROM StoredReplyCharacter WHERE conversationId = :id AND cardId != :cardId")
     suspend fun otherReplyCharacterBytes(id: String, cardId: String): Long
 
@@ -734,9 +737,20 @@ internal class ChatStorage(private val context: Context) {
 
     suspend fun saveReplyCharacters(id: String, snapshots: List<ReplyCharacterCard>) = db.withTransaction {
         for (snapshot in snapshots.distinctBy { it.id }) {
-            require(canStoreReplyCharacter(id, snapshot))
+            if (!canStoreReplyCharacter(id, snapshot)) throw SpeakerSettingsLimit()
             dao.insertReplyCharacter(StoredReplyCharacter(id, snapshot.id, snapshot.metadata, savedForChat = true))
             check(dao.setSavedReplyCharacter(id, snapshot.id, true) == 1)
+        }
+    }
+
+    suspend fun replaceSpeakerList(id: String, update: SpeakerListUpdate) = db.withTransaction {
+        dao.clearSavedReplyCharacters(id)
+        check(dao.setPreferredReplyCharacter(id, update.preferred?.id) == 1)
+        dao.pruneReplyCharacters(id)
+        saveReplyCharacters(id, update.saved)
+        update.preferred?.let { snapshot ->
+            if (!canStoreReplyCharacter(id, snapshot)) throw SpeakerSettingsLimit()
+            dao.insertReplyCharacter(StoredReplyCharacter(id, snapshot.id, snapshot.metadata))
         }
     }
 

@@ -60,6 +60,16 @@
     <string name="historical_speakers_added">已将角色加入发言名单。</string>
     <string name="saved_reply_character_added">已加入发言名单。</string>
     <string name="saved_reply_character_removed">已从发言名单移除。</string>
+    <string name="manage_speakers">管理发言名单</string>
+    <string name="speaker_list_default">默认发言</string>
+    <string name="speaker_list_original">使用 %1$s</string>
+    <string name="speaker_list_standalone">仅作默认发言角色</string>
+    <string name="speaker_list_add">添加角色</string>
+    <string name="speaker_list_added">返回名单（新增 %1$d 位）</string>
+    <string name="speaker_list_no_more_cards">暂无可添加的角色卡。可以在角色库导入或创建更多角色。</string>
+    <string name="speaker_list_updated">已保存发言名单。</string>
+    <string name="error_manage_speakers">无法保存发言名单。</string>
+    <string name="error_manage_speakers_capacity">所选角色的设定超过单个会话的容量，请减少新增角色。</string>
     <string name="saved_reply_character_remove_description">从发言名单移除 %1$s</string>
     <string name="saved_reply_character_confirm_remove">从发言名单移除此角色？</string>
     <string name="saved_reply_character_remove_message">已有回复和当前发言设置会保留。</string>

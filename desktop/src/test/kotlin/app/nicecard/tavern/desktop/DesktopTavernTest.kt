@@ -20,6 +20,8 @@ import app.nicecard.tavern.ChatPreviewAction
 import app.nicecard.tavern.ChatTurn
 import app.nicecard.tavern.ReplyVersion
 import app.nicecard.tavern.ReplyCharacterCard
+import app.nicecard.tavern.SpeakerListChoice
+import app.nicecard.tavern.SpeakerListEdit
 import app.nicecard.tavern.replyRoundOptions
 import app.nicecard.tavern.withSavedReplyCharacter
 import app.nicecard.tavern.ConnectionTest
@@ -2412,6 +2414,63 @@ class DesktopTavernTest {
                 assertEquals(listOf(hostOpening), store.open(source.summary.id).backup.turns)
                 assertEquals(draft, store.readDraft(source.summary.id)?.text)
             }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun editsMembersAndDefaultTogetherWhileKeepingTheOriginalReplySettings() = runBlocking<Unit> {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val original = ReplyCharacterCard.from(CharacterCards.create("Iona", "Runs the fictional lighthouse.", ""))
+        val retained = ReplyCharacterCard.from(CharacterCards.create("Pip", "Guards a fictional observatory.", ""))
+        val alternate = ReplyCharacterCard.from(CharacterCards.create("Mira", "Sketches an imaginary harbor.", ""))
+        val newCard = CharacterCards.create("Neri", "Maps the fictional sky.", "")
+        store.savedCharacters.save(newCard)
+        val originalBackup = ChatBackup(
+            originalCard = null,
+            turns = listOf(
+                ChatTurn("user", "Which door is open?"),
+                ChatTurn("assistant", "Use the brass key.", "Iona", replyCharacterId = original.id),
+            ),
+            alternatives = mapOf(1 to listOf("Use the brass key.", "The east gate is open.")),
+            alternativeSpeakers = mapOf(1 to listOf("Iona", "Mira")),
+            alternativeCharacterIds = mapOf(1 to listOf(original.id, alternate.id)),
+            savedReplyCharacterIds = setOf(original.id, retained.id),
+            preferredReplyCharacterId = original.id,
+            replyCharacterCards = listOf(original, retained, alternate).associate { it.id to it.metadata },
+        )
+        val chat = store.create(originalBackup)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, store, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            requireNotNull(tavern.open(chat.summary.id)).join()
+            requireNotNull(tavern.selectSavedReplyCharacter(chat.summary.id, original.id)).join()
+            val draft = "Keep the fictional night watch draft."
+            tavern.draft(draft)
+            val card = tavern.listCharacters().single()
+            val edit = SpeakerListEdit(setOf(retained.id), listOf(card), SpeakerListChoice.Library(card.contentId))
+            val stale = edit.copy(add = listOf(card.copy(contentId = original.id)))
+            requireNotNull(tavern.editSpeakerList(chat.summary.id, stale)).join()
+            assertEquals(speakerListSaveError(), tavern.state.value.feedback)
+            assertEquals(originalBackup.savedReplyCharacterIds, store.open(chat.summary.id).backup.savedReplyCharacterIds)
+            assertEquals(original.id, store.open(chat.summary.id).backup.preferredReplyCharacterId)
+
+            requireNotNull(tavern.editSpeakerList(chat.summary.id, edit)).join()
+            val revised = store.open(chat.summary.id).backup
+            val newSpeakerId = ReplyCharacterCard.from(newCard).id
+            assertEquals(setOf(retained.id, newSpeakerId), revised.savedReplyCharacterIds)
+            assertEquals(newSpeakerId, revised.preferredReplyCharacterId)
+            assertEquals(originalBackup.turns, revised.turns)
+            assertEquals(originalBackup.versionsAt(1), revised.versionsAt(1))
+            assertEquals(setOf(original.id, retained.id, alternate.id, newSpeakerId), revised.replyCharacterCards.keys)
+            assertNull(tavern.state.value.temporaryReplySnapshot)
+            assertEquals(draft, tavern.state.value.draft)
+            assertTrue(tavern.requestPreview(tavern.state.value, ChatPreviewAction.Send).messages.first().content
+                .contains("Maps the fictional sky."))
+            assertTrue(tavern.requestPreview(tavern.state.value, ChatPreviewAction.Continue).messages.first().content
+                .contains("Runs the fictional lighthouse."))
         } finally {
             scope.cancel()
         }

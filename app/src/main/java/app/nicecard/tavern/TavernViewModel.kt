@@ -1161,6 +1161,36 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     fun removeSavedReplyCharacter(cardId: String) =
         changeSavedReplyCharacters(R.string.saved_reply_character_removed) { id -> storage.removeSavedReplyCharacter(id, cardId) }
 
+    fun editSpeakerList(chatId: String, edit: SpeakerListEdit<Conversation>, onSaved: () -> Unit) =
+        work(R.string.error_manage_speakers) {
+            val chat = ui.value.active?.takeIf { it.conversation.id == chatId } ?: return@work
+            val update = try {
+                withContext(Dispatchers.IO) {
+                    resolveSpeakerList(edit, chat.savedReplyCharacters, chat.preferredReplySnapshot, ::readLibraryCardBytes)
+                        .also { storage.replaceSpeakerList(chatId, it) }
+                }
+            } catch (_: SpeakerSettingsLimit) {
+                setError(R.string.error_manage_speakers_capacity)
+                return@work
+            }
+            val revised = chat.copy(
+                conversation = chat.conversation.copy(preferredReplyCharacterId = update.preferred?.id),
+                savedReplyCharacters = update.saved,
+                preferredReplySnapshot = update.preferred,
+            )
+            mutable.update { state ->
+                state.copy(
+                    active = revised,
+                    conversations = state.conversations.map { if (it.id == chatId) revised.conversation else it },
+                    nextReplyCharacter = state.nextReplyCharacter?.takeIf {
+                        it.keepAfterSpeakerListEdit(chatId, chat.savedReplyCharacters, chat.preferredReplySnapshot, update)
+                    },
+                    notice = R.string.speaker_list_updated,
+                )
+            }
+            onSaved()
+        }
+
     private fun changeSavedReplyCharacters(
         @StringRes notice: Int,
         onSaved: () -> Unit = {},

@@ -208,6 +208,8 @@ internal fun ReplyCharacterBar(
     saveSpeaker: () -> Unit,
     chooseLabel: String,
     choose: () -> Unit,
+    manageLabel: String,
+    manage: () -> Unit,
     clearLabel: String,
     clear: () -> Unit,
     replyLabel: String,
@@ -254,6 +256,11 @@ internal fun ReplyCharacterBar(
                 DropdownMenuItem(
                     text = { Text(chooseLabel) },
                     onClick = { optionsOpen = false; choose() },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                )
+                DropdownMenuItem(
+                    text = { Text(manageLabel) },
+                    onClick = { optionsOpen = false; manage() },
                     modifier = Modifier.heightIn(min = 48.dp),
                 )
                 DropdownMenuItem(

@@ -104,6 +104,8 @@ import app.nicecard.tavern.recentReplySpeakers
 import app.nicecard.tavern.historicalSpeakerNames
 import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.ChatComposer
+import app.nicecard.tavern.ui.SpeakerListDialog
+import app.nicecard.tavern.ui.SpeakerListLabels
 import app.nicecard.tavern.ui.NewGroupChatDialog
 import app.nicecard.tavern.ui.NewGroupChatLabels
 import app.nicecard.tavern.ui.ReplyRoundDialog
@@ -1020,6 +1022,7 @@ private fun ColumnScope.ChatPane(
     var editingRole by remember(active.summary.id) { mutableStateOf(false) }
     var continueCharacter by remember(active.summary.id) { mutableStateOf(false) }
     var selectReplyCharacter by remember(active.summary.id) { mutableStateOf(false) }
+    var speakerListOpen by remember(active.summary.id) { mutableStateOf(false) }
     var replyRoundOpen by remember(active.summary.id) { mutableStateOf(false) }
     val roundSpeakers = remember(active.card, active.savedReplyCharacters) {
         replyRoundOptions(active.card, active.savedReplyCharacters)
@@ -1174,6 +1177,7 @@ private fun ColumnScope.ChatPane(
                         ChatOption.FindMessages -> openChatSearch()
                         ChatOption.BookmarkedMessages -> { focus.clearFocus(); bookmarksOpen = true }
                         ChatOption.SelectReplyCharacter -> { focus.clearFocus(); selectReplyCharacter = true }
+                        ChatOption.ManageSpeakers -> { focus.clearFocus(); speakerListOpen = true }
                         ChatOption.ContinueCharacter -> { focus.clearFocus(); continueCharacter = true }
                         ChatOption.NewCharacterChat -> tavern.newChatWithCharacter()
                         ChatOption.CardDetails -> { focus.clearFocus(); showCardDetails = true }
@@ -1348,6 +1352,8 @@ private fun ColumnScope.ChatPane(
             saveSpeaker = tavern::saveReplyCharacterForChat,
             chooseLabel = tr("Choose next speaker", "选择下一位发言角色"),
             choose = { focus.clearFocus(); selectReplyCharacter = true },
+            manageLabel = tr("Manage speakers", "管理发言名单"),
+            manage = { focus.clearFocus(); speakerListOpen = true },
             clearLabel = if (state.usingPreferredSpeaker) tr("Restore default speaker", "恢复默认发言")
             else tr("Clear", "取消指定"),
             clear = tavern::clearReplyCharacter,
@@ -1399,6 +1405,32 @@ private fun ColumnScope.ChatPane(
             Text(tr("Generation settings", "生成设置"))
         }
     }
+    if (speakerListOpen) SpeakerListDialog(
+        savedSpeakers = active.savedReplyCharacters,
+        preferred = active.preferredReplySnapshot,
+        labels = SpeakerListLabels(
+            title = tr("Manage speakers", "管理发言名单"),
+            defaultSpeaker = tr("Default speaker", "默认发言"),
+            originalSpeaker = (active.card?.chatName ?: assistant).let { tr("Use $it", "使用 $it") },
+            standaloneSpeaker = tr("Default only", "仅作默认发言角色"),
+            add = tr("Add characters", "添加角色"),
+            added = { tr("Back to list ($it added)", "返回名单（新增 $it 位）") },
+            remove = tr("Remove", "移除"),
+            removeSpeaker = { tr("Remove $it from the speaker list", "从发言名单移除 $it") },
+            save = tr("Save", "保存"),
+            cancel = tr("Cancel", "取消"),
+            back = tr("Back", "返回"),
+            list = characterListLabels().copy(empty = tr("No other cards to add. Import or create more in Characters.", "暂无可添加的角色卡。可以在角色库导入或创建更多角色。")),
+        ),
+        busy = !interactive,
+        error = state.feedback?.takeIf { it == speakerListSaveError() || it == speakerListCapacityError() },
+        revision = state.characterLibraryRevision,
+        load = tavern::listCharacters,
+        loadPortrait = { tavern.readLibraryPortrait(it)?.let(::decodeCardPortrait) },
+        sourceLabel = { librarySourceLabel(it) },
+        save = { edit -> tavern.editSpeakerList(active.summary.id, edit) { speakerListOpen = false } },
+        close = { speakerListOpen = false },
+    )
     if (replyRoundOpen && interactive) ReplyRoundDialog(
         speakers = roundSpeakers,
         labels = ReplyRoundLabels(
@@ -2418,6 +2450,7 @@ private fun chatOptionLabel(option: ChatOption, session: SessionSummary): String
     ChatOption.FindMessages -> tr("Find in chat", "查找消息")
     ChatOption.BookmarkedMessages -> tr("Bookmarked messages", "已收藏的消息")
     ChatOption.SelectReplyCharacter -> tr("Choose next speaker", "选择下一位发言角色")
+    ChatOption.ManageSpeakers -> tr("Manage speakers", "管理发言名单")
     ChatOption.ContinueCharacter -> tr("Continue with a character card", "用角色卡续聊")
     ChatOption.NewCharacterChat -> tr("New chat with this character", "和此角色新聊")
     ChatOption.CardDetails -> tr("Card details", "查看角色卡")
