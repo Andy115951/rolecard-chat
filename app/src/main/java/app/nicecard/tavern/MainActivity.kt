@@ -1159,9 +1159,11 @@ private fun ConversationScreen(
         }
         tavern.clearOpeningMessage(chat.conversation.id, messageId)
     }
+    val context = LocalContext.current
     val focus = LocalFocusManager.current
     val composerFocus = remember { FocusRequester() }
     var focusDraft by remember { mutableStateOf(false) }
+    var playerDraftOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     LaunchedEffect(focusDraft) {
         if (focusDraft) {
             composerFocus.requestFocus()
@@ -1461,12 +1463,61 @@ private fun ConversationScreen(
                 optionsLabel = stringResource(R.string.send_options),
                 addWithoutReplyLabel = stringResource(R.string.add_without_reply),
                 addWithoutReply = { focus.clearFocus(); tavern.send(SendAction.AddWithoutReply) },
+                draftReplyLabel = stringResource(R.string.draft_my_reply),
+                draftReply = if (chat.messages.isEmpty()) null else {
+                    { focus.clearFocus(); playerDraftOpen = true }
+                },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 committingMessage = state.committingMessage,
                 inputModifier = Modifier.focusRequester(composerFocus),
             )
         }
     }
+    if (playerDraftOpen) EditMessageDialog(
+        before = state.draft,
+        maxLength = MAX_CHAT_DRAFT_LENGTH,
+        trimText = false,
+        labels = EditMessageLabels(
+            title = stringResource(R.string.draft_my_reply),
+            hint = stringResource(R.string.player_draft_review),
+            field = stringResource(R.string.message_label),
+            lengthWarning = stringResource(R.string.message_too_long, MAX_CHAT_DRAFT_LENGTH),
+            confirm = stringResource(R.string.use_player_draft),
+            cancel = stringResource(R.string.cancel),
+        ),
+        onDismiss = { playerDraftOpen = false },
+        onSave = { draft ->
+            tavern.setDraft(draft)
+            playerDraftOpen = false
+            focusDraft = true
+        },
+        saving = !interactive,
+        suggestion = EditMessageSuggestion(
+            action = stringResource(R.string.generate_player_draft),
+            stop = stringResource(R.string.memory_draft_stop),
+            pending = stringResource(R.string.player_draft_pending),
+            ready = stringResource(R.string.player_draft_ready),
+            hint = stringResource(if (state.connection == null) R.string.player_draft_connection else R.string.player_draft_hint),
+            enabled = state.connection != null,
+            request = { draft -> tavern.draftPlayerReply(chat.conversation.id, draft) },
+            errorText = { reason ->
+                context.getString(
+                    when (reason) {
+                        "reply_draft_connection" -> R.string.player_draft_connection
+                        "reply_draft_size" -> R.string.memory_draft_size
+                        "reply_draft_timeout" -> R.string.memory_draft_timeout
+                        "auth" -> R.string.error_auth
+                        "quota" -> R.string.error_quota
+                        "rate" -> R.string.error_rate
+                        "network" -> R.string.error_network
+                        "endpoint" -> R.string.error_endpoint
+                        "request_size" -> R.string.error_request_size
+                        else -> R.string.player_draft_error
+                    },
+                )
+            },
+        ),
+    )
     quoteMessageId?.let { id -> chat.messages.firstOrNull { it.id == id } }?.let { message ->
         val speaker = message.speakerName ?: if (message.role == "user") user else assistant
         EditMessageDialog(
@@ -1616,7 +1667,6 @@ private fun ConversationScreen(
         onDismiss = { generationOpen = false },
         onSave = { settings -> tavern.changeGenerationSettings(settings) { generationOpen = false } },
     )
-    val context = LocalContext.current
     if (replyInstructionsOpen) EditMessageDialog(
         before = chat.conversation.replyInstructions,
         maxLength = MAX_REPLY_INSTRUCTIONS_LENGTH,

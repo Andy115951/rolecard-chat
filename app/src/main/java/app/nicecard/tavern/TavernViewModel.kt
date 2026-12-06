@@ -772,6 +772,14 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
+    suspend fun draftPlayerReply(chatId: String, draft: String): String {
+        val state = ui.value
+        val chat = state.active?.takeIf { it.conversation.id == chatId } ?: throw CancellationException()
+        val connection = state.connection ?: throw ModelError("reply_draft_connection")
+        val history = withContext(Dispatchers.Default) { chat.messages.map(Message::toTurn) }
+        return modelClient.draftPlayerReply(connection, chat.prompt(), history, draft)
+    }
+
     suspend fun draftMemory(chatId: String, notes: String): String {
         val state = ui.value
         val chat = state.active?.takeIf { it.conversation.id == chatId } ?: throw CancellationException()

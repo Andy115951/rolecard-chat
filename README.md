@@ -123,6 +123,8 @@ Unsent text is saved on this device for each conversation, including when you sw
 
 Use **Send options → Add without reply** to save your message locally without contacting a model. You can add several messages and then choose **Generate reply** or select a character and choose **Reply now**. If there is a new draft, **Reply to last message** keeps it in the composer.
 
+In a chat with messages, choose **Send options → Draft my reply** and **Generate draft**. The model uses your role, recent messages, memory and any text in the draft editor to propose your next message. Edit it or cancel, then choose **Use draft** to put it in the composer for review and sending.
+
 Choose **Message actions → Quote message** to add the selected message and its speaker beneath your current draft. You can edit the quote in the composer. If the combined text exceeds 24,000 characters, shorten it in the editor before saving.
 
 Choose **Message actions → Bookmark message** to save your place. Open **More → Bookmarked messages** and select an item to jump to it. Use **Remove bookmark** in the same message menu to clear it. Bookmarks follow the message as you switch reply versions and are included in ZIP backups.

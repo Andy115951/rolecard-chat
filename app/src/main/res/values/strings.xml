@@ -296,6 +296,15 @@
     <string name="stop">Stop</string>
     <string name="send_options">Send options</string>
     <string name="add_without_reply">Add without reply</string>
+    <string name="draft_my_reply">Draft my reply</string>
+    <string name="generate_player_draft">Generate draft</string>
+    <string name="use_player_draft">Use draft</string>
+    <string name="player_draft_review">Use draft puts the text in the composer for you to send.</string>
+    <string name="player_draft_pending">Drafting your reply…</string>
+    <string name="player_draft_ready">Draft ready. You can edit it here.</string>
+    <string name="player_draft_connection">Connect a model for this chat to generate a draft.</string>
+    <string name="player_draft_hint">Uses this chat’s model, recent messages, memory, your role and the draft above.</string>
+    <string name="player_draft_error">Couldn’t draft a reply. Try again.</string>
     <string name="generate_reply">Generate reply</string>
     <string name="reply_to_last_message">Reply to last message</string>
     <string name="waiting_reply">Waiting for a reply…</string>

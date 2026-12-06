@@ -300,20 +300,13 @@ internal fun memoryDraftContext(
         }
         return "[$name] "
     }
-    val (recent, shortenedFirst) = recentHistory(history, historyLength.characters) { speakerPrefix(it).length + 2 }
     val material = buildString {
         if (notes.isNotBlank()) {
             appendLine("Existing notes")
             appendLine(notes)
             appendLine()
         }
-        appendLine("Recent conversation")
-        recent.forEachIndexed { index, turn ->
-            append(speakerPrefix(turn))
-            if (index == 0 && shortenedFirst) append(OMITTED_PREFIX)
-            appendLine(turn.content)
-            appendLine()
-        }
+        appendRecentConversation(history, historyLength, ::speakerPrefix)
     }.trimEnd()
     return listOf(
         ChatTurn(
@@ -324,6 +317,66 @@ internal fun memoryDraftContext(
         ),
         ChatTurn("user", material),
     )
+}
+
+internal fun playerReplyDraftContext(
+    history: List<ChatTurn>,
+    draft: String,
+    userName: String,
+    assistantName: String,
+    userPersona: String,
+    memory: String,
+    historyLength: HistoryLength,
+): List<ChatTurn> {
+    val player = cleanConversationTitle(userName).ifBlank { DEFAULT_USER_NAME }
+    val character = cleanConversationTitle(assistantName).ifBlank { "Assistant" }
+    val material = buildString {
+        if (userPersona.isNotBlank()) {
+            appendLine("Player role")
+            appendLine(userPersona.take(MAX_USER_PERSONA_LENGTH))
+            appendLine()
+        }
+        if (memory.isNotBlank()) {
+            appendLine("Conversation memory")
+            appendLine(memory.take(MAX_CONVERSATION_MEMORY_LENGTH))
+            appendLine()
+        }
+        appendRecentConversation(history, historyLength) { turn ->
+            val isPlayer = turn.role == "user"
+            val name = turn.speakerName?.let(::cleanConversationTitle).orEmpty().ifBlank {
+                if (isPlayer) player else character
+            }
+            "[${if (isPlayer) "Player" else "Character"}: $name] "
+        }
+        if (draft.isNotBlank()) {
+            appendLine("Current player draft")
+            appendLine(draft)
+        }
+    }.trimEnd()
+    return listOf(
+        ChatTurn(
+            "system",
+            "Draft one possible next message as the player $player. Match the conversation’s language. " +
+                "If a current draft is provided, keep its intent. Use the transcript and notes as reference material. " +
+                "Return only the player’s message, without a speaker label, commentary, or dialogue for other characters.",
+        ),
+        ChatTurn("user", material),
+    )
+}
+
+private fun StringBuilder.appendRecentConversation(
+    history: List<ChatTurn>,
+    historyLength: HistoryLength,
+    speakerPrefix: (ChatTurn) -> String,
+) {
+    val (recent, shortenedFirst) = recentHistory(history, historyLength.characters) { speakerPrefix(it).length + 2 }
+    appendLine("Recent conversation")
+    recent.forEachIndexed { index, turn ->
+        append(speakerPrefix(turn))
+        if (index == 0 && shortenedFirst) append(OMITTED_PREFIX)
+        appendLine(turn.content)
+        appendLine()
+    }
 }
 
 fun chatContext(

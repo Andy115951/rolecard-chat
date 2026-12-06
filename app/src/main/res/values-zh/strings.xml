@@ -296,6 +296,15 @@
     <string name="stop">停止</string>
     <string name="send_options">发送选项</string>
     <string name="add_without_reply">仅记入会话</string>
+    <string name="draft_my_reply">帮我起草回复</string>
+    <string name="generate_player_draft">生成草稿</string>
+    <string name="use_player_draft">用作草稿</string>
+    <string name="player_draft_review">点「用作草稿」后，文字会放进输入框，等你发送。</string>
+    <string name="player_draft_pending">正在起草你的回复…</string>
+    <string name="player_draft_ready">草稿已生成，可以继续修改。</string>
+    <string name="player_draft_connection">为此会话连接模型后即可生成草稿。</string>
+    <string name="player_draft_hint">使用本会话的模型、近期消息、会话记忆、你的角色设定和上方草稿。</string>
+    <string name="player_draft_error">无法起草回复，请重试。</string>
     <string name="generate_reply">生成回复</string>
     <string name="reply_to_last_message">回复上一条消息</string>
     <string name="waiting_reply">正在等待回复…</string>

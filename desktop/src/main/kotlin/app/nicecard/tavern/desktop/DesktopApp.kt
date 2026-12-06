@@ -871,6 +871,7 @@ private fun ColumnScope.ChatPane(
     val focus = LocalFocusManager.current
     val composerFocus = remember { FocusRequester() }
     var focusDraft by remember { mutableStateOf(false) }
+    var playerDraftOpen by remember(active.summary.id) { mutableStateOf(false) }
     LaunchedEffect(focusDraft) {
         if (focusDraft) {
             composerFocus.requestFocus()
@@ -1121,6 +1122,10 @@ private fun ColumnScope.ChatPane(
             optionsLabel = tr("Send options", "发送选项"),
             addWithoutReplyLabel = tr("Add without reply", "仅记入会话"),
             addWithoutReply = { focus.clearFocus(); tavern.send(ReplyAction.AddWithoutReply) },
+            draftReplyLabel = tr("Draft my reply", "帮我起草回复"),
+            draftReply = if (turns.isEmpty()) null else {
+                { focus.clearFocus(); playerDraftOpen = true }
+            },
             modifier = Modifier.fillMaxWidth(),
             committingMessage = state.committingMessage,
             inputModifier = Modifier.focusRequester(composerFocus),
@@ -1131,6 +1136,54 @@ private fun ColumnScope.ChatPane(
             Text(tr("Generation settings", "生成设置"))
         }
     }
+    if (playerDraftOpen) EditMessageDialog(
+        before = state.draft,
+        maxLength = MAX_CHAT_DRAFT_LENGTH,
+        trimText = false,
+        labels = EditMessageLabels(
+            title = tr("Draft my reply", "帮我起草回复"),
+            hint = tr("Use draft puts the text in the composer for you to send.", "点「用作草稿」后，文字会放进输入框，等你发送。"),
+            field = tr("Message", "消息"),
+            lengthWarning = messageLengthWarning(),
+            confirm = tr("Use draft", "用作草稿"),
+            cancel = tr("Cancel", "取消"),
+        ),
+        onDismiss = { playerDraftOpen = false },
+        onSave = { draft ->
+            tavern.draft(draft)
+            playerDraftOpen = false
+            focusDraft = true
+        },
+        saving = !interactive,
+        suggestion = EditMessageSuggestion(
+            action = tr("Generate draft", "生成草稿"),
+            stop = tr("Stop drafting", "停止起草"),
+            pending = tr("Drafting your reply…", "正在起草你的回复…"),
+            ready = tr("Draft ready. You can edit it here.", "草稿已生成，可以继续修改。"),
+            hint = if (state.connection == null) tr(
+                "Connect a model for this chat to generate a draft.", "为此会话连接模型后即可生成草稿。",
+            ) else tr(
+                "Uses this chat’s model, recent messages, memory, your role and the draft above.",
+                "使用本会话的模型、近期消息、会话记忆、你的角色设定和上方草稿。",
+            ),
+            enabled = state.connection != null,
+            request = { draft -> tavern.draftPlayerReply(active.summary.id, draft) },
+            errorText = { reason ->
+                when (reason) {
+                    "reply_draft_connection" -> tr("Connect a model for this chat to generate a draft.", "为此会话连接模型后即可生成草稿。")
+                    "reply_draft_size" -> tr("The draft was too long. Try again.", "生成的草稿过长，请重试。")
+                    "reply_draft_timeout" -> tr("Drafting took too long. Try again.", "起草超时，请重试。")
+                    "auth" -> tr("Check the API key and model access.", "请检查 API Key 和模型权限。")
+                    "quota" -> tr("Check your provider balance or quota.", "请检查供应商余额或额度。")
+                    "rate" -> tr("Request limit reached. Try again later.", "请求频率受限，请稍后重试。")
+                    "network" -> tr("Couldn’t reach the model service.", "无法连接模型服务。")
+                    "endpoint" -> tr("Check the service address and model ID.", "请检查服务地址和模型 ID。")
+                    "request_size" -> requestSizeError()
+                    else -> tr("Couldn’t draft a reply. Try again.", "无法起草回复，请重试。")
+                }
+            },
+        ),
+    )
     quoteMessageIndex?.let { turns.getOrNull(it) }?.let { turn ->
         val speaker = turn.speakerName ?: if (turn.role == "user") user else assistant
         EditMessageDialog(

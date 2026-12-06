@@ -50,6 +50,9 @@ class ChatPrompt(
         )
     }
 
+    internal fun playerDraftRequest(history: List<ChatTurn>, draft: String): List<ChatTurn> =
+        playerReplyDraftContext(history, draft, userName, card?.name.orEmpty(), userPersona, memory, historyLength)
+
     fun preview(history: List<ChatTurn>, draft: String, replyAs: CharacterCard? = null): ChatRequestPreview {
         val pending = draft.trim()
         val action = when {

@@ -38,6 +38,8 @@ fun ChatComposer(
     optionsLabel: String,
     addWithoutReplyLabel: String,
     addWithoutReply: () -> Unit,
+    draftReplyLabel: String,
+    draftReply: (() -> Unit)?,
     modifier: Modifier = Modifier,
     committingMessage: Boolean = false,
     inputModifier: Modifier = Modifier,
@@ -60,8 +62,10 @@ fun ChatComposer(
         SendOptions(
             label = optionsLabel,
             addWithoutReplyLabel = addWithoutReplyLabel,
-            enabled = canSubmit && !generating,
-            addWithoutReply = addWithoutReply,
+            enabled = !working && !committingMessage && !generating && (canSubmit || draftReply != null),
+            addWithoutReply = addWithoutReply.takeIf { canSubmit },
+            draftReplyLabel = draftReplyLabel,
+            draftReply = draftReply,
         )
         Button(
             onClick = onAction,
@@ -78,7 +82,9 @@ private fun SendOptions(
     label: String,
     addWithoutReplyLabel: String,
     enabled: Boolean,
-    addWithoutReply: () -> Unit,
+    addWithoutReply: (() -> Unit)?,
+    draftReplyLabel: String,
+    draftReply: (() -> Unit)?,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
@@ -90,14 +96,19 @@ private fun SendOptions(
             Text("⋯", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.headlineSmall)
         }
         DropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(
-                text = { Text(addWithoutReplyLabel) },
-                modifier = Modifier.heightIn(min = 48.dp),
-                onClick = {
-                    expanded = false
-                    addWithoutReply()
-                },
-            )
+            @Composable
+            fun Option(text: String, action: () -> Unit) {
+                DropdownMenuItem(
+                    text = { Text(text) },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    onClick = {
+                        expanded = false
+                        action()
+                    },
+                )
+            }
+            if (draftReply != null) Option(draftReplyLabel, draftReply)
+            if (addWithoutReply != null) Option(addWithoutReplyLabel, addWithoutReply)
         }
     }
 }

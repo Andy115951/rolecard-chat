@@ -2694,6 +2694,72 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun draftsAsThePlayerWithTheChatModelAndKeepsTheComposerAndTranscriptUntilAccepted() = runBlocking {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val card = CharacterCards.create("Iona", "An archivist.", "")
+        val history = listOf(
+            ChatTurn("assistant", "The archive is open."),
+            ChatTurn("user", "I leave the atlas on the desk.", "Mira"),
+            ChatTurn("assistant", "The map is by the blue lamp.", "Arden"),
+        )
+        val backup = ChatBackup(
+            card, history, memory = "The lamp stays lit.", userName = "Mira",
+            userPersona = "A visitor who speaks tersely.", replyInstructions = "Assistant instruction to skip.",
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val default = ModelConnection(server.url("/v1"), "default-model", "synthetic-test-key")
+                val chosen = ModelConnection(server.url("/v1"), "draft-fixture", "synthetic-test-key")
+                val connections = TestConnections(default).apply { save(chosen, makeDefault = false) }
+                val session = store.create(backup, modelOverride = chosen.storageKey)
+                val tavern = DesktopTavern(scope, store, connections)
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(session.summary.id)).join()
+                tavern.draft("The original composer draft.")
+                val edited = "Can I borrow the map?"
+
+                server.enqueue(stream("An incomplete suggestion.", finishReason = "aborted"))
+                val failure = runCatching { tavern.draftPlayerReply(session.summary.id, edited) }.exceptionOrNull()
+                assertEquals("stream", (failure as? ModelError)?.reason)
+                requireNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+                assertEquals("The original composer draft.", tavern.state.value.draft)
+                assertEquals(history, store.open(session.summary.id).backup.turns)
+
+                val suggested = "May I borrow the map by the lamp?"
+                server.enqueue(stream("  $suggested  "))
+                assertEquals(suggested, tavern.draftPlayerReply(session.summary.id, edited))
+                val payload = JSONObject(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
+                assertEquals(chosen.model, payload.getString("model"))
+                val messages = payload.getJSONArray("messages")
+                assertEquals(2, messages.length())
+                assertTrue(messages.getJSONObject(0).getString("content").contains("as the player Mira"))
+                val context = messages.getJSONObject(1).getString("content")
+                assertTrue(context.contains("A visitor who speaks tersely."))
+                assertTrue(context.contains("The lamp stays lit."))
+                assertTrue(context.contains("[Character: Iona] The archive is open."))
+                assertTrue(context.contains("[Player: Mira] I leave the atlas on the desk."))
+                assertTrue(context.contains("[Character: Arden] The map is by the blue lamp."))
+                assertTrue(context.endsWith("Current player draft\n$edited"))
+                assertFalse(context.contains("Assistant instruction to skip."))
+                assertFalse(context.contains("The original composer draft."))
+                assertEquals("The original composer draft.", tavern.state.value.draft)
+                assertEquals(history, store.open(session.summary.id).backup.turns)
+
+                val approved = "May I borrow the atlas instead?"
+                tavern.draft(approved)
+                assertTrue(tavern.flushLocalChanges())
+                requireNotNull(tavern.open(session.summary.id)).join()
+                assertEquals(approved, tavern.state.value.draft)
+                assertEquals(history, store.open(session.summary.id).backup.turns)
+                assertEquals(2, server.requestCount)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun draftsMemoryWithTheChatModelAndAppliesItOnlyAfterSaving() = runBlocking {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val card = CharacterCards.create("Iona", "Unsent fictional card setting.", "")
