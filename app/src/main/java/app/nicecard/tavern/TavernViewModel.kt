@@ -601,6 +601,21 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
+    fun startGroupChat(characters: List<LibraryCharacter<Conversation>>, onOpened: () -> Unit) =
+        work(R.string.error_group_chat) {
+            val backup = try {
+                withContext(Dispatchers.IO) { prepareGroupChat(characters, ui.value.newChatGeneration, ::readLibraryCardBytes) }
+            } catch (failure: GroupChatSetupError) {
+                setError(when (failure.reason) {
+                    GroupChatSetupError.Reason.DuplicateSpeakers -> R.string.error_group_duplicate_speakers
+                    GroupChatSetupError.Reason.SpeakerSettingsTooLarge -> R.string.error_group_speaker_capacity
+                })
+                return@work
+            }
+            openCreatedChat(backup, null)
+            onOpened()
+        }
+
     fun importConversations(uris: List<Uri>, cardConversationId: String?, libraryCardId: String?): Job? {
         val files = uris.distinct()
         if (files.isEmpty()) return null

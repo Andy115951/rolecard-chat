@@ -93,6 +93,8 @@ import androidx.core.content.IntentCompat
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nicecard.tavern.ui.ChatComposer
+import app.nicecard.tavern.ui.NewGroupChatDialog
+import app.nicecard.tavern.ui.NewGroupChatLabels
 import app.nicecard.tavern.ui.ReplyRoundDialog
 import app.nicecard.tavern.ui.ReplyRoundLabels
 import app.nicecard.tavern.ui.ChatHeaderIdentity
@@ -740,6 +742,7 @@ private fun HomeScreen(
 ) {
     var renameId by rememberSaveable { mutableStateOf<String?>(null) }
     var characterLibraryOpen by rememberSaveable { mutableStateOf(false) }
+    var newGroupOpen by rememberSaveable { mutableStateOf(false) }
     var libraryExportOpen by rememberSaveable { mutableStateOf(false) }
     var batchArchiveDestination by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val characters: @Composable () -> Unit = {
@@ -798,7 +801,7 @@ private fun HomeScreen(
                     textAlign = TextAlign.Center,
                 )
                 ChatEntryActions(
-                    tavern::startPlainChat, createCharacter, pickCard, pickHistory, enabled = !state.working,
+                    tavern::startPlainChat, { newGroupOpen = true }, createCharacter, pickCard, pickHistory, enabled = !state.working,
                     characters = characters,
                 )
                 if (state.hasSavedCharacters || state.savedUserRoles.isNotEmpty() ||
@@ -828,6 +831,7 @@ private fun HomeScreen(
             val actions: @Composable (Modifier) -> Unit = { modifier ->
                 ChatEntryActions(
                     tavern::startPlainChat,
+                    { newGroupOpen = true },
                     createCharacter,
                     pickCard,
                     pickHistory,
@@ -996,6 +1000,32 @@ private fun HomeScreen(
                 exportLibrary(ids)
             },
             close = { libraryExportOpen = false },
+        )
+    }
+    if (newGroupOpen) {
+        val context = LocalContext.current
+        NewGroupChatDialog(
+            labels = NewGroupChatLabels(
+                title = stringResource(R.string.new_group_chat),
+                instructions = stringResource(R.string.new_group_instructions),
+                defaultSpeaker = { context.getString(R.string.new_group_default_speaker, it) },
+                library = stringResource(R.string.open_character_library),
+                create = { context.getString(R.string.start_group_chat, it) },
+                cancel = stringResource(R.string.cancel),
+                list = characterListLabels(),
+            ),
+            busy = state.working,
+            error = state.error?.takeIf {
+                it == R.string.error_group_chat || it == R.string.error_group_duplicate_speakers ||
+                    it == R.string.error_group_speaker_capacity
+            }?.let { stringResource(it) },
+            revision = state.characterLibraryRevision,
+            load = tavern::listCharacters,
+            loadPortrait = { tavern.readLibraryPortrait(it)?.let(::decodeCardPortrait) },
+            sourceLabel = { librarySourceLabel(it) },
+            openLibrary = { newGroupOpen = false; characterLibraryOpen = true },
+            create = { cards -> tavern.startGroupChat(cards) { newGroupOpen = false } },
+            close = { newGroupOpen = false },
         )
     }
     if (characterLibraryOpen) {
@@ -1219,6 +1249,7 @@ private fun CharacterLibraryAction(
 @Composable
 private fun ChatEntryActions(
     start: () -> Unit,
+    startGroup: () -> Unit,
     createCharacter: () -> Unit,
     importCard: () -> Unit,
     importHistory: () -> Unit,
@@ -1231,11 +1262,14 @@ private fun ChatEntryActions(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
             Button(onClick = start, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.new_chat))
             }
             characters()
+            TextButton(onClick = startGroup, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.new_group_chat))
+            }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
             TextButton(onClick = createCharacter, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {

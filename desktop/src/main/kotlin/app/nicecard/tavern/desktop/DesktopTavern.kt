@@ -40,6 +40,8 @@ import app.nicecard.tavern.replyRoundOptions
 import app.nicecard.tavern.MAX_REPLY_CHARACTER_BYTES
 import app.nicecard.tavern.GenerationPreset
 import app.nicecard.tavern.GenerationSettings
+import app.nicecard.tavern.GroupChatSetupError
+import app.nicecard.tavern.prepareGroupChat
 import app.nicecard.tavern.LibraryBackupOverview
 import app.nicecard.tavern.LibraryCharacter
 import app.nicecard.tavern.ModelEndpoint
@@ -202,6 +204,28 @@ internal class DesktopTavern(
         val backup = ChatBackup(null, emptyList(), generationSettings = state.value.newChatGeneration)
         openNew(withContext(Dispatchers.IO) { storage.create(backup) })
     }
+
+    fun startGroupChat(characters: List<LibraryCharacter<SessionSummary>>, onOpened: () -> Unit = {}) =
+        work(groupChatError()) {
+            if (!drafts.flush()) {
+                feedback(groupChatError())
+                return@work
+            }
+            val session = try {
+                withContext(Dispatchers.IO) {
+                    val backup = prepareGroupChat(characters, state.value.newChatGeneration, ::readLibraryCardBytes)
+                    storage.create(backup)
+                }
+            } catch (failure: GroupChatSetupError) {
+                feedback(when (failure.reason) {
+                    GroupChatSetupError.Reason.DuplicateSpeakers -> duplicateGroupSpeakersError()
+                    GroupChatSetupError.Reason.SpeakerSettingsTooLarge -> groupSpeakerCapacityError()
+                })
+                return@work
+            }
+            openNew(session)
+            onOpened()
+        }
 
     suspend fun findConversationMessages(ids: List<UUID>, term: String) = withContext(Dispatchers.IO) {
         storage.findConversationMessages(ids, term)
@@ -1544,6 +1568,12 @@ internal class DesktopTavern(
         }
     }
 }
+
+internal fun groupChatError() = tr("Couldn’t start the group chat. Reopen setup to refresh the cards.", "无法新建群聊。请重新打开选角窗口以刷新角色卡。")
+internal fun duplicateGroupSpeakersError() =
+    tr("Two selected cards have the same character settings. Choose one copy.", "选中的两张角色卡设定相同，请只选其中一张。")
+internal fun groupSpeakerCapacityError() =
+    tr("These characters exceed the settings limit for one chat. Deselect some cards.", "所选角色的设定超过单个会话的容量，请减少选择。")
 
 internal fun canRegenerate(turns: List<ChatTurn>): Boolean =
     turns.size > 1 && turns.last().role == "assistant"

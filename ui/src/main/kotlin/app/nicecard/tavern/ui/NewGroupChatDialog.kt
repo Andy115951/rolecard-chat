@@ -1,0 +1,144 @@
+package app.nicecard.tavern.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.BasicAlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import app.nicecard.tavern.LibraryCharacter
+import app.nicecard.tavern.cleanConversationTitle
+import kotlinx.coroutines.CancellationException
+
+internal data class NewGroupChatLabels(
+    val title: String,
+    val instructions: String,
+    val defaultSpeaker: (String) -> String,
+    val library: String,
+    val create: (Int) -> String,
+    val cancel: String,
+    val list: CharacterListLabels,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun <T : Any> NewGroupChatDialog(
+    labels: NewGroupChatLabels,
+    busy: Boolean,
+    error: String?,
+    revision: Int,
+    load: suspend () -> List<LibraryCharacter<T>>,
+    loadPortrait: (LibraryCharacter<T>) -> ImageBitmap?,
+    sourceLabel: @Composable (T) -> String,
+    openLibrary: () -> Unit,
+    create: (List<LibraryCharacter<T>>) -> Unit,
+    close: () -> Unit,
+) {
+    var search by rememberSaveable { mutableStateOf("") }
+    var selectedIds by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var submitted by rememberSaveable { mutableStateOf(false) }
+    val cards by produceState<Result<List<LibraryCharacter<T>>>?>(null, revision) {
+        value = null
+        value = try {
+            Result.success(load())
+        } catch (failure: Exception) {
+            if (failure is CancellationException) throw failure
+            Result.failure(failure)
+        }
+    }
+    val loaded = cards?.getOrNull()
+    val byContent = loaded.orEmpty().associateBy(LibraryCharacter<T>::contentId)
+    val selected = selectedIds.mapNotNull(byContent::get)
+    val validIds = selected.map(LibraryCharacter<T>::contentId)
+    BasicAlertDialog(
+        onDismissRequest = { if (!busy) close() },
+        modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.92f),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Column(
+                Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(labels.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (submitted && error != null) Text(
+                    error,
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                CharacterCardList(
+                    result = cards,
+                    labels = labels.list,
+                    search = search,
+                    onSearch = { search = it },
+                    enabled = !busy,
+                    loadPortrait = loadPortrait,
+                    sourceLabel = sourceLabel,
+                    choose = { character ->
+                        val id = character.contentId
+                        selectedIds = ArrayList(if (id in validIds) validIds - id else validIds + id)
+                        submitted = false
+                    },
+                    modifier = Modifier.weight(1f, fill = false),
+                    selectedContentIds = validIds.toSet(),
+                    header = {
+                        Column(Modifier.padding(bottom = 8.dp)) {
+                            Text(labels.instructions, style = MaterialTheme.typography.bodyMedium)
+                            if (loaded != null && byContent.size < 2) {
+                                TextButton(onClick = openLibrary, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
+                                    Text(labels.library)
+                                }
+                            }
+                        }
+                    },
+                )
+                selected.firstOrNull()?.let { first ->
+                    Text(
+                        labels.defaultSpeaker(cleanConversationTitle(first.speakerName)),
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                    TextButton(onClick = close, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(labels.cancel)
+                    }
+                    Button(
+                        onClick = { submitted = true; create(selected) },
+                        enabled = !busy && selected.size >= 2,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(labels.create(selected.size)) }
+                }
+            }
+        }
+    }
+}

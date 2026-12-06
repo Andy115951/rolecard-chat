@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
@@ -39,6 +40,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -450,6 +452,7 @@ internal fun <T : Any> CharacterCardList(
     libraryHeading: String? = null,
     modifier: Modifier = Modifier,
     header: (@Composable () -> Unit)? = null,
+    selectedContentIds: Set<String>? = null,
     actions: (@Composable (LibraryCharacter<T>) -> Unit)? = null,
 ) {
     val loaded = result?.getOrNull()
@@ -458,6 +461,7 @@ internal fun <T : Any> CharacterCardList(
         loaded != null && (loaded.size > 1 || loaded.any { it.tags.isNotEmpty() })
     val matching = loaded.orEmpty().filter { character ->
         character.name.contains(query, ignoreCase = true) ||
+            (selectedContentIds != null && character.speakerName.contains(query, ignoreCase = true)) ||
             character.tags.any { it.contains(query, ignoreCase = true) }
     }
     val listHeight = if (additionalItems == null && header == null) 256.dp else 336.dp
@@ -484,6 +488,7 @@ internal fun <T : Any> CharacterCardList(
         }
         items(matching, key = { it.libraryKey }) { character ->
             Row(verticalAlignment = Alignment.CenterVertically) {
+                val checked = selectedContentIds?.contains(character.contentId)
                 DropdownMenuItem(
                     leadingIcon = {
                         CharacterAvatar(
@@ -494,9 +499,15 @@ internal fun <T : Any> CharacterCardList(
                     },
                     text = {
                         Column {
-                            Text(character.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            val subtitle = if (character.saved) labels.saved
-                            else character.source?.let { sourceLabel(it) }.orEmpty()
+                            val name = if (checked != null && character.speakerName != character.name) {
+                                "${character.speakerName} · ${character.name}"
+                            } else character.name
+                            Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            val subtitle = when {
+                                checked != null && character.descriptionPreview.isNotBlank() -> character.descriptionPreview
+                                character.saved -> labels.saved
+                                else -> character.source?.let { sourceLabel(it) }.orEmpty()
+                            }
                             Text(subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 2,
                                 overflow = TextOverflow.Ellipsis)
                             if (character.tags.isNotEmpty()) {
@@ -513,7 +524,10 @@ internal fun <T : Any> CharacterCardList(
                     },
                     enabled = enabled,
                     onClick = { choose(character) },
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    trailingIcon = checked?.let { { Checkbox(it, onCheckedChange = null, enabled = enabled) } },
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics {
+                        if (checked != null) selected = checked
+                    },
                 )
                 actions?.invoke(character)
             }

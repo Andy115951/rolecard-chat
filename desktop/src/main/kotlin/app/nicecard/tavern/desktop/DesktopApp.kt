@@ -104,6 +104,8 @@ import app.nicecard.tavern.recentReplySpeakers
 import app.nicecard.tavern.historicalSpeakerNames
 import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.ChatComposer
+import app.nicecard.tavern.ui.NewGroupChatDialog
+import app.nicecard.tavern.ui.NewGroupChatLabels
 import app.nicecard.tavern.ui.ReplyRoundDialog
 import app.nicecard.tavern.ui.ReplyRoundLabels
 import app.nicecard.tavern.replyRoundOptions
@@ -282,6 +284,7 @@ private fun RenameChatDialog(title: String, dismiss: () -> Unit, save: (String) 
 @Composable
 private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
     var characterLibraryOpen by remember { mutableStateOf(false) }
+    var newGroupOpen by remember { mutableStateOf(false) }
     var libraryExportOpen by remember { mutableStateOf(false) }
     var batchArchiveDestination by remember { mutableStateOf<Boolean?>(null) }
     var batchArchiveError by remember { mutableStateOf<String?>(null) }
@@ -490,8 +493,13 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                             close = { characterLibraryOpen = false },
                         )
                     }
-                    TextButton(onClick = { showCreateCharacter = true }, enabled = interactive) {
-                        Text(tr("Create character", "创建角色"))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = { newGroupOpen = true }, enabled = interactive) {
+                            Text(tr("New group chat", "新建群聊"))
+                        }
+                        TextButton(onClick = { showCreateCharacter = true }, enabled = interactive) {
+                            Text(tr("Create character", "创建角色"))
+                        }
                     }
                     TextButton(
                         onClick = {
@@ -687,6 +695,29 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
+    if (newGroupOpen) NewGroupChatDialog(
+        labels = NewGroupChatLabels(
+            title = tr("New group chat", "新建群聊"),
+            instructions = tr(
+                "Choose at least two characters. The first you select replies by default.",
+                "选择至少两位角色。最先选中的角色默认发言。",
+            ),
+            defaultSpeaker = { tr("Default speaker · $it", "默认发言 · $it") },
+            library = tr("Open character library", "打开角色库"),
+            create = { tr("Start group chat ($it)", "开始群聊（$it）") },
+            cancel = tr("Cancel", "取消"),
+            list = characterListLabels(),
+        ),
+        busy = !interactive,
+        error = state.feedback?.takeIf { it in listOf(groupChatError(), duplicateGroupSpeakersError(), groupSpeakerCapacityError()) },
+        revision = state.characterLibraryRevision,
+        load = tavern::listCharacters,
+        loadPortrait = { tavern.readLibraryPortrait(it)?.let(::decodeCardPortrait) },
+        sourceLabel = { librarySourceLabel(it) },
+        openLibrary = { newGroupOpen = false; characterLibraryOpen = true },
+        create = { cards -> tavern.startGroupChat(cards) { newGroupOpen = false; showNewChat() } },
+        close = { newGroupOpen = false },
+    )
     batchArchiveDestination?.let { archived ->
         ChatSelectionDialog(
             chats = remember(state.sessions, archived) {

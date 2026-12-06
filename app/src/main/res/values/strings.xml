@@ -394,6 +394,14 @@
     <string name="add_without_reply">Add without reply</string>
     <string name="draft_my_reply">Draft my reply</string>
     <string name="reply_round">Let several characters reply</string>
+    <string name="new_group_chat">New group chat</string>
+    <string name="new_group_instructions">Choose at least two characters. The first you select replies by default.</string>
+    <string name="new_group_default_speaker">Default speaker · %1$s</string>
+    <string name="open_character_library">Open character library</string>
+    <string name="start_group_chat">Start group chat (%1$d)</string>
+    <string name="error_group_chat">Couldn’t start the group chat. Reopen setup to refresh the cards.</string>
+    <string name="error_group_duplicate_speakers">Two selected cards have the same character settings. Choose one copy.</string>
+    <string name="error_group_speaker_capacity">These characters exceed the settings limit for one chat. Deselect some cards.</string>
     <string name="reply_round_instructions">Select at least two characters in speaking order. Each uses one model request.</string>
     <string name="reply_round_send_draft">Your draft will be sent before they reply.</string>
     <string name="reply_round_original_character">Chat’s character</string>

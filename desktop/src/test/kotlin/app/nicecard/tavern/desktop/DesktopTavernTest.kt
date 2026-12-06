@@ -2352,6 +2352,72 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun startsAGroupFromSavedAndRecentCardsWithoutSendingAnOpening() = runBlocking<Unit> {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val host = CharacterCards.create("Pip", "Guards a fictional observatory.", "Welcome to the observatory.")
+        val hostOpening = ChatTurn("assistant", "Welcome to the observatory.")
+        val source = store.create(ChatBackup(host, listOf(hostOpening)))
+        val guest = JSONObject(CharacterCards.create("Moth Archivist", "Keeps a fictional sky atlas.", "Welcome to the library.").decodeToString())
+            .put("spec", "chara_card_v3").put("spec_version", "3.0")
+        guest.getJSONObject("data").put("nickname", "Night Guide")
+        val guestBytes = guest.toString().encodeToByteArray()
+        store.savedCharacters.save(guestBytes)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val connection = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
+                val tavern = DesktopTavern(scope, store, TestConnections(connection))
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(source.summary.id)).join()
+                val draft = "Keep my fictional observatory draft."
+                tavern.draft(draft)
+                val defaults = GenerationSettings(temperature = 0.25, maxOutputTokens = 512)
+                tavern.changeNewChatGeneration(defaults) {}
+                withTimeout(5_000) { tavern.state.first { !it.busy && it.newChatGeneration == defaults } }
+                val library = tavern.listCharacters()
+                val saved = library.single { it.saved }
+                val recent = library.single { !it.saved }
+
+                requireNotNull(tavern.startGroupChat(listOf(saved, saved))).join()
+                assertEquals(duplicateGroupSpeakersError(), tavern.state.value.feedback)
+                requireNotNull(tavern.startGroupChat(listOf(saved.copy(contentId = recent.contentId), recent))).join()
+                assertEquals(groupChatError(), tavern.state.value.feedback)
+                assertEquals(listOf(source.summary.id), store.list().map { it.id })
+                assertEquals(draft, tavern.state.value.draft)
+
+                requireNotNull(tavern.startGroupChat(listOf(saved, recent))).join()
+                val group = requireNotNull(tavern.state.value.active)
+                assertEquals("Night Guide · Pip", group.summary.title)
+                assertTrue(group.backup.turns.isEmpty())
+                assertNull(group.backup.originalCard)
+                assertEquals(defaults, group.backup.generationSettings)
+                assertEquals("", tavern.state.value.draft)
+                assertEquals("Night Guide", tavern.state.value.nextSpeaker?.chatName)
+                assertEquals(0, server.requestCount)
+
+                server.enqueue(stream("The atlas is on the table."))
+                tavern.draft("Where is the fictional atlas?")
+                tavern.send()
+                withTimeout(5_000) { tavern.state.first { it.partial == null } }
+                val request = JSONObject(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
+                assertTrue(request.getJSONArray("messages").getJSONObject(0).getString("content").contains("Keeps a fictional sky atlas."))
+                val savedGroup = store.open(group.summary.id).backup
+                val guestId = ReplyCharacterCard.from(guestBytes).id
+                assertEquals(guestId, savedGroup.preferredReplyCharacterId)
+                assertEquals(setOf(guestId, ReplyCharacterCard.from(host).id), savedGroup.savedReplyCharacterIds)
+                assertEquals(listOf(
+                    ChatTurn("user", "Where is the fictional atlas?"),
+                    ChatTurn("assistant", "The atlas is on the table.", "Night Guide", replyCharacterId = guestId),
+                ), savedGroup.turns)
+                assertEquals(listOf(hostOpening), store.open(source.summary.id).backup.turns)
+                assertEquals(draft, store.readDraft(source.summary.id)?.text)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun aSpeakerRoundSendsTheDraftOnceAndStopsAtAnInterruptedReply() = runBlocking<Unit> {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val original = CharacterCards.create("Pip", "Guards the observatory.", "")
