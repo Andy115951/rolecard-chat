@@ -283,6 +283,13 @@
     <string name="error_delete_chat">无法删除此会话。</string>
     <string name="view_archived">已归档</string>
     <string name="view_chats">会话列表</string>
+    <string name="archive_chats">批量归档</string>
+    <string name="restore_chats">批量移回</string>
+    <string name="archive_selected">归档所选（%1$d）</string>
+    <string name="restore_selected">移回所选（%1$d）</string>
+    <string name="error_move_selected_chats">无法移动所选会话。</string>
+    <string name="selected_chats_archived">选中的会话已归档。</string>
+    <string name="selected_chats_restored">选中的会话已移回列表。</string>
     <string name="archived_chats">已归档会话</string>
     <string name="no_archived_chats">还没有归档的会话。</string>
     <string name="no_recent_chats">会话列表为空。</string>

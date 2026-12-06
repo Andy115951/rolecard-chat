@@ -283,6 +283,13 @@
     <string name="error_delete_chat">Couldn’t delete this chat.</string>
     <string name="view_archived">Archived</string>
     <string name="view_chats">Chats</string>
+    <string name="archive_chats">Archive chats</string>
+    <string name="restore_chats">Move chats to list</string>
+    <string name="archive_selected">Archive selected (%1$d)</string>
+    <string name="restore_selected">Move to chats (%1$d)</string>
+    <string name="error_move_selected_chats">Couldn’t move the selected chats.</string>
+    <string name="selected_chats_archived">Selected chats archived.</string>
+    <string name="selected_chats_restored">Selected chats moved to the list.</string>
     <string name="archived_chats">Archived chats</string>
     <string name="no_archived_chats">No archived chats.</string>
     <string name="no_recent_chats">No chats in this list.</string>

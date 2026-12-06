@@ -811,6 +811,30 @@ internal class DesktopTavern(
         }
     }
 
+    fun archiveSelected(ids: Set<UUID>, archived: Boolean, onMoved: (Int) -> Unit): Job? {
+        val selected = state.value.sessions.filter { it.id in ids && it.isArchived != archived }
+        if (selected.isEmpty()) return null
+        return work(archiveSelectedError()) {
+            val updates = withContext(Dispatchers.IO) { storage.archiveSelected(selected, archived) }
+            val moved = updates.associateBy { it.id }
+            state.update { current ->
+                current.copy(
+                    sessions = current.sessions.map { moved[it.id] ?: it },
+                    active = current.active?.let { active ->
+                        moved[active.summary.id]?.let { active.copy(summary = it) } ?: active
+                    },
+                    feedback = when {
+                        moved.size < ids.size -> archiveSelectedError()
+                        archived -> tr("Chats archived.", "选中的会话已归档。")
+                        else -> tr("Chats moved to the list.", "选中的会话已移回列表。")
+                    },
+                )
+            }
+            if (moved.size < ids.size) refresh()
+            onMoved(moved.size)
+        }
+    }
+
     fun deleteArchivedChat(id: UUID) {
         val session = state.value.active ?: return
         if (session.summary.id != id || !session.summary.isArchived) return
@@ -1481,6 +1505,7 @@ internal fun newChatGenerationSaveError() = tr("Couldn’t save new chat default
 
 internal fun libraryRestoreError() = tr("Couldn’t restore the library backup. Check the file and try again.", "无法恢复整库备份。请检查文件后重试。")
 
+internal fun archiveSelectedError() = tr("Couldn’t move the selected chats.", "无法移动所选会话。")
 internal fun editMessageError() = tr("Couldn’t save the edited message.", "无法保存编辑后的消息。")
 
 internal fun replyVersionSwitchError() = tr("Couldn’t switch replies.", "无法切换回复。")

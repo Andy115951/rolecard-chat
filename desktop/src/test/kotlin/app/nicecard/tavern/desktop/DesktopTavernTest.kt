@@ -3406,6 +3406,48 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun movesSelectedChatsTogetherAndPreservesAnActiveDraft() = runBlocking {
+        val directory = temporary.newFolder().toPath()
+        val store = DesktopStorage(directory)
+        val messages = listOf(ChatTurn("user", "Find the fictional chart."))
+        val pinned = store.create(
+            ChatBackup(null, messages, title = "Harbor chart"),
+            LibraryChat(5000, archived = false, pinned = true),
+        ).summary
+        val selected = store.create(ChatBackup(null, emptyList(), title = "Tower map"), LibraryChat(7000, false)).summary
+        val untouched = store.create(ChatBackup(null, emptyList(), title = "Old notes"), LibraryChat(9000, true)).summary
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, store, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            requireNotNull(tavern.open(pinned.id)).join()
+            tavern.draft("Keep the fictional draft.")
+
+            val ids = setOf(pinned.id, selected.id)
+            requireNotNull(tavern.archiveSelected(ids, archived = true) { assertEquals(2, it) }).join()
+            assertEquals(pinned.copy(isArchived = true), tavern.state.value.active?.summary)
+            assertEquals("Keep the fictional draft.", tavern.state.value.draft)
+            val archived = DesktopStorage(directory).list().associateBy { it.id }
+            assertEquals(pinned.copy(isArchived = true), archived[pinned.id])
+            assertEquals(selected.copy(isArchived = true), archived[selected.id])
+            assertEquals(untouched, archived[untouched.id])
+            assertEquals(messages, store.open(pinned.id).backup.turns)
+
+            requireNotNull(tavern.archiveSelected(ids, archived = false) { assertEquals(2, it) }).join()
+            assertEquals(setOf(pinned, selected, untouched), DesktopStorage(directory).list().toSet())
+            assertEquals("Keep the fictional draft.", tavern.state.value.draft)
+            requireNotNull(tavern.open(pinned.id)).join()
+            assertEquals("Keep the fictional draft.", tavern.state.value.draft)
+
+            val missing = selected.copy(id = UUID.randomUUID())
+            assertEquals(listOf(selected.copy(isArchived = true)), store.archiveSelected(listOf(missing, selected), true))
+            assertEquals(null, DesktopStorage(directory).list().firstOrNull { it.id == missing.id })
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun editsEarlierTurnsInTheSameChatAndRestoresAnEarlierReplyVersion() = runBlocking {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val turns = listOf(

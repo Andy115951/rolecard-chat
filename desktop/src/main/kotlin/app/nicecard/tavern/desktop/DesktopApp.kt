@@ -4,6 +4,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -108,7 +109,9 @@ import app.nicecard.tavern.ui.PendingReply
 import app.nicecard.tavern.ChatImportIssue
 import app.nicecard.tavern.ui.ChatImportResultDialog
 import app.nicecard.tavern.ui.ChatImportResultLabels
-import app.nicecard.tavern.ui.LibraryExportChat
+import app.nicecard.tavern.ui.ChatSelectionDialog
+import app.nicecard.tavern.ui.ChatSelectionItem
+import app.nicecard.tavern.ui.ChatSelectionLabels
 import app.nicecard.tavern.ui.LibraryExportDialog
 import app.nicecard.tavern.ui.LibraryExportLabels
 import app.nicecard.tavern.ui.LibraryRestoreDialog
@@ -269,6 +272,8 @@ private fun RenameChatDialog(title: String, dismiss: () -> Unit, save: (String) 
 private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
     var characterLibraryOpen by remember { mutableStateOf(false) }
     var libraryExportOpen by remember { mutableStateOf(false) }
+    var batchArchiveDestination by remember { mutableStateOf<Boolean?>(null) }
+    var batchArchiveError by remember { mutableStateOf<String?>(null) }
     var showList by remember { mutableStateOf(true) }
     var renameId by remember { mutableStateOf<UUID?>(null) }
     var search by remember { mutableStateOf("") }
@@ -515,12 +520,22 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                     }
                     if (!wide && state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     HorizontalDivider()
-                    if (archivedOnly || state.sessions.any { it.isArchived }) {
-                        FilterChip(
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (archivedOnly || state.sessions.any { it.isArchived }) FilterChip(
                             selected = archivedOnly,
                             onClick = { archivedOnly = !archivedOnly; search = "" },
                             label = { Text(tr("Archived", "已归档")) },
                         )
+                        if (state.sessions.any { it.isArchived == archivedOnly }) TextButton(
+                            onClick = {
+                                batchArchiveError = null
+                                batchArchiveDestination = !archivedOnly
+                            },
+                            enabled = interactive,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text(if (archivedOnly) tr("Move chats to list", "批量移回") else tr("Archive chats", "批量归档"))
+                        }
                     }
                     val term = search.trim()
                     val searching = term.isNotEmpty()
@@ -661,10 +676,44 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
+    batchArchiveDestination?.let { archived ->
+        ChatSelectionDialog(
+            chats = remember(state.sessions, archived) {
+                state.sessions.filter { it.isArchived != archived }.map {
+                    ChatSelectionItem(it.id.toString(), sessionTitle(it), it.updatedAt, it.isArchived)
+                }
+            },
+            labels = ChatSelectionLabels(
+                title = if (archived) tr("Archive chats", "批量归档") else tr("Move chats to list", "批量移回"),
+                search = tr("Search chat titles", "搜索会话标题"),
+                clear = tr("Clear", "清除"),
+                noMatches = tr("No matching chats.", "没有匹配的会话。"),
+                archived = tr("Archived", "已归档"),
+                action = { count ->
+                    if (archived) tr("Archive selected ($count)", "归档所选（$count）")
+                    else tr("Move to chats ($count)", "移回所选（$count）")
+                },
+                close = tr("Cancel", "取消"),
+            ),
+            applySelection = { ids ->
+                batchArchiveError = null
+                tavern.archiveSelected(ids.map(UUID::fromString).toSet(), archived) { moved ->
+                    if (moved == ids.size) batchArchiveDestination = null
+                    else batchArchiveError = tr(
+                        "Moved $moved of ${ids.size} chats. You can retry the remaining selection.",
+                        "已移动 $moved 条，共 ${ids.size} 条。可以重试剩余的会话。",
+                    )
+                }
+            },
+            close = { batchArchiveDestination = null },
+            busy = state.busy,
+            error = batchArchiveError ?: state.feedback?.takeIf { it == archiveSelectedError() },
+        )
+    }
     if (libraryExportOpen) {
         LibraryExportDialog(
             chats = remember(state.sessions) {
-                state.sessions.map { LibraryExportChat(it.id.toString(), it.title, it.updatedAt, it.isArchived) }
+                state.sessions.map { ChatSelectionItem(it.id.toString(), it.title, it.updatedAt, it.isArchived) }
             },
             labels = LibraryExportLabels(
                 title = tr("Export library backup", "导出资料库备份"),

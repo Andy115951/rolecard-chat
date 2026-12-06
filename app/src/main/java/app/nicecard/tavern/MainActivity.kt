@@ -99,7 +99,9 @@ import app.nicecard.tavern.ui.CompactChatHeight
 import app.nicecard.tavern.ui.PendingReply
 import app.nicecard.tavern.ui.ChatImportResultDialog
 import app.nicecard.tavern.ui.ChatImportResultLabels
-import app.nicecard.tavern.ui.LibraryExportChat
+import app.nicecard.tavern.ui.ChatSelectionDialog
+import app.nicecard.tavern.ui.ChatSelectionItem
+import app.nicecard.tavern.ui.ChatSelectionLabels
 import app.nicecard.tavern.ui.LibraryExportDialog
 import app.nicecard.tavern.ui.LibraryExportLabels
 import app.nicecard.tavern.ui.LibraryRestoreDialog
@@ -725,6 +727,7 @@ private fun HomeScreen(
     var renameId by rememberSaveable { mutableStateOf<String?>(null) }
     var characterLibraryOpen by rememberSaveable { mutableStateOf(false) }
     var libraryExportOpen by rememberSaveable { mutableStateOf(false) }
+    var batchArchiveDestination by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val characters: @Composable () -> Unit = {
         TextButton(
             onClick = { characterLibraryOpen = true },
@@ -838,11 +841,20 @@ private fun HomeScreen(
                             }
                         }
                     }
-                    TextButton(
-                        onClick = { libraryExportOpen = true },
-                        enabled = !state.working,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) { Text(stringResource(R.string.export_library)) }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (state.conversations.any { it.isArchived == archivedOnly }) TextButton(
+                            onClick = { batchArchiveDestination = !archivedOnly },
+                            enabled = !state.working,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text(stringResource(if (archivedOnly) R.string.restore_chats else R.string.archive_chats))
+                        }
+                        TextButton(
+                            onClick = { libraryExportOpen = true },
+                            enabled = !state.working,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(stringResource(R.string.export_library)) }
+                    }
                 }
                 if (!archivedOnly && compactHeight) item { actions(Modifier) }
                 if (!archivedOnly || conversations.isNotEmpty()) item {
@@ -920,12 +932,35 @@ private fun HomeScreen(
             if (!archivedOnly && !compactHeight) actions(Modifier.padding(horizontal = 24.dp))
         }
     }
+    batchArchiveDestination?.let { archived ->
+        val fallback = stringResource(R.string.plain_chat)
+        ChatSelectionDialog(
+            chats = remember(state.conversations, archived, fallback) {
+                state.conversations.filter { it.isArchived != archived }.map {
+                    ChatSelectionItem(it.id, it.title.ifBlank { fallback }, it.updatedAt, it.isArchived)
+                }
+            },
+            labels = ChatSelectionLabels(
+                title = stringResource(if (archived) R.string.archive_chats else R.string.restore_chats),
+                search = stringResource(R.string.search_chat_titles),
+                clear = stringResource(R.string.clear_search),
+                noMatches = stringResource(R.string.no_matching_chats),
+                archived = stringResource(R.string.view_archived),
+                action = { count -> stringResource(if (archived) R.string.archive_selected else R.string.restore_selected, count) },
+                close = stringResource(R.string.cancel),
+            ),
+            applySelection = { ids -> tavern.archiveSelected(ids, archived) { batchArchiveDestination = null } },
+            close = { batchArchiveDestination = null },
+            busy = state.working,
+            error = state.error?.takeIf { it == R.string.error_move_selected_chats }?.let { stringResource(it) },
+        )
+    }
     if (libraryExportOpen) {
         val fallback = stringResource(R.string.plain_chat)
         LibraryExportDialog(
             chats = remember(state.conversations, fallback) {
                 state.conversations.map {
-                    LibraryExportChat(it.id, it.title.ifBlank { fallback }, it.updatedAt, it.isArchived)
+                    ChatSelectionItem(it.id, it.title.ifBlank { fallback }, it.updatedAt, it.isArchived)
                 }
             },
             labels = LibraryExportLabels(

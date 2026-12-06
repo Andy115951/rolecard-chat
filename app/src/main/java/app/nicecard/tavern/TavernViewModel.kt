@@ -965,6 +965,30 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
+    fun archiveSelected(ids: List<String>, archived: Boolean, onMoved: () -> Unit) {
+        val requested = ids.toSet()
+        val selected = ui.value.conversations.filter { it.id in requested && it.isArchived != archived }.map { it.id }
+        if (selected.isEmpty()) return
+        work(R.string.error_move_selected_chats) {
+            check(selected.size == requested.size)
+            withContext(Dispatchers.IO) { storage.archiveSelected(selected, archived) }
+            val moved = selected.toSet()
+            mutable.update { state ->
+                val active = state.active
+                state.copy(
+                    conversations = state.conversations.map {
+                        if (it.id in moved) it.copy(isArchived = archived) else it
+                    },
+                    active = if (active != null && active.conversation.id in moved) {
+                        active.copy(conversation = active.conversation.copy(isArchived = archived))
+                    } else active,
+                    notice = if (archived) R.string.selected_chats_archived else R.string.selected_chats_restored,
+                )
+            }
+            onMoved()
+        }
+    }
+
     fun deleteArchivedChat(id: String) {
         val conversation = ui.value.active?.conversation ?: return
         if (conversation.id != id || !conversation.isArchived) return

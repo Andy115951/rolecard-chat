@@ -31,6 +31,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import org.json.JSONObject
 import java.io.InputStream
+import java.io.IOException
 import java.io.OutputStream
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
@@ -181,6 +182,19 @@ internal class DesktopStorage(private val root: Path) {
         if (archived) writeAtomically(marker) {} else Files.deleteIfExists(marker)
         return session.copy(isArchived = archived)
     }
+
+    @Synchronized
+    fun archiveSelected(sessions: List<SessionSummary>, archived: Boolean): List<SessionSummary> =
+        sessions.mapNotNull { session ->
+            try {
+                if (Files.isRegularFile(archive(session.id), LinkOption.NOFOLLOW_LINKS)) setArchived(session, archived)
+                else null
+            } catch (_: IOException) {
+                null
+            } catch (_: SecurityException) {
+                null
+            }
+        }
 
     @Synchronized
     fun setPinned(session: SessionSummary, pinned: Boolean): SessionSummary {

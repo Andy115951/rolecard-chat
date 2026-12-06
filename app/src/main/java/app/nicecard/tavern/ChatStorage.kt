@@ -682,6 +682,10 @@ internal class ChatStorage(private val context: Context) {
             dao.touch(id, updatedAt)
         }
 
+    suspend fun archiveSelected(ids: List<String>, archived: Boolean) = db.withTransaction {
+        ids.forEach { id -> check(dao.setArchived(id, archived) == 1) }
+    }
+
     suspend fun setMessageBookmark(id: String, messageId: Long, bookmarked: Boolean, updatedAt: Long) = db.withTransaction {
         check(dao.setMessageBookmark(id, messageId, bookmarked) == 1)
         dao.touch(id, updatedAt)
