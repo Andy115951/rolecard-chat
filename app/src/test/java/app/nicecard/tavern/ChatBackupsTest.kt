@@ -254,6 +254,65 @@ class ChatBackupsTest {
     }
 
     @Test
+    fun editsBookScanDepthAndRecursionWithoutChangingTheImportedDefaults() {
+        val source = WorldInfo.read("""
+            {
+              "originalData":{"scan_depth":2,"recursive_scanning":false,"entries":[{"id":0,"extensions":{"fixture":true}},{"id":1}]},
+              "entries":{
+                "0":{"key":["lantern"],"content":"The lantern hangs near the tower.","futureRule":"fixture"},
+                "1":{"key":["tower"],"content":"A fictional bell rings."}
+              }
+            }
+        """.trimIndent().encodeToByteArray(), "Lantern book")
+        val messages = listOf(ChatTurn("user", "Check the lantern."), ChatTurn("user", "What do you see?"))
+        fun prompt(world: WorldInfo) = chatContext(null, messages, worldInfo = world.lore)
+            .firstOrNull { it.role == "system" }?.content.orEmpty()
+
+        assertEquals(WorldInfoSettings(2, false), source.settings)
+        assertTrue(prompt(source).contains("near the tower"))
+        assertFalse(prompt(source).contains("bell rings"))
+
+        val recursive = source.withSettings(WorldInfoSettings(2, true))
+        assertTrue(prompt(recursive).contains("bell rings"))
+        val shallow = recursive.withSettings(WorldInfoSettings(1, true))
+        assertFalse(prompt(shallow).contains("near the tower"))
+
+        val primary = shallow.entries.first { it.id == "0" }.details
+        val override = shallow.withEntry("0", primary.copy(
+            rules = primary.rules.copy(matching = primary.rules.matching.copy(scanDepth = 2)),
+        ))
+        assertTrue(prompt(override).contains("bell rings"))
+
+        val secondary = override.entries.first { it.id == "1" }.details
+        val excluded = override.withEntry("1", secondary.copy(rules = secondary.rules.copy(excludeRecursion = true)))
+        assertTrue(prompt(excluded).contains("near the tower"))
+        assertFalse(prompt(excluded).contains("bell rings"))
+        val restoredPrimary = override.entries.first { it.id == "0" }.details
+        val prevented = override.withEntry("0", restoredPrimary.copy(rules = restoredPrimary.rules.copy(preventRecursion = true)))
+        assertTrue(prompt(prevented).contains("near the tower"))
+        assertFalse(prompt(prevented).contains("bell rings"))
+
+        val exported = JSONObject(prevented.original.decodeToString())
+        val mirror = exported.getJSONObject("originalData")
+        assertEquals(2, mirror.getInt("scan_depth"))
+        assertFalse(mirror.getBoolean("recursive_scanning"))
+        val extensions = mirror.getJSONArray("entries").getJSONObject(0).getJSONObject("extensions")
+        assertTrue(extensions.getBoolean("fixture"))
+        assertTrue(extensions.getBoolean("prevent_recursion"))
+        assertEquals("fixture", exported.getJSONObject("entries").getJSONObject("0").getString("futureRule"))
+        assertTrue(JSONObject(excluded.original.decodeToString()).getJSONObject("originalData")
+            .getJSONArray("entries").getJSONObject(1).getJSONObject("extensions").getBoolean("exclude_recursion"))
+
+        val fromJson = WorldInfo.read(prevented.original, source.name)
+        val fromBackup = requireNotNull(roundTrip(ChatBackup(null, messages, worldInfo = prevented)).worldInfo)
+        assertEquals(WorldInfoSettings(1, true), fromJson.settings)
+        assertEquals(fromJson.settings, fromBackup.settings)
+        assertEquals(prompt(prevented), prompt(fromBackup))
+        assertEquals(WorldInfoSettings(2, false), source.settings)
+        assertThrows(IllegalArgumentException::class.java) { source.withSettings(WorldInfoSettings(-1, true)) }
+    }
+
+    @Test
     fun standaloneRecursionUsesTheExplicitSourceBookPreference() {
         val data = """{
            "originalData":{"recursive_scanning":true,"scan_depth":0},

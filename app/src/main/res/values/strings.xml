@@ -69,6 +69,12 @@
     <string name="archived_activity">Archived · %1$s</string>
     <string name="chat_pinned">Chat pinned.</string>
     <string name="chat_unpinned">Chat unpinned.</string>
+    <string name="world_book_settings">Book settings</string>
+    <string name="world_book_scan_depth">Default messages to scan</string>
+    <string name="world_book_scan_depth_hint">Used by entries without their own scan count. 0 skips chat messages.</string>
+    <string name="world_book_recursive">Let entries trigger other entries</string>
+    <string name="world_rules_triggered_by_entries">Can be triggered by other entries</string>
+    <string name="world_rules_triggers_entries">Can trigger other entries</string>
     <string name="world_info">World info</string>
     <string name="embedded_world_info">Card world info</string>
     <string name="embedded_world_info_scope">Changes apply to this chat’s copy of the character card.</string>

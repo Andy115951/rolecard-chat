@@ -166,6 +166,7 @@ import app.nicecard.tavern.ui.WorldInfoLabels
 import app.nicecard.tavern.ui.WorldInfoMatchingLabels
 import app.nicecard.tavern.ui.WorldInfoPlacement
 import app.nicecard.tavern.ui.WorldInfoRuleLabels
+import app.nicecard.tavern.ui.WorldInfoSettingsLabels
 import app.nicecard.tavern.ui.WorldInfoSourceLabels
 import kotlinx.coroutines.launch
 import java.io.File
@@ -1744,6 +1745,7 @@ private fun ConversationScreen(
         selectFile = { worldInfoOpen = false; selectWorldInfo() },
         exportFile = { worldInfoOpen = false; exportWorldInfo() },
         saveEntry = tavern::saveWorldInfoEntry,
+        saveSettings = tavern::saveWorldInfoSettings,
         removeEntry = tavern::removeWorldInfoEntry,
         loadSources = { tavern.worldInfoSources(chat.conversation.id) },
         copyWorldInfo = tavern::copyWorldInfo,
@@ -1954,6 +1956,13 @@ private fun worldInfoLabels(): WorldInfoLabels {
         clear = stringResource(R.string.clear_search),
         noMatches = stringResource(R.string.world_info_no_matches),
         close = stringResource(R.string.close_models),
+        book = WorldInfoSettingsLabels(
+            title = stringResource(R.string.world_book_settings),
+            scanDepth = stringResource(R.string.world_book_scan_depth),
+            scanDepthHint = stringResource(R.string.world_book_scan_depth_hint),
+            invalidScanDepth = stringResource(R.string.world_matching_invalid_scan, WorldInfo.MAX_SCAN_DEPTH),
+            recursive = stringResource(R.string.world_book_recursive),
+        ),
         source = WorldInfoSourceLabels(
             copy = stringResource(R.string.world_info_copy_from_chat),
             search = stringResource(R.string.world_info_search_source),
@@ -2034,6 +2043,8 @@ private fun worldInfoLabels(): WorldInfoLabels {
                 }) },
                 requiredAction = stringResource(R.string.world_rules_required_action),
                 importedActions = stringResource(R.string.world_rules_imported_actions),
+                triggeredByOtherEntries = stringResource(R.string.world_rules_triggered_by_entries),
+                triggersOtherEntries = stringResource(R.string.world_rules_triggers_entries),
             ),
         ),
     )

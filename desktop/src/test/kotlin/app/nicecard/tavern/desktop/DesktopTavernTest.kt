@@ -33,6 +33,7 @@ import app.nicecard.tavern.LibraryChat
 import app.nicecard.tavern.UserRole
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.WorldInfoEntryDetails
+import app.nicecard.tavern.WorldInfoSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -2523,6 +2524,15 @@ class DesktopTavernTest {
                 tavern.state.first { !it.busy && it.active?.backup?.worldInfo?.entries?.single()?.details?.content == edited }
             }
             assertEquals(edited, store.readWorldInfo(target.summary.id)?.entries?.single()?.details?.content)
+            val settings = WorldInfoSettings(2, true)
+            tavern.saveWorldInfoSettings(settings) {}
+            withTimeout(5_000) {
+                tavern.state.first { !it.busy && it.active?.backup?.worldInfo?.settings == settings }
+            }
+            requireNotNull(tavern.open(target.summary.id)).join()
+            assertEquals(settings, tavern.state.value.active?.backup?.worldInfo?.settings)
+            assertEquals(settings, store.readWorldInfo(target.summary.id)?.settings)
+            assertEquals("A question for the copied world.", tavern.state.value.draft)
             assertArrayEquals(sourceWorld.original, requireNotNull(store.readWorldInfo(source.summary.id)).original)
             assertTrue(store.open(source.summary.id).summary.isArchived)
         } finally {

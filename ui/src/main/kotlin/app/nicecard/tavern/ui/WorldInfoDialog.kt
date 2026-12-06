@@ -48,6 +48,7 @@ import app.nicecard.tavern.WorldInfoEntry
 import app.nicecard.tavern.WorldInfoEntryDetails
 import app.nicecard.tavern.WorldInfoEntryRules
 import app.nicecard.tavern.WorldInfoSource
+import app.nicecard.tavern.WorldInfoSettings
 
 internal data class WorldInfoLabels(
     val title: String,
@@ -66,8 +67,17 @@ internal data class WorldInfoLabels(
     val noMatches: String,
     val close: String,
     val entry: WorldInfoEntryLabels,
+    val book: WorldInfoSettingsLabels,
     val source: WorldInfoSourceLabels,
     val embedded: EmbeddedWorldInfoLabels,
+)
+
+internal data class WorldInfoSettingsLabels(
+    val title: String,
+    val scanDepth: String,
+    val scanDepthHint: String,
+    val invalidScanDepth: String,
+    val recursive: String,
 )
 
 internal data class WorldInfoEntryLabels(
@@ -124,6 +134,8 @@ internal data class WorldInfoRuleLabels(
     val action: (ChatGeneration) -> String,
     val requiredAction: String,
     val importedActions: String,
+    val triggeredByOtherEntries: String,
+    val triggersOtherEntries: String,
 )
 
 @Composable
@@ -135,6 +147,7 @@ internal fun WorldInfoDialog(
     selectFile: () -> Unit,
     exportFile: () -> Unit,
     saveEntry: (String?, WorldInfoEntryDetails, () -> Unit) -> Unit,
+    saveSettings: (WorldInfoSettings, () -> Unit) -> Unit,
     removeEntry: (String, () -> Unit) -> Unit,
     loadSources: suspend () -> List<WorldInfoSource>,
     copyWorldInfo: (String, () -> Unit) -> Unit,
@@ -145,6 +158,7 @@ internal fun WorldInfoDialog(
 ) {
     var search by rememberSaveable { mutableStateOf("") }
     var editing by rememberSaveable { mutableStateOf(false) }
+    var editingSettings by rememberSaveable { mutableStateOf(false) }
     var entryId by rememberSaveable { mutableStateOf<String?>(null) }
     var removing by rememberSaveable { mutableStateOf(false) }
     var choosingSource by rememberSaveable { mutableStateOf(false) }
@@ -164,6 +178,14 @@ internal fun WorldInfoDialog(
             load = loadSources,
             copy = { id -> copyWorldInfo(id) { choosingSource = false; search = "" } },
             close = { choosingSource = false },
+        )
+        return
+    }
+    if (editingSettings && world != null) {
+        WorldInfoSettingsDialog(
+            world.settings, labels, saving, error,
+            close = { editingSettings = false },
+            save = { settings -> saveSettings(settings) { editingSettings = false } },
         )
         return
     }
@@ -219,6 +241,11 @@ internal fun WorldInfoDialog(
                             enabled = !saving,
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) { Text(labels.source.copy) }
+                        if (world != null) TextButton(
+                            onClick = { editingSettings = true },
+                            enabled = !saving,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(labels.book.title) }
                     }
                 }
                 if (entries.size > 1 || search.isNotEmpty()) item {
@@ -272,6 +299,52 @@ internal fun WorldInfoDialog(
 }
 
 @Composable
+private fun WorldInfoSettingsDialog(
+    settings: WorldInfoSettings,
+    labels: WorldInfoLabels,
+    saving: Boolean,
+    error: String?,
+    close: () -> Unit,
+    save: (WorldInfoSettings) -> Unit,
+) {
+    var depth by rememberSaveable(settings.scanDepth) { mutableStateOf(settings.scanDepth.toString()) }
+    var recursive by rememberSaveable(settings.recursive) { mutableStateOf(settings.recursive) }
+    val parsedDepth = depth.trim().toIntOrNull()?.takeIf { it in 0..WorldInfo.MAX_SCAN_DEPTH }
+    val updated = parsedDepth?.let { WorldInfoSettings(it, recursive) }
+    AlertDialog(
+        onDismissRequest = { if (!saving) close() },
+        modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        title = { Text(labels.book.title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    depth, { depth = it }, Modifier.fillMaxWidth(), enabled = !saving, singleLine = true,
+                    label = { Text(labels.book.scanDepth) },
+                    supportingText = { Text(if (updated == null) labels.book.invalidScanDepth else labels.book.scanDepthHint) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    isError = updated == null,
+                )
+                WorldInfoToggle(labels.book.recursive, recursive, !saving) { recursive = it }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { updated?.let(save) },
+                enabled = !saving && updated != null && updated != settings,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(labels.entry.save) }
+        },
+        dismissButton = {
+            TextButton(onClick = close, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(labels.entry.cancel)
+            }
+        },
+    )
+}
+
+@Composable
 internal fun WorldInfoEntryDialog(
     entry: WorldInfoEntry?,
     labels: WorldInfoEntryLabels,
@@ -300,6 +373,8 @@ internal fun WorldInfoEntryDialog(
     var scanDepth by rememberSaveable(entry?.id) { mutableStateOf(matching.scanDepth?.toString().orEmpty()) }
     var wholeWords by rememberSaveable(entry?.id) { mutableStateOf(matching.wholeWords) }
     var caseSensitive by rememberSaveable(entry?.id) { mutableStateOf(matching.caseSensitive) }
+    var excludedFromRecursion by rememberSaveable(entry?.id) { mutableStateOf(rules.excludeRecursion) }
+    var preventsRecursion by rememberSaveable(entry?.id) { mutableStateOf(rules.preventRecursion) }
     val initialDepth = rules.position as? LorePosition.InChat
     var placement by rememberSaveable(entry?.id) {
         mutableStateOf(when (rules.position) {
@@ -343,6 +418,8 @@ internal fun WorldInfoEntryDialog(
             secondaryKeywords = secondaryKeys,
             secondaryRule = secondaryRule,
         ),
+        excludeRecursion = excludedFromRecursion,
+        preventRecursion = preventsRecursion,
     )
     val updated = WorldInfoEntryDetails(requestedTitle, keys, content, enabled, alwaysOn, currentRules)
     val valid = updated != initial && updated.validFor(initial) && !invalidActions && !invalidScanDepth
@@ -440,6 +517,12 @@ internal fun WorldInfoEntryDialog(
                     Text(ruleLabels.matchSources, style = MaterialTheme.typography.titleSmall)
                     OptionChips(LoreSource.entries, !saving, ruleLabels.source, { it in sources }) {
                         sources = if (it in sources) sources - it else sources + it
+                    }
+                    WorldInfoToggle(ruleLabels.triggeredByOtherEntries, !excludedFromRecursion, !saving) {
+                        excludedFromRecursion = !it
+                    }
+                    WorldInfoToggle(ruleLabels.triggersOtherEntries, !preventsRecursion, !saving) {
+                        preventsRecursion = !it
                     }
                     Text(ruleLabels.actions, style = MaterialTheme.typography.titleSmall)
                     WorldInfoToggle(ruleLabels.anyAction, anyAction, !saving) { anyAction = it }

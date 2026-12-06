@@ -168,6 +168,7 @@ import app.nicecard.tavern.ui.WorldInfoLabels
 import app.nicecard.tavern.ui.WorldInfoMatchingLabels
 import app.nicecard.tavern.ui.WorldInfoPlacement
 import app.nicecard.tavern.ui.WorldInfoRuleLabels
+import app.nicecard.tavern.ui.WorldInfoSettingsLabels
 import app.nicecard.tavern.ui.WorldInfoSourceLabels
 import kotlinx.coroutines.launch
 import java.awt.Desktop
@@ -1482,6 +1483,7 @@ private fun ColumnScope.ChatPane(
             )?.let { tavern.exportWorldInfo(it, active.summary.id) }
         },
         saveEntry = tavern::saveWorldInfoEntry,
+        saveSettings = tavern::saveWorldInfoSettings,
         removeEntry = tavern::removeWorldInfoEntry,
         loadSources = { tavern.worldInfoSources(active.summary.id) },
         copyWorldInfo = tavern::copyWorldInfo,
@@ -2012,6 +2014,19 @@ private fun worldInfoLabels() = WorldInfoLabels(
     clear = tr("Clear", "清除"),
     noMatches = tr("No entries match this search.", "没有匹配的条目。"),
     close = tr("Close", "关闭"),
+    book = WorldInfoSettingsLabels(
+        title = tr("Book settings", "整本设置"),
+        scanDepth = tr("Default messages to scan", "默认扫描消息条数"),
+        scanDepthHint = tr(
+            "Used by entries without their own scan count. 0 skips chat messages.",
+            "条目未指定扫描条数时使用此值。填 0 会跳过聊天消息。",
+        ),
+        invalidScanDepth = tr(
+            "Enter a whole number from 0 to ${WorldInfo.MAX_SCAN_DEPTH}.",
+            "请输入 0 到 ${WorldInfo.MAX_SCAN_DEPTH} 之间的整数。",
+        ),
+        recursive = tr("Let entries trigger other entries", "允许条目互相触发"),
+    ),
     source = WorldInfoSourceLabels(
         copy = tr("Copy from chat", "从会话复制"),
         search = tr("Search source chats", "搜索来源会话"),
@@ -2100,6 +2115,8 @@ private fun worldInfoLabels() = WorldInfoLabels(
             },
             requiredAction = tr("Select an action or allow any chat action.", "请选择一项操作，或允许任意聊天操作。"),
             importedActions = tr("Other imported actions are kept for export.", "导入的其他操作会随世界书导出。"),
+            triggeredByOtherEntries = tr("Can be triggered by other entries", "可被其他条目触发"),
+            triggersOtherEntries = tr("Can trigger other entries", "可触发其他条目"),
         ),
     ),
 )

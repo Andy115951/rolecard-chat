@@ -322,6 +322,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
+    fun saveWorldInfoSettings(settings: WorldInfoSettings, onSaved: () -> Unit) =
+        changeWorldInfo(onSaved) { requireNotNull(it).withSettings(settings) }
+
     fun saveWorldInfoEntry(id: String?, details: WorldInfoEntryDetails, onSaved: () -> Unit) =
         changeWorldInfo(onSaved) { current ->
             (current ?: WorldInfo.create(app.getString(R.string.world_info))).withEntry(id, details)

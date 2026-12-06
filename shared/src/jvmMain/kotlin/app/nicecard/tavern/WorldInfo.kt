@@ -24,6 +24,8 @@ data class WorldInfoEntryRules(
     val matchSources: Set<LoreSource> = emptySet(),
     val generationTriggers: Set<String> = emptySet(),
     val matching: WorldInfoMatching = WorldInfoMatching(),
+    val excludeRecursion: Boolean = false,
+    val preventRecursion: Boolean = false,
 ) {
     internal fun validFor(previous: WorldInfoEntryRules?): Boolean =
         (position != null || previous != null && previous.position == null) &&
@@ -51,6 +53,8 @@ fun EmbeddedLoreEntry.editableDetails(): WorldInfoEntryDetails =
 
 data class WorldInfoEntry(val id: String, val details: WorldInfoEntryDetails)
 
+data class WorldInfoSettings(val scanDepth: Int, val recursive: Boolean)
+
 data class WorldInfoSource(
     val conversationId: String,
     val title: String,
@@ -66,6 +70,18 @@ class WorldInfo private constructor(
     val entries: List<WorldInfoEntry>,
     val canAddEntry: Boolean,
 ) {
+    val settings: WorldInfoSettings get() = WorldInfoSettings(lore.scanDepth, lore.recursive)
+
+    fun withSettings(settings: WorldInfoSettings): WorldInfo {
+        require(settings.scanDepth in 0..MAX_SCAN_DEPTH)
+        if (settings == this.settings) return this
+
+        val root = document(original)
+        val saved = root.optJSONObject(BOOK_SETTINGS_KEY) ?: JSONObject().also { root.put(BOOK_SETTINGS_KEY, it) }
+        saved.put("scan_depth", settings.scanDepth).put("recursive_scanning", settings.recursive)
+        return read(root.toString().encodeToByteArray(), name)
+    }
+
     fun withEntry(id: String?, details: WorldInfoEntryDetails): WorldInfo {
         val root = document(original)
         val records = root.getJSONObject("entries")
@@ -133,6 +149,7 @@ class WorldInfo private constructor(
         const val MAX_INSERTION_DEPTH = 10_000
         const val MAX_SCAN_DEPTH = 12
         private const val MAX_ENTRIES = 128
+        private const val BOOK_SETTINGS_KEY = "nicecard_settings"
 
         fun create(name: String): WorldInfo = read("""{"entries":{}}""".encodeToByteArray(), name)
 
@@ -182,6 +199,8 @@ class WorldInfo private constructor(
                         } else emptyList(),
                         secondaryRule = secondaryLoreRule(optInt("selectiveLogic")),
                     ),
+                    excludeRecursion = optBoolean("excludeRecursion"),
+                    preventRecursion = optBoolean("preventRecursion"),
                 ),
             )
         }
@@ -226,8 +245,8 @@ class WorldInfo private constructor(
                         scanDepth = matching.scanDepth,
                         matchWholeWords = matching.wholeWords,
                         secondaryRule = matching.secondaryRule,
-                        excludeRecursion = entry.optBoolean("excludeRecursion"),
-                        preventRecursion = entry.optBoolean("preventRecursion"),
+                        excludeRecursion = details.rules.excludeRecursion,
+                        preventRecursion = details.rules.preventRecursion,
                         matchSources = details.rules.matchSources,
                         generationTriggers = triggers,
                     ))
@@ -235,9 +254,13 @@ class WorldInfo private constructor(
             }.sortedBy { it.order }
             val label = cleanConversationTitle(name).ifBlank { "World Info" }
             val originalBook = root.optJSONObject("originalData")
-            val depth = (originalBook?.optInt("scan_depth", 4) ?: 4).coerceIn(0, MAX_SCAN_DEPTH)
+            val saved = root.optJSONObject(BOOK_SETTINGS_KEY)
+            val importedDepth = originalBook?.optInt("scan_depth", 4) ?: 4
+            val importedRecursion = originalBook?.optBoolean("recursive_scanning") == true
+            val depth = (saved?.optInt("scan_depth", importedDepth) ?: importedDepth).coerceIn(0, MAX_SCAN_DEPTH)
+            val recursive = saved?.optBoolean("recursive_scanning", importedRecursion) ?: importedRecursion
             return WorldInfo(
-                label, bytes, LoreBook(lore, depth, originalBook?.optBoolean("recursive_scanning") == true), limited,
+                label, bytes, LoreBook(lore, depth, recursive), limited,
                 editable, canAddEntry = entries.length() < MAX_ENTRIES,
             )
         }
@@ -287,6 +310,14 @@ private fun updateRules(entry: JSONObject, mirror: JSONObject?, previous: WorldI
         val triggers = JSONArray(updated.generationTriggers.toList())
         entry.put("triggers", triggers)
         extensions?.put("triggers", triggers)
+    }
+    if (updated.excludeRecursion != previous.excludeRecursion) {
+        entry.put("excludeRecursion", updated.excludeRecursion)
+        extensions?.put("exclude_recursion", updated.excludeRecursion)
+    }
+    if (updated.preventRecursion != previous.preventRecursion) {
+        entry.put("preventRecursion", updated.preventRecursion)
+        extensions?.put("prevent_recursion", updated.preventRecursion)
     }
     updateMatching(entry, mirror, extensions, previous.matching, updated.matching)
 }

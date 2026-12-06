@@ -41,6 +41,7 @@ import app.nicecard.tavern.ReplyStopped
 import app.nicecard.tavern.UserRole
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.WorldInfoEntryDetails
+import app.nicecard.tavern.WorldInfoSettings
 import app.nicecard.tavern.renderOpening
 import app.nicecard.tavern.cleanConversationTitle
 import app.nicecard.tavern.canExtendReply
@@ -299,6 +300,9 @@ internal class DesktopTavern(
             refresh()
         }
     }
+
+    fun saveWorldInfoSettings(settings: WorldInfoSettings, onSaved: () -> Unit) =
+        changeWorldInfo(onSaved) { requireNotNull(it).withSettings(settings) }
 
     fun saveWorldInfoEntry(id: String?, details: WorldInfoEntryDetails, onSaved: () -> Unit) =
         changeWorldInfo(onSaved) { current ->

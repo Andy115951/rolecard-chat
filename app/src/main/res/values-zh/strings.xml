@@ -69,6 +69,12 @@
     <string name="archived_activity">已归档 · %1$s</string>
     <string name="chat_pinned">会话已置顶。</string>
     <string name="chat_unpinned">已取消置顶。</string>
+    <string name="world_book_settings">整本设置</string>
+    <string name="world_book_scan_depth">默认扫描消息条数</string>
+    <string name="world_book_scan_depth_hint">条目未指定扫描条数时使用此值。填 0 会跳过聊天消息。</string>
+    <string name="world_book_recursive">允许条目互相触发</string>
+    <string name="world_rules_triggered_by_entries">可被其他条目触发</string>
+    <string name="world_rules_triggers_entries">可触发其他条目</string>
     <string name="world_info">世界书</string>
     <string name="embedded_world_info">卡内世界书</string>
     <string name="embedded_world_info_scope">改动应用于当前会话的角色卡副本。</string>
