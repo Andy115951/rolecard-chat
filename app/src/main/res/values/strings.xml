@@ -377,7 +377,8 @@
     <string name="import_history">Import chat or backup</string>
     <string name="import_sillytavern_history">Import SillyTavern chat</string>
     <string name="export_backup">Export chat backup</string>
-    <string name="export_sillytavern_history">Export SillyTavern chat</string>
+    <string name="export_sillytavern_group_history">Export SillyTavern group chat</string>
+    <string name="export_sillytavern_history">Export SillyTavern solo chat</string>
     <string name="export_markdown">Export Markdown</string>
     <string name="export_card">Export character card</string>
     <string name="chat_import_result_title">Chat import results</string>

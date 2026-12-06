@@ -110,6 +110,7 @@ UI 使用 Kotlin 和 Jetpack Compose，会话用 Room 存储，连接配置用 A
 - 将虚构会话导出为 Markdown，核对标题、发言人、表情、消息顺序和选中的回复。用 Markdown 阅读器打开，确认未闭合的代码围栏之后，仍能正常显示后续发言人和消息。
 - 将一份虚构聊天导出为酒馆 JSONL。验证多行文本、非 ASCII 字符、消息顺序、选中的回复和候选回复。取消保存后，确认仍能继续编辑原会话中的草稿，并验证导出的 JSONL 只包含聊天记录和发言人名称。
 - 在分支换卡后，将带原发言人的旧回复和用当前角色重新生成的回复一起导出为酒馆 JSONL。导入 SillyTavern，选中旧候选并修改正文，再导出一次。用当前角色卡导回好人卡，核对修改后的正文、两个候选的署名，以及下一次模型请求中的聊天记录。[SillyTavern 候选回复同步](https://github.com/SillyTavern/SillyTavern/blob/release/public/script.js)
+- 对带有虚构发言人的会话使用「导出酒馆群聊」。核对 JSONL 标准姓名字段与会话一致，包括玩家署名。打开一个已有的 SillyTavern 群组，通过「管理聊天文件」导入，核对当前回复和候选。导回好人卡后，切换一条候选回复并检查它的原始发言人。[SillyTavern 群聊导入](https://github.com/SillyTavern/SillyTavern/blob/release/src/endpoints/chats.js)
 - 使用固定的短消息测试模型连接。检查回复是否包含可见文本并正常结束。没有结束信号就断开的消息流，以及供应商主动中止或报错的消息流，都应判为失败。在会话里重试中断的回复，验证已发送消息只出现一次，下一条草稿仍在。测试连接期间保留当前草稿、聊天记录和已保存的连接配置。[DeepSeek 结束原因](https://api-docs.deepseek.com/zh-cn/api/create-chat-completion/) · [OpenRouter 流式错误](https://learn.openrouter.ai/courses/first-request/stream-it)
 - 在小屏幕上，留空 API Key 后点「保存连接」，核对界面滚动到密钥栏并在旁边显示提示。用无效的 HTTPS 地址和含空格的密钥测试「查找模型」，核对各自的提示。取消首次「保存并发送」的设置，确认草稿仍在。
 - 模型栏留空时，使用虚构的 HTTPS 连接查找模型。验证请求使用该服务的模型列表路径和与地址完全匹配的密钥。选中 ID 后确认只填入表单。列表请求失败时，仍可手动填写。

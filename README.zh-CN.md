@@ -165,7 +165,9 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 在 Android 文件管理器里，可以通过「打开方式」或系统分享，把好人卡 ZIP 备份或酒馆 JSONL 聊天交给「好人卡」。单个聊天会打开为新会话，整库 ZIP 沿用首页导入时的恢复流程。
 
-要把会话带回 SillyTavern，选择「更多 → 导入与导出 → 导出酒馆聊天」，再在 SillyTavern 中选择目标角色并导入 JSONL。文件包含消息正文、当前选中的回复和候选回复，沿用单聊格式，并在附加数据中保存历史署名。重新导入好人卡时会恢复这些署名。需要角色卡时，可以单独导出角色卡。[SillyTavern 聊天导入](https://github.com/SillyTavern/SillyTavern/blob/release/src/endpoints/chats.js)
+要把会话带回 SillyTavern，选择「更多 → 导入与导出 → 导出酒馆单聊」，再在 SillyTavern 中选择目标角色并导入 JSONL。文件包含消息正文、当前选中的回复和候选回复，沿用单聊格式，并在附加数据中保存历史署名。重新导入好人卡时会恢复这些署名。需要角色卡时，可以单独导出角色卡。[SillyTavern 聊天导入](https://github.com/SillyTavern/SillyTavern/blob/release/src/endpoints/chats.js)
+
+含角色或玩家署名的会话可以在同一菜单里选择「导出酒馆群聊」。每条消息直接带有发言人姓名，并保留当前回复和候选回复。到 SillyTavern 打开目标群组，通过「管理聊天文件」导入 JSONL。角色卡和群组成员在 SillyTavern 中设置。[SillyTavern 聊天文件](https://docs.sillytavern.app/usage/core-concepts/chatfilemanagement/)
 
 备份包含聊天正文，不包含模型连接配置和 API Key。请选择可信的保存位置。
 

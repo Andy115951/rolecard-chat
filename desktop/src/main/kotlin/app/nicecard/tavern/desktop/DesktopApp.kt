@@ -955,6 +955,10 @@ private fun ColumnScope.ChatPane(
                 enabled = interactive,
                 hasCharacter = active.card != null,
                 hasMessages = turns.isNotEmpty(),
+                hasNamedSpeakers = remember(turns, active.backup.alternativeSpeakers) {
+                    turns.any { it.speakerName != null } ||
+                        active.backup.alternativeSpeakers.values.any { names -> names.any { it != null } }
+                },
                 canPreviewRequest = turns.isNotEmpty() || state.draft.isNotBlank(),
                 archived = active.summary.isArchived,
                 label = { chatOptionLabel(it, active.summary) },
@@ -979,6 +983,7 @@ private fun ColumnScope.ChatPane(
                         ChatOption.ToggleArchive -> tavern.setArchived(!active.summary.isArchived)
                         ChatOption.Delete -> confirmingDeletion = true
                         ChatOption.ExportBackup, ChatOption.ExportMarkdown, ChatOption.ExportSillyTavern,
+                        ChatOption.ExportSillyTavernGroup,
                         ChatOption.ExportCard, ChatOption.ImportSillyTavern -> transferChat(option, tavern, active)
                     }
                 },
@@ -1895,7 +1900,8 @@ private fun chatOptionLabel(option: ChatOption, session: SessionSummary): String
     ChatOption.RequestPreview -> tr("Request preview", "请求预览")
     ChatOption.WorldInfo -> tr("World info", "世界书")
     ChatOption.ExportBackup -> tr("Export chat backup", "导出聊天备份")
-    ChatOption.ExportSillyTavern -> tr("Export SillyTavern chat", "导出酒馆聊天")
+    ChatOption.ExportSillyTavern -> tr("Export SillyTavern solo chat", "导出酒馆单聊")
+    ChatOption.ExportSillyTavernGroup -> tr("Export SillyTavern group chat", "导出酒馆群聊")
     ChatOption.ExportMarkdown -> tr("Export Markdown", "导出 Markdown")
     ChatOption.ExportCard -> tr("Export character card", "导出角色卡")
     ChatOption.ImportSillyTavern -> tr("Import SillyTavern chat", "导入酒馆聊天")
@@ -2032,6 +2038,8 @@ private fun transferChat(option: ChatOption, tavern: DesktopTavern, active: Desk
             ?.let { tavern.export(it, ChatExportFormat.Backup) }
         ChatOption.ExportSillyTavern -> chooseFile(title, sillyTavernHistoryFilter(), "nicecard-conversation.jsonl")
             ?.let { tavern.export(it, ChatExportFormat.SillyTavern) }
+        ChatOption.ExportSillyTavernGroup -> chooseFile(title, sillyTavernHistoryFilter(), "nicecard-group-chat.jsonl")
+            ?.let { tavern.export(it, ChatExportFormat.SillyTavernGroup) }
         ChatOption.ExportMarkdown -> chooseFile(
             title, FileNameExtensionFilter("Markdown", "md", "markdown"),
             ChatExports.markdownFilename(active.summary.title),

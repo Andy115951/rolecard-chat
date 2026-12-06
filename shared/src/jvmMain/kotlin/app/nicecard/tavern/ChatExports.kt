@@ -5,8 +5,9 @@ import org.json.JSONObject
 import java.io.OutputStream
 
 internal const val SILLY_TAVERN_SPEAKER_KEY = "nicecard_speaker_name"
+private const val SILLY_TAVERN_GROUP_HEADER_NAME = "unused"
 
-enum class ChatExportFormat { Backup, SillyTavern, Markdown, OriginalCard }
+enum class ChatExportFormat { Backup, SillyTavern, SillyTavernGroup, Markdown, OriginalCard }
 
 data class MarkdownExportLabels(val title: String = "Chat", val user: String = "You", val assistant: String = "Assistant")
 
@@ -19,7 +20,8 @@ object ChatExports {
     ) {
         when (format) {
             ChatExportFormat.Backup -> ChatBackups.write(destination, backup)
-            ChatExportFormat.SillyTavern -> writeSillyTavern(destination, backup)
+            ChatExportFormat.SillyTavern -> writeSillyTavern(destination, backup, group = false)
+            ChatExportFormat.SillyTavernGroup -> writeSillyTavern(destination, backup, group = true)
             ChatExportFormat.Markdown -> writeMarkdown(destination, backup, markdownLabels)
             ChatExportFormat.OriginalCard -> destination.write(requireNotNull(backup.originalCard))
         }
@@ -59,29 +61,37 @@ object ChatExports {
         }
     }
 
-    private fun writeSillyTavern(destination: OutputStream, backup: ChatBackup) {
+    private fun writeSillyTavern(destination: OutputStream, backup: ChatBackup, group: Boolean) {
         require(backup.turns.isNotEmpty())
-        val characterName = backup.originalCard?.let { CharacterCards.read(it).chatName } ?: "Assistant"
+        val card = backup.originalCard?.let(CharacterCards::read)
+        val characterName = (if (group) card?.name else card?.chatName) ?: "Assistant"
         val userName = backup.userName.ifBlank { DEFAULT_USER_NAME }
+        // Group settings and card filenames are assigned by the destination tavern.
         val header = JSONObject()
-            .put("user_name", userName)
-            .put("character_name", characterName)
+            .put("user_name", if (group) SILLY_TAVERN_GROUP_HEADER_NAME else userName)
+            .put("character_name", if (group) SILLY_TAVERN_GROUP_HEADER_NAME else characterName)
             .put("chat_metadata", JSONObject())
         destination.bufferedWriter(Charsets.UTF_8).use { writer ->
             writer.append(header.toString()).append('\n')
             backup.turns.forEachIndexed { index, turn ->
                 val isUser = turn.role == "user"
+                val defaultName = if (isUser) userName else characterName
+                val speaker = if (group) turn.speakerName ?: defaultName else turn.speakerName
                 val message = JSONObject()
-                    .put("name", if (isUser) userName else characterName)
+                    .put("name", if (group) speaker else defaultName)
                     .put("is_user", isUser)
                     .put("is_system", false)
                     .put("mes", turn.content)
-                    .put("extra", sillyTavernExtra(turn.speakerName))
+                    .put("extra", sillyTavernExtra(speaker))
                 val replies = backup.versionsAt(index)
                 if (replies.isNotEmpty()) {
                     message.put("swipes", JSONArray(replies.map { it.content }))
                     message.put("swipe_id", replies.indexOfFirst { it.content == turn.content })
-                    message.put("swipe_info", JSONArray(replies.map { JSONObject().put("extra", sillyTavernExtra(it.speakerName)) }))
+                    val swipeInfo = replies.map { reply ->
+                        val name = if (group) reply.speakerName ?: defaultName else reply.speakerName
+                        JSONObject().put("extra", sillyTavernExtra(name))
+                    }
+                    message.put("swipe_info", JSONArray(swipeInfo))
                 }
                 writer.append(message.toString()).append('\n')
             }

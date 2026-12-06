@@ -165,7 +165,9 @@ Select several files in the picker to add each chat as a new conversation. Use *
 
 On Android, open a NiceCard ZIP backup or SillyTavern JSONL chat with **NiceCard Tavern** from a file manager, or select the app in the system sharing menu. Single chats open as a new conversation. Library ZIPs restore through the same process as importing from the home screen.
 
-To move a conversation to SillyTavern, choose **More → Import and export → Export SillyTavern chat**, then import the JSONL under the intended character in SillyTavern. The file contains the message text, selected replies, and alternatives. It follows the single-character layout and stores historical speaker names in extra metadata. NiceCard Tavern restores these names when reimporting the file. Export the character card separately if you need it there. [SillyTavern chat import](https://github.com/SillyTavern/SillyTavern/blob/release/src/endpoints/chats.js)
+To move a conversation to SillyTavern, choose **More → Import and export → Export SillyTavern solo chat**, then import the JSONL under the intended character in SillyTavern. The file contains the message text, selected replies, and alternatives. It follows the single-character layout and stores historical speaker names in extra metadata. NiceCard Tavern restores these names when reimporting the file. Export the character card separately if you need it there. [SillyTavern chat import](https://github.com/SillyTavern/SillyTavern/blob/release/src/endpoints/chats.js)
+
+For a conversation with named speakers, choose **Export SillyTavern group chat** in the same menu. Each message carries its speaker name, including player messages, and the file preserves the selected and alternative replies. Open the intended group in SillyTavern and use **Manage chat files** to import the JSONL. Set up the character cards and group members in SillyTavern. [SillyTavern chat files](https://docs.sillytavern.app/usage/core-concepts/chatfilemanagement/)
 
 Backups contain the conversation text. They omit the connection profile and API key. Keep them somewhere you trust.
 

@@ -394,6 +394,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
         val (mime, filename) = when (format) {
             ChatExportFormat.Backup -> "application/zip" to "nicecard-conversation.zip"
             ChatExportFormat.SillyTavern -> "application/octet-stream" to "nicecard-conversation.jsonl"
+            ChatExportFormat.SillyTavernGroup -> "application/octet-stream" to "nicecard-group-chat.jsonl"
             ChatExportFormat.Markdown -> "text/markdown" to ChatExports.markdownFilename(conversation.title)
             ChatExportFormat.OriginalCard -> cardExportTarget(tavern.cardFormat(conversation))
         }
@@ -1251,6 +1252,10 @@ private fun ConversationScreen(
                     enabled = interactive,
                     hasCharacter = chat.card != null,
                     hasMessages = chat.messages.isNotEmpty(),
+                    hasNamedSpeakers = remember(chat.messages, chat.replyVariants) {
+                        chat.messages.any { it.speakerName != null } ||
+                            chat.replyVariants.values.any { replies -> replies.any { it.speakerName != null } }
+                    },
                     canPreviewRequest = chat.messages.isNotEmpty() || state.draft.isNotBlank(),
                     archived = chat.conversation.isArchived,
                     label = { option -> stringResource(chatOptionLabel(option, chat.conversation)) },
@@ -1274,6 +1279,7 @@ private fun ConversationScreen(
                             ChatOption.WorldInfo -> { focus.clearFocus(); worldInfoOpen = true }
                             ChatOption.ExportBackup -> export(ChatExportFormat.Backup)
                             ChatOption.ExportSillyTavern -> export(ChatExportFormat.SillyTavern)
+                            ChatOption.ExportSillyTavernGroup -> export(ChatExportFormat.SillyTavernGroup)
                             ChatOption.ExportMarkdown -> export(ChatExportFormat.Markdown)
                             ChatOption.ExportCard -> export(ChatExportFormat.OriginalCard)
                             ChatOption.ImportSillyTavern -> importHistory()
@@ -1847,6 +1853,7 @@ private fun chatOptionLabel(option: ChatOption, conversation: Conversation): Int
     ChatOption.WorldInfo -> R.string.world_info
     ChatOption.ExportBackup -> R.string.export_backup
     ChatOption.ExportSillyTavern -> R.string.export_sillytavern_history
+    ChatOption.ExportSillyTavernGroup -> R.string.export_sillytavern_group_history
     ChatOption.ExportMarkdown -> R.string.export_markdown
     ChatOption.ExportCard -> R.string.export_card
     ChatOption.ImportSillyTavern -> R.string.import_sillytavern_history

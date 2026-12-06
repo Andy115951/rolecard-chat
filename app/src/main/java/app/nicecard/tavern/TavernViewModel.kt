@@ -622,7 +622,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
         val notice = when (format) {
             ChatExportFormat.Backup -> R.string.backup_exported
-            ChatExportFormat.SillyTavern -> R.string.sillytavern_exported
+            ChatExportFormat.SillyTavern, ChatExportFormat.SillyTavernGroup -> R.string.sillytavern_exported
             ChatExportFormat.Markdown -> R.string.markdown_exported
             ChatExportFormat.OriginalCard -> R.string.card_exported
         }

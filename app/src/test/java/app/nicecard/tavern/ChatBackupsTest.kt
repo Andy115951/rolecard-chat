@@ -472,6 +472,23 @@ class ChatBackupsTest {
         ChatExports.write(exported, history, ChatExportFormat.SillyTavern)
         assertEquals(history, ChatImports.read(exported.toByteArray().inputStream(), "Archive circle.jsonl"))
 
+        val groupFile = ByteArrayOutputStream()
+        ChatExports.write(groupFile, history, ChatExportFormat.SillyTavernGroup)
+        val rows = groupFile.toString(Charsets.UTF_8.name()).trimEnd().lines().map(::JSONObject)
+        val header = rows.first()
+        assertEquals("unused", header.getString("user_name"))
+        assertEquals("unused", header.getString("character_name"))
+        assertEquals(0, header.getJSONObject("chat_metadata").length())
+        assertEquals(turns.map { it.speakerName }, rows.drop(1).map { it.getString("name") })
+        assertEquals(turns.map { it.content }, rows.drop(1).map { it.getString("mes") })
+        assertEquals(turns.map { it.role == "user" }, rows.drop(1).map { it.getBoolean("is_user") })
+        assertEquals(1, rows[3].getInt("swipe_id"))
+        assertEquals(variants.map { it.content }, (0..1).map { rows[3].getJSONArray("swipes").getString(it) })
+        assertEquals(history, ChatImports.read(groupFile.toByteArray().inputStream(), "Archive circle.jsonl"))
+
+        val onlyOneMember = rows.take(3).joinToString("\n")
+        assertEquals(turns.take(2), ChatImports.read(onlyOneMember.byteInputStream(), "One member.jsonl").turns)
+
         val markdown = ByteArrayOutputStream()
         ChatExports.write(markdown, history, ChatExportFormat.Markdown)
         assertEquals(
@@ -624,6 +641,19 @@ class ChatBackupsTest {
         assertEquals(listOf("$oldReply Edit.", messages.last().content), edited.alternatives[2])
         assertEquals(speakers, edited.alternativeSpeakers)
         assertEquals(edited, roundTrip(edited))
+
+        val groupFile = ByteArrayOutputStream()
+        ChatExports.write(groupFile, backup.copy(userName = "Mira"), ChatExportFormat.SillyTavernGroup)
+        val groupRows = groupFile.toString(Charsets.UTF_8.name()).trimEnd().lines().map(::JSONObject)
+        assertEquals(listOf(previousSpeaker, "Mira", "Arden"), groupRows.drop(1).map { it.getString("name") })
+        val lastGroupRow = groupRows.last()
+        assertEquals(1, lastGroupRow.getInt("swipe_id"))
+        val previousSwipe = lastGroupRow.getJSONArray("swipe_info").getJSONObject(0)
+        lastGroupRow.put("swipe_id", 0).put("mes", oldReply).put("extra", previousSwipe.getJSONObject("extra"))
+        val switchedGroup = ChatImports.read(groupRows.joinToString("\n").byteInputStream(), "Atlas group.jsonl")
+        assertEquals(ChatTurn("assistant", oldReply, previousSpeaker), switchedGroup.turns.last())
+        assertEquals(mapOf(2 to listOf(previousSpeaker, "Arden")), switchedGroup.alternativeSpeakers)
+        assertEquals(replies, switchedGroup.alternatives)
     }
 
     @Test

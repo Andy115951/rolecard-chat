@@ -377,7 +377,8 @@
     <string name="import_history">导入聊天或备份</string>
     <string name="import_sillytavern_history">导入酒馆聊天</string>
     <string name="export_backup">导出聊天备份</string>
-    <string name="export_sillytavern_history">导出酒馆聊天</string>
+    <string name="export_sillytavern_group_history">导出酒馆群聊</string>
+    <string name="export_sillytavern_history">导出酒馆单聊</string>
     <string name="export_markdown">导出 Markdown</string>
     <string name="export_card">导出角色卡</string>
     <string name="chat_import_result_title">聊天导入结果</string>
