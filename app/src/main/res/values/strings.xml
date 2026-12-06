@@ -559,6 +559,8 @@
     <string name="chat_import_unnamed_file">Unnamed file</string>
     <string name="history_imported">Opened as a new conversation.</string>
     <string name="backup_exported">Chat backup saved.</string>
+    <string name="sillytavern_export_memory">Include conversation memory</string>
+    <string name="sillytavern_export_continue">Continue to save</string>
     <string name="sillytavern_exported">SillyTavern chat saved.</string>
     <string name="markdown_exported">Markdown file saved.</string>
     <string name="export_library">Export library backup</string>

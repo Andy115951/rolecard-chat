@@ -109,6 +109,9 @@ object ChatImports {
         var bookName: String? = null
         var personaId: String? = null
         var userName = ""
+        var previousRecordSummary: String? = null
+        var summary: String? = null
+        var recordCount = 0
         for (line in text.lineSequence()) {
             if (line.isBlank()) continue
             val parser = JSONTokener(line)
@@ -126,6 +129,11 @@ object ChatImports {
                     continue
                 }
             }
+            // SillyTavern restores the latest summary before the final message.
+            summary = previousRecordSummary ?: summary
+            previousRecordSummary = (entry.optJSONObject("extra")?.opt(SILLY_TAVERN_MEMORY_KEY) as? String)
+                ?.trim()?.takeIf(String::isNotEmpty)
+            recordCount++
             if (entry.optBoolean("is_system")) continue
 
             val user = entry.get("is_user") as? Boolean ?: error("Invalid message role")
@@ -164,7 +172,9 @@ object ChatImports {
         val label = filename?.substringAfterLast('/')?.substringAfterLast('\\')
         val stem = if (label?.endsWith(".jsonl", ignoreCase = true) == true) label.dropLast(6) else label
         val title = stem?.let(::cleanConversationTitle)?.ifBlank { null }
-        val backup = ChatBackup(originalCard, turns, alternatives, title, alternativeSpeakers = alternativeSpeakers)
+        val memory = (if (recordCount == 1) previousRecordSummary else summary).orEmpty()
+            .take(MAX_CONVERSATION_MEMORY_LENGTH).dropLastWhile(Char::isHighSurrogate).trimEnd()
+        val backup = ChatBackup(originalCard, turns, alternatives, title, memory = memory, alternativeSpeakers = alternativeSpeakers)
             .also(ChatBackups::validateImportedMessages)
         val player = userName.ifEmpty { messages.firstOrNull { it.turn.role == "user" }?.sourceName.orEmpty() }
         ImportedSillyTavernChat(backup, bookName, personaId, player, messages.map(ImportedMessage::avatar))

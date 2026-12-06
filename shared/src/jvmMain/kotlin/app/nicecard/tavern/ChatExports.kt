@@ -5,6 +5,7 @@ import org.json.JSONObject
 import java.io.OutputStream
 
 internal const val SILLY_TAVERN_SPEAKER_KEY = "nicecard_speaker_name"
+internal const val SILLY_TAVERN_MEMORY_KEY = "memory"
 private const val SILLY_TAVERN_GROUP_HEADER_NAME = "unused"
 
 enum class ChatExportFormat { Backup, SillyTavern, SillyTavernGroup, Markdown, OriginalCard }
@@ -22,11 +23,13 @@ object ChatExports {
         backup: ChatBackup,
         format: ChatExportFormat,
         markdownLabels: MarkdownExportLabels = MarkdownExportLabels(),
+        includeSillyTavernMemory: Boolean = false,
     ) {
         when (format) {
             ChatExportFormat.Backup -> ChatBackups.write(destination, backup)
-            ChatExportFormat.SillyTavern -> writeSillyTavern(destination, backup, group = false)
-            ChatExportFormat.SillyTavernGroup -> writeSillyTavern(destination, backup, group = true)
+            ChatExportFormat.SillyTavern, ChatExportFormat.SillyTavernGroup -> writeSillyTavern(
+                destination, backup, group = format == ChatExportFormat.SillyTavernGroup, includeMemory = includeSillyTavernMemory,
+            )
             ChatExportFormat.Markdown -> writeMarkdown(destination, backup, markdownLabels)
             ChatExportFormat.OriginalCard -> destination.write(requireNotNull(backup.originalCard))
         }
@@ -68,11 +71,18 @@ object ChatExports {
         }
     }
 
-    private fun writeSillyTavern(destination: OutputStream, backup: ChatBackup, group: Boolean) {
+    private fun writeSillyTavern(
+        destination: OutputStream,
+        backup: ChatBackup,
+        group: Boolean,
+        includeMemory: Boolean,
+    ) {
         require(backup.turns.isNotEmpty())
         val card = backup.originalCard?.let(CharacterCards::read)
         val characterName = (if (group) card?.name else card?.chatName) ?: "Assistant"
         val userName = backup.userName.ifBlank { DEFAULT_USER_NAME }
+        val summary = backup.memory.takeIf { includeMemory && it.isNotBlank() }
+        val summaryIndex = (backup.turns.lastIndex - 1).coerceAtLeast(0)
         // Group settings and card filenames are assigned by the destination tavern.
         val header = JSONObject()
             .put("user_name", if (group) SILLY_TAVERN_GROUP_HEADER_NAME else userName)
@@ -84,19 +94,20 @@ object ChatExports {
                 val isUser = turn.role == "user"
                 val defaultName = if (isUser) userName else characterName
                 val speaker = if (group) turn.speakerName ?: defaultName else turn.speakerName
+                val messageSummary = summary.takeIf { index == summaryIndex }
                 val message = JSONObject()
                     .put("name", if (group) speaker else defaultName)
                     .put("is_user", isUser)
                     .put("is_system", false)
                     .put("mes", turn.content.ifEmpty { if (turn.images.isEmpty()) "" else "[Image attached]" })
-                    .put("extra", sillyTavernExtra(speaker))
+                    .put("extra", sillyTavernExtra(speaker, messageSummary))
                 val replies = backup.versionsAt(index)
                 if (replies.isNotEmpty()) {
                     message.put("swipes", JSONArray(replies.map { it.content }))
                     message.put("swipe_id", replies.indexOfFirst { it.content == turn.content })
                     val swipeInfo = replies.map { reply ->
                         val name = if (group) reply.speakerName ?: defaultName else reply.speakerName
-                        JSONObject().put("extra", sillyTavernExtra(name))
+                        JSONObject().put("extra", sillyTavernExtra(name, messageSummary.takeIf { reply.content == turn.content }))
                     }
                     message.put("swipe_info", JSONArray(swipeInfo))
                 }
@@ -105,6 +116,6 @@ object ChatExports {
         }
     }
 
-    private fun sillyTavernExtra(speakerName: String?): JSONObject =
-        JSONObject().put(SILLY_TAVERN_SPEAKER_KEY, speakerName)
+    private fun sillyTavernExtra(speakerName: String?, summary: String?): JSONObject =
+        JSONObject().put(SILLY_TAVERN_SPEAKER_KEY, speakerName).put(SILLY_TAVERN_MEMORY_KEY, summary)
 }

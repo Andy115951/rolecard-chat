@@ -757,11 +757,11 @@ internal class DesktopTavern(
         feedback(tr("Chat backup saved.", "聊天备份已保存。"))
     }
 
-    fun export(path: Path, format: ChatExportFormat) {
+    fun export(path: Path, format: ChatExportFormat, includeMemory: Boolean = false) {
         val session = state.value.active ?: return
         val backup = session.backup.copy(title = session.summary.title)
         work(tr("Couldn’t save the complete export.", "未能完整保存导出文件。")) {
-            withContext(Dispatchers.IO) { storage.export(path, backup, format) }
+            withContext(Dispatchers.IO) { storage.export(path, backup, format, includeMemory) }
             feedback(tr("Export saved.", "导出已保存。"))
         }
     }

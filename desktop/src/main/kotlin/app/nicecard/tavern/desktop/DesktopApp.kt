@@ -1197,10 +1197,14 @@ private fun ColumnScope.ChatPane(
                     turns.any { it.speakerName != null } ||
                         active.backup.alternativeSpeakers.values.any { names -> names.any { it != null } }
                 },
+                hasMemory = active.backup.memory.isNotBlank(),
+                includeMemoryLabel = tr("Include conversation memory", "包含会话记忆"),
+                exportLabel = tr("Continue to save", "继续保存"),
+                cancelLabel = tr("Cancel", "取消"),
                 canPreviewRequest = turns.isNotEmpty() || state.hasDraft,
                 archived = active.summary.isArchived,
                 label = { chatOptionLabel(it, active.summary) },
-                onSelect = { option ->
+                onSelect = { option, includeMemory ->
                     when (option) {
                         ChatOption.FindMessages -> openChatSearch()
                         ChatOption.BookmarkedMessages -> { focus.clearFocus(); bookmarksOpen = true }
@@ -1224,7 +1228,7 @@ private fun ColumnScope.ChatPane(
                         ChatOption.Delete -> confirmingDeletion = true
                         ChatOption.ExportBackup, ChatOption.ExportMarkdown, ChatOption.ExportSillyTavern,
                         ChatOption.ExportSillyTavernGroup,
-                        ChatOption.ExportCard, ChatOption.ImportSillyTavern -> transferChat(option, tavern, active)
+                        ChatOption.ExportCard, ChatOption.ImportSillyTavern -> transferChat(option, tavern, active, includeMemory)
                     }
                 },
             )
@@ -2775,15 +2779,15 @@ private fun worldInfoLabels() = WorldInfoLabels(
     ),
 )
 
-private fun transferChat(option: ChatOption, tavern: DesktopTavern, active: DesktopSession) {
+private fun transferChat(option: ChatOption, tavern: DesktopTavern, active: DesktopSession, includeMemory: Boolean) {
     val title = chatOptionLabel(option, active.summary)
     when (option) {
         ChatOption.ExportBackup -> chooseFile(title, backupFileFilter(), "nicecard-conversation.zip")
             ?.let { tavern.export(it, ChatExportFormat.Backup) }
         ChatOption.ExportSillyTavern -> chooseFile(title, sillyTavernHistoryFilter(), "nicecard-conversation.jsonl")
-            ?.let { tavern.export(it, ChatExportFormat.SillyTavern) }
+            ?.let { tavern.export(it, ChatExportFormat.SillyTavern, includeMemory) }
         ChatOption.ExportSillyTavernGroup -> chooseFile(title, sillyTavernHistoryFilter(), "nicecard-group-chat.jsonl")
-            ?.let { tavern.export(it, ChatExportFormat.SillyTavernGroup) }
+            ?.let { tavern.export(it, ChatExportFormat.SillyTavernGroup, includeMemory) }
         ChatOption.ExportMarkdown -> chooseFile(
             title, FileNameExtensionFilter("Markdown", "md", "markdown"),
             ChatExports.markdownFilename(active.summary.title),

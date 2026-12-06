@@ -1,13 +1,17 @@
 package app.nicecard.tavern.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
@@ -20,9 +24,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -86,13 +92,18 @@ internal fun ChatOptionsMenu(
     hasCharacter: Boolean,
     hasMessages: Boolean,
     hasNamedSpeakers: Boolean,
+    hasMemory: Boolean,
+    includeMemoryLabel: String,
+    exportLabel: String,
+    cancelLabel: String,
     canPreviewRequest: Boolean,
     archived: Boolean,
     label: @Composable (ChatOption) -> String,
-    onSelect: (ChatOption) -> Unit,
+    onSelect: (ChatOption, includeMemory: Boolean) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     var group by rememberSaveable { mutableStateOf<ChatOptionGroup?>(null) }
+    var pendingExport by rememberSaveable { mutableStateOf<ChatOption?>(null) }
     val focus = LocalFocusManager.current
 
     fun openGroup(next: ChatOptionGroup) {
@@ -112,7 +123,12 @@ internal fun ChatOptionsMenu(
             onClick = {
                 expanded = false
                 group = null
-                onSelect(option)
+                if (hasMemory && (option == ChatOption.ExportSillyTavern || option == ChatOption.ExportSillyTavernGroup)) {
+                    focus.clearFocus()
+                    pendingExport = option
+                } else {
+                    onSelect(option, false)
+                }
             },
         )
     }
@@ -146,6 +162,36 @@ internal fun ChatOptionsMenu(
             OptionItem(ChatOption.ToggleArchive)
             if (archived) OptionItem(ChatOption.Delete)
         }
+    }
+
+    pendingExport?.let { option ->
+        var includeMemory by rememberSaveable { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { pendingExport = null },
+            title = { Text(label(option)) },
+            text = {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .toggleable(value = includeMemory, role = Role.Checkbox, onValueChange = { includeMemory = it }),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = includeMemory, onCheckedChange = null)
+                    Text(includeMemoryLabel)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingExport = null
+                    onSelect(option, includeMemory)
+                }, modifier = Modifier.heightIn(min = 48.dp)) { Text(exportLabel) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingExport = null }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(cancelLabel)
+                }
+            },
+        )
     }
 
     val activeGroup = group ?: return

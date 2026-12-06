@@ -1165,7 +1165,7 @@ class DesktopTavernTest {
             "characters/Map curator.json" to arden,
             "chats/Archive keeper/Night watch.jsonl" to """
                 {"user_name":"Quill","character_name":"Iona","chat_metadata":{"world_info":"Moon archive","persona":"mapper.png"}}
-                {"name":"Quill","is_user":true,"mes":"May I enter the archive?"}
+                {"name":"Quill","is_user":true,"mes":"May I enter the archive?","extra":{"memory":"Quill promised to return the fictional key."}}
                 {"name":"Iona","is_user":false,"mes":"Take the key.","swipes":["Wait here.","Take the key."],"swipe_id":1}
             """.trimIndent().encodeToByteArray(),
             "chats/Former card/Old notes.jsonl" to """
@@ -1228,6 +1228,7 @@ class DesktopTavernTest {
             assertArrayEquals(iona, solo.originalCard)
             assertEquals("Mira", solo.userName)
             assertEquals(cartographer.description, solo.userPersona)
+            assertEquals("Quill promised to return the fictional key.", solo.memory)
             assertEquals("Quill", solo.turns.first().speakerName)
             assertEquals("Moon archive", solo.worldInfo?.name)
             assertEquals("Take the key.", solo.turns.last().content)

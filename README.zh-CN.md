@@ -216,6 +216,8 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 「导入聊天或备份」也支持不超过 8 MB 的酒馆单聊及群聊 JSONL，会保留消息顺序和候选回复。想用角色卡续聊时，在「角色库」打开目标角色卡旁的菜单，选择「导入酒馆聊天」。也可以在角色会话中选「更多 → 导入与导出 → 导入酒馆聊天」。每份文件会用选中的角色卡生成一条新会话，以文件名作为标题。系统消息、附件和原会话的覆盖设置会跳过。
 
+如果酒馆已保存聊天摘要，从 JSONL 或账户 ZIP 导入后，可以在「更多 → 会话设置 → 会话记忆」中查看和编辑。好人卡会保留最多 4,000 字符，沿用文件里的摘要。 [SillyTavern 聊天摘要](https://docs.sillytavern.app/extensions/summarize/)
+
 群聊记录导入后会保留原来的发言人和选中的回复。可以直接阅读，也可以选一张角色卡接着聊。新回复使用选中的角色，模型请求里会标明历史发言人。[SillyTavern 聊天文件](https://docs.sillytavern.app/usage/core-concepts/chatfilemanagement/#export-as-jsonl)
 
 把群聊使用的角色卡导入「角色库」后，打开「更多 → 选择下一位发言角色 → 从历史找回发言角色」。名字或昵称只有一张卡匹配时，应用会给出建议。也可以手动选卡或跳过，确认后将所选角色加入当前会话的发言名单。聊天记录保留原来的署名和消息。
@@ -241,6 +243,8 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 在 Android 文件管理器里，可以通过「打开方式」或系统分享，把好人卡 ZIP 备份或酒馆 JSONL 聊天交给「好人卡」。单个聊天会打开为新会话，整库 ZIP 沿用首页导入时的恢复流程。
 
 要把会话带回 SillyTavern，选择「更多 → 导入与导出 → 导出酒馆单聊」，再在 SillyTavern 中选择目标角色并导入 JSONL。文件包含消息正文、当前选中的回复和候选回复，沿用单聊格式，并在附加数据中保存历史署名。重新导入好人卡时会恢复这些署名。需要角色卡时，可以单独导出角色卡。[SillyTavern 聊天导入](https://github.com/SillyTavern/SillyTavern/blob/release/src/endpoints/chats.js)
+
+导出酒馆单聊或群聊时，可勾选「包含会话记忆」，让已保存的记忆在酒馆中作为摘要使用。每次导出默认不勾选。只有一条消息时，在酒馆新增第二条消息并重新打开会话后，就能读取摘要。 [SillyTavern 摘要保存方式](https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/extensions/memory/index.js)
 
 含角色或玩家署名的会话可以在同一菜单里选择「导出酒馆群聊」。每条消息直接带有发言人姓名，并保留当前回复和候选回复。到 SillyTavern 打开目标群组，通过「管理聊天文件」导入 JSONL。角色卡和群组成员在 SillyTavern 中设置。[SillyTavern 聊天文件](https://docs.sillytavern.app/usage/core-concepts/chatfilemanagement/)
 

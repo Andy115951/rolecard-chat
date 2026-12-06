@@ -383,6 +383,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
     }
     var exportId by rememberSaveable { mutableStateOf<String?>(null) }
     var exportFormat by rememberSaveable { mutableStateOf(ChatExportFormat.Backup) }
+    var exportMemory by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
     var archivedOnly by rememberSaveable { mutableStateOf(false) }
     var showCreateCharacter by rememberSaveable { mutableStateOf(false) }
@@ -402,9 +403,11 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
     val createDocument = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val id = exportId
         exportId = null
+        val includeMemory = exportMemory
+        exportMemory = false
         val uri = result.data?.data
         if (result.resultCode == Activity.RESULT_OK && id != null && uri != null) {
-            tavern.exportChat(uri, id, exportFormat)
+            tavern.exportChat(uri, id, exportFormat, includeMemory)
         }
     }
     var libraryCardId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -433,9 +436,10 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
             tavern.exportLibrary(uri, chatIds.takeIf { it.isNotEmpty() }?.toSet())
         }
     }
-    fun export(conversation: Conversation, format: ChatExportFormat) {
+    fun export(conversation: Conversation, format: ChatExportFormat, includeMemory: Boolean) {
         exportId = conversation.id
         exportFormat = format
+        exportMemory = includeMemory
         val (mime, filename) = when (format) {
             ChatExportFormat.Backup -> "application/zip" to "nicecard-conversation.zip"
             ChatExportFormat.SillyTavern -> "application/octet-stream" to "nicecard-conversation.jsonl"
@@ -511,7 +515,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
                     worldExportId = active.conversation.id
                     worldExporter.launch("nicecard-world-info.json")
                 },
-                export = { format -> export(active.conversation, format) },
+                export = { format, includeMemory -> export(active.conversation, format, includeMemory) },
             )
             else -> HomeScreen(
                 state,
@@ -1322,7 +1326,7 @@ private fun ConversationScreen(
     chooseReplyCharacter: () -> Unit,
     selectWorldInfo: (Boolean) -> Unit,
     exportWorldInfo: () -> Unit,
-    export: (ChatExportFormat) -> Unit,
+    export: (ChatExportFormat, includeMemory: Boolean) -> Unit,
 ) {
     var editingId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var deletingMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
@@ -1507,10 +1511,14 @@ private fun ConversationScreen(
                         chat.messages.any { it.speakerName != null } ||
                             chat.replyVariants.values.any { replies -> replies.any { it.speakerName != null } }
                     },
+                    hasMemory = chat.conversation.memory.isNotBlank(),
+                    includeMemoryLabel = stringResource(R.string.sillytavern_export_memory),
+                    exportLabel = stringResource(R.string.sillytavern_export_continue),
+                    cancelLabel = stringResource(R.string.cancel),
                     canPreviewRequest = chat.messages.isNotEmpty() || state.hasDraft,
                     archived = chat.conversation.isArchived,
                     label = { option -> stringResource(chatOptionLabel(option, chat.conversation)) },
-                    onSelect = { option ->
+                    onSelect = { option, includeMemory ->
                         when (option) {
                             ChatOption.FindMessages -> openChatSearch()
                             ChatOption.BookmarkedMessages -> { focus.clearFocus(); bookmarksOpen = true }
@@ -1530,11 +1538,11 @@ private fun ConversationScreen(
                             ChatOption.StartFresh -> { focus.clearFocus(); tavern.startFreshWithSettings() }
                             ChatOption.RequestPreview -> { focus.clearFocus(); requestPreviewOpen = true }
                             ChatOption.WorldInfo -> { focus.clearFocus(); worldInfoOpen = true }
-                            ChatOption.ExportBackup -> export(ChatExportFormat.Backup)
-                            ChatOption.ExportSillyTavern -> export(ChatExportFormat.SillyTavern)
-                            ChatOption.ExportSillyTavernGroup -> export(ChatExportFormat.SillyTavernGroup)
-                            ChatOption.ExportMarkdown -> export(ChatExportFormat.Markdown)
-                            ChatOption.ExportCard -> export(ChatExportFormat.OriginalCard)
+                            ChatOption.ExportBackup -> export(ChatExportFormat.Backup, false)
+                            ChatOption.ExportSillyTavern -> export(ChatExportFormat.SillyTavern, includeMemory)
+                            ChatOption.ExportSillyTavernGroup -> export(ChatExportFormat.SillyTavernGroup, includeMemory)
+                            ChatOption.ExportMarkdown -> export(ChatExportFormat.Markdown, false)
+                            ChatOption.ExportCard -> export(ChatExportFormat.OriginalCard, false)
                             ChatOption.ImportSillyTavern -> importHistory()
                             ChatOption.ToggleArchive -> tavern.setArchived(!chat.conversation.isArchived)
                             ChatOption.Delete -> confirmingDeletion = true

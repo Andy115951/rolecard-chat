@@ -248,14 +248,14 @@ internal class DesktopStorage(private val root: Path) {
         entries.forEach { Files.deleteIfExists(it) }
     }.isSuccess
 
-    fun export(file: Path, backup: ChatBackup, format: ChatExportFormat) {
+    fun export(file: Path, backup: ChatBackup, format: ChatExportFormat, includeMemory: Boolean = false) {
         val markdownLabels = MarkdownExportLabels(
             title = tr("Free chat", "自由聊天"),
             user = tr("You", "你"),
             assistant = tr("Assistant", "助手"),
             image = tr("Image attached", "已添加的图片"),
         )
-        writeAtomically(file) { ChatExports.write(it, backup, format, markdownLabels) }
+        writeAtomically(file) { ChatExports.write(it, backup, format, markdownLabels, includeSillyTavernMemory = includeMemory) }
     }
 
     suspend fun worldInfoSources(excluding: UUID): List<WorldInfoSource> {

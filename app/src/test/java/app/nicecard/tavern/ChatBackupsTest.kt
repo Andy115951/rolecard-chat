@@ -815,6 +815,57 @@ class ChatBackupsTest {
     }
 
     @Test
+    fun importsSillyTavernsCurrentSummaryIntoConversationMemory() {
+        val summary = "The fictional map is in the blue cabinet."
+        val jsonl = """
+            {"chat_metadata":{}}
+            {"name":"Mira","is_user":true,"mes":"Let’s check the door.","extra":{"memory":"The old map was outdoors."}}
+            {"name":"Iona","is_user":false,"mes":"It’s unlocked.","extra":{"memory":"$summary"}}
+            {"name":"Mira","is_user":true,"mes":"What now?","extra":{"memory":"Uncommitted final summary."}}
+        """.trimIndent()
+        val imported = ChatImports.read(jsonl.byteInputStream(), "Archive.jsonl")
+        assertEquals(3, imported.turns.size)
+        assertEquals(summary, imported.memory)
+        assertEquals(summary, roundTrip(imported).memory)
+        assertEquals("Conversation memory\n$summary", chatContext(null, imported.turns, memory = imported.memory).first().content)
+        val target = ChatBackup(CharacterCards.create("Iona", "Keeps a fictional map.", ""), emptyList(), memory = "Source chat's notes")
+        assertEquals(summary, ChatImports.readForCharacter(jsonl.byteInputStream(), "Archive.jsonl", target).memory)
+
+        val nearLimit = "界".repeat(MAX_CONVERSATION_MEMORY_LENGTH - 1)
+        val extra = JSONObject().put("memory", "$nearLimit🌙")
+        val one = JSONObject().put("is_user", true).put("mes", "A single message.").put("extra", extra)
+        assertEquals(nearLimit, ChatImports.read(one.toString().byteInputStream(), "Opening.jsonl").memory)
+    }
+
+    @Test
+    fun exportsConversationMemoryOnlyWhenSelectedAndOnTheCurrentSwipe() {
+        val turns = listOf(ChatTurn("assistant", "Take the blue map.", "Iona"), ChatTurn("user", "I will.", "Mira"))
+        val backup = ChatBackup(
+            null, turns, mapOf(0 to listOf("Wait here.", turns[0].content)), memory = "The map is a fictional heirloom.",
+        )
+        for (format in listOf(ChatExportFormat.SillyTavern, ChatExportFormat.SillyTavernGroup)) {
+            val omitted = ByteArrayOutputStream()
+            ChatExports.write(omitted, backup, format)
+            assertFalse(omitted.toString(Charsets.UTF_8.name()).contains(backup.memory))
+            assertEquals("", ChatImports.read(omitted.toByteArray().inputStream(), "Archive.jsonl").memory)
+
+            val included = ByteArrayOutputStream()
+            ChatExports.write(included, backup, format, includeSillyTavernMemory = true)
+            val rows = included.toString(Charsets.UTF_8.name()).trimEnd().lines().map(::JSONObject)
+            assertEquals(3, rows.size)
+            assertEquals(backup.memory, rows[1].getJSONObject("extra").getString("memory"))
+            assertFalse(rows[2].getJSONObject("extra").has("memory"))
+            val variants = rows[1].getJSONArray("swipe_info")
+            assertFalse(variants.getJSONObject(0).getJSONObject("extra").has("memory"))
+            assertEquals(backup.memory, variants.getJSONObject(1).getJSONObject("extra").getString("memory"))
+            val imported = ChatImports.read(included.toByteArray().inputStream(), "Archive.jsonl")
+            assertEquals(backup.memory, imported.memory)
+            assertEquals(turns, imported.turns)
+            assertEquals(backup.alternatives, imported.alternatives)
+        }
+    }
+
+    @Test
     fun sillyTavernRoundTripKeepsHistoricalSpeakersAcrossSwipeSelection() {
         val card = CharacterCards.create("Arden", "Keeps the second archive.", "")
         val previousSpeaker = "伊欧娜"

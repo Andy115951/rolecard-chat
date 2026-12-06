@@ -559,6 +559,8 @@
     <string name="chat_import_unnamed_file">未命名文件</string>
     <string name="history_imported">已导入为新会话。</string>
     <string name="backup_exported">聊天备份已保存。</string>
+    <string name="sillytavern_export_memory">包含会话记忆</string>
+    <string name="sillytavern_export_continue">继续保存</string>
     <string name="sillytavern_exported">酒馆聊天已保存。</string>
     <string name="markdown_exported">Markdown 文件已保存。</string>
     <string name="export_library">导出资料库备份</string>

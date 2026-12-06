@@ -750,7 +750,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
-    fun exportChat(uri: Uri, id: String, format: ChatExportFormat) = work(R.string.error_export) {
+    fun exportChat(uri: Uri, id: String, format: ChatExportFormat, includeMemory: Boolean) = work(R.string.error_export) {
         withContext(Dispatchers.IO) {
             val conversation = requireNotNull(storage.dao.conversation(id))
             val backup = if (format == ChatExportFormat.OriginalCard) {
@@ -765,7 +765,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     assistant = app.getString(R.string.assistant),
                     image = app.getString(R.string.chat_image),
                 )
-                ChatExports.write(it, backup, format, labels)
+                ChatExports.write(it, backup, format, labels, includeSillyTavernMemory = includeMemory)
             }
         }
         val notice = when (format) {
