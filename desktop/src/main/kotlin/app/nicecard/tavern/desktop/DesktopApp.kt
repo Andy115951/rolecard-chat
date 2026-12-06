@@ -1506,10 +1506,15 @@ private fun ColumnScope.ChatPane(
         copyError = state.feedback?.takeIf { it == worldInfoCopyError() },
         remove = { worldInfoOpen = false; tavern.removeWorldInfo() },
         close = { worldInfoOpen = false },
-        embedded = active.card?.embeddedLore?.takeIf { it.isNotEmpty() }?.let {
+        embedded = active.card?.let { card ->
             EmbeddedWorldInfoControls(
-                it, state.feedback?.takeIf { it == embeddedWorldInfoSaveError() },
-                tavern::setEmbeddedLoreEnabled, tavern::editEmbeddedLore,
+                entries = card.embeddedLore,
+                canAdd = card.canAddEmbeddedLore,
+                error = state.feedback?.takeIf { it == embeddedWorldInfoSaveError() },
+                setEnabled = tavern::setEmbeddedLoreEnabled,
+                edit = tavern::editEmbeddedLore,
+                add = tavern::addEmbeddedLore,
+                remove = tavern::removeEmbeddedLore,
             )
         },
     )
@@ -2005,6 +2010,8 @@ private fun worldInfoLabels() = WorldInfoLabels(
     embedded = EmbeddedWorldInfoLabels(
         title = tr("Card world info", "卡内世界书"),
         scope = tr("Changes apply to this chat’s copy of the character card.", "改动应用于当前会话的角色卡副本。"),
+        cannotAdd = tr("This card can’t accept more entries.", "这张角色卡无法添加更多条目。"),
+        removeMessage = tr("This removes the entry from this chat’s character card.", "这会从当前会话的角色卡移除此条目。"),
         untitled = { tr("Entry $it", "条目 $it") },
         limited = tr("Uses matching rules skipped by this app.", "含有应用会跳过的匹配规则。"),
         enable = tr("Enable entry", "启用条目"),

@@ -250,6 +250,12 @@ internal class DesktopTavern(
     fun editEmbeddedLore(index: Int, details: WorldInfoEntryDetails, onSaved: () -> Unit) =
         changeCharacterCard(embeddedWorldInfoSaveError(), onSaved) { CharacterCards.editEmbeddedLore(it, index, details) }
 
+    fun addEmbeddedLore(details: WorldInfoEntryDetails, onSaved: () -> Unit) =
+        changeCharacterCard(embeddedWorldInfoSaveError(), onSaved) { CharacterCards.addEmbeddedLore(it, details) }
+
+    fun removeEmbeddedLore(index: Int, onSaved: () -> Unit) =
+        changeCharacterCard(embeddedWorldInfoSaveError(), onSaved) { CharacterCards.removeEmbeddedLore(it, index) }
+
     private fun changeCharacterCard(error: String, onSaved: () -> Unit = {}, change: (ByteArray) -> ByteArray) = work(error) {
         val session = state.value.active ?: return@work
         val original = session.backup.originalCard ?: return@work

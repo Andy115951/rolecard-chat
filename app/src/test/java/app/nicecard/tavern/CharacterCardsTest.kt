@@ -362,6 +362,79 @@ class CharacterCardsTest {
     }
 
     @Test
+    fun createsTheFirstEmbeddedEntryAndRemovesItAfterRestoringTheCard() {
+        val source = CharacterCards.create("Iona", "A fictional archivist.", "")
+        val details = WorldInfoEntryDetails("Lantern", listOf("lantern"), "A lantern hangs by the door.", true, false)
+        val added = CharacterCards.addEmbeddedLore(source, details)
+        val original = CharacterCards.read(source)
+        val card = CharacterCards.read(added)
+        assertTrue(original.embeddedLore.isEmpty())
+        assertTrue(original.canAddEmbeddedLore)
+        assertEquals(details, card.embeddedLore.single().editableDetails())
+
+        val history = listOf(ChatTurn("user", "Where is the lantern?"))
+        val backup = ByteArrayOutputStream().also { ChatBackups.write(it, ChatBackup(added, history)) }.toByteArray()
+        val restored = ChatBackups.read(backup.inputStream())
+        assertArrayEquals(added, restored.originalCard)
+        val restoredCard = CharacterCards.read(requireNotNull(restored.originalCard))
+        assertTrue(chatContext(restoredCard, history).any { details.content in it.content })
+        assertFalse(chatContext(restoredCard, listOf(ChatTurn("user", "Is it noon?"))).any { details.content in it.content })
+        val removed = CharacterCards.read(CharacterCards.removeEmbeddedLore(requireNotNull(restored.originalCard), 0))
+        assertTrue(removed.embeddedLore.isEmpty())
+        assertTrue(removed.canAddEmbeddedLore)
+        assertFalse(chatContext(removed, history).any { details.content in it.content })
+        assertThrows(IllegalArgumentException::class.java) {
+            CharacterCards.addEmbeddedLore(source, details.copy(keywords = emptyList()))
+        }
+    }
+
+    @Test
+    fun keepsBothPngRepresentationsInSyncWithoutDeletingAnIdenticalEntry() {
+        val details = WorldInfoEntryDetails("Lantern", listOf("lantern"), "A lantern hangs by the door.", true, false)
+        val existing = JSONObject().put("keys", JSONArray(details.keywords)).put("content", details.content)
+        val v2 = withEmbeddedEntries(fixture, existing)
+        val v3 = withEmbeddedEntries(v3Fixture, existing).let { bytes ->
+            val root = JSONObject(bytes.decodeToString())
+            root.getJSONObject("data").put("name", CharacterCards.read(v2).name)
+            root.toString().encodeToByteArray()
+        }
+        val note = "Synthetic image metadata".encodeToByteArray()
+        val source = pngWithCards("note" to note, "chara" to v2, "ccv3" to v3)
+        val one = CharacterCards.addEmbeddedLore(v2, details)
+        val two = CharacterCards.addEmbeddedLore(v3, details)
+        val added = CharacterCards.addEmbeddedLore(source, details)
+        assertArrayEquals(pngWithCards("note" to note, "chara" to one, "ccv3" to two), added)
+        assertEquals(details, CharacterCards.read(added).embeddedLore.last().editableDetails())
+        val addedEntry = JSONObject(two.decodeToString()).getJSONObject("data")
+            .getJSONObject("character_book").getJSONArray("entries").getJSONObject(1)
+        assertFalse(addedEntry.getBoolean("use_regex"))
+        val removed = CharacterCards.removeEmbeddedLore(added, 1)
+        assertArrayEquals(
+            pngWithCards(
+                "note" to note,
+                "chara" to CharacterCards.removeEmbeddedLore(one, 1),
+                "ccv3" to CharacterCards.removeEmbeddedLore(two, 1),
+            ),
+            removed,
+        )
+        assertEquals(CharacterCards.read(source).embeddedLore, CharacterCards.read(removed).embeddedLore)
+    }
+
+    @Test
+    fun observesTheRawEmbeddedEntryLimitAndCanAddAgainAfterRemoval() {
+        val entry = JSONObject("""{"keys":["gate"],"content":"A fictional gate."}""")
+        val source = withEmbeddedEntries(fixture, *Array(128) { entry })
+        val details = WorldInfoEntryDetails("Map", listOf("map"), "The map is folded.", true, false)
+        assertFalse(CharacterCards.read(source).canAddEmbeddedLore)
+        assertThrows(IllegalArgumentException::class.java) { CharacterCards.addEmbeddedLore(source, details) }
+        val removed = CharacterCards.removeEmbeddedLore(source, 0)
+        assertTrue(CharacterCards.read(removed).canAddEmbeddedLore)
+        val added = CharacterCards.read(CharacterCards.addEmbeddedLore(removed, details))
+        assertFalse(added.canAddEmbeddedLore)
+        assertEquals(details, added.embeddedLore.last().editableDetails())
+    }
+
+    @Test
     fun createsV2CardWithOptionalOpeningAndPreservesDescription() {
         val description = "守着一座虚构档案馆。\nKeeps \"the map\" folded."
         val bytes = CharacterCards.create(" Iona\nVale ", description, " ")

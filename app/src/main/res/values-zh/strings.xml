@@ -78,6 +78,8 @@
     <string name="world_info">世界书</string>
     <string name="embedded_world_info">卡内世界书</string>
     <string name="embedded_world_info_scope">改动应用于当前会话的角色卡副本。</string>
+    <string name="embedded_world_info_cannot_add">这张角色卡无法添加更多条目。</string>
+    <string name="embedded_world_info_remove_message">这会从当前会话的角色卡移除此条目。</string>
     <string name="embedded_world_info_entry">条目 %1$d</string>
     <string name="embedded_world_info_limited">含有应用会跳过的匹配规则。</string>
     <string name="embedded_world_info_enable">启用条目</string>

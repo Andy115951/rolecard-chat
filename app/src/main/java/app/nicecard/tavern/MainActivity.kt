@@ -1766,12 +1766,15 @@ private fun ConversationScreen(
         copyError = state.error?.takeIf { it == R.string.error_world_info_copy }?.let { stringResource(it) },
         remove = { worldInfoOpen = false; tavern.removeWorldInfo() },
         close = { worldInfoOpen = false },
-        embedded = chat.card?.embeddedLore?.takeIf { it.isNotEmpty() }?.let {
+        embedded = chat.card?.let { card ->
             EmbeddedWorldInfoControls(
-                it,
-                state.error?.takeIf { it == R.string.error_embedded_world_info_save }?.let { stringResource(it) },
-                tavern::setEmbeddedLoreEnabled,
-                tavern::editEmbeddedLore,
+                entries = card.embeddedLore,
+                canAdd = card.canAddEmbeddedLore,
+                error = state.error?.takeIf { it == R.string.error_embedded_world_info_save }?.let { stringResource(it) },
+                setEnabled = tavern::setEmbeddedLoreEnabled,
+                edit = tavern::editEmbeddedLore,
+                add = tavern::addEmbeddedLore,
+                remove = tavern::removeEmbeddedLore,
             )
         },
     )
@@ -1951,6 +1954,8 @@ private fun worldInfoLabels(): WorldInfoLabels {
         embedded = EmbeddedWorldInfoLabels(
             title = stringResource(R.string.embedded_world_info),
             scope = stringResource(R.string.embedded_world_info_scope),
+            cannotAdd = stringResource(R.string.embedded_world_info_cannot_add),
+            removeMessage = stringResource(R.string.embedded_world_info_remove_message),
             untitled = { context.getString(R.string.embedded_world_info_entry, it) },
             limited = stringResource(R.string.embedded_world_info_limited),
             enable = stringResource(R.string.embedded_world_info_enable),

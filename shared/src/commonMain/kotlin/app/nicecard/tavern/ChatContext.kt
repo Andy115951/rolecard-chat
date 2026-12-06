@@ -23,6 +23,7 @@ data class CharacterCard(
     val localizedCreatorNotes: Map<String, String> = emptyMap(),
     val note: CharacterNote? = null,
     val embeddedLore: List<EmbeddedLoreEntry> = emptyList(),
+    val canAddEmbeddedLore: Boolean = true,
 ) {
     val details: CharacterDetails
         get() = CharacterDetails(

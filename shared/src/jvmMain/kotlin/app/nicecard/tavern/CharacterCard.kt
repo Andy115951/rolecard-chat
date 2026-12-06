@@ -157,12 +157,70 @@ object CharacterCards {
             }
         }
 
+    fun addEmbeddedLore(bytes: ByteArray, details: WorldInfoEntryDetails): ByteArray {
+        require(details.rules == WorldInfoEntryRules() && details.validFor(null))
+        return rewriteEmbeddedLore(bytes) { root, card, alternate ->
+            require(card.canAddEmbeddedLore)
+            val mirror = alternate?.takeIf {
+                it.getJSONObject("data").text("name").trim() == root.getJSONObject("data").text("name").trim() &&
+                    it.canAppendEmbeddedEntry()
+            }
+            val entries = root.getOrCreateEmbeddedEntries()
+            val mirroredEntries = mirror?.getOrCreateEmbeddedEntries()
+            val existing = entries.embeddedObjects() + mirroredEntries?.embeddedObjects().orEmpty()
+            val usedIds = existing.mapNotNullTo(mutableSetOf()) { it.embeddedEntryId() }
+            // Keep authored IDs outside the indices used as fallback IDs by importers.
+            val id = generateSequence(MAX_EMBEDDED_LORE_ENTRIES) { it + 1 }.first { it.toString() !in usedIds }
+            val order = existing.maxOfOrNull { it.optInt("insertion_order") }?.coerceAtLeast(100) ?: 100
+            fun newEntry() = JSONObject()
+                .put("id", id)
+                .put("name", details.title)
+                .put("comment", details.title)
+                .put("keys", JSONArray(details.keywords))
+                .put("content", details.content)
+                .put("enabled", details.enabled)
+                .put("constant", details.alwaysOn)
+                .put("insertion_order", order)
+                .put("position", "before_char")
+                .put("extensions", JSONObject())
+            entries.put(newEntry().apply { if (root.isV3Card()) put("use_regex", false) })
+            mirroredEntries?.put(newEntry().apply { if (mirror?.isV3Card() == true) put("use_regex", false) })
+            true
+        }
+    }
+
+    fun removeEmbeddedLore(bytes: ByteArray, index: Int): ByteArray =
+        rewriteEmbeddedLore(bytes) { root, card, alternate ->
+            require(card.embeddedLore.any { it.index == index })
+            val entries = requireNotNull(root.embeddedEntries())
+            val mirror = alternate?.embeddedEntries()
+            val mirrorIndex = entries.mirroredEntryIndex(index, mirror)
+            entries.remove(index)
+            if (mirrorIndex != null) mirror?.remove(mirrorIndex)
+            true
+        }
+
     private fun updateEmbeddedLore(
         bytes: ByteArray,
         index: Int,
         changesFor: (EmbeddedLoreEntry) -> Map<String, Any>,
+    ): ByteArray = rewriteEmbeddedLore(bytes) { root, card, alternate ->
+        val changes = changesFor(card.embeddedLore.first { it.index == index })
+        if (changes.isEmpty()) return@rewriteEmbeddedLore false
+
+        val entries = requireNotNull(root.embeddedEntries())
+        val mirror = alternate?.embeddedEntries()
+        val mirrorIndex = entries.mirroredEntryIndex(index, mirror)
+        entries.getJSONObject(index).applyEmbeddedChanges(changes)
+        mirrorIndex?.let { mirror?.getJSONObject(it)?.applyEmbeddedChanges(changes) }
+        true
+    }
+
+    private fun rewriteEmbeddedLore(
+        bytes: ByteArray,
+        edit: (root: JSONObject, card: CharacterCard, alternate: JSONObject?) -> Boolean,
     ): ByteArray {
-        require(bytes.size <= MAX_FILE_BYTES && index in 0 until MAX_EMBEDDED_LORE_ENTRIES)
+        require(bytes.size <= MAX_FILE_BYTES)
         val format = format(bytes)
         val png = if (format == CardFormat.Png) readPrimaryPngCard(bytes) else null
         val metadata = when (format) {
@@ -172,28 +230,29 @@ object CharacterCards {
         }
         val root = JSONObject(metadata)
         val card = png?.card ?: parseJson(root, requireV3 = format == CardFormat.Charx)
-        val entries = requireNotNull(root.embeddedEntries())
-        val selected = entries.getJSONObject(index)
-        val changes = changesFor(card.embeddedLore.first { it.index == index })
-        if (changes.isEmpty()) return bytes
+        val alternate = png?.let {
+            findPngCards(bytes).firstOrNull { chunk -> chunk != png.chunk }?.let { chunk ->
+                try {
+                    JSONObject(chunkMetadata(bytes, chunk)).also { parseJson(it, chunk.requireV3) }
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        }
+        val previousAlternate = alternate?.toString()
+        if (!edit(root, card, alternate)) return bytes
 
-        // Match the entry before editing content or keywords, which are also used to identify it.
-        val alternateSource = if (png != null && entries.matchingEmbeddedEntries(selected).count() == 1) {
-            JSONObject(selected.toString())
-        } else null
-        selected.applyEmbeddedChanges(changes)
         val changed = root.encodedMetadata()
-        if (png == null) return if (format == CardFormat.Charx) Charx.replaceMetadata(bytes, changed) else changed
-
-        return updatePng(bytes) { metadata, chunk ->
-            if (chunk == png.chunk) return@updatePng changed
-            val source = alternateSource ?: return@updatePng null
-            val alternate = JSONObject(metadata)
-            val match = alternate.embeddedEntries()?.matchingEmbeddedEntries(source)?.singleOrNull() ?: return@updatePng null
-            val previous = match.toString()
-            match.applyEmbeddedChanges(changes)
-            if (match.toString() == previous) null else alternate.encodedMetadata()
-        }.also { require(it.size <= MAX_FILE_BYTES) }
+        val updated = when (format) {
+            CardFormat.Json -> changed
+            CardFormat.Charx -> Charx.replaceMetadata(bytes, changed)
+            CardFormat.Png -> {
+                val changedAlternate = alternate?.takeIf { it.toString() != previousAlternate }?.encodedMetadata()
+                updatePng(bytes) { _, chunk -> if (chunk == png?.chunk) changed else changedAlternate }
+            }
+        }
+        require(updated.size <= MAX_FILE_BYTES)
+        return updated
     }
 
     private fun JSONObject.applyEmbeddedChanges(changes: Map<String, Any>) {
@@ -213,12 +272,38 @@ object CharacterCards {
     private fun JSONObject.embeddedEntries() =
         getJSONObject("data").optJSONObject("character_book")?.optJSONArray("entries")
 
-    private fun JSONArray.matchingEmbeddedEntries(source: JSONObject): Sequence<JSONObject> {
+    private fun JSONObject.isV3Card() = optString("spec") == "chara_card_v3"
+
+    private fun JSONObject.canAppendEmbeddedEntry(): Boolean {
+        val data = getJSONObject("data")
+        val book = data.optJSONObject("character_book") ?: return data.isNull("character_book")
+        val entries = book.optJSONArray("entries") ?: return book.isNull("entries")
+        return entries.length() < MAX_EMBEDDED_LORE_ENTRIES
+    }
+
+    private fun JSONObject.getOrCreateEmbeddedEntries(): JSONArray {
+        val data = getJSONObject("data")
+        val book = data.optJSONObject("character_book") ?: JSONObject().also { data.put("character_book", it) }
+        if (book.isNull("extensions")) book.put("extensions", JSONObject())
+        return book.optJSONArray("entries") ?: JSONArray().also { book.put("entries", it) }
+    }
+
+    private fun JSONArray.embeddedObjects(): List<JSONObject> = (0 until length()).mapNotNull(::optJSONObject)
+
+    private fun JSONArray.mirroredEntryIndex(index: Int, mirror: JSONArray?): Int? {
+        if (mirror == null) return null
+        val source = getJSONObject(index)
+        if (matchingEmbeddedEntryIndices(source).singleOrNull() != index) return null
+        return mirror.matchingEmbeddedEntryIndices(source).singleOrNull()
+    }
+
+    private fun JSONArray.matchingEmbeddedEntryIndices(source: JSONObject): List<Int> {
         val sourceId = source.embeddedEntryId()
         val content = source.opt("content")
         val keys = source.optJSONArray("keys")?.toString().orEmpty()
         val secondary = source.optJSONArray("secondary_keys")?.toString() ?: "[]"
-        return (0 until length()).asSequence().mapNotNull(::optJSONObject).filter { entry ->
+        val matches = (0 until length()).filter { index ->
+            val entry = optJSONObject(index) ?: return@filter false
             val id = entry.embeddedEntryId()
             (id == null || sourceId == null || id == sourceId) &&
                 entry.opt("content") == content && entry.optJSONArray("keys")?.toString().orEmpty() == keys &&
@@ -226,6 +311,8 @@ object CharacterCards {
                 entry.optBoolean("selective") == source.optBoolean("selective") &&
                 entry.optBoolean("constant") == source.optBoolean("constant")
         }
+        if (sourceId == null) return matches
+        return matches.filter { getJSONObject(it).embeddedEntryId() == sourceId }.ifEmpty { matches }
     }
 
     private fun JSONObject.embeddedEntryId(): String? =
@@ -496,6 +583,7 @@ object CharacterCards {
             note = cardExtensions?.optJSONObject("depth_prompt")?.readCharacterNote(),
             localizedCreatorNotes = if (isV3) data.localizedNotes() else emptyMap(),
             embeddedLore = embeddedLore,
+            canAddEmbeddedLore = root.canAppendEmbeddedEntry(),
         )
     }
 

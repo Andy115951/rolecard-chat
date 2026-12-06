@@ -271,6 +271,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     fun editEmbeddedLore(index: Int, details: WorldInfoEntryDetails, onSaved: () -> Unit) =
         changeCharacterCard(R.string.error_embedded_world_info_save, onSaved) { CharacterCards.editEmbeddedLore(it, index, details) }
 
+    fun addEmbeddedLore(details: WorldInfoEntryDetails, onSaved: () -> Unit) =
+        changeCharacterCard(R.string.error_embedded_world_info_save, onSaved) { CharacterCards.addEmbeddedLore(it, details) }
+
+    fun removeEmbeddedLore(index: Int, onSaved: () -> Unit) =
+        changeCharacterCard(R.string.error_embedded_world_info_save, onSaved) { CharacterCards.removeEmbeddedLore(it, index) }
+
     private fun changeCharacterCard(@StringRes error: Int, onSaved: () -> Unit = {}, change: (ByteArray) -> ByteArray) {
         val chat = ui.value.active?.takeIf { it.card != null } ?: return
         work(error) {

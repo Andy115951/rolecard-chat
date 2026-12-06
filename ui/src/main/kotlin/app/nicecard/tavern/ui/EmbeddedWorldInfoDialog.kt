@@ -32,6 +32,8 @@ import app.nicecard.tavern.editableDetails
 internal data class EmbeddedWorldInfoLabels(
     val title: String,
     val scope: String,
+    val cannotAdd: String,
+    val removeMessage: String,
     val untitled: (Int) -> String,
     val limited: String,
     val enable: String,
@@ -40,9 +42,12 @@ internal data class EmbeddedWorldInfoLabels(
 
 internal data class EmbeddedWorldInfoControls(
     val entries: List<EmbeddedLoreEntry>,
+    val canAdd: Boolean,
     val error: String?,
     val setEnabled: (Int, Boolean) -> Unit,
     val edit: (Int, WorldInfoEntryDetails, () -> Unit) -> Unit,
+    val add: (WorldInfoEntryDetails, () -> Unit) -> Unit,
+    val remove: (Int, () -> Unit) -> Unit,
 )
 
 @Composable
@@ -57,14 +62,27 @@ internal fun EmbeddedWorldInfoDialog(
     var editing by rememberSaveable { mutableStateOf(false) }
     val embedded = labels.embedded
     val selected = controls.entries.firstOrNull { it.index == selectedIndex }
-    if (editing && selected != null) {
+    if (editing) {
         WorldInfoEntryDialog(
-            entry = WorldInfoEntry(selected.index.toString(), selected.editableDetails()),
-            labels = labels.entry,
+            entry = selected?.let { WorldInfoEntry(it.index.toString(), it.editableDetails()) },
+            labels = labels.entry.copy(removeMessage = embedded.removeMessage),
             saving = saving,
             error = controls.error,
             onDismiss = { editing = false },
-            onSave = { details -> controls.edit(selected.index, details) { editing = false } },
+            onSave = { details ->
+                if (selected == null) controls.add(details) {
+                    editing = false
+                    search = ""
+                } else controls.edit(selected.index, details) { editing = false }
+            },
+            onRemove = selected?.let { entry ->
+                {
+                    controls.remove(entry.index) {
+                        editing = false
+                        selectedIndex = null
+                    }
+                }
+            },
             embedded = true,
         )
         return
@@ -86,10 +104,15 @@ internal fun EmbeddedWorldInfoDialog(
                 }
                 LazyColumn(Modifier.heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     item { Text(embedded.scope, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    if (!controls.canAdd) item {
+                        Text(embedded.cannotAdd, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     if (controls.entries.size > 1 || search.isNotEmpty()) item {
                         ConversationSearchField(search, { search = it }, labels.search, labels.clear)
                     }
-                    if (matching.isEmpty()) item { Text(labels.noMatches) }
+                    if (matching.isEmpty()) item {
+                        Text(if (controls.entries.isEmpty()) labels.empty else labels.noMatches)
+                    }
                     items(matching, key = { it.index }) { entry ->
                         DropdownMenuItem(
                             text = {
@@ -142,17 +165,23 @@ internal fun EmbeddedWorldInfoDialog(
             }
         },
         confirmButton = {
-            if (selected == null) {
-                TextButton(onClick = back, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.source.back) }
-            } else {
-                TextButton(
+            when {
+                selected != null -> TextButton(
                     onClick = { controls.setEnabled(selected.index, !selected.enabled) },
                     enabled = !saving,
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) { Text(if (selected.enabled) embedded.disable else embedded.enable) }
+                controls.canAdd -> TextButton(
+                    onClick = { editing = true },
+                    enabled = !saving,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(labels.entry.add) }
+                else -> TextButton(onClick = back, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(labels.source.back)
+                }
             }
         },
-        dismissButton = if (selected == null) null else {
+        dismissButton = if (selected == null && !controls.canAdd) null else {
             {
                 TextButton(onClick = dismiss, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(labels.source.back)

@@ -84,7 +84,7 @@ Open **Matching rules** on an entry to set whole-word matching, case sensitivity
 
 In **World info → Book settings**, set the default number of recent messages to scan and whether entries can trigger other entries. An entry can use its own scan count and control whether it can trigger or be triggered by other entries under **Advanced rules**. Book settings carry over when you copy the book, restore a chat backup, or reimport its JSON in NiceCard Tavern. [World Info activation rules](https://docs.sillytavern.app/usage/core-concepts/worldinfo/#activation-settings)
 
-In a character chat, open **World info → Card world info** to search or read entries embedded in its character card. Choose an entry to edit its title, main keywords, text, or activation settings. The changes apply to this chat’s card copy and are included in card exports, conversation branches, and ZIP backups.
+In a character chat, open **World info → Card world info** to add, search, or read entries embedded in its character card. Choose an entry to edit its title, main keywords, text, or activation settings. Use **Edit entry → Remove entry** to remove it after confirmation. The changes apply to this chat’s card copy and are included in card exports, conversation branches, and ZIP backups.
 
 Card text, persona templates, and world info can refer to the current names, description, personality, scenario, and persona. For example, `{{scenario}}` inserts the card’s scenario and `<USER>` inserts the player name. Opening previews and requests use the same substitutions. [SillyTavern macros](https://docs.sillytavern.app/usage/core-concepts/macros/#common-macros-by-category)
 
