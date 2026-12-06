@@ -134,6 +134,16 @@
     <string name="generation_thinking_on">Thinking on</string>
     <string name="generation_thinking_off">Thinking off</string>
     <string name="generation_hint">Leave temperature or output limit blank to use the model default.</string>
+    <string name="generation_presets">Generation presets</string>
+    <string name="save_generation_preset">Save as preset</string>
+    <string name="generation_preset_name">Preset name</string>
+    <string name="generation_presets_empty">No saved generation presets.</string>
+    <string name="replace_generation_preset">Replace preset</string>
+    <string name="generation_presets_error">Couldn’t load or save generation presets.</string>
+    <string name="delete_generation_preset">Delete preset</string>
+    <string name="delete_named_generation_preset">Delete preset %1$s</string>
+    <string name="confirm_delete_generation_preset">Delete this preset?</string>
+    <string name="generation_preset_delete_explanation">This removes the preset from your saved list.</string>
     <string name="new_chat_generation">New chat defaults</string>
     <string name="new_chat_generation_hint">New free and character chats start with these settings. Leave fields blank to use the model defaults.</string>
     <string name="error_load_new_chat_generation">Couldn’t load new chat defaults.</string>

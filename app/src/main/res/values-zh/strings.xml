@@ -134,6 +134,16 @@
     <string name="generation_thinking_on">开启推理</string>
     <string name="generation_thinking_off">关闭推理</string>
     <string name="generation_hint">温度或输出上限留空时，使用模型默认值。</string>
+    <string name="generation_presets">生成预设</string>
+    <string name="save_generation_preset">保存为预设</string>
+    <string name="generation_preset_name">预设名称</string>
+    <string name="generation_presets_empty">还没有保存的生成预设。</string>
+    <string name="replace_generation_preset">替换预设</string>
+    <string name="generation_presets_error">无法读取或保存生成预设。</string>
+    <string name="delete_generation_preset">删除预设</string>
+    <string name="delete_named_generation_preset">删除预设 %1$s</string>
+    <string name="confirm_delete_generation_preset">删除此预设？</string>
+    <string name="generation_preset_delete_explanation">此预设将从已保存列表中删除。</string>
     <string name="new_chat_generation">新会话默认设置</string>
     <string name="new_chat_generation_hint">新开的自由聊天和角色会话会带入这些设置。温度或输出上限留空时，使用模型默认值。</string>
     <string name="error_load_new_chat_generation">无法读取新会话默认设置。</string>

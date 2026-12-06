@@ -3,11 +3,9 @@ package app.nicecard.tavern
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.InputStream
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 
 data class UserRole(val name: String = "", val description: String = "") {
     val isBlank: Boolean get() = name.isBlank() && description.isBlank()
@@ -115,19 +113,6 @@ class SavedUserRoles(private val file: Path, private val restoredFolders: () -> 
         snapshots.forEach { runCatching { Files.deleteIfExists(it) } }
     }
 
-    private fun write(target: Path, snapshot: UserRoleSnapshot) {
-        val bytes = snapshot.encode()
-        Files.createDirectories(target.parent)
-        val temporary = Files.createTempFile(target.parent, ".roles-", ".tmp")
-        try {
-            Files.write(temporary, bytes)
-            try {
-                Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING)
-            }
-        } finally {
-            Files.deleteIfExists(temporary)
-        }
-    }
+    private fun write(target: Path, snapshot: UserRoleSnapshot) =
+        writeAtomically(target, snapshot.encode())
 }

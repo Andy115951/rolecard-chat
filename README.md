@@ -38,6 +38,8 @@ Use **More → Chat settings → Generation settings** to adjust temperature and
 
 From the chat list, open **Model connection → New chat defaults** to choose the starting temperature, maximum output tokens and history length. Every fresh free chat or character chat gets its own copy. Existing chats, branches and imported backups keep their own settings.
 
+Open **Generation presets** from either generation settings or new chat defaults to save the values in the form under a name. Selecting a preset fills the form for review, and **Save** applies it. Presets are stored on the device alongside other model preferences.
+
 With a direct DeepSeek connection using `deepseek-flash` or `deepseek-v4-pro`, **Generation settings** also lets you follow the model default, turn thinking on, or turn it off for this chat. Branches and ZIP backups keep the choice. [DeepSeek thinking mode](https://api-docs.deepseek.com/guides/thinking_mode/)
 
 To remove a configuration, choose it from **Saved models** in **Model connection**, then select **Remove saved model**. The API key is removed when you remove the final model at that address. If you remove the default, the confirmation shows which saved model will take its place.

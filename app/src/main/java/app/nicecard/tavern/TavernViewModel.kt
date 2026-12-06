@@ -860,6 +860,18 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
+    suspend fun loadGenerationPresets() = withContext(Dispatchers.IO) {
+        storage.savedGenerationPresets.load()
+    }
+
+    suspend fun saveGenerationPreset(preset: GenerationPreset, replacing: GenerationPreset?) = withContext(Dispatchers.IO) {
+        storage.savedGenerationPresets.save(preset, replacing)
+    }
+
+    suspend fun removeGenerationPreset(preset: GenerationPreset) = withContext(Dispatchers.IO) {
+        storage.savedGenerationPresets.remove(preset)
+    }
+
     fun changeNewChatGeneration(settings: GenerationSettings, onSaved: () -> Unit) {
         if (ui.value.newChatGeneration == settings) return
         work(R.string.error_save_new_chat_generation) {

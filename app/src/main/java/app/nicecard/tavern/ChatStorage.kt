@@ -436,6 +436,7 @@ internal class ChatStorage(private val context: Context) {
     private val restoredCardRoot = context.filesDir.toPath().resolve("restored-character-cards")
     @Volatile private var restoredCardFolders = emptyList<Path>()
     val savedCharacters = SavedCharacterCards(context.filesDir.toPath().resolve("saved-characters")) { restoredCardFolders }
+    val savedGenerationPresets = SavedGenerationPresets(context.filesDir.toPath().resolve("generation-presets.json"))
     val savedUserRoles = SavedUserRoles(context.filesDir.toPath().resolve("user-roles.json")) { restoredCardFolders }
     val dao = db.dao()
 

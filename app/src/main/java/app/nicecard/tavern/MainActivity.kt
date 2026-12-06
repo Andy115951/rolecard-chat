@@ -107,6 +107,8 @@ import app.nicecard.tavern.ui.ChatOptionsMenu
 import app.nicecard.tavern.ui.ChatRequestPreviewDialog
 import app.nicecard.tavern.ui.ChatRequestPreviewLabels
 import app.nicecard.tavern.ui.DeepSeekThinkingLabels
+import app.nicecard.tavern.ui.GenerationPresetControls
+import app.nicecard.tavern.ui.GenerationPresetLabels
 import app.nicecard.tavern.ui.GenerationSettingsDialog
 import app.nicecard.tavern.ui.GenerationSettingsLabels
 import app.nicecard.tavern.ui.UserRoleDialog
@@ -1742,6 +1744,7 @@ private fun ConversationScreen(
             forNewChats = false,
             showThinking = state.connection?.supportsDeepSeekThinking == true,
         ),
+        presets = generationPresetControls(tavern),
         saving = state.working,
         error = state.error?.takeIf { it == R.string.error_generation_save }?.let { stringResource(it) },
         onDismiss = { generationOpen = false },
@@ -2150,6 +2153,29 @@ private fun worldInfoLabels(): WorldInfoLabels {
 }
 
 @Composable
+private fun generationPresetControls(tavern: TavernViewModel) = GenerationPresetControls(
+    labels = GenerationPresetLabels(
+        title = stringResource(R.string.generation_presets),
+        add = stringResource(R.string.save_generation_preset),
+        name = stringResource(R.string.generation_preset_name),
+        nameLimit = stringResource(R.string.character_length_warning, MAX_CONVERSATION_TITLE_LENGTH),
+        empty = stringResource(R.string.generation_presets_empty),
+        save = stringResource(R.string.save_chat_title),
+        replace = stringResource(R.string.replace_generation_preset),
+        error = stringResource(R.string.generation_presets_error),
+        delete = stringResource(R.string.delete_generation_preset),
+        deleteNamed = { stringResource(R.string.delete_named_generation_preset, it) },
+        confirmDelete = stringResource(R.string.confirm_delete_generation_preset),
+        deleteExplanation = stringResource(R.string.generation_preset_delete_explanation),
+        back = stringResource(R.string.back),
+        cancel = stringResource(R.string.cancel),
+    ),
+    load = tavern::loadGenerationPresets,
+    save = tavern::saveGenerationPreset,
+    remove = tavern::removeGenerationPreset,
+)
+
+@Composable
 private fun generationSettingsLabels(forNewChats: Boolean, showThinking: Boolean = false) = GenerationSettingsLabels(
     title = stringResource(if (forNewChats) R.string.new_chat_generation else R.string.generation_settings),
     hint = stringResource(if (forNewChats) R.string.new_chat_generation_hint else R.string.generation_hint),
@@ -2357,6 +2383,7 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
     if (defaultsOpen) GenerationSettingsDialog(
         initial = state.newChatGeneration,
         labels = generationSettingsLabels(forNewChats = true),
+        presets = generationPresetControls(tavern),
         saving = state.working,
         error = state.error?.takeIf { it == R.string.error_save_new_chat_generation }?.let { stringResource(it) },
         onDismiss = { defaultsOpen = false },

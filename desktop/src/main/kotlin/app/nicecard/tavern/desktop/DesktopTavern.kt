@@ -34,6 +34,7 @@ import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.NextReplyCharacter
 import app.nicecard.tavern.ReplyCharacterCard
 import app.nicecard.tavern.MAX_REPLY_CHARACTER_BYTES
+import app.nicecard.tavern.GenerationPreset
 import app.nicecard.tavern.GenerationSettings
 import app.nicecard.tavern.LibraryBackupOverview
 import app.nicecard.tavern.LibraryCharacter
@@ -724,6 +725,18 @@ internal class DesktopTavern(
             refresh()
             onSaved()
         }
+    }
+
+    suspend fun loadGenerationPresets() = withContext(Dispatchers.IO) {
+        storage.savedGenerationPresets.load()
+    }
+
+    suspend fun saveGenerationPreset(preset: GenerationPreset, replacing: GenerationPreset?) = withContext(Dispatchers.IO) {
+        storage.savedGenerationPresets.save(preset, replacing)
+    }
+
+    suspend fun removeGenerationPreset(preset: GenerationPreset) = withContext(Dispatchers.IO) {
+        storage.savedGenerationPresets.remove(preset)
     }
 
     fun changeNewChatGeneration(settings: GenerationSettings, onSaved: () -> Unit) {

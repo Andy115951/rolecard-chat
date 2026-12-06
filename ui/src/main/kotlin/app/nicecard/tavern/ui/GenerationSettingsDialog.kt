@@ -31,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -67,6 +68,7 @@ internal data class DeepSeekThinkingLabels(
 internal fun GenerationSettingsDialog(
     initial: GenerationSettings,
     labels: GenerationSettingsLabels,
+    presets: GenerationPresetControls,
     saving: Boolean,
     error: String?,
     onDismiss: () -> Unit,
@@ -82,6 +84,22 @@ internal fun GenerationSettingsDialog(
     val invalidTokenLimit = maxOutputTokens.isNotBlank() && tokenLimit == null
     val updated = if (invalidTemperature || invalidTokenLimit) null
     else GenerationSettings(sampling, tokenLimit, historyLength, deepSeekThinking)
+    var presetsOpen by rememberSaveable { mutableStateOf(false) }
+    if (presetsOpen) {
+        GenerationPresetsDialog(
+            controls = presets,
+            settings = updated,
+            apply = { selected ->
+                temperature = selected.temperature?.toString().orEmpty()
+                maxOutputTokens = selected.maxOutputTokens?.toString().orEmpty()
+                historyLength = selected.historyLength
+                deepSeekThinking = selected.deepSeekThinking
+                presetsOpen = false
+            },
+            close = { presetsOpen = false },
+        )
+        return
+    }
 
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
@@ -89,7 +107,13 @@ internal fun GenerationSettingsDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false),
         title = { Text(labels.title) },
         text = {
+            val focus = LocalFocusManager.current
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextButton(
+                    onClick = { focus.clearFocus(); presetsOpen = true },
+                    enabled = !saving,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(presets.labels.title) }
                 labels.deepSeekThinking?.let {
                     DeepSeekThinkingMenu(deepSeekThinking, it, enabled = !saving, onSelect = { deepSeekThinking = it })
                 }

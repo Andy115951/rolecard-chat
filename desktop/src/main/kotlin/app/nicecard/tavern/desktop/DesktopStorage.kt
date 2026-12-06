@@ -18,6 +18,7 @@ import app.nicecard.tavern.LibraryChat
 import app.nicecard.tavern.MarkdownExportLabels
 import app.nicecard.tavern.MessageSearchMatch
 import app.nicecard.tavern.SavedCharacterCards
+import app.nicecard.tavern.SavedGenerationPresets
 import app.nicecard.tavern.SavedUserRoles
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.WorldInfoSource
@@ -76,6 +77,7 @@ internal data class DesktopSession(
 }
 
 internal class DesktopStorage(private val root: Path) {
+    val savedGenerationPresets = SavedGenerationPresets(root.resolve("generation-presets.json"))
     val savedUserRoles = SavedUserRoles(root.resolve("user-roles.json"), ::publishedLibraries)
     val savedCharacters = SavedCharacterCards(root.resolve(SAVED_CARDS)) {
         publishedLibraries().map { it.resolve(SAVED_CARDS) }

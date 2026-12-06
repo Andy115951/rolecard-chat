@@ -85,6 +85,7 @@ import app.nicecard.tavern.LoreSecondaryRule
 import app.nicecard.tavern.LoreSource
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 import app.nicecard.tavern.MAX_CONVERSATION_MEMORY_LENGTH
+import app.nicecard.tavern.MAX_CONVERSATION_TITLE_LENGTH
 import app.nicecard.tavern.MAX_REPLY_INSTRUCTIONS_LENGTH
 import app.nicecard.tavern.ModelCatalog
 import app.nicecard.tavern.ModelPreset
@@ -114,6 +115,8 @@ import app.nicecard.tavern.ui.ChatOptionsMenu
 import app.nicecard.tavern.ui.ChatRequestPreviewDialog
 import app.nicecard.tavern.ui.ChatRequestPreviewLabels
 import app.nicecard.tavern.ui.DeepSeekThinkingLabels
+import app.nicecard.tavern.ui.GenerationPresetControls
+import app.nicecard.tavern.ui.GenerationPresetLabels
 import app.nicecard.tavern.ui.GenerationSettingsDialog
 import app.nicecard.tavern.ui.GenerationSettingsLabels
 import app.nicecard.tavern.ui.UserRoleDialog
@@ -1454,6 +1457,7 @@ private fun ColumnScope.ChatPane(
             forNewChats = false,
             showThinking = state.connection?.supportsDeepSeekThinking == true,
         ),
+        presets = generationPresetControls(tavern),
         saving = state.busy,
         error = state.feedback?.takeIf { it == generationSaveError() },
         onDismiss = { generationOpen = false },
@@ -1675,6 +1679,28 @@ private fun ColumnScope.ChatPane(
 }
 
 @Composable
+private fun generationPresetControls(tavern: DesktopTavern) = GenerationPresetControls(
+    labels = GenerationPresetLabels(
+        title = tr("Generation presets", "生成预设"),
+        add = tr("Save as preset", "保存为预设"),
+        name = tr("Preset name", "预设名称"),
+        nameLimit = tr("Use up to $MAX_CONVERSATION_TITLE_LENGTH characters.", "最多输入 $MAX_CONVERSATION_TITLE_LENGTH 个字符。"),
+        empty = tr("No saved generation presets.", "还没有保存的生成预设。"),
+        save = tr("Save", "保存"),
+        replace = tr("Replace preset", "替换预设"),
+        error = tr("Couldn’t load or save generation presets.", "无法读取或保存生成预设。"),
+        delete = tr("Delete preset", "删除预设"),
+        deleteNamed = { name -> tr("Delete preset $name", "删除预设 $name") },
+        confirmDelete = tr("Delete this preset?", "删除此预设？"),
+        deleteExplanation = tr("This removes the preset from your saved list.", "此预设将从已保存列表中删除。"),
+        back = tr("Back", "返回"),
+        cancel = tr("Cancel", "取消"),
+    ),
+    load = tavern::loadGenerationPresets,
+    save = tavern::saveGenerationPreset,
+    remove = tavern::removeGenerationPreset,
+)
+
 private fun generationSettingsLabels(forNewChats: Boolean, showThinking: Boolean = false) = GenerationSettingsLabels(
     title = if (forNewChats) tr("New chat defaults", "新会话默认设置") else tr("Generation settings", "生成设置"),
     hint = if (forNewChats) tr(
@@ -1888,6 +1914,7 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
     if (defaultsOpen) GenerationSettingsDialog(
         initial = state.newChatGeneration,
         labels = generationSettingsLabels(forNewChats = true),
+        presets = generationPresetControls(tavern),
         saving = state.busy,
         error = state.feedback?.takeIf { it == newChatGenerationSaveError() },
         onDismiss = { defaultsOpen = false },

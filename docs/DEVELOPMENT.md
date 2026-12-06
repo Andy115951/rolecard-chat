@@ -136,6 +136,8 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 
 - In a fictional character conversation with two openings, custom generation settings, an attached world book, reply instructions, a model override and a pinned speaker, choose **New chat with these settings**. Cancel once, then choose the alternate opening. Check that the new chat uses the selected opening and settings and starts with an empty draft and story memory. Reopen the source chat to verify its draft and history. Repeat with a fictional free chat and verify that the new chat starts empty.
 
+- In **Generation settings**, enter fictional values and save them as a named preset, then cancel the settings form. Open another chat, choose that preset, review the fields, and save the chat settings. Replace the preset using the same name, reopen the app, and apply it to **New chat defaults**. Try cancelling and confirming a preset deletion. Check that the applied values persist in the relevant chats and new chats inherit the saved defaults.
+
 ## Acceptance for an internal APK
 
 - From a clean install, open a card-free chat, connect a test model, and see a streaming reply.

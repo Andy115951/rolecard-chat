@@ -22,6 +22,7 @@ import app.nicecard.tavern.ReplyCharacterCard
 import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.ConnectionId
 import app.nicecard.tavern.ConnectionProfiles
+import app.nicecard.tavern.GenerationPreset
 import app.nicecard.tavern.GenerationSettings
 import app.nicecard.tavern.DeepSeekThinking
 import app.nicecard.tavern.EmbeddedLoreEdit
@@ -2818,6 +2819,53 @@ class DesktopTavernTest {
             requireNotNull(reopened.importConversation(export)).join()
             assertEquals(savedGeneration, reopened.state.value.active?.backup?.generationSettings)
             assertEquals(defaults, reopened.state.value.newChatGeneration)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun savesReplacesAndReusesGenerationPresetsIndependentlyOfChats() = runBlocking<Unit> {
+        val root = temporary.newFolder().toPath()
+        val store = DesktopStorage(root)
+        val conversation = store.create(ChatBackup(null, emptyList()))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, store, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            requireNotNull(tavern.open(conversation.summary.id)).join()
+            tavern.draft("Keep this fictional draft.")
+            assertTrue(tavern.loadGenerationPresets().isEmpty())
+
+            val original = GenerationPreset("Fictional interview", GenerationSettings(
+                temperature = 0.3, maxOutputTokens = 450, historyLength = HistoryLength.Short,
+                deepSeekThinking = DeepSeekThinking.Disabled,
+            ))
+            assertEquals(listOf(original), tavern.saveGenerationPreset(original, null))
+            assertEquals(GenerationSettings(), tavern.state.value.active?.backup?.generationSettings)
+            val other = GenerationPreset("Fictional long story", GenerationSettings(historyLength = HistoryLength.Extended))
+            assertEquals(listOf(other, original), tavern.saveGenerationPreset(other, null))
+
+            val revised = original.copy(name = "Fictional Interview", settings = original.settings.copy(maxOutputTokens = 650))
+            val unexpectedSave = runCatching { tavern.saveGenerationPreset(revised, null) }.exceptionOrNull()
+            assertTrue(unexpectedSave is IllegalArgumentException)
+            assertEquals(listOf(other, original), tavern.loadGenerationPresets())
+            assertEquals(listOf(revised, other), tavern.saveGenerationPreset(revised, original))
+            assertEquals(listOf(revised, other), DesktopStorage(root).savedGenerationPresets.load())
+
+            tavern.changeGenerationSettings(revised.settings) {}
+            withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.generationSettings == revised.settings } }
+            assertEquals(revised.settings, store.open(conversation.summary.id).backup.generationSettings)
+            assertEquals("Keep this fictional draft.", tavern.state.value.draft)
+            assertEquals(listOf(other), tavern.removeGenerationPreset(revised))
+            assertEquals(listOf(other), DesktopStorage(root).savedGenerationPresets.load())
+            assertEquals(revised.settings, store.open(conversation.summary.id).backup.generationSettings)
+
+            tavern.changeNewChatGeneration(other.settings) {}
+            withTimeout(5_000) { tavern.state.first { !it.busy && it.newChatGeneration == other.settings } }
+            requireNotNull(tavern.newChat()).join()
+            assertEquals(other.settings, tavern.state.value.active?.backup?.generationSettings)
+            assertEquals(revised.settings, store.open(conversation.summary.id).backup.generationSettings)
         } finally {
             scope.cancel()
         }
