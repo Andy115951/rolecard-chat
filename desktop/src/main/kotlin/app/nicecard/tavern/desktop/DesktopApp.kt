@@ -127,6 +127,8 @@ import app.nicecard.tavern.ui.SavedRolesLabels
 import app.nicecard.tavern.ui.displayName
 import app.nicecard.tavern.ui.BookmarkedMessagesDialog
 import app.nicecard.tavern.ui.ChatMessageSearchDialog
+import app.nicecard.tavern.ui.ChatSearchNavigation
+import app.nicecard.tavern.ui.ChatSearchNavigationLabels
 import app.nicecard.tavern.ui.MessageSearchExcerpt
 import app.nicecard.tavern.ui.conversationMessageMatches
 import app.nicecard.tavern.ui.ChatMessageSearchLabels
@@ -167,6 +169,7 @@ import app.nicecard.tavern.ui.EditMessageSuggestion
 import app.nicecard.tavern.ui.ModelCatalogLabels
 import app.nicecard.tavern.ui.ModelCatalogPicker
 import app.nicecard.tavern.ui.rememberConnectionFormValidation
+import app.nicecard.tavern.ui.rememberChatMessageMatches
 import app.nicecard.tavern.ui.EditChatLabelDialog
 import app.nicecard.tavern.ui.SavedConnections
 import app.nicecard.tavern.ui.WorldInfoDialog
@@ -895,6 +898,7 @@ private fun ColumnScope.ChatPane(
     var bookmarksOpen by remember(active.summary.id) { mutableStateOf(false) }
     var searching by remember(active.summary.id) { mutableStateOf(false) }
     var searchQuery by remember(active.summary.id) { mutableStateOf("") }
+    var activeSearch by remember(active.summary.id) { mutableStateOf("") }
     var highlightedMessage by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     val messageList = key(active.summary.id) {
         val initial = remember {
@@ -911,6 +915,7 @@ private fun ColumnScope.ChatPane(
         val index = active.openingMessageIndex ?: return@LaunchedEffect
         if (index in turns.indices) {
             messageList.scrollToItem(turns.lastIndex - index + 1)
+            activeSearch = ""
             highlightedMessage = index
         }
         tavern.clearOpeningMessage(active.summary.id, index)
@@ -932,10 +937,21 @@ private fun ColumnScope.ChatPane(
     }
     val scope = rememberCoroutineScope()
     fun revealMessage(index: Int) {
+        if (index !in turns.indices) return
         highlightedMessage = index
         val bottomItems = if (state.partial != null) 2 else 1
         scope.launch { messageList.scrollToItem(turns.lastIndex - index + bottomItems) }
     }
+    fun openChatSearch() {
+        if (activeSearch.isNotEmpty()) searchQuery = activeSearch
+        focus.clearFocus()
+        searching = true
+    }
+    val searchTerm = if (searching) searchQuery else activeSearch
+    val searchableMessages = if (searchTerm.isNotBlank()) {
+        remember(turns) { turns.map { it.content } }
+    } else emptyList()
+    val searchMatches = rememberChatMessageMatches(searchableMessages, searchTerm)
     val assistant = active.card?.name ?: tr("Assistant", "助手")
     val user = active.backup.userName.ifBlank { tr("You", "你") }
     val messageLabels = MessageLabels(
@@ -1016,7 +1032,7 @@ private fun ColumnScope.ChatPane(
                 label = { chatOptionLabel(it, active.summary) },
                 onSelect = { option ->
                     when (option) {
-                        ChatOption.FindMessages -> { focus.clearFocus(); searching = true }
+                        ChatOption.FindMessages -> openChatSearch()
                         ChatOption.BookmarkedMessages -> { focus.clearFocus(); bookmarksOpen = true }
                         ChatOption.SelectReplyCharacter -> { focus.clearFocus(); selectReplyCharacter = true }
                         ChatOption.ContinueCharacter -> { focus.clearFocus(); continueCharacter = true }
@@ -1044,8 +1060,34 @@ private fun ColumnScope.ChatPane(
         }
     }
     HorizontalDivider()
+    if (activeSearch.isNotEmpty()) {
+        val selectedPosition = remember(searchMatches, highlightedMessage) {
+            searchMatches?.indexOfFirst { it.messageIndex == highlightedMessage } ?: -1
+        }
+        ChatSearchNavigation(
+            query = activeSearch,
+            matches = searchMatches.takeUnless { searching },
+            selectedPosition = selectedPosition,
+            canJumpToLatest = messageList.canScrollBackward,
+            labels = ChatSearchNavigationLabels(
+                edit = tr("Edit chat search", "修改搜索"),
+                older = tr("Older match", "较早的匹配"),
+                newer = tr("Newer match", "较新的匹配"),
+                latest = tr("Jump to latest", "回到最新消息"),
+                close = tr("Close chat search", "关闭搜索"),
+            ),
+            edit = ::openChatSearch,
+            jumpToLatest = { scope.launch { messageList.scrollToItem(0) } },
+            close = {
+                activeSearch = ""
+                highlightedMessage = null
+            },
+            select = ::revealMessage,
+        )
+    }
     ChatHistory(
         state = messageList,
+        showJumpToLatest = activeSearch.isEmpty(),
         sendingOrReplying = state.partial != null || state.committingMessage,
         messageCount = turns.size,
         recordReadingPosition = !state.busy,
@@ -1325,7 +1367,7 @@ private fun ColumnScope.ChatPane(
             noMatches = tr("No messages match. Try another word or phrase.", "没有匹配的消息。试试其他词句。"),
             close = tr("Close", "关闭"),
         ),
-        messages = remember(turns) { turns.map { it.content } },
+        matches = searchMatches,
         speaker = { index ->
             val turn = turns[index]
             turn.speakerName ?: if (turn.role == "user") user else assistant
@@ -1334,6 +1376,7 @@ private fun ColumnScope.ChatPane(
         changeQuery = { searchQuery = it },
         close = { searching = false },
         select = { index ->
+            activeSearch = searchQuery.trim()
             searching = false
             revealMessage(index)
         },
@@ -1351,6 +1394,7 @@ private fun ColumnScope.ChatPane(
         close = { bookmarksOpen = false },
         select = { index ->
             bookmarksOpen = false
+            activeSearch = ""
             revealMessage(index)
         },
     )

@@ -126,7 +126,7 @@ Search the conversation list by title or message text. A matching conversation s
 
 Open the **⋯** menu beside a chat to rename, pin, unpin, or archive it directly from the list. Pinning keeps the conversation above your other chats. The menu also works in search results and offers **Move to chats** for archived conversations.
 
-In a conversation, choose **More → Find in chat** to search message text. Results show the speaker and a short preview, with newer messages first. Select a result to jump to the original message. When reading older messages, select **Jump to latest** to return to the end of the conversation.
+In a conversation, choose **More → Find in chat** to search message text. Results show the speaker and a short preview, with newer messages first. Select a result to jump to the original message. Use the up and down arrows under the chat title to move between matches, or the down arrow with a bar to return to the newest message. Select the keyword to edit it, or close the search bar when finished. When reading older messages, select **Jump to latest** to return to the end of the conversation.
 
 Each chat remembers where you stopped reading on this device. Reopen the chat to continue there, or choose **Jump to latest** to reopen at the end next time. Opening a message match from the chat list takes you straight to that message.
 

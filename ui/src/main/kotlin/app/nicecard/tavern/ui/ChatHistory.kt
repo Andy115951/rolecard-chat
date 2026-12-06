@@ -50,6 +50,7 @@ internal fun ChatHistory(
     jumpLabel: String,
     verticalArrangement: Arrangement.Vertical,
     modifier: Modifier = Modifier,
+    showJumpToLatest: Boolean = true,
     content: LazyListScope.() -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -82,7 +83,7 @@ internal fun ChatHistory(
             item(key = "latest-edge") { Spacer(Modifier.height(4.dp)) }
             content()
         }
-        if (state.canScrollBackward) {
+        if (showJumpToLatest && state.canScrollBackward) {
             FilledTonalButton(
                 onClick = { scope.launch { state.scrollToItem(0) } },
                 modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp).heightIn(min = 48.dp),

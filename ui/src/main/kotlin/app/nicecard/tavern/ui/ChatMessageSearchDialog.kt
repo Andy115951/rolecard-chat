@@ -2,12 +2,15 @@ package app.nicecard.tavern.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -18,10 +21,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -46,22 +52,27 @@ data class ChatMessageSearchLabels(
 )
 
 @Composable
+internal fun rememberChatMessageMatches(messages: List<String>, query: String): List<ChatMessageMatch>? {
+    val term = query.trim()
+    if (term.isEmpty()) return emptyList()
+    return key(term, messages) {
+        val matches by produceState<List<ChatMessageMatch>?>(null) {
+            value = withContext(Dispatchers.Default) { findChatMessages(messages, term) }
+        }
+        matches
+    }
+}
+
+@Composable
 fun ChatMessageSearchDialog(
     labels: ChatMessageSearchLabels,
-    messages: List<String>,
+    matches: List<ChatMessageMatch>?,
     speaker: (Int) -> String,
     query: String,
     changeQuery: (String) -> Unit,
     close: () -> Unit,
     select: (Int) -> Unit,
 ) {
-    val term = query.trim()
-    val matches by key(term) {
-        produceState<List<ChatMessageMatch>?>(null, messages) {
-            value = null
-            value = withContext(Dispatchers.Default) { findChatMessages(messages, term) }
-        }
-    }
     AlertDialog(
         onDismissRequest = close,
         title = { Text(labels.title) },
@@ -70,7 +81,7 @@ fun ChatMessageSearchDialog(
                 val focus = remember { FocusRequester() }
                 ConversationSearchField(query, changeQuery, labels.field, labels.clear, Modifier.focusRequester(focus))
                 LaunchedEffect(Unit) { focus.requestFocus() }
-                if (term.isNotEmpty()) {
+                if (query.isNotBlank()) {
                     val results = matches
                     when {
                         results == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -90,6 +101,68 @@ fun ChatMessageSearchDialog(
         },
         confirmButton = { TextButton(onClick = close) { Text(labels.close) } },
     )
+}
+
+internal data class ChatSearchNavigationLabels(
+    val edit: String,
+    val older: String,
+    val newer: String,
+    val latest: String,
+    val close: String,
+)
+
+@Composable
+internal fun ChatSearchNavigation(
+    query: String,
+    matches: List<ChatMessageMatch>?,
+    selectedPosition: Int,
+    canJumpToLatest: Boolean,
+    labels: ChatSearchNavigationLabels,
+    edit: () -> Unit,
+    jumpToLatest: () -> Unit,
+    close: () -> Unit,
+    select: (Int) -> Unit,
+) {
+    val older = matches?.getOrNull(selectedPosition + 1)
+    val newer = matches?.getOrNull(selectedPosition - 1)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TextButton(
+            onClick = edit,
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                .semantics { contentDescription = labels.edit },
+        ) {
+            Text(query, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (matches != null) {
+            Text(
+                "${selectedPosition + 1} / ${matches.size}",
+                Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+            )
+        }
+        ChatSearchNavigationButton("↑", labels.older, enabled = older != null) {
+            older?.let { select(it.messageIndex) }
+        }
+        ChatSearchNavigationButton("↓", labels.newer, enabled = newer != null) {
+            newer?.let { select(it.messageIndex) }
+        }
+        ChatSearchNavigationButton("⤓", labels.latest, enabled = canJumpToLatest, onClick = jumpToLatest)
+        ChatSearchNavigationButton("×", labels.close, onClick = close)
+    }
+}
+
+@Composable
+private fun ChatSearchNavigationButton(glyph: String, label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+    ) {
+        Text(glyph, Modifier.clearAndSetSemantics { contentDescription = label }, style = MaterialTheme.typography.titleLarge)
+    }
 }
 
 @Composable

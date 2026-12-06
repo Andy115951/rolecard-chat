@@ -119,6 +119,8 @@ import app.nicecard.tavern.ui.SavedRolesLabels
 import app.nicecard.tavern.ui.displayName
 import app.nicecard.tavern.ui.BookmarkedMessagesDialog
 import app.nicecard.tavern.ui.ChatMessageSearchDialog
+import app.nicecard.tavern.ui.ChatSearchNavigation
+import app.nicecard.tavern.ui.ChatSearchNavigationLabels
 import app.nicecard.tavern.ui.MessageSearchExcerpt
 import app.nicecard.tavern.ui.conversationMessageMatches
 import app.nicecard.tavern.ui.ChatMessageSearchLabels
@@ -148,6 +150,7 @@ import app.nicecard.tavern.ui.EditMessageSuggestion
 import app.nicecard.tavern.ui.ModelCatalogLabels
 import app.nicecard.tavern.ui.ModelCatalogPicker
 import app.nicecard.tavern.ui.rememberConnectionFormValidation
+import app.nicecard.tavern.ui.rememberChatMessageMatches
 import app.nicecard.tavern.ui.ConversationActionsMenu
 import app.nicecard.tavern.ui.ConversationSearchField
 import app.nicecard.tavern.ui.ConfirmRemovalDialog
@@ -1184,6 +1187,7 @@ private fun ConversationScreen(
     var bookmarksOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var searching by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var searchQuery by rememberSaveable(chat.conversation.id) { mutableStateOf("") }
+    var activeSearch by rememberSaveable(chat.conversation.id) { mutableStateOf("") }
     var highlightedMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     val messageList = key(chat.conversation.id) {
         val initial = remember {
@@ -1200,6 +1204,7 @@ private fun ConversationScreen(
         val index = chat.messages.indexOfFirst { it.id == messageId }
         if (index >= 0) {
             messageList.scrollToItem(chat.messages.lastIndex - index + 1)
+            activeSearch = ""
             highlightedMessageId = messageId
         }
         tavern.clearOpeningMessage(chat.conversation.id, messageId)
@@ -1222,10 +1227,20 @@ private fun ConversationScreen(
     }
     val scope = rememberCoroutineScope()
     fun revealMessage(index: Int) {
-        highlightedMessageId = chat.messages[index].id
+        highlightedMessageId = chat.messages.getOrNull(index)?.id ?: return
         val bottomItems = if (state.streaming) 2 else 1
         scope.launch { messageList.scrollToItem(chat.messages.lastIndex - index + bottomItems) }
     }
+    fun openChatSearch() {
+        if (activeSearch.isNotEmpty()) searchQuery = activeSearch
+        focus.clearFocus()
+        searching = true
+    }
+    val searchTerm = if (searching) searchQuery else activeSearch
+    val searchableMessages = if (searchTerm.isNotBlank()) {
+        remember(chat.messages) { chat.messages.map { it.content } }
+    } else emptyList()
+    val searchMatches = rememberChatMessageMatches(searchableMessages, searchTerm)
     val latestReply = chat.latestReply
     val waitingForReply = chat.messages.lastOrNull()?.role == "user"
     val interactive = !state.working && !state.streaming
@@ -1312,7 +1327,7 @@ private fun ConversationScreen(
                     label = { option -> stringResource(chatOptionLabel(option, chat.conversation)) },
                     onSelect = { option ->
                         when (option) {
-                            ChatOption.FindMessages -> { focus.clearFocus(); searching = true }
+                            ChatOption.FindMessages -> openChatSearch()
                             ChatOption.BookmarkedMessages -> { focus.clearFocus(); bookmarksOpen = true }
                             ChatOption.SelectReplyCharacter -> { focus.clearFocus(); selectReplyCharacter = true }
                             ChatOption.ContinueCharacter -> { focus.clearFocus(); continueCharacter = true }
@@ -1344,8 +1359,36 @@ private fun ConversationScreen(
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         if (state.working) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (activeSearch.isNotEmpty()) {
+            val selectedPosition = remember(searchMatches, chat.messages, highlightedMessageId) {
+                searchMatches?.indexOfFirst {
+                    highlightedMessageId != null && chat.messages.getOrNull(it.messageIndex)?.id == highlightedMessageId
+                } ?: -1
+            }
+            ChatSearchNavigation(
+                query = activeSearch,
+                matches = searchMatches.takeUnless { searching },
+                selectedPosition = selectedPosition,
+                canJumpToLatest = messageList.canScrollBackward,
+                labels = ChatSearchNavigationLabels(
+                    edit = stringResource(R.string.edit_chat_search),
+                    older = stringResource(R.string.older_search_match),
+                    newer = stringResource(R.string.newer_search_match),
+                    latest = stringResource(R.string.jump_to_latest),
+                    close = stringResource(R.string.close_chat_search),
+                ),
+                edit = ::openChatSearch,
+                jumpToLatest = { scope.launch { messageList.scrollToItem(0) } },
+                close = {
+                    activeSearch = ""
+                    highlightedMessageId = null
+                },
+                select = ::revealMessage,
+            )
+        }
         ChatHistory(
             state = messageList,
+            showJumpToLatest = activeSearch.isEmpty(),
             sendingOrReplying = state.streaming || state.committingMessage,
             messageCount = chat.messages.size,
             recordReadingPosition = !state.working,
@@ -1613,7 +1656,7 @@ private fun ConversationScreen(
             noMatches = stringResource(R.string.no_matching_messages),
             close = stringResource(R.string.close_models),
         ),
-        messages = remember(chat.messages) { chat.messages.map { it.content } },
+        matches = searchMatches,
         speaker = { index ->
             val message = chat.messages[index]
             message.speakerName ?: if (message.role == "user") user else assistant
@@ -1622,6 +1665,7 @@ private fun ConversationScreen(
         changeQuery = { searchQuery = it },
         close = { searching = false },
         select = { index ->
+            activeSearch = searchQuery.trim()
             searching = false
             revealMessage(index)
         },
@@ -1641,6 +1685,7 @@ private fun ConversationScreen(
         close = { bookmarksOpen = false },
         select = { index ->
             bookmarksOpen = false
+            activeSearch = ""
             revealMessage(index)
         },
     )
