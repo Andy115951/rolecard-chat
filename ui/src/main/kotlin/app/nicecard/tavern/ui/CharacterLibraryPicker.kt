@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -35,6 +37,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -412,66 +415,89 @@ internal fun <T : Any> CharacterCardList(
     loadPortrait: (LibraryCharacter<T>) -> ImageBitmap?,
     sourceLabel: @Composable (T) -> String,
     choose: (LibraryCharacter<T>) -> Unit,
+    additionalItems: (LazyListScope.(String) -> Boolean)? = null,
+    libraryHeading: String? = null,
     actions: (@Composable (LibraryCharacter<T>) -> Unit)? = null,
 ) {
     val loaded = result?.getOrNull()
-    when {
-        result == null -> {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-            Text(labels.loading, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        }
-        loaded == null -> Text(labels.error, color = MaterialTheme.colorScheme.error)
-        loaded.isEmpty() -> Text(labels.empty)
-        else -> {
-            if (loaded.size > 1 || search.isNotBlank() || loaded.any { it.tags.isNotEmpty() }) {
+    val query = search.trim()
+    if (additionalItems == null && (search.isNotBlank() ||
+        loaded != null && (loaded.size > 1 || loaded.any { it.tags.isNotEmpty() }))
+    ) {
+        ConversationSearchField(search, onSearch, labels.search, labels.clear)
+    }
+    val matching = loaded.orEmpty().filter { character ->
+        character.name.contains(query, ignoreCase = true) ||
+            character.tags.any { it.contains(query, ignoreCase = true) }
+    }
+    val listHeight = if (additionalItems == null) 256.dp else 336.dp
+    LazyColumn(Modifier.fillMaxWidth().heightIn(max = listHeight)) {
+        if (additionalItems != null) item {
+            Column(Modifier.padding(bottom = 8.dp)) {
                 ConversationSearchField(search, onSearch, labels.search, labels.clear)
             }
-            val query = search.trim()
-            val matching = loaded.filter { character ->
-                character.name.contains(query, ignoreCase = true) ||
-                    character.tags.any { it.contains(query, ignoreCase = true) }
+        }
+        val hasAdditionalMatches = additionalItems?.invoke(this, query) == true
+        if (libraryHeading != null && (matching.isNotEmpty() || loaded == null)) {
+            item { CharacterListHeading(libraryHeading) }
+        }
+        when {
+            result == null -> item {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text(labels.loading, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
-            if (matching.isEmpty()) Text(labels.noMatches)
-            else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 256.dp)) {
-                items(matching, key = { it.libraryKey }) { character ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        DropdownMenuItem(
-                            leadingIcon = {
-                                CharacterAvatar(
-                                    character.name,
-                                    imageKey = character.takeIf { it.format != CardFormat.Json },
-                                    size = 36.dp,
-                                ) { loadPortrait(character) }
-                            },
-                            text = {
-                                Column {
-                                    Text(character.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    val subtitle = if (character.saved) labels.saved
-                                    else character.source?.let { sourceLabel(it) }.orEmpty()
-                                    Text(subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis)
-                                    if (character.tags.isNotEmpty()) {
-                                        val tags = character.tags.sortedByDescending { it.contains(query, ignoreCase = true) }
-                                        Text(
-                                            tags.take(3).joinToString(" · ") { cleanConversationTitle(it) },
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            },
-                            enabled = enabled,
-                            onClick = { choose(character) },
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                        )
-                        actions?.invoke(character)
-                    }
-                }
+            loaded == null -> item { Text(labels.error, color = MaterialTheme.colorScheme.error) }
+            hasAdditionalMatches -> Unit
+            loaded.isEmpty() && query.isBlank() -> item { Text(labels.empty) }
+            matching.isEmpty() -> item { Text(labels.noMatches) }
+        }
+        items(matching, key = { it.libraryKey }) { character ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                DropdownMenuItem(
+                    leadingIcon = {
+                        CharacterAvatar(
+                            character.name,
+                            imageKey = character.takeIf { it.format != CardFormat.Json },
+                            size = 36.dp,
+                        ) { loadPortrait(character) }
+                    },
+                    text = {
+                        Column {
+                            Text(character.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            val subtitle = if (character.saved) labels.saved
+                            else character.source?.let { sourceLabel(it) }.orEmpty()
+                            Text(subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 2,
+                                overflow = TextOverflow.Ellipsis)
+                            if (character.tags.isNotEmpty()) {
+                                val tags = character.tags.sortedByDescending { it.contains(query, ignoreCase = true) }
+                                Text(
+                                    tags.take(3).joinToString(" · ") { cleanConversationTitle(it) },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    },
+                    enabled = enabled,
+                    onClick = { choose(character) },
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                )
+                actions?.invoke(character)
             }
         }
     }
+}
+
+@Composable
+internal fun CharacterListHeading(title: String) {
+    Text(
+        title,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).semantics { heading() },
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
 }
 
 @Composable

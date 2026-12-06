@@ -109,6 +109,18 @@ data class ChatTurn(
     val replyCharacterId: String? = null,
 )
 
+data class RecentReplySpeaker(val id: String, val name: String, val sample: String)
+
+/** The visible transcript, newest first, supplies one choice per set of saved character settings. */
+fun recentReplySpeakers(newestFirst: Sequence<ChatTurn>): List<RecentReplySpeaker> = newestFirst
+    .filter { it.role == "assistant" && it.replyCharacterId != null && it.speakerName != null }
+    .distinctBy(ChatTurn::replyCharacterId)
+    .map { turn ->
+        val sample = turn.content.trimStart().lineSequence().first().take(120)
+        RecentReplySpeaker(requireNotNull(turn.replyCharacterId), requireNotNull(turn.speakerName), sample)
+    }
+    .toList()
+
 const val DEFAULT_USER_NAME = "User"
 
 private val originalPromptMacro = Regex("""\{\{[ \t]*original[ \t]*\}\}""", RegexOption.IGNORE_CASE)

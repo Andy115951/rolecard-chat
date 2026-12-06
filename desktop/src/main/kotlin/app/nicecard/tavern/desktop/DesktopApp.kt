@@ -94,6 +94,7 @@ import app.nicecard.tavern.cleanConversationTitle
 import app.nicecard.tavern.conversationSearchCandidates
 import app.nicecard.tavern.chatDraftWithQuote
 import app.nicecard.tavern.memoryDraftWithMessage
+import app.nicecard.tavern.recentReplySpeakers
 import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ChatHistory
@@ -902,6 +903,7 @@ private fun ColumnScope.ChatPane(
         tr("Branch from here", "从这里分支"),
         tr("Continue reply", "继续写"),
         tr("Generate next reply", "生成下一条回复"),
+        tr("Use as next speaker", "让此角色下次发言"),
         tr("Delete message", "删除消息"),
         MessageLinkLabels(
             tr("Open external link?", "打开外部链接？"),
@@ -1029,6 +1031,12 @@ private fun ColumnScope.ChatPane(
                     focus.clearFocus()
                     tavern.send(ReplyAction.Next)
                 }) else null,
+                reuseSpeaker = turn.replyCharacterId?.takeIf { interactive }?.let { cardId ->
+                    {
+                        focus.clearFocus()
+                        tavern.selectSavedReplyCharacter(active.summary.id, cardId)
+                    }
+                },
                 delete = if (interactive) ({
                     focus.clearFocus()
                     deletingMessage = index
@@ -1232,6 +1240,14 @@ private fun ColumnScope.ChatPane(
             }
         },
         close = { continueCharacter = false; selectReplyCharacter = false },
+        recentSpeakers = if (selectReplyCharacter) remember(turns) {
+            recentReplySpeakers(turns.asReversed().asSequence())
+        } else emptyList(),
+        recentHeading = tr("Spoke in this chat", "本会话发言过的角色"),
+        libraryHeading = tr("Characters", "角色库"),
+        chooseSavedSpeaker = { cardId ->
+            tavern.selectSavedReplyCharacter(active.summary.id, cardId) { selectReplyCharacter = false }
+        },
     )
 
     if (showCardDetails && active.card != null) CharacterCardInfoDialog(

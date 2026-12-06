@@ -40,6 +40,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import app.nicecard.tavern.RecentReplySpeaker
+import app.nicecard.tavern.recentReplySpeakers
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.MediaType.Companion.toMediaType
@@ -1611,7 +1613,7 @@ class DesktopTavernTest {
                 assertEquals(1, store.list().size)
 
                 tavern.draft("This is an unsent fictional draft.")
-                requireNotNull(tavern.selectReplyCharacter(original.summary.id, card) {}).join()
+                requireNotNull(tavern.selectSavedReplyCharacter(original.summary.id, guestId)).join()
                 server.enqueue(stream("It is beside the window now."))
                 tavern.send(ReplyAction.Next)
                 val nextRequest = readRequest()
@@ -1640,6 +1642,37 @@ class DesktopTavernTest {
                 assertArrayEquals(primary, copy.backup.originalCard)
                 assertEquals(guestId, copy.backup.turns.last().replyCharacterId)
                 requireNotNull(tavern.open(copy.summary.id)).join()
+
+                val editedGuest = CharacterCards.create("Arden", "Catalogs fictional stars.", "")
+                store.savedCharacters.save(editedGuest)
+                val newestFirst = copy.backup.turns.asReversed().asSequence()
+                assertEquals(
+                    listOf(RecentReplySpeaker(guestId, "Arden", "It is beside the window now.")),
+                    recentReplySpeakers(newestFirst),
+                )
+                assertEquals(
+                    listOf(
+                        RecentReplySpeaker(characterCardId(editedGuest), "Arden", "The stars are out."),
+                        RecentReplySpeaker(guestId, "Arden", "It is beside the window now."),
+                    ),
+                    recentReplySpeakers(sequenceOf(
+                        ChatTurn("assistant", "The stars are out.", "Arden", replyCharacterId = characterCardId(editedGuest)),
+                        ChatTurn("assistant", "Signed without a card.", "Arden"),
+                    ) + newestFirst),
+                )
+                val requestCount = server.requestCount
+                val draft = "Keep this fictional draft."
+                tavern.draft(draft)
+                requireNotNull(tavern.selectSavedReplyCharacter(copy.summary.id, guestId)).join()
+                val reused = tavern.state.value
+                val reusedChat = requireNotNull(reused.active)
+                val reusedPreview = reusedChat.prompt().preview(reusedChat.backup.turns, reused.draft, reused.nextSpeaker).messages
+                assertEquals(copy.backup.turns, reusedChat.backup.turns)
+                assertEquals(draft, reused.draft)
+                assertTrue(reusedPreview.first().content.contains("Draws fictional maps."))
+                assertFalse(reusedPreview.first().content.contains("Catalogs fictional stars."))
+                assertEquals(requestCount, server.requestCount)
+                tavern.clearReplyCharacter()
 
                 server.enqueue(stream("The lantern is by the window."))
                 tavern.send(ReplyAction.Regenerate)

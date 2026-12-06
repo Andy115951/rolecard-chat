@@ -157,6 +157,8 @@ A group transcript opens as a conversation with its original speaker names and s
 
 Choose **More → Choose next speaker** to let another character reply in the same conversation. Pick a card from the library or open a card file. The selected name appears above the composer and **Request preview** uses that character’s settings. Send your message, or choose **Reply now** after an assistant reply with an empty draft. The response is saved under the selected name, and the chat returns to its usual character or assistant. If generation fails before any reply is saved, retry uses the selected character.
 
+**Spoke in this chat** lists characters who have replied with saved settings, with a line from their most recent reply. To use the settings from a particular reply, choose **Message actions → Use as next speaker** on that reply. Both actions work after the card is edited or removed from the library and keep your current draft.
+
 When a guest reply is saved, the conversation keeps the card settings it used. Continue or regenerate that reply with the same settings, even after changing the library card. These settings travel in version 8 chat ZIPs and require a build that supports that version to restore.
 
 Select several files in the picker to add each chat as a new conversation. Use **Import chat or backup** to combine individual chat ZIPs and JSONL files, or import several JSONL files with the same character. The results list any skipped files. Select a whole-library ZIP on its own to review and confirm the restore.

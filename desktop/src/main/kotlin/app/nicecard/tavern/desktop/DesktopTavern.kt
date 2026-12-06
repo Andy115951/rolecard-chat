@@ -1097,10 +1097,13 @@ internal class DesktopTavern(
     fun selectReplyCharacter(chatId: UUID, character: LibraryCharacter<SessionSummary>, onSelected: () -> Unit) =
         selectReplyCharacter(chatId, onSelected) { readLibraryCardBytes(character) }
 
-    private fun selectReplyCharacter(chatId: UUID, onSelected: () -> Unit, load: () -> ByteArray) =
+    fun selectSavedReplyCharacter(chatId: UUID, cardId: String, onSelected: () -> Unit = {}) =
+        selectReplyCharacter(chatId, onSelected) { it.backup.replyCharacterCards.getValue(cardId) }
+
+    private fun selectReplyCharacter(chatId: UUID, onSelected: () -> Unit, load: (DesktopSession) -> ByteArray) =
         work(replyCharacterError()) {
             val session = state.value.active?.takeIf { it.summary.id == chatId } ?: return@work
-            val snapshot = withContext(Dispatchers.IO) { ReplyCharacterCard.from(load()) }
+            val snapshot = withContext(Dispatchers.IO) { ReplyCharacterCard.from(load(session)) }
             val cards = session.backup.replyCharacterCards
             val existingSize = cards.values.sumOf { it.size.toLong() } - (cards[snapshot.id]?.size ?: 0)
             if (existingSize + snapshot.metadata.size > MAX_REPLY_CHARACTER_BYTES) {

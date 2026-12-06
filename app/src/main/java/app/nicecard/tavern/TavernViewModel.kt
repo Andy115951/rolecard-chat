@@ -947,7 +947,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     fun selectReplyCharacter(chatId: String, character: LibraryCharacter<Conversation>, onSelected: () -> Unit) =
         selectReplyCharacter(chatId, onSelected) { readLibraryCardBytes(character) }
 
-    private fun selectReplyCharacter(chatId: String, onSelected: () -> Unit, load: () -> ByteArray) =
+    fun selectSavedReplyCharacter(chatId: String, cardId: String, onSelected: () -> Unit = {}) =
+        selectReplyCharacter(chatId, onSelected) { requireNotNull(storage.dao.replyCharacter(chatId, cardId)) }
+
+    private fun selectReplyCharacter(chatId: String, onSelected: () -> Unit, load: suspend () -> ByteArray) =
         work(R.string.error_reply_character) {
             if (ui.value.active?.conversation?.id != chatId) return@work
             val snapshot = withContext(Dispatchers.IO) {

@@ -37,6 +37,8 @@
     <string name="search_characters">Search names and tags</string>
     <string name="no_matching_characters">No characters match your search.</string>
     <string name="select_reply_character">Choose next speaker</string>
+    <string name="recent_reply_characters">Spoke in this chat</string>
+    <string name="reuse_reply_character">Use as next speaker</string>
     <string name="select_reply_character_hint">Choose a character to write the next reply in this chat.</string>
     <string name="next_reply_character">Next reply · %1$s</string>
     <string name="clear_reply_character">Clear</string>

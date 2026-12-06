@@ -37,6 +37,8 @@
     <string name="search_characters">搜索名字和标签</string>
     <string name="no_matching_characters">没有匹配的角色。</string>
     <string name="select_reply_character">选择下一位发言角色</string>
+    <string name="recent_reply_characters">本会话发言过的角色</string>
+    <string name="reuse_reply_character">让此角色下次发言</string>
     <string name="select_reply_character_hint">选择在当前会话中写下一条回复的角色。</string>
     <string name="next_reply_character">下一位发言 · %1$s</string>
     <string name="clear_reply_character">取消指定</string>

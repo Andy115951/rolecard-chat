@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.LibraryCharacter
+import app.nicecard.tavern.RecentReplySpeaker
 import kotlinx.coroutines.CancellationException
 
 @Composable
@@ -45,6 +48,10 @@ internal fun <T : Any> ChatCharacterPicker(
     choose: (LibraryCharacter<T>) -> Unit,
     importCard: () -> Unit,
     close: () -> Unit,
+    recentSpeakers: List<RecentReplySpeaker>,
+    recentHeading: String,
+    libraryHeading: String,
+    chooseSavedSpeaker: (String) -> Unit,
 ) {
     var search by rememberSaveable { mutableStateOf("") }
     val cards by produceState<Result<List<LibraryCharacter<T>>>?>(null, revision) {
@@ -63,10 +70,7 @@ internal fun <T : Any> ChatCharacterPicker(
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(hint)
-                TextButton(onClick = importCard, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(importLabel)
-                }
+                if (recentSpeakers.isEmpty()) Text(hint)
                 if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
                 error?.let {
                     Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
@@ -80,10 +84,40 @@ internal fun <T : Any> ChatCharacterPicker(
                     loadPortrait = loadPortrait,
                     sourceLabel = sourceLabel,
                     choose = choose,
+                    libraryHeading = libraryHeading.takeIf { recentSpeakers.isNotEmpty() },
+                    additionalItems = if (recentSpeakers.isEmpty()) null else { query ->
+                        val matching = recentSpeakers.filter { it.name.contains(query, ignoreCase = true) }
+                        if (matching.isNotEmpty()) item { CharacterListHeading(recentHeading) }
+                        items(matching, key = { "speaker:${it.id}" }) { speaker ->
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(speaker.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        if (speaker.sample.isNotBlank()) Text(
+                                            speaker.sample,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                },
+                                enabled = enabled,
+                                onClick = { chooseSavedSpeaker(speaker.id) },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            )
+                        }
+                        matching.isNotEmpty()
+                    },
                 )
             }
         },
         confirmButton = {
+            TextButton(onClick = importCard, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(importLabel)
+            }
+        },
+        dismissButton = {
             TextButton(onClick = close, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(closeLabel)
             }

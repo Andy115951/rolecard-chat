@@ -1197,6 +1197,7 @@ private fun ConversationScreen(
         stringResource(R.string.branch_from_message),
         stringResource(R.string.continue_reply),
         stringResource(R.string.generate_next_reply),
+        stringResource(R.string.reuse_reply_character),
         stringResource(R.string.delete_message),
         MessageLinkLabels(
             stringResource(R.string.open_external_link),
@@ -1333,6 +1334,12 @@ private fun ConversationScreen(
                             focus.clearFocus()
                             tavern.send(SendAction.Next)
                         }) else null,
+                        reuseSpeaker = message.replyCharacterId?.takeIf { interactive }?.let { cardId ->
+                            {
+                                focus.clearFocus()
+                                tavern.selectSavedReplyCharacter(chat.conversation.id, cardId)
+                            }
+                        },
                         delete = if (interactive) ({
                             focus.clearFocus()
                             deletingMessageId = message.id
@@ -1537,6 +1544,14 @@ private fun ConversationScreen(
             } else chooseContinuationCard()
         },
         close = { continueCharacter = false; selectReplyCharacter = false },
+        recentSpeakers = if (selectReplyCharacter) remember(chat.messages) {
+            recentReplySpeakers(chat.messages.asReversed().asSequence().map(Message::toTurn))
+        } else emptyList(),
+        recentHeading = stringResource(R.string.recent_reply_characters),
+        libraryHeading = stringResource(R.string.character_library),
+        chooseSavedSpeaker = { cardId ->
+            tavern.selectSavedReplyCharacter(chat.conversation.id, cardId) { selectReplyCharacter = false }
+        },
     )
 
     if (showCardDetails && chat.card != null) CharacterCardInfoDialog(

@@ -59,6 +59,7 @@ data class MessageLabels(
     val branch: String,
     val continueReply: String,
     val nextReply: String,
+    val reuseSpeaker: String,
     val delete: String,
     val link: MessageLinkLabels,
 )
@@ -76,6 +77,7 @@ fun MessageBubble(
     branch: (() -> Unit)? = null,
     continueReply: (() -> Unit)? = null,
     nextReply: (() -> Unit)? = null,
+    reuseSpeaker: (() -> Unit)? = null,
     delete: (() -> Unit)? = null,
     addToMemory: (() -> Unit)? = null,
     quote: (() -> Unit)? = null,
@@ -115,13 +117,15 @@ fun MessageBubble(
                         )
                     }
                     if (copy != null || edit != null || branch != null || continueReply != null ||
-                        nextReply != null || delete != null || addToMemory != null || quote != null || toggleBookmark != null
+                        nextReply != null || reuseSpeaker != null || delete != null ||
+                        addToMemory != null || quote != null || toggleBookmark != null
                     ) {
                         MessageActions(
                             labels, if (own) labels.edit else labels.editReply,
                             copy?.let { { it(content) } }, edit, branch, continueReply, nextReply, delete, addToMemory, quote,
                             bookmarkLabel = if (bookmarked) labels.removeBookmark else labels.bookmark,
                             toggleBookmark = toggleBookmark,
+                            reuseSpeaker = reuseSpeaker,
                         )
                     }
                 }
@@ -155,6 +159,7 @@ private fun MessageActions(
     quote: (() -> Unit)?,
     bookmarkLabel: String,
     toggleBookmark: (() -> Unit)?,
+    reuseSpeaker: (() -> Unit)?,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
@@ -197,6 +202,13 @@ private fun MessageActions(
                 onClick = {
                     open = false
                     nextReply()
+                },
+            )
+            if (reuseSpeaker != null) DropdownMenuItem(
+                text = { Text(labels.reuseSpeaker) },
+                onClick = {
+                    open = false
+                    reuseSpeaker()
                 },
             )
             if (branch != null) DropdownMenuItem(
