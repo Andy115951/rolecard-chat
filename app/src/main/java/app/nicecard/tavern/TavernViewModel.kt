@@ -110,6 +110,7 @@ internal data class TavernState(
     val characterLibraryRevision: Int = 0,
     val cardImport: CardImportStatus? = null,
     val hasSavedCharacters: Boolean = false,
+    val hasSavedGenerationPresets: Boolean = false,
     @param:StringRes val error: Int? = null,
     @param:StringRes val notice: Int? = null,
 ) {
@@ -158,6 +159,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 } catch (failure: Exception) {
                     if (failure is CancellationException) throw failure
                     setError(R.string.error_load_connection)
+                }
+                try {
+                    loadGenerationPresets()
+                } catch (failure: Exception) {
+                    if (failure is CancellationException) throw failure
+                    setError(R.string.generation_presets_error)
                 }
                 try {
                     val generation = withContext(Dispatchers.IO) { storage.loadNewChatGeneration() }
@@ -627,6 +634,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             }
             mutable.update { it.copy(libraryRestore = null, notice = R.string.library_restored) }
             refreshConversations()
+            if (preview.overview.generationPresetCount > 0) loadGenerationPresets()
             val (hasSavedCharacters, roles) = withContext(Dispatchers.IO) {
                 savedCharacters.ids().isNotEmpty() to savedUserRoles.load()
             }
@@ -679,6 +687,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     savedCardCount = cards.size,
                     cardAt = { savedCharacters.read(cards[it]) },
                     savedRoles = roles,
+                    generationPresets = storage.savedGenerationPresets.load(),
                 ) { position ->
                     readBackup(conversations[position])
                 }
@@ -862,14 +871,18 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     suspend fun loadGenerationPresets() = withContext(Dispatchers.IO) {
         storage.savedGenerationPresets.load()
-    }
+    }.also(::updatePresetAvailability)
 
     suspend fun saveGenerationPreset(preset: GenerationPreset, replacing: GenerationPreset?) = withContext(Dispatchers.IO) {
         storage.savedGenerationPresets.save(preset, replacing)
-    }
+    }.also(::updatePresetAvailability)
 
     suspend fun removeGenerationPreset(preset: GenerationPreset) = withContext(Dispatchers.IO) {
         storage.savedGenerationPresets.remove(preset)
+    }.also(::updatePresetAvailability)
+
+    private fun updatePresetAvailability(presets: List<GenerationPreset>) {
+        mutable.update { it.copy(hasSavedGenerationPresets = presets.isNotEmpty()) }
     }
 
     fun changeNewChatGeneration(settings: GenerationSettings, onSaved: () -> Unit) {

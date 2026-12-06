@@ -115,6 +115,7 @@ internal data class DesktopState(
     val characterLibraryRevision: Int = 0,
     val cardImport: CardImportStatus? = null,
     val hasSavedCharacters: Boolean = false,
+    val hasSavedGenerationPresets: Boolean = false,
     val feedback: String? = null,
     val canRepairConnection: Boolean = false,
 ) {
@@ -157,6 +158,12 @@ internal class DesktopTavern(
                 } catch (failure: Exception) {
                     if (failure is CancellationException) throw failure
                     feedback(savedRolesError())
+                }
+                try {
+                    loadGenerationPresets()
+                } catch (failure: Exception) {
+                    if (failure is CancellationException) throw failure
+                    feedback(tr("Couldn’t load or save generation presets.", "无法读取或保存生成预设。"))
                 }
                 try {
                     val generation = withContext(Dispatchers.IO) { storage.loadNewChatGeneration() }
@@ -608,6 +615,7 @@ internal class DesktopTavern(
             }
             state.update { it.copy(libraryRestore = null) }
             refresh()
+            if (preview.overview.generationPresetCount > 0) loadGenerationPresets()
             val (hasSavedCharacters, roles) = withContext(Dispatchers.IO) {
                 storage.savedCharacters.ids().isNotEmpty() to storage.savedUserRoles.load()
             }
@@ -729,14 +737,18 @@ internal class DesktopTavern(
 
     suspend fun loadGenerationPresets() = withContext(Dispatchers.IO) {
         storage.savedGenerationPresets.load()
-    }
+    }.also(::updatePresetAvailability)
 
     suspend fun saveGenerationPreset(preset: GenerationPreset, replacing: GenerationPreset?) = withContext(Dispatchers.IO) {
         storage.savedGenerationPresets.save(preset, replacing)
-    }
+    }.also(::updatePresetAvailability)
 
     suspend fun removeGenerationPreset(preset: GenerationPreset) = withContext(Dispatchers.IO) {
         storage.savedGenerationPresets.remove(preset)
+    }.also(::updatePresetAvailability)
+
+    private fun updatePresetAvailability(presets: List<GenerationPreset>) {
+        state.update { it.copy(hasSavedGenerationPresets = presets.isNotEmpty()) }
     }
 
     fun changeNewChatGeneration(settings: GenerationSettings, onSaved: () -> Unit) {

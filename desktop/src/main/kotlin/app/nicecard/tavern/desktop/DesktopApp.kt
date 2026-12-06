@@ -486,7 +486,9 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                         },
                         enabled = interactive,
                     ) { Text(tr("Import chat or backup", "导入聊天或备份")) }
-                    if (state.sessions.isNotEmpty() || state.hasSavedCharacters || state.savedUserRoles.isNotEmpty()) {
+                    if (state.sessions.isNotEmpty() || state.hasSavedCharacters || state.savedUserRoles.isNotEmpty() ||
+                        state.hasSavedGenerationPresets
+                    ) {
                         TextButton(
                             onClick = {
                                 chooseFile(tr("Export library backup", "导出整库备份"), backupFileFilter(), "nicecard-library.zip")
@@ -653,6 +655,8 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                 archived = tr("Archived chats", "已归档会话"),
                 cards = tr("Saved character cards", "已保存的角色卡"),
                 rolesIncluded = tr("Includes reusable roles", "包含常用身份"),
+                generationPresets = tr("Generation presets", "生成预设"),
+                presetMerge = tr("Presets with the same name and different settings get numbered names.", "同名不同参数会编号保留。"),
                 chatCopies = tr("Chats will be added as new copies.", "会话会作为新副本添加。"),
                 restoring = tr("Restoring backup…", "正在恢复备份…"),
                 restore = tr("Restore", "恢复"),

@@ -138,6 +138,8 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 
 - In **Generation settings**, enter fictional values and save them as a named preset, then cancel the settings form. Open another chat, choose that preset, review the fields, and save the chat settings. Replace the preset using the same name, reopen the app, and apply it to **New chat defaults**. Try cancelling and confirming a preset deletion. Check that the applied values persist in the relevant chats and new chats inherit the saved defaults.
 
+- Restore a library ZIP containing only fictional generation presets. Check the preset count in the preview and try cancelling before restoring. Use a target with a same-name preset that has different settings, verify both values and numbered names, then restore the same ZIP a second time. Export the target and check a mixed archive with chats, cards, roles and presets. Try restoring a file with a preset count that differs from its contents and verify the whole import rolls back.
+
 ## Acceptance for an internal APK
 
 - From a clean install, open a card-free chat, connect a test model, and see a streaming reply.

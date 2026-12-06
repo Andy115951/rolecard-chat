@@ -441,6 +441,7 @@
     <string name="restore_library_title">Restore library backup</string>
     <string name="restore_library_cards">Saved character cards</string>
     <string name="restore_library_roles">Includes reusable roles</string>
+    <string name="restore_library_preset_merge">Presets with the same name and different settings get numbered names.</string>
     <string name="restore_library_chat_copies">Chats will be added as new copies.</string>
     <string name="restoring_library">Restoring backup…</string>
     <string name="restore_library_action">Restore</string>

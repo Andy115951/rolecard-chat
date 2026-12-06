@@ -537,6 +537,8 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
                 archived = stringResource(R.string.archived_chats),
                 cards = stringResource(R.string.restore_library_cards),
                 rolesIncluded = stringResource(R.string.restore_library_roles),
+                generationPresets = stringResource(R.string.generation_presets),
+                presetMerge = stringResource(R.string.restore_library_preset_merge),
                 chatCopies = stringResource(R.string.restore_library_chat_copies),
                 restoring = stringResource(R.string.restoring_library),
                 restore = stringResource(R.string.restore_library_action),
@@ -759,7 +761,7 @@ private fun HomeScreen(
                     tavern::startPlainChat, createCharacter, pickCard, pickHistory, enabled = !state.working,
                     characters = characters,
                 )
-                if (state.hasSavedCharacters || state.savedUserRoles.isNotEmpty()) {
+                if (state.hasSavedCharacters || state.savedUserRoles.isNotEmpty() || state.hasSavedGenerationPresets) {
                     TextButton(onClick = exportLibrary, enabled = !state.working, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.export_library))
                     }

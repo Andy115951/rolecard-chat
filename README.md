@@ -38,7 +38,7 @@ Use **More → Chat settings → Generation settings** to adjust temperature and
 
 From the chat list, open **Model connection → New chat defaults** to choose the starting temperature, maximum output tokens and history length. Every fresh free chat or character chat gets its own copy. Existing chats, branches and imported backups keep their own settings.
 
-Open **Generation presets** from either generation settings or new chat defaults to save the values in the form under a name. Selecting a preset fills the form for review, and **Save** applies it. Presets are stored on the device alongside other model preferences.
+Open **Generation presets** from either generation settings or new chat defaults to save the values in the form under a name. Selecting a preset fills the form for review, and **Save** applies it. Saved presets are included in library backups.
 
 With a direct DeepSeek connection using `deepseek-flash` or `deepseek-v4-pro`, **Generation settings** also lets you follow the model default, turn thinking on, or turn it off for this chat. Branches and ZIP backups keep the choice. [DeepSeek thinking mode](https://api-docs.deepseek.com/guides/thinking_mode/)
 
@@ -168,7 +168,7 @@ Open a chat and choose **More → Import and export → Export chat backup** to 
 
 Choose **More → Import and export → Export Markdown** to save a readable transcript with the chat title, speakers, and currently selected replies. Each turn preserves its message Markdown.
 
-Choose **Export library backup** to save chats, independently saved cards, and reusable roles in one ZIP. On the other device, choose **Import chat or backup** and open the ZIP. Review the conversation and card counts and whether reusable roles are included, then choose **Restore**. Chats restore as new copies with their pinned status, archive status, and activity time. Saved cards and roles are merged into the existing library. Identical copies are kept once. Backups that include reusable roles require a build that supports them.
+Choose **Export library backup** to save chats, independently saved cards, reusable roles, and generation presets in one ZIP. On another device, open it with **Import chat or backup**, review what is included, and choose **Restore**. Chats restore as new copies with their pinned status, archive status, and activity time. Saved cards, roles, and presets merge into the existing library. Identical copies are kept once. Presets with the same name and different settings get numbered names. A backup that includes presets requires a build with library format version 4 support.
 
 **Import chat or backup** also opens SillyTavern solo and group JSONL files up to 8 MB, preserving message order and reply alternatives. To continue with a character, choose **Import SillyTavern chat** in the menu beside its card in **Characters**. You can also choose **More → Import and export → Import SillyTavern chat** in a character conversation. Each file creates a new conversation using the selected card and the filename as the title. System rows, attachments, and per-chat overrides are skipped.
 

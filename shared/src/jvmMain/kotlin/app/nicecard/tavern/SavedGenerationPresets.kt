@@ -1,10 +1,9 @@
 package app.nicecard.tavern
 
-import org.json.JSONArray
 import org.json.JSONObject
-import java.nio.file.Files
-import java.nio.file.LinkOption
+import java.io.InputStream
 import java.nio.file.Path
+import java.util.TreeMap
 import java.util.TreeSet
 
 data class GenerationPreset(val name: String, val settings: GenerationSettings) {
@@ -13,52 +12,69 @@ data class GenerationPreset(val name: String, val settings: GenerationSettings) 
     }
 }
 
-class SavedGenerationPresets(private val file: Path) {
-    @Synchronized
-    fun load(): List<GenerationPreset> {
-        if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) return emptyList()
-        require(Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))
-        val root = Files.newInputStream(file).use {
-            JSONObject(it.readBounded(MAX_BYTES).decodeToString(throwOnInvalidSequence = true))
-        }
-        require(root.get("version") == 1)
-        val entries = root.getJSONArray("presets")
-        val presets = List(entries.length()) { index ->
-            val entry = entries.getJSONObject(index)
-            GenerationPreset(entry.get("name") as String, readGenerationSettings(entry.getJSONObject("settings")))
-        }
-        val names = TreeSet(String.CASE_INSENSITIVE_ORDER)
-        require(presets.all { names.add(it.name) })
-        return presets
+internal fun encodeGenerationPresets(snapshot: SavedListSnapshot<GenerationPreset>): ByteArray =
+    snapshot.encode("presets") { preset ->
+        JSONObject().put("name", preset.name).put("settings", preset.settings.toJson())
     }
 
-    @Synchronized
-    fun save(preset: GenerationPreset, replacing: GenerationPreset? = null): List<GenerationPreset> {
-        val presets = load()
+internal fun readGenerationPresets(source: InputStream): SavedListSnapshot<GenerationPreset> {
+    val snapshot = readSavedList(source, "presets") { entry ->
+        GenerationPreset(entry.get("name") as String, readGenerationSettings(entry.getJSONObject("settings")))
+    }
+    val names = TreeSet(String.CASE_INSENSITIVE_ORDER)
+    require(snapshot.entries.all { names.add(it.name) })
+    return snapshot
+}
+
+class SavedGenerationPresets(file: Path, restoredFolders: () -> List<Path> = { emptyList() }) {
+    private val store = SavedListStore(file, restoredFolders, ::readGenerationPresets, ::encodeGenerationPresets)
+
+    fun load(): List<GenerationPreset> = store.load()
+
+    fun save(preset: GenerationPreset, replacing: GenerationPreset? = null): List<GenerationPreset> = store.update { presets ->
         val previous = presets.firstOrNull { it.name.equals(preset.name, ignoreCase = true) }
         require(previous == replacing)
-        if (previous == preset) return presets
-        return write(listOf(preset) + presets.filterNot { it == previous })
+        if (previous == preset) presets else listOf(preset) + presets.filterNot { it == previous }
     }
 
-    @Synchronized
-    fun remove(preset: GenerationPreset): List<GenerationPreset> {
-        val presets = load()
+    fun remove(preset: GenerationPreset): List<GenerationPreset> = store.update { presets ->
         require(preset in presets)
-        return write(presets - preset)
+        presets - preset
     }
 
-    private fun write(presets: List<GenerationPreset>): List<GenerationPreset> {
-        val entries = JSONArray(presets.map { preset ->
-            JSONObject().put("name", preset.name).put("settings", preset.settings.toJson())
-        })
-        val bytes = JSONObject().put("version", 1).put("presets", entries).toString().encodeToByteArray()
-        require(bytes.size <= MAX_BYTES)
-        writeAtomically(file, bytes)
-        return presets
-    }
+    fun stageRestore(presets: List<GenerationPreset>, staging: () -> Path): Boolean =
+        presets.isNotEmpty() && store.stageRestore(staging) { mergePresets(it, presets) }
+}
 
-    private companion object {
-        const val MAX_BYTES = 1024 * 1024
+private val numberedCopy = Regex(" \\(([2-9]|[1-9][0-9]+)\\)$")
+
+private fun presetCopyName(name: String, suffix: String): String =
+    cleanConversationTitle(name.take(MAX_CONVERSATION_TITLE_LENGTH - suffix.length)) + suffix
+
+private fun mergePresets(local: List<GenerationPreset>, imported: List<GenerationPreset>): List<GenerationPreset> {
+    val byName = TreeMap<String, GenerationPreset>(String.CASE_INSENSITIVE_ORDER)
+    local.forEach { byName[it.name] = it }
+    val bySettings = local.groupByTo(mutableMapOf(), GenerationPreset::settings)
+    val reservedNames = TreeSet(String.CASE_INSENSITIVE_ORDER)
+    imported.forEach { reservedNames.add(it.name) }
+
+    return buildList {
+        addAll(local)
+        for (preset in imported) {
+            val prior = byName[preset.name]
+            val identical = prior?.settings == preset.settings || bySettings[preset.settings].orEmpty().any { saved ->
+                val suffix = numberedCopy.find(saved.name)?.value
+                saved.name !in reservedNames && suffix != null &&
+                    presetCopyName(preset.name, suffix).equals(saved.name, ignoreCase = true)
+            }
+            if (identical) continue
+            val name = if (prior == null) preset.name else generateSequence(2) { it + 1 }
+                .map { presetCopyName(preset.name, " ($it)") }
+                .first { it !in byName && it !in reservedNames }
+            val restored = preset.copy(name = name)
+            byName[name] = restored
+            bySettings.getOrPut(preset.settings) { mutableListOf() }.add(restored)
+            add(restored)
+        }
     }
 }

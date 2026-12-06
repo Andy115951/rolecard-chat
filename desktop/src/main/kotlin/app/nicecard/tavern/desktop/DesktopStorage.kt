@@ -77,7 +77,7 @@ internal data class DesktopSession(
 }
 
 internal class DesktopStorage(private val root: Path) {
-    val savedGenerationPresets = SavedGenerationPresets(root.resolve("generation-presets.json"))
+    val savedGenerationPresets = SavedGenerationPresets(root.resolve("generation-presets.json"), ::publishedLibraries)
     val savedUserRoles = SavedUserRoles(root.resolve("user-roles.json"), ::publishedLibraries)
     val savedCharacters = SavedCharacterCards(root.resolve(SAVED_CARDS)) {
         publishedLibraries().map { it.resolve(SAVED_CARDS) }
@@ -255,12 +255,14 @@ internal class DesktopStorage(private val root: Path) {
         val index = sessions.map { LibraryChat(it.updatedAt, it.isArchived, it.isPinned) }
         val cards = savedCharacters.ids()
         val roles = savedUserRoles.load()
+        val presets = savedGenerationPresets.load()
         writeAtomically(file) { output ->
             ChatLibrary.write(
                 output, index,
                 savedCardCount = cards.size,
                 cardAt = { savedCharacters.read(cards[it]) },
                 savedRoles = roles,
+                generationPresets = presets,
             ) { position ->
                 currentCoroutineContext().ensureActive()
                 val session = sessions[position]
@@ -288,7 +290,8 @@ internal class DesktopStorage(private val root: Path) {
             }
             currentCoroutineContext().ensureActive()
             val rolesAdded = savedUserRoles.stageRestore(imported.savedRoles) { staging }
-            if (imported.chatCount == 0 && stagedStorage.savedCharacters.ids().isEmpty() && !rolesAdded) return
+            val presetsAdded = savedGenerationPresets.stageRestore(imported.generationPresets) { staging }
+            if (imported.chatCount == 0 && stagedStorage.savedCharacters.ids().isEmpty() && !rolesAdded && !presetsAdded) return
             val published = root.resolve("library-" + UUID.randomUUID())
             try {
                 Files.move(staging, published, StandardCopyOption.ATOMIC_MOVE)

@@ -18,14 +18,20 @@ data class LibraryBackupOverview(
     val archivedCount: Int,
     val savedCardCount: Int,
     val hasSavedRoles: Boolean,
+    val generationPresetCount: Int = 0,
 )
 
-data class RestoredLibrary(val chatCount: Int, val savedRoles: List<UserRole>)
+data class RestoredLibrary(
+    val chatCount: Int,
+    val savedRoles: List<UserRole>,
+    val generationPresets: List<GenerationPreset>,
+)
 
 object ChatLibrary {
     private const val FORMAT = "nicecard-library"
     private const val INDEX = "library.json"
     private const val SAVED_ROLES = "user-roles.json"
+    private const val GENERATION_PRESETS = "generation-presets.json"
     private const val MAX_INDEX_BYTES = 1024 * 1024
     private const val MAX_CHATS = 10_000
     private const val MAX_SAVED_CARDS = 10_000
@@ -33,8 +39,13 @@ object ChatLibrary {
     // Local ZIP header, filename and extra field.
     private const val ZIP_HEADER_BYTES = 30 + 2 * 65_535
 
-    private data class Index(val chats: List<LibraryChat>, val savedCardCount: Int, val hasSavedRoles: Boolean) {
-        fun overview() = LibraryBackupOverview(chats.size, chats.count { it.archived }, savedCardCount, hasSavedRoles)
+    private data class Index(
+        val chats: List<LibraryChat>,
+        val savedCardCount: Int,
+        val hasSavedRoles: Boolean,
+        val generationPresetCount: Int,
+    ) {
+        fun overview() = LibraryBackupOverview(chats.size, chats.count { it.archived }, savedCardCount, hasSavedRoles, generationPresetCount)
     }
 
     fun readOverview(source: InputStream): LibraryBackupOverview =
@@ -57,13 +68,16 @@ object ChatLibrary {
         savedCardCount: Int = 0,
         cardAt: suspend (Int) -> ByteArray = { error("Missing saved card") },
         savedRoles: List<UserRole> = emptyList(),
+        generationPresets: List<GenerationPreset> = emptyList(),
         backupAt: suspend (Int) -> ChatBackup,
     ) {
         ZipOutputStream(destination).use { zip ->
             require(chats.size <= MAX_CHATS && savedCardCount in 0..MAX_SAVED_CARDS)
-            require(chats.isNotEmpty() || savedCardCount > 0 || savedRoles.isNotEmpty())
-            val roleData = if (savedRoles.isEmpty()) null else UserRoleSnapshot(savedRoles).encode()
+            require(chats.isNotEmpty() || savedCardCount > 0 || savedRoles.isNotEmpty() || generationPresets.isNotEmpty())
+            val roleData = if (savedRoles.isEmpty()) null else encodeUserRoles(SavedListSnapshot(savedRoles))
+            val presetData = if (generationPresets.isEmpty()) null else encodeGenerationPresets(SavedListSnapshot(generationPresets))
             val version = when {
+                presetData != null -> 4
                 roleData != null -> 3
                 savedCardCount > 0 -> 2
                 else -> 1
@@ -79,6 +93,10 @@ object ChatLibrary {
                 .put("version", version)
                 .put("chats", entries)
             if (savedCardCount > 0) index.put("savedCards", savedCardCount)
+            if (presetData != null) {
+                index.put("generationPresets", generationPresets.size)
+                if (roleData != null) index.put("savedRoles", true)
+            }
             zip.putNextEntry(ZipEntry(INDEX))
             zip.write(index.toString().encodeToByteArray())
             zip.closeEntry()
@@ -106,10 +124,15 @@ object ChatLibrary {
                 zip.write(roleData)
                 zip.closeEntry()
             }
+            if (presetData != null) {
+                zip.putNextEntry(ZipEntry(GENERATION_PRESETS))
+                zip.write(presetData)
+                zip.closeEntry()
+            }
         }
     }
 
-    // The caller publishes conversations, cards, and roles only after validation succeeds.
+    // The caller publishes the imported data only after validation succeeds.
     suspend fun read(
         source: InputStream,
         restoreCard: suspend (ByteArray) -> Unit = { error("Saved cards are unsupported") },
@@ -140,11 +163,16 @@ object ChatLibrary {
             }
             val roles = if (index.hasSavedRoles) {
                 val entry = requireNotNull(zip.nextEntry)
-                require(entry.name == SAVED_ROLES && entry.size in -1L..UserRoleSnapshot.MAX_BYTES.toLong())
-                UserRoleSnapshot.read(zip).roles.also { require(it.isNotEmpty()) }
+                require(entry.name == SAVED_ROLES && entry.size in -1L..MAX_SAVED_LIST_BYTES.toLong())
+                readUserRoles(zip).entries.also { require(it.isNotEmpty()) }
+            } else emptyList()
+            val presets = if (index.generationPresetCount > 0) {
+                val entry = requireNotNull(zip.nextEntry)
+                require(entry.name == GENERATION_PRESETS && entry.size in -1L..MAX_SAVED_LIST_BYTES.toLong())
+                readGenerationPresets(zip).entries.also { require(it.size == index.generationPresetCount) }
             } else emptyList()
             require(zip.nextEntry == null)
-            RestoredLibrary(overview.chatCount, roles)
+            RestoredLibrary(overview.chatCount, roles, presets)
         }
 
     private fun readIndex(zip: ZipInputStream): Index {
@@ -155,13 +183,15 @@ object ChatLibrary {
         val savedCardCount = when (version) {
             1 -> 0
             2 -> (index.get("savedCards") as Int).also { require(it in 1..MAX_SAVED_CARDS) }
-            3 -> if (index.has("savedCards")) {
+            3, 4 -> if (index.has("savedCards")) {
                 (index.get("savedCards") as Int).also { require(it in 1..MAX_SAVED_CARDS) }
             } else 0
             else -> error("Unsupported library backup version")
         }
+        val hasSavedRoles = version == 3 || (version == 4 && index.has("savedRoles") && (index.get("savedRoles") as Boolean))
+        val presetCount = if (version == 4) (index.get("generationPresets") as Int).also { require(it > 0) } else 0
         val chats = index.getJSONArray("chats")
-        require(chats.length() <= MAX_CHATS && (chats.length() > 0 || savedCardCount > 0 || version == 3))
+        require(chats.length() <= MAX_CHATS && (chats.length() > 0 || savedCardCount > 0 || hasSavedRoles || presetCount > 0))
         val metadata = List(chats.length()) { position ->
             val chat = chats.getJSONObject(position)
             val timestamp = chat.getLong("updatedAt")
@@ -169,7 +199,7 @@ object ChatLibrary {
             val pinned = if (chat.has("pinned")) chat.get("pinned") as Boolean else false
             LibraryChat(timestamp, chat.get("archived") as Boolean, pinned)
         }
-        return Index(metadata, savedCardCount, hasSavedRoles = version == 3)
+        return Index(metadata, savedCardCount, hasSavedRoles, presetCount)
     }
 
     private fun chatEntry(position: Int): String = "chats/" + (position + 1) + ".zip"

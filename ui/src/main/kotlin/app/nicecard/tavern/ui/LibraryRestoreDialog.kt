@@ -32,6 +32,8 @@ internal data class LibraryRestoreLabels(
     val archived: String,
     val cards: String,
     val rolesIncluded: String,
+    val generationPresets: String,
+    val presetMerge: String,
     val chatCopies: String,
     val restoring: String,
     val restore: String,
@@ -62,6 +64,10 @@ internal fun LibraryRestoreDialog(
                 if (overview.archivedCount > 0) RestoreCount(labels.archived, overview.archivedCount)
                 if (overview.savedCardCount > 0) RestoreCount(labels.cards, overview.savedCardCount)
                 if (overview.hasSavedRoles) Text(labels.rolesIncluded)
+                if (overview.generationPresetCount > 0) {
+                    RestoreCount(labels.generationPresets, overview.generationPresetCount)
+                    Text(labels.presetMerge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 if (overview.chatCount > 0) {
                     Text(labels.chatCopies, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

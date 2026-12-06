@@ -1100,6 +1100,82 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun restoresPresetOnlyBackupsAndPreservesBothValuesOnNameConflict() = runBlocking<Unit> {
+        val root = temporary.newFolder().toPath()
+        val source = DesktopStorage(root.resolve("source"))
+        val target = DesktopStorage(root.resolve("target"))
+        val name = "L".repeat(78) + "🗺️".take(2)
+        val local = GenerationPreset(name.lowercase(), GenerationSettings(maxOutputTokens = 250))
+        val imported = GenerationPreset(name, GenerationSettings(maxOutputTokens = 600))
+        val reserved = GenerationPreset(name.take(76) + " (2)", GenerationSettings(maxOutputTokens = 1000))
+        source.savedGenerationPresets.save(reserved)
+        source.savedGenerationPresets.save(imported)
+        target.savedGenerationPresets.save(local)
+        val archive = root.resolve("presets-only.zip")
+        source.exportLibrary(archive)
+        val overview = Files.newInputStream(archive).use(ChatLibrary::readOverview)
+        assertEquals(LibraryBackupOverview(0, 0, 0, false, 2), overview)
+
+        // Restore twice before loading the published preset snapshot into the main file.
+        repeat(2) { Files.newInputStream(archive).use { target.restoreLibrary(it, overview) } }
+        val reopened = DesktopStorage(root.resolve("target"))
+        val copied = imported.copy(name = name.take(76) + " (3)")
+        assertEquals(listOf(local, copied, reserved), reopened.savedGenerationPresets.load())
+        assertTrue(reopened.list().isEmpty())
+
+        reopened.savedGenerationPresets.remove(reserved)
+        Files.newInputStream(archive).use { reopened.restoreLibrary(it, overview) }
+        assertEquals(listOf(local, copied, reserved), reopened.savedGenerationPresets.load())
+        reopened.savedGenerationPresets.remove(copied)
+        assertEquals(listOf(local, reserved), DesktopStorage(root.resolve("target")).savedGenerationPresets.load())
+
+        val role = UserRole("Fictional curator", "Collects imaginary records.")
+        source.savedUserRoles.save(role)
+        source.create(ChatBackup(null, emptyList(), title = "Fictional scene"))
+        source.savedCharacters.save(CharacterCards.create("Fictional visitor", "Reads imaginary maps.", ""))
+        val mixed = root.resolve("mixed-backup.zip")
+        source.exportLibrary(mixed)
+        val restored = DesktopStorage(root.resolve("fresh"))
+        val mixedOverview = Files.newInputStream(mixed).use(ChatLibrary::readOverview)
+        assertEquals(LibraryBackupOverview(1, 0, 1, true, 2), mixedOverview)
+        Files.newInputStream(mixed).use { restored.restoreLibrary(it, mixedOverview) }
+        assertEquals(listOf(imported, reserved), restored.savedGenerationPresets.load())
+        assertEquals(listOf(role), restored.savedUserRoles.load())
+        assertEquals(1, restored.savedCharacters.ids().size)
+        assertEquals("Fictional scene", restored.list().single().title)
+    }
+
+    @Test
+    fun presetCountMismatchRollsBackTheWholeLibraryImport() = runBlocking<Unit> {
+        val root = temporary.newFolder().toPath()
+        val archive = ByteArrayOutputStream()
+        val chat = ByteArrayOutputStream().also {
+            ChatBackups.write(it, ChatBackup(null, emptyList(), title = "Fictional staged chat"))
+        }
+        ZipOutputStream(archive).use { zip ->
+            val index = """{"format":"nicecard-library","version":4,"chats":[{"updatedAt":0,"archived":false}],"generationPresets":2}"""
+            val presets = """{"version":1,"presets":[{"name":"Fictional preset","settings":{"temperature":0.4}}]}"""
+            for ((name, bytes) in listOf(
+                "library.json" to index.encodeToByteArray(),
+                "chats/1.zip" to chat.toByteArray(),
+                "generation-presets.json" to presets.encodeToByteArray(),
+            )) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+        }
+        val target = DesktopStorage(root)
+        val local = GenerationPreset("Local fictional preset", GenerationSettings(temperature = 0.7))
+        target.savedGenerationPresets.save(local)
+        val overview = ChatLibrary.readOverview(archive.toByteArray().inputStream())
+        assertEquals(2, overview.generationPresetCount)
+        assertTrue(runCatching { target.restoreLibrary(archive.toByteArray().inputStream(), overview) }.isFailure)
+        assertTrue(target.list().isEmpty())
+        assertEquals(listOf(local), target.savedGenerationPresets.load())
+    }
+
+    @Test
     fun invalidRolesRollBackChatsAndCardsInTheSameBackup() = runBlocking {
         val root = temporary.newFolder().toPath()
         val archive = ByteArrayOutputStream()
