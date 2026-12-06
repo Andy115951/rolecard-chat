@@ -28,6 +28,7 @@ data class ChatBackup(
     val replyCharacterCards: Map<String, ByteArray> = emptyMap(),
     val alternativeCharacterIds: Map<Int, List<String?>> = emptyMap(),
     val preferredReplyCharacterId: String? = null,
+    val savedReplyCharacterIds: Set<String> = emptySet(),
 )
 
 fun ChatBackup.freshSetup(): ChatBackup = ChatBackup(
@@ -39,7 +40,8 @@ fun ChatBackup.freshSetup(): ChatBackup = ChatBackup(
     generationSettings = generationSettings,
     replyInstructions = replyInstructions,
     preferredReplyCharacterId = preferredReplyCharacterId,
-    replyCharacterCards = replyCharacterCards.filterKeys { it == preferredReplyCharacterId },
+    savedReplyCharacterIds = savedReplyCharacterIds,
+    replyCharacterCards = replyCharacterCards.filterKeys { it == preferredReplyCharacterId || it in savedReplyCharacterIds },
 )
 
 fun ChatBackup.withOpening(card: CharacterCard, greeting: Int?, role: UserRole): ChatBackup {
@@ -74,6 +76,7 @@ fun ChatBackup.usedReplyCharacterIds(): Set<String> = buildSet {
     turns.mapNotNullTo(this, ChatTurn::replyCharacterId)
     alternativeCharacterIds.values.forEach { ids -> ids.filterNotNullTo(this) }
     preferredReplyCharacterId?.let(::add)
+    addAll(savedReplyCharacterIds)
 }
 
 fun ChatBackup.withReferencedReplyCards(): ChatBackup {
@@ -86,6 +89,14 @@ fun ChatBackup.withPreferredReplyCharacter(snapshot: ReplyCharacterCard?): ChatB
     replyCharacterCards = if (snapshot == null) replyCharacterCards
     else replyCharacterCards + (snapshot.id to snapshot.metadata),
 ).withReferencedReplyCards()
+
+fun ChatBackup.withSavedReplyCharacter(snapshot: ReplyCharacterCard): ChatBackup = copy(
+    savedReplyCharacterIds = savedReplyCharacterIds + snapshot.id,
+    replyCharacterCards = replyCharacterCards + (snapshot.id to snapshot.metadata),
+)
+
+fun ChatBackup.withoutSavedReplyCharacter(id: String): ChatBackup =
+    copy(savedReplyCharacterIds = savedReplyCharacterIds - id).withReferencedReplyCards()
 
 internal fun normalizedSpeaker(value: Any?): String? =
     (value as? String)?.let(::cleanConversationTitle)?.ifBlank { null }
@@ -189,6 +200,7 @@ object ChatBackups {
     private const val CHARX_VERSION = 7
     private const val REPLY_CHARACTER_VERSION = 8
     private const val PREFERRED_REPLY_CHARACTER_VERSION = 9
+    private const val SAVED_REPLY_CHARACTERS_VERSION = 10
     private const val REPLY_CARDS_PREFIX = "reply-cards/"
     private const val MANIFEST = "conversation.json"
     private const val PNG = "card.png"
@@ -300,6 +312,7 @@ object ChatBackups {
         val memory = backup.memory.takeIf(String::isNotBlank)
         val userPersona = backup.userPersona.takeIf(String::isNotBlank)
         val version = when {
+            backup.savedReplyCharacterIds.isNotEmpty() -> SAVED_REPLY_CHARACTERS_VERSION
             backup.preferredReplyCharacterId != null -> PREFERRED_REPLY_CHARACTER_VERSION
             replyCharacterIds.isNotEmpty() -> REPLY_CHARACTER_VERSION
             filename == CHARX -> CHARX_VERSION
@@ -316,6 +329,9 @@ object ChatBackups {
             .put("messages", turns)
             .apply {
                 backup.preferredReplyCharacterId?.let { put("preferredReplyCharacterId", it) }
+                if (backup.savedReplyCharacterIds.isNotEmpty()) {
+                    put("savedReplyCharacterIds", JSONArray(backup.savedReplyCharacterIds.sorted()))
+                }
                 backup.title?.let(::cleanConversationTitle)?.takeIf(String::isNotEmpty)?.let { put("title", it) }
                 cleanConversationTitle(backup.userName).takeIf(String::isNotEmpty)?.let { put("userName", it) }
                 backup.worldInfo?.let { put("worldInfoName", it.name) }
@@ -444,15 +460,29 @@ object ChatBackups {
         val replyInstructions = if (manifest.has("replyInstructions")) {
             (manifest.get("replyInstructions") as String).also { require(it.length <= MAX_REPLY_INSTRUCTIONS_LENGTH) }
         } else ""
-        val preferredReplyCharacterId = if (version == PREFERRED_REPLY_CHARACTER_VERSION) {
-            manifest.get("preferredReplyCharacterId") as String
+        val preferredReplyCharacterId = when (version) {
+            PREFERRED_REPLY_CHARACTER_VERSION -> manifest.get("preferredReplyCharacterId") as String
+            SAVED_REPLY_CHARACTERS_VERSION -> if (manifest.has("preferredReplyCharacterId")) {
+                manifest.get("preferredReplyCharacterId") as String
+            } else null
+            else -> {
+                require(!manifest.has("preferredReplyCharacterId"))
+                null
+            }
+        }
+        val savedReplyCharacterIds = if (version == SAVED_REPLY_CHARACTERS_VERSION) {
+            val saved = manifest.getJSONArray("savedReplyCharacterIds")
+            require(saved.length() in 1..replyCards.size)
+            buildSet {
+                repeat(saved.length()) { require(add(saved.get(it) as String)) }
+            }
         } else {
-            require(!manifest.has("preferredReplyCharacterId"))
-            null
+            require(!manifest.has("savedReplyCharacterIds"))
+            emptySet()
         }
         val backup = ChatBackup(
             card, turns, alternatives, title, userName, worldInfo, memory, userPersona, generation, alternativeSpeakers,
-            replyInstructions, replyCards, alternativeCharacterIds, preferredReplyCharacterId,
+            replyInstructions, replyCards, alternativeCharacterIds, preferredReplyCharacterId, savedReplyCharacterIds,
         )
         require((version >= REPLY_CHARACTER_VERSION) == replyCards.isNotEmpty())
         require(replyCards.keys == backup.usedReplyCharacterIds())
@@ -468,7 +498,7 @@ object ChatBackups {
     private fun decodeManifest(bytes: ByteArray): JSONObject {
         val manifest = JSONObject(bytes.decodeToString(throwOnInvalidSequence = true))
         val version = manifest.get("version")
-        require(manifest.get("format") == FORMAT && version is Int && version in 1..PREFERRED_REPLY_CHARACTER_VERSION)
+        require(manifest.get("format") == FORMAT && version is Int && version in 1..SAVED_REPLY_CHARACTERS_VERSION)
         return manifest
     }
 

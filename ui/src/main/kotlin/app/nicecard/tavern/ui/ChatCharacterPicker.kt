@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,7 +34,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.LibraryCharacter
 import app.nicecard.tavern.RecentReplySpeaker
+import app.nicecard.tavern.ReplyCharacterCard
 import kotlinx.coroutines.CancellationException
+
+internal data class SavedReplyCharacterControls(
+    val speakers: List<ReplyCharacterCard>,
+    val heading: String,
+    val removeDescription: (String) -> String,
+    val confirmRemoval: String,
+    val removeMessage: String,
+    val removeLabel: String,
+    val remove: (String) -> Unit,
+)
 
 @Composable
 internal fun <T : Any> ChatCharacterPicker(
@@ -55,8 +67,13 @@ internal fun <T : Any> ChatCharacterPicker(
     recentHeading: String,
     libraryHeading: String,
     chooseSavedSpeaker: (String) -> Unit,
+    savedSpeakers: SavedReplyCharacterControls? = null,
 ) {
     var search by rememberSaveable { mutableStateOf("") }
+    var removingSpeakerId by rememberSaveable { mutableStateOf<String?>(null) }
+    val saved = remember(savedSpeakers?.speakers) { savedSpeakers?.speakers.orEmpty().sortedBy { it.card.chatName.lowercase() } }
+    val savedIds = remember(saved) { saved.mapTo(mutableSetOf()) { it.id } }
+    val recent = remember(recentSpeakers, savedIds) { recentSpeakers.filterNot { it.id in savedIds } }
     val cards by produceState<Result<List<LibraryCharacter<T>>>?>(null, revision) {
         value = null
         value = try {
@@ -66,6 +83,23 @@ internal fun <T : Any> ChatCharacterPicker(
             Result.failure(failure)
         }
     }
+    val libraryCards = remember(cards, savedIds) {
+        cards?.map { entries -> entries.filterNot { it.contentId in savedIds } }
+    }
+    val removing = saved.firstOrNull { it.id == removingSpeakerId }
+    if (removing != null && savedSpeakers != null) {
+        ConfirmRemovalDialog(
+            itemName = removing.card.chatName,
+            heading = savedSpeakers.confirmRemoval,
+            message = savedSpeakers.removeMessage,
+            removeLabel = savedSpeakers.removeLabel,
+            dismissLabel = closeLabel,
+            onDismiss = { removingSpeakerId = null },
+            onRemove = { removingSpeakerId = null; savedSpeakers.remove(removing.id) },
+        )
+        return
+    }
+    val hasSpeakers = saved.isNotEmpty() || recent.isNotEmpty()
     AlertDialog(
         onDismissRequest = { if (enabled) close() },
         modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f),
@@ -73,13 +107,13 @@ internal fun <T : Any> ChatCharacterPicker(
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (recentSpeakers.isEmpty()) Text(hint)
+                if (!hasSpeakers) Text(hint)
                 if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
                 error?.let {
                     Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
                 }
                 CharacterCardList(
-                    result = cards,
+                    result = libraryCards,
                     labels = listLabels,
                     search = search,
                     onSearch = { search = it },
@@ -87,9 +121,36 @@ internal fun <T : Any> ChatCharacterPicker(
                     loadPortrait = loadPortrait,
                     sourceLabel = sourceLabel,
                     choose = choose,
-                    libraryHeading = libraryHeading.takeIf { recentSpeakers.isNotEmpty() },
-                    additionalItems = if (recentSpeakers.isEmpty()) null else { query ->
-                        val matching = recentSpeakers.filter { it.name.contains(query, ignoreCase = true) }
+                    libraryHeading = libraryHeading.takeIf { hasSpeakers },
+                    additionalItems = if (!hasSpeakers) null else { query ->
+                        val matchingSaved = saved.filter {
+                            it.card.name.contains(query, ignoreCase = true) ||
+                                it.card.chatName.contains(query, ignoreCase = true) ||
+                                it.card.tags.any { tag -> tag.contains(query, ignoreCase = true) }
+                        }
+                        if (savedSpeakers != null && matchingSaved.isNotEmpty()) {
+                            item { CharacterListHeading(savedSpeakers.heading) }
+                            items(matchingSaved, key = { "saved-speaker:${it.id}" }) { speaker ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    DropdownMenuItem(
+                                        text = { Text(speaker.card.chatName, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                                        enabled = enabled,
+                                        onClick = { chooseSavedSpeaker(speaker.id) },
+                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                    )
+                                    TextButton(
+                                        onClick = { removingSpeakerId = speaker.id },
+                                        enabled = enabled,
+                                        modifier = Modifier.heightIn(min = 48.dp).semantics {
+                                            contentDescription = savedSpeakers.removeDescription(speaker.card.chatName)
+                                        },
+                                    ) {
+                                        Text(savedSpeakers.removeLabel)
+                                    }
+                                }
+                            }
+                        }
+                        val matching = recent.filter { it.name.contains(query, ignoreCase = true) }
                         if (matching.isNotEmpty()) item { CharacterListHeading(recentHeading) }
                         items(matching, key = { "speaker:${it.id}" }) { speaker ->
                             DropdownMenuItem(
@@ -110,7 +171,7 @@ internal fun <T : Any> ChatCharacterPicker(
                                 modifier = Modifier.heightIn(min = 48.dp),
                             )
                         }
-                        matching.isNotEmpty()
+                        matchingSaved.isNotEmpty() || matching.isNotEmpty()
                     },
                 )
             }
@@ -134,6 +195,8 @@ internal fun ReplyCharacterBar(
     optionsLabel: String,
     keepLabel: String?,
     keep: () -> Unit,
+    saveSpeakerLabel: String?,
+    saveSpeaker: () -> Unit,
     chooseLabel: String,
     choose: () -> Unit,
     clearLabel: String,
@@ -172,6 +235,11 @@ internal fun ReplyCharacterBar(
                 if (keepLabel != null) DropdownMenuItem(
                     text = { Text(keepLabel) },
                     onClick = { optionsOpen = false; keep() },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                )
+                if (saveSpeakerLabel != null) DropdownMenuItem(
+                    text = { Text(saveSpeakerLabel) },
+                    onClick = { optionsOpen = false; saveSpeaker() },
                     modifier = Modifier.heightIn(min = 48.dp),
                 )
                 DropdownMenuItem(

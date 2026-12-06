@@ -751,6 +751,41 @@ class ChatBackupsTest {
     }
 
     @Test
+    fun keepsSavedSpeakersBeforeTheySpeakAndKeepsHistoricalRepliesAfterRemoval() {
+        val unused = ReplyCharacterCard.from(CharacterCards.create("Iona", "Keeps a fictional archive.", ""))
+        val earlier = ReplyCharacterCard.from(CharacterCards.create("Arden", "Draws fictional maps.", ""))
+        val historical = ChatTurn("assistant", "The map is upstairs.", "Arden", replyCharacterId = earlier.id)
+        val source = ChatBackup(null, listOf(historical))
+            .withPreferredReplyCharacter(earlier)
+            .withSavedReplyCharacter(earlier)
+            .withSavedReplyCharacter(unused)
+        val zip = ByteArrayOutputStream().also { ChatBackups.write(it, source) }.toByteArray()
+        ZipInputStream(zip.inputStream()).use {
+            assertEquals("conversation.json", it.nextEntry.name)
+            assertEquals(10, JSONObject(it.readBytes().decodeToString()).getInt("version"))
+        }
+        val restored = ChatBackups.read(zip.inputStream())
+        assertEquals(setOf(earlier.id, unused.id), restored.savedReplyCharacterIds)
+        assertEquals(earlier.id, restored.preferredReplyCharacterId)
+        assertArrayEquals(unused.metadata, restored.replyCharacterCards.getValue(unused.id))
+
+        val fresh = roundTrip(restored.freshSetup())
+        assertTrue(fresh.turns.isEmpty())
+        assertEquals(restored.savedReplyCharacterIds, fresh.savedReplyCharacterIds)
+        assertEquals(restored.replyCharacterCards.keys, fresh.replyCharacterCards.keys)
+
+        val removed = roundTrip(restored.withoutSavedReplyCharacter(earlier.id).withoutSavedReplyCharacter(unused.id))
+        assertTrue(removed.savedReplyCharacterIds.isEmpty())
+        assertEquals(earlier.id, removed.preferredReplyCharacterId)
+        assertEquals(listOf(historical), removed.turns)
+        assertArrayEquals(earlier.metadata, removed.replyCharacterCards.getValue(earlier.id))
+        assertEquals(setOf(earlier.id), removed.replyCharacterCards.keys)
+        assertThrows(IllegalArgumentException::class.java) {
+            roundTrip(source.copy(replyCharacterCards = mapOf(earlier.id to earlier.metadata)))
+        }
+    }
+
+    @Test
     fun branchSpeakersSurviveReplySelectionAndExports() {
         val earlier = ChatTurn("assistant", "The first archive is open.")
         val question = ChatTurn("user", "Where is the atlas?")

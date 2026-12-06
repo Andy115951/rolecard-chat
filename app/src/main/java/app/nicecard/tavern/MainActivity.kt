@@ -171,6 +171,7 @@ import app.nicecard.tavern.ui.CharacterLibraryPicker
 import app.nicecard.tavern.ui.CharacterListLabels
 import app.nicecard.tavern.ui.ChatCharacterPicker
 import app.nicecard.tavern.ui.ReplyCharacterBar
+import app.nicecard.tavern.ui.SavedReplyCharacterControls
 import app.nicecard.tavern.ui.EditChatLabelDialog
 import app.nicecard.tavern.ui.SavedConnections
 import app.nicecard.tavern.ui.WorldInfoDialog
@@ -1646,6 +1647,10 @@ private fun ConversationScreen(
                 optionsLabel = stringResource(R.string.reply_character_options),
                 keepLabel = if (state.usingPreferredSpeaker) null else stringResource(R.string.keep_reply_character),
                 keep = tavern::keepReplyCharacter,
+                saveSpeakerLabel = stringResource(R.string.save_reply_character).takeUnless {
+                    chat.savedReplyCharacters.any { saved -> saved.id == state.nextReplySnapshot?.id }
+                },
+                saveSpeaker = tavern::saveReplyCharacterForChat,
                 chooseLabel = stringResource(R.string.select_reply_character),
                 choose = { focus.clearFocus(); selectReplyCharacter = true },
                 clearLabel = stringResource(
@@ -1660,6 +1665,12 @@ private fun ConversationScreen(
                 }) else null,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             )
+        }
+        if (interactive && state.nextSpeaker == null && chat.savedReplyCharacters.isNotEmpty()) {
+            TextButton(
+                onClick = { focus.clearFocus(); selectReplyCharacter = true },
+                modifier = Modifier.padding(horizontal = 12.dp).heightIn(min = 48.dp),
+            ) { Text(stringResource(R.string.saved_reply_characters)) }
         }
         key(chat.conversation.id) {
             ChatComposer(
@@ -1811,7 +1822,8 @@ private fun ConversationScreen(
         listLabels = characterListLabels().copy(empty = stringResource(R.string.continue_character_empty)),
         enabled = interactive,
         error = state.error?.takeIf {
-            if (selectReplyCharacter) it == R.string.error_reply_character || it == R.string.error_reply_character_capacity
+            if (selectReplyCharacter) it == R.string.error_reply_character || it == R.string.error_reply_character_capacity ||
+                it == R.string.error_saved_reply_character
             else it == R.string.error_continue_character
         }?.let { stringResource(it) },
         revision = state.characterLibraryRevision,
@@ -1838,6 +1850,15 @@ private fun ConversationScreen(
         chooseSavedSpeaker = { cardId ->
             tavern.selectSavedReplyCharacter(chat.conversation.id, cardId) { selectReplyCharacter = false }
         },
+        savedSpeakers = if (selectReplyCharacter) SavedReplyCharacterControls(
+            speakers = chat.savedReplyCharacters,
+            heading = stringResource(R.string.saved_reply_characters),
+            removeDescription = { context.getString(R.string.saved_reply_character_remove_description, it) },
+            confirmRemoval = stringResource(R.string.saved_reply_character_confirm_remove),
+            removeMessage = stringResource(R.string.saved_reply_character_remove_message),
+            removeLabel = stringResource(R.string.remove),
+            remove = tavern::removeSavedReplyCharacter,
+        ) else null,
     )
 
     if (showCardDetails && chat.card != null) CharacterCardInfoDialog(

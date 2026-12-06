@@ -66,6 +66,10 @@ internal data class DesktopSession(
         backup.preferredReplyCharacterId?.let { id -> ReplyCharacterCard.from(backup.replyCharacterCards.getValue(id)) }
     }
 
+    val savedReplyCharacters: List<ReplyCharacterCard> by lazy {
+        backup.savedReplyCharacterIds.map { ReplyCharacterCard.from(backup.replyCharacterCards.getValue(it)) }
+    }
+
     fun prompt() = ChatPrompt(
         card = card,
         userName = backup.userName,

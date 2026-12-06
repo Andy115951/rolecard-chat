@@ -165,6 +165,7 @@ import app.nicecard.tavern.ui.CharacterLibraryPicker
 import app.nicecard.tavern.ui.CharacterListLabels
 import app.nicecard.tavern.ui.ChatCharacterPicker
 import app.nicecard.tavern.ui.ReplyCharacterBar
+import app.nicecard.tavern.ui.SavedReplyCharacterControls
 import app.nicecard.tavern.ui.MessageBubble
 import app.nicecard.tavern.ui.ReplyVersionDeleteLabels
 import app.nicecard.tavern.ui.ReplyVersionsDialog
@@ -1301,6 +1302,10 @@ private fun ColumnScope.ChatPane(
             optionsLabel = tr("Options", "发言设置"),
             keepLabel = if (state.usingPreferredSpeaker) null else tr("Keep this speaker", "保持此角色发言"),
             keep = tavern::keepReplyCharacter,
+            saveSpeakerLabel = tr("Save to speaker list", "加入发言名单").takeUnless {
+                state.nextReplySnapshot?.id?.let(active.backup.savedReplyCharacterIds::contains) == true
+            },
+            saveSpeaker = tavern::saveReplyCharacterForChat,
             chooseLabel = tr("Choose next speaker", "选择下一位发言角色"),
             choose = { focus.clearFocus(); selectReplyCharacter = true },
             clearLabel = if (state.usingPreferredSpeaker) tr("Restore default speaker", "恢复默认发言")
@@ -1315,6 +1320,12 @@ private fun ColumnScope.ChatPane(
             }) else null,
             modifier = Modifier.fillMaxWidth(),
         )
+    }
+    if (interactive && state.nextSpeaker == null && active.backup.savedReplyCharacterIds.isNotEmpty()) {
+        TextButton(
+            onClick = { focus.clearFocus(); selectReplyCharacter = true },
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) { Text(tr("Saved speakers", "发言名单")) }
     }
     key(active.summary.id) {
         ChatComposer(
@@ -1525,7 +1536,8 @@ private fun ColumnScope.ChatPane(
         listLabels = characterListLabels().copy(empty = tr("The character library is empty.", "角色库里还没有卡片。")),
         enabled = interactive,
         error = state.feedback?.takeIf {
-            if (selectReplyCharacter) it == replyCharacterError() || it == replyCharacterCapacityError()
+            if (selectReplyCharacter) it == replyCharacterError() || it == replyCharacterCapacityError() ||
+                it == savedReplyCharacterError()
             else it == continueCharacterError()
         },
         revision = state.characterLibraryRevision,
@@ -1553,6 +1565,15 @@ private fun ColumnScope.ChatPane(
         chooseSavedSpeaker = { cardId ->
             tavern.selectSavedReplyCharacter(active.summary.id, cardId) { selectReplyCharacter = false }
         },
+        savedSpeakers = if (selectReplyCharacter) SavedReplyCharacterControls(
+            speakers = active.savedReplyCharacters,
+            heading = tr("Saved speakers", "发言名单"),
+            removeDescription = { tr("Remove $it from the speaker list", "从发言名单移除 $it") },
+            confirmRemoval = tr("Remove this saved speaker?", "从发言名单移除此角色？"),
+            removeMessage = tr("Past replies and the current speaker stay in this chat.", "已有回复和当前发言设置会保留。"),
+            removeLabel = tr("Remove", "移除"),
+            remove = tavern::removeSavedReplyCharacter,
+        ) else null,
     )
 
     if (showCardDetails && active.card != null) CharacterCardInfoDialog(

@@ -51,6 +51,8 @@ import app.nicecard.tavern.EmbeddedLoreEdit
 import app.nicecard.tavern.WorldInfoSettings
 import app.nicecard.tavern.freshSetup
 import app.nicecard.tavern.withOpening
+import app.nicecard.tavern.withSavedReplyCharacter
+import app.nicecard.tavern.withoutSavedReplyCharacter
 import app.nicecard.tavern.cleanConversationTitle
 import app.nicecard.tavern.canExtendReply
 import app.nicecard.tavern.draftMemory
@@ -1305,6 +1307,26 @@ internal class DesktopTavern(
         setPreferredReplyCharacter(snapshot)
     }
 
+    fun saveReplyCharacterForChat() {
+        val snapshot = state.value.nextReplySnapshot ?: return
+        changeSavedReplyCharacters(tr("Speaker saved to this chat.", "已加入发言名单。")) {
+            it.withSavedReplyCharacter(snapshot)
+        }
+    }
+
+    fun removeSavedReplyCharacter(cardId: String) {
+        changeSavedReplyCharacters(tr("Speaker removed from the list.", "已从发言名单移除。")) {
+            it.withoutSavedReplyCharacter(cardId)
+        }
+    }
+
+    private fun changeSavedReplyCharacters(notice: String, change: (ChatBackup) -> ChatBackup) = work(savedReplyCharacterError()) {
+        val session = state.value.active ?: return@work
+        val saved = withContext(Dispatchers.IO) { storage.save(session, change(session.backup)) }
+        state.update { it.copy(active = saved, feedback = notice) }
+        refresh()
+    }
+
     fun clearReplyCharacter() {
         val before = state.value
         if (before.busy || before.partial != null) return
@@ -1486,6 +1508,7 @@ internal fun replyCharacterCapacityError() = tr(
 )
 
 internal fun replyCharacterError() = tr("Couldn’t open this character card.", "无法打开这张角色卡。")
+internal fun savedReplyCharacterError() = tr("Couldn’t update this chat’s speaker list.", "无法更新此会话的发言名单。")
 
 internal fun libraryCardImportError() = tr("Couldn’t import this card. Choose a PNG, JSON, or CHARX card.", "无法导入此角色卡。请选择 PNG、JSON 或 CHARX 角色卡。")
 internal fun pasteCardError() = tr(

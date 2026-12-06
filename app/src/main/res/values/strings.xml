@@ -47,6 +47,14 @@
     <string name="preferred_reply_character">Current speaker · %1$s</string>
     <string name="reply_character_options">Options</string>
     <string name="keep_reply_character">Keep this speaker</string>
+    <string name="save_reply_character">Save to speaker list</string>
+    <string name="saved_reply_characters">Saved speakers</string>
+    <string name="saved_reply_character_added">Speaker saved to this chat.</string>
+    <string name="saved_reply_character_removed">Speaker removed from the list.</string>
+    <string name="saved_reply_character_remove_description">Remove %1$s from the speaker list</string>
+    <string name="saved_reply_character_confirm_remove">Remove this saved speaker?</string>
+    <string name="saved_reply_character_remove_message">Past replies and the current speaker stay in this chat.</string>
+    <string name="error_saved_reply_character">Couldn’t update this chat’s speaker list.</string>
     <string name="restore_reply_character">Restore default speaker</string>
     <string name="error_preferred_reply_character">Couldn’t save this chat’s speaker.</string>
     <string name="clear_reply_character">Clear</string>

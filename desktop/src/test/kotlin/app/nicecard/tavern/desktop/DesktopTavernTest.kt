@@ -1992,8 +1992,20 @@ class DesktopTavernTest {
                 withTimeout(5_000) { tavern.state.first { !it.busy } }
                 requireNotNull(tavern.open(original.summary.id)).join()
                 val cards = tavern.listCharacters().filter { it.saved }.associateBy { it.name }
-                requireNotNull(tavern.selectReplyCharacter(original.summary.id, cards.getValue("Arden")) {}).join()
+                val guestId = characterCardId(guest)
+                requireNotNull(tavern.selectReplyCharacter(original.summary.id, cards.getValue("Tess")) {}).join()
                 tavern.draft("An unsent fictional draft.")
+                tavern.saveReplyCharacterForChat()
+                val listed = withTimeout(5_000) {
+                    tavern.state.first { !it.busy && it.active?.backup?.savedReplyCharacterIds == setOf(guestId) }
+                }
+                assertFalse(listed.usingPreferredSpeaker)
+                assertEquals("An unsent fictional draft.", listed.draft)
+                assertEquals(listOf(user), listed.active?.backup?.turns)
+                tavern.clearReplyCharacter()
+                store.savedCharacters.remove(cards.getValue("Tess").id)
+
+                requireNotNull(tavern.selectReplyCharacter(original.summary.id, cards.getValue("Arden")) {}).join()
                 tavern.keepReplyCharacter()
                 val saved = withTimeout(5_000) { tavern.state.first { !it.busy && it.usingPreferredSpeaker } }
                 assertEquals("An unsent fictional draft.", saved.draft)
@@ -2005,6 +2017,7 @@ class DesktopTavernTest {
                 assertTrue(tavern.state.value.usingPreferredSpeaker)
                 assertEquals("Arden", tavern.state.value.nextSpeaker?.name)
                 assertEquals("An unsent fictional draft.", tavern.state.value.draft)
+                assertEquals(listOf("Tess"), tavern.state.value.active?.savedReplyCharacters?.map { it.card.chatName })
 
                 suspend fun send(expectedSpeaker: String, expectedRules: String, answer: String) {
                     tavern.draft("Can you check the door?")
@@ -2025,8 +2038,12 @@ class DesktopTavernTest {
 
                 send("Arden", "Draws fictional maps.", "The tower is open.")
                 assertTrue(tavern.state.value.usingPreferredSpeaker)
-                requireNotNull(tavern.selectReplyCharacter(original.summary.id, cards.getValue("Tess")) {}).join()
+                requireNotNull(tavern.selectSavedReplyCharacter(original.summary.id, guestId)).join()
                 send("Tess", "Repairs fictional clocks.", "I will check the tower clock.")
+                assertTrue(tavern.state.value.usingPreferredSpeaker)
+                tavern.removeSavedReplyCharacter(guestId)
+                withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.savedReplyCharacterIds?.isEmpty() == true } }
+                assertEquals(guestId, store.open(original.summary.id).backup.turns.last().replyCharacterId)
                 assertTrue(tavern.state.value.usingPreferredSpeaker)
                 send("Arden", "Draws fictional maps.", "I'll mark that on the map.")
                 tavern.clearReplyCharacter()

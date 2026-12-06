@@ -32,6 +32,7 @@ internal data class ActiveChat(
     val openingMessageId: Long? = null,
     val readingPosition: ChatReadingPosition? = null,
     val preferredReplySnapshot: ReplyCharacterCard? = null,
+    val savedReplyCharacters: List<ReplyCharacterCard> = emptyList(),
 ) {
     val alternatives = replyVariants.mapValues { (_, replies) -> replies.map { it.content } }
 
@@ -769,6 +770,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         title: String? = conversation.title,
         included: List<Message> = messages,
     ): ChatBackup {
+        val savedCards = savedReplyCharacters.associate { it.id to it.metadata }
         val backup = ChatBackup(
             originalCard, included.map(Message::toTurn), backupAlternatives(included), title,
             conversation.userName, worldInfo, conversation.memory, conversation.userPersona,
@@ -776,9 +778,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             replyInstructions = conversation.replyInstructions,
             alternativeCharacterIds = backupAlternativeCharacterIds(included),
             preferredReplyCharacterId = conversation.preferredReplyCharacterId,
+            savedReplyCharacterIds = savedCards.keys,
         )
         val cards = backup.usedReplyCharacterIds().associateWith { id ->
-            requireNotNull(storage.dao.replyCharacter(conversation.id, id))
+            savedCards[id] ?: requireNotNull(storage.dao.replyCharacter(conversation.id, id))
         }
         return backup.copy(replyCharacterCards = cards)
     }
@@ -823,6 +826,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             preferredReplySnapshot = conversation.preferredReplyCharacterId?.let { id ->
                 ReplyCharacterCard.from(requireNotNull(storage.dao.replyCharacter(conversation.id, id)))
             },
+            savedReplyCharacters = storage.dao.savedReplyCharacters(conversation.id).map(ReplyCharacterCard::from),
         )
 
     fun renameConversation(value: String, conversation: Conversation? = ui.value.active?.conversation) {
@@ -1120,6 +1124,26 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     fun keepReplyCharacter() {
         val snapshot = ui.value.temporaryReplySnapshot ?: return
         setPreferredReplyCharacter(snapshot)
+    }
+
+    fun saveReplyCharacterForChat() {
+        val snapshot = ui.value.nextReplySnapshot ?: return
+        changeSavedReplyCharacters(R.string.saved_reply_character_added) { id -> storage.saveReplyCharacter(id, snapshot) }
+    }
+
+    fun removeSavedReplyCharacter(cardId: String) =
+        changeSavedReplyCharacters(R.string.saved_reply_character_removed) { id -> storage.removeSavedReplyCharacter(id, cardId) }
+
+    private fun changeSavedReplyCharacters(@StringRes notice: Int, change: suspend (String) -> Unit) {
+        val chat = ui.value.active ?: return
+        val id = chat.conversation.id
+        work(R.string.error_saved_reply_character) {
+            val saved = withContext(Dispatchers.IO) {
+                change(id)
+                storage.dao.savedReplyCharacters(id).map(ReplyCharacterCard::from)
+            }
+            mutable.update { it.copy(active = chat.copy(savedReplyCharacters = saved), notice = notice) }
+        }
     }
 
     fun clearReplyCharacter() {

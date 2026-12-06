@@ -102,7 +102,12 @@ internal data class ReplyVariant(
         entity = Conversation::class, parentColumns = ["id"], childColumns = ["conversationId"], onDelete = ForeignKey.CASCADE,
     )],
 )
-internal data class StoredReplyCharacter(val conversationId: String, val cardId: String, val metadata: ByteArray)
+internal data class StoredReplyCharacter(
+    val conversationId: String,
+    val cardId: String,
+    val metadata: ByteArray,
+    @ColumnInfo(defaultValue = "0") val savedForChat: Boolean = false,
+)
 
 @Entity(foreignKeys = [ForeignKey(
     entity = Conversation::class,
@@ -207,6 +212,12 @@ internal interface TavernDao {
     @Query("SELECT metadata FROM StoredReplyCharacter WHERE conversationId = :id AND cardId = :cardId")
     suspend fun replyCharacter(id: String, cardId: String): ByteArray?
 
+    @Query("SELECT metadata FROM StoredReplyCharacter WHERE conversationId = :id AND savedForChat")
+    suspend fun savedReplyCharacters(id: String): List<ByteArray>
+
+    @Query("UPDATE StoredReplyCharacter SET savedForChat = :saved WHERE conversationId = :id AND cardId = :cardId")
+    suspend fun setSavedReplyCharacter(id: String, cardId: String, saved: Boolean): Int
+
     @Query("SELECT COALESCE(SUM(length(metadata)), 0) FROM StoredReplyCharacter WHERE conversationId = :id AND cardId != :cardId")
     suspend fun otherReplyCharacterBytes(id: String, cardId: String): Long
 
@@ -216,6 +227,7 @@ internal interface TavernDao {
     @Query("""
         DELETE FROM StoredReplyCharacter
         WHERE conversationId = :id
+            AND savedForChat = 0
             AND cardId NOT IN (
                 SELECT replyCharacterId FROM Message WHERE conversationId = :id AND replyCharacterId IS NOT NULL
                 UNION
@@ -280,7 +292,7 @@ internal interface TavernDao {
     entities = [
         Conversation::class, Message::class, ReplyVariant::class, ChatWorldInfo::class, RestoredCardBatch::class, StoredReplyCharacter::class,
     ],
-    version = 19,
+    version = 20,
 )
 internal abstract class TavernDatabase : RoomDatabase() {
     abstract fun dao(): TavernDao
@@ -414,6 +426,12 @@ internal abstract class TavernDatabase : RoomDatabase() {
             }
         }
 
+        private val addSavedReplyCharacters = object : Migration(19, 20) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE StoredReplyCharacter ADD COLUMN savedForChat INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun get(context: Context): TavernDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, TavernDatabase::class.java, "nicecard.db")
                 .addMigrations(
@@ -421,6 +439,7 @@ internal abstract class TavernDatabase : RoomDatabase() {
                     addWorldInfo, addMemory, addUserPersona, addModelOverride, addPinnedChat, addRestoredCardBatches,
                     addGenerationSettings, addHistoryLength, addReplySpeakers, addReplyInstructions, addDeepSeekThinking,
                     addMessageBookmarks, addReplyCharacters, addPreferredReplyCharacter,
+                    addSavedReplyCharacters,
                 )
                 .build().also { instance = it }
         }
@@ -582,7 +601,9 @@ internal class ChatStorage(private val context: Context) {
                 dao.insertConversation(conversation)
                 backup.worldInfo?.let { setWorldInfo(conversation.id, it) }
                 for (id in backup.usedReplyCharacterIds()) {
-                    dao.insertReplyCharacter(StoredReplyCharacter(conversation.id, id, backup.replyCharacterCards.getValue(id)))
+                    dao.insertReplyCharacter(StoredReplyCharacter(
+                        conversation.id, id, backup.replyCharacterCards.getValue(id), id in backup.savedReplyCharacterIds,
+                    ))
                 }
                 val ids = dao.insertMessages(backup.turns.map {
                     Message(
@@ -710,6 +731,17 @@ internal class ChatStorage(private val context: Context) {
 
     suspend fun canStoreReplyCharacter(id: String, snapshot: ReplyCharacterCard): Boolean =
         dao.otherReplyCharacterBytes(id, snapshot.id) + snapshot.metadata.size <= MAX_REPLY_CHARACTER_BYTES
+
+    suspend fun saveReplyCharacter(id: String, snapshot: ReplyCharacterCard) = db.withTransaction {
+        require(canStoreReplyCharacter(id, snapshot))
+        dao.insertReplyCharacter(StoredReplyCharacter(id, snapshot.id, snapshot.metadata, savedForChat = true))
+        check(dao.setSavedReplyCharacter(id, snapshot.id, true) == 1)
+    }
+
+    suspend fun removeSavedReplyCharacter(id: String, cardId: String) = db.withTransaction {
+        check(dao.setSavedReplyCharacter(id, cardId, false) == 1)
+        dao.pruneReplyCharacters(id)
+    }
 
     suspend fun fillMissingTitles() = db.withTransaction {
         for ((id, firstMessage) in dao.untitledConversations()) {
