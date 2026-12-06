@@ -139,6 +139,10 @@ internal data class WorldInfoRuleLabels(
     val importedActions: String,
     val triggeredByOtherEntries: String,
     val triggersOtherEntries: String,
+    val recursionDelayLevel: String,
+    val recursionDelayHint: String,
+    val invalidRecursionDelay: String,
+    val recursionDelayExcluded: String,
 )
 
 @Composable
@@ -398,6 +402,9 @@ internal fun WorldInfoEntryDialog(
     var caseSensitive by rememberSaveable(entry?.id) { mutableStateOf(matching.caseSensitive) }
     var excludedFromRecursion by rememberSaveable(entry?.id) { mutableStateOf(rules.excludeRecursion) }
     var preventsRecursion by rememberSaveable(entry?.id) { mutableStateOf(rules.preventRecursion) }
+    var recursionDelay by rememberSaveable(entry?.id) {
+        mutableStateOf(rules.recursionDelayLevel.takeIf { it > 0 }?.toString().orEmpty())
+    }
     val initialDepth = rules.position as? LorePosition.InChat
     var placement by rememberSaveable(entry?.id) {
         mutableStateOf(when (rules.position) {
@@ -424,6 +431,8 @@ internal fun WorldInfoEntryDialog(
     val scanDepthValue = scanDepth.trim().toIntOrNull()
     val invalidScanDepth = scanDepth.isNotBlank() && (scanDepthValue == null || scanDepthValue !in 0..WorldInfo.MAX_SCAN_DEPTH)
     val invalidSecondary = secondaryKeys.exceedsKeywordLimit(matching.secondaryKeywords)
+    val recursionDelayLevel = recursionDelay.trim().toIntOrNull()
+    val invalidRecursionDelay = recursionDelay.isNotBlank() && (recursionDelayLevel == null || recursionDelayLevel < 0)
     val position = when (placement) {
         WorldInfoPlacement.Before -> LorePosition.BeforeCharacter
         WorldInfoPlacement.After -> LorePosition.AfterCharacter
@@ -443,9 +452,10 @@ internal fun WorldInfoEntryDialog(
         ),
         excludeRecursion = excludedFromRecursion,
         preventRecursion = preventsRecursion,
+        recursionDelayLevel = recursionDelayLevel ?: 0,
     )
     val updated = WorldInfoEntryDetails(requestedTitle, keys, content, enabled, alwaysOn, currentRules)
-    val valid = updated != initial && updated.validFor(initial) && !invalidActions && !invalidScanDepth
+    val valid = updated != initial && updated.validFor(initial) && !invalidActions && !invalidScanDepth && !invalidRecursionDelay
     val invalidKeywords = keys.exceedsKeywordLimit(initial?.keywords)
     val missingKeywords = enabled && !alwaysOn && keys.none { it.isNotBlank() }
 
@@ -490,7 +500,7 @@ internal fun WorldInfoEntryDialog(
                     ) { Text(if (showMatching) labels.matching.hide else labels.matching.show) }
                     TextButton(
                         onClick = { focus.clearFocus(); showRules = !showRules },
-                        enabled = !saving && (!showRules || !invalidDepth && !invalidActions),
+                        enabled = !saving && (!showRules || !invalidDepth && !invalidActions && !invalidRecursionDelay),
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(if (showRules) labels.rules.hide else labels.rules.show) }
                 }
@@ -546,6 +556,22 @@ internal fun WorldInfoEntryDialog(
                     }
                     WorldInfoToggle(ruleLabels.triggersOtherEntries, !preventsRecursion, !saving) {
                         preventsRecursion = !it
+                    }
+                    if (!excludedFromRecursion || recursionDelay.isNotBlank()) {
+                        OutlinedTextField(
+                            recursionDelay, { recursionDelay = it }, Modifier.fillMaxWidth(),
+                            enabled = !saving, singleLine = true,
+                            label = { Text(ruleLabels.recursionDelayLevel) },
+                            supportingText = {
+                                Text(when {
+                                    invalidRecursionDelay -> ruleLabels.invalidRecursionDelay
+                                    excludedFromRecursion && (recursionDelayLevel ?: 0) > 0 -> ruleLabels.recursionDelayExcluded
+                                    else -> ruleLabels.recursionDelayHint
+                                })
+                            },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            isError = invalidRecursionDelay,
+                        )
                     }
                     Text(ruleLabels.actions, style = MaterialTheme.typography.titleSmall)
                     WorldInfoToggle(ruleLabels.anyAction, anyAction, !saving) { anyAction = it }

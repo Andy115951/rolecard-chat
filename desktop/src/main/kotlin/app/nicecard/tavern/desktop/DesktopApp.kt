@@ -2653,6 +2653,19 @@ private fun worldInfoLabels() = WorldInfoLabels(
             importedActions = tr("Other imported actions are kept for export.", "导入的其他操作会随世界书导出。"),
             triggeredByOtherEntries = tr("Can be triggered by other entries", "可被其他条目触发"),
             triggersOtherEntries = tr("Can trigger other entries", "可触发其他条目"),
+            recursionDelayLevel = tr("Recursion delay level", "递归延迟级别"),
+            recursionDelayHint = tr(
+                "Leave blank or enter 0 for normal matching. With recursive scanning on, lower levels are checked first.",
+                "留空或填 0 时正常匹配。启用递归扫描后，先检查较低级别。",
+            ),
+            invalidRecursionDelay = tr(
+                "Enter a whole number from 0 to 2,147,483,647.",
+                "请输入 0 到 2,147,483,647 之间的整数。",
+            ),
+            recursionDelayExcluded = tr(
+                "Allow other entries to trigger this entry to use the delay level.",
+                "允许其他条目触发此条目后，递归延迟级别才会生效。",
+            ),
         ),
     ),
 )

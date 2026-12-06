@@ -28,7 +28,7 @@ object CharacterCards {
     private val pngSignature = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10)
     private val supportedLoreExtensions = setOf(
         "case_sensitive", "match_whole_words", "scan_depth", "selectiveLogic",
-        "exclude_recursion", "prevent_recursion", "position", "depth", "role", "triggers",
+        "exclude_recursion", "prevent_recursion", "delay_until_recursion", "position", "depth", "role", "triggers",
     ) + embeddedLoreSources.keys
     private data class TextChunk(val start: Int, val payload: Int, val end: Int, val requireV3: Boolean)
     private data class PngLayout(val cards: List<TextChunk>, val assets: List<IntRange>, val endOffset: Int)
@@ -635,6 +635,7 @@ object CharacterCards {
                     matching = matching,
                     excludeRecursion = extensions?.optBoolean("exclude_recursion") == true,
                     preventRecursion = extensions?.optBoolean("prevent_recursion") == true,
+                    recursionDelayLevel = extensions?.readRecursionDelay("delay_until_recursion") ?: 0,
                 )
                 embeddedLore += EmbeddedLoreEntry(
                     index, title,
@@ -667,6 +668,7 @@ object CharacterCards {
                         matchSources = rules.matchSources,
                         generationTriggers = rules.generationTriggers,
                         title = title,
+                        recursionDelayLevel = rules.recursionDelayLevel,
                     ),
                 )
             }

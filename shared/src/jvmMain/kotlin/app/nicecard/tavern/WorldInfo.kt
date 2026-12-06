@@ -22,7 +22,7 @@ data class WorldInfoEntryDetails(
 private fun WorldInfoEntryRules.validFor(previous: WorldInfoEntryRules?): Boolean =
     (position != null || previous != null && previous.position == null) &&
         (position !is LorePosition.InChat || position.depth in 0..WorldInfo.MAX_INSERTION_DEPTH) &&
-        matching.validFor(previous?.matching)
+        recursionDelayLevel >= 0 && matching.validFor(previous?.matching)
 
 private fun WorldInfoMatching.validFor(previous: WorldInfoMatching?): Boolean =
     (scanDepth == null || scanDepth in 0..WorldInfo.MAX_SCAN_DEPTH) &&
@@ -251,6 +251,7 @@ class WorldInfo private constructor(
                     ),
                     excludeRecursion = optBoolean("excludeRecursion"),
                     preventRecursion = optBoolean("preventRecursion"),
+                    recursionDelayLevel = readRecursionDelay("delayUntilRecursion"),
                 ),
             )
         }
@@ -300,6 +301,7 @@ class WorldInfo private constructor(
                         matchSources = details.rules.matchSources,
                         generationTriggers = triggers,
                         title = details.title,
+                        recursionDelayLevel = details.rules.recursionDelayLevel,
                     ))
                 }
             }.sortedBy { it.order }
@@ -325,7 +327,7 @@ class WorldInfo private constructor(
 
         private fun JSONObject.requiresAdvancedMatching(): Boolean =
             (optBoolean("useProbability", true) && optDouble("probability", 100.0) < 100) ||
-                optBoolean("vectorized") || optBoolean("delayUntilRecursion") || optInt("delayUntilRecursion") > 0 ||
+                optBoolean("vectorized") ||
                 optInt("delay") > 0 || optInt("cooldown") > 0 || optInt("sticky") > 0 ||
                 optInt("selectiveLogic") !in 0..3 || optString("group").isNotBlank() ||
                 optJSONObject("characterFilter")?.let {
@@ -334,6 +336,13 @@ class WorldInfo private constructor(
 
         private fun looksLikeRegex(key: String): Boolean = key.startsWith('/') && key.lastIndexOf('/') > 0
     }
+}
+
+internal fun JSONObject.readRecursionDelay(key: String): Int = when (val value = opt(key)) {
+    true -> 1
+    is Number, is String -> value.toString().toDoubleOrNull()
+        ?.takeIf { it in 1.0..Int.MAX_VALUE.toDouble() && it % 1.0 == 0.0 }?.toInt() ?: 0
+    else -> 0
 }
 
 internal fun updateLoreRules(
@@ -374,6 +383,10 @@ internal fun updateLoreRules(
     if (updated.preventRecursion != previous.preventRecursion) {
         standalone?.put("preventRecursion", updated.preventRecursion)
         extensions?.put("prevent_recursion", updated.preventRecursion)
+    }
+    if (updated.recursionDelayLevel != previous.recursionDelayLevel) {
+        standalone?.put("delayUntilRecursion", updated.recursionDelayLevel)
+        extensions?.put("delay_until_recursion", updated.recursionDelayLevel)
     }
     updateLoreMatching(standalone, embedded, extensions, previous.matching, updated.matching)
 }

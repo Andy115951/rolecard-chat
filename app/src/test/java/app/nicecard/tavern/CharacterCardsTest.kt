@@ -1061,6 +1061,84 @@ class CharacterCardsTest {
     }
 
     @Test
+    fun delayedStandaloneLoreWaitsForEarlierLevelsAndMatchesTheRequestPreview() {
+        val source = """
+            {"originalData":{"recursive_scanning":true,"entries":[{"id":1,"extensions":{"delay_until_recursion":true}}]},
+             "entries":{
+                "0":{"comment":"Gate","key":["gate"],"content":"The brass corridor is lit.","order":0},
+                "1":{"comment":"Seal","key":["brass corridor"],"content":"A silver seal sits on the wall.",
+                     "uid":1,"delayUntilRecursion":true,"order":1},
+                "2":{"comment":"Chamber","key":["brass corridor"],"keysecondary":["silver seal"],"selectiveLogic":3,
+                     "content":"The chamber opens.","delayUntilRecursion":9,"order":2},
+                "3":{"comment":"Decoy","key":["brass corridor"],"keysecondary":["silver seal"],"selectiveLogic":2,
+                     "content":"The decoy opens.","delayUntilRecursion":9,"order":3},
+                "4":{"comment":"Excluded","key":["gate"],"excludeRecursion":true,
+                     "content":"This entry must stay out.","delayUntilRecursion":9,"order":4}
+             }}
+        """.trimIndent()
+        val book = WorldInfo.read(source.encodeToByteArray(), "Fictional archive")
+        assertFalse(book.limited)
+        val seal = book.entries.single { it.id == "1" }.details
+        assertEquals(1, seal.rules.recursionDelayLevel)
+        val edited = book.withEntry("1", seal.copy(rules = seal.rules.copy(recursionDelayLevel = 4)))
+        val exported = JSONObject(edited.original.decodeToString())
+        val mirror = exported.getJSONObject("originalData").getJSONArray("entries").getJSONObject(0)
+        assertEquals(4, mirror.getJSONObject("extensions").getInt("delay_until_recursion"))
+        val restored = WorldInfo.read(edited.original, edited.name)
+        assertEquals(4, restored.entries.single { it.id == "1" }.details.rules.recursionDelayLevel)
+
+        val draft = "I open the gate and check the brass corridor."
+        val prompt = ChatPrompt(null, "", restored.lore, "", "", HistoryLength.Standard, "", restored.name)
+        val preview = prompt.preview(emptyList(), draft)
+        assertEquals(prompt.request(listOf(ChatTurn("user", draft))), preview.messages)
+        assertEquals(listOf(
+            IncludedLore("Gate", false, LoreActivation.Keyword),
+            IncludedLore("Seal", false, LoreActivation.Recursive),
+            IncludedLore("Chamber", false, LoreActivation.Recursive),
+        ), preview.worldInfo)
+        assertTrue(preview.messages.first().content.contains("The chamber opens."))
+        assertFalse(preview.messages.first().content.contains("The decoy opens."))
+
+        val disabled = restored.withSettings(restored.settings.copy(recursive = false))
+        val direct = ChatPrompt(null, "", disabled.lore, "", "", HistoryLength.Standard, "")
+        assertEquals(listOf(IncludedLore("Gate", false, LoreActivation.Keyword)), direct.preview(emptyList(), draft).worldInfo)
+    }
+
+    @Test
+    fun embeddedRecursionDelaySurvivesCardEditsAndCanBeCleared() {
+        val fields = JSONObject("""
+            {"name":"Iona","character_book":{"recursive_scanning":true,"entries":[
+                {"name":"Gate","keys":["gate"],"content":"The brass corridor is lit.","insertion_order":0},
+                {"name":"Seal","keys":["brass corridor"],"content":"A silver seal sits on the wall.","insertion_order":1,
+                 "extensions":{"delay_until_recursion":"42"}},
+                {"name":"Disabled","keys":["brass corridor"],"content":"This entry must stay out.","enabled":false,
+                 "extensions":{"delay_until_recursion":true}}
+            ]}}
+        """.trimIndent())
+        for (version in listOf(2, 3)) {
+            val bytes = JSONObject().put("spec", "chara_card_v$version").put("spec_version", "$version.0")
+                .put("data", fields).toString().encodeToByteArray()
+            val card = CharacterCards.read(bytes)
+            assertFalse(card.hasUnsupportedFeatures)
+            val seal = card.embeddedLore[1].editableDetails()
+            assertEquals(42, seal.rules.recursionDelayLevel)
+            fun loreFor(current: CharacterCard, draft: String): List<IncludedLore>? =
+                ChatPrompt(current, "", null, "", "", HistoryLength.Standard, "").preview(emptyList(), draft).worldInfo
+
+            assertEquals(emptyList<IncludedLore>(), loreFor(card, "What is in the brass corridor?"))
+            assertEquals(listOf(
+                IncludedLore("Gate", true, LoreActivation.Keyword),
+                IncludedLore("Seal", true, LoreActivation.Recursive),
+            ), loreFor(card, "I open the gate."))
+            val updated = seal.copy(rules = seal.rules.copy(recursionDelayLevel = 0))
+            val reread = CharacterCards.read(CharacterCards.editEmbeddedLore(bytes, 1, updated))
+            assertEquals(updated, reread.embeddedLore[1].editableDetails())
+            assertEquals(listOf(IncludedLore("Seal", true, LoreActivation.Keyword)),
+                loreFor(reread, "What is in the brass corridor?"))
+        }
+    }
+
+    @Test
     fun recursiveLoreFollowsActiveEntriesOnceAndKeepsPromptOrder() {
         val turns = listOf(
             ChatTurn("user", "I saw an hourglass earlier."),

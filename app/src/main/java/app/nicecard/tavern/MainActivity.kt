@@ -2489,6 +2489,10 @@ private fun worldInfoLabels(): WorldInfoLabels {
                 importedActions = stringResource(R.string.world_rules_imported_actions),
                 triggeredByOtherEntries = stringResource(R.string.world_rules_triggered_by_entries),
                 triggersOtherEntries = stringResource(R.string.world_rules_triggers_entries),
+                recursionDelayLevel = stringResource(R.string.world_rules_recursion_delay),
+                recursionDelayHint = stringResource(R.string.world_rules_recursion_delay_hint),
+                invalidRecursionDelay = stringResource(R.string.world_rules_invalid_recursion_delay),
+                recursionDelayExcluded = stringResource(R.string.world_rules_recursion_delay_excluded),
             ),
         ),
     )

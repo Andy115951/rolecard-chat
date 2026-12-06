@@ -115,6 +115,10 @@
     <string name="world_book_recursive">Let entries trigger other entries</string>
     <string name="world_rules_triggered_by_entries">Can be triggered by other entries</string>
     <string name="world_rules_triggers_entries">Can trigger other entries</string>
+    <string name="world_rules_recursion_delay">Recursion delay level</string>
+    <string name="world_rules_recursion_delay_hint">Leave blank or enter 0 for normal matching. With recursive scanning on, lower levels are checked first.</string>
+    <string name="world_rules_invalid_recursion_delay">Enter a whole number from 0 to 2,147,483,647.</string>
+    <string name="world_rules_recursion_delay_excluded">Allow other entries to trigger this entry to use the delay level.</string>
     <string name="world_info">World info</string>
     <string name="saved_world_books">Saved world books</string>
     <string name="saved_world_book_search">Search saved books</string>

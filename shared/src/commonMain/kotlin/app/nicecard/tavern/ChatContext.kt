@@ -60,6 +60,7 @@ data class WorldInfoEntryRules(
     val matching: WorldInfoMatching = WorldInfoMatching(),
     val excludeRecursion: Boolean = false,
     val preventRecursion: Boolean = false,
+    val recursionDelayLevel: Int = 0,
 )
 
 data class WorldInfoMatching(
@@ -107,6 +108,7 @@ data class LoreEntry(
     val matchSources: Set<LoreSource> = emptySet(),
     val generationTriggers: Set<String> = emptySet(),
     val title: String = "",
+    val recursionDelayLevel: Int = 0,
 )
 
 enum class LoreActivation { Always, Keyword, Recursive }
@@ -173,8 +175,8 @@ private class LoreMatch(val entry: LoreEntry, private val fromCard: Boolean, res
             entry.keywords.firstOrNull()?.let(::cleanConversationTitle).orEmpty()
         }
         val activation = when {
-            entry.alwaysOn -> LoreActivation.Always
             recursive -> LoreActivation.Recursive
+            entry.alwaysOn -> LoreActivation.Always
             else -> LoreActivation.Keyword
         }
         return IncludedLore(title, fromCard, activation)
@@ -265,29 +267,40 @@ private fun List<LoreEntry>.activeLore(
             }
         }
     }
-    if (!recursiveLore) return matches.filter { it.active }
+    val initial = matches.filter { it.entry.recursionDelayLevel == 0 && it.active }
+    if (!recursiveLore) return initial
 
-    val pending = matches.filter { !it.active && !it.entry.excludeRecursion }.toMutableList()
-    var activated = matches.filter { it.active }
+    val activated = initial.toMutableSet()
+    val pending = matches.filter { it !in activated && !it.entry.excludeRecursion }.toMutableList()
+    val levels = pending.map { it.entry.recursionDelayLevel }.filter { it > 0 }.distinct().sorted().iterator()
+    var level = if (levels.hasNext()) levels.next() else 0
+    var sources = initial.recursionSources(context)
     while (pending.isNotEmpty()) {
-        val sources = activated.mapNotNull { match ->
-            match.entry.content.takeUnless { match.entry.preventRecursion || it.isBlank() }?.let(context::resolve)
+        if (sources.isEmpty()) {
+            if (!levels.hasNext()) break
+            level = levels.next()
         }
-        if (sources.isEmpty()) break
         val next = mutableListOf<LoreMatch>()
         val candidates = pending.iterator()
         while (candidates.hasNext()) {
             val match = candidates.next()
+            // Higher levels must still see the text discovered in earlier rounds.
             sources.forEach(match::scan)
-            if (match.active) {
+            if (match.entry.recursionDelayLevel <= level && match.active) {
                 match.recursive = true
                 next.add(match)
                 candidates.remove()
             }
         }
-        activated = next
+        activated.addAll(next)
+        sources = next.recursionSources(context)
     }
-    return matches.filter { it.active }
+    return matches.filter { it in activated }
+}
+
+private fun List<LoreMatch>.recursionSources(context: LoreScan): List<String> = mapNotNull { match ->
+    match.entry.content.takeUnless { match.entry.preventRecursion || it.isBlank() }
+        ?.let(context::resolve)?.takeIf(String::isNotBlank)
 }
 
 private const val LORE_SCAN_CHARACTER_LIMIT = 24_000
