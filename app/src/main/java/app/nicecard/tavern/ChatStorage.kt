@@ -497,6 +497,7 @@ internal class ChatStorage(private val context: Context) {
     val savedCharacters = SavedCharacterCards(context.filesDir.toPath().resolve("saved-characters")) { restoredCardFolders }
     val savedGenerationPresets = SavedGenerationPresets(context.filesDir.toPath().resolve("generation-presets.json")) { restoredCardFolders }
     val savedWorldBooks = SavedWorldBooks(context.filesDir.toPath().resolve("world-books.json")) { restoredCardFolders }
+    val savedQuickPhrases = SavedQuickPhrases(context.filesDir.toPath().resolve("quick-phrases.json")) { restoredCardFolders }
     val savedUserRoles = SavedUserRoles(context.filesDir.toPath().resolve("user-roles.json")) { restoredCardFolders }
     val dao = db.dao()
 
@@ -712,6 +713,7 @@ internal class ChatStorage(private val context: Context) {
                 savedUserRoles.stageRestore(imported.savedRoles) { staging.value }
                 savedGenerationPresets.stageRestore(imported.generationPresets) { staging.value }
                 savedWorldBooks.stageRestore(imported.savedWorldBooks) { staging.value }
+                savedQuickPhrases.stageRestore(imported.quickPhrases) { staging.value }
                 // The DB transaction publishes the batch together with the imported conversations.
                 if (staging.isInitialized()) dao.insertRestoredCardBatch(RestoredCardBatch(staging.value.fileName.toString()))
             }

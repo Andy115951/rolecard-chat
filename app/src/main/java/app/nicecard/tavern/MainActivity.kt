@@ -96,6 +96,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ChatImagePreview
 import app.nicecard.tavern.ui.DraftImageControls
+import app.nicecard.tavern.ui.QuickPhraseLabels
+import app.nicecard.tavern.ui.QuickPhrasesDialog
 import app.nicecard.tavern.ui.SpeakerListDialog
 import app.nicecard.tavern.ui.SpeakerListLabels
 import app.nicecard.tavern.ui.NewGroupChatDialog
@@ -579,6 +581,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
                 generationPresets = stringResource(R.string.generation_presets),
                 presetMerge = stringResource(R.string.restore_library_preset_merge),
                 savedWorldBooks = stringResource(R.string.saved_world_books),
+                quickPhrases = stringResource(R.string.quick_phrases),
                 bookMerge = stringResource(R.string.restore_library_world_book_merge),
                 skippedFiles = stringResource(R.string.sillytavern_archive_skipped),
                 chatCopies = stringResource(R.string.restore_library_chat_copies),
@@ -591,7 +594,8 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
             cancel = tavern::dismissLibraryRestore,
             confirm = tavern::confirmLibraryRestore,
             skippedFiles = preview.migration?.skippedFiles ?: 0,
-            sourceNote = if (preview.migration == null) null else stringResource(R.string.sillytavern_archive_scope),
+            sourceNote = if (preview.migration == null || preview.overview.chatCount == 0) null
+            else stringResource(R.string.sillytavern_archive_scope),
         )
     }
     state.chatImportResult?.let { result ->
@@ -813,7 +817,7 @@ private fun HomeScreen(
                     characters = characters,
                 )
                 if (state.hasSavedCharacters || state.savedUserRoles.isNotEmpty() ||
-                    state.hasSavedGenerationPresets || state.hasSavedWorldBooks
+                    state.hasSavedGenerationPresets || state.hasSavedWorldBooks || state.savedQuickPhrases.isNotEmpty()
                 ) {
                     TextButton(onClick = { exportLibrary(null) }, enabled = !state.working, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.export_library))
@@ -1337,6 +1341,7 @@ private fun ConversationScreen(
     var replyInstructionsOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var generationOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var requestPreviewOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var quickPhrasesOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var confirmingDeletion by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var bookmarksOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var searching by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
@@ -1757,6 +1762,8 @@ private fun ConversationScreen(
                 committingMessage = state.committingMessage,
                 inputModifier = Modifier.focusRequester(composerFocus),
                 maxVisibleLines = if (compactHeight) 2 else 4,
+                quickPhrasesLabel = stringResource(R.string.quick_phrases),
+                quickPhrases = { focus.clearFocus(); quickPhrasesOpen = true },
                 image = DraftImageControls(
                     selected = state.draftImage,
                     chooseLabel = stringResource(if (state.draftImage == null) R.string.add_chat_image else R.string.replace_chat_image),
@@ -2014,6 +2021,44 @@ private fun ConversationScreen(
         error = state.error?.takeIf { it == R.string.error_character_edit }?.let { stringResource(it) },
         onDismiss = { editingCharacter = false },
         onSave = { details, alternatives -> tavern.editCharacter(details, alternatives) { editingCharacter = false } },
+    )
+    if (quickPhrasesOpen) QuickPhrasesDialog(
+        phrases = state.savedQuickPhrases,
+        draft = state.draft,
+        labels = QuickPhraseLabels(
+            title = stringResource(R.string.quick_phrases),
+            create = stringResource(R.string.new_quick_phrase),
+            saveDraft = stringResource(R.string.save_draft_as_phrase),
+            edit = stringResource(R.string.edit_quick_phrase),
+            editTitle = stringResource(R.string.edit_quick_phrase_title),
+            editNamed = { context.getString(R.string.edit_named_quick_phrase, it) },
+            empty = stringResource(R.string.quick_phrases_empty),
+            instruction = stringResource(R.string.quick_phrases_insert_hint),
+            search = stringResource(R.string.search_quick_phrases),
+            clear = stringResource(R.string.clear_search),
+            noMatches = stringResource(R.string.no_matching_quick_phrases),
+            name = stringResource(R.string.quick_phrase_name),
+            text = stringResource(R.string.quick_phrase_text),
+            duplicate = stringResource(R.string.duplicate_quick_phrase),
+            tooLong = stringResource(R.string.message_too_long, MAX_CHAT_DRAFT_LENGTH),
+            draftFull = stringResource(R.string.quick_phrase_draft_full),
+            save = stringResource(R.string.save_chat_title),
+            remove = stringResource(R.string.remove),
+            confirmRemove = stringResource(R.string.remove_quick_phrase),
+            removeMessage = stringResource(R.string.remove_quick_phrase_message),
+            close = stringResource(R.string.preview_close),
+            cancel = stringResource(R.string.cancel),
+        ),
+        working = state.working,
+        error = state.error?.takeIf { it == R.string.error_quick_phrases }?.let { stringResource(it) },
+        close = { quickPhrasesOpen = false },
+        insert = { draft ->
+            tavern.setDraft(draft)
+            quickPhrasesOpen = false
+            focusDraft = true
+        },
+        save = { phrase, previous, done -> tavern.saveQuickPhrase(phrase, previous, done) },
+        remove = { phrase, done -> tavern.removeQuickPhrase(phrase, done) },
     )
     if (requestPreviewOpen) ChatRequestPreviewDialog(
         labels = ChatRequestPreviewLabels(

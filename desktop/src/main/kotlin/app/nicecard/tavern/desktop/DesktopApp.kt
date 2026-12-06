@@ -109,6 +109,8 @@ import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ChatImagePreview
 import app.nicecard.tavern.ui.DraftImageControls
+import app.nicecard.tavern.ui.QuickPhraseLabels
+import app.nicecard.tavern.ui.QuickPhrasesDialog
 import app.nicecard.tavern.ui.SpeakerListDialog
 import app.nicecard.tavern.ui.SpeakerListLabels
 import app.nicecard.tavern.ui.NewGroupChatDialog
@@ -535,7 +537,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                         enabled = interactive,
                     ) { Text(tr("Import chat or backup", "导入聊天或备份")) }
                     if (state.sessions.isNotEmpty() || state.hasSavedCharacters || state.savedUserRoles.isNotEmpty() ||
-                        state.hasSavedGenerationPresets || state.hasSavedWorldBooks
+                        state.hasSavedGenerationPresets || state.hasSavedWorldBooks || state.savedQuickPhrases.isNotEmpty()
                     ) {
                         TextButton(
                             onClick = {
@@ -794,6 +796,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                 generationPresets = tr("Generation presets", "生成预设"),
                 presetMerge = tr("Presets with the same name and different settings get numbered names.", "同名不同参数会编号保留。"),
                 savedWorldBooks = tr("Saved world books", "已保存的世界书"),
+                quickPhrases = tr("Quick phrases", "常用短语"),
                 bookMerge = tr("Books with the same name and different contents get numbered names.", "同名但内容不同的世界书会编号保留。"),
                 chatCopies = tr("Chats will be added as new copies.", "会话会作为新副本添加。"),
                 restoring = if (preview.migration == null) tr("Restoring backup…", "正在恢复备份…")
@@ -806,7 +809,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
             error = state.feedback,
             cancel = tavern::dismissLibraryRestore,
             skippedFiles = preview.migration?.skippedFiles ?: 0,
-            sourceNote = if (preview.migration == null) null else tr(
+            sourceNote = if (preview.migration == null || preview.overview.chatCount == 0) null else tr(
                 "Chats include text and reply versions. Use NiceCard’s model settings to connect to a provider.",
                 "会话包含文字和回复版本。请在好人卡的模型连接中配置供应商。",
             ),
@@ -1049,6 +1052,7 @@ private fun ColumnScope.ChatPane(
     var replyInstructionsOpen by remember(active.summary.id) { mutableStateOf(false) }
     var generationOpen by remember(active.summary.id) { mutableStateOf(false) }
     var requestPreviewOpen by remember(active.summary.id) { mutableStateOf(false) }
+    var quickPhrasesOpen by remember(active.summary.id) { mutableStateOf(false) }
     var confirmingDeletion by remember(active.summary.id) { mutableStateOf(false) }
     var bookmarksOpen by remember(active.summary.id) { mutableStateOf(false) }
     var searching by remember(active.summary.id) { mutableStateOf(false) }
@@ -1415,6 +1419,8 @@ private fun ColumnScope.ChatPane(
             committingMessage = state.committingMessage,
             inputModifier = Modifier.focusRequester(composerFocus),
             maxVisibleLines = if (compactHeight) 2 else 4,
+            quickPhrasesLabel = tr("Quick phrases", "常用短语"),
+            quickPhrases = { focus.clearFocus(); quickPhrasesOpen = true },
             image = DraftImageControls(
                 selected = state.draftImage,
                 chooseLabel = if (state.draftImage == null) tr("Add image", "添加图片") else tr("Replace image", "替换图片"),
@@ -1737,6 +1743,44 @@ private fun ColumnScope.ChatPane(
         error = state.feedback?.takeIf { it == characterEditError() },
         onDismiss = { editingCharacter = false },
         onSave = { details, alternatives -> tavern.editCharacter(details, alternatives) { editingCharacter = false } },
+    )
+    if (quickPhrasesOpen) QuickPhrasesDialog(
+        phrases = state.savedQuickPhrases,
+        draft = state.draft,
+        labels = QuickPhraseLabels(
+            title = tr("Quick phrases", "常用短语"),
+            create = tr("New phrase", "新建短语"),
+            saveDraft = tr("Save draft as phrase", "保存草稿为短语"),
+            edit = tr("Edit", "编辑"),
+            editTitle = tr("Edit phrase", "编辑短语"),
+            editNamed = { name -> tr("Edit $name", "编辑 $name") },
+            empty = tr("Save a phrase to reuse it in any chat.", "保存后可在任意会话中使用。"),
+            instruction = tr("Choose a phrase to add it to your draft.", "选择短语后会追加到草稿。"),
+            search = tr("Search phrases", "搜索短语"),
+            clear = tr("Clear", "清除"),
+            noMatches = tr("No matching phrases.", "没有匹配的短语。"),
+            name = tr("Name (optional)", "名称（可选）"),
+            text = tr("Phrase", "短语内容"),
+            duplicate = tr("A phrase with this name already exists.", "已有同名短语。"),
+            tooLong = messageLengthWarning(),
+            draftFull = tr("Shorten the draft before adding this phrase.", "请缩短草稿后再添加这条短语。"),
+            save = tr("Save", "保存"),
+            remove = tr("Remove", "移除"),
+            confirmRemove = tr("Remove this phrase?", "移除这条短语？"),
+            removeMessage = tr("This removes the phrase from the list.", "这条内容会从常用短语列表中移除。"),
+            close = tr("Close", "关闭"),
+            cancel = tr("Cancel", "取消"),
+        ),
+        working = state.busy,
+        error = state.feedback?.takeIf { it == quickPhrasesError() },
+        close = { quickPhrasesOpen = false },
+        insert = { draft ->
+            tavern.draft(draft)
+            quickPhrasesOpen = false
+            focusDraft = true
+        },
+        save = { phrase, previous, done -> tavern.saveQuickPhrase(phrase, previous, done) },
+        remove = { phrase, done -> tavern.removeQuickPhrase(phrase, done) },
     )
     if (requestPreviewOpen) ChatRequestPreviewDialog(
         labels = ChatRequestPreviewLabels(

@@ -19,6 +19,7 @@ import app.nicecard.tavern.MarkdownExportLabels
 import app.nicecard.tavern.MessageSearchMatch
 import app.nicecard.tavern.SavedCharacterCards
 import app.nicecard.tavern.SavedGenerationPresets
+import app.nicecard.tavern.SavedQuickPhrases
 import app.nicecard.tavern.SavedUserRoles
 import app.nicecard.tavern.SavedWorldBooks
 import app.nicecard.tavern.WorldInfo
@@ -86,6 +87,7 @@ internal data class DesktopSession(
 internal class DesktopStorage(private val root: Path) {
     val savedGenerationPresets = SavedGenerationPresets(root.resolve("generation-presets.json"), ::publishedLibraries)
     val savedWorldBooks = SavedWorldBooks(root.resolve("world-books.json"), ::publishedLibraries)
+    val savedQuickPhrases = SavedQuickPhrases(root.resolve("quick-phrases.json"), ::publishedLibraries)
     val savedUserRoles = SavedUserRoles(root.resolve("user-roles.json"), ::publishedLibraries)
     val savedCharacters = SavedCharacterCards(root.resolve(SAVED_CARDS)) {
         publishedLibraries().map { it.resolve(SAVED_CARDS) }
@@ -282,6 +284,7 @@ internal class DesktopStorage(private val root: Path) {
         val roles = if (chatIds == null) savedUserRoles.load() else emptyList()
         val presets = if (chatIds == null) savedGenerationPresets.load() else emptyList()
         val books = if (chatIds == null) savedWorldBooks.load() else emptyList()
+        val phrases = if (chatIds == null) savedQuickPhrases.load() else emptyList()
         writeAtomically(file) { output ->
             ChatLibrary.write(
                 output, index,
@@ -290,6 +293,7 @@ internal class DesktopStorage(private val root: Path) {
                 savedRoles = roles,
                 generationPresets = presets,
                 savedWorldBooks = books,
+                quickPhrases = phrases,
             ) { position ->
                 currentCoroutineContext().ensureActive()
                 val session = sessions[position]
@@ -319,8 +323,9 @@ internal class DesktopStorage(private val root: Path) {
             val rolesAdded = savedUserRoles.stageRestore(imported.savedRoles) { staging }
             val presetsAdded = savedGenerationPresets.stageRestore(imported.generationPresets) { staging }
             val booksAdded = savedWorldBooks.stageRestore(imported.savedWorldBooks) { staging }
+            val phrasesAdded = savedQuickPhrases.stageRestore(imported.quickPhrases) { staging }
             if (imported.chatCount == 0 && stagedStorage.savedCharacters.ids().isEmpty() &&
-                !rolesAdded && !presetsAdded && !booksAdded) return
+                !rolesAdded && !presetsAdded && !booksAdded && !phrasesAdded) return
             val published = root.resolve("library-" + UUID.randomUUID())
             try {
                 Files.move(staging, published, StandardCopyOption.ATOMIC_MOVE)

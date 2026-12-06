@@ -1,6 +1,9 @@
 package app.nicecard.tavern.desktop
 
 import app.nicecard.tavern.CardFormat
+import app.nicecard.tavern.QuickPhrase
+import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
+import app.nicecard.tavern.appendQuickPhrase
 import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.CardImportStatus
 import app.nicecard.tavern.characterCardId
@@ -1068,6 +1071,37 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun restoresAPhraseOnlyLibraryAndKeepsConflictingPhrasesWithoutDuplicates() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val source = DesktopStorage(root.resolve("source"))
+        val archive = root.resolve("phrases.zip")
+        val incoming = QuickPhrase("Check the gate", "Look for the fictional key.\n")
+        val local = QuickPhrase("CHECK THE GATE", "Wait in the fictional courtyard.")
+        source.savedQuickPhrases.save(incoming, null)
+        source.exportLibrary(archive)
+        val overview = Files.newInputStream(archive).use(ChatLibrary::readOverview)
+        assertEquals(LibraryBackupOverview(0, 0, 0, false, quickPhraseCount = 1), overview)
+
+        val target = DesktopStorage(root.resolve("target"))
+        target.savedQuickPhrases.save(local, null)
+        repeat(2) { Files.newInputStream(archive).use { target.restoreLibrary(it, overview) } }
+        val restored = DesktopStorage(root.resolve("target"))
+        val imported = incoming.copy(name = "Check the gate (2)")
+        assertEquals(listOf(local, imported), restored.savedQuickPhrases.load())
+        val revised = imported.copy(name = "Find the key")
+        assertEquals(listOf(local, revised), restored.savedQuickPhrases.save(revised, imported))
+        assertEquals(listOf(revised), restored.savedQuickPhrases.remove(local))
+        assertEquals(listOf(revised), DesktopStorage(root.resolve("target")).savedQuickPhrases.load())
+
+        val chat = source.create(ChatBackup(null, listOf(ChatTurn("user", "Fictional draft.")))).summary.id
+        source.exportLibrary(archive, setOf(chat))
+        assertEquals(0, Files.newInputStream(archive).use(ChatLibrary::readOverview).quickPhraseCount)
+        assertEquals("Open the door.\nLook for the fictional key.\n", appendQuickPhrase("Open the door.", incoming))
+        assertEquals("Open the door.\nLook for the fictional key.\n", appendQuickPhrase("Open the door.\n", incoming))
+        assertNull(appendQuickPhrase("x".repeat(MAX_CHAT_DRAFT_LENGTH), incoming))
+    }
+
+    @Test
     fun persistsAndSavesAnImageOnlyDesktopDraft() = runBlocking {
         val root = temporary.newFolder().toPath()
         val storage = DesktopStorage(root.resolve("chats"))
@@ -1111,6 +1145,12 @@ class DesktopTavernTest {
         val arden = CharacterCards.create("Arden", "Draws fictional maps.", "")
         val files = linkedMapOf(
             "settings.json" to """{"fixture":"fictional-settings-marker"}""".encodeToByteArray(),
+            "QuickReplies/Archivist.json" to """
+                {"version":2,"name":"Archivist","qrList":[
+                  {"label":"Look again","message":"Check the fictional blue shelf.","executeOnUser":true},
+                  {"label":"Script fixture","message":"/echo fictional item"}
+                ]}
+            """.trimIndent().encodeToByteArray(),
             "characters/Archive keeper.json" to iona,
             "characters/Map curator.json" to arden,
             "chats/Archive keeper/Night watch.jsonl" to """
@@ -1152,7 +1192,7 @@ class DesktopTavernTest {
             tavern.draft("Unsent fictional draft")
             requireNotNull(tavern.importConversation(archive)).join()
             val preview = requireNotNull(tavern.state.value.libraryRestore?.migration)
-            assertEquals(LibraryBackupOverview(3, 0, 2, false, savedWorldBookCount = 1), preview.overview)
+            assertEquals(LibraryBackupOverview(3, 0, 2, false, savedWorldBookCount = 1, quickPhraseCount = 1), preview.overview)
             assertEquals(1, preview.skippedFiles)
             assertEquals(listOf(existing.summary), storage.list())
             ZipFile(preview.file).use { prepared -> assertNull(prepared.getEntry("settings.json")) }
@@ -1160,6 +1200,7 @@ class DesktopTavernTest {
             assertFalse(preview.file.exists())
             assertTrue(storage.savedCharacters.ids().isEmpty())
             assertTrue(storage.savedWorldBooks.load().isEmpty())
+            assertTrue(storage.savedQuickPhrases.load().isEmpty())
             assertEquals("Unsent fictional draft", tavern.state.value.draft)
 
             requireNotNull(tavern.importConversation(archive)).join()
@@ -1184,6 +1225,7 @@ class DesktopTavernTest {
             })
             assertEquals(group.backup.replyRoundOrder[1], group.backup.turns.last().replyCharacterId)
             assertEquals(listOf("Moon archive"), storage.savedWorldBooks.load().map { it.name })
+            assertEquals(listOf(QuickPhrase("Look again", "Check the fictional blue shelf.")), tavern.state.value.savedQuickPhrases)
             assertEquals(setOf(characterCardId(iona), characterCardId(arden)), storage.savedCharacters.ids().toSet())
         } finally {
             scope.cancel()

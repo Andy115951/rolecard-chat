@@ -60,6 +60,8 @@ fun ChatComposer(
     replyRoundLabel: String = "",
     replyRound: (() -> Unit)? = null,
     image: DraftImageControls? = null,
+    quickPhrasesLabel: String = "",
+    quickPhrases: (() -> Unit)? = null,
 ) {
     val enabled = !working && !committingMessage
     val canSubmit = enabled && (draft.isNotBlank() || image?.selected != null)
@@ -91,13 +93,16 @@ fun ChatComposer(
             SendOptions(
                 label = optionsLabel,
                 addWithoutReplyLabel = addWithoutReplyLabel,
-                enabled = enabled && !generating && (canSubmit || draftReply != null || replyRound != null || image != null),
+                enabled = enabled && !generating &&
+                    (canSubmit || draftReply != null || replyRound != null || image != null || quickPhrases != null),
                 addWithoutReply = addWithoutReply.takeIf { canSubmit },
                 draftReplyLabel = draftReplyLabel,
                 draftReply = draftReply,
                 replyRoundLabel = replyRoundLabel,
                 replyRound = replyRound,
                 image = image,
+                quickPhrasesLabel = quickPhrasesLabel,
+                quickPhrases = quickPhrases,
             )
             Button(
                 onClick = onAction,
@@ -121,6 +126,8 @@ private fun SendOptions(
     replyRoundLabel: String,
     replyRound: (() -> Unit)?,
     image: DraftImageControls?,
+    quickPhrasesLabel: String,
+    quickPhrases: (() -> Unit)?,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
@@ -144,6 +151,7 @@ private fun SendOptions(
                 )
             }
             if (image != null) Option(image.chooseLabel, image.choose)
+            if (quickPhrases != null) Option(quickPhrasesLabel, quickPhrases)
             if (replyRound != null) Option(replyRoundLabel, replyRound)
             if (draftReply != null) Option(draftReplyLabel, draftReply)
             if (addWithoutReply != null) Option(addWithoutReplyLabel, addWithoutReply)

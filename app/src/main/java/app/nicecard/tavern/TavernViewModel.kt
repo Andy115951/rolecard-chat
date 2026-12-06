@@ -101,6 +101,7 @@ internal data class TavernState(
     val chatImportResult: ChatImportResult? = null,
     val sharedCardLink: HttpUrl? = null,
     val savedUserRoles: List<UserRole> = emptyList(),
+    val savedQuickPhrases: List<QuickPhrase> = emptyList(),
     val showConnection: Boolean = false,
     val connectionChatId: String? = null,
     val profiles: ConnectionProfiles = ConnectionProfiles(),
@@ -184,6 +185,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 } catch (failure: Exception) {
                     if (failure is CancellationException) throw failure
                     setError(R.string.error_saved_world_books)
+                }
+                try {
+                    loadQuickPhrases()
+                } catch (failure: Exception) {
+                    if (failure is CancellationException) throw failure
+                    setError(R.string.error_quick_phrases)
                 }
                 try {
                     val generation = withContext(Dispatchers.IO) { storage.loadNewChatGeneration() }
@@ -729,6 +736,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             refreshConversations()
             if (preview.overview.generationPresetCount > 0) loadGenerationPresets()
             if (preview.overview.savedWorldBookCount > 0) loadSavedWorldBooks()
+            if (preview.overview.quickPhraseCount > 0) loadQuickPhrases()
             val (hasSavedCharacters, roles) = withContext(Dispatchers.IO) {
                 savedCharacters.ids().isNotEmpty() to savedUserRoles.load()
             }
@@ -782,6 +790,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 val roles = if (chatIds == null) savedUserRoles.load() else emptyList()
                 val presets = if (chatIds == null) storage.savedGenerationPresets.load() else emptyList()
                 val books = if (chatIds == null) storage.savedWorldBooks.load() else emptyList()
+                val phrases = if (chatIds == null) storage.savedQuickPhrases.load() else emptyList()
                 ChatLibrary.write(
                     staged.outputStream(), index,
                     savedCardCount = cards.size,
@@ -789,6 +798,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     savedRoles = roles,
                     generationPresets = presets,
                     savedWorldBooks = books,
+                    quickPhrases = phrases,
                 ) { position ->
                     readBackup(conversations[position])
                 }
@@ -1462,6 +1472,24 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         if (current.working || current.committingMessage || value.length > MAX_CHAT_DRAFT_LENGTH) return
         storage.saveDraft(chat.conversation.id, ChatDraft(chat.lastUserIndex, value, image = current.draftImage))
         mutable.update { it.copy(draft = value) }
+    }
+
+    private suspend fun loadQuickPhrases() {
+        val phrases = withContext(Dispatchers.IO) { storage.savedQuickPhrases.load() }
+        mutable.update { it.copy(savedQuickPhrases = phrases) }
+    }
+
+    fun saveQuickPhrase(phrase: QuickPhrase, replacing: QuickPhrase?, onSaved: () -> Unit) =
+        work(R.string.error_quick_phrases) {
+            val phrases = withContext(Dispatchers.IO) { storage.savedQuickPhrases.save(phrase, replacing) }
+            mutable.update { it.copy(savedQuickPhrases = phrases) }
+            onSaved()
+        }
+
+    fun removeQuickPhrase(phrase: QuickPhrase, onRemoved: () -> Unit) = work(R.string.error_quick_phrases) {
+        val phrases = withContext(Dispatchers.IO) { storage.savedQuickPhrases.remove(phrase) }
+        mutable.update { it.copy(savedQuickPhrases = phrases) }
+        onRemoved()
     }
 
     fun attachDraftImage(chatId: String, uri: Uri) = work(R.string.error_chat_image) {

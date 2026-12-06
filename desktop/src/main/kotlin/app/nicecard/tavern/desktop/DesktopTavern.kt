@@ -15,6 +15,7 @@ import app.nicecard.tavern.ChatGeneration
 import app.nicecard.tavern.ChatPreviewAction
 import app.nicecard.tavern.ChatRequestPreview
 import app.nicecard.tavern.ChatDraft
+import app.nicecard.tavern.QuickPhrase
 import app.nicecard.tavern.ChatImage
 import app.nicecard.tavern.ChatImageCapacityExceeded
 import app.nicecard.tavern.MAX_CHAT_IMAGE_SOURCE_BYTES
@@ -128,6 +129,7 @@ internal data class DesktopState(
     val libraryRestore: PendingLibraryRestore? = null,
     val chatImportResult: ChatImportResult? = null,
     val savedUserRoles: List<UserRole> = emptyList(),
+    val savedQuickPhrases: List<QuickPhrase> = emptyList(),
     val pending: ReplyAction? = null,
     val nextReplyCharacter: NextReplyCharacter<UUID>? = null,
     val replyingSpeaker: String? = null,
@@ -197,6 +199,12 @@ internal class DesktopTavern(
                 } catch (failure: Exception) {
                     if (failure is CancellationException) throw failure
                     feedback(savedWorldBooksError())
+                }
+                try {
+                    loadQuickPhrases()
+                } catch (failure: Exception) {
+                    if (failure is CancellationException) throw failure
+                    feedback(quickPhrasesError())
                 }
                 try {
                     val generation = withContext(Dispatchers.IO) { storage.loadNewChatGeneration() }
@@ -727,6 +735,7 @@ internal class DesktopTavern(
             refresh()
             if (preview.overview.generationPresetCount > 0) loadGenerationPresets()
             if (preview.overview.savedWorldBookCount > 0) loadSavedWorldBooks()
+            if (preview.overview.quickPhraseCount > 0) loadQuickPhrases()
             val (hasSavedCharacters, roles) = withContext(Dispatchers.IO) {
                 storage.savedCharacters.ids().isNotEmpty() to storage.savedUserRoles.load()
             }
@@ -989,6 +998,24 @@ internal class DesktopTavern(
         if (current.busy || current.committingMessage || value.length > MAX_CHAT_DRAFT_LENGTH) return
         drafts.update(session.summary.id, ChatDraft(session.lastUserIndex, value, image = current.draftImage))
         state.update { it.copy(draft = value) }
+    }
+
+    private suspend fun loadQuickPhrases() {
+        val phrases = withContext(Dispatchers.IO) { storage.savedQuickPhrases.load() }
+        state.update { it.copy(savedQuickPhrases = phrases) }
+    }
+
+    fun saveQuickPhrase(phrase: QuickPhrase, replacing: QuickPhrase?, onSaved: () -> Unit) =
+        work(quickPhrasesError()) {
+            val phrases = withContext(Dispatchers.IO) { storage.savedQuickPhrases.save(phrase, replacing) }
+            state.update { it.copy(savedQuickPhrases = phrases) }
+            onSaved()
+        }
+
+    fun removeQuickPhrase(phrase: QuickPhrase, onRemoved: () -> Unit) = work(quickPhrasesError()) {
+        val phrases = withContext(Dispatchers.IO) { storage.savedQuickPhrases.remove(phrase) }
+        state.update { it.copy(savedQuickPhrases = phrases) }
+        onRemoved()
     }
 
     fun attachDraftImage(id: UUID, file: Path) = work(
@@ -1763,6 +1790,7 @@ private fun chatModelSaveError() = tr("Couldn’t save this chat’s model.", "�
 internal fun newChatGenerationSaveError() = tr("Couldn’t save new chat defaults.", "无法保存新会话默认设置。")
 
 internal fun libraryRestoreError() = tr("Couldn’t restore the library backup. Check the file and try again.", "无法恢复整库备份。请检查文件后重试。")
+internal fun quickPhrasesError() = tr("Couldn’t load or save quick phrases.", "无法读取或保存常用短语。")
 internal fun savedWorldBooksError() = tr("Couldn’t update saved world books.", "无法更新已保存的世界书。")
 
 internal fun archiveSelectedError() = tr("Couldn’t move the selected chats.", "无法移动所选会话。")

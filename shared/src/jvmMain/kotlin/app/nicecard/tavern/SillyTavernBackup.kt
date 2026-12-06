@@ -98,6 +98,26 @@ object SillyTavernBackup {
                 book.copy(name = name)
             }
 
+            val phrases = mutableListOf<QuickPhrase>()
+            var phraseBytes = 64
+            for (entry in byKind[Kind.QuickReplies].orEmpty()) {
+                val imported = read(entry) { quickPhrases(zip.read(it, MAX_SAVED_LIST_BYTES)) } ?: continue
+                var exceedsBudget = false
+                for (phrase in imported) {
+                    // Allow space for the record and a possible numbered suffix on import.
+                    val size = JSONObject.quote(phrase.name).encodeToByteArray().size +
+                        JSONObject.quote(phrase.text).encodeToByteArray().size + 48
+                    if (phraseBytes + size > MAX_SAVED_LIST_BYTES) {
+                        exceedsBudget = true
+                        continue
+                    }
+                    phraseBytes += size
+                    phrases.add(phrase)
+                }
+                if (exceedsBudget) skipped++
+            }
+            val uniquePhrases = mergeQuickPhrases(emptyList(), phrases)
+
             val groupsByChat = mutableMapOf<String, MutableList<Group>>()
             for (entry in byKind[Kind.Group].orEmpty()) {
                 val group = read(entry) { group(zip.read(it, MAX_GROUP_BYTES)) } ?: continue
@@ -108,7 +128,7 @@ object SillyTavernBackup {
                 ChatImports.readSillyTavernRecord(it, entry.filename)
             }
             val chatFiles = chats.filter { entry -> read(entry, ::readChat) != null }
-            require(chatFiles.isNotEmpty() || cardFiles.isNotEmpty() || uniqueBooks.isNotEmpty())
+            require(chatFiles.isNotEmpty() || cardFiles.isNotEmpty() || uniqueBooks.isNotEmpty() || uniquePhrases.isNotEmpty())
 
             val output = if (cache == null) Files.createTempFile("silly-tavern-import-", ".zip").toFile().apply {
                 deleteOnExit()
@@ -121,6 +141,7 @@ object SillyTavernBackup {
                         savedCardCount = cardFiles.size,
                         cardAt = { index -> context.ensureActive(); cardBytes(cardFiles[index]) },
                         savedWorldBooks = uniqueBooks,
+                        quickPhrases = uniquePhrases,
                     ) { index ->
                         context.ensureActive()
                         val entry = chatFiles[index]
@@ -181,8 +202,21 @@ object SillyTavernBackup {
         }
     }
 
-    private enum class Kind { Card, SoloChat, GroupChat, Book, Group }
+    private enum class Kind { Card, SoloChat, GroupChat, Book, Group, QuickReplies }
     private data class Group(val name: String?, val members: List<String>, val chats: List<String>)
+
+    private fun quickPhrases(bytes: ByteArray): List<QuickPhrase> {
+        val set = JSONObject(bytes.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF"))
+        require(set.get("version") == 2)
+        val entries = set.getJSONArray("qrList")
+        return (0 until entries.length()).mapNotNull { index ->
+            val entry = entries.optJSONObject(index) ?: return@mapNotNull null
+            val text = entry.opt("message") as? String ?: return@mapNotNull null
+            if (text.isBlank() || text.length > MAX_CHAT_DRAFT_LENGTH || text.trimStart().startsWith('/')) return@mapNotNull null
+            val name = cleanConversationTitle((entry.opt("label") as? String).orEmpty()).ifEmpty { quickPhraseName(text) }
+            if (name.isBlank()) null else QuickPhrase(name, text)
+        }
+    }
 
     private fun group(bytes: ByteArray): Group {
         val data = JSONObject(bytes.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF"))
@@ -206,6 +240,7 @@ object SillyTavernBackup {
             path.size == 2 && path[0] == "group chats" && extension == "jsonl" -> Kind.GroupChat
             path.size == 2 && path[0] == "worlds" && extension == "json" -> Kind.Book
             path.size == 2 && path[0] == "groups" && extension == "json" -> Kind.Group
+            path.size == 2 && path[0] == "QuickReplies" && extension == "json" -> Kind.QuickReplies
             else -> null
         }
     }

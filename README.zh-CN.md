@@ -186,6 +186,10 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 桌面聊天文件保存在应用的 Application Support 目录，连接配置使用 macOS 钥匙串。Android 与 macOS 可以用同一种 ZIP 备份迁移会话。
 
+### 常用短语
+
+在聊天中打开「发送选项 → 常用短语」，可以新建短语，也可以把当前草稿保存为短语。选择短语后，内容会追加到草稿，仍可编辑后再发送。在同一个列表里可以搜索、编辑或移除短语。好人卡整库备份会保留短语。导入 SillyTavern 账户备份时，快捷回复集里的纯文字条目也会进入常用短语。 [SillyTavern 快捷回复](https://docs.sillytavern.app/usage/st-script/#quick-replies-script-library-and-auto-execution)
+
 ### 在聊天中发图
 
 打开「发送选项 → 添加图片」，选择不超过 20 MB 的 PNG 或 JPEG。看过缩略图后，可以连同说明一起发送，也可以只发图。点「仅记入会话」可先保存图片，不调用模型。需要回复时，请选择支持图片输入的模型。好人卡会在选定的历史范围内最多带入最近四张图片，「请求预览」可以查看实际会带入哪些图。图片最长边会缩放至最多 1,536 像素，并按 JPEG 保存。草稿和好人卡 ZIP 备份会保留图片，Markdown 导出用文字标出图片位置。 [OpenAI 图片输入](https://developers.openai.com/api/docs/guides/images-vision?api-mode=chat) · [Claude 视觉输入](https://platform.claude.com/docs/en/build-with-claude/vision) · [Gemini 流式 API](https://aistudio.google.com/api-reference/generate-content/stream-generate-content)

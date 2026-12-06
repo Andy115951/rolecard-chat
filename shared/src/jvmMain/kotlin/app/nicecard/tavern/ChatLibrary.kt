@@ -20,6 +20,7 @@ data class LibraryBackupOverview(
     val hasSavedRoles: Boolean,
     val generationPresetCount: Int = 0,
     val savedWorldBookCount: Int = 0,
+    val quickPhraseCount: Int = 0,
 )
 
 data class RestoredLibrary(
@@ -27,6 +28,7 @@ data class RestoredLibrary(
     val savedRoles: List<UserRole>,
     val generationPresets: List<GenerationPreset>,
     val savedWorldBooks: List<SavedWorldBook>,
+    val quickPhrases: List<QuickPhrase>,
 )
 
 object ChatLibrary {
@@ -35,6 +37,7 @@ object ChatLibrary {
     private const val SAVED_ROLES = "user-roles.json"
     private const val GENERATION_PRESETS = "generation-presets.json"
     private const val SAVED_WORLD_BOOKS = "world-books.json"
+    private const val QUICK_PHRASES = "quick-phrases.json"
     private const val MAX_INDEX_BYTES = 1024 * 1024
     private const val MAX_CHATS = 10_000
     private const val MAX_SAVED_CARDS = 10_000
@@ -48,9 +51,11 @@ object ChatLibrary {
         val hasSavedRoles: Boolean,
         val generationPresetCount: Int,
         val savedWorldBookCount: Int,
+        val quickPhraseCount: Int,
     ) {
         fun overview() = LibraryBackupOverview(
             chats.size, chats.count { it.archived }, savedCardCount, hasSavedRoles, generationPresetCount, savedWorldBookCount,
+            quickPhraseCount,
         )
     }
 
@@ -76,16 +81,19 @@ object ChatLibrary {
         savedRoles: List<UserRole> = emptyList(),
         generationPresets: List<GenerationPreset> = emptyList(),
         savedWorldBooks: List<SavedWorldBook> = emptyList(),
+        quickPhrases: List<QuickPhrase> = emptyList(),
         backupAt: suspend (Int) -> ChatBackup,
     ) {
         ZipOutputStream(destination).use { zip ->
             require(chats.size <= MAX_CHATS && savedCardCount in 0..MAX_SAVED_CARDS)
             require(chats.isNotEmpty() || savedCardCount > 0 || savedRoles.isNotEmpty() ||
-                generationPresets.isNotEmpty() || savedWorldBooks.isNotEmpty())
+                generationPresets.isNotEmpty() || savedWorldBooks.isNotEmpty() || quickPhrases.isNotEmpty())
             val roleData = if (savedRoles.isEmpty()) null else encodeUserRoles(SavedListSnapshot(savedRoles))
             val presetData = if (generationPresets.isEmpty()) null else encodeGenerationPresets(SavedListSnapshot(generationPresets))
             val bookData = if (savedWorldBooks.isEmpty()) null else encodeSavedWorldBooks(SavedListSnapshot(savedWorldBooks))
+            val phraseData = if (quickPhrases.isEmpty()) null else encodeQuickPhrases(SavedListSnapshot(quickPhrases))
             val version = when {
+                phraseData != null -> 6
                 bookData != null -> 5
                 presetData != null -> 4
                 roleData != null -> 3
@@ -105,6 +113,7 @@ object ChatLibrary {
             if (savedCardCount > 0) index.put("savedCards", savedCardCount)
             if (presetData != null) index.put("generationPresets", generationPresets.size)
             if (bookData != null) index.put("savedWorldBooks", savedWorldBooks.size)
+            if (phraseData != null) index.put("quickPhrases", quickPhrases.size)
             if (version >= 4 && roleData != null) index.put("savedRoles", true)
             zip.putNextEntry(ZipEntry(INDEX))
             zip.write(index.toString().encodeToByteArray())
@@ -142,6 +151,12 @@ object ChatLibrary {
                 zip.setLevel(Deflater.DEFAULT_COMPRESSION)
                 zip.putNextEntry(ZipEntry(SAVED_WORLD_BOOKS))
                 zip.write(bookData)
+                zip.closeEntry()
+            }
+            if (phraseData != null) {
+                zip.setLevel(Deflater.DEFAULT_COMPRESSION)
+                zip.putNextEntry(ZipEntry(QUICK_PHRASES))
+                zip.write(phraseData)
                 zip.closeEntry()
             }
         }
@@ -191,33 +206,40 @@ object ChatLibrary {
                 require(entry.name == SAVED_WORLD_BOOKS && entry.size in -1L..MAX_SAVED_WORLD_BOOK_BYTES.toLong())
                 readSavedWorldBooks(zip).entries.also { require(it.size == index.savedWorldBookCount) }
             } else emptyList()
+            val phrases = if (index.quickPhraseCount > 0) {
+                val entry = requireNotNull(zip.nextEntry)
+                require(entry.name == QUICK_PHRASES && entry.size in -1L..MAX_SAVED_LIST_BYTES.toLong())
+                readQuickPhrases(zip).entries.also { require(it.size == index.quickPhraseCount) }
+            } else emptyList()
             require(zip.nextEntry == null)
-            RestoredLibrary(overview.chatCount, roles, presets, books)
+            RestoredLibrary(overview.chatCount, roles, presets, books, phrases)
         }
 
     private fun readIndex(zip: ZipInputStream): Index {
         require(zip.nextEntry?.name == INDEX)
         val index = JSONObject(zip.readBounded(MAX_INDEX_BYTES).decodeToString(throwOnInvalidSequence = true))
         require(index.get("format") == FORMAT)
-        val version = index.get("version")
+        val version = index.get("version") as Int
         val savedCardCount = when (version) {
             1 -> 0
             2 -> (index.get("savedCards") as Int).also { require(it in 1..MAX_SAVED_CARDS) }
-            3, 4, 5 -> if (index.has("savedCards")) {
+            3, 4, 5, 6 -> if (index.has("savedCards")) {
                 (index.get("savedCards") as Int).also { require(it in 1..MAX_SAVED_CARDS) }
             } else 0
             else -> error("Unsupported library backup version")
         }
-        val hasSavedRoles = version == 3 || ((version == 4 || version == 5) && index.has("savedRoles") &&
+        val hasSavedRoles = version == 3 || (version >= 4 && index.has("savedRoles") &&
             (index.get("savedRoles") as Boolean))
-        val presetCount = if (version == 4 || version == 5 && index.has("generationPresets")) {
+        val presetCount = if (version == 4 || version >= 5 && index.has("generationPresets")) {
             (index.get("generationPresets") as Int).also { require(it > 0) }
         } else 0
-        val bookCount = if (version == 5) (index.get("savedWorldBooks") as Int)
-            .also { require(it in 1..MAX_SAVED_WORLD_BOOKS) } else 0
+        val bookCount = if (version == 5 || version == 6 && index.has("savedWorldBooks")) {
+            (index.get("savedWorldBooks") as Int).also { require(it in 1..MAX_SAVED_WORLD_BOOKS) }
+        } else 0
+        val phraseCount = if (version == 6) (index.get("quickPhrases") as Int).also { require(it > 0) } else 0
         val chats = index.getJSONArray("chats")
         require(chats.length() <= MAX_CHATS &&
-            (chats.length() > 0 || savedCardCount > 0 || hasSavedRoles || presetCount > 0 || bookCount > 0))
+            (chats.length() > 0 || savedCardCount > 0 || hasSavedRoles || presetCount > 0 || bookCount > 0 || phraseCount > 0))
         val metadata = List(chats.length()) { position ->
             val chat = chats.getJSONObject(position)
             val timestamp = chat.getLong("updatedAt")
@@ -225,7 +247,7 @@ object ChatLibrary {
             val pinned = if (chat.has("pinned")) chat.get("pinned") as Boolean else false
             LibraryChat(timestamp, chat.get("archived") as Boolean, pinned)
         }
-        return Index(metadata, savedCardCount, hasSavedRoles, presetCount, bookCount)
+        return Index(metadata, savedCardCount, hasSavedRoles, presetCount, bookCount, phraseCount)
     }
 
     private fun chatEntry(position: Int): String = "chats/" + (position + 1) + ".zip"
