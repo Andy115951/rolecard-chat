@@ -22,6 +22,7 @@ object SillyTavernBackup {
     private const val MAX_ARCHIVE_BYTES = 1024L * 1024 * 1024
     private const val MAX_FILES = 10_000
     private const val MAX_GROUP_BYTES = 1024 * 1024
+    private const val MAX_SETTINGS_BYTES = 8 * 1024 * 1024
 
     /** A document provider can return a stream without random access. Keep the source copy private and temporary. */
     suspend fun prepare(source: InputStream, cache: File): PreparedSillyTavernBackup? {
@@ -66,6 +67,12 @@ object SillyTavernBackup {
                 }
             }
             fun cardBytes(entry: ZipEntry) = zip.read(entry, CharacterCards.MAX_FILE_BYTES)
+
+            val personas = byKind[Kind.Settings]?.singleOrNull()?.let { entry ->
+                read(entry) { readPersonas(zip.read(it, MAX_SETTINGS_BYTES)) }
+            }
+            if (personas?.incomplete == true) skipped++
+            val savedRoles = personas?.byId?.values.orEmpty().map(Persona::role).distinct()
 
             val cardFiles = byKind[Kind.Card].orEmpty().filter { entry ->
                 read(entry) { CharacterCards.read(cardBytes(it)) } != null
@@ -125,10 +132,11 @@ object SillyTavernBackup {
             }
             val chats = (byKind[Kind.SoloChat].orEmpty() + byKind[Kind.GroupChat].orEmpty()).sortedBy { it.name }
             fun readChat(entry: ZipEntry): ImportedSillyTavernChat = zip.getInputStream(entry).use {
-                ChatImports.readSillyTavernRecord(it, entry.filename)
+                ChatImports.readSillyTavernRecord(it, entry.filename, preservePlayerNames = true)
             }
             val chatFiles = chats.filter { entry -> read(entry, ::readChat) != null }
-            require(chatFiles.isNotEmpty() || cardFiles.isNotEmpty() || uniqueBooks.isNotEmpty() || uniquePhrases.isNotEmpty())
+            require(chatFiles.isNotEmpty() || cardFiles.isNotEmpty() || uniqueBooks.isNotEmpty() ||
+                uniquePhrases.isNotEmpty() || savedRoles.isNotEmpty())
 
             val output = if (cache == null) Files.createTempFile("silly-tavern-import-", ".zip").toFile().apply {
                 deleteOnExit()
@@ -140,6 +148,7 @@ object SillyTavernBackup {
                         destination, chatFiles.map { LibraryChat(it.time.coerceAtLeast(0), archived = false) },
                         savedCardCount = cardFiles.size,
                         cardAt = { index -> context.ensureActive(); cardBytes(cardFiles[index]) },
+                        savedRoles = savedRoles,
                         savedWorldBooks = uniqueBooks,
                         quickPhrases = uniquePhrases,
                     ) { index ->
@@ -180,11 +189,13 @@ object SillyTavernBackup {
                             val snapshotId = imported.avatars[index]?.let(snapshotIds::get)
                             if (snapshotId == null) turn else turn.copy(replyCharacterId = snapshotId)
                         }
+                        val persona = imported.personaId?.let { personas?.byId?.get(it) }
                         chat.copy(
                             originalCard = card,
                             turns = turns,
                             title = title,
-                            userName = imported.userName,
+                            userName = persona?.role?.name ?: imported.userName,
+                            userPersona = persona?.takeIf { it.useDescriptionInChat }?.role?.description.orEmpty(),
                             worldInfo = imported.bookName?.let(booksByName::get),
                             replyCharacterCards = snapshots,
                             preferredReplyCharacterId = snapshots.keys.firstOrNull(),
@@ -202,8 +213,40 @@ object SillyTavernBackup {
         }
     }
 
-    private enum class Kind { Card, SoloChat, GroupChat, Book, Group, QuickReplies }
+    private enum class Kind { Card, SoloChat, GroupChat, Book, Group, QuickReplies, Settings }
     private data class Group(val name: String?, val members: List<String>, val chats: List<String>)
+
+    private data class Persona(val role: UserRole, val useDescriptionInChat: Boolean)
+    private data class Personas(val byId: Map<String, Persona>, val incomplete: Boolean)
+
+    private fun readPersonas(bytes: ByteArray): Personas {
+        val settings = JSONObject(bytes.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF"))
+        val powerUser = settings.optJSONObject("power_user") ?: return Personas(emptyMap(), incomplete = false)
+        val names = powerUser.optJSONObject("personas") ?: return Personas(emptyMap(), incomplete = false)
+        val descriptions = powerUser.optJSONObject("persona_descriptions")
+        val byId = linkedMapOf<String, Persona>()
+        val savedRoles = hashSetOf<UserRole>()
+        var incomplete = false
+        var remainingBytes = MAX_SAVED_LIST_BYTES - 64
+        for (id in names.keys()) {
+            val name = normalizedSpeaker(names.opt(id)) ?: continue
+            val descriptor = descriptions?.optJSONObject(id)
+            val description = (descriptor?.opt("description") as? String).orEmpty().trim()
+            // Allow space for the record keys and separator in the saved-role list.
+            val recordBytes = JSONObject.quote(name).encodeToByteArray().size +
+                JSONObject.quote(description).encodeToByteArray().size + 32
+            val role = UserRole(name, description)
+            if (description.length > MAX_USER_PERSONA_LENGTH || (role !in savedRoles && recordBytes > remainingBytes)) {
+                incomplete = true
+                continue
+            }
+            if (savedRoles.add(role)) remainingBytes -= recordBytes
+            // SillyTavern 0 is the standard prompt location, and 1 is its deprecated equivalent.
+            val position = descriptor?.optInt("position", if (descriptor.has("position")) -1 else 0) ?: 0
+            byId[id] = Persona(role, useDescriptionInChat = position == 0 || position == 1)
+        }
+        return Personas(byId, incomplete)
+    }
 
     private fun quickPhrases(bytes: ByteArray): List<QuickPhrase> {
         val set = JSONObject(bytes.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF"))
@@ -235,6 +278,7 @@ object SillyTavernBackup {
         if (path.any { it.isEmpty() || it == "." || it == ".." || '\\' in it || it.any(Char::isISOControl) }) return null
         val extension = path.last().substringAfterLast('.', "").lowercase()
         return when {
+            entry.name == "settings.json" -> Kind.Settings
             path.size == 2 && path[0] == "characters" && extension in setOf("png", "json", "charx") -> Kind.Card
             path.size == 3 && path[0] == "chats" && extension == "jsonl" -> Kind.SoloChat
             path.size == 2 && path[0] == "group chats" && extension == "jsonl" -> Kind.GroupChat

@@ -1143,8 +1143,18 @@ class DesktopTavernTest {
         val archive = root.resolve("fictional-account.zip")
         val iona = CharacterCards.create("Iona", "Keeps the fictional archive.", "")
         val arden = CharacterCards.create("Arden", "Draws fictional maps.", "")
+        val cartographer = UserRole("Mira", "Charts the fictional coastline.")
+        val watcher = UserRole("Rowan", "Watches the fictional gate.")
         val files = linkedMapOf(
-            "settings.json" to """{"fixture":"fictional-settings-marker"}""".encodeToByteArray(),
+            "settings.json" to """
+                {"fixture":"fictional-settings-marker","power_user":{
+                  "personas":{"mapper.png":"Mira","mapper-copy.png":"Mira","keeper.png":"Rowan"},
+                  "persona_descriptions":{
+                    "mapper.png":{"description":"${cartographer.description}","position":0},
+                    "mapper-copy.png":{"description":"${cartographer.description}","position":0},
+                    "keeper.png":{"description":"${watcher.description}","position":9}},
+                  "default_persona":"keeper.png"}}
+            """.trimIndent().encodeToByteArray(),
             "QuickReplies/Archivist.json" to """
                 {"version":2,"name":"Archivist","qrList":[
                   {"label":"Look again","message":"Check the fictional blue shelf.","executeOnUser":true},
@@ -1154,11 +1164,12 @@ class DesktopTavernTest {
             "characters/Archive keeper.json" to iona,
             "characters/Map curator.json" to arden,
             "chats/Archive keeper/Night watch.jsonl" to """
-                {"user_name":"Mira","character_name":"Iona","chat_metadata":{"world_info":"Moon archive"}}
-                {"name":"Mira","is_user":true,"mes":"May I enter the archive?"}
+                {"user_name":"Quill","character_name":"Iona","chat_metadata":{"world_info":"Moon archive","persona":"mapper.png"}}
+                {"name":"Quill","is_user":true,"mes":"May I enter the archive?"}
                 {"name":"Iona","is_user":false,"mes":"Take the key.","swipes":["Wait here.","Take the key."],"swipe_id":1}
             """.trimIndent().encodeToByteArray(),
             "chats/Former card/Old notes.jsonl" to """
+                {"chat_metadata":{"persona":"former.png"}}
                 {"name":"Mira","is_user":true,"mes":"The old archive is closed."}
             """.trimIndent().encodeToByteArray(),
             "chats/Archive keeper/Broken.jsonl" to "broken fixture".encodeToByteArray(),
@@ -1166,7 +1177,7 @@ class DesktopTavernTest {
                 {"name":"Night team","members":["Archive keeper.json","Map curator.json"],"chats":["Evening round"]}
             """.trimIndent().encodeToByteArray(),
             "group chats/Evening round.jsonl" to """
-                {"user_name":"unused","character_name":"unused","chat_metadata":{}}
+                {"user_name":"unused","character_name":"unused","chat_metadata":{"persona":"keeper.png"}}
                 {"name":"Mira","is_user":true,"mes":"Can you find the route?"}
                 {"name":"Arden","is_user":false,"original_avatar":"Map curator.json","mes":"Check the blue map."}
             """.trimIndent().encodeToByteArray(),
@@ -1183,6 +1194,7 @@ class DesktopTavernTest {
         }
 
         val storage = DesktopStorage(root.resolve("target"))
+        storage.savedUserRoles.save(watcher)
         val existing = storage.create(ChatBackup(null, emptyList(), title = "Existing chat"))
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
@@ -1192,7 +1204,7 @@ class DesktopTavernTest {
             tavern.draft("Unsent fictional draft")
             requireNotNull(tavern.importConversation(archive)).join()
             val preview = requireNotNull(tavern.state.value.libraryRestore?.migration)
-            assertEquals(LibraryBackupOverview(3, 0, 2, false, savedWorldBookCount = 1, quickPhraseCount = 1), preview.overview)
+            assertEquals(LibraryBackupOverview(3, 0, 2, true, savedWorldBookCount = 1, quickPhraseCount = 1), preview.overview)
             assertEquals(1, preview.skippedFiles)
             assertEquals(listOf(existing.summary), storage.list())
             ZipFile(preview.file).use { prepared -> assertNull(prepared.getEntry("settings.json")) }
@@ -1201,6 +1213,7 @@ class DesktopTavernTest {
             assertTrue(storage.savedCharacters.ids().isEmpty())
             assertTrue(storage.savedWorldBooks.load().isEmpty())
             assertTrue(storage.savedQuickPhrases.load().isEmpty())
+            assertEquals(listOf(watcher), storage.savedUserRoles.load())
             assertEquals("Unsent fictional draft", tavern.state.value.draft)
 
             requireNotNull(tavern.importConversation(archive)).join()
@@ -1214,16 +1227,25 @@ class DesktopTavernTest {
             val solo = storage.open(byTitle.getValue("Night watch").id).backup
             assertArrayEquals(iona, solo.originalCard)
             assertEquals("Mira", solo.userName)
+            assertEquals(cartographer.description, solo.userPersona)
+            assertEquals("Quill", solo.turns.first().speakerName)
             assertEquals("Moon archive", solo.worldInfo?.name)
             assertEquals("Take the key.", solo.turns.last().content)
             assertEquals(listOf("Wait here.", "Take the key."), solo.alternatives[1])
-            assertNull(storage.open(byTitle.getValue("Old notes").id).backup.originalCard)
+            val unlinked = storage.open(byTitle.getValue("Old notes").id).backup
+            assertNull(unlinked.originalCard)
+            assertEquals("Mira", unlinked.userName)
+            assertEquals("", unlinked.userPersona)
             val group = storage.open(byTitle.getValue("Night team · Evening round").id)
+            assertEquals("Rowan", group.backup.userName)
+            assertEquals("", group.backup.userPersona)
+            assertEquals("Mira", group.backup.turns.first().speakerName)
             assertEquals("Arden", group.backup.turns.last().speakerName)
             assertEquals(listOf("Iona", "Arden"), group.backup.replyRoundOrder.map { id ->
                 CharacterCards.read(group.backup.replyCharacterCards.getValue(id)).name
             })
             assertEquals(group.backup.replyRoundOrder[1], group.backup.turns.last().replyCharacterId)
+            assertEquals(listOf(watcher, cartographer), storage.savedUserRoles.load())
             assertEquals(listOf("Moon archive"), storage.savedWorldBooks.load().map { it.name })
             assertEquals(listOf(QuickPhrase("Look again", "Check the fictional blue shelf.")), tavern.state.value.savedQuickPhrases)
             assertEquals(setOf(characterCardId(iona), characterCardId(arden)), storage.savedCharacters.ids().toSet())

@@ -17,6 +17,7 @@ data class ChatImportResult(val added: Int, val failures: List<ChatImportFailure
 internal data class ImportedSillyTavernChat(
     val backup: ChatBackup,
     val bookName: String?,
+    val personaId: String?,
     val userName: String,
     val avatars: List<String?>,
 )
@@ -98,6 +99,7 @@ object ChatImports {
         source: InputStream,
         filename: String?,
         originalCard: ByteArray? = null,
+        preservePlayerNames: Boolean = false,
     ): ImportedSillyTavernChat = source.use {
         val text = it.readBounded(MAX_JSONL_BYTES).decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
         val messages = mutableListOf<ImportedMessage>()
@@ -105,6 +107,7 @@ object ChatImports {
         var firstAssistantName: String? = null
         var groupTranscript = false
         var bookName: String? = null
+        var personaId: String? = null
         var userName = ""
         for (line in text.lineSequence()) {
             if (line.isBlank()) continue
@@ -116,7 +119,9 @@ object ChatImports {
                 if (!entry.has("mes") && (entry.has("chat_metadata") ||
                         (entry.has("user_name") && entry.has("character_name")))
                 ) {
-                    bookName = entry.optJSONObject("chat_metadata")?.opt("world_info") as? String
+                    val metadata = entry.optJSONObject("chat_metadata")
+                    bookName = metadata?.opt("world_info") as? String
+                    personaId = metadata?.opt("persona") as? String
                     userName = normalizedSpeaker(entry.opt("user_name"))?.takeUnless { it == "unused" }.orEmpty()
                     continue
                 }
@@ -147,7 +152,7 @@ object ChatImports {
         val alternatives = mutableMapOf<Int, List<String>>()
         val alternativeSpeakers = mutableMapOf<Int, List<String?>>()
         val turns = messages.mapIndexed { index, (turn, sourceName, replies) ->
-            val defaultSpeaker = sourceName.takeIf { groupTranscript }
+            val defaultSpeaker = sourceName.takeIf { groupTranscript || (preservePlayerNames && turn.role == "user") }
             val speaker = turn.speakerName ?: defaultSpeaker
             if (replies.size > 1) {
                 alternatives[index] = replies.map(ReplyVersion::content)
@@ -162,7 +167,7 @@ object ChatImports {
         val backup = ChatBackup(originalCard, turns, alternatives, title, alternativeSpeakers = alternativeSpeakers)
             .also(ChatBackups::validateImportedMessages)
         val player = userName.ifEmpty { messages.firstOrNull { it.turn.role == "user" }?.sourceName.orEmpty() }
-        ImportedSillyTavernChat(backup, bookName, player, messages.map(ImportedMessage::avatar))
+        ImportedSillyTavernChat(backup, bookName, personaId, player, messages.map(ImportedMessage::avatar))
     }
 
     private fun readReplies(entry: JSONObject, selected: ReplyVersion): List<ReplyVersion> {
