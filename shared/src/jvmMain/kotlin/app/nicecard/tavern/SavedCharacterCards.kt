@@ -84,26 +84,31 @@ class SavedCharacterCards(
         }
     }
 
-    fun readForEditing(id: String): SavedCharacterEditor {
-        val stored = readRecord(id)
-        return SavedCharacterEditor(CharacterCards.read(stored.bytes), stored.contentId)
+    fun readForEditing(id: String): SavedCharacterEditor = readRecord(id).editor()
+
+    fun edit(id: String, expectedContentId: String, details: CharacterDetails, alternateGreetings: List<String>?) {
+        update(id, expectedContentId) { CharacterCards.edit(it, details, alternateGreetings) }
     }
 
-    fun edit(id: String, expectedContentId: String, details: CharacterDetails, alternateGreetings: List<String>?) =
-        update(id, expectedContentId) { CharacterCards.edit(it, details, alternateGreetings) }
-
-    fun setPortrait(id: String, expectedContentId: String, portrait: ByteArray) =
+    fun setPortrait(id: String, expectedContentId: String, portrait: ByteArray) {
         update(id, expectedContentId) { CharacterCards.withPortrait(it, portrait) }
+    }
+
+    fun editLore(id: String, expectedContentId: String, edit: EmbeddedLoreEdit): SavedCharacterEditor =
+        update(id, expectedContentId) { CharacterCards.applyLoreEdit(it, edit) }.editor()
+
+    private fun StoredCard.editor() = SavedCharacterEditor(CharacterCards.read(bytes), contentId)
 
     @Synchronized
-    private fun update(id: String, expectedContentId: String, change: (ByteArray) -> ByteArray) {
+    private fun update(id: String, expectedContentId: String, change: (ByteArray) -> ByteArray): StoredCard {
         val stored = readRecord(id)
         require(stored.contentId == expectedContentId)
         val updated = change(stored.bytes)
-        if (updated.contentEquals(stored.bytes)) return
+        if (updated.contentEquals(stored.bytes)) return stored
         val contentId = characterCardId(updated)
         require(!containsContent(contentId, contentIndex()))
         write(stored.file, updated, contentId = contentId)
+        return StoredCard(stored.file, updated, contentId)
     }
 
     private fun writeNew(bytes: ByteArray, contentId: String, occupiedSlots: Set<String> = emptySet()) {

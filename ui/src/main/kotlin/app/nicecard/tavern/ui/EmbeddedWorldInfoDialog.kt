@@ -12,22 +12,29 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import app.nicecard.tavern.EmbeddedLoreEdit
 import app.nicecard.tavern.EmbeddedLoreEntry
+import app.nicecard.tavern.SavedCharacterEditor
 import app.nicecard.tavern.WorldInfoEntry
-import app.nicecard.tavern.WorldInfoEntryDetails
 import app.nicecard.tavern.editableDetails
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 internal data class EmbeddedWorldInfoLabels(
     val title: String,
@@ -44,11 +51,75 @@ internal data class EmbeddedWorldInfoControls(
     val entries: List<EmbeddedLoreEntry>,
     val canAdd: Boolean,
     val error: String?,
-    val setEnabled: (Int, Boolean) -> Unit,
-    val edit: (Int, WorldInfoEntryDetails, () -> Unit) -> Unit,
-    val add: (WorldInfoEntryDetails, () -> Unit) -> Unit,
-    val remove: (Int, () -> Unit) -> Unit,
+    val edit: (EmbeddedLoreEdit, () -> Unit) -> Unit,
 )
+
+@Composable
+internal fun SavedCardWorldInfoDialog(
+    labels: WorldInfoLabels,
+    scopeDescription: String,
+    loadError: String,
+    saveError: String,
+    load: suspend () -> SavedCharacterEditor,
+    edit: suspend (String, EmbeddedLoreEdit) -> SavedCharacterEditor,
+    close: () -> Unit,
+) {
+    val loaded by produceState<Result<SavedCharacterEditor>?>(null) {
+        value = try {
+            Result.success(load())
+        } catch (failure: Exception) {
+            if (failure is CancellationException) throw failure
+            Result.failure(failure)
+        }
+    }
+    var latest by remember { mutableStateOf<SavedCharacterEditor?>(null) }
+    val editor = latest ?: loaded?.getOrNull()
+    if (editor == null) {
+        AlertDialog(
+            onDismissRequest = close,
+            title = { Text(labels.embedded.title) },
+            text = {
+                if (loaded == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                else Text(loadError, color = MaterialTheme.colorScheme.error)
+            },
+            confirmButton = {
+                TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.source.back) }
+            },
+        )
+        return
+    }
+
+    val scope = rememberCoroutineScope()
+    var saving by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    EmbeddedWorldInfoDialog(
+        controls = EmbeddedWorldInfoControls(
+            entries = editor.card.embeddedLore,
+            canAdd = editor.card.canAddEmbeddedLore,
+            error = saveError.takeIf { failed },
+            edit = { change, onSaved ->
+                if (!saving) {
+                    saving = true
+                    failed = false
+                    scope.launch {
+                        try {
+                            latest = edit(editor.contentId, change)
+                            onSaved()
+                        } catch (failure: Exception) {
+                            if (failure is CancellationException) throw failure
+                            failed = true
+                        } finally {
+                            saving = false
+                        }
+                    }
+                }
+            },
+        ),
+        labels = labels.copy(embedded = labels.embedded.copy(scope = scopeDescription)),
+        saving = saving,
+        back = close,
+    )
+}
 
 @Composable
 internal fun EmbeddedWorldInfoDialog(
@@ -70,14 +141,16 @@ internal fun EmbeddedWorldInfoDialog(
             error = controls.error,
             onDismiss = { editing = false },
             onSave = { details ->
-                if (selected == null) controls.add(details) {
+                val change = if (selected == null) EmbeddedLoreEdit.Add(details)
+                else EmbeddedLoreEdit.Update(selected.index, details)
+                controls.edit(change) {
                     editing = false
-                    search = ""
-                } else controls.edit(selected.index, details) { editing = false }
+                    if (selected == null) search = ""
+                }
             },
             onRemove = selected?.let { entry ->
                 {
-                    controls.remove(entry.index) {
+                    controls.edit(EmbeddedLoreEdit.Remove(entry.index)) {
                         editing = false
                         selectedIndex = null
                     }
@@ -167,7 +240,7 @@ internal fun EmbeddedWorldInfoDialog(
         confirmButton = {
             when {
                 selected != null -> TextButton(
-                    onClick = { controls.setEnabled(selected.index, !selected.enabled) },
+                    onClick = { controls.edit(EmbeddedLoreEdit.SetEnabled(selected.index, !selected.enabled)) {} },
                     enabled = !saving,
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) { Text(if (selected.enabled) embedded.disable else embedded.enable) }

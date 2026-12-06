@@ -23,6 +23,8 @@ import app.nicecard.tavern.ConnectionId
 import app.nicecard.tavern.ConnectionProfiles
 import app.nicecard.tavern.GenerationSettings
 import app.nicecard.tavern.DeepSeekThinking
+import app.nicecard.tavern.EmbeddedLoreEdit
+import app.nicecard.tavern.editableDetails
 import app.nicecard.tavern.HistoryLength
 import app.nicecard.tavern.versionsAt
 import app.nicecard.tavern.ModelClient
@@ -34,6 +36,8 @@ import app.nicecard.tavern.UserRole
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.WorldInfoEntryDetails
 import app.nicecard.tavern.WorldInfoSettings
+import app.nicecard.tavern.WorldInfoEntryRules
+import app.nicecard.tavern.WorldInfoMatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -776,6 +780,65 @@ class DesktopTavernTest {
             assertNull(tavern.state.value.active)
             assertEquals(listOf(archived.summary), store.list())
             assertEquals(3, tavern.state.value.characterLibraryRevision)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun editsSavedCardLoreWithoutOpeningAChatAndUsesItForNewChats() = runBlocking<Unit> {
+        val root = temporary.newFolder().toPath()
+        val store = DesktopStorage(root)
+        val original = CharacterCards.create("Fictional Keeper", "Tends the archive.", "")
+        val oldChat = store.create(ChatBackup(original, emptyList()))
+        store.savedCharacters.save(original)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, store, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            val saved = tavern.listCharacters().single { it.saved }
+            val before = tavern.loadLibraryCharacterEditor(saved.id)
+            val entry = WorldInfoEntryDetails(
+                "Tower key", listOf("tower"), "The fictional key is silver.", enabled = true, alwaysOn = false,
+                rules = WorldInfoEntryRules(matching = WorldInfoMatching(wholeWords = true)),
+            )
+            val added = tavern.editLibraryLore(saved.id, before.contentId, EmbeddedLoreEdit.Add(entry))
+            val index = added.card.embeddedLore.single().index
+            val stale = runCatching {
+                tavern.editLibraryLore(saved.id, before.contentId, EmbeddedLoreEdit.Remove(index))
+            }.exceptionOrNull()
+            assertTrue(stale is IllegalArgumentException)
+
+            val disabled = tavern.editLibraryLore(saved.id, added.contentId, EmbeddedLoreEdit.SetEnabled(index, false))
+            assertTrue(disabled.card.lore.isEmpty())
+            val revised = entry.copy(content = "The fictional key is brass.")
+            val updated = tavern.editLibraryLore(saved.id, disabled.contentId, EmbeddedLoreEdit.Update(index, revised))
+            assertEquals(revised, updated.card.embeddedLore.single().editableDetails())
+            val extra = tavern.editLibraryLore(
+                saved.id, updated.contentId, EmbeddedLoreEdit.Add(entry.copy(title = "Temporary entry")),
+            )
+            val finished = tavern.editLibraryLore(
+                saved.id, extra.contentId, EmbeddedLoreEdit.Remove(extra.card.embeddedLore.last().index),
+            )
+            assertEquals(updated, finished)
+
+            val listed = tavern.listCharacters().single { it.saved }
+            assertEquals(saved.id, listed.id)
+            assertEquals(finished.contentId, listed.contentId)
+            assertEquals(finished, DesktopStorage(root).savedCharacters.readForEditing(saved.id))
+            assertNull(tavern.state.value.active)
+            assertEquals(listOf(oldChat.summary), store.list())
+            assertArrayEquals(original, store.open(oldChat.summary.id).backup.originalCard)
+
+            val exported = root.resolve("fictional-keeper.json")
+            requireNotNull(tavern.exportLibraryCard(exported, listed)).join()
+            assertEquals(revised, CharacterCards.read(Files.readAllBytes(exported)).embeddedLore.single().editableDetails())
+
+            requireNotNull(tavern.newChatWithCharacter(listed)).join()
+            tavern.draft("Where is the tower?")
+            val preview = tavern.requestPreview(tavern.state.value, ChatPreviewAction.Send)
+            assertEquals(listOf(revised.title), preview.worldInfo?.map { it.title })
+            assertTrue(preview.messages.any { revised.content in it.content })
         } finally {
             scope.cancel()
         }

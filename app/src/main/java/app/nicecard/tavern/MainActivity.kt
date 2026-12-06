@@ -696,8 +696,13 @@ private fun HomeScreen(
     tavern: TavernViewModel,
 ) {
     var renameId by rememberSaveable { mutableStateOf<String?>(null) }
+    var characterLibraryOpen by rememberSaveable { mutableStateOf(false) }
     val characters: @Composable () -> Unit = {
-        CharacterLibraryAction(tavern, state, pickLibraryCard, pickLibraryHistory, exportLibraryCard)
+        TextButton(
+            onClick = { characterLibraryOpen = true },
+            enabled = !state.working,
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) { Text(stringResource(R.string.character_library)) }
     }
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -887,6 +892,11 @@ private fun HomeScreen(
             if (!archivedOnly && !compactHeight) actions(Modifier.padding(horizontal = 24.dp))
         }
     }
+    if (characterLibraryOpen) {
+        CharacterLibraryAction(tavern, state, pickLibraryCard, pickLibraryHistory, exportLibraryCard) {
+            characterLibraryOpen = false
+        }
+    }
     state.conversations.firstOrNull { it.id == renameId }?.let { conversation ->
         RenameChatDialog(
             title = conversation.title,
@@ -979,6 +989,7 @@ private fun CharacterLibraryAction(
     importCard: () -> Unit,
     importHistory: (LibraryCharacter<Conversation>) -> Unit,
     exportCard: (LibraryCharacter<Conversation>) -> Unit,
+    close: () -> Unit,
 ) {
     val context = LocalContext.current
     var portraitCardId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -1008,6 +1019,9 @@ private fun CharacterLibraryAction(
             exportCard = stringResource(R.string.export_card),
             saveCard = stringResource(R.string.save_character),
             setPortrait = stringResource(R.string.set_character_portrait),
+            worldInfo = stringResource(R.string.embedded_world_info),
+            worldInfoScope = stringResource(R.string.library_world_info_scope),
+            worldInfoSaveError = stringResource(R.string.error_embedded_world_info_save),
             cardActions = { name -> stringResource(R.string.library_card_actions, name) },
             remove = stringResource(R.string.remove),
             confirmRemove = stringResource(R.string.confirm_remove_saved_character),
@@ -1040,6 +1054,8 @@ private fun CharacterLibraryAction(
         loadCard = tavern::loadLibraryCard,
         loadPortrait = { character -> tavern.readLibraryPortrait(character)?.let(::decodeCardPortrait) },
         loadEditor = tavern::loadLibraryCharacterEditor,
+        editLore = tavern::editLibraryLore,
+        worldLabels = { worldInfoLabels() },
         sourceLabel = { librarySourceLabel(it) },
         describeChat = { libraryChatSummary(it) },
         openChat = { tavern.open(it) },
@@ -1081,6 +1097,7 @@ private fun CharacterLibraryAction(
                 remove = tavern::removeUserRole,
             )
         },
+        close = close,
     )
 }
 
@@ -1808,10 +1825,7 @@ private fun ConversationScreen(
                 entries = card.embeddedLore,
                 canAdd = card.canAddEmbeddedLore,
                 error = state.error?.takeIf { it == R.string.error_embedded_world_info_save }?.let { stringResource(it) },
-                setEnabled = tavern::setEmbeddedLoreEnabled,
                 edit = tavern::editEmbeddedLore,
-                add = tavern::addEmbeddedLore,
-                remove = tavern::removeEmbeddedLore,
             )
         },
     )

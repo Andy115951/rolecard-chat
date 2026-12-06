@@ -84,6 +84,7 @@
     <string name="world_rules_triggered_by_entries">Can be triggered by other entries</string>
     <string name="world_rules_triggers_entries">Can trigger other entries</string>
     <string name="world_info">World info</string>
+    <string name="library_world_info_scope">Changes apply to this saved card and new chats started with it.</string>
     <string name="embedded_world_info">Card world info</string>
     <string name="embedded_world_info_scope">Changes apply to this chat’s copy of the character card.</string>
     <string name="embedded_world_info_cannot_add">This card can’t accept more entries.</string>

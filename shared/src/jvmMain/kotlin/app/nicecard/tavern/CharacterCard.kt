@@ -172,6 +172,13 @@ object CharacterCards {
         return output.toByteArray().also { require(it.size <= MAX_FILE_BYTES) }
     }
 
+    fun applyLoreEdit(bytes: ByteArray, edit: EmbeddedLoreEdit): ByteArray = when (edit) {
+        is EmbeddedLoreEdit.Add -> addEmbeddedLore(bytes, edit.details)
+        is EmbeddedLoreEdit.Update -> editEmbeddedLore(bytes, edit.index, edit.details)
+        is EmbeddedLoreEdit.SetEnabled -> setEmbeddedLoreEnabled(bytes, edit.index, edit.enabled)
+        is EmbeddedLoreEdit.Remove -> removeEmbeddedLore(bytes, edit.index)
+    }
+
     fun setEmbeddedLoreEnabled(bytes: ByteArray, index: Int, enabled: Boolean): ByteArray =
         updateEmbeddedLore(bytes, index) { entry ->
             if (entry.enabled == enabled) emptyMap() else mapOf("enabled" to enabled)

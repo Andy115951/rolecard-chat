@@ -43,6 +43,13 @@ private fun List<String>.validKeywords(previous: List<String>?): Boolean =
 fun EmbeddedLoreEntry.editableDetails(): WorldInfoEntryDetails =
     WorldInfoEntryDetails(title, keywords, content, enabled, alwaysOn, WorldInfoEntryRules(matching = matching))
 
+sealed interface EmbeddedLoreEdit {
+    data class Add(val details: WorldInfoEntryDetails) : EmbeddedLoreEdit
+    data class Update(val index: Int, val details: WorldInfoEntryDetails) : EmbeddedLoreEdit
+    data class SetEnabled(val index: Int, val enabled: Boolean) : EmbeddedLoreEdit
+    data class Remove(val index: Int) : EmbeddedLoreEdit
+}
+
 data class WorldInfoEntry(val id: String, val details: WorldInfoEntryDetails)
 
 data class WorldInfoSettings(val scanDepth: Int, val recursive: Boolean)

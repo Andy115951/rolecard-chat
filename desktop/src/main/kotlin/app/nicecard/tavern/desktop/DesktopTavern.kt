@@ -43,6 +43,7 @@ import app.nicecard.tavern.ReplyStopped
 import app.nicecard.tavern.UserRole
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.WorldInfoEntryDetails
+import app.nicecard.tavern.EmbeddedLoreEdit
 import app.nicecard.tavern.WorldInfoSettings
 import app.nicecard.tavern.renderOpening
 import app.nicecard.tavern.cleanConversationTitle
@@ -249,17 +250,8 @@ internal class DesktopTavern(
         onSaved: () -> Unit,
     ) = changeCharacterCard(characterEditError(), onSaved) { CharacterCards.edit(it, details, alternateGreetings) }
 
-    fun setEmbeddedLoreEnabled(index: Int, enabled: Boolean) =
-        changeCharacterCard(embeddedWorldInfoSaveError()) { CharacterCards.setEmbeddedLoreEnabled(it, index, enabled) }
-
-    fun editEmbeddedLore(index: Int, details: WorldInfoEntryDetails, onSaved: () -> Unit) =
-        changeCharacterCard(embeddedWorldInfoSaveError(), onSaved) { CharacterCards.editEmbeddedLore(it, index, details) }
-
-    fun addEmbeddedLore(details: WorldInfoEntryDetails, onSaved: () -> Unit) =
-        changeCharacterCard(embeddedWorldInfoSaveError(), onSaved) { CharacterCards.addEmbeddedLore(it, details) }
-
-    fun removeEmbeddedLore(index: Int, onSaved: () -> Unit) =
-        changeCharacterCard(embeddedWorldInfoSaveError(), onSaved) { CharacterCards.removeEmbeddedLore(it, index) }
+    fun editEmbeddedLore(edit: EmbeddedLoreEdit, onSaved: () -> Unit) =
+        changeCharacterCard(embeddedWorldInfoSaveError(), onSaved) { CharacterCards.applyLoreEdit(it, edit) }
 
     private fun changeCharacterCard(error: String, onSaved: () -> Unit = {}, change: (ByteArray) -> ByteArray) = work(error) {
         val session = state.value.active ?: return@work
@@ -380,6 +372,11 @@ internal class DesktopTavern(
     suspend fun loadLibraryCharacterEditor(id: String) = withContext(Dispatchers.IO) {
         storage.savedCharacters.readForEditing(id)
     }
+
+    suspend fun editLibraryLore(id: String, contentId: String, edit: EmbeddedLoreEdit) =
+        withContext(Dispatchers.IO) {
+            storage.savedCharacters.editLore(id, contentId, edit)
+        }.also { onCharacterSaved() }
 
     fun editSavedLibraryCharacter(id: String, contentId: String, details: CharacterDetails, alternateGreetings: List<String>?) =
         work(characterEditError()) {

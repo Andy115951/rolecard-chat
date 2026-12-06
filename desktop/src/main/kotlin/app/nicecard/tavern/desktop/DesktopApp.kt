@@ -255,6 +255,7 @@ private fun RenameChatDialog(title: String, dismiss: () -> Unit, save: (String) 
 
 @Composable
 private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
+    var characterLibraryOpen by remember { mutableStateOf(false) }
     var showList by remember { mutableStateOf(true) }
     var renameId by remember { mutableStateOf<UUID?>(null) }
     var search by remember { mutableStateOf("") }
@@ -312,7 +313,12 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                         Button(onClick = startChat, enabled = interactive, modifier = Modifier.weight(1f)) {
                             Text(tr("New chat", "开始聊天"))
                         }
-                        CharacterLibraryPicker(
+                        TextButton(
+                            onClick = { characterLibraryOpen = true },
+                            enabled = interactive,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(tr("Characters", "角色库")) }
+                        if (characterLibraryOpen) CharacterLibraryPicker(
                             labels = CharacterLibraryLabels(
                                 title = tr("Characters", "角色库"),
                                 list = characterListLabels(),
@@ -337,6 +343,12 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                 exportCard = tr("Export character card", "导出角色卡"),
                                 saveCard = tr("Save character to library", "保存角色到角色库"),
                                 setPortrait = tr("Set portrait", "设置头像"),
+                                worldInfo = tr("Card world info", "卡内世界书"),
+                                worldInfoScope = tr(
+                                    "Changes apply to this saved card and new chats started with it.",
+                                    "改动会保存到这张角色卡，并用于以它开启的新会话。",
+                                ),
+                                worldInfoSaveError = embeddedWorldInfoSaveError(),
                                 cardActions = { name -> tr("Card actions for $name", "$name 的卡片操作") },
                                 remove = tr("Remove", "移除"),
                                 confirmRemove = tr("Remove this saved character?", "移除已保存的角色？"),
@@ -374,6 +386,8 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                             loadCard = tavern::loadLibraryCard,
                             loadPortrait = { character -> tavern.readLibraryPortrait(character)?.let(::decodeCardPortrait) },
                             loadEditor = tavern::loadLibraryCharacterEditor,
+                            editLore = tavern::editLibraryLore,
+                            worldLabels = { worldInfoLabels() },
                             sourceLabel = { librarySourceLabel(it) },
                             describeChat = { libraryChatSummary(it) },
                             openChat = {
@@ -435,6 +449,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                     remove = tavern::removeUserRole,
                                 )
                             },
+                            close = { characterLibraryOpen = false },
                         )
                     }
                     TextButton(onClick = { showCreateCharacter = true }, enabled = interactive) {
@@ -1547,10 +1562,7 @@ private fun ColumnScope.ChatPane(
                 entries = card.embeddedLore,
                 canAdd = card.canAddEmbeddedLore,
                 error = state.feedback?.takeIf { it == embeddedWorldInfoSaveError() },
-                setEnabled = tavern::setEmbeddedLoreEnabled,
                 edit = tavern::editEmbeddedLore,
-                add = tavern::addEmbeddedLore,
-                remove = tavern::removeEmbeddedLore,
             )
         },
     )

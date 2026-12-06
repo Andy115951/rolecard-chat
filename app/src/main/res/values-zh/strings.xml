@@ -84,6 +84,7 @@
     <string name="world_rules_triggered_by_entries">可被其他条目触发</string>
     <string name="world_rules_triggers_entries">可触发其他条目</string>
     <string name="world_info">世界书</string>
+    <string name="library_world_info_scope">改动会保存到这张角色卡，并用于以它开启的新会话。</string>
     <string name="embedded_world_info">卡内世界书</string>
     <string name="embedded_world_info_scope">改动应用于当前会话的角色卡副本。</string>
     <string name="embedded_world_info_cannot_add">这张角色卡无法添加更多条目。</string>

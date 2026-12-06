@@ -46,6 +46,7 @@ import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.CardFormat
 import app.nicecard.tavern.CharacterCard
 import app.nicecard.tavern.CharacterDetails
+import app.nicecard.tavern.EmbeddedLoreEdit
 import app.nicecard.tavern.LibraryCharacter
 import app.nicecard.tavern.SavedCharacterEditor
 import app.nicecard.tavern.cleanConversationTitle
@@ -81,6 +82,9 @@ internal data class CharacterLibraryLabels(
     val exportCard: String,
     val saveCard: String,
     val setPortrait: String,
+    val worldInfo: String,
+    val worldInfoScope: String,
+    val worldInfoSaveError: String,
     val cardActions: @Composable (String) -> String,
     val remove: String,
     val confirmRemove: String,
@@ -109,6 +113,8 @@ internal fun <T : Any> CharacterLibraryPicker(
     loadCard: suspend (LibraryCharacter<T>) -> CharacterCard,
     loadPortrait: (LibraryCharacter<T>) -> ImageBitmap?,
     loadEditor: suspend (String) -> SavedCharacterEditor,
+    editLore: suspend (String, String, EmbeddedLoreEdit) -> SavedCharacterEditor,
+    worldLabels: @Composable () -> WorldInfoLabels,
     sourceLabel: @Composable (T) -> String,
     describeChat: @Composable (T) -> CharacterChatSummary,
     openChat: (T) -> Unit,
@@ -124,12 +130,8 @@ internal fun <T : Any> CharacterLibraryPicker(
     editCard: (String, String, CharacterDetails, List<String>?) -> Unit,
     remove: suspend (String) -> Unit,
     manageRoles: @Composable (onBack: () -> Unit) -> Unit,
+    close: () -> Unit,
 ) {
-    var open by rememberSaveable { mutableStateOf(false) }
-    TextButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-        Text(labels.title)
-    }
-    if (!open) return
 
     var search by rememberSaveable { mutableStateOf("") }
     var importMenuOpen by remember { mutableStateOf(false) }
@@ -140,7 +142,7 @@ internal fun <T : Any> CharacterLibraryPicker(
             cancel = labels.cancel,
             busy = !enabled,
             error = linkError,
-            download = { link -> downloadCard(link) { linkingCard = false; open = false } },
+            download = { link -> downloadCard(link) { linkingCard = false; close() } },
             close = { linkingCard = false },
         )
         return
@@ -153,6 +155,23 @@ internal fun <T : Any> CharacterLibraryPicker(
         manageRoles { managingRoles = false }
         return
     }
+    var worldInfoId by rememberSaveable { mutableStateOf<String?>(null) }
+    val worldId = worldInfoId
+    if (worldId != null) {
+        key(worldId) {
+            SavedCardWorldInfoDialog(
+                labels = worldLabels(),
+                scopeDescription = labels.worldInfoScope,
+                loadError = labels.list.error,
+                saveError = labels.worldInfoSaveError,
+                load = { loadEditor(worldId) },
+                edit = { contentId, change -> editLore(worldId, contentId, change) },
+                close = { worldInfoId = null },
+            )
+        }
+        return
+    }
+
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var submittedAtRevision by rememberSaveable { mutableStateOf<Int?>(null) }
     val savedId = editingId
@@ -237,7 +256,7 @@ internal fun <T : Any> CharacterLibraryPicker(
             close = { chatHistoryKey = null },
             open = { chat ->
                 chatHistoryKey = null
-                open = false
+                close()
                 openChat(chat)
             },
         )
@@ -272,7 +291,7 @@ internal fun <T : Any> CharacterLibraryPicker(
             },
             startChat = if (character != null && details?.isSuccess == true && enabled) ({
                 viewingKey = null
-                open = false
+                close()
                 select(character)
             }) else null,
             close = { viewingKey = null },
@@ -281,7 +300,7 @@ internal fun <T : Any> CharacterLibraryPicker(
     }
 
     AlertDialog(
-        onDismissRequest = { if (!removing) open = false },
+        onDismissRequest = { if (!removing) close() },
         modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(0.92f),
         properties = DialogProperties(usePlatformDefaultWidth = false),
         title = { Text(labels.title) },
@@ -295,7 +314,7 @@ internal fun <T : Any> CharacterLibraryPicker(
                     enabled = enabled && !removing,
                     loadPortrait = loadPortrait,
                     sourceLabel = sourceLabel,
-                    choose = { character -> open = false; select(character) },
+                    choose = { character -> close(); select(character) },
                     modifier = Modifier.weight(1f, fill = false),
                     header = {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -321,7 +340,7 @@ internal fun <T : Any> CharacterLibraryPicker(
                                         )
                                         DropdownMenuItem(
                                             text = { Text(labels.pasteCard) },
-                                            onClick = { importMenuOpen = false; removalFailed = false; pasteCard { open = false } },
+                                            onClick = { importMenuOpen = false; removalFailed = false; pasteCard(close) },
                                         )
                                         DropdownMenuItem(
                                             text = { Text(labels.cardLink.title) },
@@ -353,7 +372,7 @@ internal fun <T : Any> CharacterLibraryPicker(
                         }) else null,
                         importHistory = {
                             removalFailed = false
-                            importHistory(character) { open = false }
+                            importHistory(character, close)
                         },
                         export = { removalFailed = false; exportCard(character) },
                         editLabel = editLabels.title,
@@ -365,6 +384,7 @@ internal fun <T : Any> CharacterLibraryPicker(
                             removalFailed = false
                             saveRecentCard(character)
                         }),
+                        editWorldInfo = if (character.saved) ({ worldInfoId = character.id }) else null,
                         setPortrait = if (character.saved) ({ setPortrait(character) }) else null,
                         remove = if (character.saved) ({ pendingRemoval = character }) else null,
                     )
@@ -379,7 +399,7 @@ internal fun <T : Any> CharacterLibraryPicker(
             }
         },
         confirmButton = {
-            TextButton(onClick = { open = false }, enabled = !removing, modifier = Modifier.heightIn(min = 48.dp)) {
+            TextButton(onClick = close, enabled = !removing, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(labels.close)
             }
         },
@@ -577,6 +597,7 @@ private fun CharacterFileMenu(
     export: () -> Unit,
     editLabel: String,
     edit: (() -> Unit)?,
+    editWorldInfo: (() -> Unit)?,
     setPortrait: (() -> Unit)?,
     save: (() -> Unit)?,
     remove: (() -> Unit)?,
@@ -605,6 +626,11 @@ private fun CharacterFileMenu(
                 text = { Text(editLabel) },
                 enabled = enabled,
                 onClick = { open = false; edit() },
+            )
+            if (editWorldInfo != null) DropdownMenuItem(
+                text = { Text(labels.worldInfo) },
+                enabled = enabled,
+                onClick = { open = false; editWorldInfo() },
             )
             if (setPortrait != null) DropdownMenuItem(
                 text = { Text(labels.setPortrait) },

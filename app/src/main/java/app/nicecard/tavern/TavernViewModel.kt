@@ -268,17 +268,8 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     fun editCharacter(details: CharacterDetails, alternateGreetings: List<String>?, onSaved: () -> Unit) =
         changeCharacterCard(R.string.error_character_edit, onSaved) { CharacterCards.edit(it, details, alternateGreetings) }
 
-    fun setEmbeddedLoreEnabled(index: Int, enabled: Boolean) =
-        changeCharacterCard(R.string.error_embedded_world_info_save) { CharacterCards.setEmbeddedLoreEnabled(it, index, enabled) }
-
-    fun editEmbeddedLore(index: Int, details: WorldInfoEntryDetails, onSaved: () -> Unit) =
-        changeCharacterCard(R.string.error_embedded_world_info_save, onSaved) { CharacterCards.editEmbeddedLore(it, index, details) }
-
-    fun addEmbeddedLore(details: WorldInfoEntryDetails, onSaved: () -> Unit) =
-        changeCharacterCard(R.string.error_embedded_world_info_save, onSaved) { CharacterCards.addEmbeddedLore(it, details) }
-
-    fun removeEmbeddedLore(index: Int, onSaved: () -> Unit) =
-        changeCharacterCard(R.string.error_embedded_world_info_save, onSaved) { CharacterCards.removeEmbeddedLore(it, index) }
+    fun editEmbeddedLore(edit: EmbeddedLoreEdit, onSaved: () -> Unit) =
+        changeCharacterCard(R.string.error_embedded_world_info_save, onSaved) { CharacterCards.applyLoreEdit(it, edit) }
 
     private fun changeCharacterCard(@StringRes error: Int, onSaved: () -> Unit = {}, change: (ByteArray) -> ByteArray) {
         val chat = ui.value.active?.takeIf { it.card != null } ?: return
@@ -400,6 +391,11 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     suspend fun loadLibraryCharacterEditor(id: String) = withContext(Dispatchers.IO) {
         savedCharacters.readForEditing(id)
     }
+
+    suspend fun editLibraryLore(id: String, contentId: String, edit: EmbeddedLoreEdit) =
+        withContext(Dispatchers.IO) {
+            savedCharacters.editLore(id, contentId, edit)
+        }.also { onCharacterSaved() }
 
     fun editSavedLibraryCharacter(id: String, contentId: String, details: CharacterDetails, alternateGreetings: List<String>?) =
         work(R.string.error_character_edit) {
