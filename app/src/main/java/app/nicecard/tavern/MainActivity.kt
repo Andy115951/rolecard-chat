@@ -96,6 +96,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ChatHistory
 import app.nicecard.tavern.ui.PendingReply
+import app.nicecard.tavern.ui.ChatImportResultDialog
+import app.nicecard.tavern.ui.ChatImportResultLabels
 import app.nicecard.tavern.ui.LibraryRestoreDialog
 import app.nicecard.tavern.ui.LibraryRestoreLabels
 import app.nicecard.tavern.ui.ChatOption
@@ -307,12 +309,12 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
     }
     var historySourceId by rememberSaveable { mutableStateOf<String?>(null) }
     var historyLibraryId by rememberSaveable { mutableStateOf<String?>(null) }
-    val historyPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    val historyPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         val sourceId = historySourceId
         val libraryId = historyLibraryId
         historySourceId = null
         historyLibraryId = null
-        if (uri != null) tavern.importConversation(uri, sourceId, libraryId)
+        tavern.importConversations(uris, sourceId, libraryId)
     }
     fun pickHistory(sourceId: String? = null, libraryId: String? = null) {
         historySourceId = sourceId
@@ -338,7 +340,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
     var archivedOnly by rememberSaveable { mutableStateOf(false) }
     var showCreateCharacter by rememberSaveable { mutableStateOf(false) }
     val readyForShare = !state.working && !state.streaming && !state.showConnection &&
-        state.imported == null && state.libraryRestore == null && !showCreateCharacter
+        state.imported == null && state.libraryRestore == null && state.chatImportResult == null && !showCreateCharacter
     LaunchedEffect(pendingShared, readyForShare, state.sharedCardLink) {
         if (pendingShared != null && readyForShare && state.sharedCardLink == null &&
             tavern.importSharedDocument(pendingShared.uri, pendingShared.mimeType) != null
@@ -525,6 +527,29 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
             error = state.error?.takeIf { it == R.string.error_library_restore }?.let { stringResource(it) },
             cancel = tavern::dismissLibraryRestore,
             confirm = tavern::confirmLibraryRestore,
+        )
+    }
+    state.chatImportResult?.let { result ->
+        LaunchedEffect(result) {
+            if (state.active == null && result.added > 0) showArchive(false)
+        }
+        ChatImportResultDialog(
+            result,
+            ChatImportResultLabels(
+                title = stringResource(R.string.chat_import_result_title),
+                summary = stringResource(R.string.chat_import_result_summary, result.added, result.failures.size),
+                fileIssue = {
+                    val label = when (it) {
+                        ChatImportIssue.ReadFailed -> R.string.chat_import_file_read_failed
+                        ChatImportIssue.SaveFailed -> R.string.chat_import_file_save_failed
+                        ChatImportIssue.LibraryBackup -> R.string.chat_import_file_library
+                    }
+                    context.getString(label)
+                },
+                unnamedFile = stringResource(R.string.chat_import_unnamed_file),
+                close = stringResource(R.string.close_models),
+            ),
+            tavern::dismissChatImportResult,
         )
     }
     state.sharedCardLink?.let { link ->

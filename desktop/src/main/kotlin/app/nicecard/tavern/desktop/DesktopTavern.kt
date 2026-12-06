@@ -14,6 +14,7 @@ import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.ChatGeneration
 import app.nicecard.tavern.ChatDraft
 import app.nicecard.tavern.ChatReadingPosition
+import app.nicecard.tavern.ChatImportResult
 import app.nicecard.tavern.ChatImports
 import app.nicecard.tavern.ChatLibrary
 import app.nicecard.tavern.ChatTurn
@@ -87,6 +88,7 @@ internal data class DesktopState(
     val configurationChatId: UUID? = null,
     val cardSelection: CardSelection? = null,
     val libraryRestore: PendingLibraryRestore? = null,
+    val chatImportResult: ChatImportResult? = null,
     val savedUserRoles: List<UserRole> = emptyList(),
     val pending: ReplyAction? = null,
     val draft: String = "",
@@ -473,22 +475,34 @@ internal class DesktopTavern(
         openNew(withContext(Dispatchers.IO) { storage.create(backup) })
     }
 
-    fun importConversation(path: Path, withCurrentCard: Boolean = false, onOpened: () -> Unit = {}): Job? {
+    fun importConversation(path: Path, withCurrentCard: Boolean = false, onOpened: () -> Unit = {}): Job? =
+        importConversations(listOf(path), withCurrentCard, onOpened)
+
+    fun importConversations(paths: List<Path>, withCurrentCard: Boolean = false, onOpened: () -> Unit = {}): Job? {
         val source = if (withCurrentCard) {
             state.value.active?.backup?.takeIf { it.originalCard != null } ?: return null
         } else null
-        return importFromFile(path, source?.let { { it } }, onOpened)
+        return importFromFiles(paths, source?.let { { it } }, onOpened)
     }
 
     fun importLibraryHistory(path: Path, character: LibraryCharacter<SessionSummary>, onOpened: () -> Unit = {}) =
-        importFromFile(path, readCharacterSource = {
+        importLibraryHistories(listOf(path), character, onOpened)
+
+    fun importLibraryHistories(paths: List<Path>, character: LibraryCharacter<SessionSummary>, onOpened: () -> Unit = {}) =
+        importFromFiles(paths, readCharacterSource = {
             if (character.saved) ChatBackup(storage.savedCharacters.read(character.id), emptyList())
             else storage.open(requireNotNull(character.source).id).backup.also {
                 check(characterCardId(requireNotNull(it.originalCard)) == character.id)
             }
         }, onOpened = onOpened)
 
-    private fun importFromFile(path: Path, readCharacterSource: (() -> ChatBackup)?, onOpened: () -> Unit): Job? {
+    private fun importFromFiles(
+        paths: List<Path>,
+        readCharacterSource: (() -> ChatBackup)?,
+        onOpened: () -> Unit,
+    ): Job? {
+        val files = paths.distinct()
+        if (files.isEmpty()) return null
         val error = if (readCharacterSource == null) {
             tr(
                 "Couldn’t import this chat. Choose a NiceCard ZIP backup or a one-on-one SillyTavern JSONL file up to 8 MB.",
@@ -498,6 +512,18 @@ internal class DesktopTavern(
             sillyTavernHistoryImportError()
         }
         return work(error) {
+            val path = files.singleOrNull()
+            if (path == null) {
+                val result = withContext(Dispatchers.IO) {
+                    val source = readCharacterSource?.invoke()
+                    ChatImports.importChats(files, source, { it.fileName?.toString() }, { Files.newInputStream(it) }) {
+                        storage.create(it)
+                    }
+                }
+                if (result.added > 0) refresh()
+                state.update { it.copy(chatImportResult = result) }
+                return@work
+            }
             val backup = withContext(Dispatchers.IO) {
                 val name = path.fileName.toString()
                 Files.newInputStream(path).buffered().use { input ->
@@ -508,10 +534,7 @@ internal class DesktopTavern(
                     }
                     val source = readCharacterSource?.invoke()
                     if (source == null) ChatImports.read(input, name)
-                    else ChatImports.readSillyTavern(input, name, requireNotNull(source.originalCard)).copy(
-                        userName = source.userName, worldInfo = source.worldInfo, userPersona = source.userPersona,
-                        replyInstructions = source.replyInstructions,
-                    )
+                    else ChatImports.readForCharacter(input, name, source)
                 }
             } ?: return@work
             if (!drafts.flush()) return@work
@@ -520,6 +543,8 @@ internal class DesktopTavern(
             feedback(tr("Opened as a new conversation.", "已导入为新会话。"))
         }
     }
+
+    fun dismissChatImportResult() = state.update { it.copy(chatImportResult = null) }
 
     fun dismissLibraryRestore() {
         if (!state.value.busy) state.update { it.copy(libraryRestore = null, feedback = null) }

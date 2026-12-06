@@ -371,6 +371,12 @@
     <string name="export_sillytavern_history">导出酒馆聊天</string>
     <string name="export_markdown">导出 Markdown</string>
     <string name="export_card">导出角色卡</string>
+    <string name="chat_import_result_title">聊天导入结果</string>
+    <string name="chat_import_result_summary">已导入 %1$d 个 · 已跳过 %2$d 个</string>
+    <string name="chat_import_file_read_failed">请检查文件格式后重试。</string>
+    <string name="chat_import_file_save_failed">保存失败。请检查可用空间后重试。</string>
+    <string name="chat_import_file_library">请单独打开此整库备份，预览并确认恢复。</string>
+    <string name="chat_import_unnamed_file">未命名文件</string>
     <string name="history_imported">已导入为新会话。</string>
     <string name="backup_exported">聊天备份已保存。</string>
     <string name="sillytavern_exported">酒馆聊天已保存。</string>

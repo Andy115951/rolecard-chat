@@ -80,6 +80,7 @@ internal data class TavernState(
     val active: ActiveChat? = null,
     val imported: CardImport? = null,
     val libraryRestore: PendingLibraryRestore? = null,
+    val chatImportResult: ChatImportResult? = null,
     val sharedCardLink: HttpUrl? = null,
     val savedUserRoles: List<UserRole> = emptyList(),
     val showConnection: Boolean = false,
@@ -496,11 +497,44 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
-    fun importConversation(uri: Uri, cardConversationId: String?, libraryCardId: String?) = work(
-        if (cardConversationId == null && libraryCardId == null) R.string.error_import_history
-        else R.string.error_import_sillytavern_history,
-    ) {
-        importHistory(uri, cardConversationId, libraryCardId)
+    fun importConversations(uris: List<Uri>, cardConversationId: String?, libraryCardId: String?): Job? {
+        val files = uris.distinct()
+        if (files.isEmpty()) return null
+        val withCharacter = cardConversationId != null || libraryCardId != null
+        val error = if (withCharacter) R.string.error_import_sillytavern_history else R.string.error_import_history
+        return work(error) {
+            val single = files.singleOrNull()
+            if (single != null) {
+                importHistory(single, cardConversationId, libraryCardId)
+            } else {
+                val result = withContext(Dispatchers.IO) {
+                    val character = if (withCharacter) readImportCharacter(cardConversationId, libraryCardId) else null
+                    ChatImports.importChats(files, character, ::documentName, ::openHistory) { backup ->
+                        val card = backup.originalCard?.let(CharacterCards::read)
+                        withContext(NonCancellable) { storage.create(backup, card) }
+                    }
+                }
+                if (result.added > 0) refreshConversations()
+                mutable.update { it.copy(chatImportResult = result) }
+            }
+        }
+    }
+
+    private fun openHistory(uri: Uri) = requireNotNull(app.contentResolver.openInputStream(uri))
+
+    private suspend fun readImportCharacter(cardConversationId: String?, libraryCardId: String?): ChatBackup {
+        val source = cardConversationId?.let { requireNotNull(storage.dao.conversation(it)) }
+        val bytes = if (source == null) savedCharacters.read(requireNotNull(libraryCardId))
+        else requireNotNull(readCardBytes(source)).also {
+            if (libraryCardId != null) check(characterCardId(it) == libraryCardId)
+        }
+        return ChatBackup(
+            bytes, emptyList(),
+            userName = source?.userName.orEmpty(),
+            worldInfo = source?.let { storage.worldInfo(it.id) },
+            userPersona = source?.userPersona.orEmpty(),
+            replyInstructions = source?.replyInstructions.orEmpty(),
+        )
     }
 
     private suspend fun importHistory(
@@ -511,29 +545,16 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     ) {
         val withCharacter = cardConversationId != null || libraryCardId != null
         val imported = withContext(Dispatchers.IO) {
-            val resolver = app.contentResolver
             val name = filename ?: documentName(uri)
-            requireNotNull(resolver.openInputStream(uri)).buffered().use { input ->
+            openHistory(uri).buffered().use { input ->
                 if (!withCharacter && ChatLibrary.matches(input)) {
                     val preview = PendingLibraryRestore(uri, name, ChatLibrary.readOverview(input))
                     mutable.update { it.copy(libraryRestore = preview) }
                     return@withContext null
                 }
-                val backup = if (!withCharacter) {
-                    ChatImports.read(input, name)
-                } else {
-                    val source = cardConversationId?.let { requireNotNull(storage.dao.conversation(it)) }
-                    val bytes = if (source == null) savedCharacters.read(requireNotNull(libraryCardId))
-                    else requireNotNull(readCardBytes(source)).also {
-                        if (libraryCardId != null) check(characterCardId(it) == libraryCardId)
-                    }
-                    ChatImports.readSillyTavern(input, name, bytes).copy(
-                        userName = source?.userName.orEmpty(),
-                        worldInfo = source?.let { storage.worldInfo(it.id) },
-                        userPersona = source?.userPersona.orEmpty(),
-                        replyInstructions = source?.replyInstructions.orEmpty(),
-                    )
-                }
+                val backup = if (withCharacter) {
+                    ChatImports.readForCharacter(input, name, readImportCharacter(cardConversationId, libraryCardId))
+                } else ChatImports.read(input, name)
                 backup to backup.originalCard?.let(CharacterCards::read)
             }
         }
@@ -541,6 +562,8 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         openCreatedChat(backup, card)
         mutable.update { it.copy(notice = R.string.history_imported) }
     }
+
+    fun dismissChatImportResult() = mutable.update { it.copy(chatImportResult = null) }
 
     fun dismissLibraryRestore() {
         if (!ui.value.working) mutable.update { it.copy(libraryRestore = null, error = null) }

@@ -11,6 +11,9 @@ import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatDraft
 import app.nicecard.tavern.ChatReadingPosition
 import app.nicecard.tavern.ChatExportFormat
+import app.nicecard.tavern.ChatImportFailure
+import app.nicecard.tavern.ChatImportIssue
+import app.nicecard.tavern.ChatImportResult
 import app.nicecard.tavern.ChatImports
 import app.nicecard.tavern.ChatLibrary
 import app.nicecard.tavern.ChatPreviewAction
@@ -1539,6 +1542,74 @@ class DesktopTavernTest {
             restarted.removeConnection(next.id)
             withTimeout(5_000) { restarted.state.first { !it.busy && it.connection == null } }
             assertTrue(keys.load().entries.isEmpty())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun batchImportsKeepTheSourceAndReportFilesThatNeedAttention() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val store = DesktopStorage(root.resolve("conversations"))
+        val card = CharacterCards.create("Iona", "Keeps fictional maps.", "The archive is open.")
+        val source = store.create(
+            ChatBackup(
+                card, listOf(ChatTurn("assistant", "The archive is open.")), title = "Original",
+                userName = "Mira", userPersona = "A fictional visitor.",
+                worldInfo = WorldInfo.create("Archive lore"), replyInstructions = "Use short sentences.",
+            ),
+        )
+        val first = Files.writeString(root.resolve("Blue map.jsonl"), """
+            {"is_user":true,"mes":"Where is the map?"}
+            {"name":"Iona","is_user":false,"mes":"On the desk.","swipe_id":1,"swipes":["Upstairs.","On the desk."]}
+        """.trimIndent())
+        val second = Files.writeString(root.resolve("Red map.jsonl"), """{"is_user":true,"mes":"Is the map folded?"}""")
+        val invalid = Files.writeString(root.resolve("Unreadable.jsonl"), "an unrelated document")
+        val library = root.resolve("Whole library.zip")
+        store.exportLibrary(library)
+        val chatZip = root.resolve("Individual chat.zip")
+        val zipBackup = ChatBackup(null, listOf(ChatTurn("user", "Is the door open?")), title = "Door")
+        Files.newOutputStream(chatZip).use { ChatBackups.write(it, zipBackup) }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, store, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            requireNotNull(tavern.open(source.summary.id)).join()
+            tavern.draft("Keep my fictional draft.")
+            val failures = listOf(
+                ChatImportFailure("Unreadable.jsonl", ChatImportIssue.ReadFailed),
+                ChatImportFailure("Whole library.zip", ChatImportIssue.LibraryBackup),
+            )
+
+            requireNotNull(tavern.importConversations(listOf(first, invalid, library, chatZip, first))).join()
+            assertEquals(ChatImportResult(2, failures), tavern.state.value.chatImportResult)
+            assertNull(tavern.state.value.libraryRestore)
+            val firstBatch = store.list().associateBy { it.title }
+            assertEquals(setOf("Original", "Blue map", "Door"), firstBatch.keys)
+            assertNull(store.open(firstBatch.getValue("Blue map").id).backup.originalCard)
+            assertEquals(zipBackup.turns, store.open(firstBatch.getValue("Door").id).backup.turns)
+            tavern.dismissChatImportResult()
+
+            requireNotNull(tavern.importConversations(listOf(first, second), withCurrentCard = true)).join()
+            assertEquals(ChatImportResult(2, emptyList()), tavern.state.value.chatImportResult)
+            val added = store.list().filter { it.id !in firstBatch.values.map(SessionSummary::id) }
+                .map { store.open(it.id) }
+            assertEquals(setOf("Blue map", "Red map"), added.map { it.summary.title }.toSet())
+            for (chat in added) {
+                assertArrayEquals(card, chat.backup.originalCard)
+                assertEquals("Mira", chat.backup.userName)
+                assertEquals("A fictional visitor.", chat.backup.userPersona)
+                assertEquals("Use short sentences.", chat.backup.replyInstructions)
+                assertEquals("Archive lore", chat.backup.worldInfo?.name)
+                assertEquals("user", chat.backup.turns.first().role)
+            }
+            assertEquals(listOf("Upstairs.", "On the desk."), added.single { it.summary.title == "Blue map" }.backup.alternatives[1])
+            assertEquals(source.summary.id, tavern.state.value.active?.summary?.id)
+            assertEquals("Keep my fictional draft.", tavern.state.value.draft)
+            assertEquals(source.backup.turns, store.open(source.summary.id).backup.turns)
+            tavern.dismissChatImportResult()
+            assertNull(tavern.state.value.chatImportResult)
         } finally {
             scope.cancel()
         }

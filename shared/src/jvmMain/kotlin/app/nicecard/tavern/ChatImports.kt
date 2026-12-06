@@ -1,8 +1,17 @@
 package app.nicecard.tavern
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import org.json.JSONObject
 import org.json.JSONTokener
 import java.io.InputStream
+import kotlin.coroutines.cancellation.CancellationException
+
+enum class ChatImportIssue { ReadFailed, SaveFailed, LibraryBackup }
+
+data class ChatImportFailure(val filename: String?, val issue: ChatImportIssue)
+
+data class ChatImportResult(val added: Int, val failures: List<ChatImportFailure>)
 
 object ChatImports {
     private const val MAX_JSONL_BYTES = 8 * 1024 * 1024
@@ -13,6 +22,54 @@ object ChatImports {
             input.read() == 0x03 && input.read() == 0x04
         input.reset()
         if (zip) ChatBackups.read(input) else readSillyTavern(input, filename)
+    }
+
+    fun readForCharacter(source: InputStream, filename: String?, character: ChatBackup): ChatBackup =
+        readSillyTavern(source, filename, requireNotNull(character.originalCard)).copy(
+            userName = character.userName,
+            worldInfo = character.worldInfo,
+            userPersona = character.userPersona,
+            replyInstructions = character.replyInstructions,
+        )
+
+    suspend fun <T> importChats(
+        files: List<T>,
+        character: ChatBackup?,
+        filename: (T) -> String?,
+        open: (T) -> InputStream,
+        save: suspend (ChatBackup) -> Unit,
+    ): ChatImportResult {
+        var added = 0
+        val failures = mutableListOf<ChatImportFailure>()
+        for (file in files) {
+            currentCoroutineContext().ensureActive()
+            val name = filename(file)
+            val backup = try {
+                open(file).buffered().use { input ->
+                    when {
+                        ChatLibrary.matches(input) -> null
+                        character != null -> readForCharacter(input, name, character)
+                        else -> read(input, name)
+                    }
+                }
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                failures += ChatImportFailure(name, ChatImportIssue.ReadFailed)
+                continue
+            }
+            if (backup == null) {
+                failures += ChatImportFailure(name, ChatImportIssue.LibraryBackup)
+                continue
+            }
+            try {
+                save(backup)
+                added++
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                failures += ChatImportFailure(name, ChatImportIssue.SaveFailed)
+            }
+        }
+        return ChatImportResult(added, failures)
     }
 
     fun readSillyTavern(source: InputStream, filename: String?, originalCard: ByteArray? = null): ChatBackup = source.use {

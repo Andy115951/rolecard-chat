@@ -98,6 +98,9 @@ import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ChatHistory
 import app.nicecard.tavern.ui.PendingReply
+import app.nicecard.tavern.ChatImportIssue
+import app.nicecard.tavern.ui.ChatImportResultDialog
+import app.nicecard.tavern.ui.ChatImportResultLabels
 import app.nicecard.tavern.ui.LibraryRestoreDialog
 import app.nicecard.tavern.ui.LibraryRestoreLabels
 import app.nicecard.tavern.ui.ChatOption
@@ -378,11 +381,12 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                             },
                             downloadCard = tavern::downloadCard,
                             importHistory = { character, onOpened ->
-                                chooseFile(tr("Import SillyTavern chat", "导入酒馆聊天"), sillyTavernHistoryFilter())?.let { path ->
-                                    tavern.importLibraryHistory(path, character) {
-                                        onOpened()
-                                        showNewChat()
-                                    }
+                                val files = choosePaths(
+                                    tr("Import SillyTavern chat", "导入酒馆聊天"), sillyTavernHistoryFilter(), multiple = true,
+                                )
+                                tavern.importLibraryHistories(files, character) {
+                                    onOpened()
+                                    showNewChat()
                                 }
                             },
                             exportCard = { character ->
@@ -431,14 +435,14 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                     ) { Text(tr("Import character card", "导入角色卡")) }
                     TextButton(
                         onClick = {
-                            chooseFile(
+                            val files = choosePaths(
                                 tr("Import chat or backup", "导入聊天或备份"),
                                 FileNameExtensionFilter(tr("Chat files (ZIP, JSONL)", "聊天文件（ZIP、JSONL）"), "zip", "jsonl"),
-                            )?.let {
-                                tavern.importConversation(it) {
-                                    search = ""
-                                    showNewChat()
-                                }
+                                multiple = true,
+                            )
+                            tavern.importConversations(files) {
+                                search = ""
+                                showNewChat()
                             }
                         },
                         enabled = interactive,
@@ -620,6 +624,38 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                     archivedOnly = false
                 }
             },
+        )
+    }
+    state.chatImportResult?.let { result ->
+        LaunchedEffect(result) {
+            if (result.added > 0 && (active == null || showList)) {
+                search = ""
+                archivedOnly = false
+            }
+        }
+        ChatImportResultDialog(
+            result,
+            ChatImportResultLabels(
+                title = tr("Chat import results", "聊天导入结果"),
+                summary = tr(
+                    "Imported ${result.added} · Skipped ${result.failures.size}",
+                    "已导入 ${result.added} 个 · 已跳过 ${result.failures.size} 个",
+                ),
+                fileIssue = {
+                    when (it) {
+                        ChatImportIssue.ReadFailed -> tr("Check the file format and try again.", "请检查文件格式后重试。")
+                        ChatImportIssue.SaveFailed -> tr(
+                            "Couldn’t save this chat. Check available storage and try again.", "保存失败。请检查可用空间后重试。",
+                        )
+                        ChatImportIssue.LibraryBackup -> tr(
+                            "Open this library backup on its own to review and restore it.", "请单独打开此整库备份，预览并确认恢复。",
+                        )
+                    }
+                },
+                unnamedFile = tr("Unnamed file", "未命名文件"),
+                close = tr("Close", "关闭"),
+            ),
+            tavern::dismissChatImportResult,
         )
     }
     state.sessions.firstOrNull { it.id == renameId }?.let { session ->
@@ -1957,8 +1993,9 @@ private fun transferChat(option: ChatOption, tavern: DesktopTavern, active: Desk
             title, FileNameExtensionFilter("Markdown", "md", "markdown"),
             ChatExports.markdownFilename(active.summary.title),
         )?.let { tavern.export(it, ChatExportFormat.Markdown) }
-        ChatOption.ImportSillyTavern -> chooseFile(title, sillyTavernHistoryFilter())
-            ?.let { tavern.importConversation(it, withCurrentCard = true) }
+        ChatOption.ImportSillyTavern -> tavern.importConversations(
+            choosePaths(title, sillyTavernHistoryFilter(), multiple = true), withCurrentCard = true,
+        )
         ChatOption.ExportCard -> {
             val bytes = active.backup.originalCard ?: return
             val extension = CharacterCards.format(bytes).extension
