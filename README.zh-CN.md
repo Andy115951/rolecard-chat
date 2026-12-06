@@ -186,6 +186,10 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 桌面聊天文件保存在应用的 Application Support 目录，连接配置使用 macOS 钥匙串。Android 与 macOS 可以用同一种 ZIP 备份迁移会话。
 
+### 在聊天中发图
+
+打开「发送选项 → 添加图片」，选择不超过 20 MB 的 PNG 或 JPEG。看过缩略图后，可以连同说明一起发送，也可以只发图。点「仅记入会话」可先保存图片，不调用模型。需要回复时，请选择支持图片输入的模型。好人卡会在选定的历史范围内最多带入最近四张图片，「请求预览」可以查看实际会带入哪些图。图片最长边会缩放至最多 1,536 像素，并按 JPEG 保存。草稿和好人卡 ZIP 备份会保留图片，Markdown 导出用文字标出图片位置。 [OpenAI 图片输入](https://developers.openai.com/api/docs/guides/images-vision?api-mode=chat) · [Claude 视觉输入](https://platform.claude.com/docs/en/build-with-claude/vision) · [Gemini 流式 API](https://aistudio.google.com/api-reference/generate-content/stream-generate-content)
+
 ## 迁移会话
 
 想一次迁移多条酒馆会话，可以在 SillyTavern 打开「用户设置 → 账户 → 下载备份」，再在好人卡的「导入聊天或备份」中单独选择这个 ZIP。核对数量后确认导入。角色卡和独立世界书会进入资料库，单聊和群聊会作为新会话加入。同一 ZIP 中有对应文件时，会话会带入原角色卡、该会话关联的世界书或群聊发言名单，并保留文字与回复版本。模型连接需要单独配置。 [SillyTavern 账户备份](https://docs.sillytavern.app/usage/user-settings/#account-management)

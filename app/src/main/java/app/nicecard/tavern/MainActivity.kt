@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -93,6 +94,8 @@ import androidx.core.content.IntentCompat
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nicecard.tavern.ui.ChatComposer
+import app.nicecard.tavern.ui.ChatImagePreview
+import app.nicecard.tavern.ui.DraftImageControls
 import app.nicecard.tavern.ui.SpeakerListDialog
 import app.nicecard.tavern.ui.SpeakerListLabels
 import app.nicecard.tavern.ui.NewGroupChatDialog
@@ -1363,6 +1366,9 @@ private fun ConversationScreen(
     val context = LocalContext.current
     val focus = LocalFocusManager.current
     val composerFocus = remember { FocusRequester() }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { tavern.attachDraftImage(chat.conversation.id, it) }
+    }
     var focusDraft by remember { mutableStateOf(false) }
     var playerDraftOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     LaunchedEffect(focusDraft) {
@@ -1473,7 +1479,7 @@ private fun ConversationScreen(
                         chat.messages.any { it.speakerName != null } ||
                             chat.replyVariants.values.any { replies -> replies.any { it.speakerName != null } }
                     },
-                    canPreviewRequest = chat.messages.isNotEmpty() || state.draft.isNotBlank(),
+                    canPreviewRequest = chat.messages.isNotEmpty() || state.hasDraft,
                     archived = chat.conversation.isArchived,
                     label = { option -> stringResource(chatOptionLabel(option, chat.conversation)) },
                     onSelect = { option ->
@@ -1568,7 +1574,11 @@ private fun ConversationScreen(
                         message.content,
                         own,
                         labels = messageLabels,
-                        copy = copy,
+                        copy = copy.takeIf { message.content.isNotBlank() },
+                        attachment = message.image?.let { image ->
+                            { ChatImagePreview(image, stringResource(R.string.chat_image), ::decodeChatImage,
+                                Modifier.widthIn(max = 260.dp).fillMaxWidth().height(if (compactHeight) 104.dp else 168.dp)) }
+                        },
                         edit = if (interactive) ({
                             focus.clearFocus()
                             editingId = message.id
@@ -1649,7 +1659,7 @@ private fun ConversationScreen(
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         state.error?.let { error ->
             val actionLabel = when (error) {
-                R.string.error_auth, R.string.error_endpoint, R.string.error_network,
+                R.string.error_auth, R.string.error_endpoint, R.string.error_network, R.string.error_image_input,
                 R.string.error_chat_model_unavailable -> R.string.fix_model_connection
                 R.string.error_generation_rejected, R.string.error_output_limit, R.string.error_request_size -> R.string.generation_settings
                 R.string.interrupted_reply_saved ->
@@ -1683,7 +1693,7 @@ private fun ConversationScreen(
                 enabled = interactive,
                 modifier = Modifier.padding(horizontal = 12.dp).heightIn(min = 48.dp),
             ) {
-                Text(stringResource(if (state.draft.isBlank()) R.string.generate_reply else R.string.reply_to_last_message))
+                Text(stringResource(if (!state.hasDraft) R.string.generate_reply else R.string.reply_to_last_message))
             }
         }
         if (interactive) state.nextSpeaker?.let { speaker ->
@@ -1707,9 +1717,9 @@ private fun ConversationScreen(
                     if (state.usingPreferredSpeaker) R.string.restore_reply_character else R.string.clear_reply_character,
                 ),
                 clear = tavern::clearReplyCharacter,
-                replyLabel = stringResource(if (state.draft.isBlank()) R.string.reply_now else R.string.reply_to_last_message),
-                replyInOptions = state.draft.isNotBlank(),
-                reply = if (chat.messages.isNotEmpty() && (state.draft.isBlank() || waitingForReply)) ({
+                replyLabel = stringResource(if (!state.hasDraft) R.string.reply_now else R.string.reply_to_last_message),
+                replyInOptions = state.hasDraft,
+                reply = if (chat.messages.isNotEmpty() && (!state.hasDraft || waitingForReply)) ({
                     focus.clearFocus()
                     tavern.send(if (waitingForReply) SendAction.Retry else SendAction.Next)
                 }) else null,
@@ -1740,13 +1750,22 @@ private fun ConversationScreen(
                     { focus.clearFocus(); playerDraftOpen = true }
                 },
                 replyRoundLabel = stringResource(R.string.reply_round),
-                replyRound = if (roundSpeakers.size >= 2 && (chat.messages.isNotEmpty() || state.draft.isNotBlank())) {
+                replyRound = if (roundSpeakers.size >= 2 && (chat.messages.isNotEmpty() || state.hasDraft)) {
                     { focus.clearFocus(); replyRoundOpen = true }
                 } else null,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (compactHeight) 4.dp else 8.dp),
                 committingMessage = state.committingMessage,
                 inputModifier = Modifier.focusRequester(composerFocus),
                 maxVisibleLines = if (compactHeight) 2 else 4,
+                image = DraftImageControls(
+                    selected = state.draftImage,
+                    chooseLabel = stringResource(if (state.draftImage == null) R.string.add_chat_image else R.string.replace_chat_image),
+                    removeLabel = stringResource(R.string.remove_chat_image),
+                    choose = { focus.clearFocus(); imagePicker.launch(arrayOf("image/jpeg", "image/png")) },
+                    remove = { tavern.removeDraftImage(chat.conversation.id) },
+                    preview = { image -> ChatImagePreview(image, stringResource(R.string.chat_image), ::decodeChatImage,
+                        Modifier.size(if (compactHeight) 48.dp else 56.dp)) },
+                ),
             )
         }
     }
@@ -1783,7 +1802,7 @@ private fun ConversationScreen(
         labels = ReplyRoundLabels(
             title = stringResource(R.string.reply_round),
             instructions = stringResource(R.string.reply_round_instructions),
-            draftWillSend = if (state.draft.isNotBlank()) stringResource(R.string.reply_round_send_draft) else null,
+            draftWillSend = if (state.hasDraft) stringResource(R.string.reply_round_send_draft) else null,
             originalCharacter = stringResource(R.string.reply_round_original_character),
             confirm = { context.getString(R.string.reply_round_start, it) },
             cancel = stringResource(R.string.cancel),
@@ -2033,9 +2052,10 @@ private fun ConversationScreen(
             unavailable = stringResource(R.string.preview_unavailable),
             close = stringResource(R.string.preview_close),
         ),
-        actions = chatPreviewActions(chat.messages.map(Message::toTurn), state.draft),
+        actions = chatPreviewActions(chat.messages.map(Message::toTurn), state.draft, state.draftImage),
         load = { tavern.requestPreview(state, it) },
         close = { requestPreviewOpen = false },
+        imagePreview = { image -> ChatImagePreview(image, stringResource(R.string.chat_image), ::decodeChatImage, Modifier.size(88.dp)) },
     )
     if (generationOpen) GenerationSettingsDialog(
         initial = chat.conversation.generationSettings(),

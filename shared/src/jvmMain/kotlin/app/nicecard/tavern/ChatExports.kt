@@ -9,7 +9,12 @@ private const val SILLY_TAVERN_GROUP_HEADER_NAME = "unused"
 
 enum class ChatExportFormat { Backup, SillyTavern, SillyTavernGroup, Markdown, OriginalCard }
 
-data class MarkdownExportLabels(val title: String = "Chat", val user: String = "You", val assistant: String = "Assistant")
+data class MarkdownExportLabels(
+    val title: String = "Chat",
+    val user: String = "You",
+    val assistant: String = "Assistant",
+    val image: String = "Image attached",
+)
 
 object ChatExports {
     fun write(
@@ -44,6 +49,8 @@ object ChatExports {
             for (turn in backup.turns) {
                 val speaker = turn.speakerName ?: if (turn.role == "user") user else assistant
                 writer.appendLine().append("**").append(speaker.markdownLabel()).append("**").appendLine().appendLine()
+                if (turn.images.isNotEmpty()) writer.append("> [").append(labels.image).appendLine("]")
+                if (turn.content.isEmpty() && turn.images.isNotEmpty()) continue
                 // Quoting each turn keeps an unclosed code fence inside its own message.
                 for (line in turn.content.lineSequence()) {
                     writer.append('>')
@@ -81,7 +88,7 @@ object ChatExports {
                     .put("name", if (group) speaker else defaultName)
                     .put("is_user", isUser)
                     .put("is_system", false)
-                    .put("mes", turn.content)
+                    .put("mes", turn.content.ifEmpty { if (turn.images.isEmpty()) "" else "[Image attached]" })
                     .put("extra", sillyTavernExtra(speaker))
                 val replies = backup.versionsAt(index)
                 if (replies.isNotEmpty()) {

@@ -2,6 +2,8 @@ package app.nicecard.tavern.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
@@ -12,6 +14,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,7 +26,17 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import app.nicecard.tavern.ChatImage
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
+
+data class DraftImageControls(
+    val selected: ChatImage?,
+    val chooseLabel: String,
+    val removeLabel: String,
+    val choose: () -> Unit,
+    val remove: () -> Unit,
+    val preview: @Composable (ChatImage) -> Unit,
+)
 
 @Composable
 fun ChatComposer(
@@ -46,38 +59,53 @@ fun ChatComposer(
     maxVisibleLines: Int = 4,
     replyRoundLabel: String = "",
     replyRound: (() -> Unit)? = null,
+    image: DraftImageControls? = null,
 ) {
-    Row(
-        modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        MessageInput(
-            value = draft,
-            onValueChange = changeDraft,
-            label = fieldLabel,
-            lengthWarning = lengthWarning,
-            modifier = Modifier.weight(1f).then(inputModifier),
-            maxLines = maxVisibleLines,
-            enabled = !working && !committingMessage,
-        )
-        val canSubmit = !working && !committingMessage && draft.isNotBlank()
-        SendOptions(
-            label = optionsLabel,
-            addWithoutReplyLabel = addWithoutReplyLabel,
-            enabled = !working && !committingMessage && !generating && (canSubmit || draftReply != null || replyRound != null),
-            addWithoutReply = addWithoutReply.takeIf { canSubmit },
-            draftReplyLabel = draftReplyLabel,
-            draftReply = draftReply,
-            replyRoundLabel = replyRoundLabel,
-            replyRound = replyRound,
-        )
-        Button(
-            onClick = onAction,
-            enabled = generating || canSubmit,
-            modifier = Modifier.heightIn(min = 48.dp),
+    val enabled = !working && !committingMessage
+    val canSubmit = enabled && (draft.isNotBlank() || image?.selected != null)
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        image?.selected?.let { selected ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                image.preview(selected)
+                TextButton(
+                    onClick = image.remove,
+                    enabled = enabled && !generating,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(image.removeLabel) }
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(actionLabel)
+            MessageInput(
+                value = draft,
+                onValueChange = changeDraft,
+                label = fieldLabel,
+                lengthWarning = lengthWarning,
+                modifier = Modifier.weight(1f).then(inputModifier),
+                maxLines = maxVisibleLines,
+                enabled = enabled,
+            )
+            SendOptions(
+                label = optionsLabel,
+                addWithoutReplyLabel = addWithoutReplyLabel,
+                enabled = enabled && !generating && (canSubmit || draftReply != null || replyRound != null || image != null),
+                addWithoutReply = addWithoutReply.takeIf { canSubmit },
+                draftReplyLabel = draftReplyLabel,
+                draftReply = draftReply,
+                replyRoundLabel = replyRoundLabel,
+                replyRound = replyRound,
+                image = image,
+            )
+            Button(
+                onClick = onAction,
+                enabled = generating || canSubmit,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(actionLabel)
+            }
         }
     }
 }
@@ -92,6 +120,7 @@ private fun SendOptions(
     draftReply: (() -> Unit)?,
     replyRoundLabel: String,
     replyRound: (() -> Unit)?,
+    image: DraftImageControls?,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
@@ -114,6 +143,7 @@ private fun SendOptions(
                     },
                 )
             }
+            if (image != null) Option(image.chooseLabel, image.choose)
             if (replyRound != null) Option(replyRoundLabel, replyRound)
             if (draftReply != null) Option(draftReplyLabel, draftReply)
             if (addWithoutReply != null) Option(addWithoutReplyLabel, addWithoutReply)

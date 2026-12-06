@@ -409,6 +409,13 @@
     <string name="send">Send</string>
     <string name="stop">Stop</string>
     <string name="send_options">Send options</string>
+    <string name="add_chat_image">Add image</string>
+    <string name="replace_chat_image">Replace image</string>
+    <string name="remove_chat_image">Remove image</string>
+    <string name="chat_image">Attached image</string>
+    <string name="error_chat_image">Choose a readable PNG or JPEG up to 20 MB.</string>
+    <string name="error_image_input">The model rejected the image request. Try a model that accepts images.</string>
+    <string name="error_image_capacity">This chat has reached its image storage limit. Remove an older image or start a new chat.</string>
     <string name="add_without_reply">Add without reply</string>
     <string name="draft_my_reply">Draft my reply</string>
     <string name="reply_round">Let several characters reply</string>

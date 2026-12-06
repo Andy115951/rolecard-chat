@@ -1,0 +1,109 @@
+package app.nicecard.tavern
+
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.TimeUnit
+
+class ChatImagesTest {
+    private val fictionalJpeg = requireNotNull(javaClass.getResourceAsStream("/fictional-color-card.jpg")).use { it.readBytes() }
+
+    private fun image(marker: Int): ChatImage {
+        val comment = byteArrayOf(0xff.toByte(), 0xfe.toByte(), 0, 3, marker.toByte())
+        return ChatImage.fromJpeg(fictionalJpeg.copyOfRange(0, 2) + comment + fictionalJpeg.copyOfRange(2, fictionalJpeg.size))
+    }
+
+    @Test
+    fun restoresImageOnlyDraftsAndRoundTripsImagesThroughLibraryBackups() = runBlocking {
+        val picture = image(1)
+        val draft = ChatDraft(4, "", beforeDeletion = 6, image = picture)
+        assertEquals(draft, ChatDraft.decode(draft.encode()))
+        assertFalse(draft.isEmpty)
+        assertEquals(ChatDraft(4, "A fictional caption."), ChatDraft.decode("4\nA fictional caption."))
+        val turn = ChatTurn("user", "", bookmarked = true, images = listOf(picture))
+        val backup = ChatBackup(null, listOf(turn, ChatTurn("assistant", "I see a blue detail.")))
+        val file = ByteArrayOutputStream().also {
+            ChatLibrary.write(it, listOf(LibraryChat(10, false))) { backup }
+        }
+        val restored = mutableListOf<ChatBackup>()
+        val overview = ChatLibrary.readOverview(file.toByteArray().inputStream())
+        ChatLibrary.read(file.toByteArray().inputStream(), expectedOverview = overview) { _, item -> restored += item }
+        assertEquals(listOf(backup), restored)
+
+        val guest = ReplyCharacterCard.from(CharacterCards.create("Iona", "Keeps the fictional archive.", ""))
+        val group = backup.copy(
+            savedReplyCharacterIds = setOf(guest.id),
+            preferredReplyCharacterId = guest.id,
+            replyCharacterCards = mapOf(guest.id to guest.metadata),
+        )
+        val groupZip = ByteArrayOutputStream().also { ChatBackups.write(it, group) }
+        val reread = ChatBackups.read(groupZip.toByteArray().inputStream())
+        assertEquals(group.turns, reread.turns)
+        assertEquals(setOf(guest.id), reread.savedReplyCharacterIds)
+        assertEquals(guest.id, reread.preferredReplyCharacterId)
+    }
+
+    @Test
+    fun sendsRecentImagesAndCaptionsWithTheCorrectPartsForEachProvider() = runBlocking {
+        val oldPictures = List(4) { image(it + 2) }
+        val latest = image(6)
+        val history = oldPictures.mapIndexed { index, picture ->
+            ChatTurn("user", "Fictional caption $index", images = listOf(picture))
+        }
+        val prompt = ChatPrompt(null, "", null, "", "", HistoryLength.Standard, "")
+        val allTurns = history + ChatTurn("user", "", images = listOf(latest))
+        for (preset in listOf(ModelPreset.OpenAI, ModelPreset.Anthropic, ModelPreset.Gemini)) {
+            MockWebServer().use { server ->
+                val config = requireNotNull(ModelConnection.parse(preset.address, preset.model, "synthetic-vision-key"))
+                val fixture = when {
+                    config.usesGeminiContent -> "data: " +
+                        """{"candidates":[{"content":{"parts":[{"text":"Blue."}]},"finishReason":"STOP"}]}""" + "\n\n"
+                    config.usesClaudeMessages ->
+                        "data: " + """{"type":"content_block_delta","delta":{"type":"text_delta","text":"Blue."}}""" + "\n\n" +
+                            "data: " + """{"type":"message_delta","delta":{"stop_reason":"end_turn"}}""" + "\n\n" +
+                            "data: " + """{"type":"message_stop"}""" + "\n\n"
+                    else -> "data: " + """{"choices":[{"delta":{"content":"Blue."},"finish_reason":"stop"}]}""" +
+                        "\n\ndata: [DONE]\n\n"
+                }
+                server.enqueue(MockResponse().addHeader("Content-Type", "text/event-stream").setBody(fixture))
+                val model = ModelClient(OkHttpClient.Builder().addInterceptor { chain ->
+                    val request = chain.request()
+                    check(request.url.isHttps && request.url.host == config.address.host)
+                    val url = server.url(request.url.encodedPath).newBuilder().encodedQuery(request.url.encodedQuery).build()
+                    chain.proceed(request.newBuilder().url(url).build())
+                }.build())
+
+                val preview = prompt.preview(history, "", connection = config, draftImage = latest)
+                assertEquals(ChatPreviewAction.Send, preview.action)
+                assertEquals(oldPictures.drop(1) + latest, preview.messages.flatMap(ChatTurn::images))
+                assertEquals(listOf("Blue."), model.reply(config, prompt.request(allTurns)).toList())
+                val payload = JSONObject(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
+                val last = if (config.usesGeminiContent) {
+                    val parts = payload.getJSONArray("contents").getJSONObject(0).getJSONArray("parts")
+                    assertEquals(oldPictures[1].base64, parts.getJSONObject(1).getJSONObject("inlineData").getString("data"))
+                    assertEquals("Fictional caption 1", parts.getJSONObject(2).getString("text"))
+                    parts.getJSONObject(parts.length() - 1).getJSONObject("inlineData").getString("data")
+                } else {
+                    val messages = payload.getJSONArray("messages")
+                    assertEquals("Fictional caption 0", messages.getJSONObject(0).getString("content"))
+                    val part = messages.getJSONObject(messages.length() - 1).getJSONArray("content").getJSONObject(0)
+                    if (config.usesClaudeMessages) {
+                        val source = part.getJSONObject("source")
+                        assertEquals(ChatImage.MIME_TYPE, source.getString("media_type"))
+                        source.getString("data")
+                    } else part.getJSONObject("image_url").getString("url").removePrefix("data:image/jpeg;base64,")
+                }
+                assertEquals(latest.base64, last)
+                assertTrue(preview.messages.last().content.isEmpty())
+            }
+        }
+    }
+}

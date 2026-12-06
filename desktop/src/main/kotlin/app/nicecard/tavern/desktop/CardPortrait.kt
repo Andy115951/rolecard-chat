@@ -3,25 +3,38 @@ package app.nicecard.tavern.desktop
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import app.nicecard.tavern.CharacterCards
+import app.nicecard.tavern.ChatImage
+import app.nicecard.tavern.MAX_CHAT_IMAGE_BYTES
+import app.nicecard.tavern.MAX_CHAT_IMAGE_EDGE
 import app.nicecard.tavern.ui.avatarSampleSize
 import org.jetbrains.skia.Codec
 import org.jetbrains.skia.Data
 import org.jetbrains.skia.EncodedOrigin
+import java.awt.Color
 import java.awt.geom.AffineTransform
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import javax.imageio.IIOImage
 import javax.imageio.ImageIO
+import javax.imageio.ImageWriteParam
 import javax.imageio.stream.MemoryCacheImageInputStream
+import javax.imageio.stream.MemoryCacheImageOutputStream
 
 internal fun decodeCardPortrait(bytes: ByteArray): ImageBitmap? {
     val portrait = CharacterCards.portrait(bytes) ?: return null
+    return decodePhoto(portrait, 256)
+}
+
+internal fun decodeChatImage(image: ChatImage): ImageBitmap? = decodePhoto(image.jpeg(), MAX_CHAT_IMAGE_EDGE)
+
+private fun decodePhoto(bytes: ByteArray, edge: Int): ImageBitmap? {
     return try {
-        MemoryCacheImageInputStream(portrait.inputStream()).use { input ->
+        MemoryCacheImageInputStream(bytes.inputStream()).use { input ->
             val reader = ImageIO.getImageReaders(input).asSequence().firstOrNull() ?: return null
             try {
                 reader.setInput(input, true, true)
-                val sample = avatarSampleSize(reader.getWidth(0), reader.getHeight(0)) ?: return null
+                val sample = avatarSampleSize(reader.getWidth(0), reader.getHeight(0), edge) ?: return null
                 val params = reader.defaultReadParam.apply { setSourceSubsampling(sample, sample, 0, 0) }
                 reader.read(0, params).toComposeImageBitmap()
             } finally {
@@ -33,22 +46,55 @@ internal fun decodeCardPortrait(bytes: ByteArray): ImageBitmap? {
     }
 }
 
-internal fun encodeSelectedPortrait(bytes: ByteArray): ByteArray = MemoryCacheImageInputStream(bytes.inputStream()).use { input ->
+internal fun encodeSelectedPortrait(bytes: ByteArray): ByteArray {
+    val photo = orientedPhoto(bytes, CharacterCards.MAX_PORTRAIT_EDGE)
+    val output = ByteArrayOutputStream()
+    check(ImageIO.write(photo, "png", output))
+    return output.toByteArray().also { require(it.size <= CharacterCards.MAX_PORTRAIT_BYTES) }
+}
+
+internal fun encodeSelectedChatImage(bytes: ByteArray): ChatImage {
+    val photo = orientedPhoto(bytes, MAX_CHAT_IMAGE_EDGE)
+    val flattened = BufferedImage(photo.width, photo.height, BufferedImage.TYPE_INT_RGB)
+    val graphics = flattened.createGraphics()
+    try {
+        graphics.drawImage(photo, 0, 0, Color.WHITE, null)
+    } finally {
+        graphics.dispose()
+    }
+    val writer = ImageIO.getImageWritersByFormatName("jpeg").next()
+    try {
+        val settings = writer.defaultWriteParam.apply { compressionMode = ImageWriteParam.MODE_EXPLICIT }
+        val output = ByteArrayOutputStream()
+        for (quality in listOf(.88f, .76f, .62f, .47f)) {
+            output.reset()
+            settings.compressionQuality = quality
+            MemoryCacheImageOutputStream(output).use { stream ->
+                writer.output = stream
+                writer.write(null, IIOImage(flattened, null, null), settings)
+            }
+            if (output.size() <= MAX_CHAT_IMAGE_BYTES) return ChatImage.fromJpeg(output.toByteArray())
+        }
+        throw IllegalArgumentException("Image is too large after resizing")
+    } finally {
+        writer.dispose()
+    }
+}
+
+private fun orientedPhoto(bytes: ByteArray, edge: Int): BufferedImage =
+    MemoryCacheImageInputStream(bytes.inputStream()).use { input ->
     val reader = requireNotNull(ImageIO.getImageReaders(input).asSequence().firstOrNull())
     try {
         val jpeg = reader.formatName.equals("jpeg", ignoreCase = true)
         require(jpeg || reader.formatName.equals("png", ignoreCase = true))
         reader.setInput(input, true, true)
-        val sample = requireNotNull(avatarSampleSize(reader.getWidth(0), reader.getHeight(0), CharacterCards.MAX_PORTRAIT_EDGE))
+        val sample = requireNotNull(avatarSampleSize(reader.getWidth(0), reader.getHeight(0), edge))
         val params = reader.defaultReadParam.apply { setSourceSubsampling(sample, sample, 0, 0) }
         val image = reader.read(0, params)
         val origin = if (jpeg) Data.makeFromBytes(bytes).use { data ->
             Codec.makeFromData(data).use { it.encodedOrigin }
         } else EncodedOrigin.TOP_LEFT
-        val png = image.forPortrait(origin)
-        val output = ByteArrayOutputStream()
-        check(ImageIO.write(png, "png", output))
-        output.toByteArray().also { require(it.size <= CharacterCards.MAX_PORTRAIT_BYTES) }
+        image.forPortrait(origin)
     } finally {
         reader.dispose()
     }

@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -105,6 +107,8 @@ import app.nicecard.tavern.recentReplySpeakers
 import app.nicecard.tavern.historicalSpeakerNames
 import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.ChatComposer
+import app.nicecard.tavern.ui.ChatImagePreview
+import app.nicecard.tavern.ui.DraftImageControls
 import app.nicecard.tavern.ui.SpeakerListDialog
 import app.nicecard.tavern.ui.SpeakerListLabels
 import app.nicecard.tavern.ui.NewGroupChatDialog
@@ -1178,7 +1182,7 @@ private fun ColumnScope.ChatPane(
                     turns.any { it.speakerName != null } ||
                         active.backup.alternativeSpeakers.values.any { names -> names.any { it != null } }
                 },
-                canPreviewRequest = turns.isNotEmpty() || state.draft.isNotBlank(),
+                canPreviewRequest = turns.isNotEmpty() || state.hasDraft,
                 archived = active.summary.isArchived,
                 label = { chatOptionLabel(it, active.summary) },
                 onSelect = { option ->
@@ -1264,7 +1268,11 @@ private fun ColumnScope.ChatPane(
             val replies = active.backup.alternatives[index].orEmpty()
             MessageBubble(
                 speaker,
-                turn.content, own, messageLabels, copy = copy,
+                turn.content, own, messageLabels, copy = copy.takeIf { turn.content.isNotBlank() },
+                attachment = turn.images.singleOrNull()?.let { image ->
+                    { ChatImagePreview(image, tr("Attached image", "已添加的图片"), ::decodeChatImage,
+                        Modifier.widthIn(max = 260.dp).fillMaxWidth().height(if (compactHeight) 104.dp else 168.dp)) }
+                },
                 edit = if (interactive) ({
                     focus.clearFocus()
                     edit = index
@@ -1344,7 +1352,7 @@ private fun ColumnScope.ChatPane(
             onClick = { focus.clearFocus(); tavern.send(ReplyAction.Retry) },
             modifier = Modifier.heightIn(min = 48.dp),
         ) {
-            Text(if (state.draft.isBlank()) tr("Generate reply", "生成回复") else tr("Reply to last message", "回复上一条消息"))
+            Text(if (!state.hasDraft) tr("Generate reply", "生成回复") else tr("Reply to last message", "回复上一条消息"))
         }
     }
     if (interactive) state.nextSpeaker?.let { speaker ->
@@ -1366,10 +1374,10 @@ private fun ColumnScope.ChatPane(
             clearLabel = if (state.usingPreferredSpeaker) tr("Restore default speaker", "恢复默认发言")
             else tr("Clear", "取消指定"),
             clear = tavern::clearReplyCharacter,
-            replyLabel = if (state.draft.isBlank()) tr("Reply now", "立即回复")
+            replyLabel = if (!state.hasDraft) tr("Reply now", "立即回复")
             else tr("Reply to last message", "回复上一条消息"),
-            replyInOptions = state.draft.isNotBlank(),
-            reply = if (turns.isNotEmpty() && (state.draft.isBlank() || waitingForReply)) ({
+            replyInOptions = state.hasDraft,
+            reply = if (turns.isNotEmpty() && (!state.hasDraft || waitingForReply)) ({
                 focus.clearFocus()
                 tavern.send(if (waitingForReply) ReplyAction.Retry else ReplyAction.Next)
             }) else null,
@@ -1400,13 +1408,26 @@ private fun ColumnScope.ChatPane(
                 { focus.clearFocus(); playerDraftOpen = true }
             },
             replyRoundLabel = tr("Let several characters reply", "让多位角色回复"),
-            replyRound = if (roundSpeakers.size >= 2 && (turns.isNotEmpty() || state.draft.isNotBlank())) {
+            replyRound = if (roundSpeakers.size >= 2 && (turns.isNotEmpty() || state.hasDraft)) {
                 { focus.clearFocus(); replyRoundOpen = true }
             } else null,
             modifier = Modifier.fillMaxWidth(),
             committingMessage = state.committingMessage,
             inputModifier = Modifier.focusRequester(composerFocus),
             maxVisibleLines = if (compactHeight) 2 else 4,
+            image = DraftImageControls(
+                selected = state.draftImage,
+                chooseLabel = if (state.draftImage == null) tr("Add image", "添加图片") else tr("Replace image", "替换图片"),
+                removeLabel = tr("Remove image", "移除图片"),
+                choose = {
+                    focus.clearFocus()
+                    val filter = FileNameExtensionFilter(tr("Images (PNG, JPEG)", "图片（PNG、JPEG）"), "png", "jpg", "jpeg")
+                    chooseFile(tr("Choose an image", "选择图片"), filter)?.let { tavern.attachDraftImage(active.summary.id, it) }
+                },
+                remove = { tavern.removeDraftImage(active.summary.id) },
+                preview = { image -> ChatImagePreview(image, tr("Attached image", "已添加的图片"), ::decodeChatImage,
+                    Modifier.size(if (compactHeight) 48.dp else 56.dp)) },
+            ),
         )
     }
     if (interactive && state.feedback in listOf(generationRejectedError(), outputLimitError(), requestSizeError())) {
@@ -1449,7 +1470,7 @@ private fun ColumnScope.ChatPane(
                 "Select at least two characters in speaking order. Each uses one model request.",
                 "按发言顺序选择至少两位角色，每位角色会请求模型一次。",
             ),
-            draftWillSend = if (state.draft.isNotBlank()) tr(
+            draftWillSend = if (state.hasDraft) tr(
                 "Your draft will be sent before they reply.", "开始后会先发送当前草稿。",
             ) else null,
             originalCharacter = tr("Chat’s character", "会话原角色"),
@@ -1755,9 +1776,10 @@ private fun ColumnScope.ChatPane(
             unavailable = tr("Couldn’t prepare this request preview.", "无法准备此请求预览。"),
             close = tr("Close", "关闭"),
         ),
-        actions = chatPreviewActions(turns, state.draft),
+        actions = chatPreviewActions(turns, state.draft, state.draftImage),
         load = { tavern.requestPreview(state, it) },
         close = { requestPreviewOpen = false },
+        imagePreview = { image -> ChatImagePreview(image, tr("Attached image", "已添加的图片"), ::decodeChatImage, Modifier.size(88.dp)) },
     )
     if (generationOpen) GenerationSettingsDialog(
         initial = active.backup.generationSettings,

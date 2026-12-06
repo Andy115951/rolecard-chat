@@ -15,7 +15,7 @@ private val claudeModelsWithSystemTurns = setOf(
 )
 
 internal fun claudeRequestTurns(turns: List<ChatTurn>, model: String): List<ChatTurn> {
-    val context = modelRequestTurns(turns.filter { it.content.isNotBlank() })
+    val context = modelRequestTurns(turns.filter { it.content.isNotBlank() || it.images.isNotEmpty() })
     val system = mutableListOf<String>()
     val messages = mutableListOf<ChatTurn>()
     val supportsSystemTurns = model in claudeModelsWithSystemTurns
@@ -50,8 +50,20 @@ internal fun claudeRequest(config: ModelConnection, turns: List<ChatTurn>, maxOu
         .put("model", config.model)
         .put("stream", true)
         .put("max_tokens", maxOutputTokens ?: CLAUDE_DEFAULT_MAX_OUTPUT_TOKENS)
-        .put("messages", JSONArray(messages.map { JSONObject().put("role", it.role).put("content", it.content) }))
+        .put("messages", JSONArray(messages.map { JSONObject().put("role", it.role).put("content", claudeContent(it)) }))
         .apply { if (system != null) put("system", system.content) }
+}
+
+private fun claudeContent(turn: ChatTurn): Any {
+    if (turn.images.isEmpty()) return turn.content
+    return JSONArray().apply {
+        for (image in turn.images) {
+            val source = JSONObject().put("type", "base64")
+                .put("media_type", ChatImage.MIME_TYPE).put("data", image.base64)
+            put(JSONObject().put("type", "image").put("source", source))
+        }
+        if (turn.content.isNotBlank()) put(JSONObject().put("type", "text").put("text", turn.content))
+    }
 }
 
 internal fun readClaudeReply(body: ResponseBody, emit: (ReplyUpdate) -> Unit) {

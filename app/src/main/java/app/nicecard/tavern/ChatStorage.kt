@@ -13,6 +13,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.TypeConverter
+import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -74,8 +76,14 @@ internal data class Message(
     val speakerName: String? = null,
     @ColumnInfo(defaultValue = "0") val bookmarked: Boolean = false,
     val replyCharacterId: String? = null,
+    val image: ChatImage? = null,
 ) {
-    fun toTurn() = ChatTurn(role, content, speakerName, bookmarked, replyCharacterId)
+    fun toTurn() = ChatTurn(role, content, speakerName, bookmarked, replyCharacterId, listOfNotNull(image))
+}
+
+internal class MessageImageConverter {
+    @TypeConverter fun encode(image: ChatImage?): String? = image?.base64
+    @TypeConverter fun decode(value: String?): ChatImage? = value?.let(ChatImage::fromBase64)
 }
 
 @Entity(
@@ -207,6 +215,15 @@ internal interface TavernDao {
     @Query("DELETE FROM ReplyVariant WHERE messageId = :messageId AND (content = :content OR :clearAll)")
     suspend fun deleteReplyVariant(messageId: Long, content: String, clearAll: Boolean): Int
 
+    @Query("""
+        SELECT COALESCE(SUM(length(image) * 3 / 4 - CASE
+            WHEN substr(image, -2) = '==' THEN 2
+            WHEN substr(image, -1) = '=' THEN 1
+            ELSE 0 END), 0)
+        FROM Message WHERE conversationId = :id AND image IS NOT NULL
+    """)
+    suspend fun imageBytes(id: String): Long
+
     @Query("SELECT * FROM Message WHERE conversationId = :id ORDER BY id DESC LIMIT 1")
     suspend fun latestMessage(id: String): Message?
 
@@ -302,8 +319,9 @@ internal interface TavernDao {
     entities = [
         Conversation::class, Message::class, ReplyVariant::class, ChatWorldInfo::class, RestoredCardBatch::class, StoredReplyCharacter::class,
     ],
-    version = 21,
+    version = 22,
 )
+@TypeConverters(MessageImageConverter::class)
 internal abstract class TavernDatabase : RoomDatabase() {
     abstract fun dao(): TavernDao
 
@@ -448,6 +466,12 @@ internal abstract class TavernDatabase : RoomDatabase() {
             }
         }
 
+        private val addMessageImages = object : Migration(21, 22) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE Message ADD COLUMN image TEXT")
+            }
+        }
+
         fun get(context: Context): TavernDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, TavernDatabase::class.java, "nicecard.db")
                 .addMigrations(
@@ -455,7 +479,7 @@ internal abstract class TavernDatabase : RoomDatabase() {
                     addWorldInfo, addMemory, addUserPersona, addModelOverride, addPinnedChat, addRestoredCardBatches,
                     addGenerationSettings, addHistoryLength, addReplySpeakers, addReplyInstructions, addDeepSeekThinking,
                     addMessageBookmarks, addReplyCharacters, addPreferredReplyCharacter,
-                    addSavedReplyCharacters, addReplyRoundOrder,
+                    addSavedReplyCharacters, addReplyRoundOrder, addMessageImages,
                 )
                 .build().also { instance = it }
         }
@@ -512,13 +536,12 @@ internal class ChatStorage(private val context: Context) {
         readingPositions.edit().putString(id, position?.encode()).apply()
     }
 
-    fun loadDraft(id: String, afterUserTurn: Int): String =
-        drafts.getString(id, null)?.let(ChatDraft::decode)
-            ?.takeIf { it.matches(afterUserTurn) }?.text.orEmpty()
+    fun loadDraft(id: String, afterUserTurn: Int): ChatDraft? =
+        drafts.getString(id, null)?.let(ChatDraft::decode)?.takeIf { it.matches(afterUserTurn) }
 
     fun saveDraft(id: String, draft: ChatDraft, durable: Boolean = false) {
         val edit = drafts.edit()
-        if (draft.text.isEmpty()) edit.remove(id) else edit.putString(id, draft.encode())
+        if (draft.isEmpty) edit.remove(id) else edit.putString(id, draft.encode())
         if (durable) check(edit.commit()) else edit.apply()
     }
 
@@ -609,6 +632,7 @@ internal class ChatStorage(private val context: Context) {
         )
         require(conversation.isPlain == (bytes == null))
         val file = bytes?.let { originalCard(conversation) }
+        checkChatImageCapacity(backup.turns.sumOf { it.images.singleOrNull()?.size?.toLong() ?: 0L })
         try {
             if (file != null) {
                 file.parentFile?.mkdirs()
@@ -626,6 +650,7 @@ internal class ChatStorage(private val context: Context) {
                     Message(
                         conversationId = conversation.id, role = it.role, content = it.content,
                         speakerName = it.speakerName, bookmarked = it.bookmarked, replyCharacterId = it.replyCharacterId,
+                        image = it.images.singleOrNull(),
                     )
                 })
                 if (backup.alternatives.isNotEmpty()) dao.insertVariants(backup.alternatives.keys.flatMap { index ->
@@ -703,13 +728,18 @@ internal class ChatStorage(private val context: Context) {
 
     suspend fun append(id: String, turn: ChatTurn, replyCharacter: ReplyCharacterCard? = null) = db.withTransaction {
         require(turn.replyCharacterId == replyCharacter?.id)
+        val image = turn.images.singleOrNull()
+        if (image != null) {
+            require(turn.role == "user")
+            checkChatImageCapacity(dao.imageBytes(id) + image.size)
+        }
         if (replyCharacter != null) {
             require(canStoreReplyCharacter(id, replyCharacter))
             dao.insertReplyCharacter(StoredReplyCharacter(id, replyCharacter.id, replyCharacter.metadata))
         }
         dao.insertMessage(Message(
             conversationId = id, role = turn.role, content = turn.content, speakerName = turn.speakerName,
-            replyCharacterId = turn.replyCharacterId,
+            replyCharacterId = turn.replyCharacterId, image = image,
         ))
         if (turn.role == "user") dao.namePlainChat(id, cleanConversationTitle(turn.content))
         dao.touch(id, System.currentTimeMillis())

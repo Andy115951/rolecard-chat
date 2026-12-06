@@ -24,6 +24,7 @@ import app.nicecard.tavern.SavedWorldBooks
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.WorldInfoSource
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
+import app.nicecard.tavern.MAX_CHAT_IMAGE_BASE64_LENGTH
 import app.nicecard.tavern.readBounded
 import app.nicecard.tavern.readGenerationSettings
 import app.nicecard.tavern.suggestedConversationTitle
@@ -250,6 +251,7 @@ internal class DesktopStorage(private val root: Path) {
             title = tr("Free chat", "自由聊天"),
             user = tr("You", "你"),
             assistant = tr("Assistant", "助手"),
+            image = tr("Image attached", "已添加的图片"),
         )
         writeAtomically(file) { ChatExports.write(it, backup, format, markdownLabels) }
     }
@@ -369,7 +371,7 @@ internal class DesktopStorage(private val root: Path) {
 
     fun readDraft(id: UUID): ChatDraft? = try {
         Files.newInputStream(draftFile(id)).use {
-            ChatDraft.decode(it.readBounded(MAX_CHAT_DRAFT_LENGTH * 4 + 32).decodeToString())
+            ChatDraft.decode(it.readBounded(MAX_CHAT_DRAFT_LENGTH * 4 + MAX_CHAT_IMAGE_BASE64_LENGTH + 48).decodeToString())
         }
     } catch (_: NoSuchFileException) {
         null
@@ -377,7 +379,7 @@ internal class DesktopStorage(private val root: Path) {
 
     fun writeDraft(id: UUID, draft: ChatDraft) {
         val file = draftFile(id)
-        if (draft.text.isEmpty()) Files.deleteIfExists(file)
+        if (draft.isEmpty) Files.deleteIfExists(file)
         else writeAtomically(file) { it.write(draft.encode().encodeToByteArray()) }
     }
 

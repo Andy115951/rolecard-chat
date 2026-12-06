@@ -206,6 +206,8 @@ object ChatBackups {
     private const val REPLY_CHARACTER_VERSION = 8
     private const val PREFERRED_REPLY_CHARACTER_VERSION = 9
     private const val SAVED_REPLY_CHARACTERS_VERSION = 10
+    private const val MESSAGE_IMAGES_VERSION = 11
+    private const val IMAGES_PREFIX = "images/"
     private const val REPLY_CARDS_PREFIX = "reply-cards/"
     private const val MANIFEST = "conversation.json"
     private const val PNG = "card.png"
@@ -231,6 +233,9 @@ object ChatBackups {
             if (filename != null) zip.entry(filename, requireNotNull(card))
             backup.worldInfo?.let { zip.entry(WORLD_INFO, it.original) }
             for ((id, bytes) in replyCards.toSortedMap()) zip.entry("$REPLY_CARDS_PREFIX$id.json", bytes)
+            backup.turns.forEachIndexed { index, turn ->
+                turn.images.singleOrNull()?.let { zip.entry(imageEntry(index), it.jpeg()) }
+            }
         }
     }
 
@@ -286,6 +291,7 @@ object ChatBackups {
         val replyCharacterIds = backup.usedReplyCharacterIds()
         require(replyCharacterIds.all(replyCharacterIdPattern::matches))
         var contentLength = 0L
+        var imageBytes = 0L
         backup.turns.forEachIndexed { index, turn ->
             require(turn.role in roles && turn.content.length <= MAX_TURN_CHARS)
             contentLength += turn.content.length
@@ -296,6 +302,12 @@ object ChatBackups {
             require(turn.replyCharacterId == null || turn.role == "assistant" && turn.speakerName != null)
             message.put("replyCharacterId", turn.replyCharacterId)
             if (turn.bookmarked) message.put("bookmarked", true)
+            if (turn.images.isNotEmpty()) {
+                require(turn.role == "user")
+                imageBytes += turn.images.single().size
+                checkChatImageCapacity(imageBytes)
+                message.put("image", true)
+            }
             backup.alternatives[index]?.let { replies ->
                 validateAlternatives(turn, replies)
                 contentLength += replies.sumOf { it.length.toLong() }
@@ -317,6 +329,7 @@ object ChatBackups {
         val memory = backup.memory.takeIf(String::isNotBlank)
         val userPersona = backup.userPersona.takeIf(String::isNotBlank)
         val version = when {
+            imageBytes > 0 -> MESSAGE_IMAGES_VERSION
             backup.savedReplyCharacterIds.isNotEmpty() -> SAVED_REPLY_CHARACTERS_VERSION
             backup.preferredReplyCharacterId != null -> PREFERRED_REPLY_CHARACTER_VERSION
             replyCharacterIds.isNotEmpty() -> REPLY_CHARACTER_VERSION
@@ -361,6 +374,8 @@ object ChatBackups {
         val entries = mutableMapOf<String, ByteArray>()
         val replyCards = mutableMapOf<String, ByteArray>()
         var replyCardBytes = 0
+        var imageBytes = 0L
+        val images = mutableMapOf<Int, ChatImage>()
         ZipInputStream(source).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
@@ -374,6 +389,17 @@ object ChatBackups {
                     validateReplyCard(id, bytes)
                     replyCardBytes += bytes.size
                     replyCards[id] = bytes
+                    zip.closeEntry()
+                    continue
+                }
+                if (entry.name.startsWith(IMAGES_PREFIX)) {
+                    val index = requireNotNull(entry.name.removePrefix(IMAGES_PREFIX).removeSuffix(".jpg").toIntOrNull())
+                    require(index in 0 until MAX_TURNS && entry.name == imageEntry(index) && index !in images)
+                    val available = minOf(MAX_CHAT_IMAGE_BYTES.toLong(), MAX_CONVERSATION_IMAGE_BYTES - imageBytes).toInt()
+                    require(entry.size in -1L..available.toLong())
+                    val image = ChatImage.fromJpeg(zip.readBounded(available))
+                    imageBytes += image.size
+                    images[index] = image
                     zip.closeEntry()
                     continue
                 }
@@ -427,6 +453,7 @@ object ChatBackups {
             }
         } else ""
         val messages = readMessages(manifest)
+        require(images.isNotEmpty() == (version == MESSAGE_IMAGES_VERSION))
         val alternatives = mutableMapOf<Int, List<String>>()
         val alternativeSpeakers = mutableMapOf<Int, List<String?>>()
         val alternativeCharacterIds = mutableMapOf<Int, List<String?>>()
@@ -459,8 +486,14 @@ object ChatBackups {
                     alternativeCharacterIds[index] = characters
                 }
             }
-            turn
+            val image = images.remove(index)
+            require((message.opt("image") == true) == (image != null))
+            if (image == null) turn else {
+                require(turn.role == "user")
+                turn.copy(images = listOf(image))
+            }
         }
+        require(images.isEmpty())
         val title = (manifest.opt("title") as? String)?.let(::cleanConversationTitle)?.ifBlank { null }
         val userName = (manifest.opt("userName") as? String)?.let(::cleanConversationTitle).orEmpty()
         val generation = if (manifest.has("generationSettings")) {
@@ -471,7 +504,7 @@ object ChatBackups {
         } else ""
         val preferredReplyCharacterId = when (version) {
             PREFERRED_REPLY_CHARACTER_VERSION -> manifest.get("preferredReplyCharacterId") as String
-            SAVED_REPLY_CHARACTERS_VERSION -> if (manifest.has("preferredReplyCharacterId")) {
+            SAVED_REPLY_CHARACTERS_VERSION, MESSAGE_IMAGES_VERSION -> if (manifest.has("preferredReplyCharacterId")) {
                 manifest.get("preferredReplyCharacterId") as String
             } else null
             else -> {
@@ -479,7 +512,9 @@ object ChatBackups {
                 null
             }
         }
-        val savedReplyCharacterIds = if (version == SAVED_REPLY_CHARACTERS_VERSION) {
+        val savedReplyCharacterIds = if (version == SAVED_REPLY_CHARACTERS_VERSION ||
+            version == MESSAGE_IMAGES_VERSION && manifest.has("savedReplyCharacterIds")
+        ) {
             val saved = manifest.getJSONArray("savedReplyCharacterIds")
             require(saved.length() in 1..replyCards.size)
             buildSet {
@@ -491,7 +526,7 @@ object ChatBackups {
         }
         val replyRoundOrder = if (manifest.has("replyRoundOrder")) {
             val order = manifest.getJSONArray("replyRoundOrder")
-            require(version == SAVED_REPLY_CHARACTERS_VERSION)
+            require(version >= SAVED_REPLY_CHARACTERS_VERSION)
             require(order.length() in 2..(savedReplyCharacterIds.size + if (card == null) 0 else 1))
             readReplyRoundOrder(order).also {
                 require(it == validReplyRoundOrder(it, savedReplyCharacterIds, card != null))
@@ -501,7 +536,9 @@ object ChatBackups {
             card, turns, alternatives, title, userName, worldInfo, memory, userPersona, generation, alternativeSpeakers,
             replyInstructions, replyCards, alternativeCharacterIds, preferredReplyCharacterId, savedReplyCharacterIds, replyRoundOrder,
         )
-        require((version >= REPLY_CHARACTER_VERSION) == replyCards.isNotEmpty())
+        if (version < MESSAGE_IMAGES_VERSION) {
+            require((version >= REPLY_CHARACTER_VERSION) == replyCards.isNotEmpty())
+        }
         require(replyCards.keys == backup.usedReplyCharacterIds())
         return backup
     }
@@ -515,7 +552,7 @@ object ChatBackups {
     private fun decodeManifest(bytes: ByteArray): JSONObject {
         val manifest = JSONObject(bytes.decodeToString(throwOnInvalidSequence = true))
         val version = manifest.get("version")
-        require(manifest.get("format") == FORMAT && version is Int && version in 1..SAVED_REPLY_CHARACTERS_VERSION)
+        require(manifest.get("format") == FORMAT && version is Int && version in 1..MESSAGE_IMAGES_VERSION)
         return manifest
     }
 
@@ -547,6 +584,8 @@ object ChatBackups {
         require(turn.role == "assistant" && replies.size >= 2 && turn.content in replies)
         require(replies.all { it.isNotBlank() && it.length <= MAX_TURN_CHARS } && replies.distinct().size == replies.size)
     }
+
+    private fun imageEntry(index: Int): String = "$IMAGES_PREFIX$index.jpg"
 
     private fun ZipOutputStream.entry(name: String, bytes: ByteArray) {
         putNextEntry(ZipEntry(name))

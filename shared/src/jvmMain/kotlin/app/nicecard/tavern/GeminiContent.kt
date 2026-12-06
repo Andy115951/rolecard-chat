@@ -25,14 +25,19 @@ internal fun geminiRequestTurns(turns: List<ChatTurn>): List<ChatTurn> {
             text.clear()
         }
         for (turn in turns) {
-            if (turn.role == "system" || turn.content.isBlank()) continue
+            if (turn.role == "system" || turn.content.isBlank() && turn.images.isEmpty()) continue
             if (role.isEmpty() && turn.role == "assistant") add(ChatTurn("user", "Begin the conversation."))
             if (turn.role != role) {
                 flush()
                 role = turn.role
             }
-            if (text.isNotEmpty()) text.append("\n\n")
-            text.append(turn.content)
+            if (turn.images.isNotEmpty()) {
+                flush()
+                add(turn)
+            } else {
+                if (text.isNotEmpty()) text.append("\n\n")
+                text.append(turn.content)
+            }
         }
         flush()
         // Recent Gemini models need a user turn after the last reply.
@@ -45,15 +50,28 @@ internal fun geminiRequest(turns: List<ChatTurn>, maxOutputTokens: Int?): JSONOb
     val system = context.firstOrNull()?.takeIf { it.role == "system" }
     val messages = if (system == null) context else context.drop(1)
     return JSONObject()
-        .put("contents", JSONArray(messages.map { turn ->
-            JSONObject()
-                .put("role", if (turn.role == "assistant") "model" else "user")
-                .put("parts", textParts(turn.content))
-        }))
+        .put("contents", geminiContents(messages))
         .apply {
             if (system != null) put("systemInstruction", JSONObject().put("parts", textParts(system.content)))
             if (maxOutputTokens != null) put("generationConfig", JSONObject().put("maxOutputTokens", maxOutputTokens))
         }
+}
+
+private fun geminiContents(turns: List<ChatTurn>): JSONArray = JSONArray().apply {
+    var currentRole = ""
+    var parts = JSONArray()
+    for (turn in turns) {
+        val role = if (turn.role == "assistant") "model" else "user"
+        if (role != currentRole) {
+            currentRole = role
+            parts = JSONArray()
+            put(JSONObject().put("role", role).put("parts", parts))
+        }
+        for (image in turn.images) {
+            parts.put(JSONObject().put("inlineData", JSONObject().put("mimeType", ChatImage.MIME_TYPE).put("data", image.base64)))
+        }
+        if (turn.content.isNotBlank()) parts.put(JSONObject().put("text", turn.content))
+    }
 }
 
 private fun textParts(text: String): JSONArray = JSONArray().put(JSONObject().put("text", text))

@@ -409,6 +409,13 @@
     <string name="send">发送</string>
     <string name="stop">停止</string>
     <string name="send_options">发送选项</string>
+    <string name="add_chat_image">添加图片</string>
+    <string name="replace_chat_image">替换图片</string>
+    <string name="remove_chat_image">移除图片</string>
+    <string name="chat_image">已添加的图片</string>
+    <string name="error_chat_image">请选择不超过 20 MB 的 PNG 或 JPEG 图片。</string>
+    <string name="error_image_input">模型拒绝了图片请求，请换用支持图片输入的模型。</string>
+    <string name="error_image_capacity">此会话的图片已达存储上限。可删除一条旧图片消息，或新开会话。</string>
     <string name="add_without_reply">仅记入会话</string>
     <string name="draft_my_reply">帮我起草回复</string>
     <string name="reply_round">让多位角色回复</string>

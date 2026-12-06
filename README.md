@@ -186,6 +186,10 @@ On Apple silicon macOS, install a full JDK 21 and run `./gradlew :desktop:runLoc
 
 Desktop chat files live in the app’s Application Support folder. The connection is stored in macOS Keychain. The same ZIP backup format moves conversations between Android and macOS.
 
+### Send a picture
+
+In a chat, open **Send options → Add image** and choose a PNG or JPEG up to 20 MB. Check the thumbnail, then send the image with a caption or on its own. You can also use **Add without reply** to save it without contacting a model. Choose a model that accepts images when asking for a reply. NiceCard sends the four most recent images that fit in the selected chat history, and **Request preview** shows which images are included. Images are resized to up to 1,536 pixels on the longest side and saved as JPEGs. Chat drafts and NiceCard ZIP backups preserve their images. Markdown exports include a text marker for images. [OpenAI image input](https://developers.openai.com/api/docs/guides/images-vision?api-mode=chat) · [Claude vision](https://platform.claude.com/docs/en/build-with-claude/vision) · [Gemini streaming content](https://aistudio.google.com/api-reference/generate-content/stream-generate-content)
+
 ## Move a conversation
 
 To move several chats at once, use **User Settings → Account → Download Backup** in SillyTavern. In NiceCard Tavern, open **Import chat or backup** and select that ZIP by itself. Review the counts before importing. NiceCard adds character cards and reusable world books to the library, and adds solo and group transcripts as new conversations. When the same backup contains the matching files, imported chats include the original card, the chat’s linked world book, or the group’s speaker list. Chat text and reply versions are imported. Configure model connections separately. [SillyTavern account backup](https://docs.sillytavern.app/usage/user-settings/#account-management)

@@ -91,7 +91,7 @@ class ChatPrompt(
             replyInstructions = replyInstructions,
             replyAction = replyAction,
             onLoreIncluded = onLoreIncluded,
-        )
+        ).withRecentRequestImages()
     }
 
     internal fun playerDraftRequest(history: List<ChatTurn>, draft: String): List<ChatTurn> =
@@ -101,20 +101,24 @@ class ChatPrompt(
         history: List<ChatTurn>,
         draft: String,
         replyAs: CharacterCard? = null,
-        action: ChatPreviewAction = chatPreviewActions(history, draft).firstOrNull() ?: ChatPreviewAction.Retry,
+        action: ChatPreviewAction? = null,
         connection: ModelConnection? = null,
+        draftImage: ChatImage? = null,
     ): ChatRequestPreview {
-        val turns = if (action == ChatPreviewAction.Send) history + ChatTurn("user", draft.trim()) else history
+        val selected = action ?: chatPreviewActions(history, draft, draftImage).firstOrNull() ?: ChatPreviewAction.Retry
+        val turns = if (selected == ChatPreviewAction.Send) {
+            history + ChatTurn("user", draft.trim(), images = listOfNotNull(draftImage))
+        } else history
         val currentCard = replyAs ?: card
         val hasLore = worldInfo != null || currentCard?.let { it.embeddedLore.isNotEmpty() || it.lore.isNotEmpty() } == true
         val included = mutableListOf<IncludedLore>()
-        val messages = request(turns, action.generation, replyAs, included::add)
+        val messages = request(turns, selected.generation, replyAs, included::add)
         val request = when (connection?.protocol) {
             ModelProtocol.Claude -> claudeRequestTurns(messages, connection.model)
             ModelProtocol.Gemini -> geminiRequestTurns(messages)
             else -> modelRequestTurns(messages)
         }
-        return ChatRequestPreview(action, request, included.takeIf { hasLore }, worldInfoName)
+        return ChatRequestPreview(selected, request, included.takeIf { hasLore }, worldInfoName)
     }
 }
 
@@ -126,8 +130,8 @@ enum class ChatPreviewAction(val generation: ChatGeneration = ChatGeneration.Nor
     Continue(ChatGeneration.Continue),
 }
 
-fun chatPreviewActions(history: List<ChatTurn>, draft: String): List<ChatPreviewAction> = buildList {
-    if (draft.isNotBlank()) add(ChatPreviewAction.Send)
+fun chatPreviewActions(history: List<ChatTurn>, draft: String, image: ChatImage? = null): List<ChatPreviewAction> = buildList {
+    if (draft.isNotBlank() || image != null) add(ChatPreviewAction.Send)
     val last = history.lastOrNull()
     when (last?.role) {
         "user" -> add(ChatPreviewAction.Retry)
@@ -147,6 +151,17 @@ data class ChatRequestPreview(
     val worldInfo: List<IncludedLore>? = null,
     val worldInfoName: String? = null,
 )
+
+private fun List<ChatTurn>.withRecentRequestImages(): List<ChatTurn> {
+    if (none { it.images.isNotEmpty() }) return this
+    var remaining = MAX_REQUEST_IMAGES
+    return asReversed().mapNotNull { turn ->
+        if (turn.images.isEmpty()) return@mapNotNull turn
+        val images = turn.images.takeLast(remaining)
+        remaining -= images.size
+        if (images.isEmpty() && turn.content.isBlank()) null else turn.copy(images = images)
+    }.asReversed()
+}
 
 internal fun modelRequestTurns(turns: List<ChatTurn>): List<ChatTurn> = buildList {
     var assistant: StringBuilder? = null

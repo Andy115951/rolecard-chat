@@ -85,6 +85,7 @@ fun MessageBubble(
     quote: (() -> Unit)? = null,
     bookmarked: Boolean = false,
     toggleBookmark: (() -> Unit)? = null,
+    attachment: (@Composable () -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val destination = remember(content) { mutableStateOf<String?>(null) }
@@ -132,9 +133,10 @@ fun MessageBubble(
                         )
                     }
                 }
+                attachment?.invoke()
                 if (streaming) {
                     Text(content, style = MaterialTheme.typography.bodyLarge)
-                } else {
+                } else if (content.isNotEmpty()) {
                     SelectionContainer {
                         if (own) Text(content, style = MaterialTheme.typography.bodyLarge)
                         else FormattedReply(content, copy, labels.copyCode, chooseLink)

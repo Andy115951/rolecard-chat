@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.ChatPreviewAction
+import app.nicecard.tavern.ChatImage
 import app.nicecard.tavern.ChatRequestPreview
 import app.nicecard.tavern.LoreActivation
 import kotlinx.coroutines.CancellationException
@@ -58,6 +59,7 @@ internal fun ChatRequestPreviewDialog(
     actions: List<ChatPreviewAction>,
     load: suspend (ChatPreviewAction) -> ChatRequestPreview,
     close: () -> Unit,
+    imagePreview: @Composable (ChatImage) -> Unit,
 ) {
     if (actions.isEmpty()) return
     var selection by rememberSaveable { mutableStateOf(actions.first()) }
@@ -127,7 +129,10 @@ internal fun ChatRequestPreviewDialog(
                                 labels.role(message.role), Modifier.semantics { heading() },
                                 style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
                             )
-                            SelectionContainer { Text(message.content, style = MaterialTheme.typography.bodyMedium) }
+                            message.images.forEach { imagePreview(it) }
+                            if (message.content.isNotEmpty()) {
+                                SelectionContainer { Text(message.content, style = MaterialTheme.typography.bodyMedium) }
+                            }
                         }
                     }
                 }

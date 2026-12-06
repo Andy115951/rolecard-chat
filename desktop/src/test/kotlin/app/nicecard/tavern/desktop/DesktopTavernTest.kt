@@ -85,6 +85,8 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import java.io.ByteArrayOutputStream
+import java.awt.image.BufferedImage
+import javax.imageio.ImageIO
 
 class DesktopTavernTest {
     @get:Rule
@@ -1063,6 +1065,42 @@ class DesktopTavernTest {
         val missingSelection = runCatching { source.exportLibrary(archive, setOf(current.id, UUID.randomUUID())) }
         assertTrue(missingSelection.exceptionOrNull() is IllegalArgumentException)
         assertArrayEquals(originalBytes, Files.readAllBytes(archive))
+    }
+
+    @Test
+    fun persistsAndSavesAnImageOnlyDesktopDraft() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val storage = DesktopStorage(root.resolve("chats"))
+        val original = storage.create(ChatBackup(null, emptyList(), title = "Fictional illustrations"))
+        val file = root.resolve("fictional-colors.png")
+        val pixels = BufferedImage(20, 14, BufferedImage.TYPE_INT_ARGB)
+        pixels.setRGB(5, 3, 0xff2c88aa.toInt())
+        assertTrue(ImageIO.write(pixels, "png", file.toFile()))
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, storage, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            requireNotNull(tavern.open(original.summary.id)).join()
+            requireNotNull(tavern.attachDraftImage(original.summary.id, file)).join()
+            val attached = requireNotNull(tavern.state.value.draftImage)
+            assertTrue(tavern.flushLocalChanges())
+            assertEquals(attached, storage.readDraft(original.summary.id)?.image)
+            requireNotNull(tavern.open(original.summary.id)).join()
+            assertEquals(attached, tavern.state.value.draftImage)
+            val preview = tavern.requestPreview(tavern.state.value, ChatPreviewAction.Send)
+            assertEquals(listOf(attached), preview.messages.last().images)
+            tavern.send(ReplyAction.AddWithoutReply)
+            withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.turns?.size == 1 } }
+            val turn = storage.open(original.summary.id).backup.turns.single()
+            assertEquals("", turn.content)
+            assertEquals(listOf(attached), turn.images)
+            assertNull(tavern.state.value.draftImage)
+            assertTrue(tavern.flushLocalChanges())
+            assertNull(storage.readDraft(original.summary.id))
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test

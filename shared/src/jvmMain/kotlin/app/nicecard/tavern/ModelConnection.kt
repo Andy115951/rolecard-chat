@@ -26,6 +26,8 @@ import java.security.MessageDigest
 import java.util.Base64
 import java.util.concurrent.TimeUnit
 
+private val imageRequestErrors = setOf(400, 415, 422)
+
 data class ConnectionId(val address: HttpUrl, val model: String)
 
 class ModelConnection(val address: HttpUrl, val model: String, val apiKey: String) {
@@ -212,10 +214,14 @@ class ModelClient(
             .authenticateModel(protocol, config.apiKey)
             .header("Accept", "text/event-stream")
             .post(data.toString().toRequestBody("application/json".toMediaType())).build()
+        val hasImages = turns.any { it.images.isNotEmpty() }
         return execute<ReplyUpdate>(request) { response, emit ->
             if (protocol == ModelProtocol.Gemini && !response.isSuccessful) {
-                throw geminiHttpError(response, generationChanged = !effective.usesModelDefaults)
+                val failure = geminiHttpError(response, generationChanged = !effective.usesModelDefaults)
+                if (hasImages && failure.reason == "server" && response.code in imageRequestErrors) throw ModelError("image_input")
+                throw failure
             }
+            if (hasImages && effective.usesModelDefaults && response.code in imageRequestErrors) throw ModelError("image_input")
             if (!effective.usesModelDefaults && (response.code == 400 || response.code == 422)) {
                 throw ModelError("generation_settings")
             }
@@ -230,7 +236,18 @@ class ModelClient(
     }
 
     private fun requestMessages(turns: List<ChatTurn>): JSONArray =
-        JSONArray(modelRequestTurns(turns).map { JSONObject().put("role", it.role).put("content", it.content) })
+        JSONArray(modelRequestTurns(turns).map { JSONObject().put("role", it.role).put("content", openAiContent(it)) })
+
+    private fun openAiContent(turn: ChatTurn): Any {
+        if (turn.images.isEmpty()) return turn.content
+        return JSONArray().apply {
+            for (image in turn.images) {
+                val url = "data:${ChatImage.MIME_TYPE};base64,${image.base64}"
+                put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", url)))
+            }
+            if (turn.content.isNotBlank()) put(JSONObject().put("type", "text").put("text", turn.content))
+        }
+    }
 
     private fun <T> execute(request: Request, read: (Response, (T) -> Unit) -> Unit) = callbackFlow<T> {
         val call = client.newCall(request)

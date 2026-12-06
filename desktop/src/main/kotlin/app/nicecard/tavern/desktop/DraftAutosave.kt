@@ -32,14 +32,14 @@ internal class DraftAutosave(
         changed.trySend(Unit)
     }
 
-    fun load(id: UUID, afterUserTurn: Int): String {
+    fun load(id: UUID, afterUserTurn: Int): ChatDraft? {
         val draft = try {
             pending[id] ?: storage.readDraft(id)
         } catch (_: Exception) {
             onError()
             null
         }
-        return draft?.takeIf { it.matches(afterUserTurn) }?.text.orEmpty()
+        return draft?.takeIf { it.matches(afterUserTurn) }
     }
 
     suspend fun commit(id: UUID, draft: ChatDraft): Unit = withContext(Dispatchers.IO) {

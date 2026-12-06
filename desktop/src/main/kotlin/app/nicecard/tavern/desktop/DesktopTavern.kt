@@ -15,6 +15,9 @@ import app.nicecard.tavern.ChatGeneration
 import app.nicecard.tavern.ChatPreviewAction
 import app.nicecard.tavern.ChatRequestPreview
 import app.nicecard.tavern.ChatDraft
+import app.nicecard.tavern.ChatImage
+import app.nicecard.tavern.ChatImageCapacityExceeded
+import app.nicecard.tavern.MAX_CHAT_IMAGE_SOURCE_BYTES
 import app.nicecard.tavern.ChatReadingPosition
 import app.nicecard.tavern.ChatImportResult
 import app.nicecard.tavern.ChatImports
@@ -129,6 +132,7 @@ internal data class DesktopState(
     val nextReplyCharacter: NextReplyCharacter<UUID>? = null,
     val replyingSpeaker: String? = null,
     val draft: String = "",
+    val draftImage: ChatImage? = null,
     val committingMessage: Boolean = false,
     val partial: String? = null,
     val thinking: Boolean = false,
@@ -141,6 +145,7 @@ internal data class DesktopState(
     val feedback: String? = null,
     val canRepairConnection: Boolean = false,
 ) {
+    val hasDraft: Boolean get() = draft.isNotBlank() || draftImage != null
     val temporaryReplySnapshot: ReplyCharacterCard? get() =
         nextReplyCharacter?.takeIf { it.chatId == active?.summary?.id }?.snapshot
     val nextReplySnapshot: ReplyCharacterCard? get() = temporaryReplySnapshot ?: active?.preferredReplySnapshot
@@ -248,7 +253,7 @@ internal class DesktopTavern(
             val chat = storage.open(id).copy(openingMessageIndex = revealMessageIndex)
             chat to drafts.load(id, chat.lastUserIndex)
         }
-        state.update { it.copy(active = session, draft = draft) }
+        state.update { it.copy(active = session, draft = draft?.text.orEmpty(), draftImage = draft?.image) }
     }
 
     fun clearOpeningMessage(chatId: UUID, messageIndex: Int) = state.update { current ->
@@ -949,6 +954,7 @@ internal class DesktopTavern(
                     sessions = current.sessions.filterNot { it.id == id },
                     active = null,
                     draft = "",
+                    draftImage = null,
                     feedback = if (cleaned) tr("Chat deleted.", "会话已删除。") else tr(
                         "Chat removed. Local file cleanup will retry on the next launch.",
                         "会话已移出列表。下次启动时会继续清理本机文件。",
@@ -981,8 +987,29 @@ internal class DesktopTavern(
         val current = state.value
         val session = current.active ?: return
         if (current.busy || current.committingMessage || value.length > MAX_CHAT_DRAFT_LENGTH) return
-        drafts.update(session.summary.id, ChatDraft(session.lastUserIndex, value))
+        drafts.update(session.summary.id, ChatDraft(session.lastUserIndex, value, image = current.draftImage))
         state.update { it.copy(draft = value) }
+    }
+
+    fun attachDraftImage(id: UUID, file: Path) = work(
+        tr("Choose a readable PNG or JPEG up to 20 MB.", "请选择不超过 20 MB 的 PNG 或 JPEG 图片。"),
+    ) {
+        val image = withContext(Dispatchers.IO) {
+            val bytes = Files.newInputStream(file).use { it.readBounded(MAX_CHAT_IMAGE_SOURCE_BYTES) }
+            encodeSelectedChatImage(bytes)
+        }
+        setDraftImage(id, image)
+    }
+
+    fun removeDraftImage(id: UUID) {
+        if (!state.value.busy && state.value.partial == null) setDraftImage(id, null)
+    }
+
+    private fun setDraftImage(id: UUID, image: ChatImage?) {
+        val current = state.value
+        val chat = current.active?.takeIf { it.summary.id == id } ?: return
+        drafts.update(id, ChatDraft(chat.lastUserIndex, current.draft, image = image))
+        state.update { it.copy(draftImage = image) }
     }
 
     fun rememberReadingPosition(id: UUID, position: ChatReadingPosition?) {
@@ -1107,7 +1134,7 @@ internal class DesktopTavern(
         val turns = session.backup.turns
         val speaker = if (action.generation == ChatGeneration.Normal) snapshot.nextSpeaker
         else turns.lastOrNull()?.replyCharacterId?.let { session.storedReplyCard(it) }
-        return session.prompt().preview(turns, snapshot.draft, speaker, action, snapshot.connection)
+        return session.prompt().preview(turns, snapshot.draft, speaker, action, snapshot.connection, snapshot.draftImage)
     }
 
     fun replyRound(chatId: UUID, orderedKeys: List<String>) {
@@ -1115,7 +1142,7 @@ internal class DesktopTavern(
         val chat = before.active?.takeIf { it.summary.id == chatId } ?: return
         val speakers = chooseReplyRound(replyRoundOptions(chat.card, chat.savedReplyCharacters), orderedKeys) ?: return
         val action = when {
-            before.draft.isNotBlank() -> ReplyAction.Send
+            before.hasDraft -> ReplyAction.Send
             chat.backup.turns.lastOrNull()?.role == "assistant" -> ReplyAction.Next
             else -> ReplyAction.Retry
         }
@@ -1137,7 +1164,7 @@ internal class DesktopTavern(
         val message = before.draft.trim()
         val addWithoutReply = action == ReplyAction.AddWithoutReply
         val commitsDraft = action == ReplyAction.Send || addWithoutReply
-        if (commitsDraft && message.isBlank()) return
+        if (commitsDraft && !before.hasDraft) return
         if (action == ReplyAction.Retry && turns.lastOrNull()?.role != "user") return
         if (action == ReplyAction.Next && turns.lastOrNull()?.role != "assistant") return
         val replacesReply = action == ReplyAction.Regenerate || action == ReplyAction.Continue
@@ -1223,14 +1250,14 @@ internal class DesktopTavern(
                 if (commitsDraft) {
                     session = withContext(Dispatchers.IO + NonCancellable) {
                         // Remove any deletion fallback before a committed send advances the position.
-                        drafts.commit(session.summary.id, ChatDraft(session.lastUserIndex, before.draft))
+                        drafts.commit(session.summary.id, ChatDraft(session.lastUserIndex, before.draft, image = before.draftImage))
                         storage.save(session, session.backup.copy(
-                            turns = turns + ChatTurn("user", message),
+                            turns = turns + ChatTurn("user", message, images = listOfNotNull(before.draftImage)),
                             replyRoundOrder = orderedKeys ?: session.backup.replyRoundOrder,
                         ))
                     }
                     drafts.update(session.summary.id, ChatDraft(-1, ""))
-                    state.update { it.copy(active = session, draft = "", committingMessage = false) }
+                    state.update { it.copy(active = session, draft = "", draftImage = null, committingMessage = false) }
                 } else if (orderedKeys != null) {
                     session = rememberRoundOrder(session, orderedKeys)
                 }
@@ -1285,6 +1312,7 @@ internal class DesktopTavern(
                     "reply_size" -> replySizeError()
                     "generation_settings" -> generationRejectedError()
                     "output_limit" -> outputLimitError()
+                    "image_input" -> tr("The model rejected the image request. Try a model that accepts images.", "模型拒绝了图片请求，请换用支持图片输入的模型。")
                     "gemini_blocked" -> tr("Gemini blocked this reply. Edit the message and try again.", "Gemini 拒绝生成这条回复。请修改消息再试。")
                     "endpoint" -> tr("Check the service address and model ID.", "请检查服务地址和模型 ID。")
                     "network" -> tr("Couldn’t reach the model service.", "无法连接模型服务。")
@@ -1293,10 +1321,12 @@ internal class DesktopTavern(
                 feedback(
                     message,
                     canRepairConnection = when (problem.reason) {
-                        "auth", "endpoint", "network" -> true
+                        "auth", "endpoint", "network", "image_input" -> true
                         else -> false
                     },
                 )
+            } catch (_: ChatImageCapacityExceeded) {
+                feedback(tr("This chat has reached its image storage limit. Remove an older image or start a new chat.", "此会话的图片已达存储上限。可删除一条旧图片消息，或新开会话。"))
             } catch (_: Exception) {
                 feedback(tr("Couldn’t save the conversation.", "无法保存会话。"))
             } finally {
@@ -1312,6 +1342,7 @@ internal class DesktopTavern(
                             partial = null,
                             thinking = false,
                             draft = if (sent && it.committingMessage) "" else it.draft,
+                            draftImage = if (sent && it.committingMessage) null else it.draftImage,
                             committingMessage = false,
                             replyingSpeaker = null,
                             nextReplyCharacter = it.nextReplyCharacter.takeUnless { savedReply && consumesTemporarySpeaker },
@@ -1381,7 +1412,7 @@ internal class DesktopTavern(
             val after = backup.turns.indexOfLast { it.role == "user" }
             val saved = withContext(NonCancellable + Dispatchers.IO) {
                 if (after != before) {
-                    drafts.commit(session.summary.id, ChatDraft(after, current.draft, beforeDeletion = before))
+                    drafts.commit(session.summary.id, ChatDraft(after, current.draft, beforeDeletion = before, image = current.draftImage))
                 }
                 storage.save(session, backup)
             }
@@ -1610,7 +1641,7 @@ internal class DesktopTavern(
     }
 
     private suspend fun openNew(session: DesktopSession) {
-        state.update { it.copy(active = session, draft = "", cardSelection = null) }
+        state.update { it.copy(active = session, draft = "", draftImage = null, cardSelection = null) }
         refresh()
     }
 

@@ -137,6 +137,7 @@ data class ChatTurn(
     val speakerName: String? = null,
     val bookmarked: Boolean = false,
     val replyCharacterId: String? = null,
+    val images: List<ChatImage> = emptyList(),
 )
 
 data class RecentReplySpeaker(val id: String, val name: String, val sample: String)
