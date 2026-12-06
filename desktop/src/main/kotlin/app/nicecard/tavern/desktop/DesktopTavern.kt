@@ -75,6 +75,7 @@ import app.nicecard.tavern.condenseMemory
 import app.nicecard.tavern.draftMemory
 import app.nicecard.tavern.draftPlayerReply
 import app.nicecard.tavern.extendReply
+import app.nicecard.tavern.withReplyCheckpoints
 import app.nicecard.tavern.readBounded
 import app.nicecard.tavern.freezeAssistantSpeakers
 import app.nicecard.tavern.withPreferredReplyCharacter
@@ -171,6 +172,8 @@ internal class DesktopTavern(
         feedback(tr("Couldn’t save or read the draft.", "无法保存或读取草稿。"))
     }
     private var request: Job? = null
+    private var replySaveFailed = false
+    private var preparingToClose = false
     private var testingConnection: Job? = null
     private var readingPositionWrite: Job? = null
 
@@ -258,11 +261,17 @@ internal class DesktopTavern(
 
     fun open(id: UUID, revealMessageIndex: Int? = null) = work(tr("Couldn’t open this chat.", "无法打开此会话。")) {
         readingPositionWrite?.join()
-        val (session, draft) = withContext(Dispatchers.IO) {
-            val chat = storage.open(id).copy(openingMessageIndex = revealMessageIndex)
-            chat to drafts.load(id, chat.lastUserIndex)
+        val (session, draft, recovered) = withContext(Dispatchers.IO) {
+            val restored = storage.recoverReply(id)
+            val chat = restored ?: storage.open(id)
+            val opening = revealMessageIndex ?: restored?.backup?.turns?.lastIndex
+            Triple(chat.copy(openingMessageIndex = opening), drafts.load(id, chat.lastUserIndex), restored != null)
         }
         state.update { it.copy(active = session, draft = draft?.text.orEmpty(), draftImage = draft?.image) }
+        if (recovered) {
+            feedback(recoveredReply())
+            refresh()
+        }
     }
 
     fun clearOpeningMessage(chatId: UUID, messageIndex: Int) = state.update { current ->
@@ -1053,6 +1062,22 @@ internal class DesktopTavern(
         }
     }
 
+    suspend fun prepareToClose(): Boolean {
+        if (preparingToClose) return false
+        preparingToClose = true
+        return try {
+            val running = request?.takeUnless(Job::isCompleted)
+            if (running != null) {
+                if (state.value.partial != null) running.cancel(ReplyStopped())
+                running.join()
+                if (replySaveFailed) return false
+            }
+            flushLocalChanges()
+        } finally {
+            preparingToClose = false
+        }
+    }
+
     suspend fun flushLocalChanges(): Boolean {
         readingPositionWrite?.join()
         return drafts.flush()
@@ -1188,7 +1213,7 @@ internal class DesktopTavern(
     private fun send(action: ReplyAction, round: List<ReplyRoundSpeaker>?) {
         val before = state.value
         var session = before.active ?: return
-        if (before.busy || before.partial != null) return
+        if (preparingToClose || before.busy || before.partial != null) return
         val turns = session.backup.turns
         val message = before.draft.trim()
         val addWithoutReply = action == ReplyAction.AddWithoutReply
@@ -1235,26 +1260,23 @@ internal class DesktopTavern(
                 feedback = null, canRepairConnection = false,
             )
         }
+        replySaveFailed = false
         request = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             val result = StringBuilder()
             var savedReply = false
             var replySnapshot = nextSnapshot
             var replyName = speakerName
+            fun replyFragment(fragment: String) = DesktopReplyFragment(
+                previousText?.let { extendReply(it, fragment) } ?: fragment,
+                replacesReply, if (replacesReply) speakerName else replyName, replySnapshot,
+            )
+            suspend fun discardCheckpoint() = withContext(NonCancellable + Dispatchers.IO) {
+                runCatching { storage.discardReplyCheckpoint(session.summary.id) }
+            }
             suspend fun saveReply() = withContext(NonCancellable) {
-                val fragment = result.toString()
-                val content = previousText?.let { extendReply(it, fragment) } ?: fragment
-                val backup = if (replacesReply) {
-                    session.backup.withReplyVersion(content, speakerName, storedCharacterId)
-                } else {
-                    val snapshot = replySnapshot
-                    val turn = ChatTurn("assistant", content, replyName, replyCharacterId = snapshot?.id)
-                    val cards = session.backup.replyCharacterCards
-                    session.backup.copy(
-                        turns = session.backup.turns + turn,
-                        replyCharacterCards = if (snapshot == null) cards else cards + (snapshot.id to snapshot.metadata),
-                    )
-                }
+                val backup = replyFragment(result.toString()).applyTo(session.backup)
                 session = withContext(Dispatchers.IO) { storage.save(session, backup) }
+                discardCheckpoint()
                 savedReply = true
             }
             suspend fun savePartialReply(message: String) {
@@ -1262,8 +1284,11 @@ internal class DesktopTavern(
                     saveReply()
                     feedback(message)
                 } catch (_: ModelError) {
+                    replySaveFailed = true
+                    discardCheckpoint()
                     feedback(replySizeError())
                 } catch (_: Exception) {
+                    replySaveFailed = true
                     feedback(tr("Couldn’t save the conversation.", "无法保存会话。"))
                 }
             }
@@ -1307,12 +1332,21 @@ internal class DesktopTavern(
                             session.backup.turns, action.generation, replyAs = participant?.card ?: storedCard ?: nextSnapshot?.card,
                         )
                     }
-                    model.replyUpdates(requireNotNull(connection), context, session.backup.generationSettings).collect { update ->
-                        when (update) {
-                            ReplyUpdate.Thinking -> state.update { it.copy(thinking = true) }
-                            is ReplyUpdate.Text -> {
-                                result.append(update.delta)
-                                state.update { it.copy(partial = result.toString()) }
+                    val id = session.summary.id
+                    val archiveHash = lazy { storage.replyArchiveHash(id) }
+                    withReplyCheckpoints(persist = { fragment ->
+                        val checkpoint = replyFragment(fragment)
+                        withContext(Dispatchers.IO) { storage.saveReplyCheckpoint(id, archiveHash.value, checkpoint) }
+                    }) { publish ->
+                        model.replyUpdates(requireNotNull(connection), context, session.backup.generationSettings).collect { update ->
+                            when (update) {
+                                ReplyUpdate.Thinking -> state.update { it.copy(thinking = true) }
+                                is ReplyUpdate.Text -> {
+                                    result.append(update.delta)
+                                    val fragment = result.toString()
+                                    publish(fragment)
+                                    state.update { it.copy(partial = fragment) }
+                                }
                             }
                         }
                     }
@@ -1333,6 +1367,7 @@ internal class DesktopTavern(
                     savePartialReply(interruptedReplySaved())
                     return@launch
                 }
+                discardCheckpoint()
                 val message = when (problem.reason) {
                     "auth" -> tr("Check the API key and model access.", "请检查 API Key 和模型权限。")
                     "quota" -> tr("Check your provider balance or quota.", "请检查供应商余额或额度。")
@@ -1355,8 +1390,10 @@ internal class DesktopTavern(
                     },
                 )
             } catch (_: ChatImageCapacityExceeded) {
+                replySaveFailed = true
                 feedback(tr("This chat has reached its image storage limit. Remove an older image or start a new chat.", "此会话的图片已达存储上限。可删除一条旧图片消息，或新开会话。"))
             } catch (_: Exception) {
+                replySaveFailed = true
                 feedback(tr("Couldn’t save the conversation.", "无法保存会话。"))
             } finally {
                 withContext(NonCancellable) {
@@ -1684,7 +1721,7 @@ internal class DesktopTavern(
     }
 
     private fun work(error: String, operation: suspend () -> Unit): Job? {
-        if (state.value.busy || state.value.partial != null) return null
+        if (preparingToClose || state.value.busy || state.value.partial != null) return null
         state.update { it.copy(busy = true, feedback = null, canRepairConnection = false, cardImport = null) }
         return scope.launch {
             try {
@@ -1710,6 +1747,8 @@ internal fun canRegenerate(turns: List<ChatTurn>): Boolean =
 
 private fun replySizeError() =
     tr("The continuation is too long to save. Your original reply is still here.", "续写太长，无法保存。原回复仍保留。")
+
+internal fun recoveredReply() = tr("Recovered the reply that was in progress.", "已找回中断前保存的回复。")
 
 internal fun interruptedReplySaved() =
     tr("Connection lost. Text saved.", "连接中断，已保存部分回复。")

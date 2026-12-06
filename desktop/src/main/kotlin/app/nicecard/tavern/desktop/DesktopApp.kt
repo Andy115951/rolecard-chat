@@ -244,13 +244,13 @@ fun main() = application {
         val quitEvents = desktop?.takeIf { it.isSupported(Desktop.Action.APP_QUIT_HANDLER) }
         quitEvents?.setQuitHandler { _, response ->
             scope.launch {
-                if (tavern.flushLocalChanges()) response.performQuit() else response.cancelQuit()
+                if (tavern.prepareToClose()) response.performQuit() else response.cancelQuit()
             }
         }
         onDispose { quitEvents?.setQuitHandler(null) }
     }
     Window(
-        onCloseRequest = { scope.launch { if (tavern.flushLocalChanges()) exitApplication() } },
+        onCloseRequest = { scope.launch { if (tavern.prepareToClose()) exitApplication() } },
         title = tr("NiceCard Tavern", "好人卡"),
         state = rememberWindowState(width = 1040.dp, height = 720.dp),
     ) {
@@ -694,7 +694,8 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                     TextButton(onClick = tavern::configureForChat, modifier = Modifier.heightIn(min = 48.dp)) {
                                         Text(tr("Fix model connection", "修复模型连接"))
                                     }
-                                it == interruptedReplySaved() && canRegenerate(turns) && canExtendReply(turns.last().content) ->
+                                (it == interruptedReplySaved() || it == recoveredReply()) &&
+                                    canRegenerate(turns) && canExtendReply(turns.last().content) ->
                                     TextButton(
                                         onClick = { tavern.send(ReplyAction.Continue) },
                                         modifier = Modifier.heightIn(min = 48.dp),

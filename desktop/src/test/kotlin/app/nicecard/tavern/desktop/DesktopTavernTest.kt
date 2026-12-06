@@ -55,7 +55,10 @@ import app.nicecard.tavern.WorldInfoMatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -4256,8 +4259,8 @@ class DesktopTavernTest {
                 assertEquals(receiving.feedback, partial, receiving.partial)
                 assertTrue(server.takeRequest(2, TimeUnit.SECONDS) != null)
                 tavern.draft("A separate unsent question.")
-                tavern.stop()
-                withTimeout(5_000) { tavern.state.first { it.partial == null } }
+                assertTrue(tavern.prepareToClose())
+                assertNull(tavern.state.value.partial)
                 assertEquals(
                     listOf(ChatTurn("user", originalQuestion), ChatTurn("assistant", partial)),
                     store.open(id).backup.turns,
@@ -4296,6 +4299,94 @@ class DesktopTavernTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    @Test
+    fun recoversBothBurstsAndTheGuestSpeakerAfterTheReplySessionIsLost() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val storage = DesktopStorage(root)
+        val originalScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val reopenScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val connection = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
+                val tavern = DesktopTavern(originalScope, storage, TestConnections(connection))
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.newChat()).join()
+                val id = requireNotNull(tavern.state.value.active).summary.id
+                val guest = ReplyCharacterCard.from(CharacterCards.create("Iona", "Keeps the fictional map.", ""))
+                val guestFile = Files.write(root.resolve("fictional-guest.json"), guest.metadata)
+                requireNotNull(tavern.selectReplyCharacter(id, guestFile) {}).join()
+
+                val checkpoint = root.resolve(id.toString()).resolve("reply-recovery.json")
+                val question = "Where is the map?"
+                val bursts = listOf("The blue map", " is by the fictional gate.")
+                val expected = bursts.joinToString("")
+                val bodyPrefix = bursts.joinToString("") {
+                    "data: {\"choices\":[{\"delta\":{\"content\":${JSONObject.quote(it)}}}]}\n\n"
+                }
+                server.enqueue(stream(*bursts.toTypedArray())
+                    .addHeader("Connection", "close").throttleBody(bodyPrefix.length.toLong(), 4, TimeUnit.SECONDS))
+                tavern.draft(question)
+                tavern.send()
+                withTimeout(5_000) { tavern.state.first { it.partial == expected } }
+                withTimeout(3_000) {
+                    while (runCatching { JSONObject(Files.readString(checkpoint)).getString("content") }.getOrNull() != expected) {
+                        delay(25)
+                    }
+                }
+                requireNotNull(originalScope.coroutineContext[Job]).cancelAndJoin()
+                assertEquals(listOf(ChatTurn("user", question)), storage.open(id).backup.turns)
+                assertTrue(Files.exists(checkpoint))
+
+                val reopened = DesktopTavern(reopenScope, DesktopStorage(root), TestConnections(connection))
+                withTimeout(5_000) { reopened.state.first { !it.busy } }
+                requireNotNull(reopened.open(id)).join()
+                val recovered = requireNotNull(reopened.state.value.active)
+                assertEquals(recoveredReply(), reopened.state.value.feedback)
+                assertEquals(1, recovered.openingMessageIndex)
+                assertEquals(
+                    listOf(ChatTurn("user", question), ChatTurn("assistant", expected, "Iona", replyCharacterId = guest.id)),
+                    recovered.backup.turns,
+                )
+                assertArrayEquals(guest.metadata, recovered.backup.replyCharacterCards[guest.id])
+                assertFalse(Files.exists(checkpoint))
+                requireNotNull(reopened.open(id)).join()
+                assertNull(reopened.state.value.feedback)
+                assertEquals(recovered.backup.turns, reopened.state.value.active?.backup?.turns)
+                assertEquals(1, server.requestCount)
+            }
+        } finally {
+            originalScope.cancel()
+            reopenScope.cancel()
+        }
+    }
+
+    @Test
+    fun restoresAnAlternativeAndDiscardsACheckpointForAnOlderArchive() {
+        val storage = DesktopStorage(temporary.newFolder().toPath())
+        val card = ReplyCharacterCard.from(CharacterCards.create("Iona", "Keeps the fictional map.", ""))
+        val turns = listOf(
+            ChatTurn("user", "Where is the map?"),
+            ChatTurn("assistant", "On the desk.", "Iona", replyCharacterId = card.id),
+        )
+        val session = storage.create(ChatBackup(null, turns, replyCharacterCards = mapOf(card.id to card.metadata)))
+        val id = session.summary.id
+        val replacement = DesktopReplyFragment("On the blue desk.", replacesReply = true, speakerName = "Iona", snapshot = null)
+        storage.saveReplyCheckpoint(id, storage.replyArchiveHash(id), replacement)
+
+        val recovered = requireNotNull(storage.recoverReply(id))
+        assertEquals("On the blue desk.", recovered.backup.turns.last().content)
+        assertEquals(listOf("On the desk.", "On the blue desk."), recovered.backup.alternatives[1])
+        assertEquals(card.id, recovered.backup.turns.last().replyCharacterId)
+        assertArrayEquals(card.metadata, recovered.backup.replyCharacterCards[card.id])
+        assertNull(storage.recoverReply(id))
+
+        storage.saveReplyCheckpoint(id, storage.replyArchiveHash(id), replacement.copy(content = "A stale ending."))
+        storage.save(recovered, recovered.backup.copy(memory = "New notes for the fictional scene."))
+        assertNull(storage.recoverReply(id))
+        assertEquals(recovered.backup.turns, storage.open(id).backup.turns)
+        assertNull(storage.recoverReply(id))
     }
 
     @Test

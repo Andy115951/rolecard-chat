@@ -43,6 +43,9 @@ import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.FileTime
+import java.security.DigestInputStream
+import java.security.MessageDigest
+import java.util.HexFormat
 import java.util.UUID
 import kotlin.io.path.exists
 import kotlin.io.path.isDirectory
@@ -140,6 +143,41 @@ internal class DesktopStorage(private val root: Path) {
             summary(id) { backup }, backup, backup.originalCard?.let(CharacterCards::read), readModelOverride(id),
             readingPosition = readReadingPosition(id),
         )
+    }
+
+    fun replyArchiveHash(id: UUID): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        DigestInputStream(Files.newInputStream(archive(id)), digest).use { it.transferTo(OutputStream.nullOutputStream()) }
+        return HexFormat.of().formatHex(digest.digest())
+    }
+
+    fun saveReplyCheckpoint(id: UUID, archiveHash: String, fragment: DesktopReplyFragment) {
+        writeAtomically(replyCheckpointFile(id)) { it.write(fragment.encode(archiveHash)) }
+    }
+
+    fun discardReplyCheckpoint(id: UUID) {
+        Files.deleteIfExists(replyCheckpointFile(id))
+    }
+
+    @Synchronized
+    fun recoverReply(id: UUID): DesktopSession? {
+        val file = replyCheckpointFile(id)
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) return null
+        val document = runCatching {
+            Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS).use {
+                JSONObject(it.readBounded(3 * 1024 * 1024).decodeToString(throwOnInvalidSequence = true))
+            }
+        }.getOrNull() ?: return null
+        // An archive replacement invalidates any checkpoint from its previous contents.
+        if (document.optString("archiveHash") != replyArchiveHash(id)) {
+            runCatching { discardReplyCheckpoint(id) }
+            return null
+        }
+        val fragment = runCatching { DesktopReplyFragment.read(document) }.getOrNull() ?: return null
+        val session = open(id)
+        val restored = save(session, fragment.applyTo(session.backup))
+        runCatching { discardReplyCheckpoint(id) }
+        return restored
     }
 
     fun create(backup: ChatBackup, restored: LibraryChat? = null, modelOverride: String? = null): DesktopSession {
@@ -428,6 +466,7 @@ internal class DesktopStorage(private val root: Path) {
     private fun archiveMarker(id: UUID) = folder(id).resolve(".archived")
     private fun pinMarker(id: UUID) = folder(id).resolve(".pinned")
     private fun archive(id: UUID) = folder(id).resolve("conversation.zip")
+    private fun replyCheckpointFile(id: UUID) = folder(id).resolve("reply-recovery.json")
     private fun folder(id: UUID): Path {
         val direct = root.resolve(id.toString())
         if (direct.exists() || !root.exists()) return direct

@@ -13,9 +13,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -1819,37 +1816,21 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                             replyAs = participant?.card ?: storedCard ?: nextSnapshot?.card,
                         )
                     }
-                    // Keep the latest fragment queued even if the model pauses between text events.
-                    val checkpoints = Channel<String>(Channel.CONFLATED)
-                    val checkpointWriter = launch {
-                        for (fragment in checkpoints) {
-                            try {
-                                val pending = checkpoint(fragment)
-                                withContext(Dispatchers.IO) { storage.dao.saveReplyCheckpoint(pending) }
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (_: Exception) {
-                                // A checkpoint failure should not interrupt the visible reply.
-                            }
-                            delay(1_000)
-                        }
-                    }
-                    try {
+                    withReplyCheckpoints(persist = { fragment ->
+                        val pending = checkpoint(fragment)
+                        withContext(Dispatchers.IO) { storage.dao.saveReplyCheckpoint(pending) }
+                    }) { publish ->
                         modelClient.replyUpdates(requireNotNull(connection), context, generation).collect { update ->
                             when (update) {
                                 ReplyUpdate.Thinking -> mutable.update { it.copy(thinking = true) }
                                 is ReplyUpdate.Text -> {
                                     response.append(update.delta)
                                     val fragment = response.toString()
-                                    if (fragment.isNotBlank()) checkpoints.trySend(fragment)
+                                    publish(fragment)
                                     mutable.update { it.copy(partial = fragment) }
                                 }
                             }
                         }
-                    } finally {
-                        // Stop writes before the final transaction removes the checkpoint.
-                        checkpoints.cancel()
-                        withContext(NonCancellable) { checkpointWriter.cancelAndJoin() }
                     }
                     coroutineContext.ensureActive()
                     saveReply()
