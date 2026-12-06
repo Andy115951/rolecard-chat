@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Process
 import android.provider.OpenableColumns
+import android.util.AtomicFile
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -112,6 +113,7 @@ internal data class TavernState(
     val replyingSpeaker: String? = null,
     val draft: String = "",
     val draftImage: ChatImage? = null,
+    val imageSaving: Boolean = false,
     val streaming: Boolean = false,
     val thinking: Boolean = false,
     val committingMessage: Boolean = false,
@@ -147,6 +149,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     val ui = mutable.asStateFlow()
     private var reply: Job? = null
     private var testingConnection: Job? = null
+    private val pendingChatImage = AtomicFile(File(app.noBackupFilesDir, "pending-chat-image.jpg"))
     private val migrationCache = File(app.cacheDir, "silly-tavern-imports")
 
     init {
@@ -1511,6 +1514,53 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             encodeSelectedChatImage(bytes)
         }
         setDraftImage(chatId, image)
+    }
+
+    fun prepareChatImageExport(image: ChatImage, launchPicker: () -> Unit): Job? {
+        if (ui.value.imageSaving) return null
+        mutable.update { it.copy(imageSaving = true, notice = null) }
+        return viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    // The document picker can outlive this activity or process.
+                    val bytes = image.jpeg()
+                    val stream = pendingChatImage.startWrite()
+                    try {
+                        stream.write(bytes)
+                        pendingChatImage.finishWrite(stream)
+                    } catch (failure: Exception) {
+                        pendingChatImage.failWrite(stream)
+                        throw failure
+                    }
+                }
+                launchPicker()
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                withContext(Dispatchers.IO) { pendingChatImage.delete() }
+                mutable.update { it.copy(imageSaving = false, notice = R.string.error_chat_image_export) }
+            }
+        }
+    }
+
+    fun finishChatImageExport(uri: Uri?) {
+        mutable.update { it.copy(imageSaving = true) }
+        viewModelScope.launch {
+            val notice = withContext(Dispatchers.IO) {
+                try {
+                    if (uri == null) null else {
+                        val bytes = pendingChatImage.openRead().use { it.readBounded(MAX_CHAT_IMAGE_BYTES) }
+                        requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+                        R.string.chat_image_saved
+                    }
+                } catch (failure: Exception) {
+                    if (failure is CancellationException) throw failure
+                    R.string.error_chat_image_export
+                } finally {
+                    pendingChatImage.delete()
+                }
+            }
+            mutable.update { it.copy(imageSaving = false, notice = notice ?: it.notice) }
+        }
     }
 
     fun removeDraftImage(chatId: String) {

@@ -137,6 +137,7 @@ internal data class DesktopState(
     val replyingSpeaker: String? = null,
     val draft: String = "",
     val draftImage: ChatImage? = null,
+    val imageSaving: Boolean = false,
     val committingMessage: Boolean = false,
     val partial: String? = null,
     val thinking: Boolean = false,
@@ -447,6 +448,21 @@ internal class DesktopTavern(
             state.update { it.copy(active = updated) }
             refresh()
             onSaved()
+        }
+    }
+
+    fun exportChatImage(path: Path, image: ChatImage): Job? {
+        if (state.value.imageSaving) return null
+        state.update { it.copy(imageSaving = true, feedback = null, canRepairConnection = false) }
+        return scope.launch {
+            val result = try {
+                withContext(Dispatchers.IO) { storage.exportChatImage(path, image) }
+                imageSavedText()
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                imageSaveFailedText()
+            }
+            state.update { it.copy(imageSaving = false, feedback = result, canRepairConnection = false) }
         }
     }
 

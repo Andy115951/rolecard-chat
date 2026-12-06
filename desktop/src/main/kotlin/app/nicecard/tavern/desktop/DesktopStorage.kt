@@ -3,6 +3,7 @@ package app.nicecard.tavern.desktop
 import app.nicecard.tavern.CharacterCard
 import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.ChatBackup
+import app.nicecard.tavern.ChatImage
 import app.nicecard.tavern.ChatPrompt
 import app.nicecard.tavern.ChatReadingPosition
 import app.nicecard.tavern.ChatBackups
@@ -307,6 +308,10 @@ internal class DesktopStorage(private val root: Path) {
     }
 
     fun readWorldInfo(id: UUID): WorldInfo? = ChatBackups.readWorldInfo(archive(id).toFile())
+
+    fun exportChatImage(file: Path, image: ChatImage) {
+        writeAtomically(file) { it.write(image.jpeg()) }
+    }
 
     fun exportWorldInfo(file: Path, world: WorldInfo) {
         writeAtomically(file) { it.write(world.original) }

@@ -383,6 +383,10 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
         worldExportId = null
         if (uri != null && id != null) tavern.exportWorldInfo(uri, id)
     }
+    val imageExporter = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(ChatImage.MIME_TYPE),
+        tavern::finishChatImageExport,
+    )
     var exportId by rememberSaveable { mutableStateOf<String?>(null) }
     var exportFormat by rememberSaveable { mutableStateOf(ChatExportFormat.Backup) }
     var exportMemory by rememberSaveable { mutableStateOf(false) }
@@ -516,6 +520,9 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
                 exportWorldInfo = {
                     worldExportId = active.conversation.id
                     worldExporter.launch("nicecard-world-info.json")
+                },
+                saveImage = { image ->
+                    tavern.prepareChatImageExport(image) { imageExporter.launch("nicecard-image.jpg") } != null
                 },
                 export = { format, includeMemory -> export(active.conversation, format, includeMemory) },
             )
@@ -1328,6 +1335,7 @@ private fun ConversationScreen(
     chooseReplyCharacter: () -> Unit,
     selectWorldInfo: (Boolean) -> Unit,
     exportWorldInfo: () -> Unit,
+    saveImage: (ChatImage) -> Boolean,
     export: (ChatExportFormat, includeMemory: Boolean) -> Unit,
 ) {
     var editingId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
@@ -2179,8 +2187,15 @@ private fun ConversationScreen(
                 fit = stringResource(R.string.chat_image_fit),
                 loading = stringResource(R.string.chat_image_loading),
                 unreadable = stringResource(R.string.chat_image_unreadable),
+                save = stringResource(R.string.save_chat_image),
+                saving = stringResource(R.string.saving_chat_image),
             ),
             close = { viewedImage = null },
+            save = { saveImage(image) },
+            saving = state.imageSaving,
+            saveFeedback = state.notice
+                ?.takeIf { it == R.string.chat_image_saved || it == R.string.error_chat_image_export }
+                ?.let { stringResource(it) },
         )
     }
     if (generationOpen) GenerationSettingsDialog(

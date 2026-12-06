@@ -53,6 +53,8 @@ internal data class ChatImageViewerLabels(
     val title: String,
     val image: String,
     val close: String,
+    val save: String,
+    val saving: String,
     val zoomIn: String,
     val zoomOut: String,
     val fit: String,
@@ -66,13 +68,22 @@ internal fun ChatImageViewer(
     decode: (ChatImage) -> ImageBitmap?,
     labels: ChatImageViewerLabels,
     close: () -> Unit,
+    save: () -> Boolean,
+    saving: Boolean,
+    saveFeedback: String?,
 ) {
+    var saveRequested by remember(image) { mutableStateOf(false) }
     Dialog(
         onDismissRequest = close,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         val preview = loadChatImage(image, decode)
-        ChatImageViewerContent(preview, labels, close)
+        ChatImageViewerContent(
+            preview, labels, close,
+            save = { if (save()) saveRequested = true },
+            saving = saving,
+            saveFeedback = saveFeedback.takeIf { saveRequested },
+        )
     }
 }
 
@@ -103,7 +114,14 @@ internal data class ImageViewTransform(val scale: Float = 1f, val offset: Offset
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ChatImageViewerContent(preview: ChatImageLoad, labels: ChatImageViewerLabels, close: () -> Unit) {
+internal fun ChatImageViewerContent(
+    preview: ChatImageLoad,
+    labels: ChatImageViewerLabels,
+    close: () -> Unit,
+    save: () -> Unit,
+    saving: Boolean,
+    saveFeedback: String?,
+) {
     val bitmap = preview.bitmap
     val imageSize = bitmap?.let { Size(it.width.toFloat(), it.height.toFloat()) } ?: Size.Zero
     val initialFocus = remember { FocusRequester() }
@@ -149,6 +167,11 @@ internal fun ChatImageViewerContent(preview: ChatImageLoad, labels: ChatImageVie
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(labels.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                TextButton(
+                    onClick = save,
+                    enabled = bitmap != null && !saving,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(if (saving) labels.saving else labels.save) }
                 TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp).focusRequester(initialFocus)) {
                     Text(labels.close)
                 }
@@ -184,6 +207,14 @@ internal fun ChatImageViewerContent(preview: ChatImageLoad, labels: ChatImageVie
                         contentScale = ContentScale.Fit,
                     )
                 }
+            }
+            if (saveFeedback != null && !saving) {
+                Text(
+                    saveFeedback,
+                    Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
             FlowRow(
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp),

@@ -1892,8 +1892,19 @@ private fun ColumnScope.ChatPane(
                 fit = tr("Fit", "适应窗口"),
                 loading = tr("Loading image…", "正在打开图片…"),
                 unreadable = tr("Couldn’t open the image.", "无法打开图片。"),
+                save = tr("Save image", "保存图片"),
+                saving = tr("Saving…", "正在保存…"),
             ),
             close = { viewedImage = null },
+            save = {
+                chooseFile(
+                    tr("Save image", "保存图片"),
+                    FileNameExtensionFilter("JPEG", "jpg", "jpeg"),
+                    "nicecard-image.jpg",
+                )?.let { tavern.exportChatImage(it, image) } != null
+            },
+            saving = state.imageSaving,
+            saveFeedback = state.feedback?.takeIf { it == imageSavedText() || it == imageSaveFailedText() },
         )
     }
     if (generationOpen) GenerationSettingsDialog(
@@ -2859,6 +2870,9 @@ private fun transferChat(option: ChatOption, tavern: DesktopTavern, active: Desk
         else -> error("Invalid chat transfer option")
     }
 }
+
+internal fun imageSavedText() = tr("Image saved.", "图片已保存。")
+internal fun imageSaveFailedText() = tr("Couldn’t save the image.", "无法保存图片。")
 
 private fun sillyTavernHistoryFilter() = FileNameExtensionFilter(tr("Chat history (JSONL)", "聊天记录（JSONL）"), "jsonl")
 
