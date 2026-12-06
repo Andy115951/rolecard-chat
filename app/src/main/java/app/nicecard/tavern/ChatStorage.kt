@@ -732,10 +732,12 @@ internal class ChatStorage(private val context: Context) {
     suspend fun canStoreReplyCharacter(id: String, snapshot: ReplyCharacterCard): Boolean =
         dao.otherReplyCharacterBytes(id, snapshot.id) + snapshot.metadata.size <= MAX_REPLY_CHARACTER_BYTES
 
-    suspend fun saveReplyCharacter(id: String, snapshot: ReplyCharacterCard) = db.withTransaction {
-        require(canStoreReplyCharacter(id, snapshot))
-        dao.insertReplyCharacter(StoredReplyCharacter(id, snapshot.id, snapshot.metadata, savedForChat = true))
-        check(dao.setSavedReplyCharacter(id, snapshot.id, true) == 1)
+    suspend fun saveReplyCharacters(id: String, snapshots: List<ReplyCharacterCard>) = db.withTransaction {
+        for (snapshot in snapshots.distinctBy { it.id }) {
+            require(canStoreReplyCharacter(id, snapshot))
+            dao.insertReplyCharacter(StoredReplyCharacter(id, snapshot.id, snapshot.metadata, savedForChat = true))
+            check(dao.setSavedReplyCharacter(id, snapshot.id, true) == 1)
+        }
     }
 
     suspend fun removeSavedReplyCharacter(id: String, cardId: String) = db.withTransaction {

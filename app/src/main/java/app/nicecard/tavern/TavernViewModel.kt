@@ -1128,13 +1128,29 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     fun saveReplyCharacterForChat() {
         val snapshot = ui.value.nextReplySnapshot ?: return
-        changeSavedReplyCharacters(R.string.saved_reply_character_added) { id -> storage.saveReplyCharacter(id, snapshot) }
+        changeSavedReplyCharacters(R.string.saved_reply_character_added) { id ->
+            storage.saveReplyCharacters(id, listOf(snapshot))
+        }
     }
+
+    fun saveHistoricalSpeakers(characters: List<LibraryCharacter<Conversation>>, onSaved: () -> Unit) =
+        changeSavedReplyCharacters(R.string.historical_speakers_added, onSaved) { id ->
+            val snapshots = characters.map { character ->
+                val bytes = readLibraryCardBytes(character)
+                require(characterCardId(bytes) == character.contentId)
+                ReplyCharacterCard.from(bytes)
+            }
+            storage.saveReplyCharacters(id, snapshots)
+        }
 
     fun removeSavedReplyCharacter(cardId: String) =
         changeSavedReplyCharacters(R.string.saved_reply_character_removed) { id -> storage.removeSavedReplyCharacter(id, cardId) }
 
-    private fun changeSavedReplyCharacters(@StringRes notice: Int, change: suspend (String) -> Unit) {
+    private fun changeSavedReplyCharacters(
+        @StringRes notice: Int,
+        onSaved: () -> Unit = {},
+        change: suspend (String) -> Unit,
+    ) {
         val chat = ui.value.active ?: return
         val id = chat.conversation.id
         work(R.string.error_saved_reply_character) {
@@ -1143,6 +1159,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 storage.dao.savedReplyCharacters(id).map(ReplyCharacterCard::from)
             }
             mutable.update { it.copy(active = chat.copy(savedReplyCharacters = saved), notice = notice) }
+            onSaved()
         }
     }
 

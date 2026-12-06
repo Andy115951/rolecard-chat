@@ -49,6 +49,15 @@
     <string name="keep_reply_character">保持此角色发言</string>
     <string name="save_reply_character">加入发言名单</string>
     <string name="saved_reply_characters">发言名单</string>
+    <string name="historical_speakers_title">从历史找回发言角色</string>
+    <string name="historical_speakers_explanation">核对要加入发言名单的角色卡。</string>
+    <string name="historical_speakers_choose">为这位发言人选择角色卡。</string>
+    <string name="historical_speakers_no_match">选择角色卡</string>
+    <string name="historical_speakers_multiple">找到多张匹配的卡</string>
+    <string name="historical_speakers_skip">跳过这位发言人</string>
+    <string name="historical_speakers_skipped">已跳过</string>
+    <string name="historical_speakers_add">加入发言名单（%1$d）</string>
+    <string name="historical_speakers_added">已将角色加入发言名单。</string>
     <string name="saved_reply_character_added">已加入发言名单。</string>
     <string name="saved_reply_character_removed">已从发言名单移除。</string>
     <string name="saved_reply_character_remove_description">从发言名单移除 %1$s</string>

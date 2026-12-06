@@ -30,6 +30,8 @@ import app.nicecard.tavern.EmbeddedLoreEdit
 import app.nicecard.tavern.editableDetails
 import app.nicecard.tavern.HistoryLength
 import app.nicecard.tavern.versionsAt
+import app.nicecard.tavern.historicalSpeakerNames
+import app.nicecard.tavern.speakerCardsByName
 import app.nicecard.tavern.ModelClient
 import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.ModelError
@@ -2294,6 +2296,54 @@ class DesktopTavernTest {
             assertEquals(source.backup.turns, store.open(source.summary.id).backup.turns)
             tavern.dismissChatImportResult()
             assertNull(tavern.state.value.chatImportResult)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun recoversImportedGroupSpeakersWithExplicitCardChoices() = runBlocking<Unit> {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val arrival = ChatImports.readSillyTavern(
+            """
+            {"is_user":false,"name":"Night Guide","mes":"Follow the lights."}
+            {"is_user":true,"name":"Mira","mes":"Which door is open?"}
+            {"is_user":false,"name":"Iona","mes":"Use the brass key."}
+            """.trimIndent().byteInputStream(), "Fictional group.jsonl",
+        )
+        val source = store.create(arrival)
+        val guide = JSONObject(CharacterCards.create("Moth Archivist", "Keeps an imaginary map.", "").decodeToString())
+            .put("spec", "chara_card_v3").put("spec_version", "3.0")
+        guide.getJSONObject("data").put("nickname", "Night Guide")
+        val selectedIona = CharacterCards.create("Iona", "Runs the fictional lighthouse.", "")
+        store.savedCharacters.importCards(
+            listOf(guide.toString().encodeToByteArray(), selectedIona, CharacterCards.create("Iona", "Collects fictional stamps.", "")),
+        ) { it }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, store, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            requireNotNull(tavern.open(source.summary.id)).join()
+            tavern.draft("Keep this fictional draft.")
+            assertEquals(listOf("Iona", "Night Guide"), historicalSpeakerNames(arrival.turns.asReversed(), emptyList()))
+            val matches = speakerCardsByName(tavern.listCharacters())
+            assertEquals("Moth Archivist", matches.getValue("night guide").single().name)
+            assertEquals(2, matches.getValue("iona").size)
+            val chosen = matches.getValue("iona").single { it.descriptionPreview == "Runs the fictional lighthouse." }
+            val done = CompletableDeferred<Unit>()
+            requireNotNull(tavern.saveHistoricalSpeakers(listOf(chosen, matches.getValue("night guide").single())) {
+                done.complete(Unit)
+            }).join()
+            assertTrue(done.isCompleted)
+            val stored = store.open(source.summary.id)
+            assertEquals(arrival.turns, stored.backup.turns)
+            assertEquals(setOf("Iona", "Night Guide"), stored.savedReplyCharacters.map { it.card.chatName }.toSet())
+            assertTrue(historicalSpeakerNames(arrival.turns.asReversed(), stored.savedReplyCharacters.map { it.card }).isEmpty())
+            assertNull(tavern.state.value.nextSpeaker)
+            assertEquals("Keep this fictional draft.", tavern.state.value.draft)
+            requireNotNull(tavern.selectSavedReplyCharacter(source.summary.id, characterCardId(selectedIona))).join()
+            val preview = tavern.requestPreview(tavern.state.value, ChatPreviewAction.Send)
+            assertTrue(preview.messages.first().content.contains("Runs the fictional lighthouse."))
         } finally {
             scope.cancel()
         }

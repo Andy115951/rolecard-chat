@@ -101,6 +101,7 @@ import app.nicecard.tavern.conversationSearchCandidates
 import app.nicecard.tavern.chatDraftWithQuote
 import app.nicecard.tavern.memoryDraftWithMessages
 import app.nicecard.tavern.recentReplySpeakers
+import app.nicecard.tavern.historicalSpeakerNames
 import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ChatHeaderIdentity
@@ -166,6 +167,7 @@ import app.nicecard.tavern.ui.CharacterListLabels
 import app.nicecard.tavern.ui.ChatCharacterPicker
 import app.nicecard.tavern.ui.ReplyCharacterBar
 import app.nicecard.tavern.ui.SavedReplyCharacterControls
+import app.nicecard.tavern.ui.HistoricalSpeakerControls
 import app.nicecard.tavern.ui.MessageBubble
 import app.nicecard.tavern.ui.ReplyVersionDeleteLabels
 import app.nicecard.tavern.ui.ReplyVersionsDialog
@@ -1573,6 +1575,21 @@ private fun ColumnScope.ChatPane(
             removeMessage = tr("Past replies and the current speaker stay in this chat.", "已有回复和当前发言设置会保留。"),
             removeLabel = tr("Remove", "移除"),
             remove = tavern::removeSavedReplyCharacter,
+        ) else null,
+        restoreSpeakers = if (selectReplyCharacter) HistoricalSpeakerControls(
+            names = remember(turns, active.card, active.savedReplyCharacters) {
+                historicalSpeakerNames(turns.asReversed(), listOfNotNull(active.card) + active.savedReplyCharacters.map { it.card })
+            },
+            title = tr("Recover speakers from history", "从历史找回发言角色"),
+            explanation = tr("Review the cards to add to this chat’s speaker list.", "核对要加入发言名单的角色卡。"),
+            chooseCard = tr("Choose a card for this speaker.", "为这位发言人选择角色卡。"),
+            noMatch = tr("Choose a card", "选择角色卡"),
+            multipleMatches = tr("Multiple cards match", "找到多张匹配的卡"),
+            skip = tr("Skip this speaker", "跳过这位发言人"),
+            skipped = tr("Skipped", "已跳过"),
+            add = { tr("Add to speaker list ($it)", "加入发言名单（$it）") },
+            back = tr("Back", "返回"),
+            save = { cards, done -> tavern.saveHistoricalSpeakers(cards, done) },
         ) else null,
     )
 

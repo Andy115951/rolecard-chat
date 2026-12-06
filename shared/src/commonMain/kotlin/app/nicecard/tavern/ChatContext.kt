@@ -149,6 +149,17 @@ fun recentReplySpeakers(newestFirst: Sequence<ChatTurn>): List<RecentReplySpeake
     }
     .toList()
 
+fun historicalSpeakerNames(newestFirst: List<ChatTurn>, knownCards: List<CharacterCard>): List<String> {
+    val covered = knownCards.flatMap { listOf(it.name, it.chatName) }.mapTo(mutableSetOf(), ::speakerNameKey)
+    val namedReplies = newestFirst.filter { it.role == "assistant" && !it.speakerName.isNullOrBlank() }
+    namedReplies.filter { it.replyCharacterId != null }
+        .mapTo(covered) { speakerNameKey(requireNotNull(it.speakerName)) }
+    return namedReplies.map { requireNotNull(it.speakerName).trim() }
+        .filter { covered.add(speakerNameKey(it)) }
+}
+
+fun speakerNameKey(name: String): String = name.trim().lowercase()
+
 const val DEFAULT_USER_NAME = "User"
 
 private val originalPromptMacro = Regex("""\{\{[ \t]*original[ \t]*\}\}""", RegexOption.IGNORE_CASE)

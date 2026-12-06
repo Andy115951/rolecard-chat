@@ -68,9 +68,11 @@ internal fun <T : Any> ChatCharacterPicker(
     libraryHeading: String,
     chooseSavedSpeaker: (String) -> Unit,
     savedSpeakers: SavedReplyCharacterControls? = null,
+    restoreSpeakers: HistoricalSpeakerControls<T>? = null,
 ) {
     var search by rememberSaveable { mutableStateOf("") }
     var removingSpeakerId by rememberSaveable { mutableStateOf<String?>(null) }
+    var recovering by rememberSaveable { mutableStateOf(false) }
     val saved = remember(savedSpeakers?.speakers) { savedSpeakers?.speakers.orEmpty().sortedBy { it.card.chatName.lowercase() } }
     val savedIds = remember(saved) { saved.mapTo(mutableSetOf()) { it.id } }
     val recent = remember(recentSpeakers, savedIds) { recentSpeakers.filterNot { it.id in savedIds } }
@@ -85,6 +87,10 @@ internal fun <T : Any> ChatCharacterPicker(
     }
     val libraryCards = remember(cards, savedIds) {
         cards?.map { entries -> entries.filterNot { it.contentId in savedIds } }
+    }
+    if (recovering && restoreSpeakers != null) {
+        HistoricalSpeakersDialog(restoreSpeakers, cards, listLabels, enabled, error) { recovering = false }
+        return
     }
     val removing = saved.firstOrNull { it.id == removingSpeakerId }
     if (removing != null && savedSpeakers != null) {
@@ -108,6 +114,9 @@ internal fun <T : Any> ChatCharacterPicker(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!hasSpeakers) Text(hint)
+                if (restoreSpeakers?.names?.isNotEmpty() == true) TextButton(
+                    onClick = { recovering = true }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(restoreSpeakers.title) }
                 if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
                 error?.let {
                     Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)

@@ -1314,17 +1314,31 @@ internal class DesktopTavern(
         }
     }
 
+    fun saveHistoricalSpeakers(characters: List<LibraryCharacter<SessionSummary>>, onSaved: () -> Unit) =
+        changeSavedReplyCharacters(tr("Speakers added to this chat.", "已将角色加入发言名单。"), onSaved) { backup ->
+            characters.fold(backup) { next, character ->
+                val bytes = readLibraryCardBytes(character)
+                require(characterCardId(bytes) == character.contentId)
+                next.withSavedReplyCharacter(ReplyCharacterCard.from(bytes))
+            }
+        }
+
     fun removeSavedReplyCharacter(cardId: String) {
         changeSavedReplyCharacters(tr("Speaker removed from the list.", "已从发言名单移除。")) {
             it.withoutSavedReplyCharacter(cardId)
         }
     }
 
-    private fun changeSavedReplyCharacters(notice: String, change: (ChatBackup) -> ChatBackup) = work(savedReplyCharacterError()) {
+    private fun changeSavedReplyCharacters(
+        notice: String,
+        onSaved: () -> Unit = {},
+        change: (ChatBackup) -> ChatBackup,
+    ) = work(savedReplyCharacterError()) {
         val session = state.value.active ?: return@work
         val saved = withContext(Dispatchers.IO) { storage.save(session, change(session.backup)) }
         state.update { it.copy(active = saved, feedback = notice) }
         refresh()
+        onSaved()
     }
 
     fun clearReplyCharacter() {

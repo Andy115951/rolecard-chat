@@ -194,6 +194,8 @@ Choose **Export library backup → Choose chats to export** to pack several spec
 
 A group transcript opens as a conversation with its original speaker names and selected replies. You can read it as imported or continue with one selected character card. The card guides new replies, and the model receives the historical speaker labels. [SillyTavern chat files](https://docs.sillytavern.app/usage/core-concepts/chatfilemanagement/#export-as-jsonl)
 
+After importing the group’s cards into **Characters**, open **More → Choose next speaker → Recover speakers from history**. The app suggests a card when the speaker name or nickname has one match. Choose a card manually or skip a speaker, then confirm to add the selected cards to this chat’s speaker list. The transcript keeps its original names and messages.
+
 Choose **More → Choose next speaker** to let another character reply in the same conversation. Pick a card from the library or open a card file. The selected name appears above the composer and **Request preview** uses that character’s settings for new replies. Send your message, or choose **Reply now** when there are messages and the draft is empty. The response is saved under the selected name, and the one-reply selection clears. If generation fails before any reply is saved, retry uses the selected character.
 
 In the speaker bar, choose **Options → Keep this speaker** to use the selected character for subsequent new replies in this chat. You can still choose a different character for one reply. After that reply, the previous speaker returns. Use **Options → Restore default speaker** to switch back to the chat’s character or assistant. The setting survives restarting the app and is included in version 9 ZIP backups.

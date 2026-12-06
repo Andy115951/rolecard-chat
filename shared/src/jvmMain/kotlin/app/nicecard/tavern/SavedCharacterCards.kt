@@ -20,6 +20,8 @@ data class LibraryCharacter<T : Any>(
     val format: CardFormat,
     val tags: List<String> = emptyList(),
     val contentId: String = id,
+    val speakerName: String = name,
+    val descriptionPreview: String = "",
 ) {
     val source: T? get() = sources.firstOrNull()
 }
@@ -198,6 +200,7 @@ class SavedCharacterCards(
                 LibraryCharacter(
                     id, card.name, previous?.sources.orEmpty(),
                     saved = true, format = CharacterCards.format(stored.bytes), tags = card.tags, contentId = stored.contentId,
+                    speakerName = card.chatName, descriptionPreview = card.descriptionPreview(),
                 )
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
@@ -205,7 +208,10 @@ class SavedCharacterCards(
             }
         }
         return saved + recent.values.map {
-            LibraryCharacter(it.id, it.name, it.sources, saved = false, format = it.format, tags = it.tags)
+            LibraryCharacter(
+                it.id, it.name, it.sources, saved = false, format = it.format, tags = it.tags,
+                speakerName = it.speakerName, descriptionPreview = it.descriptionPreview,
+            )
         }
     }
 
@@ -237,3 +243,11 @@ class SavedCharacterCards(
         val EDITED_CARD_HEADER = "\u0000NCTCARD1".encodeToByteArray()
     }
 }
+
+fun <T : Any> speakerCardsByName(cards: List<LibraryCharacter<T>>): Map<String, List<LibraryCharacter<T>>> =
+    buildMap<String, MutableList<LibraryCharacter<T>>> {
+        for (card in cards.distinctBy { it.contentId }) {
+            val names = setOf(speakerNameKey(card.name), speakerNameKey(card.speakerName))
+            names.filter(String::isNotEmpty).forEach { getOrPut(it) { mutableListOf() }.add(card) }
+        }
+    }

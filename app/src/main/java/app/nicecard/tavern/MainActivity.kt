@@ -172,6 +172,7 @@ import app.nicecard.tavern.ui.CharacterListLabels
 import app.nicecard.tavern.ui.ChatCharacterPicker
 import app.nicecard.tavern.ui.ReplyCharacterBar
 import app.nicecard.tavern.ui.SavedReplyCharacterControls
+import app.nicecard.tavern.ui.HistoricalSpeakerControls
 import app.nicecard.tavern.ui.EditChatLabelDialog
 import app.nicecard.tavern.ui.SavedConnections
 import app.nicecard.tavern.ui.WorldInfoDialog
@@ -1858,6 +1859,24 @@ private fun ConversationScreen(
             removeMessage = stringResource(R.string.saved_reply_character_remove_message),
             removeLabel = stringResource(R.string.remove),
             remove = tavern::removeSavedReplyCharacter,
+        ) else null,
+        restoreSpeakers = if (selectReplyCharacter) HistoricalSpeakerControls(
+            names = remember(chat.messages, chat.card, chat.savedReplyCharacters) {
+                historicalSpeakerNames(
+                    chat.messages.asReversed().map(Message::toTurn),
+                    listOfNotNull(chat.card) + chat.savedReplyCharacters.map { it.card },
+                )
+            },
+            title = stringResource(R.string.historical_speakers_title),
+            explanation = stringResource(R.string.historical_speakers_explanation),
+            chooseCard = stringResource(R.string.historical_speakers_choose),
+            noMatch = stringResource(R.string.historical_speakers_no_match),
+            multipleMatches = stringResource(R.string.historical_speakers_multiple),
+            skip = stringResource(R.string.historical_speakers_skip),
+            skipped = stringResource(R.string.historical_speakers_skipped),
+            add = { context.getString(R.string.historical_speakers_add, it) },
+            back = stringResource(R.string.back),
+            save = tavern::saveHistoricalSpeakers,
         ) else null,
     )
 
