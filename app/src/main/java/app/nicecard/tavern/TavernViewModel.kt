@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import java.io.File
+import java.util.Locale
 
 internal data class ActiveChat(
     val conversation: Conversation,
@@ -955,6 +956,13 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             onSaved()
             refreshConversations()
         }
+    }
+
+    suspend fun translateChatMessage(chatId: String, message: String, target: Locale): String {
+        val snapshot = ui.value
+        if (snapshot.active?.conversation?.id != chatId) throw CancellationException()
+        val connection = snapshot.connection ?: throw ModelError("translation_connection")
+        return modelClient.translateMessage(connection, message, target)
     }
 
     suspend fun draftPlayerReply(chatId: String, draft: String): String {

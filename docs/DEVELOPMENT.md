@@ -26,6 +26,8 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 
 ## Cross-platform preview acceptance
 
+- Open **Translate message** on a fictional opening and a player turn. Check the device-language default and choose another language. Verify that opening the dialog sends zero requests. Confirm that the chat’s configured model receives only the selected text and translation instruction. Stop, retry, copy the translation, and switch back to the original. Use a truncating mock response and check that the dialog reports the output limit. Reopen the chat to check its original transcript and draft.
+
 - Upgrade an Android fixture from Room schema 23 to 24 and check that existing messages are included in context. Exclude an older fictional message with an image and a world info trigger, then compare the preview with the mock model request. Reopen the chat and check that the message and draft remain available. Exclude the latest reply and check that other reply versions remain accessible. Reinclude it and verify the action and request context. Restore a NiceCard ZIP and round-trip solo and group SillyTavern JSONL. Backups containing excluded messages use format version 12.
 
 - Open a wide and a tall fictional image from its message, its unsent draft, and the request preview. Pinch or use the zoom buttons, then pan to the image edges and choose **Fit**. On Mac, repeat with mouse drag and the keyboard. Check compact portrait, landscape, and dark mode with enlarged text. Save from each entry point and open the exported JPEG. Cancel the picker and verify that the current image and zoom stay open. Close the image viewer and check the preceding screen and unsent draft.

@@ -146,6 +146,8 @@ Choose **Set portrait** in the menu of a saved character and select a PNG or JPE
 
 Finished replies display headings, emphasis, lists, quotes, and code. Select a passage to copy it, open **Message actions → Copy message** to copy the original text, or use **Copy code** on a code block. Select an HTTP or HTTPS Markdown link to review its address, then choose **Open link** to open it. Images use their text labels.
 
+Choose **Message actions → Translate message**, pick a language, and select **Translate**. This sends only that message’s text to the model configured for the chat. Switch between the original and the translation, or choose **Copy translation**. The original stays in your conversation.
+
 Search the conversation list by title or message text. A matching conversation shows its newest matching message and opens at that message. Search from the main list to include archived chats. They are marked and grouped after regular results. Open **Archived** to limit the search to archived chats. Free chats use a short excerpt of the first message you send as their default title.
 
 Open the **⋯** menu beside a chat to rename, pin, unpin, or archive it directly from the list. Pinning keeps the conversation above your other chats. The menu also works in search results and offers **Move to chats** for archived conversations.

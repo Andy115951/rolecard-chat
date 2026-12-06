@@ -111,7 +111,7 @@ private fun geminiError(error: JSONObject?, code: Int, generationChanged: Boolea
     return ModelError(reason, canSavePartialReply = code in 500..599 || reason == "rate")
 }
 
-internal fun readGeminiReply(body: ResponseBody, emit: (ReplyUpdate) -> Unit) {
+internal fun readGeminiReply(body: ResponseBody, rejectTruncation: Boolean, emit: (ReplyUpdate) -> Unit) {
     val source = body.source()
     var textLength = 0
     var hasText = false
@@ -165,5 +165,6 @@ internal fun readGeminiReply(body: ResponseBody, emit: (ReplyUpdate) -> Unit) {
         throw ModelError("stream", canSavePartialReply = hasText)
     }
     if (finish == null) throw ModelError("stream", canSavePartialReply = hasText)
+    if (rejectTruncation && finish == "MAX_TOKENS") throw ModelError("output_limit")
     if (!hasText) throw ModelError(if (finish == "MAX_TOKENS") "output_limit" else "empty")
 }

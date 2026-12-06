@@ -195,6 +195,8 @@ import app.nicecard.tavern.ui.ReplyVersionsDialog
 import app.nicecard.tavern.ui.ReplyVersionsLabels
 import app.nicecard.tavern.ui.ReplyVersionPager
 import app.nicecard.tavern.ui.MessageLabels
+import app.nicecard.tavern.ui.MessageTranslationDialog
+import app.nicecard.tavern.ui.MessageTranslationLabels
 import app.nicecard.tavern.ui.MessageLinkLabels
 import app.nicecard.tavern.ui.MessageTextAction
 import app.nicecard.tavern.ui.EditMessageDialog
@@ -1059,6 +1061,7 @@ private fun ColumnScope.ChatPane(
     var worldInfoOpen by remember(active.summary.id) { mutableStateOf(false) }
     var memoryOpen by remember(active.summary.id) { mutableStateOf(false) }
     var memoryMessageIndices by remember(active.summary.id) { mutableStateOf(emptyList<Int>()) }
+    var messageToTranslate by remember(active.summary.id) { mutableStateOf<String?>(null) }
     var quoteMessageIndex by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var replyInstructionsOpen by remember(active.summary.id) { mutableStateOf(false) }
     var generationOpen by remember(active.summary.id) { mutableStateOf(false) }
@@ -1136,6 +1139,7 @@ private fun ColumnScope.ChatPane(
     val messageLabels = MessageLabels(
         tr("Message actions", "消息操作"),
         tr("Copy message", "复制消息"),
+        tr("Translate message", "翻译消息"),
         tr("Quote message", "引用消息"),
         tr("Bookmark message", "收藏消息"),
         tr("Remove bookmark", "取消收藏"),
@@ -1353,6 +1357,10 @@ private fun ColumnScope.ChatPane(
                     memoryOpen = true
                 }) else null,
                 excludedFromContext = turn.excludedFromContext,
+                translate = if (interactive && turn.content.isNotBlank()) ({
+                    focus.clearFocus()
+                    messageToTranslate = turn.content
+                }) else null,
                 toggleContextExclusion = if (interactive) ({
                     tavern.setMessageExcluded(index, !turn.excludedFromContext)
                 }) else null,
@@ -1599,6 +1607,45 @@ private fun ColumnScope.ChatPane(
             },
         ),
     )
+    messageToTranslate?.let { message ->
+        MessageTranslationDialog(
+            original = message,
+            preferredLocale = java.util.Locale.getDefault(),
+            labels = MessageTranslationLabels(
+                title = tr("Translate message", "翻译消息"),
+                hint = tr("Sends only this message’s text to the chat’s model.", "只将这条消息的文字发送给本会话使用的模型。"),
+                target = tr("Translate to", "译成"),
+                translate = tr("Translate", "翻译"),
+                stop = tr("Stop", "停止"),
+                pending = tr("Translating…", "正在翻译…"),
+                showOriginal = tr("Show original", "查看原文"),
+                showTranslation = tr("Show translation", "查看译文"),
+                copy = tr("Copy translation", "复制译文"),
+                connect = tr("Model connection", "模型连接"),
+                connectionNeeded = tr("Connect a model for this chat to translate messages.", "为此会话连接模型后即可翻译消息。"),
+                close = tr("Close", "关闭"),
+                error = { reason ->
+                    when (reason) {
+                        "translation_connection" -> tr("Connect a model for this chat to translate messages.", "为此会话连接模型后即可翻译消息。")
+                        "translation_timeout" -> tr("Translation took too long. Try again.", "翻译超时，请重试。")
+                        "output_limit" -> tr("The model cut off the translation. Try a model with a longer output limit.", "模型截断了译文，请尝试输出上限更高的模型。")
+                        "auth" -> tr("Check the API key and model access.", "请检查 API Key 和模型权限。")
+                        "quota" -> tr("Check your provider balance or quota.", "请检查供应商余额或额度。")
+                        "rate" -> tr("Request limit reached. Try again later.", "请求频率受限，请稍后重试。")
+                        "network" -> tr("Couldn’t reach the model service.", "无法连接模型服务。")
+                        "endpoint" -> tr("Check the service address and model ID.", "请检查服务地址和模型 ID。")
+                        "request_size" -> requestSizeError()
+                        else -> tr("Couldn’t translate this message. Try again.", "无法翻译这条消息，请重试。")
+                    }
+                },
+            ),
+            connected = state.connection != null,
+            request = { text, language -> tavern.translateChatMessage(active.summary.id, text, language) },
+            configure = { messageToTranslate = null; tavern.configureForChat() },
+            copy = { text -> copy(text); messageToTranslate = null },
+            dismiss = { messageToTranslate = null },
+        )
+    }
     quoteMessageIndex?.let { turns.getOrNull(it) }?.let { turn ->
         val speaker = turn.speakerName ?: if (turn.role == "user") user else assistant
         EditMessageDialog(

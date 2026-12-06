@@ -186,12 +186,21 @@ class ModelClient(
         config: ModelConnection,
         turns: List<ChatTurn>,
         generation: GenerationSettings = GenerationSettings(),
-    ): Flow<String> = replyUpdates(config, turns, generation).mapNotNull { (it as? ReplyUpdate.Text)?.delta }
+        rejectTruncation: Boolean = false,
+    ): Flow<String> = requestReplyUpdates(config, turns, generation, rejectTruncation)
+        .mapNotNull { (it as? ReplyUpdate.Text)?.delta }
 
     fun replyUpdates(
         config: ModelConnection,
         turns: List<ChatTurn>,
         generation: GenerationSettings = GenerationSettings(),
+    ): Flow<ReplyUpdate> = requestReplyUpdates(config, turns, generation, rejectTruncation = false)
+
+    private fun requestReplyUpdates(
+        config: ModelConnection,
+        turns: List<ChatTurn>,
+        generation: GenerationSettings,
+        rejectTruncation: Boolean,
     ): Flow<ReplyUpdate> {
         val protocol = config.protocol
         val effective = generation.copy(
@@ -228,9 +237,9 @@ class ModelClient(
             requireSuccess(response)
             val body = response.body ?: throw ModelError("empty")
             when (protocol) {
-                ModelProtocol.Claude -> readClaudeReply(body, emit)
-                ModelProtocol.Gemini -> readGeminiReply(body, emit)
-                ModelProtocol.OpenAI -> readReply(body, emit)
+                ModelProtocol.Claude -> readClaudeReply(body, rejectTruncation, emit)
+                ModelProtocol.Gemini -> readGeminiReply(body, rejectTruncation, emit)
+                ModelProtocol.OpenAI -> readReply(body, rejectTruncation, emit)
             }
         }.buffer(Channel.UNLIMITED)
     }
@@ -316,13 +325,15 @@ class ModelClient(
         )
     }
 
-    private fun readReply(body: ResponseBody, emit: (ReplyUpdate) -> Unit) {
+    private fun readReply(body: ResponseBody, rejectTruncation: Boolean, emit: (ReplyUpdate) -> Unit) {
         if (body.contentType()?.subtype == "json") {
             val source = body.source()
             if (source.request(MAX_MODEL_EVENT_SIZE + 1L)) throw ModelError("stream")
             val choice = checkedChoice(JSONObject(source.readUtf8()))
             val text = choice?.optJSONObject("message")?.opt("content") as? String
-            if (text.isNullOrBlank()) throw ModelError(if (choice?.opt("finish_reason") == "length") "output_limit" else "empty")
+            val hitOutputLimit = choice?.opt("finish_reason") == "length"
+            if (hitOutputLimit && rejectTruncation) throw ModelError("output_limit")
+            if (text.isNullOrBlank()) throw ModelError(if (hitOutputLimit) "output_limit" else "empty")
             emit(ReplyUpdate.Text(text))
             return
         }
@@ -364,6 +375,7 @@ class ModelClient(
             if (failure is ModelError || source.buffer.size > MAX_MODEL_EVENT_SIZE) throw failure
             if (!finished) throw ModelError("stream", canSavePartialReply = hasOutput)
         }
+        if (hitOutputLimit && rejectTruncation) throw ModelError("output_limit")
         if (!hasOutput) throw ModelError(if (hitOutputLimit) "output_limit" else "empty")
         if (!finished) throw ModelError("stream", canSavePartialReply = true)
     }

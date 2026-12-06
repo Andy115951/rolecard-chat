@@ -66,7 +66,7 @@ private fun claudeContent(turn: ChatTurn): Any {
     }
 }
 
-internal fun readClaudeReply(body: ResponseBody, emit: (ReplyUpdate) -> Unit) {
+internal fun readClaudeReply(body: ResponseBody, rejectTruncation: Boolean, emit: (ReplyUpdate) -> Unit) {
     val source = body.source()
     var textSize = 0
     var hasOutput = false
@@ -137,6 +137,7 @@ internal fun readClaudeReply(body: ResponseBody, emit: (ReplyUpdate) -> Unit) {
         "model_context_window_exceeded" -> throw ModelError("request_size", canSavePartialReply = hasOutput)
         "pause_turn", "tool_use" -> throw ModelError("stream")
     }
+    if (rejectTruncation && stopReason == "max_tokens") throw ModelError("output_limit")
     if (!hasOutput) throw ModelError(if (stopReason == "max_tokens") "output_limit" else "empty")
 }
 

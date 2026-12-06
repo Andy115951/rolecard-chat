@@ -74,6 +74,7 @@ import app.nicecard.tavern.cleanConversationTitle
 import app.nicecard.tavern.condenseMemory
 import app.nicecard.tavern.draftMemory
 import app.nicecard.tavern.draftPlayerReply
+import app.nicecard.tavern.translateMessage
 import app.nicecard.tavern.extendReply
 import app.nicecard.tavern.withReplyCheckpoints
 import app.nicecard.tavern.readBounded
@@ -95,6 +96,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.Locale
 import java.util.UUID
 
 internal enum class ReplyAction(val previewAction: ChatPreviewAction?) {
@@ -845,6 +847,13 @@ internal class DesktopTavern(
             onSaved()
             refresh()
         }
+    }
+
+    suspend fun translateChatMessage(id: UUID, message: String, target: Locale): String {
+        val snapshot = state.value
+        if (snapshot.active?.summary?.id != id) throw CancellationException()
+        val connection = snapshot.connection ?: throw ModelError("translation_connection")
+        return model.translateMessage(connection, message, target)
     }
 
     suspend fun draftPlayerReply(id: UUID, draft: String): String {

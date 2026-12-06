@@ -87,6 +87,7 @@ import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.Locale
 import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
@@ -3800,6 +3801,48 @@ class DesktopTavernTest {
                     history + ChatTurn("user", "Where is the map?") + ChatTurn("assistant", "On the desk."),
                     store.open(source.summary.id).backup.turns,
                 )
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun translatesWithTheConversationModelAndKeepsTheOriginalChat() = runBlocking {
+        val storage = DesktopStorage(temporary.newFolder().toPath())
+        val original = ChatTurn("assistant", "The fictional lantern is lit.")
+        val other = ChatTurn("user", "Fictional background dialogue.")
+        val backup = ChatBackup(null, listOf(other, original), memory = "Fictional memory to leave out.")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val default = ModelConnection(server.url("/v1"), "default-fixture", "synthetic-test-key")
+                val translation = ModelConnection(server.url("/v1"), "translation-fixture", "synthetic-test-key")
+                val connections = TestConnections(default).apply { save(translation, makeDefault = false) }
+                val chat = storage.create(backup, modelOverride = translation.storageKey)
+                val tavern = DesktopTavern(scope, storage, connections)
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(chat.summary.id)).join()
+                val draft = "An unrelated fictional draft."
+                tavern.draft(draft)
+                val translated = "La lanterne fictive est allumée."
+                server.enqueue(stream(translated))
+                assertEquals(translated, tavern.translateChatMessage(chat.summary.id, original.content, Locale.FRENCH))
+                val payload = JSONObject(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
+                assertEquals(translation.model, payload.getString("model"))
+                val messages = payload.getJSONArray("messages")
+                assertEquals(2, messages.length())
+                assertTrue(messages.getJSONObject(0).getString("content").contains("French"))
+                assertEquals(original.content, messages.getJSONObject(1).getString("content"))
+                assertEquals(backup.turns, storage.open(chat.summary.id).backup.turns)
+                assertEquals(draft, tavern.state.value.draft)
+
+                server.enqueue(stream("La lanterne", finishReason = "length"))
+                val failure = runCatching {
+                    tavern.translateChatMessage(chat.summary.id, original.content, Locale.FRENCH)
+                }.exceptionOrNull() as? ModelError
+                assertEquals("output_limit", failure?.reason)
+                assertEquals(backup.turns, storage.open(chat.summary.id).backup.turns)
             }
         } finally {
             scope.cancel()

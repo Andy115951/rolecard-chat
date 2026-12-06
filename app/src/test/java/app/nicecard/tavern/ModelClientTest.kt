@@ -18,9 +18,74 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 class ModelClientTest {
+    @Test
+    fun translatesOnlyTheSelectedTextAndRejectsTruncationAcrossProtocols() = runBlocking {
+        val original = "**A fictional lantern.**\n\nhttps://example.test/catalog"
+        val translated = "**一盏虚构的灯笼。**\n\nhttps://example.test/catalog"
+        for (preset in listOf(ModelPreset.OpenAI, ModelPreset.Anthropic, ModelPreset.Gemini)) {
+            MockWebServer().use { server ->
+                val connection = requireNotNull(ModelConnection.parse(preset.address, preset.model, "synthetic-translation-key"))
+                val client = ModelClient(OkHttpClient.Builder().addInterceptor { chain ->
+                    val request = chain.request()
+                    val local = server.url(request.url.encodedPath).newBuilder().encodedQuery(request.url.encodedQuery).build()
+                    chain.proceed(request.newBuilder().url(local).build())
+                }.build())
+
+                fun response(truncated: Boolean): MockResponse {
+                    val text = JSONObject.quote(translated)
+                    val payload = when {
+                        connection.usesClaudeMessages -> {
+                            val reason = if (truncated) "max_tokens" else "end_turn"
+                            """{"content":[{"type":"text","text":$text}],"stop_reason":"$reason"}"""
+                        }
+                        connection.usesGeminiContent -> {
+                            val reason = if (truncated) "MAX_TOKENS" else "STOP"
+                            """{"candidates":[{"content":{"parts":[{"text":$text}]},"finishReason":"$reason"}]}"""
+                        }
+                        else -> {
+                            val reason = if (truncated) "length" else "stop"
+                            """{"choices":[{"message":{"content":$text},"finish_reason":"$reason"}]}"""
+                        }
+                    }
+                    return MockResponse().addHeader("Content-Type", "application/json").setBody(payload)
+                }
+
+                server.enqueue(response(false))
+                assertEquals(translated, client.translateMessage(connection, original, Locale.SIMPLIFIED_CHINESE))
+                val request = JSONObject(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
+                when {
+                    connection.usesClaudeMessages -> {
+                        assertTrue(request.getString("system").contains("Simplified Chinese"))
+                        val messages = request.getJSONArray("messages")
+                        assertEquals(1, messages.length())
+                        assertEquals(original, messages.getJSONObject(0).getString("content"))
+                    }
+                    connection.usesGeminiContent -> {
+                        assertTrue(request.getJSONObject("systemInstruction").toString().contains("Simplified Chinese"))
+                        val contents = request.getJSONArray("contents")
+                        assertEquals(1, contents.length())
+                        assertEquals(original, contents.getJSONObject(0).getJSONArray("parts").getJSONObject(0).getString("text"))
+                    }
+                    else -> {
+                        val messages = request.getJSONArray("messages")
+                        assertEquals(2, messages.length())
+                        assertTrue(messages.getJSONObject(0).getString("content").contains("Simplified Chinese"))
+                        assertEquals(original, messages.getJSONObject(1).getString("content"))
+                    }
+                }
+
+                server.enqueue(response(true))
+                assertEquals("output_limit", (runCatching {
+                    client.translateMessage(connection, original, Locale.SIMPLIFIED_CHINESE)
+                }.exceptionOrNull() as? ModelError)?.reason)
+            }
+        }
+    }
     @Test
     fun normalizesServiceUrlsWithoutAcceptingEmbeddedCredentials() {
         val config = requireNotNull(ModelConnection.parse("https://api.example.com/v1/", "fixture-model", "fake-test-key"))

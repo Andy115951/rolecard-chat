@@ -167,6 +167,8 @@ import app.nicecard.tavern.ui.ReplyVersionsDialog
 import app.nicecard.tavern.ui.ReplyVersionsLabels
 import app.nicecard.tavern.ui.ReplyVersionPager
 import app.nicecard.tavern.ui.MessageLabels
+import app.nicecard.tavern.ui.MessageTranslationDialog
+import app.nicecard.tavern.ui.MessageTranslationLabels
 import app.nicecard.tavern.ui.MessageLinkLabels
 import app.nicecard.tavern.ui.MessageTextAction
 import app.nicecard.tavern.ui.EditMessageDialog
@@ -1356,6 +1358,7 @@ private fun ConversationScreen(
     var worldInfoOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var memoryOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var memoryMessageIds by rememberSaveable(chat.conversation.id) { mutableStateOf(arrayListOf<Long>()) }
+    var messageToTranslate by remember(chat.conversation.id) { mutableStateOf<String?>(null) }
     var quoteMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var replyInstructionsOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var generationOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
@@ -1455,6 +1458,7 @@ private fun ConversationScreen(
     val messageLabels = MessageLabels(
         stringResource(R.string.message_actions),
         stringResource(R.string.copy_message),
+        stringResource(R.string.translate_message),
         stringResource(R.string.quote_message),
         stringResource(R.string.bookmark_message),
         stringResource(R.string.remove_message_bookmark),
@@ -1683,6 +1687,10 @@ private fun ConversationScreen(
                             memoryOpen = true
                         }) else null,
                         excludedFromContext = message.excludedFromContext,
+                        translate = if (interactive && message.content.isNotBlank()) ({
+                            focus.clearFocus()
+                            messageToTranslate = message.content
+                        }) else null,
                         toggleContextExclusion = if (interactive) ({
                             tavern.setMessageExcluded(message.id, !message.excludedFromContext)
                         }) else null,
@@ -1947,6 +1955,47 @@ private fun ConversationScreen(
             },
         ),
     )
+    messageToTranslate?.let { message ->
+        MessageTranslationDialog(
+            original = message,
+            preferredLocale = configuration.locales[0] ?: java.util.Locale.getDefault(),
+            labels = MessageTranslationLabels(
+                title = stringResource(R.string.translate_message),
+                hint = stringResource(R.string.translate_message_hint),
+                target = stringResource(R.string.translation_target),
+                translate = stringResource(R.string.translate),
+                stop = stringResource(R.string.stop),
+                pending = stringResource(R.string.translating_message),
+                showOriginal = stringResource(R.string.translation_show_original),
+                showTranslation = stringResource(R.string.translation_show_result),
+                copy = stringResource(R.string.copy_translation),
+                connect = stringResource(R.string.model_settings),
+                connectionNeeded = stringResource(R.string.translation_connection),
+                close = stringResource(R.string.preview_close),
+                error = { reason ->
+                    context.getString(
+                        when (reason) {
+                            "translation_connection" -> R.string.translation_connection
+                            "translation_timeout" -> R.string.translation_timeout
+                            "output_limit" -> R.string.translation_output_limit
+                            "auth" -> R.string.error_auth
+                            "quota" -> R.string.error_quota
+                            "rate" -> R.string.error_rate
+                            "network" -> R.string.error_network
+                            "endpoint" -> R.string.error_endpoint
+                            "request_size" -> R.string.error_request_size
+                            else -> R.string.translation_error
+                        },
+                    )
+                },
+            ),
+            connected = state.connection != null,
+            request = { text, language -> tavern.translateChatMessage(chat.conversation.id, text, language) },
+            configure = { messageToTranslate = null; tavern.showChatConnection() },
+            copy = { text -> copy(text); messageToTranslate = null },
+            dismiss = { messageToTranslate = null },
+        )
+    }
     quoteMessageId?.let { id -> chat.messages.firstOrNull { it.id == id } }?.let { message ->
         val speaker = message.speakerName ?: if (message.role == "user") user else assistant
         EditMessageDialog(

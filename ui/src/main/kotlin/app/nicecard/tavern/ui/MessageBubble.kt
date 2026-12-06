@@ -50,6 +50,7 @@ data class MessageSpeechAction(val label: String, val perform: () -> Unit)
 data class MessageLabels(
     val actions: String,
     val copy: String,
+    val translate: String,
     val quote: String,
     val bookmark: String,
     val removeBookmark: String,
@@ -88,6 +89,7 @@ fun MessageBubble(
     delete: (() -> Unit)? = null,
     addToMemory: (() -> Unit)? = null,
     quote: (() -> Unit)? = null,
+    translate: (() -> Unit)? = null,
     bookmarked: Boolean = false,
     toggleBookmark: (() -> Unit)? = null,
     excludedFromContext: Boolean = false,
@@ -130,7 +132,7 @@ fun MessageBubble(
                     if (copy != null || edit != null || branch != null || continueReply != null ||
                         nextReply != null || reuseSpeaker != null || delete != null || replyVersions != null ||
                         addToMemory != null || quote != null || toggleBookmark != null || speechAction != null ||
-                        toggleContextExclusion != null
+                        toggleContextExclusion != null || translate != null
                     ) {
                         MessageActions(
                             labels, if (own) labels.edit else labels.editReply,
@@ -139,6 +141,7 @@ fun MessageBubble(
                             toggleBookmark = toggleBookmark,
                             contextLabel = if (excludedFromContext) labels.includeInContext else labels.excludeFromContext,
                             toggleContextExclusion = toggleContextExclusion,
+                            translate = translate,
                             reuseSpeaker = reuseSpeaker,
                             replyVersions = replyVersions,
                             speechAction = speechAction,
@@ -181,6 +184,7 @@ private fun MessageActions(
     toggleBookmark: (() -> Unit)?,
     contextLabel: String,
     toggleContextExclusion: (() -> Unit)?,
+    translate: (() -> Unit)?,
     reuseSpeaker: (() -> Unit)?,
     replyVersions: (() -> Unit)?,
     speechAction: MessageSpeechAction?,
@@ -201,6 +205,10 @@ private fun MessageActions(
             if (copy != null) DropdownMenuItem(
                 text = { Text(labels.copy) },
                 onClick = { open = false; copy() },
+            )
+            if (translate != null) DropdownMenuItem(
+                text = { Text(labels.translate) },
+                onClick = { open = false; translate() },
             )
             if (quote != null) DropdownMenuItem(
                 text = { Text(labels.quote) },
