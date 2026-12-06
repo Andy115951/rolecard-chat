@@ -393,6 +393,11 @@
     <string name="send_options">发送选项</string>
     <string name="add_without_reply">仅记入会话</string>
     <string name="draft_my_reply">帮我起草回复</string>
+    <string name="reply_round">让多位角色回复</string>
+    <string name="reply_round_instructions">按发言顺序选择至少两位角色，每位角色会请求模型一次。</string>
+    <string name="reply_round_send_draft">开始后会先发送当前草稿。</string>
+    <string name="reply_round_original_character">会话原角色</string>
+    <string name="reply_round_start">开始发言（%1$d）</string>
     <string name="generate_player_draft">生成草稿</string>
     <string name="use_player_draft">用作草稿</string>
     <string name="player_draft_review">点「用作草稿」后，文字会放进输入框，等你发送。</string>

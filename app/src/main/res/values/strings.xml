@@ -393,6 +393,11 @@
     <string name="send_options">Send options</string>
     <string name="add_without_reply">Add without reply</string>
     <string name="draft_my_reply">Draft my reply</string>
+    <string name="reply_round">Let several characters reply</string>
+    <string name="reply_round_instructions">Select at least two characters in speaking order. Each uses one model request.</string>
+    <string name="reply_round_send_draft">Your draft will be sent before they reply.</string>
+    <string name="reply_round_original_character">Chat’s character</string>
+    <string name="reply_round_start">Start round (%1$d)</string>
     <string name="generate_player_draft">Generate draft</string>
     <string name="use_player_draft">Use draft</string>
     <string name="player_draft_review">Use draft puts the text in the composer for you to send.</string>

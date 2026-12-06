@@ -1509,7 +1509,21 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         return chat.prompt().preview(chat.messages.map(Message::toTurn), state.draft, speaker, action)
     }
 
-    fun send(action: SendAction) {
+    fun replyRound(chatId: String, orderedKeys: List<String>) {
+        val state = ui.value
+        val chat = state.active?.takeIf { it.conversation.id == chatId } ?: return
+        val speakers = chooseReplyRound(replyRoundOptions(chat.card, chat.savedReplyCharacters), orderedKeys) ?: return
+        val action = when {
+            state.draft.isNotBlank() -> SendAction.Send
+            chat.lastAssistantMessage != null -> SendAction.Next
+            else -> SendAction.Retry
+        }
+        send(action, speakers)
+    }
+
+    fun send(action: SendAction) = send(action, null)
+
+    private fun send(action: SendAction, round: List<ReplyRoundSpeaker>?) {
         val state = ui.value
         val active = state.active ?: return
         if (state.working || state.streaming) return
@@ -1527,12 +1541,15 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         if (previousText != null && !canExtendReply(previousText)) return
         val connection = state.connection
         if (connection == null && !addWithoutReply) {
-            if (state.modelOverride != null) setError(R.string.error_chat_model_unavailable)
+            if (round != null) openConnection(active.conversation.id)
+            else if (state.modelOverride != null) setError(R.string.error_chat_model_unavailable)
             else mutable.update { it.copy(showConnection = true, connectionChatId = null, pendingSend = action, error = null) }
             return
         }
 
-        val nextSnapshot = state.nextReplySnapshot.takeIf { !addWithoutReply && action.generation == ChatGeneration.Normal }
+        val nextSnapshot = state.nextReplySnapshot.takeIf {
+            round == null && !addWithoutReply && action.generation == ChatGeneration.Normal
+        }
         val consumesTemporarySpeaker = nextSnapshot != null && state.temporaryReplySnapshot != null
         val storedCharacterId = replacedReply?.replyCharacterId
         val speakerName = if (action == SendAction.Continue || storedCharacterId != null) replacedReply?.speakerName
@@ -1540,7 +1557,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         mutable.update {
             it.copy(
                 working = addWithoutReply, streaming = !addWithoutReply, committingMessage = commitsDraft, partial = "",
-                replyingSpeaker = speakerName, error = null, notice = null,
+                replyingSpeaker = round?.first()?.name ?: speakerName, error = null, notice = null,
             )
         }
         reply = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -1548,12 +1565,14 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             var sent = false
             var savedReply = false
             val response = StringBuilder()
+            var replySnapshot = nextSnapshot
+            var replyName = speakerName
             suspend fun saveReply() = withContext(NonCancellable) {
                 val result = response.toString()
                 val content = previousText?.let { extendReply(it, result) } ?: result
                 withContext(Dispatchers.IO) {
                     if (replacedReply == null) storage.append(
-                        id, ChatTurn("assistant", content, speakerName, replyCharacterId = nextSnapshot?.id), nextSnapshot,
+                        id, ChatTurn("assistant", content, replyName, replyCharacterId = replySnapshot?.id), replySnapshot,
                     ) else storage.regenerate(
                         id, replacedReply.id, content,
                         useCurrentSpeaker = action == SendAction.Regenerate && storedCharacterId == null,
@@ -1572,6 +1591,13 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 }
             }
             try {
+                val originalSnapshot = if (round?.any { it.snapshot == null } == true) {
+                    withContext(Dispatchers.IO) {
+                        val snapshot = ReplyCharacterCard.from(requireNotNull(readCardBytes(active.conversation)))
+                        check(storage.canStoreReplyCharacter(id, snapshot))
+                        snapshot
+                    }
+                } else null
                 var messages = active.messages
                 if (commitsDraft) {
                     messages = withContext(NonCancellable + Dispatchers.IO) {
@@ -1594,23 +1620,39 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
                 val generation = active.conversation.generationSettings()
                 val storedCard = storedCharacterId?.let { storedReplyCard(id, it) }
-                val context = withContext(Dispatchers.Default) {
-                    active.prompt().request(messages.map(Message::toTurn), action.generation, replyAs = storedCard ?: nextSnapshot?.card)
-                }
-                modelClient.replyUpdates(requireNotNull(connection), context, generation).collect { update ->
-                    when (update) {
-                        ReplyUpdate.Thinking -> mutable.update { it.copy(thinking = true) }
-                        is ReplyUpdate.Text -> {
-                            response.append(update.delta)
-                            mutable.update { it.copy(partial = response.toString()) }
+                for ((index, participant) in (round ?: listOf(null)).withIndex()) {
+                    coroutineContext.ensureActive()
+                    if (participant != null) {
+                        if (index > 0) messages = withContext(Dispatchers.IO) { storage.dao.messages(id) }
+                        response.clear()
+                        savedReply = false
+                        replySnapshot = participant.snapshot ?: originalSnapshot
+                        replyName = participant.name
+                        mutable.update {
+                            it.copy(active = active.copy(messages = messages), partial = "", thinking = false, replyingSpeaker = replyName)
                         }
                     }
+                    val context = withContext(Dispatchers.Default) {
+                        active.prompt().request(
+                            messages.map(Message::toTurn), action.generation,
+                            replyAs = participant?.card ?: storedCard ?: nextSnapshot?.card,
+                        )
+                    }
+                    modelClient.replyUpdates(requireNotNull(connection), context, generation).collect { update ->
+                        when (update) {
+                            ReplyUpdate.Thinking -> mutable.update { it.copy(thinking = true) }
+                            is ReplyUpdate.Text -> {
+                                response.append(update.delta)
+                                mutable.update { it.copy(partial = response.toString()) }
+                            }
+                        }
+                    }
+                    coroutineContext.ensureActive()
+                    saveReply()
                 }
-                coroutineContext.ensureActive()
-                saveReply()
             } catch (cancelled: CancellationException) {
-                if (cancelled is ReplyStopped && !savedReply) {
-                    if (response.isBlank()) {
+                if (cancelled is ReplyStopped && (round != null || !savedReply)) {
+                    if (savedReply || response.isBlank()) {
                         setError(if (replacedReply == null) R.string.reply_stopped else R.string.regenerate_stopped)
                     } else {
                         savePartialReply { mutable.update { it.copy(notice = R.string.partial_reply_saved) } }

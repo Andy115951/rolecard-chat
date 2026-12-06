@@ -44,6 +44,8 @@ fun ChatComposer(
     committingMessage: Boolean = false,
     inputModifier: Modifier = Modifier,
     maxVisibleLines: Int = 4,
+    replyRoundLabel: String = "",
+    replyRound: (() -> Unit)? = null,
 ) {
     Row(
         modifier,
@@ -63,10 +65,12 @@ fun ChatComposer(
         SendOptions(
             label = optionsLabel,
             addWithoutReplyLabel = addWithoutReplyLabel,
-            enabled = !working && !committingMessage && !generating && (canSubmit || draftReply != null),
+            enabled = !working && !committingMessage && !generating && (canSubmit || draftReply != null || replyRound != null),
             addWithoutReply = addWithoutReply.takeIf { canSubmit },
             draftReplyLabel = draftReplyLabel,
             draftReply = draftReply,
+            replyRoundLabel = replyRoundLabel,
+            replyRound = replyRound,
         )
         Button(
             onClick = onAction,
@@ -86,6 +90,8 @@ private fun SendOptions(
     addWithoutReply: (() -> Unit)?,
     draftReplyLabel: String,
     draftReply: (() -> Unit)?,
+    replyRoundLabel: String,
+    replyRound: (() -> Unit)?,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
@@ -108,6 +114,7 @@ private fun SendOptions(
                     },
                 )
             }
+            if (replyRound != null) Option(replyRoundLabel, replyRound)
             if (draftReply != null) Option(draftReplyLabel, draftReply)
             if (addWithoutReply != null) Option(addWithoutReplyLabel, addWithoutReply)
         }

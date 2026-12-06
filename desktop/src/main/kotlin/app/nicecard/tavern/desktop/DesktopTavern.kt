@@ -34,6 +34,9 @@ import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.OpeningChatSettings
 import app.nicecard.tavern.NextReplyCharacter
 import app.nicecard.tavern.ReplyCharacterCard
+import app.nicecard.tavern.ReplyRoundSpeaker
+import app.nicecard.tavern.chooseReplyRound
+import app.nicecard.tavern.replyRoundOptions
 import app.nicecard.tavern.MAX_REPLY_CHARACTER_BYTES
 import app.nicecard.tavern.GenerationPreset
 import app.nicecard.tavern.GenerationSettings
@@ -1057,7 +1060,21 @@ internal class DesktopTavern(
         return session.prompt().preview(turns, snapshot.draft, speaker, action)
     }
 
-    fun send(action: ReplyAction = ReplyAction.Send) {
+    fun replyRound(chatId: UUID, orderedKeys: List<String>) {
+        val before = state.value
+        val chat = before.active?.takeIf { it.summary.id == chatId } ?: return
+        val speakers = chooseReplyRound(replyRoundOptions(chat.card, chat.savedReplyCharacters), orderedKeys) ?: return
+        val action = when {
+            before.draft.isNotBlank() -> ReplyAction.Send
+            chat.backup.turns.lastOrNull()?.role == "assistant" -> ReplyAction.Next
+            else -> ReplyAction.Retry
+        }
+        send(action, speakers)
+    }
+
+    fun send(action: ReplyAction = ReplyAction.Send) = send(action, null)
+
+    private fun send(action: ReplyAction, round: List<ReplyRoundSpeaker>?) {
         val before = state.value
         var session = before.active ?: return
         if (before.busy || before.partial != null) return
@@ -1074,7 +1091,8 @@ internal class DesktopTavern(
         if (previousText != null && !canExtendReply(previousText)) return
         val connection = before.connection
         if (connection == null && !addWithoutReply) {
-            if (before.modelOverride != null) feedback(
+            if (round != null) openConfiguration(session.summary.id)
+            else if (before.modelOverride != null) feedback(
                 tr("This chat’s model is unavailable. Choose a different model or update the connection.", "此会话的模型已不可用，请选择其他模型或更新连接。"),
                 canRepairConnection = true,
             ) else state.update {
@@ -1083,7 +1101,9 @@ internal class DesktopTavern(
             return
         }
 
-        val nextSnapshot = before.nextReplySnapshot.takeIf { !addWithoutReply && action.generation == ChatGeneration.Normal }
+        val nextSnapshot = before.nextReplySnapshot.takeIf {
+            round == null && !addWithoutReply && action.generation == ChatGeneration.Normal
+        }
         val consumesTemporarySpeaker = nextSnapshot != null && before.temporaryReplySnapshot != null
         val lastReply = turns.lastOrNull().takeIf { replacesReply }
         val storedCharacterId = lastReply?.replyCharacterId
@@ -1092,24 +1112,27 @@ internal class DesktopTavern(
         state.update {
             it.copy(
                 busy = addWithoutReply, partial = if (addWithoutReply) null else "",
-                committingMessage = commitsDraft, replyingSpeaker = speakerName,
+                committingMessage = commitsDraft, replyingSpeaker = round?.first()?.name ?: speakerName,
                 feedback = null, canRepairConnection = false,
             )
         }
         request = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             val result = StringBuilder()
             var savedReply = false
+            var replySnapshot = nextSnapshot
+            var replyName = speakerName
             suspend fun saveReply() = withContext(NonCancellable) {
                 val fragment = result.toString()
                 val content = previousText?.let { extendReply(it, fragment) } ?: fragment
                 val backup = if (replacesReply) {
                     session.backup.withReplyVersion(content, speakerName, storedCharacterId)
                 } else {
-                    val turn = ChatTurn("assistant", content, speakerName, replyCharacterId = nextSnapshot?.id)
+                    val snapshot = replySnapshot
+                    val turn = ChatTurn("assistant", content, replyName, replyCharacterId = snapshot?.id)
                     val cards = session.backup.replyCharacterCards
                     session.backup.copy(
                         turns = session.backup.turns + turn,
-                        replyCharacterCards = if (nextSnapshot == null) cards else cards + (nextSnapshot.id to nextSnapshot.metadata),
+                        replyCharacterCards = if (snapshot == null) cards else cards + (snapshot.id to snapshot.metadata),
                     )
                 }
                 session = withContext(Dispatchers.IO) { storage.save(session, backup) }
@@ -1126,6 +1149,14 @@ internal class DesktopTavern(
                 }
             }
             try {
+                val originalSnapshot = if (round?.any { it.snapshot == null } == true) {
+                    withContext(Dispatchers.Default) {
+                        val snapshot = ReplyCharacterCard.from(requireNotNull(session.backup.originalCard))
+                        val otherCards = session.backup.replyCharacterCards.filterKeys { it != snapshot.id }
+                        check(otherCards.values.sumOf { it.size.toLong() } + snapshot.metadata.size <= MAX_REPLY_CHARACTER_BYTES)
+                        snapshot
+                    }
+                } else null
                 if (commitsDraft) {
                     session = withContext(Dispatchers.IO + NonCancellable) {
                         // Remove any deletion fallback before a committed send advances the position.
@@ -1137,24 +1168,36 @@ internal class DesktopTavern(
                 }
                 if (addWithoutReply) return@launch
 
-                val context = withContext(Dispatchers.Default) {
-                    val storedCard = storedCharacterId?.let { session.storedReplyCard(it) }
-                    session.prompt().request(session.backup.turns, action.generation, replyAs = storedCard ?: nextSnapshot?.card)
-                }
-                model.replyUpdates(requireNotNull(connection), context, session.backup.generationSettings).collect { update ->
-                    when (update) {
-                        ReplyUpdate.Thinking -> state.update { it.copy(thinking = true) }
-                        is ReplyUpdate.Text -> {
-                            result.append(update.delta)
-                            state.update { it.copy(partial = result.toString()) }
+                val storedCard = withContext(Dispatchers.Default) { storedCharacterId?.let { session.storedReplyCard(it) } }
+                for (participant in round ?: listOf(null)) {
+                    coroutineContext.ensureActive()
+                    if (participant != null) {
+                        result.clear()
+                        savedReply = false
+                        replySnapshot = participant.snapshot ?: originalSnapshot
+                        replyName = participant.name
+                        state.update { it.copy(active = session, partial = "", thinking = false, replyingSpeaker = replyName) }
+                    }
+                    val context = withContext(Dispatchers.Default) {
+                        session.prompt().request(
+                            session.backup.turns, action.generation, replyAs = participant?.card ?: storedCard ?: nextSnapshot?.card,
+                        )
+                    }
+                    model.replyUpdates(requireNotNull(connection), context, session.backup.generationSettings).collect { update ->
+                        when (update) {
+                            ReplyUpdate.Thinking -> state.update { it.copy(thinking = true) }
+                            is ReplyUpdate.Text -> {
+                                result.append(update.delta)
+                                state.update { it.copy(partial = result.toString()) }
+                            }
                         }
                     }
+                    coroutineContext.ensureActive()
+                    saveReply()
                 }
-                coroutineContext.ensureActive()
-                saveReply()
             } catch (cancelled: CancellationException) {
-                if (cancelled is ReplyStopped && !savedReply) {
-                    if (result.isBlank()) {
+                if (cancelled is ReplyStopped && (round != null || !savedReply)) {
+                    if (savedReply || result.isBlank()) {
                         feedback(tr("Reply stopped.", "已停止生成。"))
                     } else {
                         savePartialReply(tr("Stopped. The text received so far was saved.", "已停止，收到的回复已保存。"))

@@ -104,6 +104,9 @@ import app.nicecard.tavern.recentReplySpeakers
 import app.nicecard.tavern.historicalSpeakerNames
 import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.ChatComposer
+import app.nicecard.tavern.ui.ReplyRoundDialog
+import app.nicecard.tavern.ui.ReplyRoundLabels
+import app.nicecard.tavern.replyRoundOptions
 import app.nicecard.tavern.ui.ChatHeaderIdentity
 import app.nicecard.tavern.ui.ChatHistory
 import app.nicecard.tavern.ui.CompactChatHeight
@@ -986,6 +989,10 @@ private fun ColumnScope.ChatPane(
     var editingRole by remember(active.summary.id) { mutableStateOf(false) }
     var continueCharacter by remember(active.summary.id) { mutableStateOf(false) }
     var selectReplyCharacter by remember(active.summary.id) { mutableStateOf(false) }
+    var replyRoundOpen by remember(active.summary.id) { mutableStateOf(false) }
+    val roundSpeakers = remember(active.card, active.savedReplyCharacters) {
+        replyRoundOptions(active.card, active.savedReplyCharacters)
+    }
     var showCardDetails by remember(active.summary.id) { mutableStateOf(false) }
     var editingCharacter by remember(active.summary.id) { mutableStateOf(false) }
     var worldInfoOpen by remember(active.summary.id) { mutableStateOf(false) }
@@ -1346,6 +1353,10 @@ private fun ColumnScope.ChatPane(
             draftReply = if (turns.isEmpty()) null else {
                 { focus.clearFocus(); playerDraftOpen = true }
             },
+            replyRoundLabel = tr("Let several characters reply", "让多位角色回复"),
+            replyRound = if (roundSpeakers.size >= 2 && (turns.isNotEmpty() || state.draft.isNotBlank())) {
+                { focus.clearFocus(); replyRoundOpen = true }
+            } else null,
             modifier = Modifier.fillMaxWidth(),
             committingMessage = state.committingMessage,
             inputModifier = Modifier.focusRequester(composerFocus),
@@ -1357,6 +1368,27 @@ private fun ColumnScope.ChatPane(
             Text(tr("Generation settings", "生成设置"))
         }
     }
+    if (replyRoundOpen && interactive) ReplyRoundDialog(
+        speakers = roundSpeakers,
+        labels = ReplyRoundLabels(
+            title = tr("Let several characters reply", "让多位角色回复"),
+            instructions = tr(
+                "Select at least two characters in speaking order. Each uses one model request.",
+                "按发言顺序选择至少两位角色，每位角色会请求模型一次。",
+            ),
+            draftWillSend = if (state.draft.isNotBlank()) tr(
+                "Your draft will be sent before they reply.", "开始后会先发送当前草稿。",
+            ) else null,
+            originalCharacter = tr("Chat’s character", "会话原角色"),
+            confirm = { tr("Start round ($it)", "开始发言（$it）") },
+            cancel = tr("Cancel", "取消"),
+        ),
+        onDismiss = { replyRoundOpen = false },
+        onConfirm = {
+            replyRoundOpen = false
+            tavern.replyRound(active.summary.id, it)
+        },
+    )
     if (playerDraftOpen) EditMessageDialog(
         before = state.draft,
         maxLength = MAX_CHAT_DRAFT_LENGTH,

@@ -93,6 +93,8 @@ import androidx.core.content.IntentCompat
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nicecard.tavern.ui.ChatComposer
+import app.nicecard.tavern.ui.ReplyRoundDialog
+import app.nicecard.tavern.ui.ReplyRoundLabels
 import app.nicecard.tavern.ui.ChatHeaderIdentity
 import app.nicecard.tavern.ui.ChatHistory
 import app.nicecard.tavern.ui.CompactChatHeight
@@ -1279,6 +1281,10 @@ private fun ConversationScreen(
     var editingRole by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var continueCharacter by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var selectReplyCharacter by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var replyRoundOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    val roundSpeakers = remember(chat.card, chat.savedReplyCharacters) {
+        replyRoundOptions(chat.card, chat.savedReplyCharacters)
+    }
     var showCardDetails by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var editingCharacter by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var worldInfoOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
@@ -1690,6 +1696,10 @@ private fun ConversationScreen(
                 draftReply = if (chat.messages.isEmpty()) null else {
                     { focus.clearFocus(); playerDraftOpen = true }
                 },
+                replyRoundLabel = stringResource(R.string.reply_round),
+                replyRound = if (roundSpeakers.size >= 2 && (chat.messages.isNotEmpty() || state.draft.isNotBlank())) {
+                    { focus.clearFocus(); replyRoundOpen = true }
+                } else null,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (compactHeight) 4.dp else 8.dp),
                 committingMessage = state.committingMessage,
                 inputModifier = Modifier.focusRequester(composerFocus),
@@ -1697,6 +1707,22 @@ private fun ConversationScreen(
             )
         }
     }
+    if (replyRoundOpen && interactive) ReplyRoundDialog(
+        speakers = roundSpeakers,
+        labels = ReplyRoundLabels(
+            title = stringResource(R.string.reply_round),
+            instructions = stringResource(R.string.reply_round_instructions),
+            draftWillSend = if (state.draft.isNotBlank()) stringResource(R.string.reply_round_send_draft) else null,
+            originalCharacter = stringResource(R.string.reply_round_original_character),
+            confirm = { context.getString(R.string.reply_round_start, it) },
+            cancel = stringResource(R.string.cancel),
+        ),
+        onDismiss = { replyRoundOpen = false },
+        onConfirm = {
+            replyRoundOpen = false
+            tavern.replyRound(chat.conversation.id, it)
+        },
+    )
     if (playerDraftOpen) EditMessageDialog(
         before = state.draft,
         maxLength = MAX_CHAT_DRAFT_LENGTH,

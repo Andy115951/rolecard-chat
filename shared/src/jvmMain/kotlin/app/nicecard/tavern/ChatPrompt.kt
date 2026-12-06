@@ -13,6 +13,24 @@ class ReplyCharacterCard private constructor(val metadata: ByteArray, val card: 
     }
 }
 
+data class ReplyRoundSpeaker(val card: CharacterCard, val snapshot: ReplyCharacterCard? = null) {
+    val key: String get() = snapshot?.id ?: "original-character"
+    val name: String get() = cleanConversationTitle(card.chatName)
+}
+
+fun replyRoundOptions(card: CharacterCard?, savedSpeakers: List<ReplyCharacterCard>): List<ReplyRoundSpeaker> = buildList {
+    if (card != null) add(ReplyRoundSpeaker(card))
+    for (snapshot in savedSpeakers) {
+        if (snapshot.card != card) add(ReplyRoundSpeaker(snapshot.card, snapshot))
+    }
+}
+
+fun chooseReplyRound(speakers: List<ReplyRoundSpeaker>, keys: List<String>): List<ReplyRoundSpeaker>? {
+    if (keys.size < 2 || keys.toSet().size != keys.size) return null
+    val byKey = speakers.associateBy(ReplyRoundSpeaker::key)
+    return keys.map { byKey[it] ?: return null }
+}
+
 class ChatPrompt(
     private val card: CharacterCard?,
     private val userName: String,

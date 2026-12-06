@@ -20,6 +20,8 @@ import app.nicecard.tavern.ChatPreviewAction
 import app.nicecard.tavern.ChatTurn
 import app.nicecard.tavern.ReplyVersion
 import app.nicecard.tavern.ReplyCharacterCard
+import app.nicecard.tavern.replyRoundOptions
+import app.nicecard.tavern.withSavedReplyCharacter
 import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.ConnectionId
 import app.nicecard.tavern.ConnectionProfiles
@@ -2344,6 +2346,69 @@ class DesktopTavernTest {
             requireNotNull(tavern.selectSavedReplyCharacter(source.summary.id, characterCardId(selectedIona))).join()
             val preview = tavern.requestPreview(tavern.state.value, ChatPreviewAction.Send)
             assertTrue(preview.messages.first().content.contains("Runs the fictional lighthouse."))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun aSpeakerRoundSendsTheDraftOnceAndStopsAtAnInterruptedReply() = runBlocking<Unit> {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val original = CharacterCards.create("Pip", "Guards the observatory.", "")
+        val guest = ReplyCharacterCard.from(CharacterCards.create("Neri", "Maps the fictional sky.", ""))
+        val third = ReplyCharacterCard.from(CharacterCards.create("Tessa", "Carries a fictional compass.", ""))
+        val start = store.create(ChatBackup(original, emptyList()).withSavedReplyCharacter(guest).withSavedReplyCharacter(third))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val tavern = DesktopTavern(
+                    scope, store, TestConnections(ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")),
+                )
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                val id = start.summary.id
+                requireNotNull(tavern.open(id)).join()
+                requireNotNull(tavern.selectSavedReplyCharacter(id, third.id)).join()
+                val originalKey = replyRoundOptions(start.card, start.savedReplyCharacters).first().key
+                val question = ChatTurn("user", "What can we see?")
+                tavern.draft(question.content)
+                tavern.replyRound(id, listOf(guest.id, guest.id))
+                tavern.replyRound(id, listOf(guest.id, "missing-card"))
+                assertEquals(question.content, tavern.state.value.draft)
+                assertEquals(0, server.requestCount)
+
+                server.enqueue(stream("The moon is blue."))
+                server.enqueue(stream("Look through this telescope."))
+                tavern.replyRound(id, listOf(guest.id, originalKey))
+                withTimeout(5_000) { tavern.state.first { it.partial == null } }
+                val first = server.takeRequest(2, TimeUnit.SECONDS)?.body?.readUtf8().orEmpty()
+                val second = server.takeRequest(2, TimeUnit.SECONDS)?.body?.readUtf8().orEmpty()
+                assertTrue(first.contains("Maps the fictional sky."))
+                assertTrue(first.contains(question.content))
+                assertFalse(first.contains("Guards the observatory."))
+                assertTrue(second.contains("Guards the observatory."))
+                assertTrue(second.contains("[Speaker: Neri]"))
+                assertTrue(second.contains("The moon is blue."))
+                val complete = store.open(id).backup
+                assertEquals(listOf("What can we see?", "The moon is blue.", "Look through this telescope."), complete.turns.map { it.content })
+                assertEquals(listOf(null, "Neri", "Pip"), complete.turns.map { it.speakerName })
+                assertEquals(listOf(null, guest.id, ReplyCharacterCard.from(original).id), complete.turns.map { it.replyCharacterId })
+                assertEquals(setOf(guest.id, third.id), complete.savedReplyCharacterIds)
+                assertEquals(third.id, tavern.state.value.temporaryReplySnapshot?.id)
+                assertEquals("", tavern.state.value.draft)
+
+                server.enqueue(stream("There is also a comet."))
+                server.enqueue(MockResponse().addHeader("Content-Type", "text/event-stream").setBody(
+                    "data: {\"choices\":[{\"delta\":{\"content\":\"It is near\"}}]}\n\n",
+                ))
+                tavern.replyRound(id, listOf(guest.id, originalKey, third.id))
+                withTimeout(5_000) { tavern.state.first { it.partial == null && it.feedback == interruptedReplySaved() } }
+                assertEquals(4, server.requestCount)
+                val interrupted = store.open(id).backup.turns
+                assertEquals(complete.turns, interrupted.dropLast(2))
+                assertEquals(listOf("Neri", "Pip"), interrupted.takeLast(2).map { it.speakerName })
+                assertEquals(listOf("There is also a comet.", "It is near"), interrupted.takeLast(2).map { it.content })
+                assertEquals(third.id, tavern.state.value.temporaryReplySnapshot?.id)
+            }
         } finally {
             scope.cancel()
         }
