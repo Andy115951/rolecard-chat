@@ -539,6 +539,31 @@ class ChatBackupsTest {
     }
 
     @Test
+    fun matchesSavedCharacterSettingsToTheSelectedReplyVersion() {
+        val scratch = ReplyCharacterCard.from(CharacterCards.create("Iona", "First fictional archive.", ""))
+        val revised = ReplyCharacterCard.from(CharacterCards.create("Iona", "Second fictional archive.", ""))
+        val selected = ChatTurn("assistant", "The tower is open.", "Iona", replyCharacterId = revised.id)
+        val messages = listOf(ChatTurn("user", "May I enter?"), selected)
+        val backup = ChatBackup(
+            null, messages,
+            alternatives = mapOf(1 to listOf("The archive is open.", selected.content)),
+            replyCharacterCards = mapOf(scratch.id to scratch.metadata, revised.id to revised.metadata),
+            alternativeCharacterIds = mapOf(1 to listOf(scratch.id, revised.id)),
+        )
+        val restored = roundTrip(backup)
+        assertEquals(messages, restored.turns)
+        assertEquals(backup.alternativeCharacterIds, restored.alternativeCharacterIds)
+        val first = roundTrip(restored.withReplyVersion("The archive is open."))
+        assertEquals(scratch.id, first.turns.last().replyCharacterId)
+        assertArrayEquals(scratch.metadata, first.replyCharacterCards.getValue(scratch.id))
+        assertEquals(revised.id, first.versionsAt(1).last().replyCharacterId)
+        assertTrue(roundTrip(first.withoutTurn(1)).replyCharacterCards.isEmpty())
+        assertThrows(IllegalArgumentException::class.java) {
+            roundTrip(backup.copy(replyCharacterCards = mapOf(revised.id to scratch.metadata, scratch.id to scratch.metadata)))
+        }
+    }
+
+    @Test
     fun branchSpeakersSurviveReplySelectionAndExports() {
         val earlier = ChatTurn("assistant", "The first archive is open.")
         val question = ChatTurn("user", "Where is the atlas?")

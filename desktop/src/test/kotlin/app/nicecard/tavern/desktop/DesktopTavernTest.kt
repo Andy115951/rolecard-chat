@@ -1604,7 +1604,8 @@ class DesktopTavernTest {
                     it.partial == null && it.active?.backup?.turns?.lastOrNull()?.content == "I carried it upstairs."
                 } }
                 assertNull(replied.nextSpeaker)
-                val firstReply = ChatTurn("assistant", "I carried it upstairs.", "Arden")
+                val guestId = characterCardId(guest)
+                val firstReply = ChatTurn("assistant", "I carried it upstairs.", "Arden", replyCharacterId = guestId)
                 assertEquals(firstReply, replied.active?.backup?.turns?.last())
                 assertArrayEquals(primary, store.open(original.summary.id).backup.originalCard)
                 assertEquals(1, store.list().size)
@@ -1626,6 +1627,44 @@ class DesktopTavernTest {
                 assertEquals(opening, next.active?.backup?.turns?.first())
 
                 val active = requireNotNull(next.active)
+                assertEquals(setOf(guestId), active.backup.replyCharacterCards.keys)
+                assertArrayEquals(guest, active.backup.replyCharacterCards.getValue(guestId))
+                val backup = root.resolve("Archive room backup.zip")
+                Files.newOutputStream(backup).use {
+                    ChatBackups.write(it, active.backup.copy(title = "Restored archive"))
+                }
+                store.savedCharacters.remove(card.id)
+                requireNotNull(tavern.importConversation(backup)).join()
+                val copy = requireNotNull(tavern.state.value.active)
+                assertEquals("Restored archive", copy.summary.title)
+                assertArrayEquals(primary, copy.backup.originalCard)
+                assertEquals(guestId, copy.backup.turns.last().replyCharacterId)
+                requireNotNull(tavern.open(copy.summary.id)).join()
+
+                server.enqueue(stream("The lantern is by the window."))
+                tavern.send(ReplyAction.Regenerate)
+                val regeneratedRequest = readRequest()
+                assertTrue(regeneratedRequest.first().content.contains("Draws fictional maps."))
+                assertFalse(regeneratedRequest.first().content.contains("Keeps the fictional archive."))
+                assertFalse(regeneratedRequest.any { "It is beside the window now." in it.content })
+                val regenerated = withTimeout(5_000) { tavern.state.first {
+                    it.partial == null && it.active?.backup?.turns?.lastOrNull()?.content == "The lantern is by the window."
+                } }.active!!
+                assertEquals(guestId, regenerated.backup.turns.last().replyCharacterId)
+                assertEquals(List(2) { guestId }, regenerated.backup.versionsAt(regenerated.backup.turns.lastIndex).map { it.replyCharacterId })
+
+                server.enqueue(stream(" I left it there."))
+                tavern.send(ReplyAction.Continue)
+                val continuedRequest = readRequest()
+                assertTrue(continuedRequest.first().content.contains("Draws fictional maps."))
+                assertTrue(continuedRequest.last().content.contains("marked speaker's voice"))
+                val continued = withTimeout(5_000) { tavern.state.first {
+                    it.partial == null && it.active?.backup?.turns?.lastOrNull()?.content == "The lantern is by the window. I left it there."
+                } }.active!!
+                assertEquals(guestId, continued.backup.turns.last().replyCharacterId)
+                assertArrayEquals(guest, continued.backup.replyCharacterCards.getValue(guestId))
+
+                requireNotNull(tavern.open(original.summary.id)).join()
                 val defaultPreview = active.prompt().preview(active.backup.turns, next.draft).messages
                 assertTrue(defaultPreview.first().content.contains("Keeps the fictional archive."))
                 server.enqueue(stream("I see it now."))

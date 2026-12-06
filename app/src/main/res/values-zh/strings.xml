@@ -42,6 +42,7 @@
     <string name="clear_reply_character">取消指定</string>
     <string name="reply_now">立即回复</string>
     <string name="error_reply_character">无法打开这张角色卡。</string>
+    <string name="error_reply_character_capacity">这个会话保存的角色设定已达到上限。可选择在这里发言过的角色，或开始新会话。</string>
     <string name="continue_character">用角色卡续聊</string>
     <string name="continue_character_hint">选择一张角色卡，在新分支中接着聊。</string>
     <string name="continue_character_file">选择角色卡文件</string>

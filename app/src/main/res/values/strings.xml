@@ -42,6 +42,7 @@
     <string name="clear_reply_character">Clear</string>
     <string name="reply_now">Reply now</string>
     <string name="error_reply_character">Couldn’t open this character card.</string>
+    <string name="error_reply_character_capacity">This chat has reached its saved character settings limit. Choose a character already used here or start a new chat.</string>
     <string name="continue_character">Continue with a character card</string>
     <string name="continue_character_hint">Choose a card to continue this history in a new branch.</string>
     <string name="continue_character_file">Choose card file</string>

@@ -17,7 +17,7 @@ object CharacterCards {
     const val MAX_TEXT_LENGTH = 12_000
     const val MAX_ALTERNATE_GREETINGS = 19
     private const val MAX_GREETINGS = MAX_ALTERNATE_GREETINGS + 1
-    private const val MAX_METADATA_BYTES = 512 * 1024
+    internal const val MAX_METADATA_BYTES = 512 * 1024
     private const val MAX_LORE_SCAN_DEPTH = 12
     private const val MAX_EMBEDDED_LORE_ENTRIES = 128
     private const val PNG_TEXT = 0x74455874
@@ -263,6 +263,15 @@ object CharacterCards {
             CardFormat.Png -> readPngCard(bytes)
             CardFormat.Charx -> parseJson(decodeMetadata(Charx.metadata(bytes, MAX_METADATA_BYTES)), requireV3 = true)
             CardFormat.Json -> fromJson(decodeMetadata(bytes.also { require(it.size <= MAX_METADATA_BYTES) }))
+        }
+    }
+
+    internal fun promptMetadata(bytes: ByteArray): ByteArray {
+        require(bytes.size <= MAX_FILE_BYTES)
+        return when (format(bytes)) {
+            CardFormat.Png -> readPrimaryPngCard(bytes).metadata.encodeToByteArray()
+            CardFormat.Charx -> Charx.metadata(bytes, MAX_METADATA_BYTES).also { parseJson(decodeMetadata(it), requireV3 = true) }
+            CardFormat.Json -> bytes.also { require(it.size <= MAX_METADATA_BYTES) }
         }
     }
 

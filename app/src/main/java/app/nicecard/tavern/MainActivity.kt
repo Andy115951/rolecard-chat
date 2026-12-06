@@ -1518,7 +1518,8 @@ private fun ConversationScreen(
         listLabels = characterListLabels().copy(empty = stringResource(R.string.continue_character_empty)),
         enabled = interactive,
         error = state.error?.takeIf {
-            it == if (selectReplyCharacter) R.string.error_reply_character else R.string.error_continue_character
+            if (selectReplyCharacter) it == R.string.error_reply_character || it == R.string.error_reply_character_capacity
+            else it == R.string.error_continue_character
         }?.let { stringResource(it) },
         revision = state.characterLibraryRevision,
         load = tavern::listCharacters,

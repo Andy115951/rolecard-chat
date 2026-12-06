@@ -106,6 +106,7 @@ data class ChatTurn(
     val content: String,
     val speakerName: String? = null,
     val bookmarked: Boolean = false,
+    val replyCharacterId: String? = null,
 )
 
 const val DEFAULT_USER_NAME = "User"

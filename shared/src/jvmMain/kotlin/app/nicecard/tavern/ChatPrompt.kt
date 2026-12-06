@@ -1,6 +1,17 @@
 package app.nicecard.tavern
 
-data class NextReplyCharacter<T>(val chatId: T, val card: CharacterCard)
+data class NextReplyCharacter<T>(val chatId: T, val snapshot: ReplyCharacterCard)
+
+class ReplyCharacterCard private constructor(val metadata: ByteArray, val card: CharacterCard) {
+    val id: String = characterCardId(metadata)
+
+    companion object {
+        fun from(bytes: ByteArray): ReplyCharacterCard {
+            val metadata = CharacterCards.promptMetadata(bytes)
+            return ReplyCharacterCard(metadata, CharacterCards.read(metadata))
+        }
+    }
+}
 
 class ChatPrompt(
     private val card: CharacterCard?,
@@ -17,7 +28,7 @@ class ChatPrompt(
         replyAs: CharacterCard? = null,
     ): List<ChatTurn> {
         val earlier = if (generation == ChatGeneration.Regenerate) history.dropLast(1) else history
-        val speaker = replyAs.takeIf { generation == ChatGeneration.Normal }
+        val speaker = replyAs
         val currentCard = speaker ?: card
         val turns = if (speaker == null) earlier else earlier.map { turn ->
             if (turn.role == "assistant" && turn.speakerName == null) {

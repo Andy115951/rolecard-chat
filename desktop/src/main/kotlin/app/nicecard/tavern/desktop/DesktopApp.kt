@@ -1211,7 +1211,10 @@ private fun ColumnScope.ChatPane(
         closeLabel = tr("Cancel", "取消"),
         listLabels = characterListLabels().copy(empty = tr("The character library is empty.", "角色库里还没有卡片。")),
         enabled = interactive,
-        error = state.feedback?.takeIf { it == if (selectReplyCharacter) replyCharacterError() else continueCharacterError() },
+        error = state.feedback?.takeIf {
+            if (selectReplyCharacter) it == replyCharacterError() || it == replyCharacterCapacityError()
+            else it == continueCharacterError()
+        },
         revision = state.characterLibraryRevision,
         load = tavern::listCharacters,
         loadPortrait = { tavern.readLibraryPortrait(it)?.let(::decodeCardPortrait) },

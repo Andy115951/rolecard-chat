@@ -59,6 +59,12 @@ internal data class ActiveChat(
             replyVariants[message.id]?.map { it.speakerName }
                 ?.takeIf { names -> names.any { it != message.speakerName } }?.let { index to it }
         }.toMap()
+
+    fun backupAlternativeCharacterIds(upTo: List<Message>): Map<Int, List<String?>> =
+        upTo.mapIndexedNotNull { index, message ->
+            replyVariants[message.id]?.map(ReplyVersion::replyCharacterId)
+                ?.takeIf { ids -> ids.any { it != message.replyCharacterId } }?.let { index to it }
+        }.toMap()
 }
 
 internal data class CardImport(
@@ -103,8 +109,9 @@ internal data class TavernState(
     @param:StringRes val error: Int? = null,
     @param:StringRes val notice: Int? = null,
 ) {
-    val nextSpeaker: CharacterCard? get() =
-        nextReplyCharacter?.takeIf { it.chatId == active?.conversation?.id }?.card
+    val nextReplySnapshot: ReplyCharacterCard? get() =
+        nextReplyCharacter?.takeIf { it.chatId == active?.conversation?.id }?.snapshot
+    val nextSpeaker: CharacterCard? get() = nextReplySnapshot?.card
     val modelOverride: String? get() = active?.conversation?.modelOverride
     val connection: ModelConnection? get() = profiles.forChat(modelOverride)
     val configurationProfile: ModelConnection? get() = if (connectionChatId == null) profiles.active else connection ?: profiles.active
@@ -656,16 +663,23 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     private suspend fun readBackup(conversation: Conversation, originalCard: ByteArray? = readCardBytes(conversation)): ChatBackup =
         readChat(conversation, null).toBackup(originalCard)
 
-    private fun ActiveChat.toBackup(
+    private suspend fun ActiveChat.toBackup(
         originalCard: ByteArray?,
         title: String? = conversation.title,
         included: List<Message> = messages,
-    ): ChatBackup = ChatBackup(
-        originalCard, included.map(Message::toTurn), backupAlternatives(included), title,
-        conversation.userName, worldInfo, conversation.memory, conversation.userPersona,
-        conversation.generationSettings(), backupAlternativeSpeakers(included),
-        replyInstructions = conversation.replyInstructions,
-    )
+    ): ChatBackup {
+        val backup = ChatBackup(
+            originalCard, included.map(Message::toTurn), backupAlternatives(included), title,
+            conversation.userName, worldInfo, conversation.memory, conversation.userPersona,
+            conversation.generationSettings(), backupAlternativeSpeakers(included),
+            replyInstructions = conversation.replyInstructions,
+            alternativeCharacterIds = backupAlternativeCharacterIds(included),
+        )
+        val cards = backup.usedReplyCharacterIds().associateWith { id ->
+            requireNotNull(storage.dao.replyCharacter(conversation.id, id))
+        }
+        return backup.copy(replyCharacterCards = cards)
+    }
 
     fun dismissNotice() = mutable.update { it.copy(notice = null) }
 
@@ -936,8 +950,14 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     private fun selectReplyCharacter(chatId: String, onSelected: () -> Unit, load: () -> ByteArray) =
         work(R.string.error_reply_character) {
             if (ui.value.active?.conversation?.id != chatId) return@work
-            val card = withContext(Dispatchers.IO) { CharacterCards.read(load()) }
-            mutable.update { it.copy(nextReplyCharacter = NextReplyCharacter(chatId, card)) }
+            val snapshot = withContext(Dispatchers.IO) {
+                ReplyCharacterCard.from(load()).takeIf { storage.canStoreReplyCharacter(chatId, it) }
+            }
+            if (snapshot == null) {
+                setError(R.string.error_reply_character_capacity)
+                return@work
+            }
+            mutable.update { it.copy(nextReplyCharacter = NextReplyCharacter(chatId, snapshot)) }
             onSelected()
         }
 
@@ -982,7 +1002,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
-    private fun prefixBackup(chat: ActiveChat, index: Int): ChatBackup {
+    private suspend fun prefixBackup(chat: ActiveChat, index: Int): ChatBackup {
         val sourceTitle = chat.conversation.title.ifBlank { app.getString(R.string.plain_chat) }
         return chat.toBackup(
             readCardBytes(chat.conversation),
@@ -1217,8 +1237,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             return
         }
 
-        val nextSpeaker = state.nextSpeaker.takeIf { action.generation == ChatGeneration.Normal }
-        val speakerName = if (action == SendAction.Continue) replacedReply?.speakerName else nextSpeaker?.chatName?.let(::cleanConversationTitle)
+        val nextSnapshot = state.nextReplySnapshot.takeIf { action.generation == ChatGeneration.Normal }
+        val storedCharacterId = replacedReply?.replyCharacterId
+        val speakerName = if (action == SendAction.Continue || storedCharacterId != null) replacedReply?.speakerName
+        else nextSnapshot?.card?.chatName?.let(::cleanConversationTitle)
         mutable.update {
             it.copy(
                 streaming = true, committingMessage = action == SendAction.Send, partial = "",
@@ -1234,8 +1256,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 val result = response.toString()
                 val content = previousText?.let { extendReply(it, result) } ?: result
                 withContext(Dispatchers.IO) {
-                    if (replacedReply == null) storage.append(id, ChatTurn("assistant", content, speakerName))
-                    else storage.regenerate(id, replacedReply.id, content, useCurrentSpeaker = action == SendAction.Regenerate)
+                    if (replacedReply == null) storage.append(
+                        id, ChatTurn("assistant", content, speakerName, replyCharacterId = nextSnapshot?.id), nextSnapshot,
+                    ) else storage.regenerate(
+                        id, replacedReply.id, content,
+                        useCurrentSpeaker = action == SendAction.Regenerate && storedCharacterId == null,
+                    )
                 }
                 savedReply = true
             }
@@ -1269,8 +1295,11 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     }
                 }
                 val generation = active.conversation.generationSettings()
+                val storedCard = storedCharacterId?.let { cardId ->
+                    withContext(Dispatchers.IO) { CharacterCards.read(requireNotNull(storage.dao.replyCharacter(id, cardId))) }
+                }
                 val context = withContext(Dispatchers.Default) {
-                    active.prompt().request(messages.map(Message::toTurn), action.generation, replyAs = nextSpeaker)
+                    active.prompt().request(messages.map(Message::toTurn), action.generation, replyAs = storedCard ?: nextSnapshot?.card)
                 }
                 modelClient.replyUpdates(connection, context, generation).collect { update ->
                     when (update) {
@@ -1329,7 +1358,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                             it.copy(
                                 streaming = false, thinking = false, committingMessage = false, partial = "",
                                 replyingSpeaker = null,
-                                nextReplyCharacter = it.nextReplyCharacter.takeUnless { savedReply && nextSpeaker != null },
+                                nextReplyCharacter = it.nextReplyCharacter.takeUnless { savedReply && nextSnapshot != null },
                             )
                         }
                     }

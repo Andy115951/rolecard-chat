@@ -6,6 +6,7 @@ import app.nicecard.tavern.ChatBackup
 import app.nicecard.tavern.ChatPrompt
 import app.nicecard.tavern.ChatReadingPosition
 import app.nicecard.tavern.ChatBackups
+import app.nicecard.tavern.withReferencedReplyCards
 import app.nicecard.tavern.ChatDraft
 import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.ChatExports
@@ -156,7 +157,7 @@ internal class DesktopStorage(private val root: Path) {
     }
 
     private fun save(id: UUID, backup: ChatBackup, card: CharacterCard?, modelOverride: String?): DesktopSession {
-        val conversation = backup.copy(title = null)
+        val conversation = backup.copy(title = null).withReferencedReplyCards()
         export(archive(id), conversation, ChatExportFormat.Backup)
         return DesktopSession(summary(id) { conversation }, conversation, card, modelOverride)
     }

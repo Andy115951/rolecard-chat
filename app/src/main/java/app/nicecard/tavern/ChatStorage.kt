@@ -71,8 +71,9 @@ internal data class Message(
     val content: String,
     val speakerName: String? = null,
     @ColumnInfo(defaultValue = "0") val bookmarked: Boolean = false,
+    val replyCharacterId: String? = null,
 ) {
-    fun toTurn() = ChatTurn(role, content, speakerName, bookmarked)
+    fun toTurn() = ChatTurn(role, content, speakerName, bookmarked, replyCharacterId)
 }
 
 @Entity(
@@ -89,9 +90,18 @@ internal data class ReplyVariant(
     val messageId: Long,
     val content: String,
     val speakerName: String? = null,
+    val replyCharacterId: String? = null,
 ) {
-    fun toVersion() = ReplyVersion(content, speakerName)
+    fun toVersion() = ReplyVersion(content, speakerName, replyCharacterId)
 }
+
+@Entity(
+    primaryKeys = ["conversationId", "cardId"],
+    foreignKeys = [ForeignKey(
+        entity = Conversation::class, parentColumns = ["id"], childColumns = ["conversationId"], onDelete = ForeignKey.CASCADE,
+    )],
+)
+internal data class StoredReplyCharacter(val conversationId: String, val cardId: String, val metadata: ByteArray)
 
 @Entity(foreignKeys = [ForeignKey(
     entity = Conversation::class,
@@ -181,8 +191,29 @@ internal interface TavernDao {
     @Query("SELECT * FROM Message WHERE conversationId = :id ORDER BY id DESC LIMIT 1")
     suspend fun latestMessage(id: String): Message?
 
-    @Query("UPDATE Message SET content = :content, speakerName = :speakerName WHERE id = :messageId")
-    suspend fun selectReply(messageId: Long, content: String, speakerName: String?)
+    @Query("UPDATE Message SET content = :content, speakerName = :speakerName, replyCharacterId = :cardId WHERE id = :messageId")
+    suspend fun selectReply(messageId: Long, content: String, speakerName: String?, cardId: String?)
+
+    @Query("SELECT metadata FROM StoredReplyCharacter WHERE conversationId = :id AND cardId = :cardId")
+    suspend fun replyCharacter(id: String, cardId: String): ByteArray?
+
+    @Query("SELECT COALESCE(SUM(length(metadata)), 0) FROM StoredReplyCharacter WHERE conversationId = :id AND cardId != :cardId")
+    suspend fun otherReplyCharacterBytes(id: String, cardId: String): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertReplyCharacter(character: StoredReplyCharacter)
+
+    @Query("""
+        DELETE FROM StoredReplyCharacter
+        WHERE conversationId = :id
+            AND cardId NOT IN (
+                SELECT replyCharacterId FROM Message WHERE conversationId = :id AND replyCharacterId IS NOT NULL
+                UNION
+                SELECT ReplyVariant.replyCharacterId FROM ReplyVariant JOIN Message ON ReplyVariant.messageId = Message.id
+                    WHERE Message.conversationId = :id AND ReplyVariant.replyCharacterId IS NOT NULL
+            )
+    """)
+    suspend fun pruneReplyCharacters(id: String)
 
     @Query("UPDATE Message SET bookmarked = :bookmarked WHERE conversationId = :id AND id = :messageId")
     suspend fun setMessageBookmark(id: String, messageId: Long, bookmarked: Boolean): Int
@@ -231,8 +262,10 @@ internal interface TavernDao {
 }
 
 @Database(
-    entities = [Conversation::class, Message::class, ReplyVariant::class, ChatWorldInfo::class, RestoredCardBatch::class],
-    version = 17,
+    entities = [
+        Conversation::class, Message::class, ReplyVariant::class, ChatWorldInfo::class, RestoredCardBatch::class, StoredReplyCharacter::class,
+    ],
+    version = 18,
 )
 internal abstract class TavernDatabase : RoomDatabase() {
     abstract fun dao(): TavernDao
@@ -346,13 +379,27 @@ internal abstract class TavernDatabase : RoomDatabase() {
             }
         }
 
+        private val addReplyCharacters = object : Migration(17, 18) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE Message ADD COLUMN replyCharacterId TEXT")
+                db.execSQL("ALTER TABLE ReplyVariant ADD COLUMN replyCharacterId TEXT")
+                db.execSQL("""
+                    CREATE TABLE StoredReplyCharacter (
+                        conversationId TEXT NOT NULL, cardId TEXT NOT NULL, metadata BLOB NOT NULL,
+                        PRIMARY KEY(conversationId, cardId),
+                        FOREIGN KEY(conversationId) REFERENCES Conversation(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+            }
+        }
+
         fun get(context: Context): TavernDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, TavernDatabase::class.java, "nicecard.db")
                 .addMigrations(
                     addPlainConversations, addReplyVariants, addArchivedConversations, addUserNames,
                     addWorldInfo, addMemory, addUserPersona, addModelOverride, addPinnedChat, addRestoredCardBatches,
                     addGenerationSettings, addHistoryLength, addReplySpeakers, addReplyInstructions, addDeepSeekThinking,
-                    addMessageBookmarks,
+                    addMessageBookmarks, addReplyCharacters,
                 )
                 .build().also { instance = it }
         }
@@ -510,15 +557,21 @@ internal class ChatStorage(private val context: Context) {
             db.withTransaction {
                 dao.insertConversation(conversation)
                 backup.worldInfo?.let { setWorldInfo(conversation.id, it) }
+                for (id in backup.usedReplyCharacterIds()) {
+                    dao.insertReplyCharacter(StoredReplyCharacter(conversation.id, id, backup.replyCharacterCards.getValue(id)))
+                }
                 val ids = dao.insertMessages(backup.turns.map {
                     Message(
                         conversationId = conversation.id, role = it.role, content = it.content,
-                        speakerName = it.speakerName, bookmarked = it.bookmarked,
+                        speakerName = it.speakerName, bookmarked = it.bookmarked, replyCharacterId = it.replyCharacterId,
                     )
                 })
                 if (backup.alternatives.isNotEmpty()) dao.insertVariants(backup.alternatives.keys.flatMap { index ->
                     backup.versionsAt(index).map { version ->
-                        ReplyVariant(messageId = ids[index], content = version.content, speakerName = version.speakerName)
+                        ReplyVariant(
+                            messageId = ids[index], content = version.content, speakerName = version.speakerName,
+                            replyCharacterId = version.replyCharacterId,
+                        )
                     }
                 })
             }
@@ -584,8 +637,16 @@ internal class ChatStorage(private val context: Context) {
         }
     }
 
-    suspend fun append(id: String, turn: ChatTurn) = db.withTransaction {
-        dao.insertMessage(Message(conversationId = id, role = turn.role, content = turn.content, speakerName = turn.speakerName))
+    suspend fun append(id: String, turn: ChatTurn, replyCharacter: ReplyCharacterCard? = null) = db.withTransaction {
+        require(turn.replyCharacterId == replyCharacter?.id)
+        if (replyCharacter != null) {
+            require(canStoreReplyCharacter(id, replyCharacter))
+            dao.insertReplyCharacter(StoredReplyCharacter(id, replyCharacter.id, replyCharacter.metadata))
+        }
+        dao.insertMessage(Message(
+            conversationId = id, role = turn.role, content = turn.content, speakerName = turn.speakerName,
+            replyCharacterId = turn.replyCharacterId,
+        ))
         if (turn.role == "user") dao.namePlainChat(id, cleanConversationTitle(turn.content))
         dao.touch(id, System.currentTimeMillis())
     }
@@ -597,8 +658,12 @@ internal class ChatStorage(private val context: Context) {
 
     suspend fun deleteMessage(id: String, messageId: Long, updatedAt: Long) = db.withTransaction {
         check(dao.deleteMessage(id, messageId) == 1)
+        dao.pruneReplyCharacters(id)
         dao.touch(id, updatedAt)
     }
+
+    suspend fun canStoreReplyCharacter(id: String, snapshot: ReplyCharacterCard): Boolean =
+        dao.otherReplyCharacterBytes(id, snapshot.id) + snapshot.metadata.size <= MAX_REPLY_CHARACTER_BYTES
 
     suspend fun fillMissingTitles() = db.withTransaction {
         for ((id, firstMessage) in dao.untitledConversations()) {
@@ -621,15 +686,19 @@ internal class ChatStorage(private val context: Context) {
         val last = requireNotNull(dao.latestMessage(id))
         check(last.id == messageId && last.role == "assistant")
         val existing = dao.variantsForMessage(messageId).map(ReplyVariant::toVersion)
-        val current = ReplyVersion(last.content, last.speakerName)
-        val replacement = ReplyVersion(reply, last.speakerName.takeUnless { useCurrentSpeaker })
+        val current = ReplyVersion(last.content, last.speakerName, last.replyCharacterId)
+        val replacement = if (useCurrentSpeaker) ReplyVersion(reply) else current.copy(content = reply)
         val replies = replyVersions(current, existing, replacement)
         if (replies.size > 1) {
             dao.insertVariants(replies.filterNot { it in existing }.map {
-                ReplyVariant(messageId = messageId, content = it.content, speakerName = it.speakerName)
+                ReplyVariant(
+                    messageId = messageId, content = it.content, speakerName = it.speakerName,
+                    replyCharacterId = it.replyCharacterId,
+                )
             })
         }
-        dao.selectReply(messageId, reply, replies.first { it.content == reply }.speakerName)
+        val selected = replies.first { it.content == reply }
+        dao.selectReply(messageId, reply, selected.speakerName, selected.replyCharacterId)
         dao.touch(id, System.currentTimeMillis())
     }
 
@@ -637,7 +706,7 @@ internal class ChatStorage(private val context: Context) {
         val last = requireNotNull(dao.latestMessage(id))
         check(last.id == messageId && last.role == "assistant")
         val variant = requireNotNull(dao.variantsForMessage(messageId).firstOrNull { it.content == content })
-        dao.selectReply(messageId, content, variant.speakerName)
+        dao.selectReply(messageId, content, variant.speakerName, variant.replyCharacterId)
         dao.touch(id, System.currentTimeMillis())
     }
 }

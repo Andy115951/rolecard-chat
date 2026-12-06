@@ -157,6 +157,8 @@ A group transcript opens as a conversation with its original speaker names and s
 
 Choose **More → Choose next speaker** to let another character reply in the same conversation. Pick a card from the library or open a card file. The selected name appears above the composer and **Request preview** uses that character’s settings. Send your message, or choose **Reply now** after an assistant reply with an empty draft. The response is saved under the selected name, and the chat returns to its usual character or assistant. If generation fails before any reply is saved, retry uses the selected character.
 
+When a guest reply is saved, the conversation keeps the card settings it used. Continue or regenerate that reply with the same settings, even after changing the library card. These settings travel in version 8 chat ZIPs and require a build that supports that version to restore.
+
 Select several files in the picker to add each chat as a new conversation. Use **Import chat or backup** to combine individual chat ZIPs and JSONL files, or import several JSONL files with the same character. The results list any skipped files. Select a whole-library ZIP on its own to review and confirm the restore.
 
 On Android, open a NiceCard ZIP backup or SillyTavern JSONL chat with **NiceCard Tavern** from a file manager, or select the app in the system sharing menu. Single chats open as a new conversation. Library ZIPs restore through the same process as importing from the home screen.
