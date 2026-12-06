@@ -1180,6 +1180,7 @@ private fun ConversationScreen(
         scope.launch { messageList.scrollToItem(chat.messages.lastIndex - index + bottomItems) }
     }
     val latestReply = chat.latestReply
+    val waitingForReply = chat.messages.lastOrNull()?.role == "user"
     val interactive = !state.working && !state.streaming
     val title = conversationTitle(chat.conversation)
     val assistant = chat.card?.name ?: stringResource(R.string.assistant)
@@ -1294,7 +1295,7 @@ private fun ConversationScreen(
         if (state.working) LinearProgressIndicator(Modifier.fillMaxWidth())
         ChatHistory(
             state = messageList,
-            generating = state.streaming,
+            sendingOrReplying = state.streaming || state.committingMessage,
             messageCount = chat.messages.size,
             recordReadingPosition = !state.working,
             saveReadingPosition = { tavern.rememberReadingPosition(chat.conversation.id, it) },
@@ -1425,13 +1426,13 @@ private fun ConversationScreen(
                 }) else null,
             )
         }
-        if (!state.streaming && chat.messages.lastOrNull()?.role == "user") {
+        if (!state.streaming && waitingForReply && (state.nextSpeaker == null || state.draft.isNotBlank())) {
             TextButton(
-                onClick = { tavern.send(SendAction.Retry) },
+                onClick = { focus.clearFocus(); tavern.send(SendAction.Retry) },
                 enabled = interactive,
                 modifier = Modifier.padding(horizontal = 12.dp).heightIn(min = 48.dp),
             ) {
-                Text(stringResource(R.string.retry))
+                Text(stringResource(if (state.draft.isBlank()) R.string.generate_reply else R.string.reply_to_last_message))
             }
         }
         if (interactive) state.nextSpeaker?.let { speaker ->
@@ -1440,9 +1441,9 @@ private fun ConversationScreen(
                 clearLabel = stringResource(R.string.clear_reply_character),
                 clear = tavern::clearReplyCharacter,
                 replyLabel = stringResource(R.string.reply_now),
-                reply = if (state.draft.isBlank() && chat.lastAssistantMessage != null) ({
+                reply = if (state.draft.isBlank() && chat.messages.isNotEmpty()) ({
                     focus.clearFocus()
-                    tavern.send(SendAction.Next)
+                    tavern.send(if (waitingForReply) SendAction.Retry else SendAction.Next)
                 }) else null,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             )
@@ -1457,6 +1458,9 @@ private fun ConversationScreen(
                 lengthWarning = stringResource(R.string.message_too_long, MAX_CHAT_DRAFT_LENGTH),
                 actionLabel = stringResource(if (state.streaming) R.string.stop else R.string.send),
                 onAction = { if (state.streaming) tavern.stop() else tavern.send(SendAction.Send) },
+                optionsLabel = stringResource(R.string.send_options),
+                addWithoutReplyLabel = stringResource(R.string.add_without_reply),
+                addWithoutReply = { focus.clearFocus(); tavern.send(SendAction.AddWithoutReply) },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 committingMessage = state.committingMessage,
                 inputModifier = Modifier.focusRequester(composerFocus),

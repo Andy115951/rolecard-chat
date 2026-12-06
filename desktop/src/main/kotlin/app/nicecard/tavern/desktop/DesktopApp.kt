@@ -826,6 +826,7 @@ private fun ColumnScope.ChatPane(
     back: (() -> Unit)?,
 ) {
     val turns = active.backup.turns
+    val waitingForReply = turns.lastOrNull()?.role == "user"
     val interactive = !state.busy && state.partial == null
     var edit by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var deletingMessage by remember(active.summary.id) { mutableStateOf<Int?>(null) }
@@ -993,7 +994,7 @@ private fun ColumnScope.ChatPane(
     HorizontalDivider()
     ChatHistory(
         state = messageList,
-        generating = state.partial != null,
+        sendingOrReplying = state.partial != null || state.committingMessage,
         messageCount = turns.size,
         recordReadingPosition = !state.busy,
         saveReadingPosition = { tavern.rememberReadingPosition(active.summary.id, it) },
@@ -1086,8 +1087,13 @@ private fun ColumnScope.ChatPane(
                 }
             }
         }
-    } else if (interactive && turns.lastOrNull()?.role == "user") {
-        TextButton(onClick = { tavern.send(ReplyAction.Retry) }) { Text(tr("Retry reply", "重试回复")) }
+    } else if (interactive && waitingForReply && (state.nextSpeaker == null || state.draft.isNotBlank())) {
+        TextButton(
+            onClick = { focus.clearFocus(); tavern.send(ReplyAction.Retry) },
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) {
+            Text(if (state.draft.isBlank()) tr("Generate reply", "生成回复") else tr("Reply to last message", "回复上一条消息"))
+        }
     }
     if (interactive) state.nextSpeaker?.let { speaker ->
         ReplyCharacterBar(
@@ -1095,9 +1101,9 @@ private fun ColumnScope.ChatPane(
             clearLabel = tr("Clear", "取消指定"),
             clear = tavern::clearReplyCharacter,
             replyLabel = tr("Reply now", "立即回复"),
-            reply = if (state.draft.isBlank() && turns.lastOrNull()?.role == "assistant") ({
+            reply = if (state.draft.isBlank() && turns.isNotEmpty()) ({
                 focus.clearFocus()
-                tavern.send(ReplyAction.Next)
+                tavern.send(if (waitingForReply) ReplyAction.Retry else ReplyAction.Next)
             }) else null,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -1112,6 +1118,9 @@ private fun ColumnScope.ChatPane(
             lengthWarning = messageLengthWarning(),
             actionLabel = if (state.partial != null) tr("Stop", "停止") else tr("Send", "发送"),
             onAction = { if (state.partial != null) tavern.stop() else tavern.send() },
+            optionsLabel = tr("Send options", "发送选项"),
+            addWithoutReplyLabel = tr("Add without reply", "仅记入会话"),
+            addWithoutReply = { focus.clearFocus(); tavern.send(ReplyAction.AddWithoutReply) },
             modifier = Modifier.fillMaxWidth(),
             committingMessage = state.committingMessage,
             inputModifier = Modifier.focusRequester(composerFocus),
@@ -1279,7 +1288,7 @@ private fun ColumnScope.ChatPane(
             action = { action ->
                 when (action) {
                     ChatPreviewAction.Send -> tr("With the current draft", "发送当前草稿时带入的消息")
-                    ChatPreviewAction.Retry -> tr("When retrying the reply", "重试回复时带入的消息")
+                    ChatPreviewAction.Retry -> tr("When replying to the last message", "回复上一条消息时带入的内容")
                     ChatPreviewAction.Next -> tr("When generating the next reply", "生成下一条回复时带入的消息")
                 }
             },

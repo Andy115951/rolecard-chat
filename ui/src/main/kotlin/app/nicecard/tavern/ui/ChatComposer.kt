@@ -1,9 +1,15 @@
 package app.nicecard.tavern.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -13,6 +19,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 
@@ -26,6 +35,9 @@ fun ChatComposer(
     lengthWarning: String,
     actionLabel: String,
     onAction: () -> Unit,
+    optionsLabel: String,
+    addWithoutReplyLabel: String,
+    addWithoutReply: () -> Unit,
     modifier: Modifier = Modifier,
     committingMessage: Boolean = false,
     inputModifier: Modifier = Modifier,
@@ -44,12 +56,48 @@ fun ChatComposer(
             maxLines = 4,
             enabled = !working && !committingMessage,
         )
+        val canSubmit = !working && !committingMessage && draft.isNotBlank()
+        SendOptions(
+            label = optionsLabel,
+            addWithoutReplyLabel = addWithoutReplyLabel,
+            enabled = canSubmit && !generating,
+            addWithoutReply = addWithoutReply,
+        )
         Button(
             onClick = onAction,
-            enabled = generating || (!working && draft.isNotBlank()),
+            enabled = generating || canSubmit,
             modifier = Modifier.heightIn(min = 48.dp),
         ) {
             Text(actionLabel)
+        }
+    }
+}
+
+@Composable
+private fun SendOptions(
+    label: String,
+    addWithoutReplyLabel: String,
+    enabled: Boolean,
+    addWithoutReply: () -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(
+            onClick = { expanded = true },
+            enabled = enabled,
+            modifier = Modifier.size(48.dp).semantics { contentDescription = label },
+        ) {
+            Text("⋯", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.headlineSmall)
+        }
+        DropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text(addWithoutReplyLabel) },
+                modifier = Modifier.heightIn(min = 48.dp),
+                onClick = {
+                    expanded = false
+                    addWithoutReply()
+                },
+            )
         }
     }
 }

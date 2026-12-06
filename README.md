@@ -32,7 +32,7 @@ Open **Default model** in the chat list to choose another saved model. New chats
 
 Select the model name under a chat’s title to choose a model for that conversation or **Use default model**. A new chat follows the default. A branch inherits the selected model. The selection is stored on this device. After removing a model assigned to a chat, choose another model or the default before sending again.
 
-Use **Model connection for this chat** in the model menu to set up the current conversation. Connection errors offer **Fix model connection**, which opens the settings for the chat’s model. **Save for this chat** keeps the app’s existing default model. Choose **Retry reply** to request a reply to the message you already sent.
+Use **Model connection for this chat** in the model menu to set up the current conversation. Connection errors offer **Fix model connection**, which opens the settings for the chat’s model. **Save for this chat** keeps the app’s existing default model. Choose **Generate reply** to request a reply to the message you already sent.
 
 Use **More → Chat settings → Generation settings** to adjust temperature and the maximum output tokens for the current conversation. Leave either field blank or choose **Use model defaults**. Branches and ZIP backups carry the settings. Depending on the model, the output limit may include reasoning, and some models ignore temperature in thinking mode. [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) · [DeepSeek thinking mode](https://api-docs.deepseek.com/guides/thinking_mode/)
 
@@ -51,7 +51,7 @@ Choose **Message actions → Delete message** and confirm to remove a single mes
 
 **Stop** saves the reply text already received. Choose **Message actions → Continue reply** on the latest model response to extend it. The original and extended replies are available as alternatives in the same message.
 
-If the connection drops while a reply is streaming, the app saves the text received so far. Choose **Continue reply** in the interruption message to resume. If the connection drops before the reply starts, use **Retry reply**.
+If the connection drops while a reply is streaming, the app saves the text received so far. Choose **Continue reply** in the interruption message to resume. If the connection drops before the reply starts, use **Generate reply**.
 
 While a provider streams reasoning before an answer, the chat shows **Model is thinking…**. You can stop the request at any point. The conversation saves the visible reply.
 
@@ -119,7 +119,9 @@ Use **More → Archive chat** to move a conversation out of the main list. Open 
 
 To remove a chat from this device, open it under **Archived**, choose **More → Delete permanently**, and confirm. This deletes that conversation and its draft. You can still open a ZIP you exported earlier.
 
-Unsent text is saved on this device for each conversation, including when you switch chats or reopen the app. If a reply fails after you send a message, use **Retry reply** to retry it. Unsent drafts stay on the device when you export a backup.
+Unsent text is saved on this device for each conversation, including when you switch chats or reopen the app. If a reply fails after you send a message, use **Generate reply** to retry it. Unsent drafts stay on the device when you export a backup.
+
+Use **Send options → Add without reply** to save your message locally without contacting a model. You can add several messages and then choose **Generate reply** or select a character and choose **Reply now**. If there is a new draft, **Reply to last message** keeps it in the composer.
 
 Choose **Message actions → Quote message** to add the selected message and its speaker beneath your current draft. You can edit the quote in the composer. If the combined text exceeds 24,000 characters, shorten it in the editor before saving.
 
@@ -155,7 +157,7 @@ Choose **Export library backup** to save chats, independently saved cards, and r
 
 A group transcript opens as a conversation with its original speaker names and selected replies. You can read it as imported or continue with one selected character card. The card guides new replies, and the model receives the historical speaker labels. [SillyTavern chat files](https://docs.sillytavern.app/usage/core-concepts/chatfilemanagement/#export-as-jsonl)
 
-Choose **More → Choose next speaker** to let another character reply in the same conversation. Pick a card from the library or open a card file. The selected name appears above the composer and **Request preview** uses that character’s settings. Send your message, or choose **Reply now** after an assistant reply with an empty draft. The response is saved under the selected name, and the chat returns to its usual character or assistant. If generation fails before any reply is saved, retry uses the selected character.
+Choose **More → Choose next speaker** to let another character reply in the same conversation. Pick a card from the library or open a card file. The selected name appears above the composer and **Request preview** uses that character’s settings. Send your message, or choose **Reply now** when there are messages and the draft is empty. The response is saved under the selected name, and the chat returns to its usual character or assistant. If generation fails before any reply is saved, retry uses the selected character.
 
 **Spoke in this chat** lists characters who have replied with saved settings, with a line from their most recent reply. To use the settings from a particular reply, choose **Message actions → Use as next speaker** on that reply. Both actions work after the card is edited or removed from the library and keep your current draft.
 

@@ -67,7 +67,7 @@ import java.nio.file.Path
 import java.util.UUID
 
 internal enum class ReplyAction(val generation: ChatGeneration = ChatGeneration.Normal) {
-    Send, Retry, Next, Regenerate(ChatGeneration.Regenerate), Continue(ChatGeneration.Continue)
+    Send, AddWithoutReply, Retry, Next, Regenerate(ChatGeneration.Regenerate), Continue(ChatGeneration.Continue)
 }
 
 internal data class CardSelection(
@@ -902,7 +902,9 @@ internal class DesktopTavern(
         if (before.busy || before.partial != null) return
         val turns = session.backup.turns
         val message = before.draft.trim()
-        if (action == ReplyAction.Send && message.isBlank()) return
+        val addWithoutReply = action == ReplyAction.AddWithoutReply
+        val commitsDraft = action == ReplyAction.Send || addWithoutReply
+        if (commitsDraft && message.isBlank()) return
         if (action == ReplyAction.Retry && turns.lastOrNull()?.role != "user") return
         if (action == ReplyAction.Next && turns.lastOrNull()?.role != "assistant") return
         val replacesReply = action == ReplyAction.Regenerate || action == ReplyAction.Continue
@@ -910,7 +912,7 @@ internal class DesktopTavern(
         val previousText = if (action == ReplyAction.Continue) turns.last().content else null
         if (previousText != null && !canExtendReply(previousText)) return
         val connection = before.connection
-        if (connection == null) {
+        if (connection == null && !addWithoutReply) {
             if (before.modelOverride != null) feedback(
                 tr("This chat’s model is unavailable. Choose a different model or update the connection.", "此会话的模型已不可用，请选择其他模型或更新连接。"),
                 canRepairConnection = true,
@@ -920,14 +922,15 @@ internal class DesktopTavern(
             return
         }
 
-        val nextSnapshot = before.nextReplySnapshot.takeIf { action.generation == ChatGeneration.Normal }
+        val nextSnapshot = before.nextReplySnapshot.takeIf { !addWithoutReply && action.generation == ChatGeneration.Normal }
         val lastReply = turns.lastOrNull().takeIf { replacesReply }
         val storedCharacterId = lastReply?.replyCharacterId
         val speakerName = if (action == ReplyAction.Continue || storedCharacterId != null) lastReply?.speakerName
         else nextSnapshot?.card?.chatName?.let(::cleanConversationTitle)
         state.update {
             it.copy(
-                partial = "", committingMessage = action == ReplyAction.Send, replyingSpeaker = speakerName,
+                busy = addWithoutReply, partial = if (addWithoutReply) null else "",
+                committingMessage = commitsDraft, replyingSpeaker = speakerName,
                 feedback = null, canRepairConnection = false,
             )
         }
@@ -961,7 +964,7 @@ internal class DesktopTavern(
                 }
             }
             try {
-                if (action == ReplyAction.Send) {
+                if (commitsDraft) {
                     session = withContext(Dispatchers.IO + NonCancellable) {
                         // Remove any deletion fallback before a committed send advances the position.
                         drafts.commit(session.summary.id, ChatDraft(session.lastUserIndex, before.draft))
@@ -970,11 +973,13 @@ internal class DesktopTavern(
                     drafts.update(session.summary.id, ChatDraft(-1, ""))
                     state.update { it.copy(active = session, draft = "", committingMessage = false) }
                 }
+                if (addWithoutReply) return@launch
+
                 val context = withContext(Dispatchers.Default) {
                     val storedCard = storedCharacterId?.let { CharacterCards.read(session.backup.replyCharacterCards.getValue(it)) }
                     session.prompt().request(session.backup.turns, action.generation, replyAs = storedCard ?: nextSnapshot?.card)
                 }
-                model.replyUpdates(connection, context, session.backup.generationSettings).collect { update ->
+                model.replyUpdates(requireNotNull(connection), context, session.backup.generationSettings).collect { update ->
                     when (update) {
                         ReplyUpdate.Thinking -> state.update { it.copy(thinking = true) }
                         is ReplyUpdate.Text -> {
@@ -1025,10 +1030,11 @@ internal class DesktopTavern(
                     val persisted = withContext(Dispatchers.IO) {
                         runCatching { storage.open(session.summary.id) }.getOrDefault(session)
                     }
-                    val sent = action == ReplyAction.Send && persisted.backup.turns.size > turns.size
+                    val sent = commitsDraft && persisted.backup.turns.size > turns.size
                     state.update {
                         it.copy(
                             active = persisted,
+                            busy = false,
                             partial = null,
                             thinking = false,
                             draft = if (sent && it.committingMessage) "" else it.draft,

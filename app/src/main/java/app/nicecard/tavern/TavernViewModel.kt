@@ -76,7 +76,7 @@ internal data class CardImport(
 )
 
 internal enum class SendAction(val generation: ChatGeneration = ChatGeneration.Normal) {
-    Send, Retry, Next, Regenerate(ChatGeneration.Regenerate), Continue(ChatGeneration.Continue)
+    Send, AddWithoutReply, Retry, Next, Regenerate(ChatGeneration.Regenerate), Continue(ChatGeneration.Continue)
 }
 
 internal data class PendingLibraryRestore(val uri: Uri, val filename: String?, val overview: LibraryBackupOverview)
@@ -1224,7 +1224,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val active = state.active ?: return
         if (state.working || state.streaming) return
         val draft = state.draft.trim()
-        if (action == SendAction.Send && draft.isEmpty()) return
+        val addWithoutReply = action == SendAction.AddWithoutReply
+        val commitsDraft = action == SendAction.Send || addWithoutReply
+        if (commitsDraft && draft.isEmpty()) return
         if (action == SendAction.Retry && active.messages.lastOrNull()?.role != "user") return
         if (action == SendAction.Next && active.lastAssistantMessage == null) return
         val replacedReply = when (action) {
@@ -1234,19 +1236,19 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val previousText = if (action == SendAction.Continue) requireNotNull(replacedReply).content else null
         if (previousText != null && !canExtendReply(previousText)) return
         val connection = state.connection
-        if (connection == null) {
+        if (connection == null && !addWithoutReply) {
             if (state.modelOverride != null) setError(R.string.error_chat_model_unavailable)
             else mutable.update { it.copy(showConnection = true, connectionChatId = null, pendingSend = action, error = null) }
             return
         }
 
-        val nextSnapshot = state.nextReplySnapshot.takeIf { action.generation == ChatGeneration.Normal }
+        val nextSnapshot = state.nextReplySnapshot.takeIf { !addWithoutReply && action.generation == ChatGeneration.Normal }
         val storedCharacterId = replacedReply?.replyCharacterId
         val speakerName = if (action == SendAction.Continue || storedCharacterId != null) replacedReply?.speakerName
         else nextSnapshot?.card?.chatName?.let(::cleanConversationTitle)
         mutable.update {
             it.copy(
-                streaming = true, committingMessage = action == SendAction.Send, partial = "",
+                working = addWithoutReply, streaming = !addWithoutReply, committingMessage = commitsDraft, partial = "",
                 replyingSpeaker = speakerName, error = null, notice = null,
             )
         }
@@ -1280,7 +1282,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             }
             try {
                 var messages = active.messages
-                if (action == SendAction.Send) {
+                if (commitsDraft) {
                     messages = withContext(NonCancellable + Dispatchers.IO) {
                         // Remove any deletion fallback before a committed send advances the position.
                         storage.saveDraft(id, ChatDraft(active.lastUserIndex, state.draft), durable = true)
@@ -1297,6 +1299,8 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         )
                     }
                 }
+                if (addWithoutReply) return@launch
+
                 val generation = active.conversation.generationSettings()
                 val storedCard = storedCharacterId?.let { cardId ->
                     withContext(Dispatchers.IO) { CharacterCards.read(requireNotNull(storage.dao.replyCharacter(id, cardId))) }
@@ -1304,7 +1308,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 val context = withContext(Dispatchers.Default) {
                     active.prompt().request(messages.map(Message::toTurn), action.generation, replyAs = storedCard ?: nextSnapshot?.card)
                 }
-                modelClient.replyUpdates(connection, context, generation).collect { update ->
+                modelClient.replyUpdates(requireNotNull(connection), context, generation).collect { update ->
                     when (update) {
                         ReplyUpdate.Thinking -> mutable.update { it.copy(thinking = true) }
                         is ReplyUpdate.Text -> {
@@ -1359,7 +1363,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     } finally {
                         mutable.update {
                             it.copy(
-                                streaming = false, thinking = false, committingMessage = false, partial = "",
+                                working = false, streaming = false, thinking = false, committingMessage = false, partial = "",
                                 replyingSpeaker = null,
                                 nextReplyCharacter = it.nextReplyCharacter.takeUnless { savedReply && nextSnapshot != null },
                             )

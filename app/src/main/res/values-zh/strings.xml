@@ -100,7 +100,7 @@
     <string name="generation_settings">生成设置</string>
     <string name="request_preview">请求预览</string>
     <string name="preview_sending_draft">发送当前草稿时带入的消息</string>
-    <string name="preview_retrying_reply">重试回复时带入的消息</string>
+    <string name="preview_retrying_reply">回复上一条消息时带入的内容</string>
     <string name="preview_generating_next">生成下一条回复时带入的消息</string>
     <string name="preview_role_system">系统</string>
     <string name="preview_role_user">用户</string>
@@ -294,7 +294,10 @@
     <string name="message_too_long">每条消息最多 %1$d 个字符，请缩短或分几条发送。</string>
     <string name="send">发送</string>
     <string name="stop">停止</string>
-    <string name="retry">重试回复</string>
+    <string name="send_options">发送选项</string>
+    <string name="add_without_reply">仅记入会话</string>
+    <string name="generate_reply">生成回复</string>
+    <string name="reply_to_last_message">回复上一条消息</string>
     <string name="waiting_reply">正在等待回复…</string>
     <string name="model_thinking">模型正在思考…</string>
     <string name="reply_stopped">已停止回复，可以重试上一条消息。</string>

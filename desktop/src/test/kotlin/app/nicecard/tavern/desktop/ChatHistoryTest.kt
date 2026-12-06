@@ -34,7 +34,7 @@ class ChatHistoryTest {
             MaterialTheme {
                 ChatHistory(
                     state = list,
-                    generating = partial != null,
+                    sendingOrReplying = partial != null,
                     messageCount = count,
                     recordReadingPosition = true,
                     saveReadingPosition = { savedPosition = it },

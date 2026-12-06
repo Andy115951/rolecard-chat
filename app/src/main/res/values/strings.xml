@@ -100,7 +100,7 @@
     <string name="generation_settings">Generation settings</string>
     <string name="request_preview">Request preview</string>
     <string name="preview_sending_draft">With the current draft</string>
-    <string name="preview_retrying_reply">When retrying the reply</string>
+    <string name="preview_retrying_reply">When replying to the last message</string>
     <string name="preview_generating_next">When generating the next reply</string>
     <string name="preview_role_system">System</string>
     <string name="preview_role_user">User</string>
@@ -294,7 +294,10 @@
     <string name="message_too_long">A message can be up to %1$d characters. Shorten it or send it in parts.</string>
     <string name="send">Send</string>
     <string name="stop">Stop</string>
-    <string name="retry">Retry reply</string>
+    <string name="send_options">Send options</string>
+    <string name="add_without_reply">Add without reply</string>
+    <string name="generate_reply">Generate reply</string>
+    <string name="reply_to_last_message">Reply to last message</string>
     <string name="waiting_reply">Waiting for a reply…</string>
     <string name="model_thinking">Model is thinking…</string>
     <string name="reply_stopped">Reply stopped. You can retry your last message.</string>

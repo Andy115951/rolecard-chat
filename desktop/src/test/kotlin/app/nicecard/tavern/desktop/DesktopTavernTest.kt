@@ -2298,6 +2298,83 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun addsMultipleMessagesLocallyBeforeAskingTheSelectedCharacterToReply() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val store = DesktopStorage(root.resolve("conversations"))
+        val session = store.create(ChatBackup(null, emptyList()))
+        val guest = CharacterCards.create("Arden", "Draws fictional maps.", "")
+        store.savedCharacters.save(guest)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val offline = DesktopTavern(scope, store, TestConnections())
+            withTimeout(5_000) { offline.state.first { !it.busy } }
+            requireNotNull(offline.open(session.summary.id)).join()
+            val first = ChatTurn("user", "I enter the archive.")
+            offline.draft("  ${first.content}  ")
+            offline.send(ReplyAction.AddWithoutReply)
+            offline.send(ReplyAction.AddWithoutReply)
+            val recorded = withTimeout(5_000) { offline.state.first { !it.busy } }
+            assertFalse(recorded.configuring)
+            assertNull(recorded.connection)
+            assertNull(recorded.partial)
+            assertEquals("", recorded.draft)
+            assertEquals(first.content, recorded.active?.summary?.title)
+            assertEquals(listOf(first), store.open(session.summary.id).backup.turns)
+            assertTrue(offline.flushLocalChanges())
+
+            MockWebServer().use { server ->
+                val connection = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
+                val tavern = DesktopTavern(scope, store, TestConnections(connection))
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(session.summary.id)).join()
+                assertEquals("", tavern.state.value.draft)
+                val card = tavern.listCharacters().single { it.saved }
+                requireNotNull(tavern.selectReplyCharacter(session.summary.id, card) {}).join()
+                val second = ChatTurn("user", "I put the lantern on the desk.")
+                tavern.draft(second.content)
+                tavern.send(ReplyAction.AddWithoutReply)
+                val waiting = withTimeout(5_000) { tavern.state.first { !it.busy } }
+                val history = listOf(first, second)
+                assertEquals(history, waiting.active?.backup?.turns)
+                assertEquals(history, store.open(session.summary.id).backup.turns)
+                assertEquals("", waiting.draft)
+                assertEquals("Arden", waiting.nextSpeaker?.name)
+                assertNull(waiting.partial)
+                assertEquals(0, server.requestCount)
+
+                val preview = requireNotNull(waiting.active).prompt().preview(history, "", waiting.nextSpeaker)
+                val draft = "Keep this fictional draft."
+                tavern.draft(draft)
+                server.enqueue(stream("I'll mark the desk on the map."))
+                tavern.send(ReplyAction.Retry)
+                val reply = ChatTurn(
+                    "assistant", "I'll mark the desk on the map.", "Arden", replyCharacterId = characterCardId(guest),
+                )
+                val completed = withTimeout(5_000) { tavern.state.first {
+                    it.partial == null && it.active?.backup?.turns?.lastOrNull() == reply
+                } }
+                val request = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+                val messages = JSONObject(request.body.readUtf8()).getJSONArray("messages")
+                val sent = List(messages.length()) { index ->
+                    messages.getJSONObject(index).let { ChatTurn(it.getString("role"), it.getString("content")) }
+                }
+                assertEquals(1, server.requestCount)
+                assertEquals(preview.messages, sent)
+                assertEquals(history, sent.takeLast(2))
+                assertTrue(sent.first().content.contains("Draws fictional maps."))
+                assertEquals(history + reply, store.open(session.summary.id).backup.turns)
+                assertNull(completed.nextSpeaker)
+                assertEquals(draft, completed.draft)
+                assertTrue(tavern.flushLocalChanges())
+                requireNotNull(tavern.open(session.summary.id)).join()
+                assertEquals(draft, tavern.state.value.draft)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun aFailedReplyKeepsTheCommittedTurnAndAnIdenticalNewDraft() = runBlocking {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

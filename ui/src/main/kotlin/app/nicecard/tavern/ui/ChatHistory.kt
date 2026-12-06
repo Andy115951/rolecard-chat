@@ -43,7 +43,7 @@ internal fun PendingReply(label: String) {
 @Composable
 internal fun ChatHistory(
     state: LazyListState,
-    generating: Boolean,
+    sendingOrReplying: Boolean,
     messageCount: Int,
     recordReadingPosition: Boolean,
     saveReadingPosition: (ChatReadingPosition?) -> Unit,
@@ -68,8 +68,8 @@ internal fun ChatHistory(
             key?.takeIf { count > 0 }?.let { ChatReadingPosition(it, offset, count) }
         }.distinctUntilChanged().collect { savePosition(it) }
     }
-    LaunchedEffect(state, generating) {
-        if (generating) state.scrollToItem(0)
+    LaunchedEffect(state, sendingOrReplying) {
+        if (sendingOrReplying) state.scrollToItem(0)
     }
     Box(modifier) {
         LazyColumn(
