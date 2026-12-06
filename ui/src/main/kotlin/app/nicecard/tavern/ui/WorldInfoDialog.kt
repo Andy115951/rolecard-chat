@@ -71,6 +71,7 @@ internal data class WorldInfoLabels(
     val entry: WorldInfoEntryLabels,
     val book: WorldInfoSettingsLabels,
     val source: WorldInfoSourceLabels,
+    val savedBooks: SavedWorldBookLabels,
     val embedded: EmbeddedWorldInfoLabels,
 )
 
@@ -154,6 +155,7 @@ internal fun WorldInfoDialog(
     loadSources: suspend () -> List<WorldInfoSource>,
     copyWorldInfo: (String, Boolean, () -> Unit) -> Unit,
     copyError: String?,
+    savedBooks: SavedWorldBookControls,
     remove: () -> Unit,
     close: () -> Unit,
     embedded: EmbeddedWorldInfoControls? = null,
@@ -164,6 +166,7 @@ internal fun WorldInfoDialog(
     var entryId by rememberSaveable { mutableStateOf<String?>(null) }
     var removing by rememberSaveable { mutableStateOf(false) }
     var choosingSource by rememberSaveable { mutableStateOf(false) }
+    var choosingSavedBook by rememberSaveable { mutableStateOf(false) }
     var viewingEmbedded by rememberSaveable { mutableStateOf(false) }
     if (viewingEmbedded && embedded != null) {
         EmbeddedWorldInfoDialog(embedded, labels, saving) { viewingEmbedded = false }
@@ -180,6 +183,14 @@ internal fun WorldInfoDialog(
             load = loadSources,
             copy = { id, merge -> copyWorldInfo(id, merge) { choosingSource = false; search = "" } },
             close = { choosingSource = false },
+        )
+        return
+    }
+    if (choosingSavedBook) {
+        SavedWorldBookDialog(
+            world, labels, savedBooks, saving,
+            done = { choosingSavedBook = false; search = "" },
+            close = { choosingSavedBook = false },
         )
         return
     }
@@ -243,6 +254,11 @@ internal fun WorldInfoDialog(
                             enabled = !saving,
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) { Text(labels.source.copy) }
+                        TextButton(
+                            onClick = { choosingSavedBook = true },
+                            enabled = !saving,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(labels.savedBooks.title) }
                         if (world != null) TextButton(
                             onClick = { editingSettings = true },
                             enabled = !saving,

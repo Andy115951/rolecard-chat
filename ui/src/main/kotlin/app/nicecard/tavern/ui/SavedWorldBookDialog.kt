@@ -1,0 +1,203 @@
+package app.nicecard.tavern.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import app.nicecard.tavern.MAX_CONVERSATION_TITLE_LENGTH
+import app.nicecard.tavern.SavedWorldBook
+import app.nicecard.tavern.WorldInfo
+import app.nicecard.tavern.cleanConversationTitle
+import kotlinx.coroutines.CancellationException
+
+internal data class SavedWorldBookLabels(
+    val title: String,
+    val search: String,
+    val empty: String,
+    val noMatches: String,
+    val saveCurrent: String,
+    val name: String,
+    val saved: String,
+    val replaceSaved: String,
+    val saveHint: String,
+    val apply: String,
+    val removeSaved: String,
+    val confirmRemoval: String,
+    val removalMessage: String,
+    val unavailable: String,
+)
+
+internal data class SavedWorldBookControls(
+    val load: suspend () -> List<SavedWorldBook>,
+    val save: (String, SavedWorldBook?, () -> Unit) -> Unit,
+    val remove: (SavedWorldBook, () -> Unit) -> Unit,
+    val apply: (SavedWorldBook, Boolean, () -> Unit) -> Unit,
+    val error: String?,
+)
+
+@Composable
+internal fun SavedWorldBookDialog(
+    world: WorldInfo?,
+    labels: WorldInfoLabels,
+    controls: SavedWorldBookControls,
+    busy: Boolean,
+    done: () -> Unit,
+    close: () -> Unit,
+) {
+    val text = labels.savedBooks
+    var revision by rememberSaveable { mutableIntStateOf(0) }
+    var search by rememberSaveable { mutableStateOf("") }
+    var selectedName by rememberSaveable { mutableStateOf<String?>(null) }
+    var naming by rememberSaveable { mutableStateOf(false) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var removing by rememberSaveable { mutableStateOf(false) }
+    var saved by rememberSaveable { mutableStateOf(false) }
+    val result by produceState<Result<List<SavedWorldBook>>?>(null, revision) {
+        value = try {
+            Result.success(controls.load())
+        } catch (failure: Exception) {
+            if (failure is CancellationException) throw failure
+            Result.failure(failure)
+        }
+    }
+    val books = result?.getOrNull()
+    val selected = books?.firstOrNull { it.name == selectedName }
+    if (removing && selected != null) {
+        ConfirmRemovalDialog(
+            itemName = selected.name, heading = text.confirmRemoval, message = text.removalMessage,
+            removeLabel = text.removeSaved, dismissLabel = labels.entry.cancel,
+            onDismiss = { removing = false },
+            onRemove = {
+                removing = false
+                controls.remove(selected) { selectedName = null; revision++ }
+            },
+        )
+        return
+    }
+    val dismiss = {
+        when {
+            naming -> naming = false
+            selectedName != null -> selectedName = null
+            else -> close()
+        }
+    }
+    val cleanName = cleanConversationTitle(name)
+    val previous = books?.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
+    val namingBook = naming && world != null
+    val query = search.trim()
+    val matches = books.orEmpty().filter { it.name.contains(query, ignoreCase = true) }
+    AlertDialog(
+        onDismissRequest = { if (!busy) dismiss() },
+        modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        title = { Text(if (namingBook) text.saveCurrent else selected?.name ?: text.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (result == null || busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                when {
+                    result == null -> Unit
+                    books == null -> Text(text.unavailable, color = MaterialTheme.colorScheme.error)
+                    namingBook -> OutlinedTextField(
+                        name, { if (it.length <= MAX_CONVERSATION_TITLE_LENGTH) name = it },
+                        label = { Text(text.name) }, enabled = !busy, singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        supportingText = { Text(text.saveHint) },
+                    )
+                    selected != null -> {
+                        if (world != null) Text(labels.source.mergeDescription)
+                        TextButton(
+                            onClick = { removing = true }, enabled = !busy,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(text.removeSaved) }
+                    }
+                    else -> {
+                        if (books.isNotEmpty() || search.isNotEmpty()) {
+                            ConversationSearchField(search, { search = it }, text.search, labels.clear)
+                        }
+                        if (saved) Text(text.saved, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                        when {
+                            books.isEmpty() -> Text(text.empty)
+                            matches.isEmpty() -> Text(text.noMatches)
+                            else -> LazyColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp)) {
+                                items(matches, key = { it.name }) { book ->
+                                    DropdownMenuItem(
+                                        text = { Text(book.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                                        onClick = { selectedName = book.name; saved = false },
+                                        enabled = !busy,
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                controls.error?.let {
+                    Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                when {
+                    namingBook -> TextButton(
+                        onClick = {
+                            controls.save(cleanName, previous) {
+                                naming = false
+                                saved = true
+                                search = ""
+                                revision++
+                            }
+                        },
+                        enabled = cleanName.isNotEmpty() && books != null && !busy,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(if (previous == null) labels.entry.save else text.replaceSaved) }
+                    selected != null -> {
+                        TextButton(
+                            onClick = { controls.apply(selected, false, done) },
+                            enabled = !busy, modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(if (world == null) text.apply else labels.source.replace) }
+                        if (world != null) TextButton(
+                            onClick = { controls.apply(selected, true, done) },
+                            enabled = !busy, modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(labels.source.merge) }
+                    }
+                    world != null && books != null -> TextButton(
+                        onClick = { name = world.name; naming = true; saved = false },
+                        enabled = !busy, modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(text.saveCurrent) }
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = dismiss, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(if (namingBook || selected != null) labels.entry.cancel else labels.source.back)
+            }
+        },
+    )
+}

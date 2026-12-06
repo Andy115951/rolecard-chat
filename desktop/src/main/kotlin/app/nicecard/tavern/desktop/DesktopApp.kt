@@ -180,6 +180,8 @@ import app.nicecard.tavern.ui.rememberChatMessageMatches
 import app.nicecard.tavern.ui.EditChatLabelDialog
 import app.nicecard.tavern.ui.SavedConnections
 import app.nicecard.tavern.ui.WorldInfoDialog
+import app.nicecard.tavern.ui.SavedWorldBookControls
+import app.nicecard.tavern.ui.SavedWorldBookLabels
 import app.nicecard.tavern.ui.EmbeddedWorldInfoControls
 import app.nicecard.tavern.ui.EmbeddedWorldInfoLabels
 import app.nicecard.tavern.ui.WorldInfoEntryLabels
@@ -509,7 +511,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                         enabled = interactive,
                     ) { Text(tr("Import chat or backup", "导入聊天或备份")) }
                     if (state.sessions.isNotEmpty() || state.hasSavedCharacters || state.savedUserRoles.isNotEmpty() ||
-                        state.hasSavedGenerationPresets
+                        state.hasSavedGenerationPresets || state.hasSavedWorldBooks
                     ) {
                         TextButton(
                             onClick = {
@@ -743,6 +745,8 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                 rolesIncluded = tr("Includes reusable roles", "包含常用身份"),
                 generationPresets = tr("Generation presets", "生成预设"),
                 presetMerge = tr("Presets with the same name and different settings get numbered names.", "同名不同参数会编号保留。"),
+                savedWorldBooks = tr("Saved world books", "已保存的世界书"),
+                bookMerge = tr("Books with the same name and different contents get numbered names.", "同名但内容不同的世界书会编号保留。"),
                 chatCopies = tr("Chats will be added as new copies.", "会话会作为新副本添加。"),
                 restoring = tr("Restoring backup…", "正在恢复备份…"),
                 restore = tr("Restore", "恢复"),
@@ -1732,6 +1736,13 @@ private fun ColumnScope.ChatPane(
         loadSources = { tavern.worldInfoSources(active.summary.id) },
         copyWorldInfo = tavern::copyWorldInfo,
         copyError = state.feedback?.takeIf { it == worldInfoCopyError() || it == worldInfoMergeError() },
+        savedBooks = SavedWorldBookControls(
+            load = tavern::loadSavedWorldBooks,
+            save = tavern::saveWorldBook,
+            remove = { book, done -> tavern.removeWorldBook(book, done) },
+            apply = tavern::applyWorldBook,
+            error = state.feedback?.takeIf { it == savedWorldBooksError() || it == worldInfoMergeError() },
+        ),
         remove = { worldInfoOpen = false; tavern.removeWorldInfo() },
         close = { worldInfoOpen = false },
         embedded = active.card?.let { card ->
@@ -2289,6 +2300,22 @@ private fun chatOptionLabel(option: ChatOption, session: SessionSummary): String
 }
 
 private fun worldInfoLabels() = WorldInfoLabels(
+    savedBooks = SavedWorldBookLabels(
+        title = tr("Saved world books", "已保存的世界书"),
+        search = tr("Search saved books", "搜索已保存的世界书"),
+        empty = tr("No saved world books yet.", "还没有保存的世界书。"),
+        noMatches = tr("No saved books match your search.", "没有匹配的已保存世界书。"),
+        saveCurrent = tr("Save this book", "保存当前世界书"),
+        name = tr("Book name", "世界书名称"),
+        saved = tr("World book saved.", "世界书已保存。"),
+        replaceSaved = tr("Replace saved copy", "替换已保存的副本"),
+        saveHint = tr("Save a copy for use in other chats.", "保存一份副本，供其他会话使用。"),
+        apply = tr("Use in this chat", "用于此会话"),
+        removeSaved = tr("Remove saved copy", "移除已保存的副本"),
+        confirmRemoval = tr("Remove this saved book?", "移除这本已保存的世界书？"),
+        removalMessage = tr("Chats keep their own copies.", "已有会话会保留各自的副本。"),
+        unavailable = savedWorldBooksError(),
+    ),
     title = tr("World info", "世界书"),
     embedded = EmbeddedWorldInfoLabels(
         title = tr("Card world info", "卡内世界书"),

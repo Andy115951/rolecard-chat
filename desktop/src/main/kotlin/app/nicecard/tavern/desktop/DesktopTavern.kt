@@ -44,6 +44,7 @@ import app.nicecard.tavern.ReplyUpdate
 import app.nicecard.tavern.ReplyStopped
 import app.nicecard.tavern.UserRole
 import app.nicecard.tavern.WorldInfo
+import app.nicecard.tavern.SavedWorldBook
 import app.nicecard.tavern.WorldInfoEntryDetails
 import app.nicecard.tavern.EmbeddedLoreEdit
 import app.nicecard.tavern.WorldInfoSettings
@@ -116,6 +117,7 @@ internal data class DesktopState(
     val cardImport: CardImportStatus? = null,
     val hasSavedCharacters: Boolean = false,
     val hasSavedGenerationPresets: Boolean = false,
+    val hasSavedWorldBooks: Boolean = false,
     val feedback: String? = null,
     val canRepairConnection: Boolean = false,
 ) {
@@ -164,6 +166,12 @@ internal class DesktopTavern(
                 } catch (failure: Exception) {
                     if (failure is CancellationException) throw failure
                     feedback(tr("Couldn’t load or save generation presets.", "无法读取或保存生成预设。"))
+                }
+                try {
+                    loadSavedWorldBooks()
+                } catch (failure: Exception) {
+                    if (failure is CancellationException) throw failure
+                    feedback(savedWorldBooksError())
                 }
                 try {
                     val generation = withContext(Dispatchers.IO) { storage.loadNewChatGeneration() }
@@ -312,6 +320,32 @@ internal class DesktopTavern(
             if (merge) requireNotNull(current).withEntriesFrom(source) else source
         }
     }
+
+    suspend fun loadSavedWorldBooks(): List<SavedWorldBook> =
+        withContext(Dispatchers.IO) { storage.savedWorldBooks.load() }.also { books ->
+            state.update { it.copy(hasSavedWorldBooks = books.isNotEmpty()) }
+        }
+
+    fun saveWorldBook(name: String, replacing: SavedWorldBook?, onSaved: () -> Unit) {
+        val world = state.value.active?.backup?.worldInfo ?: return
+        work(savedWorldBooksError()) {
+            withContext(Dispatchers.IO) { storage.savedWorldBooks.save(name, world, replacing) }
+            state.update { it.copy(hasSavedWorldBooks = true) }
+            onSaved()
+        }
+    }
+
+    fun removeWorldBook(book: SavedWorldBook, onRemoved: () -> Unit) = work(savedWorldBooksError()) {
+        val books = withContext(Dispatchers.IO) { storage.savedWorldBooks.remove(book) }
+        state.update { it.copy(hasSavedWorldBooks = books.isNotEmpty()) }
+        onRemoved()
+    }
+
+    fun applyWorldBook(book: SavedWorldBook, merge: Boolean, onApplied: () -> Unit) =
+        changeWorldInfo(onApplied, error = if (merge) worldInfoMergeError() else savedWorldBooksError()) { world ->
+            val source = book.open()
+            if (merge) requireNotNull(world).withEntriesFrom(source) else source
+        }
 
     fun removeWorldInfo() {
         val session = state.value.active?.takeIf { it.backup.worldInfo != null } ?: return
@@ -623,6 +657,7 @@ internal class DesktopTavern(
             state.update { it.copy(libraryRestore = null) }
             refresh()
             if (preview.overview.generationPresetCount > 0) loadGenerationPresets()
+            if (preview.overview.savedWorldBookCount > 0) loadSavedWorldBooks()
             val (hasSavedCharacters, roles) = withContext(Dispatchers.IO) {
                 storage.savedCharacters.ids().isNotEmpty() to storage.savedUserRoles.load()
             }
@@ -1504,6 +1539,7 @@ private fun chatModelSaveError() = tr("Couldn’t save this chat’s model.", "�
 internal fun newChatGenerationSaveError() = tr("Couldn’t save new chat defaults.", "无法保存新会话默认设置。")
 
 internal fun libraryRestoreError() = tr("Couldn’t restore the library backup. Check the file and try again.", "无法恢复整库备份。请检查文件后重试。")
+internal fun savedWorldBooksError() = tr("Couldn’t update saved world books.", "无法更新已保存的世界书。")
 
 internal fun archiveSelectedError() = tr("Couldn’t move the selected chats.", "无法移动所选会话。")
 internal fun editMessageError() = tr("Couldn’t save the edited message.", "无法保存编辑后的消息。")

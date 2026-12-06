@@ -111,6 +111,7 @@ internal data class TavernState(
     val cardImport: CardImportStatus? = null,
     val hasSavedCharacters: Boolean = false,
     val hasSavedGenerationPresets: Boolean = false,
+    val hasSavedWorldBooks: Boolean = false,
     @param:StringRes val error: Int? = null,
     @param:StringRes val notice: Int? = null,
 ) {
@@ -165,6 +166,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 } catch (failure: Exception) {
                     if (failure is CancellationException) throw failure
                     setError(R.string.generation_presets_error)
+                }
+                try {
+                    loadSavedWorldBooks()
+                } catch (failure: Exception) {
+                    if (failure is CancellationException) throw failure
+                    setError(R.string.error_saved_world_books)
                 }
                 try {
                     val generation = withContext(Dispatchers.IO) { storage.loadNewChatGeneration() }
@@ -331,6 +338,32 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             if (merge) requireNotNull(current).withEntriesFrom(source) else source
         }
     }
+
+    suspend fun loadSavedWorldBooks(): List<SavedWorldBook> =
+        withContext(Dispatchers.IO) { storage.savedWorldBooks.load() }.also { books ->
+            mutable.update { it.copy(hasSavedWorldBooks = books.isNotEmpty()) }
+        }
+
+    fun saveWorldBook(name: String, replacing: SavedWorldBook?, onSaved: () -> Unit) {
+        val world = ui.value.active?.worldInfo ?: return
+        work(R.string.error_saved_world_books) {
+            withContext(Dispatchers.IO) { storage.savedWorldBooks.save(name, world, replacing) }
+            mutable.update { it.copy(hasSavedWorldBooks = true) }
+            onSaved()
+        }
+    }
+
+    fun removeWorldBook(book: SavedWorldBook, onRemoved: () -> Unit) = work(R.string.error_saved_world_books) {
+        val books = withContext(Dispatchers.IO) { storage.savedWorldBooks.remove(book) }
+        mutable.update { it.copy(hasSavedWorldBooks = books.isNotEmpty()) }
+        onRemoved()
+    }
+
+    fun applyWorldBook(book: SavedWorldBook, merge: Boolean, onApplied: () -> Unit) =
+        changeWorldInfo(onApplied, error = if (merge) R.string.error_world_info_merge else R.string.error_saved_world_books) { world ->
+            val source = book.open()
+            if (merge) requireNotNull(world).withEntriesFrom(source) else source
+        }
 
     fun removeWorldInfo() {
         val chat = ui.value.active?.takeIf { it.worldInfo != null } ?: return
@@ -643,6 +676,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             mutable.update { it.copy(libraryRestore = null, notice = R.string.library_restored) }
             refreshConversations()
             if (preview.overview.generationPresetCount > 0) loadGenerationPresets()
+            if (preview.overview.savedWorldBookCount > 0) loadSavedWorldBooks()
             val (hasSavedCharacters, roles) = withContext(Dispatchers.IO) {
                 savedCharacters.ids().isNotEmpty() to savedUserRoles.load()
             }
@@ -694,12 +728,14 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             try {
                 val roles = if (chatIds == null) savedUserRoles.load() else emptyList()
                 val presets = if (chatIds == null) storage.savedGenerationPresets.load() else emptyList()
+                val books = if (chatIds == null) storage.savedWorldBooks.load() else emptyList()
                 ChatLibrary.write(
                     staged.outputStream(), index,
                     savedCardCount = cards.size,
                     cardAt = { savedCharacters.read(cards[it]) },
                     savedRoles = roles,
                     generationPresets = presets,
+                    savedWorldBooks = books,
                 ) { position ->
                     readBackup(conversations[position])
                 }

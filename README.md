@@ -84,6 +84,8 @@ Choose **More → Chat settings → World info** to add an entry or import a sta
 
 When the chat already has a book, choose **Copy from chat → Merge entries** to add entries from another chat. Choose **Merge entries from JSON** to add entries from a file. Both keep the current book’s name and scan settings, adding a copy of each new entry with its rules. Identical entries are skipped. The merged book must fit within 128 entries and 512 KB. Choose **Replace book** or **Replace JSON** when you want to switch to a different book.
 
+Choose **World info → Saved world books → Save this book** to name a reusable copy of the current standalone book. In another chat, search the saved list by name and choose **Use in this chat**, **Replace book**, or **Merge entries**. Each chat keeps its own copy. To update a saved book, save the edited chat copy under the same name and choose **Replace saved copy**.
+
 Imported standalone and embedded SillyTavern world info can place matched entries at a specified depth in the history sent to the model. Depth 0 goes after the latest message, and depth 1 goes before it. When extending a reply, depth 0 goes before that reply. The configured system, user, or assistant role applies to the model request.
 
 Entries can also match against selected sources such as the player’s role description, character details, or scenario. Action filters apply to regular messages, regenerations, and continuations. A regular retry uses the same rules as sending the original message.
@@ -181,6 +183,8 @@ Open a chat and choose **More → Import and export → Export chat backup** to 
 Choose **More → Import and export → Export Markdown** to save a readable transcript with the chat title, speakers, and currently selected replies. Each turn preserves its message Markdown.
 
 Choose **Export library backup → Export entire library** to save chats, independently saved cards, reusable roles, and generation presets in one ZIP. On another device, open it with **Import chat or backup**, review what is included, and choose **Restore**. Chats restore as new copies with their pinned status, archive status, and activity time. Saved cards, roles, and presets merge into the existing library. Identical copies are kept once. Presets with the same name and different settings get numbered names. A backup that includes presets requires a build with library format version 4 support.
+
+Whole-library exports also include saved world books. On restore, books with the same name and different contents get numbered names. Restoring saved world books requires library format version 5 support.
 
 Choose **Export library backup → Choose chats to export** to pack several specific chats, including archived chats, into one ZIP. Search by title to find chats. Selections stay checked when the search changes. The ZIP contains the selected chats and their attached cards and chat settings. Restore it through **Import chat or backup**.
 

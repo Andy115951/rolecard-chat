@@ -6,23 +6,30 @@ import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
+import java.util.TreeMap
+import java.util.TreeSet
 
 internal const val MAX_SAVED_LIST_BYTES = 1024 * 1024
 
 internal data class SavedListSnapshot<T>(val entries: List<T>, val revision: Long = 0)
 
-internal fun <T> SavedListSnapshot<T>.encode(key: String, toJson: (T) -> JSONObject): ByteArray {
+internal fun <T> SavedListSnapshot<T>.encode(
+    key: String,
+    maxBytes: Int = MAX_SAVED_LIST_BYTES,
+    toJson: (T) -> JSONObject,
+): ByteArray {
     val root = JSONObject().put("version", 1).put(key, JSONArray(entries.map(toJson)))
     if (revision > 0) root.put("revision", revision)
-    return root.toString().encodeToByteArray().also { require(it.size <= MAX_SAVED_LIST_BYTES) }
+    return root.toString().encodeToByteArray().also { require(it.size <= maxBytes) }
 }
 
 internal fun <T> readSavedList(
     source: InputStream,
     key: String,
+    maxBytes: Int = MAX_SAVED_LIST_BYTES,
     fromJson: (JSONObject) -> T,
 ): SavedListSnapshot<T> {
-    val root = JSONObject(source.readBounded(MAX_SAVED_LIST_BYTES).decodeToString(throwOnInvalidSequence = true))
+    val root = JSONObject(source.readBounded(maxBytes).decodeToString(throwOnInvalidSequence = true))
     require(root.get("version") == 1)
     val revision = if (root.has("revision")) {
         when (val raw = root.get("revision")) {
@@ -33,6 +40,48 @@ internal fun <T> readSavedList(
     } else 0
     val entries = root.getJSONArray(key)
     return SavedListSnapshot(List(entries.length()) { fromJson(entries.getJSONObject(it)) }, revision)
+}
+
+private val numberedCopy = Regex(" \\(([2-9]|[1-9][0-9]+)\\)$")
+
+private fun numberedCopyName(name: String, suffix: String): String =
+    cleanConversationTitle(name.take(MAX_CONVERSATION_TITLE_LENGTH - suffix.length)) + suffix
+
+internal fun <T, V> mergeNamedCopies(
+    local: List<T>,
+    imported: List<T>,
+    nameOf: (T) -> String,
+    valueOf: (T) -> V,
+    rename: (T, String) -> T,
+): List<T> {
+    val byName = TreeMap<String, T>(String.CASE_INSENSITIVE_ORDER)
+    local.forEach { byName[nameOf(it)] = it }
+    val byValue = local.groupByTo(mutableMapOf(), valueOf)
+    val reservedNames = TreeSet(String.CASE_INSENSITIVE_ORDER)
+    imported.mapTo(reservedNames, nameOf)
+
+    return buildList {
+        addAll(local)
+        for (item in imported) {
+            val name = nameOf(item)
+            val value = valueOf(item)
+            val prior = byName[name]
+            val identical = (prior != null && valueOf(prior) == value) || byValue[value].orEmpty().any { saved ->
+                val savedName = nameOf(saved)
+                val suffix = numberedCopy.find(savedName)?.value
+                savedName !in reservedNames && suffix != null &&
+                    numberedCopyName(name, suffix).equals(savedName, ignoreCase = true)
+            }
+            if (identical) continue
+            val restoredName = if (prior == null) name else generateSequence(2) { it + 1 }
+                .map { numberedCopyName(name, " ($it)") }
+                .first { it !in byName && it !in reservedNames }
+            val restored = rename(item, restoredName)
+            byName[restoredName] = restored
+            byValue.getOrPut(value) { mutableListOf() }.add(restored)
+            add(restored)
+        }
+    }
 }
 
 internal class SavedListStore<T>(

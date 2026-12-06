@@ -172,6 +172,8 @@ import app.nicecard.tavern.ui.ReplyCharacterBar
 import app.nicecard.tavern.ui.EditChatLabelDialog
 import app.nicecard.tavern.ui.SavedConnections
 import app.nicecard.tavern.ui.WorldInfoDialog
+import app.nicecard.tavern.ui.SavedWorldBookControls
+import app.nicecard.tavern.ui.SavedWorldBookLabels
 import app.nicecard.tavern.ui.EmbeddedWorldInfoControls
 import app.nicecard.tavern.ui.EmbeddedWorldInfoLabels
 import app.nicecard.tavern.ui.WorldInfoEntryLabels
@@ -562,6 +564,8 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
                 rolesIncluded = stringResource(R.string.restore_library_roles),
                 generationPresets = stringResource(R.string.generation_presets),
                 presetMerge = stringResource(R.string.restore_library_preset_merge),
+                savedWorldBooks = stringResource(R.string.saved_world_books),
+                bookMerge = stringResource(R.string.restore_library_world_book_merge),
                 chatCopies = stringResource(R.string.restore_library_chat_copies),
                 restoring = stringResource(R.string.restoring_library),
                 restore = stringResource(R.string.restore_library_action),
@@ -790,7 +794,9 @@ private fun HomeScreen(
                     tavern::startPlainChat, createCharacter, pickCard, pickHistory, enabled = !state.working,
                     characters = characters,
                 )
-                if (state.hasSavedCharacters || state.savedUserRoles.isNotEmpty() || state.hasSavedGenerationPresets) {
+                if (state.hasSavedCharacters || state.savedUserRoles.isNotEmpty() ||
+                    state.hasSavedGenerationPresets || state.hasSavedWorldBooks
+                ) {
                     TextButton(onClick = { exportLibrary(null) }, enabled = !state.working, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.export_library))
                     }
@@ -1995,6 +2001,14 @@ private fun ConversationScreen(
         copyWorldInfo = tavern::copyWorldInfo,
         copyError = state.error?.takeIf { it == R.string.error_world_info_copy || it == R.string.error_world_info_merge }
             ?.let { stringResource(it) },
+        savedBooks = SavedWorldBookControls(
+            load = tavern::loadSavedWorldBooks,
+            save = tavern::saveWorldBook,
+            remove = { book, done -> tavern.removeWorldBook(book, done) },
+            apply = tavern::applyWorldBook,
+            error = state.error?.takeIf { it == R.string.error_saved_world_books || it == R.string.error_world_info_merge }
+                ?.let { stringResource(it) },
+        ),
         remove = { worldInfoOpen = false; tavern.removeWorldInfo() },
         close = { worldInfoOpen = false },
         embedded = chat.card?.let { card ->
@@ -2204,6 +2218,22 @@ private fun chatOptionLabel(option: ChatOption, conversation: Conversation): Int
 private fun worldInfoLabels(): WorldInfoLabels {
     val context = LocalContext.current
     return WorldInfoLabels(
+        savedBooks = SavedWorldBookLabels(
+            title = stringResource(R.string.saved_world_books),
+            search = stringResource(R.string.saved_world_book_search),
+            empty = stringResource(R.string.saved_world_book_empty),
+            noMatches = stringResource(R.string.saved_world_book_no_matches),
+            saveCurrent = stringResource(R.string.saved_world_book_save_current),
+            name = stringResource(R.string.saved_world_book_name),
+            saved = stringResource(R.string.saved_world_book_saved),
+            replaceSaved = stringResource(R.string.saved_world_book_replace),
+            saveHint = stringResource(R.string.saved_world_book_save_hint),
+            apply = stringResource(R.string.saved_world_book_apply),
+            removeSaved = stringResource(R.string.saved_world_book_remove),
+            confirmRemoval = stringResource(R.string.saved_world_book_confirm_remove),
+            removalMessage = stringResource(R.string.saved_world_book_remove_message),
+            unavailable = stringResource(R.string.error_saved_world_books),
+        ),
         title = stringResource(R.string.world_info),
         embedded = EmbeddedWorldInfoLabels(
             title = stringResource(R.string.embedded_world_info),

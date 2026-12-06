@@ -34,6 +34,8 @@ internal data class LibraryRestoreLabels(
     val rolesIncluded: String,
     val generationPresets: String,
     val presetMerge: String,
+    val savedWorldBooks: String,
+    val bookMerge: String,
     val chatCopies: String,
     val restoring: String,
     val restore: String,
@@ -67,6 +69,10 @@ internal fun LibraryRestoreDialog(
                 if (overview.generationPresetCount > 0) {
                     RestoreCount(labels.generationPresets, overview.generationPresetCount)
                     Text(labels.presetMerge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (overview.savedWorldBookCount > 0) {
+                    RestoreCount(labels.savedWorldBooks, overview.savedWorldBookCount)
+                    Text(labels.bookMerge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (overview.chatCount > 0) {
                     Text(labels.chatCopies, color = MaterialTheme.colorScheme.onSurfaceVariant)

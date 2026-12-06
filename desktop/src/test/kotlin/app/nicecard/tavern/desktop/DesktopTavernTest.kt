@@ -42,6 +42,7 @@ import app.nicecard.tavern.WorldInfoSettings
 import app.nicecard.tavern.WorldInfoEntryRules
 import app.nicecard.tavern.WorldInfoMatching
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -1225,6 +1226,66 @@ class DesktopTavernTest {
         assertEquals(listOf(role), restored.savedUserRoles.load())
         assertEquals(1, restored.savedCharacters.ids().size)
         assertEquals("Fictional scene", restored.list().single().title)
+    }
+
+    @Test
+    fun savesAppliesAndRestoresIndependentWorldBookCopies() = runBlocking<Unit> {
+        val root = temporary.newFolder().toPath()
+        val source = DesktopStorage(root.resolve("source"))
+        val target = DesktopStorage(root.resolve("target"))
+        val sourceEntry = WorldInfoEntryDetails("Quay", listOf("quay"), "A lantern marks the fictional quay.", true, false)
+        val localEntry = WorldInfoEntryDetails("Tower", listOf("tower"), "The imaginary tower has a clock.", true, false)
+        val sourceWorld = WorldInfo.create("Quayside").withEntry(null, sourceEntry)
+            .withSettings(WorldInfoSettings(2, recursive = true))
+        val localWorld = WorldInfo.create("Towerside").withEntry(null, localEntry)
+        source.savedWorldBooks.save("City atlas", sourceWorld)
+        target.savedWorldBooks.save("CITY ATLAS", localWorld)
+
+        val archive = root.resolve("books-only.zip")
+        source.exportLibrary(archive)
+        val overview = Files.newInputStream(archive).use(ChatLibrary::readOverview)
+        assertEquals(LibraryBackupOverview(0, 0, 0, false, savedWorldBookCount = 1), overview)
+        repeat(2) { Files.newInputStream(archive).use { target.restoreLibrary(it, overview) } }
+        val books = target.savedWorldBooks.load()
+        assertEquals(listOf("CITY ATLAS", "City atlas (2)"), books.map { it.name })
+        assertArrayEquals(sourceWorld.original, books.last().open().original)
+        assertEquals(sourceWorld.settings, books.last().open().settings)
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val original = target.create(ChatBackup(null, emptyList(), title = "Fictional chat", worldInfo = localWorld))
+            val tavern = DesktopTavern(scope, target, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            requireNotNull(tavern.open(original.summary.id)).join()
+            tavern.draft("Keep this fictional draft.")
+
+            val merged = CompletableDeferred<Unit>()
+            tavern.applyWorldBook(books.last(), true) { merged.complete(Unit) }
+            withTimeout(5_000) { merged.await(); tavern.state.first { !it.busy } }
+            val updated = requireNotNull(target.open(original.summary.id).backup.worldInfo)
+            assertEquals(localWorld.name, updated.name)
+            assertEquals(localWorld.settings, updated.settings)
+            assertEquals(setOf(sourceEntry.title, localEntry.title), updated.entries.map { it.details.title }.toSet())
+            assertEquals("Keep this fictional draft.", tavern.state.value.draft)
+
+            val selected = root.resolve("selected.zip")
+            target.exportLibrary(selected, setOf(original.summary.id))
+            assertEquals(LibraryBackupOverview(1, 0, 0, false), Files.newInputStream(selected).use(ChatLibrary::readOverview))
+            Files.newInputStream(selected).use { source.restoreLibrary(it) }
+            assertEquals(updated.entries, source.open(source.list().single().id).backup.worldInfo?.entries)
+
+            val saved = CompletableDeferred<Unit>()
+            tavern.saveWorldBook(books.last().name, books.last()) { saved.complete(Unit) }
+            withTimeout(5_000) { saved.await(); tavern.state.first { !it.busy } }
+            val revised = target.savedWorldBooks.load().first()
+            assertEquals(books.last().name, revised.name)
+            assertArrayEquals(updated.original, revised.open().original)
+            target.savedWorldBooks.remove(revised)
+            assertEquals(listOf("CITY ATLAS"), DesktopStorage(root.resolve("target")).savedWorldBooks.load().map { it.name })
+            assertArrayEquals(updated.original, target.open(original.summary.id).backup.worldInfo?.original)
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test
