@@ -1151,11 +1151,12 @@ internal class DesktopTavern(
         chooseReplyVersion(index, next)
     }
 
-    fun chooseReplyVersion(index: Int, content: String, onSaved: () -> Unit = {}): Job? {
+    fun chooseReplyVersion(index: Int, content: String, allowEarlier: Boolean = false, onSaved: () -> Unit = {}): Job? {
         val session = state.value.active ?: return null
-        if (index != session.backup.turns.lastIndex || content !in session.backup.alternatives[index].orEmpty()) return null
+        if (!allowEarlier && index != session.backup.turns.lastIndex) return null
+        if (content !in session.backup.alternatives[index].orEmpty()) return null
         return work(replyVersionSwitchError()) {
-            val backup = session.backup.withReplyVersion(content)
+            val backup = session.backup.withReplyVersion(index, content)
             val saved = withContext(Dispatchers.IO) { storage.save(session, backup) }
             state.update { it.copy(active = saved) }
             refresh()
@@ -1299,10 +1300,11 @@ internal class DesktopTavern(
         )
     }
 
-    private fun createBranch(backup: ChatBackup, modelOverride: String?) {
+    private fun createBranch(backup: ChatBackup, modelOverride: String?, onCreated: () -> Unit = {}) {
         work(branchChatError()) {
             if (!drafts.flush()) return@work
             openNew(withContext(Dispatchers.IO) { storage.create(backup, modelOverride = modelOverride) })
+            onCreated()
         }
     }
 
@@ -1310,6 +1312,7 @@ internal class DesktopTavern(
         index: Int,
         text: String,
         sendInNewChat: Boolean = false,
+        saveInThisChat: Boolean = false,
         onSaved: () -> Unit = {},
     ): Job? {
         val session = state.value.active ?: return null
@@ -1317,9 +1320,10 @@ internal class DesktopTavern(
         val value = text.trim()
         if (turn.role != "user" || value.isEmpty() || value.length > MAX_CHAT_DRAFT_LENGTH || value == turn.content) return null
         val edited = turn.copy(content = value, bookmarked = turn.bookmarked && !sendInNewChat)
-        if (!sendInNewChat && index == session.backup.turns.lastIndex) {
+        if (!sendInNewChat && (saveInThisChat || index == session.backup.turns.lastIndex)) {
             return work(editMessageError()) {
-                val backup = session.backup.copy(turns = session.backup.turns.dropLast(1) + edited)
+                val turns = session.backup.turns.toMutableList().apply { set(index, edited) }
+                val backup = session.backup.copy(turns = turns)
                 val saved = withContext(Dispatchers.IO) { storage.save(session, backup) }
                 state.update { it.copy(active = saved) }
                 onSaved()
@@ -1346,18 +1350,20 @@ internal class DesktopTavern(
         return job
     }
 
-    fun editReply(index: Int, content: String) {
+    fun editReply(index: Int, content: String, saveInThisChat: Boolean = false, onSaved: () -> Unit = {}) {
         val session = state.value.active ?: return
         val turn = session.backup.turns.getOrNull(index) ?: return
         if (turn.role != "assistant" || content.isBlank() || content.length > ChatBackups.MAX_TURN_CHARS || content == turn.content) return
-        if (index != session.backup.turns.lastIndex) {
-            createBranch(prefixBackup(session, index).withReplyVersion(content), session.modelOverride)
-        } else {
-            work(tr("Couldn’t save the edited reply.", "无法保存编辑后的回复。")) {
-                val saved = withContext(Dispatchers.IO) { storage.save(session, session.backup.withReplyVersion(content)) }
+        if (index == session.backup.turns.lastIndex || saveInThisChat) {
+            work(editMessageError()) {
+                val backup = session.backup.withReplyVersion(index, content)
+                val saved = withContext(Dispatchers.IO) { storage.save(session, backup) }
                 state.update { it.copy(active = saved) }
+                onSaved()
                 refresh()
             }
+        } else {
+            createBranch(prefixBackup(session, index).withReplyVersion(content), session.modelOverride, onSaved)
         }
     }
 

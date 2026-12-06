@@ -2,6 +2,7 @@ package app.nicecard.tavern.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
@@ -19,6 +20,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -54,7 +56,7 @@ data class EditMessageSuggestion(
     val errorText: (String?) -> String,
 )
 
-data class EditMessageAlternateAction(val label: String, val invoke: (String) -> Unit)
+data class MessageTextAction(val label: String, val invoke: (String) -> Unit)
 
 @Composable
 fun EditMessageDialog(
@@ -68,8 +70,9 @@ fun EditMessageDialog(
     saving: Boolean = false,
     error: String? = null,
     suggestion: EditMessageSuggestion? = null,
-    alternateAction: EditMessageAlternateAction? = null,
-    scrollable: Boolean = suggestion != null || alternateAction != null,
+    alternateAction: MessageTextAction? = null,
+    secondarySave: MessageTextAction? = null,
+    scrollable: Boolean = suggestion != null || alternateAction != null || secondarySave != null,
     initialText: String = before,
 ) {
     // A pasted message can temporarily exceed the editor limit.
@@ -89,7 +92,8 @@ fun EditMessageDialog(
     val edited = if (trimText) text.trim() else text
     val canSave = !saving && !drafting && text.length <= maxLength &&
         (allowEmpty || edited.isNotBlank()) && edited != before
-    val dialogWidth = if (scrollable) Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f) else Modifier
+    val maxDialogWidth = if (secondarySave == null) 480.dp else 600.dp
+    val dialogWidth = if (scrollable) Modifier.widthIn(max = maxDialogWidth).fillMaxWidth(0.9f) else Modifier
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         modifier = dialogWidth,
@@ -167,11 +171,18 @@ fun EditMessageDialog(
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = { onSave(edited) },
-                enabled = canSave,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) { Text(labels.confirm) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                if (secondarySave != null) TextButton(
+                    onClick = { secondarySave.invoke(edited) },
+                    enabled = canSave,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(secondarySave.label) }
+                TextButton(
+                    onClick = { onSave(edited) },
+                    enabled = canSave,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(labels.confirm) }
+            }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.cancel) }

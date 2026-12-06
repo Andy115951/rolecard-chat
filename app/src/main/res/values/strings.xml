@@ -507,14 +507,16 @@
     <string name="message_copied">Copied to clipboard.</string>
     <string name="copy_failed">Couldn’t copy to the clipboard.</string>
     <string name="edit_latest_message_hint">Save the change in this chat and generate a reply when you’re ready.</string>
-    <string name="edit_older_message_hint">Start a branch ending at the edited message.</string>
+    <string name="edit_older_message_hint">Saving in this chat keeps later messages. A new branch ends at the edited message.</string>
     <string name="error_edit_message">Couldn’t save the edited message.</string>
     <string name="send_in_new_chat">Send in new chat</string>
     <string name="edit_reply">Edit reply</string>
     <string name="reply_label">Reply</string>
     <string name="edit_latest_reply_hint">Save your changes as another version of this reply.</string>
-    <string name="edit_older_reply_hint">Start a new branch at this edited reply. You can still open the original conversation.</string>
+    <string name="edit_older_reply_hint">Saving in this chat adds a reply version and keeps later messages. A new branch ends at the edited reply.</string>
     <string name="save_reply_version">Save version</string>
+    <string name="save_edited_in_chat">Save in this chat</string>
+    <string name="use_earlier_reply_version">Use in this chat</string>
     <string name="save_edited_branch">Save to new branch</string>
     <string name="edited_reply_too_long">An edited reply can be up to %1$d characters.</string>
 </resources>

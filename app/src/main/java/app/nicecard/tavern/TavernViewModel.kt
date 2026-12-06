@@ -1130,6 +1130,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         messageId: Long,
         content: String,
         sendInNewChat: Boolean = false,
+        saveInThisChat: Boolean = false,
         onSaved: () -> Unit = {},
     ): Job? {
         val state = ui.value
@@ -1140,14 +1141,14 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         if (text.isEmpty() || text.length > MAX_CHAT_DRAFT_LENGTH || text == message.content) return null
         val edited = message.copy(content = text, bookmarked = message.bookmarked && !sendInNewChat)
         val id = chat.conversation.id
-        if (!sendInNewChat && index == chat.messages.lastIndex) {
+        if (!sendInNewChat && (saveInThisChat || index == chat.messages.lastIndex)) {
             return work(R.string.error_edit_message) {
                 val updatedAt = System.currentTimeMillis()
-                withContext(Dispatchers.IO) { storage.editLatestUserMessage(id, messageId, text, updatedAt) }
+                withContext(Dispatchers.IO) { storage.editUserMessage(id, messageId, text, updatedAt, allowEarlier = saveInThisChat) }
                 mutable.update {
                     it.copy(active = chat.copy(
                         conversation = chat.conversation.copy(updatedAt = updatedAt),
-                        messages = chat.messages.dropLast(1) + edited,
+                        messages = chat.messages.toMutableList().apply { set(index, edited) },
                     ))
                 }
                 onSaved()
@@ -1175,25 +1176,32 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         return job
     }
 
-    fun editReply(messageId: Long, content: String) {
-        val chat = ui.value.active ?: return
+    fun editReply(messageId: Long, content: String, saveInThisChat: Boolean = false, onSaved: () -> Unit = {}) {
+        val state = ui.value
+        val chat = state.active ?: return
         val index = chat.messages.indexOfFirst { it.id == messageId && it.role == "assistant" }
         if (index == -1 || content.isBlank() || content.length > ChatBackups.MAX_TURN_CHARS ||
             content == chat.messages[index].content
         ) return
-        if (index != chat.messages.lastIndex) {
-            work(R.string.error_branch_chat) {
-                val backup = withContext(Dispatchers.IO) { prefixBackup(chat, index).withReplyVersion(content) }
-                openCreatedChat(backup, chat.card, chat.conversation.modelOverride)
-            }
-        } else {
-            work(R.string.error_storage) {
+        val id = chat.conversation.id
+        if (index == chat.messages.lastIndex || saveInThisChat) {
+            work(R.string.error_edit_message) {
                 val active = withContext(Dispatchers.IO) {
-                    storage.regenerate(chat.conversation.id, messageId, content)
-                    readChat(chat.conversation, chat.card)
+                    storage.editReply(id, messageId, content)
+                    readChat(requireNotNull(storage.dao.conversation(id)), chat.card)
                 }
                 mutable.update { it.copy(active = active) }
+                onSaved()
                 refreshConversations()
+            }
+        } else {
+            work(R.string.error_branch_chat) {
+                val backup = withContext(Dispatchers.IO) {
+                    storage.saveDraft(id, ChatDraft(chat.lastUserIndex, state.draft), durable = true)
+                    prefixBackup(chat, index).withReplyVersion(content)
+                }
+                openCreatedChat(backup, chat.card, chat.conversation.modelOverride)
+                onSaved()
             }
         }
     }
@@ -1208,13 +1216,14 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         chooseReplyVersion(last.id, content)
     }
 
-    fun chooseReplyVersion(messageId: Long, content: String, onSaved: () -> Unit = {}) {
+    fun chooseReplyVersion(messageId: Long, content: String, allowEarlier: Boolean = false, onSaved: () -> Unit = {}) {
         val chat = ui.value.active ?: return
-        if (chat.lastAssistantMessage?.id != messageId) return
+        if (!allowEarlier && chat.lastAssistantMessage?.id != messageId) return
+        val id = chat.conversation.id
         work(R.string.error_storage) {
             val active = withContext(Dispatchers.IO) {
-                storage.switchReply(chat.conversation.id, messageId, content)
-                readChat(chat.conversation, chat.card)
+                storage.switchReply(id, messageId, content, allowEarlier)
+                readChat(requireNotNull(storage.dao.conversation(id)), chat.card)
             }
             mutable.update { it.copy(active = active) }
             refreshConversations()

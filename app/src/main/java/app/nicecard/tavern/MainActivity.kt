@@ -145,7 +145,7 @@ import app.nicecard.tavern.ui.ReplyVersionsLabels
 import app.nicecard.tavern.ui.ReplyVersionPager
 import app.nicecard.tavern.ui.MessageLabels
 import app.nicecard.tavern.ui.MessageLinkLabels
-import app.nicecard.tavern.ui.EditMessageAlternateAction
+import app.nicecard.tavern.ui.MessageTextAction
 import app.nicecard.tavern.ui.EditMessageDialog
 import app.nicecard.tavern.ui.EditMessageLabels
 import app.nicecard.tavern.ui.EditMessageSuggestion
@@ -1990,9 +1990,13 @@ private fun ConversationScreen(
         val replies = chat.replyVariants[message.id].orEmpty()
         if (replies.size > 1 && replies.any { it.content == message.content }) {
             val context = LocalContext.current
-            val useHere = managingReplyVersions && chat.lastAssistantMessage?.id == message.id
+            val earlier = chat.lastAssistantMessage?.id != message.id
             val close = { branchingMessageId = null }
-            val action = if (useHere) R.string.use_reply_version else R.string.create_reply_branch
+            val action = when {
+                !managingReplyVersions -> R.string.create_reply_branch
+                earlier -> R.string.use_earlier_reply_version
+                else -> R.string.use_reply_version
+            }
             ReplyVersionsDialog(
                 replies = replies,
                 current = message.content,
@@ -2009,12 +2013,15 @@ private fun ConversationScreen(
                 error = state.error?.takeIf {
                     it == R.string.error_branch_chat || it == R.string.error_delete_reply_version || it == R.string.error_storage
                 }?.let { stringResource(it) },
-                allowCurrent = !useHere,
+                allowCurrent = !managingReplyVersions,
                 close = close,
                 choose = {
-                    if (useHere) tavern.chooseReplyVersion(message.id, it, close)
+                    if (managingReplyVersions) tavern.chooseReplyVersion(message.id, it, allowEarlier = earlier, onSaved = close)
                     else tavern.branchFromMessage(message.id, it)
                 },
+                branchAction = if (managingReplyVersions && earlier) MessageTextAction(stringResource(R.string.create_reply_branch)) {
+                    tavern.branchFromMessage(message.id, it)
+                } else null,
                 deleteLabels = if (managingReplyVersions) ReplyVersionDeleteLabels(
                     action = stringResource(R.string.delete_reply_version),
                     confirm = stringResource(R.string.confirm_delete_reply_version),
@@ -2056,16 +2063,17 @@ private fun ConversationScreen(
             onDismiss = close,
             onSave = { text ->
                 if (own) tavern.editMessage(message.id, text, onSaved = close)
-                else {
-                    close()
-                    tavern.editReply(message.id, text)
-                }
+                else tavern.editReply(message.id, text, onSaved = close)
             },
-            saving = own && !interactive,
-            error = state.error?.takeIf { own && (it == R.string.error_edit_message || it == R.string.error_branch_chat) }
+            saving = !interactive || state.committingMessage,
+            error = state.error?.takeIf { it == R.string.error_edit_message || it == R.string.error_branch_chat }
                 ?.let { stringResource(it) },
-            alternateAction = if (own) EditMessageAlternateAction(stringResource(R.string.send_in_new_chat)) { text ->
+            alternateAction = if (own) MessageTextAction(stringResource(R.string.send_in_new_chat)) { text ->
                 tavern.editMessage(message.id, text, sendInNewChat = true, onSaved = close)
+            } else null,
+            secondarySave = if (!latest) MessageTextAction(stringResource(R.string.save_edited_in_chat)) { text ->
+                if (own) tavern.editMessage(message.id, text, saveInThisChat = true, onSaved = close)
+                else tavern.editReply(message.id, text, saveInThisChat = true, onSaved = close)
             } else null,
         )
     }

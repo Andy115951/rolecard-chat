@@ -2,6 +2,7 @@ package app.nicecard.tavern.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -88,6 +89,7 @@ internal fun ReplyVersionsDialog(
     allowCurrent: Boolean,
     close: () -> Unit,
     choose: (String) -> Unit,
+    branchAction: MessageTextAction? = null,
     deleteLabels: ReplyVersionDeleteLabels? = null,
     delete: ((String) -> Unit)? = null,
 ) {
@@ -141,11 +143,18 @@ internal fun ReplyVersionsDialog(
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = { choose(reply.content) },
-                enabled = !busy && (allowCurrent || selected != original),
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) { Text(labels.action) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                if (branchAction != null) TextButton(
+                    onClick = { branchAction.invoke(reply.content) },
+                    enabled = !busy,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(branchAction.label) }
+                TextButton(
+                    onClick = { choose(reply.content) },
+                    enabled = !busy && (allowCurrent || selected != original),
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(labels.action) }
+            }
         },
         dismissButton = {
             TextButton(onClick = close, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {

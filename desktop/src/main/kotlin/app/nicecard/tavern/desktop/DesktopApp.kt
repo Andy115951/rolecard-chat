@@ -165,7 +165,7 @@ import app.nicecard.tavern.ui.ReplyVersionsLabels
 import app.nicecard.tavern.ui.ReplyVersionPager
 import app.nicecard.tavern.ui.MessageLabels
 import app.nicecard.tavern.ui.MessageLinkLabels
-import app.nicecard.tavern.ui.EditMessageAlternateAction
+import app.nicecard.tavern.ui.MessageTextAction
 import app.nicecard.tavern.ui.EditMessageDialog
 import app.nicecard.tavern.ui.EditMessageLabels
 import app.nicecard.tavern.ui.EditMessageSuggestion
@@ -1366,9 +1366,15 @@ private fun ColumnScope.ChatPane(
                     title = if (own) tr("Edit message", "编辑消息") else tr("Edit reply", "编辑回复"),
                     hint = when {
                         own && latest -> tr("Save the change in this chat and generate a reply when you’re ready.", "在当前会话保存改动，准备好后再生成回复。")
-                        own -> tr("Start a branch ending at the edited message.", "新分支会保留这条编辑后的消息和它之前的对话。")
+                        own -> tr(
+                            "Saving in this chat keeps later messages. A new branch ends at the edited message.",
+                            "保存在当前会话会保留后续消息。新分支会从编辑后的消息接着聊。",
+                        )
                         latest -> tr("Save your changes as another version of this reply.", "将改动保存为这条回复的另一个版本。")
-                        else -> tr("Start a new branch at this edited reply. You can still open the original conversation.", "从编辑后的回复开启新分支，原会话仍可打开。")
+                        else -> tr(
+                            "Saving in this chat adds a reply version and keeps later messages. A new branch ends at the edited reply.",
+                            "保存在当前会话会新增一个回复版本，并保留后续消息。新分支会从编辑后的回复接着聊。",
+                        )
                     },
                     field = if (own) tr("Message", "消息") else tr("Reply", "回复"),
                     lengthWarning = if (own) messageLengthWarning()
@@ -1383,15 +1389,16 @@ private fun ColumnScope.ChatPane(
                 onDismiss = close,
                 onSave = { text ->
                     if (own) tavern.editMessage(index, text, onSaved = close)
-                    else {
-                        close()
-                        tavern.editReply(index, text)
-                    }
+                    else tavern.editReply(index, text, onSaved = close)
                 },
-                saving = own && !interactive,
-                error = state.feedback?.takeIf { own && (it == editMessageError() || it == branchChatError()) },
-                alternateAction = if (own) EditMessageAlternateAction(tr("Send in new chat", "发到新会话")) { text ->
+                saving = !interactive || state.committingMessage,
+                error = state.feedback?.takeIf { it == editMessageError() || it == branchChatError() },
+                alternateAction = if (own) MessageTextAction(tr("Send in new chat", "发到新会话")) { text ->
                     tavern.editMessage(index, text, sendInNewChat = true, onSaved = close)
+                } else null,
+                secondarySave = if (!latest) MessageTextAction(tr("Save in this chat", "保存在当前会话")) { text ->
+                    if (own) tavern.editMessage(index, text, saveInThisChat = true, onSaved = close)
+                    else tavern.editReply(index, text, saveInThisChat = true, onSaved = close)
                 } else null,
             )
         }
@@ -1686,7 +1693,7 @@ private fun ColumnScope.ChatPane(
         val current = turns.getOrNull(index)?.content
         val replies = if (current == null) emptyList() else active.backup.versionsAt(index)
         if (current != null && replies.size > 1 && replies.any { it.content == current }) {
-            val useHere = managingReplyVersions && index == turns.lastIndex
+            val earlier = index != turns.lastIndex
             val close = { branchingMessage = null }
             ReplyVersionsDialog(
                 replies = replies,
@@ -1698,19 +1705,26 @@ private fun ColumnScope.ChatPane(
                     previous = tr("Previous", "上一个"),
                     next = tr("Next", "下一个"),
                     position = { selected, count -> "$selected / $count" },
-                    action = if (useHere) tr("Use this reply", "使用此回复") else tr("Create branch", "创建分支"),
+                    action = when {
+                        !managingReplyVersions -> tr("Create branch", "创建分支")
+                        earlier -> tr("Use in this chat", "在当前会话使用")
+                        else -> tr("Use this reply", "使用此回复")
+                    },
                     close = if (managingReplyVersions) tr("Close", "关闭") else tr("Cancel", "取消"),
                 ),
                 busy = state.busy,
                 error = state.feedback?.takeIf {
                     it == branchChatError() || it == replyVersionSwitchError() || it == replyVersionDeleteError()
                 },
-                allowCurrent = !useHere,
+                allowCurrent = !managingReplyVersions,
                 close = close,
                 choose = {
-                    if (useHere) tavern.chooseReplyVersion(index, it, close)
+                    if (managingReplyVersions) tavern.chooseReplyVersion(index, it, allowEarlier = earlier, onSaved = close)
                     else tavern.branchFromMessage(index, it)
                 },
+                branchAction = if (managingReplyVersions && earlier) MessageTextAction(tr("Create branch", "创建分支")) {
+                    tavern.branchFromMessage(index, it)
+                } else null,
                 deleteLabels = if (managingReplyVersions) ReplyVersionDeleteLabels(
                     action = tr("Delete this version", "删除此版本"),
                     confirm = tr("Delete this reply version?", "删除这个回复版本？"),

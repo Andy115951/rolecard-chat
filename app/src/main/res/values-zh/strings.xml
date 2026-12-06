@@ -507,14 +507,16 @@
     <string name="message_copied">已复制到剪贴板。</string>
     <string name="copy_failed">无法复制到剪贴板。</string>
     <string name="edit_latest_message_hint">在当前会话保存改动，准备好后再生成回复。</string>
-    <string name="edit_older_message_hint">新分支会保留这条编辑后的消息和它之前的对话。</string>
+    <string name="edit_older_message_hint">保存在当前会话会保留后续消息。新分支会从编辑后的消息接着聊。</string>
     <string name="error_edit_message">无法保存编辑后的消息。</string>
     <string name="send_in_new_chat">发到新会话</string>
     <string name="edit_reply">编辑回复</string>
     <string name="reply_label">回复</string>
     <string name="edit_latest_reply_hint">将改动保存为这条回复的另一个版本。</string>
-    <string name="edit_older_reply_hint">从编辑后的回复开启新分支，原会话仍可打开。</string>
+    <string name="edit_older_reply_hint">保存在当前会话会新增一个回复版本，并保留后续消息。新分支会从编辑后的回复接着聊。</string>
     <string name="save_reply_version">保存版本</string>
+    <string name="save_edited_in_chat">保存在当前会话</string>
+    <string name="use_earlier_reply_version">在当前会话使用</string>
     <string name="save_edited_branch">保存到新分支</string>
     <string name="edited_reply_too_long">编辑后的回复最多 %1$d 个字符。</string>
 </resources>

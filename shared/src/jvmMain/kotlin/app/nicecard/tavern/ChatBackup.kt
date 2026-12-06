@@ -114,16 +114,23 @@ fun ChatBackup.withReplyVersion(
     content: String,
     speakerName: String? = turns.last().speakerName,
     replyCharacterId: String? = turns.last().replyCharacterId,
+): ChatBackup = withReplyVersion(turns.lastIndex, content, speakerName, replyCharacterId)
+
+fun ChatBackup.withReplyVersion(
+    index: Int,
+    content: String,
+    speakerName: String? = turns[index].speakerName,
+    replyCharacterId: String? = turns[index].replyCharacterId,
 ): ChatBackup {
-    val last = turns.last()
-    require(last.role == "assistant")
+    val turn = turns[index]
+    require(turn.role == "assistant")
     require(content.isNotBlank() && content.length <= ChatBackups.MAX_TURN_CHARS)
-    val index = turns.lastIndex
-    val current = ReplyVersion(last.content, last.speakerName, last.replyCharacterId)
+    val current = ReplyVersion(turn.content, turn.speakerName, turn.replyCharacterId)
     val versions = replyVersions(current, versionsAt(index), ReplyVersion(content, speakerName, replyCharacterId))
     val selected = versions.first { it.content == content }
-    val updated = last.copy(content = content, speakerName = selected.speakerName, replyCharacterId = selected.replyCharacterId)
-    return copy(turns = turns.dropLast(1) + updated).withVersions(index, updated, versions)
+    val updated = turn.copy(content = content, speakerName = selected.speakerName, replyCharacterId = selected.replyCharacterId)
+    val revisedTurns = turns.toMutableList().apply { set(index, updated) }
+    return copy(turns = revisedTurns).withVersions(index, updated, versions)
 }
 
 fun ChatBackup.withoutReplyVersion(index: Int, content: String): ChatBackup {

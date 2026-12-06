@@ -46,13 +46,13 @@ To remove a configuration, choose it from **Saved models** in **Model connection
 
 In a conversation, use **Regenerate reply** to try another version of the latest model response. You can switch between the available replies.
 
-Open **Message actions → Reply versions** to preview saved alternatives one at a time. Select a different version to use it for the latest reply or create a branch from an earlier reply. Choose **Delete this version** to remove an unused alternative while keeping the selected reply.
+Open **Message actions → Reply versions** to preview saved alternatives one at a time. Select a different version to use it in the current chat. From an earlier reply, you can also start a branch with the previewed version. Choose **Delete this version** to remove an unused alternative while keeping the selected reply.
 
-Choose **Edit message → Save** to correct your last message in place. For an earlier message, **Save to new branch** keeps the conversation through the edited message. Both actions save locally. Choose **Send in new chat** to create a branch and request a reply in one step.
+Choose **Edit message → Save** to correct your last message in place. For an earlier message, **Save in this chat** keeps all later messages. **Save to new branch** keeps the conversation through the edited message. Both actions save locally. Choose **Send in new chat** to create a branch and request a reply in one step.
 
 To explore another path, open a message’s menu and choose **Branch from here**. The new chat includes the selected message and its preceding context. If the message has several reply versions, preview them and choose which one to use. You can continue either conversation.
 
-Use **Edit reply** in the assistant message menu to save a correction. Editing the latest reply creates another version in the current chat. Editing an earlier reply starts a new branch using the corrected text. Both edits are saved locally.
+Use **Edit reply** in the assistant message menu to save a correction. Editing the latest reply creates another version in the current chat. For an earlier reply, **Save in this chat** adds a new version and keeps later messages. **Save to new branch** starts a branch at the corrected reply. Both edits are saved locally.
 
 Choose **Message actions → Delete message** and confirm to remove a single message and all its saved versions. The other messages and your draft stay in the conversation.
 

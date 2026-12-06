@@ -18,6 +18,7 @@ import app.nicecard.tavern.ChatImports
 import app.nicecard.tavern.ChatLibrary
 import app.nicecard.tavern.ChatPreviewAction
 import app.nicecard.tavern.ChatTurn
+import app.nicecard.tavern.ReplyVersion
 import app.nicecard.tavern.ReplyCharacterCard
 import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.ConnectionId
@@ -3399,6 +3400,73 @@ class DesktopTavernTest {
             assertEquals(updated.turns, restored.turns)
             assertEquals(updated.versionsAt(3), restored.versionsAt(3))
             assertEquals(setOf(keeperId), restored.replyCharacterCards.keys)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun editsEarlierTurnsInTheSameChatAndRestoresAnEarlierReplyVersion() = runBlocking {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val turns = listOf(
+            ChatTurn("user", "Where is the observatory?", speakerName = "Mira", bookmarked = true),
+            ChatTurn("assistant", "Follow the river.", speakerName = "Iona", bookmarked = true),
+            ChatTurn("user", "Can we go now?"),
+            ChatTurn("assistant", "After sunset."),
+        )
+        val base = ChatBackup(
+            null, turns,
+            alternatives = mapOf(1 to listOf("Follow the river.", "Take the stairs."), 3 to listOf("At noon.", "After sunset.")),
+            title = "Night walk",
+            alternativeSpeakers = mapOf(1 to listOf("Iona", "Vale")),
+        )
+        val source = store.create(base)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val connection = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
+                val tavern = DesktopTavern(scope, store, TestConnections(connection))
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(source.summary.id)).join()
+                tavern.draft("Bring a lantern.")
+
+                val correctedQuestion = "Where is the northern observatory?"
+                requireNotNull(tavern.editMessage(0, correctedQuestion, saveInThisChat = true)).join()
+                val correctedReply = "Follow the paved path."
+                tavern.editReply(1, correctedReply, saveInThisChat = true)
+                val edited = withTimeout(5_000) {
+                    tavern.state.first { !it.busy && it.active?.backup?.turns?.get(1)?.content == correctedReply }
+                }
+                val expected = listOf(turns[0].copy(content = correctedQuestion), turns[1].copy(content = correctedReply)) + turns.drop(2)
+                assertEquals(source.summary.id, edited.active?.summary?.id)
+                assertEquals("Night walk", edited.active?.summary?.title)
+                assertEquals("Bring a lantern.", edited.draft)
+                val saved = store.open(source.summary.id).backup
+                assertEquals(expected, saved.turns)
+                assertEquals(base.versionsAt(1) + ReplyVersion(correctedReply, "Iona"), saved.versionsAt(1))
+                assertEquals(base.versionsAt(3), saved.versionsAt(3))
+                assertEquals(listOf(source.summary.id), store.list().map { it.id })
+
+                requireNotNull(tavern.chooseReplyVersion(1, "Take the stairs.", allowEarlier = true)).join()
+                val restored = store.open(source.summary.id).backup
+                assertEquals(expected.toMutableList().apply {
+                    set(1, turns[1].copy(content = "Take the stairs.", speakerName = "Vale"))
+                }, restored.turns)
+                assertEquals(saved.versionsAt(1), restored.versionsAt(1))
+                assertEquals(base.versionsAt(3), restored.versionsAt(3))
+                assertEquals("Bring a lantern.", tavern.state.value.draft)
+                assertEquals(0, server.requestCount)
+
+                server.enqueue(stream("I’ll meet you outside."))
+                tavern.send()
+                withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.turns?.size == 6 } }
+                val messages = JSONObject(server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8()).getJSONArray("messages")
+                val sent = (0 until messages.length()).map { messages.getJSONObject(it).getString("content") }
+                assertTrue(sent.any { it.contains(correctedQuestion) })
+                assertTrue(sent.any { it.contains("Take the stairs.") })
+                assertTrue(sent.any { it.contains("After sunset.") })
+                assertTrue(sent.none { it.contains(correctedReply) })
+            }
         } finally {
             scope.cancel()
         }

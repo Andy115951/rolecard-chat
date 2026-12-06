@@ -675,11 +675,12 @@ internal class ChatStorage(private val context: Context) {
         dao.touch(id, System.currentTimeMillis())
     }
 
-    suspend fun editLatestUserMessage(id: String, messageId: Long, content: String, updatedAt: Long) = db.withTransaction {
-        check(dao.latestMessage(id)?.id == messageId)
-        check(dao.updateUserMessageContent(id, messageId, content) == 1)
-        dao.touch(id, updatedAt)
-    }
+    suspend fun editUserMessage(id: String, messageId: Long, content: String, updatedAt: Long, allowEarlier: Boolean) =
+        db.withTransaction {
+            if (!allowEarlier) check(dao.latestMessage(id)?.id == messageId)
+            check(dao.updateUserMessageContent(id, messageId, content) == 1)
+            dao.touch(id, updatedAt)
+        }
 
     suspend fun setMessageBookmark(id: String, messageId: Long, bookmarked: Boolean, updatedAt: Long) = db.withTransaction {
         check(dao.setMessageBookmark(id, messageId, bookmarked) == 1)
@@ -723,9 +724,19 @@ internal class ChatStorage(private val context: Context) {
 
     suspend fun regenerate(id: String, messageId: Long, reply: String, useCurrentSpeaker: Boolean = false) = db.withTransaction {
         val last = requireNotNull(dao.latestMessage(id))
-        check(last.id == messageId && last.role == "assistant")
+        check(last.id == messageId)
+        saveReplyVersion(last, reply, useCurrentSpeaker)
+    }
+
+    suspend fun editReply(id: String, messageId: Long, reply: String) = db.withTransaction {
+        saveReplyVersion(requireNotNull(dao.message(id, messageId)), reply)
+    }
+
+    private suspend fun saveReplyVersion(message: Message, reply: String, useCurrentSpeaker: Boolean = false) {
+        check(message.role == "assistant")
+        val messageId = message.id
         val existing = dao.variantsForMessage(messageId).map(ReplyVariant::toVersion)
-        val current = ReplyVersion(last.content, last.speakerName, last.replyCharacterId)
+        val current = ReplyVersion(message.content, message.speakerName, message.replyCharacterId)
         val replacement = if (useCurrentSpeaker) ReplyVersion(reply) else current.copy(content = reply)
         val replies = replyVersions(current, existing, replacement)
         if (replies.size > 1) {
@@ -738,7 +749,7 @@ internal class ChatStorage(private val context: Context) {
         }
         val selected = replies.first { it.content == reply }
         dao.selectReply(messageId, reply, selected.speakerName, selected.replyCharacterId)
-        dao.touch(id, System.currentTimeMillis())
+        dao.touch(message.conversationId, System.currentTimeMillis())
     }
 
     suspend fun deleteReplyVersion(id: String, messageId: Long, content: String) = db.withTransaction {
@@ -752,9 +763,9 @@ internal class ChatStorage(private val context: Context) {
         dao.touch(id, System.currentTimeMillis())
     }
 
-    suspend fun switchReply(id: String, messageId: Long, content: String) = db.withTransaction {
-        val last = requireNotNull(dao.latestMessage(id))
-        check(last.id == messageId && last.role == "assistant")
+    suspend fun switchReply(id: String, messageId: Long, content: String, allowEarlier: Boolean) = db.withTransaction {
+        val message = requireNotNull(if (allowEarlier) dao.message(id, messageId) else dao.latestMessage(id))
+        check(message.id == messageId && message.role == "assistant")
         val variant = requireNotNull(dao.variantsForMessage(messageId).firstOrNull { it.content == content })
         dao.selectReply(messageId, content, variant.speakerName, variant.replyCharacterId)
         dao.touch(id, System.currentTimeMillis())
