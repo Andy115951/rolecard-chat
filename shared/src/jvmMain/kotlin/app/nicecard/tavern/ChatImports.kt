@@ -4,6 +4,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import org.json.JSONObject
 import org.json.JSONTokener
+import java.io.BufferedInputStream
 import java.io.InputStream
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -13,15 +14,26 @@ data class ChatImportFailure(val filename: String?, val issue: ChatImportIssue)
 
 data class ChatImportResult(val added: Int, val failures: List<ChatImportFailure>)
 
+internal data class ImportedSillyTavernChat(
+    val backup: ChatBackup,
+    val bookName: String?,
+    val userName: String,
+    val avatars: List<String?>,
+)
+
 object ChatImports {
     private const val MAX_JSONL_BYTES = 8 * 1024 * 1024
 
     fun read(source: InputStream, filename: String?): ChatBackup = source.buffered().use { input ->
+        if (isZip(input)) ChatBackups.read(input) else readSillyTavern(input, filename)
+    }
+
+    fun isZip(input: BufferedInputStream): Boolean {
         input.mark(4)
         val zip = input.read() == 0x50 && input.read() == 0x4B &&
             input.read() == 0x03 && input.read() == 0x04
         input.reset()
-        if (zip) ChatBackups.read(input) else readSillyTavern(input, filename)
+        return zip
     }
 
     fun readForCharacter(source: InputStream, filename: String?, character: ChatBackup): ChatBackup =
@@ -72,14 +84,28 @@ object ChatImports {
         return ChatImportResult(added, failures)
     }
 
-    private data class ImportedMessage(val turn: ChatTurn, val sourceName: String?, val replies: List<ReplyVersion>)
+    private data class ImportedMessage(
+        val turn: ChatTurn,
+        val sourceName: String?,
+        val replies: List<ReplyVersion>,
+        val avatar: String?,
+    )
 
-    fun readSillyTavern(source: InputStream, filename: String?, originalCard: ByteArray? = null): ChatBackup = source.use {
+    fun readSillyTavern(source: InputStream, filename: String?, originalCard: ByteArray? = null): ChatBackup =
+        readSillyTavernRecord(source, filename, originalCard).backup
+
+    internal fun readSillyTavernRecord(
+        source: InputStream,
+        filename: String?,
+        originalCard: ByteArray? = null,
+    ): ImportedSillyTavernChat = source.use {
         val text = it.readBounded(MAX_JSONL_BYTES).decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
         val messages = mutableListOf<ImportedMessage>()
         var firstLine = true
         var firstAssistantName: String? = null
         var groupTranscript = false
+        var bookName: String? = null
+        var userName = ""
         for (line in text.lineSequence()) {
             if (line.isBlank()) continue
             val parser = JSONTokener(line)
@@ -89,7 +115,11 @@ object ChatImports {
                 firstLine = false
                 if (!entry.has("mes") && (entry.has("chat_metadata") ||
                         (entry.has("user_name") && entry.has("character_name")))
-                ) continue
+                ) {
+                    bookName = entry.optJSONObject("chat_metadata")?.opt("world_info") as? String
+                    userName = normalizedSpeaker(entry.opt("user_name"))?.takeUnless { it == "unused" }.orEmpty()
+                    continue
+                }
             }
             if (entry.optBoolean("is_system")) continue
 
@@ -100,17 +130,17 @@ object ChatImports {
             require(messages.size < ChatBackups.MAX_TURNS)
 
             val name = normalizedSpeaker(entry.opt("name"))
+            val avatar = if (user) null else (entry.opt("original_avatar") as? String)?.takeIf(String::isNotBlank)
             if (!user) {
                 // Group records carry an original avatar. Older exports can have only the speaker names.
-                val hasAvatar = (entry.opt("original_avatar") as? String)?.isNotBlank() == true
                 val differentName = name != null && firstAssistantName?.equals(name, ignoreCase = true) == false
-                groupTranscript = groupTranscript || hasAvatar || differentName
+                groupTranscript = groupTranscript || avatar != null || differentName
                 if (firstAssistantName == null) firstAssistantName = name
             }
             val speaker = entry.readSpeaker()
             val turn = ChatTurn(if (user) "user" else "assistant", body, speaker)
             val replies = if (user) emptyList() else readReplies(entry, ReplyVersion(body, speaker))
-            messages += ImportedMessage(turn, name, replies)
+            messages += ImportedMessage(turn, name, replies, avatar)
         }
         require(messages.isNotEmpty())
 
@@ -129,8 +159,10 @@ object ChatImports {
         val label = filename?.substringAfterLast('/')?.substringAfterLast('\\')
         val stem = if (label?.endsWith(".jsonl", ignoreCase = true) == true) label.dropLast(6) else label
         val title = stem?.let(::cleanConversationTitle)?.ifBlank { null }
-        ChatBackup(originalCard, turns, alternatives, title, alternativeSpeakers = alternativeSpeakers)
+        val backup = ChatBackup(originalCard, turns, alternatives, title, alternativeSpeakers = alternativeSpeakers)
             .also(ChatBackups::validateImportedMessages)
+        val player = userName.ifEmpty { messages.firstOrNull { it.turn.role == "user" }?.sourceName.orEmpty() }
+        ImportedSillyTavernChat(backup, bookName, player, messages.map(ImportedMessage::avatar))
     }
 
     private fun readReplies(entry: JSONObject, selected: ReplyVersion): List<ReplyVersion> {

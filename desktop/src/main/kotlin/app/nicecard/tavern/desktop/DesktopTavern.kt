@@ -18,6 +18,8 @@ import app.nicecard.tavern.ChatDraft
 import app.nicecard.tavern.ChatReadingPosition
 import app.nicecard.tavern.ChatImportResult
 import app.nicecard.tavern.ChatImports
+import app.nicecard.tavern.PreparedSillyTavernBackup
+import app.nicecard.tavern.SillyTavernBackup
 import app.nicecard.tavern.ChatLibrary
 import app.nicecard.tavern.ChatTurn
 import app.nicecard.tavern.withoutReplyVersion
@@ -104,7 +106,11 @@ internal data class CardSelection(
     val openingSettings: OpeningChatSettings? = null,
 )
 
-internal data class PendingLibraryRestore(val path: Path, val overview: LibraryBackupOverview)
+internal data class PendingLibraryRestore(
+    val path: Path,
+    val overview: LibraryBackupOverview,
+    val migration: PreparedSillyTavernBackup? = null,
+)
 
 internal data class DesktopState(
     val sessions: List<SessionSummary> = emptyList(),
@@ -646,8 +652,8 @@ internal class DesktopTavern(
         if (files.isEmpty()) return null
         val error = if (readCharacterSource == null) {
             tr(
-                "Couldn’t import this chat. Choose a NiceCard ZIP backup or a SillyTavern JSONL file up to 8 MB.",
-                "无法导入。请选择好人卡 ZIP 备份，或不超过 8 MB 的酒馆 JSONL 文件。",
+                "Couldn’t import this file. Choose a NiceCard or SillyTavern backup ZIP, or a SillyTavern JSONL file up to 8 MB.",
+                "无法导入。请选择好人卡或酒馆的 ZIP 备份，或不超过 8 MB 的酒馆 JSONL 文件。",
             )
         } else {
             sillyTavernHistoryImportError()
@@ -670,12 +676,20 @@ internal class DesktopTavern(
                 Files.newInputStream(path).buffered().use { input ->
                     if (readCharacterSource == null && ChatLibrary.matches(input)) {
                         val preview = PendingLibraryRestore(path, ChatLibrary.readOverview(input))
-                        state.update { it.copy(libraryRestore = preview) }
+                        setLibraryRestore(preview)
                         return@withContext null
                     }
+                    val tryMigration = readCharacterSource == null && ChatImports.isZip(input)
                     val source = readCharacterSource?.invoke()
-                    if (source == null) ChatImports.read(input, name)
-                    else ChatImports.readForCharacter(input, name, source)
+                    try {
+                        if (source == null) ChatImports.read(input, name)
+                        else ChatImports.readForCharacter(input, name, source)
+                    } catch (failure: Exception) {
+                        if (failure is CancellationException || !tryMigration) throw failure
+                        val migration = SillyTavernBackup.prepare(path.toFile()) ?: throw failure
+                        setLibraryRestore(PendingLibraryRestore(path, migration.overview, migration))
+                        return@withContext null
+                    }
                 }
             } ?: return@work
             if (!drafts.flush()) return@work
@@ -687,8 +701,13 @@ internal class DesktopTavern(
 
     fun dismissChatImportResult() = state.update { it.copy(chatImportResult = null) }
 
+    private fun setLibraryRestore(preview: PendingLibraryRestore?) {
+        state.value.libraryRestore?.migration?.file?.delete()
+        state.update { it.copy(libraryRestore = preview, feedback = null) }
+    }
+
     fun dismissLibraryRestore() {
-        if (!state.value.busy) state.update { it.copy(libraryRestore = null, feedback = null) }
+        if (!state.value.busy) setLibraryRestore(null)
     }
 
     fun confirmLibraryRestore(onRestored: () -> Unit = {}): Job? {
@@ -696,9 +715,10 @@ internal class DesktopTavern(
         return work(libraryRestoreError()) {
             if (!drafts.flush()) return@work
             withContext(Dispatchers.IO) {
-                Files.newInputStream(preview.path).use { storage.restoreLibrary(it, preview.overview) }
+                val source = preview.migration?.file?.toPath() ?: preview.path
+                Files.newInputStream(source).use { storage.restoreLibrary(it, preview.overview) }
             }
-            state.update { it.copy(libraryRestore = null) }
+            setLibraryRestore(null)
             refresh()
             if (preview.overview.generationPresetCount > 0) loadGenerationPresets()
             if (preview.overview.savedWorldBookCount > 0) loadSavedWorldBooks()
@@ -710,7 +730,8 @@ internal class DesktopTavern(
                     hasSavedCharacters = hasSavedCharacters,
                     savedUserRoles = roles,
                     characterLibraryRevision = it.characterLibraryRevision + 1,
-                    feedback = tr("Backup restored.", "备份已恢复。"),
+                    feedback = if (preview.migration == null) tr("Backup restored.", "备份已恢复。")
+                    else tr("SillyTavern backup imported.", "已导入酒馆备份。"),
                 )
             }
             onRestored()

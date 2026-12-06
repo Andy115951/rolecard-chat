@@ -86,7 +86,12 @@ internal enum class SendAction(val generation: ChatGeneration = ChatGeneration.N
     Send, AddWithoutReply, Retry, Next, Regenerate(ChatGeneration.Regenerate), Continue(ChatGeneration.Continue)
 }
 
-internal data class PendingLibraryRestore(val uri: Uri, val filename: String?, val overview: LibraryBackupOverview)
+internal data class PendingLibraryRestore(
+    val uri: Uri,
+    val filename: String?,
+    val overview: LibraryBackupOverview,
+    val migration: PreparedSillyTavernBackup? = null,
+)
 
 internal data class TavernState(
     val conversations: List<Conversation> = emptyList(),
@@ -139,11 +144,13 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     val ui = mutable.asStateFlow()
     private var reply: Job? = null
     private var testingConnection: Job? = null
+    private val migrationCache = File(app.cacheDir, "silly-tavern-imports")
 
     init {
         viewModelScope.launch {
             try {
                 val (conversations, hasSavedCharacters) = withContext(Dispatchers.IO) {
+                    migrationCache.listFiles()?.forEach { it.delete() }
                     storage.finishPendingDeletions()
                     storage.loadRestoredCardBatches()
                     storage.fillMissingTitles()
@@ -669,12 +676,21 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             openHistory(uri).buffered().use { input ->
                 if (!withCharacter && ChatLibrary.matches(input)) {
                     val preview = PendingLibraryRestore(uri, name, ChatLibrary.readOverview(input))
-                    mutable.update { it.copy(libraryRestore = preview) }
+                    setLibraryRestore(preview)
                     return@withContext null
                 }
-                val backup = if (withCharacter) {
-                    ChatImports.readForCharacter(input, name, readImportCharacter(cardConversationId, libraryCardId))
-                } else ChatImports.read(input, name)
+                val tryMigration = !withCharacter && ChatImports.isZip(input)
+                val backup = try {
+                    if (withCharacter) {
+                        ChatImports.readForCharacter(input, name, readImportCharacter(cardConversationId, libraryCardId))
+                    } else ChatImports.read(input, name)
+                } catch (failure: Exception) {
+                    if (failure is CancellationException || !tryMigration) throw failure
+                    check(migrationCache.isDirectory || migrationCache.mkdirs())
+                    val migration = openHistory(uri).use { SillyTavernBackup.prepare(it, migrationCache) } ?: throw failure
+                    setLibraryRestore(PendingLibraryRestore(uri, name, migration.overview, migration))
+                    return@withContext null
+                }
                 backup to backup.originalCard?.let(CharacterCards::read)
             }
         }
@@ -685,19 +701,29 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     fun dismissChatImportResult() = mutable.update { it.copy(chatImportResult = null) }
 
+    private fun setLibraryRestore(preview: PendingLibraryRestore?) {
+        ui.value.libraryRestore?.migration?.file?.delete()
+        mutable.update { it.copy(libraryRestore = preview, error = null) }
+    }
+
     fun dismissLibraryRestore() {
-        if (!ui.value.working) mutable.update { it.copy(libraryRestore = null, error = null) }
+        if (!ui.value.working) setLibraryRestore(null)
+    }
+
+    override fun onCleared() {
+        ui.value.libraryRestore?.migration?.file?.delete()
+        super.onCleared()
     }
 
     fun confirmLibraryRestore() {
         val preview = ui.value.libraryRestore ?: return
         work(R.string.error_library_restore) {
             withContext(Dispatchers.IO) {
-                requireNotNull(app.contentResolver.openInputStream(preview.uri)).use {
-                    storage.restoreLibrary(it, preview.overview)
-                }
+                val source = preview.migration?.file?.inputStream() ?: openHistory(preview.uri)
+                source.use { storage.restoreLibrary(it, preview.overview) }
             }
-            mutable.update { it.copy(libraryRestore = null, notice = R.string.library_restored) }
+            setLibraryRestore(null)
+            mutable.update { it.copy(notice = if (preview.migration == null) R.string.library_restored else R.string.sillytavern_archive_imported) }
             refreshConversations()
             if (preview.overview.generationPresetCount > 0) loadGenerationPresets()
             if (preview.overview.savedWorldBookCount > 0) loadSavedWorldBooks()

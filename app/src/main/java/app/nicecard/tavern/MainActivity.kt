@@ -568,7 +568,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
             filename = preview.filename,
             overview = preview.overview,
             labels = LibraryRestoreLabels(
-                title = stringResource(R.string.restore_library_title),
+                title = stringResource(if (preview.migration == null) R.string.restore_library_title else R.string.import_sillytavern_archive),
                 chats = stringResource(R.string.view_chats),
                 archived = stringResource(R.string.archived_chats),
                 cards = stringResource(R.string.restore_library_cards),
@@ -577,15 +577,18 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
                 presetMerge = stringResource(R.string.restore_library_preset_merge),
                 savedWorldBooks = stringResource(R.string.saved_world_books),
                 bookMerge = stringResource(R.string.restore_library_world_book_merge),
+                skippedFiles = stringResource(R.string.sillytavern_archive_skipped),
                 chatCopies = stringResource(R.string.restore_library_chat_copies),
-                restoring = stringResource(R.string.restoring_library),
-                restore = stringResource(R.string.restore_library_action),
+                restoring = stringResource(if (preview.migration == null) R.string.restoring_library else R.string.sillytavern_archive_importing),
+                restore = stringResource(if (preview.migration == null) R.string.restore_library_action else R.string.import_sillytavern_archive_action),
                 cancel = stringResource(R.string.cancel),
             ),
             restoring = state.working,
             error = state.error?.takeIf { it == R.string.error_library_restore }?.let { stringResource(it) },
             cancel = tavern::dismissLibraryRestore,
             confirm = tavern::confirmLibraryRestore,
+            skippedFiles = preview.migration?.skippedFiles ?: 0,
+            sourceNote = if (preview.migration == null) null else stringResource(R.string.sillytavern_archive_scope),
         )
     }
     state.chatImportResult?.let { result ->

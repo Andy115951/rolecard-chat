@@ -40,6 +40,7 @@ internal data class LibraryRestoreLabels(
     val restoring: String,
     val restore: String,
     val cancel: String,
+    val skippedFiles: String,
 )
 
 @Composable
@@ -51,6 +52,8 @@ internal fun LibraryRestoreDialog(
     error: String?,
     cancel: () -> Unit,
     confirm: () -> Unit,
+    skippedFiles: Int = 0,
+    sourceNote: String? = null,
 ) {
     AlertDialog(
         onDismissRequest = { if (!restoring) cancel() },
@@ -65,6 +68,7 @@ internal fun LibraryRestoreDialog(
                 if (overview.chatCount > 0) RestoreCount(labels.chats, overview.chatCount)
                 if (overview.archivedCount > 0) RestoreCount(labels.archived, overview.archivedCount)
                 if (overview.savedCardCount > 0) RestoreCount(labels.cards, overview.savedCardCount)
+                if (skippedFiles > 0) RestoreCount(labels.skippedFiles, skippedFiles)
                 if (overview.hasSavedRoles) Text(labels.rolesIncluded)
                 if (overview.generationPresetCount > 0) {
                     RestoreCount(labels.generationPresets, overview.generationPresetCount)
@@ -77,6 +81,7 @@ internal fun LibraryRestoreDialog(
                 if (overview.chatCount > 0) {
                     Text(labels.chatCopies, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                if (sourceNote != null) Text(sourceNote, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (restoring) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text(labels.restoring, Modifier.semantics { liveRegion = LiveRegionMode.Polite })

@@ -188,6 +188,8 @@ Desktop chat files live in the app’s Application Support folder. The connectio
 
 ## Move a conversation
 
+To move several chats at once, use **User Settings → Account → Download Backup** in SillyTavern. In NiceCard Tavern, open **Import chat or backup** and select that ZIP by itself. Review the counts before importing. NiceCard adds character cards and reusable world books to the library, and adds solo and group transcripts as new conversations. When the same backup contains the matching files, imported chats include the original card, the chat’s linked world book, or the group’s speaker list. Chat text and reply versions are imported. Configure model connections separately. [SillyTavern account backup](https://docs.sillytavern.app/usage/user-settings/#account-management)
+
 Open a chat and choose **More → Import and export → Export chat backup** to save a ZIP containing its title, messages and current card if present. Use **Import chat or backup** on the home screen to open a ZIP as a new conversation. You can also export the character card separately in its original format.
 
 Choose **More → Import and export → Export Markdown** to save a readable transcript with the chat title, speakers, and currently selected replies. Each turn preserves its message Markdown.

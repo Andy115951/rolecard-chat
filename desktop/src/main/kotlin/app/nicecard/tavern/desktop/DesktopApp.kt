@@ -781,7 +781,8 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
             filename = preview.path.fileName.toString(),
             overview = preview.overview,
             labels = LibraryRestoreLabels(
-                title = tr("Restore library backup", "恢复整库备份"),
+                title = if (preview.migration == null) tr("Restore library backup", "恢复整库备份")
+                else tr("Import SillyTavern backup", "导入酒馆备份"),
                 chats = tr("Chats", "会话"),
                 archived = tr("Archived chats", "已归档会话"),
                 cards = tr("Saved character cards", "已保存的角色卡"),
@@ -791,13 +792,20 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                 savedWorldBooks = tr("Saved world books", "已保存的世界书"),
                 bookMerge = tr("Books with the same name and different contents get numbered names.", "同名但内容不同的世界书会编号保留。"),
                 chatCopies = tr("Chats will be added as new copies.", "会话会作为新副本添加。"),
-                restoring = tr("Restoring backup…", "正在恢复备份…"),
-                restore = tr("Restore", "恢复"),
+                restoring = if (preview.migration == null) tr("Restoring backup…", "正在恢复备份…")
+                else tr("Importing backup…", "正在导入备份…"),
+                restore = if (preview.migration == null) tr("Restore", "恢复") else tr("Import", "导入"),
+                skippedFiles = tr("Unreadable or oversized files", "无法读取或超限的文件"),
                 cancel = tr("Cancel", "取消"),
             ),
             restoring = state.busy,
             error = state.feedback,
             cancel = tavern::dismissLibraryRestore,
+            skippedFiles = preview.migration?.skippedFiles ?: 0,
+            sourceNote = if (preview.migration == null) null else tr(
+                "Chats include text and reply versions. Use NiceCard’s model settings to connect to a provider.",
+                "会话包含文字和回复版本。请在好人卡的模型连接中配置供应商。",
+            ),
             confirm = {
                 tavern.confirmLibraryRestore {
                     search = ""

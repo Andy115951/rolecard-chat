@@ -82,6 +82,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.UUID
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import java.io.ByteArrayOutputStream
 
@@ -1062,6 +1063,93 @@ class DesktopTavernTest {
         val missingSelection = runCatching { source.exportLibrary(archive, setOf(current.id, UUID.randomUUID())) }
         assertTrue(missingSelection.exceptionOrNull() is IllegalArgumentException)
         assertArrayEquals(originalBytes, Files.readAllBytes(archive))
+    }
+
+    @Test
+    fun importsAnAccountBackupWithChatLinksAndGroupSpeakerSettings() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val archive = root.resolve("fictional-account.zip")
+        val iona = CharacterCards.create("Iona", "Keeps the fictional archive.", "")
+        val arden = CharacterCards.create("Arden", "Draws fictional maps.", "")
+        val files = linkedMapOf(
+            "settings.json" to """{"fixture":"fictional-settings-marker"}""".encodeToByteArray(),
+            "characters/Archive keeper.json" to iona,
+            "characters/Map curator.json" to arden,
+            "chats/Archive keeper/Night watch.jsonl" to """
+                {"user_name":"Mira","character_name":"Iona","chat_metadata":{"world_info":"Moon archive"}}
+                {"name":"Mira","is_user":true,"mes":"May I enter the archive?"}
+                {"name":"Iona","is_user":false,"mes":"Take the key.","swipes":["Wait here.","Take the key."],"swipe_id":1}
+            """.trimIndent().encodeToByteArray(),
+            "chats/Former card/Old notes.jsonl" to """
+                {"name":"Mira","is_user":true,"mes":"The old archive is closed."}
+            """.trimIndent().encodeToByteArray(),
+            "chats/Archive keeper/Broken.jsonl" to "broken fixture".encodeToByteArray(),
+            "groups/night-team.json" to """
+                {"name":"Night team","members":["Archive keeper.json","Map curator.json"],"chats":["Evening round"]}
+            """.trimIndent().encodeToByteArray(),
+            "group chats/Evening round.jsonl" to """
+                {"user_name":"unused","character_name":"unused","chat_metadata":{}}
+                {"name":"Mira","is_user":true,"mes":"Can you find the route?"}
+                {"name":"Arden","is_user":false,"original_avatar":"Map curator.json","mes":"Check the blue map."}
+            """.trimIndent().encodeToByteArray(),
+            "worlds/Moon archive.json" to """
+                {"entries":{"0":{"key":["archive"],"content":"The archive closes at midnight."}}}
+            """.trimIndent().encodeToByteArray(),
+        )
+        ZipOutputStream(Files.newOutputStream(archive)).use { zip ->
+            for ((name, bytes) in files) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+        }
+
+        val storage = DesktopStorage(root.resolve("target"))
+        val existing = storage.create(ChatBackup(null, emptyList(), title = "Existing chat"))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, storage, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            requireNotNull(tavern.open(existing.summary.id)).join()
+            tavern.draft("Unsent fictional draft")
+            requireNotNull(tavern.importConversation(archive)).join()
+            val preview = requireNotNull(tavern.state.value.libraryRestore?.migration)
+            assertEquals(LibraryBackupOverview(3, 0, 2, false, savedWorldBookCount = 1), preview.overview)
+            assertEquals(1, preview.skippedFiles)
+            assertEquals(listOf(existing.summary), storage.list())
+            ZipFile(preview.file).use { prepared -> assertNull(prepared.getEntry("settings.json")) }
+            tavern.dismissLibraryRestore()
+            assertFalse(preview.file.exists())
+            assertTrue(storage.savedCharacters.ids().isEmpty())
+            assertTrue(storage.savedWorldBooks.load().isEmpty())
+            assertEquals("Unsent fictional draft", tavern.state.value.draft)
+
+            requireNotNull(tavern.importConversation(archive)).join()
+            val confirmed = requireNotNull(tavern.state.value.libraryRestore?.migration)
+            requireNotNull(tavern.confirmLibraryRestore()).join()
+            assertFalse(confirmed.file.exists())
+            assertEquals(existing.summary.id, tavern.state.value.active?.summary?.id)
+            assertEquals("Unsent fictional draft", tavern.state.value.draft)
+            val byTitle = storage.list().associateBy { it.title }
+            assertEquals(setOf("Existing chat", "Night watch", "Old notes", "Night team · Evening round"), byTitle.keys)
+            val solo = storage.open(byTitle.getValue("Night watch").id).backup
+            assertArrayEquals(iona, solo.originalCard)
+            assertEquals("Mira", solo.userName)
+            assertEquals("Moon archive", solo.worldInfo?.name)
+            assertEquals("Take the key.", solo.turns.last().content)
+            assertEquals(listOf("Wait here.", "Take the key."), solo.alternatives[1])
+            assertNull(storage.open(byTitle.getValue("Old notes").id).backup.originalCard)
+            val group = storage.open(byTitle.getValue("Night team · Evening round").id)
+            assertEquals("Arden", group.backup.turns.last().speakerName)
+            assertEquals(listOf("Iona", "Arden"), group.backup.replyRoundOrder.map { id ->
+                CharacterCards.read(group.backup.replyCharacterCards.getValue(id)).name
+            })
+            assertEquals(group.backup.replyRoundOrder[1], group.backup.turns.last().replyCharacterId)
+            assertEquals(listOf("Moon archive"), storage.savedWorldBooks.load().map { it.name })
+            assertEquals(setOf(characterCardId(iona), characterCardId(arden)), storage.savedCharacters.ids().toSet())
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test

@@ -1,0 +1,238 @@
+package app.nicecard.tavern
+
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
+import java.nio.file.Files
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import kotlin.coroutines.cancellation.CancellationException
+
+data class PreparedSillyTavernBackup(
+    val file: File,
+    val overview: LibraryBackupOverview,
+    val skippedFiles: Int,
+)
+
+object SillyTavernBackup {
+    private const val MAX_ARCHIVE_BYTES = 1024L * 1024 * 1024
+    private const val MAX_FILES = 10_000
+    private const val MAX_GROUP_BYTES = 1024 * 1024
+
+    /** A document provider can return a stream without random access. Keep the source copy private and temporary. */
+    suspend fun prepare(source: InputStream, cache: File): PreparedSillyTavernBackup? {
+        val snapshot = File.createTempFile("silly-tavern-source-", ".zip", cache)
+        try {
+            val context = currentCoroutineContext()
+            snapshot.outputStream().withArchiveLimit().use { output ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    context.ensureActive()
+                    val count = source.read(buffer)
+                    if (count == -1) break
+                    output.write(buffer, 0, count)
+                }
+            }
+            return prepare(snapshot, cache)
+        } finally {
+            snapshot.delete()
+        }
+    }
+
+    suspend fun prepare(source: File, cache: File? = null): PreparedSillyTavernBackup? {
+        val context = currentCoroutineContext()
+        return ZipFile(source).use { zip ->
+            // NiceCard backups can have their index after another entry.
+            if (zip.getEntry("conversation.json") != null || zip.getEntry("library.json") != null) return null
+            val candidates = zip.entries().asSequence().filter { !it.isDirectory }
+                .mapNotNull { entry -> classify(entry)?.let { it to entry } }.take(MAX_FILES + 1).toList()
+            if (candidates.none { it.first != Kind.Group }) return null
+            require(candidates.size <= MAX_FILES && candidates.sumOf { it.second.size.coerceAtLeast(0) } <= MAX_ARCHIVE_BYTES)
+            require(candidates.map { it.second.name }.toSet().size == candidates.size)
+            val byKind = candidates.groupBy({ it.first }, { it.second })
+            var skipped = 0
+            fun <T : Any> read(entry: ZipEntry, decode: (ZipEntry) -> T): T? {
+                context.ensureActive()
+                return try {
+                    decode(entry)
+                } catch (problem: Exception) {
+                    if (problem is CancellationException) throw problem
+                    skipped++
+                    null
+                }
+            }
+            fun cardBytes(entry: ZipEntry) = zip.read(entry, CharacterCards.MAX_FILE_BYTES)
+
+            val cardFiles = byKind[Kind.Card].orEmpty().filter { entry ->
+                read(entry) { CharacterCards.read(cardBytes(it)) } != null
+            }
+            val cardsByName = cardFiles.associateBy { it.filename }
+            val soloCards = cardFiles.groupBy { it.stem }.mapValues { (_, matches) ->
+                matches.singleOrNull() ?: matches.singleOrNull { it.filename.endsWith(".png", ignoreCase = true) }
+            }
+            val booksByName = linkedMapOf<String, WorldInfo>()
+            val savedBooks = ArrayList<SavedWorldBook>()
+            var bookBytes = 0L
+            for (entry in byKind[Kind.Book].orEmpty()) {
+                if (savedBooks.size >= MAX_SAVED_WORLD_BOOKS) {
+                    skipped++
+                    continue
+                }
+                val world = read(entry) { WorldInfo.read(zip.read(it, WorldInfo.MAX_FILE_BYTES), entry.stem) } ?: continue
+                val document = world.original.decodeToString(throwOnInvalidSequence = true)
+                // The library format stores the book as a JSON string. Allow space for its title and record keys.
+                val encodedSize = JSONObject.quote(document).encodeToByteArray().size + 1024
+                if (bookBytes + encodedSize > MAX_SAVED_WORLD_BOOK_BYTES) {
+                    skipped++
+                    continue
+                }
+                bookBytes += encodedSize
+                booksByName[entry.stem] = world
+                savedBooks.add(SavedWorldBook(world.name, document))
+            }
+            val uniqueBooks = mergeNamedCopies(emptyList(), savedBooks, SavedWorldBook::name, SavedWorldBook::document) { book, name ->
+                book.copy(name = name)
+            }
+
+            val groupsByChat = mutableMapOf<String, MutableList<Group>>()
+            for (entry in byKind[Kind.Group].orEmpty()) {
+                val group = read(entry) { group(zip.read(it, MAX_GROUP_BYTES)) } ?: continue
+                for (chat in group.chats) groupsByChat.getOrPut(chat) { mutableListOf() }.add(group)
+            }
+            val chats = (byKind[Kind.SoloChat].orEmpty() + byKind[Kind.GroupChat].orEmpty()).sortedBy { it.name }
+            fun readChat(entry: ZipEntry): ImportedSillyTavernChat = zip.getInputStream(entry).use {
+                ChatImports.readSillyTavernRecord(it, entry.filename)
+            }
+            val chatFiles = chats.filter { entry -> read(entry, ::readChat) != null }
+            require(chatFiles.isNotEmpty() || cardFiles.isNotEmpty() || uniqueBooks.isNotEmpty())
+
+            val output = if (cache == null) Files.createTempFile("silly-tavern-import-", ".zip").toFile().apply {
+                deleteOnExit()
+            } else File.createTempFile("silly-tavern-import-", ".zip", cache)
+            var finished = false
+            try {
+                output.outputStream().withArchiveLimit().use { destination ->
+                    ChatLibrary.write(
+                        destination, chatFiles.map { LibraryChat(it.time.coerceAtLeast(0), archived = false) },
+                        savedCardCount = cardFiles.size,
+                        cardAt = { index -> context.ensureActive(); cardBytes(cardFiles[index]) },
+                        savedWorldBooks = uniqueBooks,
+                    ) { index ->
+                        context.ensureActive()
+                        val entry = chatFiles[index]
+                        val imported = readChat(entry)
+                        val group = groupsByChat[entry.stem]?.singleOrNull()
+                            .takeIf { entry.name.startsWith("group chats/") }
+                        val card = if (entry.name.startsWith("chats/")) {
+                            soloCards[entry.name.substringAfter('/').substringBefore('/')]?.let(::cardBytes)
+                        } else null
+                        val members = if (entry.name.startsWith("group chats/")) {
+                            group?.members ?: imported.avatars.filterNotNull().distinct()
+                        } else emptyList()
+                        val snapshots = linkedMapOf<String, ByteArray>()
+                        val snapshotIds = mutableMapOf<String, String>()
+                        var snapshotBytes = 0L
+                        for (name in members) {
+                            context.ensureActive()
+                            val member = cardsByName[name] ?: continue
+                            val snapshot = try {
+                                ReplyCharacterCard.from(cardBytes(member))
+                            } catch (problem: IllegalArgumentException) {
+                                continue
+                            }
+                            if (snapshot.id !in snapshots) {
+                                val nextSize = snapshotBytes + snapshot.metadata.size
+                                if (nextSize > MAX_REPLY_CHARACTER_BYTES) continue
+                                snapshotBytes = nextSize
+                                snapshots[snapshot.id] = snapshot.metadata
+                            }
+                            snapshotIds[name] = snapshot.id
+                        }
+                        val chat = imported.backup
+                        val title = group?.name?.let { cleanConversationTitle(listOfNotNull(it, chat.title).joinToString(" · ")) }
+                            ?: chat.title
+                        val turns = chat.turns.mapIndexed { index, turn ->
+                            val snapshotId = imported.avatars[index]?.let(snapshotIds::get)
+                            if (snapshotId == null) turn else turn.copy(replyCharacterId = snapshotId)
+                        }
+                        chat.copy(
+                            originalCard = card,
+                            turns = turns,
+                            title = title,
+                            userName = imported.userName,
+                            worldInfo = imported.bookName?.let(booksByName::get),
+                            replyCharacterCards = snapshots,
+                            preferredReplyCharacterId = snapshots.keys.firstOrNull(),
+                            savedReplyCharacterIds = snapshots.keys,
+                            replyRoundOrder = snapshots.keys.toList().takeIf { it.size > 1 }.orEmpty(),
+                        )
+                    }
+                }
+                val overview = output.inputStream().use(ChatLibrary::readOverview)
+                finished = true
+                PreparedSillyTavernBackup(output, overview, skipped)
+            } finally {
+                if (!finished) output.delete()
+            }
+        }
+    }
+
+    private enum class Kind { Card, SoloChat, GroupChat, Book, Group }
+    private data class Group(val name: String?, val members: List<String>, val chats: List<String>)
+
+    private fun group(bytes: ByteArray): Group {
+        val data = JSONObject(bytes.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF"))
+        return Group(
+            (data.opt("name") as? String)?.let(::cleanConversationTitle)?.takeIf(String::isNotBlank),
+            data.optJSONArray("members").strings(),
+            (data.optJSONArray("chats").strings() + listOfNotNull(data.opt("chat_id") as? String)).distinct(),
+        )
+    }
+
+    private fun JSONArray?.strings(): List<String> =
+        if (this == null) emptyList() else (0 until length()).mapNotNull { opt(it) as? String }
+
+    private fun classify(entry: ZipEntry): Kind? {
+        val path = entry.name.split('/')
+        if (path.any { it.isEmpty() || it == "." || it == ".." || '\\' in it || it.any(Char::isISOControl) }) return null
+        val extension = path.last().substringAfterLast('.', "").lowercase()
+        return when {
+            path.size == 2 && path[0] == "characters" && extension in setOf("png", "json", "charx") -> Kind.Card
+            path.size == 3 && path[0] == "chats" && extension == "jsonl" -> Kind.SoloChat
+            path.size == 2 && path[0] == "group chats" && extension == "jsonl" -> Kind.GroupChat
+            path.size == 2 && path[0] == "worlds" && extension == "json" -> Kind.Book
+            path.size == 2 && path[0] == "groups" && extension == "json" -> Kind.Group
+            else -> null
+        }
+    }
+
+    private val ZipEntry.filename: String get() = name.substringAfterLast('/')
+    private val ZipEntry.stem: String get() = filename.substringBeforeLast('.')
+    private fun ZipFile.read(entry: ZipEntry, limit: Int): ByteArray {
+        require(entry.size in 1L..limit.toLong())
+        return getInputStream(entry).use { it.readBounded(limit) }
+    }
+
+    private fun OutputStream.withArchiveLimit(): OutputStream = object : OutputStream() {
+        private var remaining = MAX_ARCHIVE_BYTES
+
+        override fun write(value: Int) {
+            require(remaining > 0)
+            remaining--
+            this@withArchiveLimit.write(value)
+        }
+
+        override fun write(bytes: ByteArray, offset: Int, length: Int) {
+            require(length <= remaining)
+            remaining -= length
+            this@withArchiveLimit.write(bytes, offset, length)
+        }
+
+        override fun flush() = this@withArchiveLimit.flush()
+        override fun close() = this@withArchiveLimit.close()
+    }
+}
