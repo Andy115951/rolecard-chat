@@ -1713,9 +1713,7 @@ class DesktopTavernTest {
                 requireNotNull(tavern.selectReplyCharacter(original.summary.id, card) {}).join()
                 val selection = tavern.state.value
                 assertEquals("Arden", selection.nextSpeaker?.name)
-                val preview = requireNotNull(selection.active).prompt().preview(
-                    selection.active.backup.turns, selection.draft, selection.nextSpeaker,
-                ).messages
+                val preview = tavern.requestPreview(selection, ChatPreviewAction.Send).messages
                 assertTrue(preview.first().content.contains("Draws fictional maps."))
                 assertTrue(preview.first().content.contains("The lantern is blue."))
                 assertFalse(preview.first().content.contains("Keeps the fictional archive."))
@@ -1812,11 +1810,19 @@ class DesktopTavernTest {
                 assertTrue(reusedPreview.first().content.contains("Draws fictional maps."))
                 assertFalse(reusedPreview.first().content.contains("Catalogs fictional stars."))
                 assertEquals(requestCount, server.requestCount)
-                tavern.clearReplyCharacter()
+                val otherCard = Files.write(root.resolve("Other speaker.json"), editedGuest)
+                requireNotNull(tavern.selectReplyCharacter(copy.summary.id, otherCard) {}).join()
+                val selected = tavern.state.value
+                val sendPreview = tavern.requestPreview(selected, ChatPreviewAction.Send)
+                assertTrue(sendPreview.messages.first().content.contains("Catalogs fictional stars."))
+                val regeneratePreview = tavern.requestPreview(selected, ChatPreviewAction.Regenerate)
+                assertEquals(requestCount, server.requestCount)
+                assertEquals(selected, tavern.state.value)
 
                 server.enqueue(stream("The lantern is by the window."))
                 tavern.send(ReplyAction.Regenerate)
                 val regeneratedRequest = readRequest()
+                assertEquals(regeneratePreview.messages, regeneratedRequest)
                 assertTrue(regeneratedRequest.first().content.contains("Draws fictional maps."))
                 assertFalse(regeneratedRequest.first().content.contains("Keeps the fictional archive."))
                 assertFalse(regeneratedRequest.any { "It is beside the window now." in it.content })
@@ -1826,9 +1832,11 @@ class DesktopTavernTest {
                 assertEquals(guestId, regenerated.backup.turns.last().replyCharacterId)
                 assertEquals(List(2) { guestId }, regenerated.backup.versionsAt(regenerated.backup.turns.lastIndex).map { it.replyCharacterId })
 
+                val continuePreview = tavern.requestPreview(tavern.state.value, ChatPreviewAction.Continue)
                 server.enqueue(stream(" I left it there."))
                 tavern.send(ReplyAction.Continue)
                 val continuedRequest = readRequest()
+                assertEquals(continuePreview.messages, continuedRequest)
                 assertTrue(continuedRequest.first().content.contains("Draws fictional maps."))
                 assertTrue(continuedRequest.last().content.contains("marked speaker's voice"))
                 val continued = withTimeout(5_000) { tavern.state.first {

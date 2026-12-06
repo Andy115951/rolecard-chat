@@ -72,6 +72,7 @@ import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.ChatExports
 import app.nicecard.tavern.ChatGeneration
 import app.nicecard.tavern.ChatPreviewAction
+import app.nicecard.tavern.chatPreviewActions
 import app.nicecard.tavern.LoreActivation
 import app.nicecard.tavern.ConnectionInputError
 import app.nicecard.tavern.ConnectionTest
@@ -1384,9 +1385,11 @@ private fun ColumnScope.ChatPane(
             title = tr("Request preview", "请求预览"),
             action = { action ->
                 when (action) {
-                    ChatPreviewAction.Send -> tr("With the current draft", "发送当前草稿时带入的消息")
-                    ChatPreviewAction.Retry -> tr("When replying to the last message", "回复上一条消息时带入的内容")
-                    ChatPreviewAction.Next -> tr("When generating the next reply", "生成下一条回复时带入的消息")
+                    ChatPreviewAction.Send -> tr("Send draft", "发送草稿")
+                    ChatPreviewAction.Retry -> tr("Reply to last message", "回复上一条消息")
+                    ChatPreviewAction.Next -> tr("Generate next reply", "生成下一条回复")
+                    ChatPreviewAction.Regenerate -> tr("Regenerate reply", "重新生成回复")
+                    ChatPreviewAction.Continue -> tr("Continue reply", "继续写")
                 }
             },
             role = { role ->
@@ -1412,9 +1415,11 @@ private fun ColumnScope.ChatPane(
                     LoreActivation.Recursive -> tr("Triggered by other entries", "由其他条目触发")
                 }
             },
+            unavailable = tr("Couldn’t prepare this request preview.", "无法准备此请求预览。"),
             close = tr("Close", "关闭"),
         ),
-        load = { active.prompt().preview(turns, state.draft, state.nextSpeaker) },
+        actions = chatPreviewActions(turns, state.draft),
+        load = { tavern.requestPreview(state, it) },
         close = { requestPreviewOpen = false },
     )
     if (generationOpen) GenerationSettingsDialog(

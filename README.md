@@ -146,7 +146,7 @@ Choose **Message actions → Add to memory** to append the message and its speak
 
 Choose **More → Chat settings → Reply instructions** to set the language, tone, or format of replies in a free chat or character chat. The saved instructions apply to future replies in this chat. You can enter up to 2,000 characters or save an empty field to clear them. Branches and ZIP backups carry their own copy.
 
-Choose **More → Chat settings → Request preview** to see the messages prepared for the model, including the current draft, matched world info and the history that fits your settings. Expand **Show included world info** to see which entries made it into the request, their source, and what triggered them. With an empty draft, the preview shows the retry or next-reply request. Opening the preview keeps the draft on your device.
+Choose **More → Chat settings → Request preview** to see the messages prepared for the model, including the current draft, matched world info and the history that fits your settings. Expand **Show included world info** to see which entries made it into the request, their source, and what triggered them. Use the action menu at the top to switch between sending the draft, replying to the last message, generating the next reply, regenerating, or continuing, when available. Regenerating and continuing preview the character settings used for the latest reply. Opening or switching previews keeps your draft on the device.
 
 ## Run the macOS preview
 
@@ -166,7 +166,7 @@ Choose **Export library backup** to save chats, independently saved cards, and r
 
 A group transcript opens as a conversation with its original speaker names and selected replies. You can read it as imported or continue with one selected character card. The card guides new replies, and the model receives the historical speaker labels. [SillyTavern chat files](https://docs.sillytavern.app/usage/core-concepts/chatfilemanagement/#export-as-jsonl)
 
-Choose **More → Choose next speaker** to let another character reply in the same conversation. Pick a card from the library or open a card file. The selected name appears above the composer and **Request preview** uses that character’s settings. Send your message, or choose **Reply now** when there are messages and the draft is empty. The response is saved under the selected name, and the one-reply selection clears. If generation fails before any reply is saved, retry uses the selected character.
+Choose **More → Choose next speaker** to let another character reply in the same conversation. Pick a card from the library or open a card file. The selected name appears above the composer and **Request preview** uses that character’s settings for new replies. Send your message, or choose **Reply now** when there are messages and the draft is empty. The response is saved under the selected name, and the one-reply selection clears. If generation fails before any reply is saved, retry uses the selected character.
 
 In the speaker bar, choose **Options → Keep this speaker** to use the selected character for subsequent new replies in this chat. You can still choose a different character for one reply. After that reply, the previous speaker returns. Use **Options → Restore default speaker** to switch back to the chat’s character or assistant. The setting survives restarting the app and is included in version 9 ZIP backups.
 

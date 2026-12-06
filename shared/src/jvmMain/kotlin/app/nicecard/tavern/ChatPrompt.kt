@@ -62,23 +62,43 @@ class ChatPrompt(
     internal fun playerDraftRequest(history: List<ChatTurn>, draft: String): List<ChatTurn> =
         playerReplyDraftContext(history, draft, userName, card?.name.orEmpty(), userPersona, memory, historyLength)
 
-    fun preview(history: List<ChatTurn>, draft: String, replyAs: CharacterCard? = null): ChatRequestPreview {
-        val pending = draft.trim()
-        val action = when {
-            pending.isNotEmpty() -> ChatPreviewAction.Send
-            history.lastOrNull()?.role == "assistant" -> ChatPreviewAction.Next
-            else -> ChatPreviewAction.Retry
-        }
-        val turns = if (pending.isEmpty()) history else history + ChatTurn("user", pending)
+    fun preview(
+        history: List<ChatTurn>,
+        draft: String,
+        replyAs: CharacterCard? = null,
+        action: ChatPreviewAction = chatPreviewActions(history, draft).firstOrNull() ?: ChatPreviewAction.Retry,
+    ): ChatRequestPreview {
+        val turns = if (action == ChatPreviewAction.Send) history + ChatTurn("user", draft.trim()) else history
         val currentCard = replyAs ?: card
         val hasLore = worldInfo != null || currentCard?.let { it.embeddedLore.isNotEmpty() || it.lore.isNotEmpty() } == true
         val included = mutableListOf<IncludedLore>()
-        val messages = request(turns, ChatGeneration.Normal, replyAs, included::add)
+        val messages = request(turns, action.generation, replyAs, included::add)
         return ChatRequestPreview(action, modelRequestTurns(messages), included.takeIf { hasLore }, worldInfoName)
     }
 }
 
-enum class ChatPreviewAction { Send, Retry, Next }
+enum class ChatPreviewAction(val generation: ChatGeneration = ChatGeneration.Normal) {
+    Send,
+    Retry,
+    Next,
+    Regenerate(ChatGeneration.Regenerate),
+    Continue(ChatGeneration.Continue),
+}
+
+fun chatPreviewActions(history: List<ChatTurn>, draft: String): List<ChatPreviewAction> = buildList {
+    if (draft.isNotBlank()) add(ChatPreviewAction.Send)
+    val last = history.lastOrNull()
+    when (last?.role) {
+        "user" -> add(ChatPreviewAction.Retry)
+        "assistant" -> {
+            add(ChatPreviewAction.Next)
+            if (history.size > 1) {
+                add(ChatPreviewAction.Regenerate)
+                if (canExtendReply(last.content)) add(ChatPreviewAction.Continue)
+            }
+        }
+    }
+}
 
 data class ChatRequestPreview(
     val action: ChatPreviewAction,

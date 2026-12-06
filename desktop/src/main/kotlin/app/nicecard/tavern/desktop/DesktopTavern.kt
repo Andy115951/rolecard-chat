@@ -12,6 +12,8 @@ import app.nicecard.tavern.ChatBackup
 import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.ChatGeneration
+import app.nicecard.tavern.ChatPreviewAction
+import app.nicecard.tavern.ChatRequestPreview
 import app.nicecard.tavern.ChatDraft
 import app.nicecard.tavern.ChatReadingPosition
 import app.nicecard.tavern.ChatImportResult
@@ -926,6 +928,17 @@ internal class DesktopTavern(
         }
     }
 
+    private fun DesktopSession.storedReplyCard(cardId: String): CharacterCard =
+        CharacterCards.read(backup.replyCharacterCards.getValue(cardId))
+
+    fun requestPreview(snapshot: DesktopState, action: ChatPreviewAction): ChatRequestPreview {
+        val session = requireNotNull(snapshot.active)
+        val turns = session.backup.turns
+        val speaker = if (action.generation == ChatGeneration.Normal) snapshot.nextSpeaker
+        else turns.lastOrNull()?.replyCharacterId?.let { session.storedReplyCard(it) }
+        return session.prompt().preview(turns, snapshot.draft, speaker, action)
+    }
+
     fun send(action: ReplyAction = ReplyAction.Send) {
         val before = state.value
         var session = before.active ?: return
@@ -1007,7 +1020,7 @@ internal class DesktopTavern(
                 if (addWithoutReply) return@launch
 
                 val context = withContext(Dispatchers.Default) {
-                    val storedCard = storedCharacterId?.let { CharacterCards.read(session.backup.replyCharacterCards.getValue(it)) }
+                    val storedCard = storedCharacterId?.let { session.storedReplyCard(it) }
                     session.prompt().request(session.backup.turns, action.generation, replyAs = storedCard ?: nextSnapshot?.card)
                 }
                 model.replyUpdates(requireNotNull(connection), context, session.backup.generationSettings).collect { update ->

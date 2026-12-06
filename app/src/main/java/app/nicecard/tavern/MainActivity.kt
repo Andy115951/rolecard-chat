@@ -1673,9 +1673,11 @@ private fun ConversationScreen(
             title = stringResource(R.string.request_preview),
             action = { action ->
                 stringResource(when (action) {
-                    ChatPreviewAction.Send -> R.string.preview_sending_draft
-                    ChatPreviewAction.Retry -> R.string.preview_retrying_reply
-                    ChatPreviewAction.Next -> R.string.preview_generating_next
+                    ChatPreviewAction.Send -> R.string.preview_send_draft
+                    ChatPreviewAction.Retry -> R.string.reply_to_last_message
+                    ChatPreviewAction.Next -> R.string.generate_next_reply
+                    ChatPreviewAction.Regenerate -> R.string.regenerate
+                    ChatPreviewAction.Continue -> R.string.continue_reply
                 })
             },
             role = { role ->
@@ -1700,9 +1702,11 @@ private fun ConversationScreen(
                     LoreActivation.Recursive -> R.string.preview_world_recursive
                 })
             },
+            unavailable = stringResource(R.string.preview_unavailable),
             close = stringResource(R.string.preview_close),
         ),
-        load = { chat.prompt().preview(chat.messages.map(Message::toTurn), state.draft, state.nextSpeaker) },
+        actions = chatPreviewActions(chat.messages.map(Message::toTurn), state.draft),
+        load = { tavern.requestPreview(state, it) },
         close = { requestPreviewOpen = false },
     )
     if (generationOpen) GenerationSettingsDialog(

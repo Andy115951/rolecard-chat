@@ -127,6 +127,47 @@ class CharacterCardsTest {
     }
 
     @Test
+    fun requestPreviewActionsUseTheHistoryAndApplyTheirOwnLoreTriggers() {
+        val user = ChatTurn("user", "Open the fictional archive.")
+        val assistant = ChatTurn("assistant", "The door is ajar.")
+        val history = listOf(user, assistant)
+        val draft = "Keep this draft."
+        assertEquals(emptyList<ChatPreviewAction>(), chatPreviewActions(emptyList(), " "))
+        assertEquals(listOf(ChatPreviewAction.Send), chatPreviewActions(emptyList(), draft))
+        assertEquals(listOf(ChatPreviewAction.Retry), chatPreviewActions(listOf(user), ""))
+        assertEquals(listOf(ChatPreviewAction.Next), chatPreviewActions(listOf(assistant), ""))
+        assertEquals(
+            listOf(ChatPreviewAction.Next, ChatPreviewAction.Regenerate),
+            chatPreviewActions(listOf(user, assistant.copy(content = "a".repeat(ChatBackups.MAX_TURN_CHARS))), ""),
+        )
+        assertEquals(
+            listOf(ChatPreviewAction.Send, ChatPreviewAction.Next, ChatPreviewAction.Regenerate, ChatPreviewAction.Continue),
+            chatPreviewActions(history, draft),
+        )
+
+        val book = WorldInfo.read(
+            """
+            {"entries":{
+                "0":{"comment":"Normal","key":[],"constant":true,"content":"A copper latch.","triggers":["normal"]},
+                "1":{"comment":"Regenerate","key":[],"constant":true,"content":"A silver latch.","triggers":["regenerate"]},
+                "2":{"comment":"Continue","key":[],"constant":true,"content":"A brass latch.","triggers":["continue"]}
+            }}
+            """.trimIndent().encodeToByteArray(),
+            "Fictional archive",
+        )
+        val prompt = ChatPrompt(null, "", book.lore, "", "", HistoryLength.Standard, "", book.name)
+        val next = prompt.preview(history, draft, action = ChatPreviewAction.Next)
+        val regenerated = prompt.preview(history, draft, action = ChatPreviewAction.Regenerate)
+        val continued = prompt.preview(history, draft, action = ChatPreviewAction.Continue)
+        assertEquals(listOf("Normal"), next.worldInfo?.map { it.title })
+        assertEquals(listOf("Regenerate"), regenerated.worldInfo?.map { it.title })
+        assertEquals(listOf("Continue"), continued.worldInfo?.map { it.title })
+        assertTrue(regenerated.messages.none { it.role == "assistant" })
+        assertTrue(assistant in continued.messages)
+        assertTrue(listOf(next, regenerated, continued).none { preview -> preview.messages.any { draft in it.content } })
+    }
+
+    @Test
     fun previewReportsIncludedLoreForTheNextSpeakerAndAttachedBook() {
         val main = cardWithLore(2, """
             {"entries":[{"name":"Old room","constant":true,"content":"The former room is quiet."}]}

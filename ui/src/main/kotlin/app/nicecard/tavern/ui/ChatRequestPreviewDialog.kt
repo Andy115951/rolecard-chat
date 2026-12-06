@@ -1,6 +1,7 @@
 package app.nicecard.tavern.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -9,15 +10,21 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
@@ -27,6 +34,7 @@ import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.ChatPreviewAction
 import app.nicecard.tavern.ChatRequestPreview
 import app.nicecard.tavern.LoreActivation
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -40,31 +48,47 @@ internal data class ChatRequestPreviewLabels(
     val attachedWorldInfo: String,
     val untitledEntry: String,
     val activation: @Composable (LoreActivation) -> String,
+    val unavailable: String,
     val close: String,
 )
 
 @Composable
 internal fun ChatRequestPreviewDialog(
     labels: ChatRequestPreviewLabels,
-    load: () -> ChatRequestPreview,
+    actions: List<ChatPreviewAction>,
+    load: suspend (ChatPreviewAction) -> ChatRequestPreview,
     close: () -> Unit,
 ) {
-    var worldInfoExpanded by remember { mutableStateOf(false) }
-    val preview by produceState<ChatRequestPreview?>(null) {
-        value = withContext(Dispatchers.Default) { load() }
-    }
+    if (actions.isEmpty()) return
+    var selection by rememberSaveable { mutableStateOf(actions.first()) }
+    val selected = selection.takeIf { it in actions } ?: actions.first()
     AlertDialog(
         onDismissRequest = close,
         modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(0.92f),
         properties = DialogProperties(usePlatformDefaultWidth = false),
         title = { Text(labels.title) },
         text = {
-            val data = preview
-            if (data == null) {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
-            } else {
+            key(selected) {
+                var worldInfoExpanded by remember { mutableStateOf(false) }
+                val preview by produceState<Result<ChatRequestPreview>?>(null) {
+                    value = try {
+                        Result.success(withContext(Dispatchers.Default) { load(selected) })
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        Result.failure(error)
+                    }
+                }
                 LazyColumn(Modifier.heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    item { Text(labels.action(data.action), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    item { PreviewActionPicker(actions, selected, labels.action) { selection = it } }
+                    val data = preview?.getOrNull()
+                    if (data == null) {
+                        item {
+                            if (preview == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                            else Text(labels.unavailable, color = MaterialTheme.colorScheme.error)
+                        }
+                        return@LazyColumn
+                    }
                     val entries = data.worldInfo
                     if (entries != null) {
                         if (entries.isEmpty()) {
@@ -113,4 +137,36 @@ internal fun ChatRequestPreviewDialog(
             TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.close) }
         },
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PreviewActionPicker(
+    actions: List<ChatPreviewAction>,
+    selected: ChatPreviewAction,
+    label: @Composable (ChatPreviewAction) -> String,
+    select: (ChatPreviewAction) -> Unit,
+) {
+    if (actions.size == 1) {
+        Text(label(selected), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { open = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(label(selected), modifier = Modifier.weight(1f, fill = false))
+            ExposedDropdownMenuDefaults.TrailingIcon(expanded = open)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            actions.forEach { action ->
+                DropdownMenuItem(
+                    text = { Text(label(action)) },
+                    onClick = {
+                        open = false
+                        select(action)
+                    },
+                )
+            }
+        }
+    }
 }

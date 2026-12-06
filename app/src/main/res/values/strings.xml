@@ -115,9 +115,8 @@
     <string name="error_memory_save">Couldn’t save the conversation memory.</string>
     <string name="generation_settings">Generation settings</string>
     <string name="request_preview">Request preview</string>
-    <string name="preview_sending_draft">With the current draft</string>
-    <string name="preview_retrying_reply">When replying to the last message</string>
-    <string name="preview_generating_next">When generating the next reply</string>
+    <string name="preview_send_draft">Send draft</string>
+    <string name="preview_unavailable">Couldn’t prepare this request preview.</string>
     <string name="preview_role_system">System</string>
     <string name="preview_role_user">User</string>
     <string name="preview_world_info">Show included world info (%1$d)</string>

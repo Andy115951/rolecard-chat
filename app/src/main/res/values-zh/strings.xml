@@ -115,9 +115,8 @@
     <string name="error_memory_save">无法保存会话记忆。</string>
     <string name="generation_settings">生成设置</string>
     <string name="request_preview">请求预览</string>
-    <string name="preview_sending_draft">发送当前草稿时带入的消息</string>
-    <string name="preview_retrying_reply">回复上一条消息时带入的内容</string>
-    <string name="preview_generating_next">生成下一条回复时带入的消息</string>
+    <string name="preview_send_draft">发送草稿</string>
+    <string name="preview_unavailable">无法准备此请求预览。</string>
     <string name="preview_role_system">系统</string>
     <string name="preview_role_user">用户</string>
     <string name="preview_world_info">查看带入的世界书条目（%1$d）</string>

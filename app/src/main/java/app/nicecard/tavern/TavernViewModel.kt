@@ -1309,6 +1309,18 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         reply?.cancel(ReplyStopped())
     }
 
+    private suspend fun storedReplyCard(chatId: String, cardId: String): CharacterCard =
+        withContext(Dispatchers.IO) {
+            CharacterCards.read(requireNotNull(storage.dao.replyCharacter(chatId, cardId)))
+        }
+
+    suspend fun requestPreview(state: TavernState, action: ChatPreviewAction): ChatRequestPreview {
+        val chat = requireNotNull(state.active)
+        val speaker = if (action.generation == ChatGeneration.Normal) state.nextSpeaker
+        else chat.latestReply?.replyCharacterId?.let { storedReplyCard(chat.conversation.id, it) }
+        return chat.prompt().preview(chat.messages.map(Message::toTurn), state.draft, speaker, action)
+    }
+
     fun send(action: SendAction) {
         val state = ui.value
         val active = state.active ?: return
@@ -1393,9 +1405,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 if (addWithoutReply) return@launch
 
                 val generation = active.conversation.generationSettings()
-                val storedCard = storedCharacterId?.let { cardId ->
-                    withContext(Dispatchers.IO) { CharacterCards.read(requireNotNull(storage.dao.replyCharacter(id, cardId))) }
-                }
+                val storedCard = storedCharacterId?.let { storedReplyCard(id, it) }
                 val context = withContext(Dispatchers.Default) {
                     active.prompt().request(messages.map(Message::toTurn), action.generation, replyAs = storedCard ?: nextSnapshot?.card)
                 }
