@@ -1,6 +1,7 @@
 package app.nicecard.tavern
 
 import android.app.Application
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -1560,13 +1561,26 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     }
 
     fun attachDraftImage(chatId: String, uri: Uri) = work(R.string.error_chat_image) {
+        setDraftImage(chatId, withContext(Dispatchers.IO) { readChatImage(uri) })
+    }
+
+    fun pasteDraftImage(chatId: String) = work(R.string.error_paste_chat_image) {
+        val clip = requireNotNull(app.getSystemService(ClipboardManager::class.java)?.primaryClip)
+        require(clip.itemCount == 1)
+        val uri = requireNotNull(clip.getItemAt(0).uri)
+        require(uri.scheme == "content")
         val image = withContext(Dispatchers.IO) {
-            val bytes = requireNotNull(app.contentResolver.openInputStream(uri)).use {
-                it.readBounded(MAX_CHAT_IMAGE_SOURCE_BYTES)
-            }
-            encodeSelectedChatImage(bytes)
+            require(clip.description.hasMimeType("image/*") || app.contentResolver.getType(uri)?.startsWith("image/") == true)
+            readChatImage(uri)
         }
         setDraftImage(chatId, image)
+    }
+
+    private fun readChatImage(uri: Uri): ChatImage {
+        val bytes = requireNotNull(app.contentResolver.openInputStream(uri)).use {
+            it.readBounded(MAX_CHAT_IMAGE_SOURCE_BYTES)
+        }
+        return encodeSelectedChatImage(bytes)
     }
 
     fun prepareChatImageExport(image: ChatImage, launchPicker: () -> Unit): Job? {

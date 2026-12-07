@@ -26,6 +26,8 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 
 ## Cross-platform preview acceptance
 
+- Copy a fictional picture from another app, then paste it into a chat with an unsent caption. Check the preview and reopen the chat. Try again with plain text on the clipboard, and verify that the previous caption and image are still there. On Mac, also paste a single copied PNG or JPEG file.
+
 - Favorite one of two fictional saved cards. Check the order in the character library and the group chat picker. Edit the card, restart, then export and restore the full library in an empty data directory. Check that the favorite is still marked, then remove it through the card menu. Restoring a duplicate must keep the local card’s favorite status.
 
 - Bookmark a fictional picture-only message and a picture with a caption. Reopen the chat and its bookmarks, check the thumbnails, then select one and open the original image viewer. Check that only bookmarks with text can be added to memory. Export and restore a NiceCard ZIP and verify the image bookmarks survive.

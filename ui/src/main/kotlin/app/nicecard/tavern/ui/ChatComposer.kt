@@ -32,8 +32,10 @@ import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 data class DraftImageControls(
     val selected: ChatImage?,
     val chooseLabel: String,
+    val pasteLabel: String,
     val removeLabel: String,
     val choose: () -> Unit,
+    val paste: () -> Unit,
     val remove: () -> Unit,
     val preview: @Composable (ChatImage) -> Unit,
 )
@@ -150,7 +152,10 @@ private fun SendOptions(
                     },
                 )
             }
-            if (image != null) Option(image.chooseLabel, image.choose)
+            if (image != null) {
+                Option(image.chooseLabel, image.choose)
+                Option(image.pasteLabel, image.paste)
+            }
             if (quickPhrases != null) Option(quickPhrasesLabel, quickPhrases)
             if (replyRound != null) Option(replyRoundLabel, replyRound)
             if (draftReply != null) Option(draftReplyLabel, draftReply)

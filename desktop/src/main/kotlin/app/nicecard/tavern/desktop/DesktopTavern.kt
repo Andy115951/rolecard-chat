@@ -19,7 +19,6 @@ import app.nicecard.tavern.ChatDraft
 import app.nicecard.tavern.QuickPhrase
 import app.nicecard.tavern.ChatImage
 import app.nicecard.tavern.ChatImageCapacityExceeded
-import app.nicecard.tavern.MAX_CHAT_IMAGE_SOURCE_BYTES
 import app.nicecard.tavern.ChatReadingPosition
 import app.nicecard.tavern.ChatImportResult
 import app.nicecard.tavern.ChatImports
@@ -94,6 +93,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
+import java.awt.Toolkit
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Locale
@@ -1069,9 +1069,14 @@ internal class DesktopTavern(
     fun attachDraftImage(id: UUID, file: Path) = work(
         tr("Choose a readable PNG or JPEG up to 20 MB.", "请选择不超过 20 MB 的 PNG 或 JPEG 图片。"),
     ) {
+        setDraftImage(id, withContext(Dispatchers.IO) { readChatImage(file) })
+    }
+
+    fun pasteDraftImage(id: UUID) = work(
+        tr("Copy a readable image or a PNG or JPEG file, then try again.", "请复制可读取的图片或 PNG、JPEG 文件，再重试。"),
+    ) {
         val image = withContext(Dispatchers.IO) {
-            val bytes = Files.newInputStream(file).use { it.readBounded(MAX_CHAT_IMAGE_SOURCE_BYTES) }
-            encodeSelectedChatImage(bytes)
+            encodeClipboardChatImage(Toolkit.getDefaultToolkit().systemClipboard.getContents(null))
         }
         setDraftImage(id, image)
     }

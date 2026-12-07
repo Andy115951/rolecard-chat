@@ -443,6 +443,7 @@
     <string name="remove_quick_phrase_message">This removes the phrase from the list.</string>
     <string name="error_quick_phrases">Couldn’t load or save quick phrases.</string>
     <string name="add_chat_image">Add image</string>
+    <string name="paste_chat_image">Paste image</string>
     <string name="replace_chat_image">Replace image</string>
     <string name="remove_chat_image">Remove image</string>
     <string name="chat_image">Attached image</string>
@@ -457,6 +458,7 @@
     <string name="saving_chat_image">Saving…</string>
     <string name="chat_image_saved">Image saved.</string>
     <string name="error_chat_image_export">Couldn’t save the image.</string>
+    <string name="error_paste_chat_image">Copy a readable PNG or JPEG image up to 20 MB, then try again.</string>
     <string name="error_chat_image">Choose a readable PNG or JPEG up to 20 MB.</string>
     <string name="error_image_input">The model rejected the image request. Try a model that accepts images.</string>
     <string name="error_image_capacity">This chat has reached its image storage limit. Remove an older image or start a new chat.</string>

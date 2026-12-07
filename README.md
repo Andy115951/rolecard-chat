@@ -210,6 +210,8 @@ Open **Send options → Quick phrases** in a chat to create reusable text or sav
 
 In a chat, open **Send options → Add image** and choose a PNG or JPEG up to 20 MB. Check the thumbnail, then send the image with a caption or on its own. You can also use **Add without reply** to save it without contacting a model. Choose a model that accepts images when asking for a reply. NiceCard sends the four most recent images that fit in the selected chat history, and **Request preview** shows which images are included. Images are resized to up to 1,536 pixels on the longest side and saved as JPEGs. Chat drafts and NiceCard ZIP backups preserve their images. Markdown exports include a text marker for images. [OpenAI image input](https://developers.openai.com/api/docs/guides/images-vision?api-mode=chat) · [Claude vision](https://platform.claude.com/docs/en/build-with-claude/vision) · [Gemini streaming content](https://aistudio.google.com/api-reference/generate-content/stream-generate-content)
 
+Copy an image, then choose **Send options → Paste image** to attach it to the draft. On Android, use an app that copies PNG or JPEG image data to the clipboard. On Mac, you can also copy a single PNG or JPEG file in Finder. Pasting replaces the current draft image and keeps its text.
+
 Tap an image in a conversation, the draft, or **Request preview** to enlarge it. Pinch or use **Zoom in** and **Zoom out**, then drag to inspect the enlarged image. Choose **Fit** to see the whole image again. On a keyboard, use **+**, **−**, **0**, and the arrow keys. Choose **Save image** to save a JPEG copy of the image used in the chat.
 
 ## Move a conversation

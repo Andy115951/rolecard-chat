@@ -1865,8 +1865,10 @@ private fun ConversationScreen(
                 image = DraftImageControls(
                     selected = state.draftImage,
                     chooseLabel = stringResource(if (state.draftImage == null) R.string.add_chat_image else R.string.replace_chat_image),
+                    pasteLabel = stringResource(R.string.paste_chat_image),
                     removeLabel = stringResource(R.string.remove_chat_image),
                     choose = { focus.clearFocus(); imagePicker.launch(arrayOf("image/jpeg", "image/png")) },
+                    paste = { tavern.pasteDraftImage(chat.conversation.id) },
                     remove = { tavern.removeDraftImage(chat.conversation.id) },
                     preview = { image ->
                         ChatImagePreview(

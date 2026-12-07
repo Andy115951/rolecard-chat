@@ -443,6 +443,7 @@
     <string name="remove_quick_phrase_message">这条内容会从常用短语列表中移除。</string>
     <string name="error_quick_phrases">无法读取或保存常用短语。</string>
     <string name="add_chat_image">添加图片</string>
+    <string name="paste_chat_image">粘贴图片</string>
     <string name="replace_chat_image">替换图片</string>
     <string name="remove_chat_image">移除图片</string>
     <string name="chat_image">已添加的图片</string>
@@ -457,6 +458,7 @@
     <string name="saving_chat_image">正在保存…</string>
     <string name="chat_image_saved">图片已保存。</string>
     <string name="error_chat_image_export">无法保存图片。</string>
+    <string name="error_paste_chat_image">请复制一张不超过 20 MB 的 PNG 或 JPEG 图片，再重试。</string>
     <string name="error_chat_image">请选择不超过 20 MB 的 PNG 或 JPEG 图片。</string>
     <string name="error_image_input">模型拒绝了图片请求，请换用支持图片输入的模型。</string>
     <string name="error_image_capacity">此会话的图片已达存储上限。可删除一条旧图片消息，或新开会话。</string>

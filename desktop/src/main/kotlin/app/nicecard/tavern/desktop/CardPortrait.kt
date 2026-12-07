@@ -6,20 +6,31 @@ import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.ChatImage
 import app.nicecard.tavern.MAX_CHAT_IMAGE_BYTES
 import app.nicecard.tavern.MAX_CHAT_IMAGE_EDGE
+import app.nicecard.tavern.MAX_CHAT_IMAGE_SOURCE_BYTES
+import app.nicecard.tavern.readBounded
 import app.nicecard.tavern.ui.avatarSampleSize
 import org.jetbrains.skia.Codec
 import org.jetbrains.skia.Data
 import org.jetbrains.skia.EncodedOrigin
 import java.awt.Color
+import java.awt.Image
+import java.awt.RenderingHints
+import java.awt.datatransfer.DataFlavor
+import java.awt.datatransfer.Transferable
 import java.awt.geom.AffineTransform
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.Path
 import javax.imageio.IIOImage
 import javax.imageio.ImageIO
 import javax.imageio.ImageWriteParam
 import javax.imageio.stream.MemoryCacheImageInputStream
 import javax.imageio.stream.MemoryCacheImageOutputStream
+import javax.swing.ImageIcon
+import kotlin.math.roundToInt
 
 internal fun decodeCardPortrait(bytes: ByteArray): ImageBitmap? {
     val portrait = CharacterCards.portrait(bytes) ?: return null
@@ -53,12 +64,42 @@ internal fun encodeSelectedPortrait(bytes: ByteArray): ByteArray {
     return output.toByteArray().also { require(it.size <= CharacterCards.MAX_PORTRAIT_BYTES) }
 }
 
+internal fun readChatImage(file: Path): ChatImage =
+    encodeSelectedChatImage(Files.newInputStream(file).use { it.readBounded(MAX_CHAT_IMAGE_SOURCE_BYTES) })
+
 internal fun encodeSelectedChatImage(bytes: ByteArray): ChatImage {
     val photo = orientedPhoto(bytes, MAX_CHAT_IMAGE_EDGE)
-    val flattened = BufferedImage(photo.width, photo.height, BufferedImage.TYPE_INT_RGB)
+    return encodeChatImage(photo, photo.width, photo.height)
+}
+
+internal fun encodeClipboardChatImage(clipboard: Transferable?): ChatImage {
+    requireNotNull(clipboard)
+    if (clipboard.isDataFlavorSupported(DataFlavor.imageFlavor)) {
+        val image = clipboard.getTransferData(DataFlavor.imageFlavor) as Image
+        val loaded = ImageIcon(image)
+        return encodeChatImage(image, loaded.iconWidth, loaded.iconHeight)
+    }
+
+    require(clipboard.isDataFlavorSupported(DataFlavor.javaFileListFlavor))
+    val files = clipboard.getTransferData(DataFlavor.javaFileListFlavor) as? List<*>
+    val file = requireNotNull(files?.singleOrNull() as? File)
+    require(file.isFile && (file.extension.equals("png", true) ||
+        file.extension.equals("jpg", true) || file.extension.equals("jpeg", true)))
+    return readChatImage(file.toPath())
+}
+
+private fun encodeChatImage(photo: Image, width: Int, height: Int): ChatImage {
+    require(avatarSampleSize(width, height, MAX_CHAT_IMAGE_EDGE) != null)
+    val scale = minOf(1.0, MAX_CHAT_IMAGE_EDGE.toDouble() / maxOf(width, height))
+    val flattened = BufferedImage(
+        (width * scale).roundToInt().coerceAtLeast(1),
+        (height * scale).roundToInt().coerceAtLeast(1),
+        BufferedImage.TYPE_INT_RGB,
+    )
     val graphics = flattened.createGraphics()
     try {
-        graphics.drawImage(photo, 0, 0, Color.WHITE, null)
+        graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+        check(graphics.drawImage(photo, 0, 0, flattened.width, flattened.height, Color.WHITE, null))
     } finally {
         graphics.dispose()
     }

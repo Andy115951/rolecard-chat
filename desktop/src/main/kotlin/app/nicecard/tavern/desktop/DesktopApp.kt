@@ -1502,12 +1502,14 @@ private fun ColumnScope.ChatPane(
             image = DraftImageControls(
                 selected = state.draftImage,
                 chooseLabel = if (state.draftImage == null) tr("Add image", "添加图片") else tr("Replace image", "替换图片"),
+                pasteLabel = tr("Paste image", "粘贴图片"),
                 removeLabel = tr("Remove image", "移除图片"),
                 choose = {
                     focus.clearFocus()
                     val filter = FileNameExtensionFilter(tr("Images (PNG, JPEG)", "图片（PNG、JPEG）"), "png", "jpg", "jpeg")
                     chooseFile(tr("Choose an image", "选择图片"), filter)?.let { tavern.attachDraftImage(active.summary.id, it) }
                 },
+                paste = { tavern.pasteDraftImage(active.summary.id) },
                 remove = { tavern.removeDraftImage(active.summary.id) },
                 preview = { image ->
                     ChatImagePreview(
