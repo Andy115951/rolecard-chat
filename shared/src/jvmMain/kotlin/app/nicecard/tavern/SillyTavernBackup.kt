@@ -94,13 +94,25 @@ object SillyTavernBackup {
             val savedRoles = personas?.byId?.values.orEmpty().map(Persona::role).distinct()
             val userRoleLibrary = UserRoleLibrary(savedRoles, personas?.defaultRole)
 
-            val archivedSpeakers = linkedMapOf<ZipEntry, SillyTavernLoreSpeaker>()
+            val archivedSpeakers = linkedMapOf<ZipEntry, SillyTavernAccountCharacter>()
             for (entry in byKind[Kind.Card].orEmpty()) {
                 val card = read(entry) { CharacterCards.read(cardBytes(it)) } ?: continue
-                archivedSpeakers[entry] = SillyTavernLoreSpeaker(entry.filename, card.name, card.chatName)
+                archivedSpeakers[entry] = SillyTavernAccountCharacter(entry.filename, card.name, card.chatName)
             }
             val cardFiles = archivedSpeakers.keys.toList()
-            val worldSpeakers = SillyTavernLoreSpeakers(archivedSpeakers.values.toList(), settings)
+            val accountCharacters = SillyTavernAccountCharacters(archivedSpeakers.values.toList(), settings)
+            fun importedCardBytes(entry: ZipEntry): ByteArray {
+                val raw = cardBytes(entry)
+                val tags = accountCharacters.assignedTagNames(entry.filename)
+                if (tags.isEmpty()) return raw
+                return try {
+                    CharacterCards.withAdditionalTags(raw, tags)
+                } catch (problem: Exception) {
+                    if (problem is CancellationException) throw problem
+                    // Keep a valid card even when its metadata has no room for the account tags.
+                    raw
+                }
+            }
             val cardsByName = cardFiles.associateBy { it.filename }
             val soloCards = cardFiles.groupBy { it.stem }.mapValues { (_, matches) ->
                 matches.singleOrNull() ?: matches.singleOrNull { it.filename.endsWith(".png", ignoreCase = true) }
@@ -114,7 +126,7 @@ object SillyTavernBackup {
                     continue
                 }
                 val world = read(entry) {
-                    WorldInfo.read(zip.read(it, WorldInfo.MAX_FILE_BYTES), entry.stem).withResolvedSillyTavernSpeakers(worldSpeakers)
+                    WorldInfo.read(zip.read(it, WorldInfo.MAX_FILE_BYTES), entry.stem).withResolvedSillyTavernSpeakers(accountCharacters)
                 } ?: continue
                 val document = world.original.decodeToString(throwOnInvalidSequence = true)
                 // The library format stores the book as a JSON string. Allow space for its title and record keys.
@@ -197,7 +209,7 @@ object SillyTavernBackup {
                     ChatLibrary.write(
                         destination, chatFiles.map { LibraryChat(it.time.coerceAtLeast(0), archived = false) },
                         savedCardCount = cardFiles.size,
-                        cardAt = { index -> context.ensureActive(); cardBytes(cardFiles[index]) },
+                        cardAt = { index -> context.ensureActive(); importedCardBytes(cardFiles[index]) },
                         userRoleLibrary = userRoleLibrary,
                         generationPresets = uniquePresets,
                         savedWorldBooks = uniqueBooks,
@@ -211,7 +223,7 @@ object SillyTavernBackup {
                         val group = groupsByChat[entry.stem]?.singleOrNull()
                             .takeIf { entry.name.startsWith("group chats/") }
                         val card = if (entry.name.startsWith("chats/")) {
-                            soloCards[entry.name.substringAfter('/').substringBefore('/')]?.let(::cardBytes)
+                            soloCards[entry.name.substringAfter('/').substringBefore('/')]?.let(::importedCardBytes)
                         } else null
                         val members = if (entry.name.startsWith("group chats/")) {
                             group?.members ?: imported.avatars.filterNotNull().distinct()
@@ -223,7 +235,7 @@ object SillyTavernBackup {
                             context.ensureActive()
                             val member = cardsByName[name] ?: continue
                             val snapshot = try {
-                                ReplyCharacterCard.from(cardBytes(member))
+                                ReplyCharacterCard.from(importedCardBytes(member))
                             } catch (problem: IllegalArgumentException) {
                                 continue
                             }

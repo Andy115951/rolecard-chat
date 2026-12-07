@@ -4,24 +4,33 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.TreeMap
 
-internal data class SillyTavernLoreSpeaker(val filename: String, val name: String, val nickname: String) {
+internal data class SillyTavernAccountCharacter(val filename: String, val name: String, val nickname: String) {
     val stem: String get() = filename.substringBeforeLast('.')
     val labels: List<String> get() = listOf(name, nickname).distinct()
 }
 
-internal class SillyTavernLoreSpeakers(private val cards: List<SillyTavernLoreSpeaker>, settings: JSONObject?) {
-    private val stems = cards.mapTo(hashSetOf(), SillyTavernLoreSpeaker::stem)
+internal class SillyTavernAccountCharacters(private val cards: List<SillyTavernAccountCharacter>, settings: JSONObject?) {
+    private val stems = cards.mapTo(hashSetOf(), SillyTavernAccountCharacter::stem)
     private val cardsByLabel = TreeMap<String, MutableSet<String>>(String.CASE_INSENSITIVE_ORDER).apply {
         for (card in cards) for (label in card.labels) getOrPut(label) { linkedSetOf() }.add(card.filename)
     }
     private val assignments = settings?.optJSONObject("tag_map")?.readAssignments()
-    private val tagIds = buildSet {
-        val tags = settings?.optJSONArray("tags")
-        if (tags != null) for (index in 0 until tags.length()) {
-            (tags.optJSONObject(index)?.opt("id") as? String)?.let(::add)
-        }
-        assignments?.values?.forEach(::addAll)
-    }
+    private val completeAssignments = assignments != null && assignments.values.none { it == null }
+    private val definitions = settings?.optJSONArray("tags")?.let { tags ->
+        (0 until tags.length()).mapNotNull(tags::optJSONObject)
+    }.orEmpty()
+    private val tagIds = definitions.mapNotNull { it.opt("id") as? String }.toSet() +
+        assignments?.values.orEmpty().filterNotNull().flatten()
+    private val tagNames = definitions.mapNotNull { entry ->
+        val id = (entry.opt("id") as? String)?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+        val name = (entry.opt("name") as? String)?.trim()
+            ?.takeIf { it.isNotEmpty() && it.none(Char::isISOControl) } ?: return@mapNotNull null
+        id to name
+    }.groupBy({ it.first }, { it.second }).mapNotNull { (id, names) ->
+        names.distinctBy(String::lowercase).singleOrNull()?.let { id to it }
+    }.toMap()
+
+    fun assignedTagNames(filename: String): List<String> = assignments?.get(filename).orEmpty().mapNotNull(tagNames::get)
 
     fun resolve(filter: JSONObject): LoreSpeakerFilter? {
         val names = filter.stringSet("names") ?: return null
@@ -31,7 +40,7 @@ internal class SillyTavernLoreSpeakers(private val cards: List<SillyTavernLoreSp
             true -> true
             else -> return null
         }
-        if (!stems.containsAll(names) || tags.isNotEmpty() && (assignments == null || !tagIds.containsAll(tags))) return null
+        if (!stems.containsAll(names) || tags.isNotEmpty() && (!completeAssignments || !tagIds.containsAll(tags))) return null
 
         // SillyTavern evaluates the filename and the tag checks independently. The tag check
         // applies when an assignment array exists, including an empty array.
@@ -41,7 +50,7 @@ internal class SillyTavernLoreSpeakers(private val cards: List<SillyTavernLoreSp
             if (excludes) matchesName || matchesTags == true
             else (names.isEmpty() || matchesName) && (tags.isEmpty() || matchesTags != false)
         }
-        val filenames = selected.mapTo(hashSetOf(), SillyTavernLoreSpeaker::filename)
+        val filenames = selected.mapTo(hashSetOf(), SillyTavernAccountCharacter::filename)
         val covered = hashSetOf<String>()
         val labels = mutableListOf<String>()
         for (card in selected) {
@@ -58,11 +67,10 @@ internal class SillyTavernLoreSpeakers(private val cards: List<SillyTavernLoreSp
         return LoreSpeakerFilter(mode, names = labels).takeIf(LoreSpeakerFilter::valid)
     }
 
-    private fun JSONObject.readAssignments(): Map<String, Set<String>>? = buildMap {
+    private fun JSONObject.readAssignments(): Map<String, Set<String>?> = buildMap {
         for (card in cards) {
             if (!has(card.filename)) continue
-            val tags = optJSONArray(card.filename)?.strings() ?: return null
-            put(card.filename, tags)
+            put(card.filename, optJSONArray(card.filename)?.strings())
         }
     }
 

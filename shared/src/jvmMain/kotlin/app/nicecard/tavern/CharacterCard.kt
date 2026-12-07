@@ -125,12 +125,7 @@ object CharacterCards {
             }
             changedNote?.let { data.writeCharacterNote(it) }
             changedTags?.let { tags ->
-                val edited = JSONArray(tags)
-                val original = data.optJSONArray("tags")
-                if (original != null && root.optJSONArray("tags")?.toString() == original.toString()) {
-                    root.put("tags", edited)
-                }
-                data.put("tags", edited)
+                root.writeCardTags(data, JSONArray(tags))
             }
             if (alternatives != null) {
                 val key = "alternate_greetings"
@@ -155,6 +150,44 @@ object CharacterCards {
         }
         require(updated.size <= MAX_FILE_BYTES)
         return updated
+    }
+
+    internal fun withAdditionalTags(bytes: ByteArray, tags: List<String>): ByteArray {
+        val incoming = tags.asSequence().normalizedTags()
+        if (incoming.isEmpty()) return bytes
+        fun update(metadata: String): ByteArray? {
+            val root = readCardDocument(metadata)
+            val data = root.optJSONObject("data") ?: root
+            val original = data.opt("tags")
+            val existing = when (original) {
+                is JSONArray -> original
+                is String -> if (data === root) JSONArray(original.split(',').map(String::trim).filter(String::isNotEmpty)) else return null
+                null, JSONObject.NULL -> JSONArray()
+                else -> return null
+            }
+            val names = (0 until existing.length()).asSequence().mapNotNull { existing.opt(it) as? String }
+                .map { it.trim().lowercase() }.toHashSet()
+            val additions = incoming.filter { names.add(it.lowercase()) }
+            if (additions.isEmpty()) return null
+            val edited = JSONArray(existing.toString())
+            additions.forEach { edited.put(it) }
+            root.writeCardTags(data, edited)
+            return root.toString().encodeToByteArray().also { require(it.size <= MAX_METADATA_BYTES) }
+        }
+        val updated = when (format(bytes)) {
+            CardFormat.Png -> updatePng(bytes) { metadata, _ -> update(metadata) }
+            CardFormat.Charx -> update(decodeMetadata(Charx.metadata(bytes, MAX_METADATA_BYTES)))
+                ?.let { Charx.replaceMetadata(bytes, it) } ?: bytes
+            CardFormat.Json -> update(decodeMetadata(bytes)) ?: bytes
+        }
+        require(updated.size <= MAX_FILE_BYTES)
+        return updated
+    }
+
+    private fun JSONObject.writeCardTags(data: JSONObject, tags: JSONArray) {
+        val original = data.optJSONArray("tags")
+        if (original != null && optJSONArray("tags")?.toString() == original.toString()) put("tags", tags)
+        data.put("tags", tags)
     }
 
     fun withPortrait(bytes: ByteArray, portrait: ByteArray): ByteArray {

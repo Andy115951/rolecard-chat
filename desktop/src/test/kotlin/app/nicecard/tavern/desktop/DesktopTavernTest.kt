@@ -1392,14 +1392,24 @@ class DesktopTavernTest {
     fun importsAnAccountBackupWithChatLinksAndGroupSpeakerSettings() = runBlocking {
         val root = temporary.newFolder().toPath()
         val archive = root.resolve("fictional-account.zip")
-        val iona = """{"name":"Iona","description":"Keeps the fictional archive.","first_mes":""}""".encodeToByteArray()
-        val arden = """{"char_name":"Arden","char_persona":"Draws fictional maps.","char_greeting":""}""".encodeToByteArray()
+        val iona = """
+            {"name":"Iona","description":"Keeps the fictional archive.","first_mes":"","tags":"Mystery, cOaSt","fixture":"extra card field"}
+        """.trimIndent().encodeToByteArray()
+        val ardenCard = """
+            {"spec":"chara_card_v2","spec_version":"2.0","data":{"name":"Arden","description":"Draws fictional maps."}}
+        """.trimIndent().encodeToByteArray()
+        val portrait = BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB).apply { setRGB(0, 0, 0x3355aa) }
+        val arden = CharacterCards.withPortrait(
+            ardenCard,
+            ByteArrayOutputStream().apply { ImageIO.write(portrait, "png", this) }.toByteArray(),
+        )
         val cartographer = UserRole("Mira", "Charts the fictional coastline.")
         val watcher = UserRole("Rowan", "Watches the fictional gate.")
         val files = linkedMapOf(
             "settings.json" to """
-                {"fixture":"fictional-settings-marker","tags":[{"id":"coast-id","name":"Coast"},{"id":"mountain-id","name":"Mountain"}],
-                  "tag_map":{"Archive keeper.json":["coast-id"],"Map curator.json":["mountain-id"]},"power_user":{
+                {"fixture":"fictional-settings-marker","tags":[{"id":"coast-id","name":"Coast"},{"id":"mountain-id","name":"Mountain"},
+                  {"id":"night-id","name":"Night watch"}],
+                  "tag_map":{"Archive keeper.json":["coast-id","night-id"],"Map curator.png":["mountain-id","unknown-id"]},"power_user":{
                   "personas":{"mapper.png":"Mira","mapper-copy.png":"Mira","keeper.png":"Rowan"},
                   "persona_descriptions":{
                     "mapper.png":{"description":"${cartographer.description}","position":0},
@@ -1414,7 +1424,7 @@ class DesktopTavernTest {
                 ]}
             """.trimIndent().encodeToByteArray(),
             "characters/Archive keeper.json" to iona,
-            "characters/Map curator.json" to arden,
+            "characters/Map curator.png" to arden,
             "chats/Archive keeper/Night watch.jsonl" to """
                 {"user_name":"Quill","character_name":"Iona","chat_metadata":{"world_info":"Moon archive","persona":"mapper.png","note_prompt":"Speak softly in the fictional archive.","note_position":0,"note_interval":2}}
                 {"name":"Quill","is_user":true,"mes":"May I enter the archive?","extra":{"memory":"Quill promised to return the fictional key."}}
@@ -1426,12 +1436,12 @@ class DesktopTavernTest {
             """.trimIndent().encodeToByteArray(),
             "chats/Archive keeper/Broken.jsonl" to "broken fixture".encodeToByteArray(),
             "groups/night-team.json" to """
-                {"name":"Night team","members":["Archive keeper.json","Map curator.json"],"chats":["Evening round"]}
+                {"name":"Night team","members":["Archive keeper.json","Map curator.png"],"chats":["Evening round"]}
             """.trimIndent().encodeToByteArray(),
             "group chats/Evening round.jsonl" to """
                 {"user_name":"unused","character_name":"unused","chat_metadata":{"world_info":"Moon archive","persona":"keeper.png","note_prompt":"Keep attention on the fictional map.","note_depth":0,"scenario":"The fictional map is in a glass case.","mes_example":"{{char}}: Mind the glass.","system_prompt":"Describe the map."}}
                 {"name":"Mira","is_user":true,"mes":"Can you find the route?"}
-                {"name":"Arden","is_user":false,"original_avatar":"Map curator.json","mes":"Check the blue map."}
+                {"name":"Arden","is_user":false,"original_avatar":"Map curator.png","mes":"Check the blue map."}
             """.trimIndent().encodeToByteArray(),
             "worlds/Moon archive.json" to """
                 {"entries":{
@@ -1443,7 +1453,9 @@ class DesktopTavernTest {
                   "3":{"key":[],"constant":true,"comment":"Unknown card","content":"A fictional unavailable ledger.",
                     "characterFilter":{"names":["Former file"]}},
                   "4":{"key":[],"constant":true,"comment":"Existing override","content":"The fictional red route.",
-                    "characterFilter":{"names":["Archive keeper"]},"nicecard_speaker_filter":{"mode":"only","names":["Arden"]}}
+                    "characterFilter":{"names":["Archive keeper"]},"nicecard_speaker_filter":{"mode":"only","names":["Arden"]}},
+                  "5":{"key":[],"constant":true,"comment":"Night shelf","content":"The fictional key stays on the night shelf.",
+                    "nicecard_speaker_filter":{"mode":"only","tags":["Night watch"]}}
                 }}
             """.trimIndent().encodeToByteArray(),
         )
@@ -1487,7 +1499,10 @@ class DesktopTavernTest {
             val byTitle = storage.list().associateBy { it.title }
             assertEquals(setOf("Existing chat", "Night watch", "Old notes", "Night team · Evening round"), byTitle.keys)
             val solo = storage.open(byTitle.getValue("Night watch").id).backup
-            assertArrayEquals(iona, solo.originalCard)
+            val taggedSoloCard = requireNotNull(solo.originalCard)
+            val expectedIonaTags = listOf("Mystery", "cOaSt", "Night watch")
+            assertEquals(expectedIonaTags, CharacterCards.read(taggedSoloCard).tags)
+            assertEquals("extra card field", JSONObject(taggedSoloCard.decodeToString()).getString("fixture"))
             assertEquals("Mira", solo.userName)
             assertEquals(cartographer.description, solo.userPersona)
             assertEquals("Quill promised to return the fictional key.", solo.memory)
@@ -1518,9 +1533,11 @@ class DesktopTavernTest {
             assertEquals("", group.backup.userPersona)
             assertEquals("Mira", group.backup.turns.first().speakerName)
             assertEquals("Arden", group.backup.turns.last().speakerName)
-            assertEquals(listOf("Iona", "Arden"), group.backup.replyRoundOrder.map { id ->
-                CharacterCards.read(group.backup.replyCharacterCards.getValue(id)).name
-            })
+            val groupCards = group.backup.replyRoundOrder.map { id ->
+                CharacterCards.read(group.backup.replyCharacterCards.getValue(id))
+            }
+            assertEquals(listOf("Iona", "Arden"), groupCards.map { it.name })
+            assertEquals(listOf(expectedIonaTags, listOf("Mountain")), groupCards.map { it.tags })
             assertEquals(group.backup.replyRoundOrder[1], group.backup.turns.last().replyCharacterId)
             val savedBook = storage.savedWorldBooks.load().single().open()
             val filters = savedBook.entries.associate { it.id to it.details.rules.speakerFilter }
@@ -1532,8 +1549,9 @@ class DesktopTavernTest {
             assertArrayEquals(savedBook.original, requireNotNull(solo.worldInfo).original)
             val entry = JSONObject(savedBook.original.decodeToString()).getJSONObject("entries").getJSONObject("1")
             assertEquals("coast-id", entry.getJSONObject("characterFilter").getJSONArray("tags").getString(0))
-            for ((card, expected) in listOf(iona to setOf("Coastal shelf", "Private atlas"), arden to setOf("Existing override"))) {
-                val reading = group.prompt().preview(group.backup.turns, "Check the fictional coast.", replyAs = CharacterCards.read(card))
+            val expectedEntries = listOf(setOf("Coastal shelf", "Private atlas", "Night shelf"), setOf("Existing override"))
+            for ((card, expected) in groupCards.zip(expectedEntries)) {
+                val reading = group.prompt().preview(group.backup.turns, "Check the fictional coast.", replyAs = card)
                 assertEquals(expected, reading.worldInfo.orEmpty().map { it.title }.toSet())
             }
             val importedRoles = storage.savedUserRoles.load()
@@ -1541,7 +1559,16 @@ class DesktopTavernTest {
             assertNull(importedRoles.defaultRole)
             assertEquals(listOf("Moon archive"), storage.savedWorldBooks.load().map { it.name })
             assertEquals(listOf(QuickPhrase("Look again", "Check the fictional blue shelf.")), tavern.state.value.savedQuickPhrases)
-            assertEquals(setOf(characterCardId(iona), characterCardId(arden)), storage.savedCharacters.ids().toSet())
+            val cards = storage.savedCharacters.list(emptyList<String>()) { null }.associateBy { it.name }
+            assertEquals(setOf("Iona", "Arden"), cards.keys)
+            val savedIona = cards.getValue("Iona")
+            val savedArden = cards.getValue("Arden")
+            assertEquals(expectedIonaTags, savedIona.tags)
+            assertArrayEquals(taggedSoloCard, storage.savedCharacters.read(savedIona.id))
+            assertEquals(listOf("Mountain"), savedArden.tags)
+            assertEquals(CardFormat.Png, savedArden.format)
+            val savedPortrait = ImageIO.read(storage.savedCharacters.read(savedArden.id).inputStream())
+            assertEquals(portrait.getRGB(0, 0), savedPortrait.getRGB(0, 0))
         } finally {
             scope.cancel()
         }

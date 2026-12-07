@@ -282,6 +282,8 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 想一次迁移多条酒馆会话，可以在 SillyTavern 打开「用户设置 → 账户 → 下载备份」，再在好人卡的「导入聊天或备份」中单独选择这个 ZIP。核对数量后确认导入。角色卡和独立世界书会进入资料库，单聊和群聊会作为新会话加入。同一 ZIP 中有对应文件时，会话会带入原角色卡、该会话关联的世界书或群聊发言名单，并保留文字与回复版本。模型连接需要单独配置。 [SillyTavern 账户备份](https://docs.sillytavern.app/usage/user-settings/#account-management)
 
+账户分配的标签也会合并到导入的角色卡中，已有标签和写法会保留。你可以在角色库里按这些标签搜索或筛选，也可以随角色卡导出或资料库备份一起带走。 [SillyTavern 角色标签映射](https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/tags.js#L613)
+
 账户 ZIP 中有名称的聊天补全预设会出现在「生成预设」中。可迁移的有效参数包括温度、输出 Token 上限、Top P、词频惩罚和存在惩罚。导入前可以核对预设数量。遇到同名但参数不同的预设会编号保存，选用预设并保存生成设置后才会生效。模型连接、提示词模板和新会话默认值可单独配置。 [SillyTavern 预设字段](https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/openai.js#L289)
 
 账户 ZIP 里的 PNG 和 JPEG 聊天图片也可以迁移。每条消息最多恢复四张图，备份中选中的图排在首位，其余按备份顺序排列。预览会列出可恢复和跳过的图片数量，超过上限的图片也计入跳过数量。导入后点图即可放大或保存。角色回复里的图片可以在会话中查看。玩家发的图片可以随请求发送给支持图像的模型。 [SillyTavern 消息附件](https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/chats.js#L186)

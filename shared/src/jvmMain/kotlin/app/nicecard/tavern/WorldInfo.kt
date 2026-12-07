@@ -69,7 +69,7 @@ class WorldInfo private constructor(
 ) {
     val settings: WorldInfoSettings get() = WorldInfoSettings(lore.scanDepth, lore.recursive, lore.tokenBudget)
 
-    internal fun withResolvedSillyTavernSpeakers(speakers: SillyTavernLoreSpeakers): WorldInfo {
+    internal fun withResolvedSillyTavernSpeakers(speakers: SillyTavernAccountCharacters): WorldInfo {
         if (entries.none { it.details.rules.speakerFilter.mode == LoreSpeakerMode.Imported }) return this
         val root = document(original)
         val records = root.getJSONObject("entries")
