@@ -189,6 +189,9 @@ import app.nicecard.tavern.ui.MessageTranslationLabels
 import app.nicecard.tavern.ui.MessageLinkLabels
 import app.nicecard.tavern.ui.MessageTextAction
 import app.nicecard.tavern.ui.EditMessageDialog
+import app.nicecard.tavern.ui.MessageImageEditLabels
+import app.nicecard.tavern.ui.attachment
+import app.nicecard.tavern.ui.rememberMessageImageEdit
 import app.nicecard.tavern.ui.EditMessageLabels
 import app.nicecard.tavern.ui.EditMessageSuggestion
 import app.nicecard.tavern.ui.ModelCatalogLabels
@@ -2860,6 +2863,13 @@ private fun ConversationScreen(
         val latest = message.id == chat.messages.lastOrNull()?.id
         val close = { editingId = null }
         val limit = if (own) MAX_CHAT_DRAFT_LENGTH else ChatBackups.MAX_TURN_CHARS
+        val imageEdit = if (own) rememberMessageImageEdit(message.image) { source ->
+            tavern.loadChatImage(Uri.parse(source))
+        } else null
+        val editImagePicker = if (imageEdit != null) rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            uri?.let { imageEdit.select(it.toString()) }
+        } else null
+        val images = imageEdit?.let { listOfNotNull(it.image) }
         EditMessageDialog(
             before = message.content,
             maxLength = limit,
@@ -2883,19 +2893,33 @@ private fun ConversationScreen(
             ),
             onDismiss = close,
             onSave = { text ->
-                if (own) tavern.editMessage(message.id, text, onSaved = close)
+                if (own) tavern.editMessage(message.id, text, images = images, onSaved = close)
                 else tavern.editReply(message.id, text, onSaved = close)
             },
             saving = !interactive || state.committingMessage,
             error = state.error?.takeIf { it == R.string.error_edit_message || it == R.string.error_branch_chat }
                 ?.let { stringResource(it) },
             alternateAction = if (own) MessageTextAction(stringResource(R.string.send_in_new_chat)) { text ->
-                tavern.editMessage(message.id, text, sendInNewChat = true, onSaved = close)
+                tavern.editMessage(message.id, text, sendInNewChat = true, images = images, onSaved = close)
             } else null,
             secondarySave = if (!latest) MessageTextAction(stringResource(R.string.save_edited_in_chat)) { text ->
-                if (own) tavern.editMessage(message.id, text, saveInThisChat = true, onSaved = close)
+                if (own) tavern.editMessage(message.id, text, saveInThisChat = true, images = images, onSaved = close)
                 else tavern.editReply(message.id, text, saveInThisChat = true, onSaved = close)
             } else null,
+            attachment = imageEdit?.attachment(
+                MessageImageEditLabels(
+                    add = stringResource(R.string.add_chat_image),
+                    replace = stringResource(R.string.replace_chat_image),
+                    remove = stringResource(R.string.remove_chat_image),
+                    image = stringResource(R.string.chat_image),
+                    invalidFile = stringResource(R.string.error_chat_image),
+                    emptyMessage = stringResource(R.string.edited_message_needs_content),
+                ),
+                ::decodeChatImage,
+            ) {
+                focus.clearFocus()
+                editImagePicker?.launch(arrayOf("image/jpeg", "image/png"))
+            },
         )
     }
 }

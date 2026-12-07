@@ -1572,28 +1572,26 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         content: String,
         sendInNewChat: Boolean = false,
         saveInThisChat: Boolean = false,
+        images: List<ChatImage>? = null,
         onSaved: () -> Unit = {},
     ): Job? {
         val state = ui.value
         val chat = state.active ?: return null
         val index = chat.messages.indexOfFirst { it.id == messageId && it.role == "user" }
         val message = chat.messages.getOrNull(index) ?: return null
-        val text = content.trim()
-        if (text.isEmpty() || text.length > MAX_CHAT_DRAFT_LENGTH || text == message.content) return null
-        val edited = message.copy(
-            content = text,
-            bookmarked = message.bookmarked && !sendInNewChat,
-            excludedFromContext = message.excludedFromContext && !sendInNewChat,
-        )
+        val edited = message.toTurn().withUserEdit(content, images, sendInNewChat) ?: return null
         val id = chat.conversation.id
         if (!sendInNewChat && (saveInThisChat || index == chat.messages.lastIndex)) {
             return work(R.string.error_edit_message) {
                 val updatedAt = System.currentTimeMillis()
-                withContext(Dispatchers.IO) { storage.editUserMessage(id, messageId, text, updatedAt, allowEarlier = saveInThisChat) }
+                val image = edited.images.singleOrNull()
+                withContext(Dispatchers.IO) {
+                    storage.editUserMessage(id, messageId, edited.content, image, updatedAt, allowEarlier = saveInThisChat)
+                }
                 mutable.update {
                     it.copy(active = chat.copy(
                         conversation = chat.conversation.copy(updatedAt = updatedAt),
-                        messages = chat.messages.toMutableList().apply { set(index, edited) },
+                        messages = chat.messages.toMutableList().apply { set(index, message.copy(content = edited.content, image = image)) },
                     ))
                 }
                 onSaved()
@@ -1608,7 +1606,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 val prefix = prefixBackup(chat, index)
                 prefix.copy(
                     title = prefix.title.takeUnless { sendInNewChat },
-                    turns = prefix.turns.dropLast(1) + edited.toTurn(),
+                    turns = prefix.turns.dropLast(1) + edited,
                 )
             }
             openCreatedChat(backup, chat.card, chat.conversation.modelOverride, branchSourceId = id)
@@ -1735,8 +1733,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     }
 
     fun attachDraftImage(chatId: String, uri: Uri) = work(R.string.error_chat_image) {
-        setDraftImage(chatId, withContext(Dispatchers.IO) { readChatImage(uri) })
+        setDraftImage(chatId, loadChatImage(uri))
     }
+
+    suspend fun loadChatImage(uri: Uri): ChatImage = withContext(Dispatchers.IO) { readChatImage(uri) }
 
     fun pasteDraftImage(chatId: String) = work(R.string.error_paste_chat_image) {
         val clip = requireNotNull(app.getSystemService(ClipboardManager::class.java)?.primaryClip)

@@ -70,6 +70,22 @@ data class OpeningChatSettings(
         backup.copy(generationSettings = generation, worldInfo = savedBook?.open() ?: world)
 }
 
+fun ChatTurn.withUserEdit(text: String, editedImages: List<ChatImage>?, sendInNewChat: Boolean): ChatTurn? {
+    if (role != "user") return null
+    val revisedText = if (text == content) content else text.trim()
+    val revisedImages = editedImages ?: images
+    if (revisedImages.size > 1 || revisedText.isBlank() && revisedImages.isEmpty()) return null
+    if (revisedText != content && revisedText.length > MAX_CHAT_DRAFT_LENGTH) return null
+    if (revisedText == content && revisedImages == images) return null
+
+    return copy(
+        content = revisedText,
+        images = revisedImages,
+        bookmarked = bookmarked && !sendInNewChat,
+        excludedFromContext = excludedFromContext && !sendInNewChat,
+    )
+}
+
 data class ReplyVersion(val content: String, val speakerName: String? = null, val replyCharacterId: String? = null)
 
 const val MAX_REPLY_CHARACTER_BYTES = 8 * 1024 * 1024

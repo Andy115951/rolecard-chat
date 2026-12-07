@@ -96,6 +96,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.nio.file.Files
+import java.nio.file.Path
 import java.nio.file.NoSuchFileException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.LinkedBlockingQueue
@@ -2195,6 +2196,68 @@ class DesktopTavernTest {
                 assertArrayEquals(card, archive.originalCard)
                 assertEquals(branch.backup.turns, archive.turns)
                 assertEquals(branch.summary.title, archive.title)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun editsImagesOnSavedUserMessagesAndSendsTheEditedBranchImage() = runBlocking<Unit> {
+        val folder = temporary.newFolder().toPath()
+        val store = DesktopStorage(folder.resolve("chats"))
+        fun picture(name: String, color: Int): Path {
+            val image = BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB)
+            for (x in 0 until image.width) for (y in 0 until image.height) image.setRGB(x, y, color)
+            return folder.resolve(name).also { check(ImageIO.write(image, "png", it.toFile())) }
+        }
+        val red = picture("fictional-red.png", 0x991122)
+        val blue = picture("fictional-blue.png", 0x224499)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val model = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
+                val tavern = DesktopTavern(scope, store, TestConnections(model))
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                val oldImage = tavern.loadChatImage(red)
+                val newImage = tavern.loadChatImage(blue)
+                val first = ChatTurn("user", "", bookmarked = true, images = listOf(oldImage))
+                val second = ChatTurn("user", "A fictional map.")
+                val reply = ChatTurn("assistant", "It is ready.")
+                val variants = mapOf(2 to listOf(reply.content, "Under the lamp."))
+                val source = store.create(ChatBackup(null, listOf(first, second, reply), variants, title = "Fictional maps"))
+                requireNotNull(tavern.open(source.summary.id)).join()
+                val draft = "An unrelated draft."
+                tavern.draft(draft)
+
+                assertNull(tavern.editMessage(0, "", saveInThisChat = true, images = emptyList()))
+                requireNotNull(tavern.editMessage(0, "", saveInThisChat = true, images = listOf(newImage))).join()
+                requireNotNull(tavern.editMessage(1, second.content, saveInThisChat = true, images = listOf(oldImage))).join()
+                val edited = store.open(source.summary.id).backup
+                assertEquals(listOf(first.copy(images = listOf(newImage)), second.copy(images = listOf(oldImage)), reply), edited.turns)
+                assertEquals(variants, edited.alternatives)
+                assertEquals(draft, tavern.state.value.draft)
+                val preview = tavern.requestPreview(tavern.state.value, ChatPreviewAction.Send)
+                assertEquals(listOf(newImage, oldImage), preview.messages.flatMap(ChatTurn::images))
+
+                requireNotNull(tavern.editMessage(1, second.content, saveInThisChat = true, images = emptyList())).join()
+                val withoutSecondImage = store.open(source.summary.id).backup
+                assertEquals(edited.turns.toMutableList().apply { set(1, second) }, withoutSecondImage.turns)
+                assertEquals(0, server.requestCount)
+
+                server.enqueue(stream("The fictional image arrived."))
+                requireNotNull(tavern.editMessage(0, "", sendInNewChat = true, images = listOf(oldImage))).join()
+                val request = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8()
+                assertTrue(oldImage.base64 in request)
+                assertFalse(newImage.base64 in request)
+                val branch = withTimeout(5_000) {
+                    requireNotNull(tavern.state.first { !it.busy && it.active?.backup?.turns?.lastOrNull()?.content == "The fictional image arrived." }.active)
+                }
+                assertEquals(source.summary.id, branch.summary.branchSourceId)
+                assertEquals(first.copy(bookmarked = false), branch.backup.turns.first())
+                requireNotNull(tavern.open(source.summary.id)).join()
+                assertEquals(withoutSecondImage.turns, tavern.state.value.active?.backup?.turns)
+                assertEquals(draft, tavern.state.value.draft)
             }
         } finally {
             scope.cancel()

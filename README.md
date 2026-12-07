@@ -260,6 +260,8 @@ In a chat, open **Send options → Add image** and choose a PNG or JPEG up to 20
 
 Copy an image, then choose **Send options → Paste image** to attach it to the draft. On Android, use an app that copies PNG or JPEG image data to the clipboard. On Mac, you can also copy a single PNG or JPEG file in Finder. Pasting replaces the current draft image and keeps its text.
 
+To correct an attachment on a sent player message, open **Message actions → Edit message**. Add, replace, or remove the image alongside the text. A saved message needs either text or an image. Save the change in the current chat or save it to a new branch. **Send in new chat** uses the edited text and image for the request. The composer draft stays separate.
+
 Tap an image in a conversation, the draft, or **Request preview** to enlarge it. Pinch or use **Zoom in** and **Zoom out**, then drag to inspect the enlarged image. Choose **Fit** to see the whole image again. On a keyboard, use **+**, **−**, **0**, and the arrow keys. Choose **Save image** to save a JPEG copy of the image used in the chat.
 
 ## Move a conversation

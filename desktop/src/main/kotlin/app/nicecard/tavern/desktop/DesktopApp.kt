@@ -230,6 +230,9 @@ import app.nicecard.tavern.ui.MessageTranslationLabels
 import app.nicecard.tavern.ui.MessageLinkLabels
 import app.nicecard.tavern.ui.MessageTextAction
 import app.nicecard.tavern.ui.EditMessageDialog
+import app.nicecard.tavern.ui.MessageImageEditLabels
+import app.nicecard.tavern.ui.attachment
+import app.nicecard.tavern.ui.rememberMessageImageEdit
 import app.nicecard.tavern.ui.EditMessageLabels
 import app.nicecard.tavern.ui.EditMessageSuggestion
 import app.nicecard.tavern.ui.ModelCatalogLabels
@@ -1903,6 +1906,10 @@ private fun ColumnScope.ChatPane(
             val latest = index == turns.lastIndex
             val close = { edit = null }
             val limit = if (own) MAX_CHAT_DRAFT_LENGTH else ChatBackups.MAX_TURN_CHARS
+            val imageEdit = if (own) rememberMessageImageEdit(turn.images.singleOrNull()) { source ->
+                tavern.loadChatImage(Path.of(source))
+            } else null
+            val images = imageEdit?.let { listOfNotNull(it.image) }
             EditMessageDialog(
                 before = turn.content,
                 maxLength = limit,
@@ -1933,18 +1940,33 @@ private fun ColumnScope.ChatPane(
                 ),
                 onDismiss = close,
                 onSave = { text ->
-                    if (own) tavern.editMessage(index, text, onSaved = close)
+                    if (own) tavern.editMessage(index, text, images = images, onSaved = close)
                     else tavern.editReply(index, text, onSaved = close)
                 },
                 saving = !interactive || state.committingMessage,
                 error = state.feedback?.takeIf { it == editMessageError() || it == branchChatError() },
                 alternateAction = if (own) MessageTextAction(tr("Send in new chat", "发到新会话")) { text ->
-                    tavern.editMessage(index, text, sendInNewChat = true, onSaved = close)
+                    tavern.editMessage(index, text, sendInNewChat = true, images = images, onSaved = close)
                 } else null,
                 secondarySave = if (!latest) MessageTextAction(tr("Save in this chat", "保存在当前会话")) { text ->
-                    if (own) tavern.editMessage(index, text, saveInThisChat = true, onSaved = close)
+                    if (own) tavern.editMessage(index, text, saveInThisChat = true, images = images, onSaved = close)
                     else tavern.editReply(index, text, saveInThisChat = true, onSaved = close)
                 } else null,
+                attachment = imageEdit?.attachment(
+                    MessageImageEditLabels(
+                        add = tr("Add image", "添加图片"),
+                        replace = tr("Replace image", "替换图片"),
+                        remove = tr("Remove image", "移除图片"),
+                        image = tr("Attached image", "已添加的图片"),
+                        invalidFile = tr("Choose a readable PNG or JPEG up to 20 MB.", "请选择不超过 20 MB 的 PNG 或 JPEG 图片。"),
+                        emptyMessage = tr("Enter a message or add an image.", "请输入消息或添加图片。"),
+                    ),
+                    ::decodeChatImage,
+                ) {
+                    focus.clearFocus()
+                    val filter = FileNameExtensionFilter(tr("Images (PNG, JPEG)", "图片（PNG、JPEG）"), "png", "jpg", "jpeg")
+                    chooseFile(tr("Choose an image", "选择图片"), filter)?.let { imageEdit.select(it.toString()) }
+                },
             )
         }
     }

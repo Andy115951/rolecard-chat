@@ -98,6 +98,7 @@ import app.nicecard.tavern.freezeAssistantSpeakers
 import app.nicecard.tavern.withPreferredReplyCharacter
 import app.nicecard.tavern.withReplyVersion
 import app.nicecard.tavern.withoutTurns
+import app.nicecard.tavern.withUserEdit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -1207,8 +1208,10 @@ internal class DesktopTavern(
     fun attachDraftImage(id: UUID, file: Path) = work(
         tr("Choose a readable PNG or JPEG up to 20 MB.", "请选择不超过 20 MB 的 PNG 或 JPEG 图片。"),
     ) {
-        setDraftImage(id, withContext(Dispatchers.IO) { readChatImage(file) })
+        setDraftImage(id, loadChatImage(file))
     }
+
+    suspend fun loadChatImage(file: Path): ChatImage = withContext(Dispatchers.IO) { readChatImage(file) }
 
     fun pasteDraftImage(id: UUID) = work(
         tr("Copy a readable image or a PNG or JPEG file, then try again.", "请复制可读取的图片或 PNG、JPEG 文件，再重试。"),
@@ -1895,17 +1898,12 @@ internal class DesktopTavern(
         text: String,
         sendInNewChat: Boolean = false,
         saveInThisChat: Boolean = false,
+        images: List<ChatImage>? = null,
         onSaved: () -> Unit = {},
     ): Job? {
         val session = state.value.active ?: return null
         val turn = session.backup.turns.getOrNull(index) ?: return null
-        val value = text.trim()
-        if (turn.role != "user" || value.isEmpty() || value.length > MAX_CHAT_DRAFT_LENGTH || value == turn.content) return null
-        val edited = turn.copy(
-            content = value,
-            bookmarked = turn.bookmarked && !sendInNewChat,
-            excludedFromContext = turn.excludedFromContext && !sendInNewChat,
-        )
+        val edited = turn.withUserEdit(text, images, sendInNewChat) ?: return null
         if (!sendInNewChat && (saveInThisChat || index == session.backup.turns.lastIndex)) {
             return work(editMessageError()) {
                 val turns = session.backup.turns.toMutableList().apply { set(index, edited) }

@@ -581,6 +581,7 @@
     <string name="chat_image_saved">图片已保存。</string>
     <string name="error_chat_image_export">无法保存图片。</string>
     <string name="error_paste_chat_image">请复制一张不超过 20 MB 的 PNG 或 JPEG 图片，再重试。</string>
+    <string name="edited_message_needs_content">请输入消息或添加图片。</string>
     <string name="error_chat_image">请选择不超过 20 MB 的 PNG 或 JPEG 图片。</string>
     <string name="error_image_input">模型拒绝了图片请求，请换用支持图片输入的模型。</string>
     <string name="error_image_capacity">此会话的图片已达存储上限。可删除一条旧图片消息，或新开会话。</string>

@@ -322,8 +322,8 @@ internal interface TavernDao {
     """)
     suspend fun pruneReplyCharacters(id: String)
 
-    @Query("UPDATE Message SET content = :content WHERE conversationId = :id AND id = :messageId AND role = 'user'")
-    suspend fun updateUserMessageContent(id: String, messageId: Long, content: String): Int
+    @Query("UPDATE Message SET content = :content, image = :image WHERE conversationId = :id AND id = :messageId AND role = 'user'")
+    suspend fun updateUserMessage(id: String, messageId: Long, content: String, image: ChatImage?): Int
 
     @Query("UPDATE Message SET bookmarked = :bookmarked WHERE conversationId = :id AND id = :messageId")
     suspend fun setMessageBookmark(id: String, messageId: Long, bookmarked: Boolean): Int
@@ -906,12 +906,23 @@ internal class ChatStorage(private val context: Context) {
         dao.touch(id, System.currentTimeMillis())
     }
 
-    suspend fun editUserMessage(id: String, messageId: Long, content: String, updatedAt: Long, allowEarlier: Boolean) =
-        db.withTransaction {
-            if (!allowEarlier) check(dao.latestMessage(id)?.id == messageId)
-            check(dao.updateUserMessageContent(id, messageId, content) == 1)
-            dao.touch(id, updatedAt)
+    suspend fun editUserMessage(
+        id: String,
+        messageId: Long,
+        content: String,
+        image: ChatImage?,
+        updatedAt: Long,
+        allowEarlier: Boolean,
+    ) = db.withTransaction {
+        val message = if (allowEarlier) dao.message(id, messageId) else dao.latestMessage(id)
+        check(message?.id == messageId && message.role == "user")
+        if (image != null && image != message.image) {
+            val existingBytes = message.image?.size ?: 0
+            checkChatImageCapacity(dao.imageBytes(id) - existingBytes + image.size)
         }
+        check(dao.updateUserMessage(id, messageId, content, image) == 1)
+        dao.touch(id, updatedAt)
+    }
 
     suspend fun moveToGroup(ids: Set<String>, group: String?) = db.withTransaction {
         ids.forEach { id -> check(dao.setGroup(id, group) == 1) }

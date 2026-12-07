@@ -60,6 +60,14 @@ data class EditMessageSuggestion(
 
 data class MessageTextAction(val label: String, val invoke: (String) -> Unit)
 
+data class EditMessageAttachment(
+    val hasImage: Boolean,
+    val changed: Boolean,
+    val loading: Boolean,
+    val emptyMessage: String,
+    val controls: @Composable (Boolean) -> Unit,
+)
+
 @Composable
 fun EditMessageDialog(
     before: String,
@@ -78,6 +86,7 @@ fun EditMessageDialog(
     initialText: String = before,
     maxInputLength: Int = maxLength,
     inputLengthWarning: String = labels.lengthWarning,
+    attachment: EditMessageAttachment? = null,
 ) {
     // A pasted message can temporarily exceed the editor limit.
     val savedLength = maxOf(maxInputLength, MAX_CHAT_DRAFT_LENGTH)
@@ -94,20 +103,24 @@ fun EditMessageDialog(
     var suggestionReady by remember { mutableStateOf(false) }
     var beforeSuggestion by rememberSaveable(before, initialText) { mutableStateOf<String?>(null) }
     val drafting = request != null
-    val edited = if (trimText) text.trim() else text
-    val canSave = !saving && !drafting && text.length <= maxLength &&
-        (allowEmpty || edited.isNotBlank()) && edited != before
+    val edited = if (trimText && (attachment == null || text != before)) text.trim() else text
+    val unchangedText = attachment != null && text == before
+    val validContent = allowEmpty || edited.isNotBlank() || attachment?.hasImage == true
+    val validLength = text.length <= maxLength || unchangedText
+    val canSave = !saving && !drafting && attachment?.loading != true && validContent && validLength &&
+        (edited != before || attachment?.changed == true)
+    val scroll = scrollable || attachment != null
     val maxDialogWidth = if (secondarySave == null) 480.dp else 600.dp
-    val dialogWidth = if (scrollable) Modifier.widthIn(max = maxDialogWidth).fillMaxWidth(0.9f) else Modifier
+    val dialogWidth = if (scroll) Modifier.widthIn(max = maxDialogWidth).fillMaxWidth(0.9f) else Modifier
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         modifier = dialogWidth,
-        properties = DialogProperties(usePlatformDefaultWidth = !scrollable),
+        properties = DialogProperties(usePlatformDefaultWidth = !scroll),
         title = { Text(labels.title) },
         text = {
-            val modifier = if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier
+            val modifier = if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier
             Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (!scrollable && suggestion == null) Text(labels.hint)
+                if (!scroll && suggestion == null) Text(labels.hint)
                 MessageInput(
                     text,
                     {
@@ -120,6 +133,13 @@ fun EditMessageDialog(
                 )
                 if (text.length in (maxLength + 1)..maxInputLength) {
                     Text(labels.lengthWarning, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+                attachment?.let {
+                    it.controls(!saving && !drafting)
+                    if (!validContent && !it.loading) Text(
+                        it.emptyMessage, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 }
                 if (suggestion != null) {
                     val focus = LocalFocusManager.current
@@ -186,7 +206,7 @@ fun EditMessageDialog(
                         )
                     }
                 }
-                if (scrollable || suggestion != null) Text(labels.hint, style = MaterialTheme.typography.bodySmall)
+                if (scroll || suggestion != null) Text(labels.hint, style = MaterialTheme.typography.bodySmall)
                 if (alternateAction != null) TextButton(
                     onClick = { alternateAction.invoke(edited) },
                     enabled = canSave,

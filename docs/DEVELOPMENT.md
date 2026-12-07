@@ -26,6 +26,8 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 
 ## Cross-platform preview acceptance
 
+- In a fictional chat, edit a saved image-only player message and replace the image. Cancel the picker once, then select an unreadable file and confirm the previous image is still shown. Remove the image and verify that saving requires text or another image. Add an image to an older text message, save it in place, and check the later messages and draft. Use **Send in new chat** to verify that the branch uses the edited image in the mock request. Reopen the source and verify the saved text and attachments.
+
 - Open **Manage message context** from a fictional chat’s request preview. Select nonadjacent messages across two searches and exclude them in one operation. Confirm the updated preview and mock request skip the same messages while the draft, bookmarks, and reply versions are retained. Reopen the chat, filter to excluded messages, then include them again. Recheck the existing bulk deletion confirmation and its cancel action.
 
 - Set a fictional saved world book as the default from the world info dialog. Restart, create a free chat, a character chat, and a group chat, then check for the book in request preview. Choose no book in the character opening settings and use **Start fresh with current settings** from that chat. Clear the default and verify that the earlier chat copies can still be opened. Restore the full library ZIP into a library with a different book of the same name. Check that an existing local default wins and, after clearing it and restoring again, the restored default points to the renamed copy.
