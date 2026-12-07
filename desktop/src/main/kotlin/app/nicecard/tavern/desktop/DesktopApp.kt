@@ -188,6 +188,7 @@ import app.nicecard.tavern.ui.ChatModelLabels
 import app.nicecard.tavern.ui.ChatModelPicker
 import app.nicecard.tavern.ui.DefaultModelPicker
 import app.nicecard.tavern.ui.ConnectionFormFields
+import app.nicecard.tavern.ui.ConnectionStreamingToggle
 import app.nicecard.tavern.ui.ConnectionTestControls
 import app.nicecard.tavern.ui.CharacterDialog
 import app.nicecard.tavern.ui.CharacterAvatar
@@ -2643,6 +2644,8 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
     var address by remember { mutableStateOf(saved?.address?.toString() ?: preset.address) }
     var model by remember { mutableStateOf(saved?.model ?: preset.model) }
     var key by remember { mutableStateOf("") }
+    var streamingOverride by remember { mutableStateOf<Boolean?>(null) }
+    val streamReplies = streamingOverride ?: state.profiles.forModel(address, model)?.streamReplies ?: true
     var menu by remember { mutableStateOf(false) }
     var defaultsOpen by remember { mutableStateOf(false) }
     val checking = state.connectionTest == ConnectionTest.Checking
@@ -2687,6 +2690,7 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                                     address = existing?.address?.toString() ?: option.address
                                     model = existing?.model ?: option.model
                                     key = ""
+                                    streamingOverride = null
                                 }
                                 menu = false
                             })
@@ -2704,6 +2708,7 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                         preset = ModelPreset.forAddress(address)
                         model = profile.model
                         key = ""
+                        streamingOverride = null
                     },
                 )
                 if (!preset.hasEditableAddress) Text(address, style = MaterialTheme.typography.bodySmall)
@@ -2780,6 +2785,13 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                     failureText = { it.message() },
                     select = { model = it; resetValidation() },
                 )
+                ConnectionStreamingToggle(
+                    checked = streamReplies,
+                    enabled = !state.busy && !checking,
+                    label = tr("Stream replies", "流式显示回复"),
+                    hint = tr("Turn off to wait for the complete reply.", "关闭后，等模型生成完再显示整段回复。"),
+                    change = { streamingOverride = it; resetValidation() },
+                )
                 state.feedback?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 ConnectionTestControls(
                     buttonLabel = if (checking) tr("Testing…", "正在测试…") else tr("Test connection", "测试连接"),
@@ -2790,13 +2802,13 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                     result = state.connectionTest?.takeUnless { checking }?.message(),
                     failed = state.connectionTest != ConnectionTest.Passed,
                     enabled = !state.busy && !checking,
-                    onTest = { if (validateModel()) tavern.testConnection(address, model, key) },
+                    onTest = { if (validateModel()) tavern.testConnection(address, model, key, streamReplies) },
                 )
             }
         },
         confirmButton = {
             Button(
-                onClick = { if (validateModel()) tavern.saveConnection(address, model, key) },
+                onClick = { if (validateModel()) tavern.saveConnection(address, model, key, streamReplies) },
                 enabled = !state.busy && !checking,
             ) {
                 Text(when {

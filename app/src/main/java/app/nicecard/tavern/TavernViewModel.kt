@@ -1785,10 +1785,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         mutable.update { it.copy(showConnection = false, connectionChatId = null, pendingSend = null, error = null) }
     }
 
-    fun testConnection(address: String, model: String, apiKey: String) {
+    fun testConnection(address: String, model: String, apiKey: String, streamReplies: Boolean = true) {
         val state = ui.value
         if (!state.showConnection || state.working || state.connectionTest == ConnectionTest.Checking) return
-        val profile = ModelConnection.parse(address, model, apiKey, state.profiles.forAddress(address))
+        val profile = ModelConnection.parse(address, model, apiKey, state.profiles.forAddress(address), streamReplies = streamReplies)
         mutable.update {
             it.copy(connectionTest = if (profile == null) ConnectionTest.Invalid else ConnectionTest.Checking, error = null)
         }
@@ -1812,12 +1812,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         return modelClient.listModels(endpoint)
     }
 
-    fun saveConnection(address: String, model: String, apiKey: String) {
+    fun saveConnection(address: String, model: String, apiKey: String, streamReplies: Boolean = true) {
         val current = ui.value
         if (current.connectionTest == ConnectionTest.Checking) return
         val chat = current.connectionChatId?.let { id -> current.active?.takeIf { it.conversation.id == id } ?: return }
         resetConnectionTest()
-        val profile = ModelConnection.parse(address, model, apiKey, saved = current.profiles.forAddress(address))
+        val profile = ModelConnection.parse(address, model, apiKey, saved = current.profiles.forAddress(address), streamReplies = streamReplies)
         if (profile == null) {
             setError(R.string.error_profile)
             return

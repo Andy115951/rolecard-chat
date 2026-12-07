@@ -1,7 +1,12 @@
 package app.nicecard.tavern
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -106,6 +111,97 @@ class ModelClientTest {
                 model.replyUpdates(compatible, turns).toList(),
             )
         }
+    }
+
+    @Test
+    fun requestsCompleteRepliesAcrossProvidersAndReadsTheirTokenUsage() = runBlocking {
+        val turns = listOf(ChatTurn("user", "Describe the fictional atlas."))
+        val expected = listOf(
+            ReplyUpdate.Text("The atlas is open."),
+            ReplyUpdate.OutputLimitReached,
+            ReplyUpdate.Usage(TokenUsage(37, 13, 50)),
+        )
+        for (preset in listOf(ModelPreset.OpenAI, ModelPreset.Anthropic, ModelPreset.Gemini)) {
+            MockWebServer().use { server ->
+                val profile = requireNotNull(ModelConnection.parse(preset.address, preset.model, "synthetic-test-key", streamReplies = false))
+                val model = ModelClient(OkHttpClient.Builder().addInterceptor { chain ->
+                    val request = chain.request()
+                    val url = server.url(request.url.encodedPath).newBuilder().encodedQuery(request.url.encodedQuery).build()
+                    chain.proceed(request.newBuilder().url(url).build())
+                }.build())
+                val response = when (preset) {
+                    ModelPreset.Anthropic ->
+                        """{"content":[{"type":"text","text":"The atlas is open."}],"stop_reason":"max_tokens","usage":{"input_tokens":37,"output_tokens":13}}"""
+                    ModelPreset.Gemini ->
+                        """{"candidates":[{"content":{"parts":[{"text":"The atlas is open."}]},"finishReason":"MAX_TOKENS"}],"usageMetadata":{"promptTokenCount":37,"candidatesTokenCount":13,"totalTokenCount":50}}"""
+                    else ->
+                        """{"choices":[{"message":{"content":"The atlas is open."},"finish_reason":"length"}],"usage":{"prompt_tokens":37,"completion_tokens":13,"total_tokens":50}}"""
+                }
+                server.enqueue(MockResponse().addHeader("Content-Type", "application/json").setBody(response))
+                assertEquals(preset.name, expected, model.replyUpdates(profile, turns).toList())
+                val request = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+                val payload = JSONObject(request.body.readUtf8())
+                assertEquals("application/json", request.getHeader("Accept"))
+                assertFalse(payload.has("stream_options"))
+                if (preset == ModelPreset.Gemini) {
+                    assertEquals("/v1beta/models/${preset.model}:generateContent", request.path)
+                    assertNull(request.requestUrl?.queryParameter("alt"))
+                    assertFalse(payload.has("stream"))
+                } else {
+                    assertFalse(payload.getBoolean("stream"))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun acceptsLongJsonRepliesWithoutRequiringTheServiceToLabelTheContentType() = runBlocking {
+        MockWebServer().use { server ->
+            val reply = "虚构图书馆".repeat(18_000)
+            val json = """{"choices":[{"message":{"content":"$reply"},"finish_reason":"stop"}]}"""
+            assertTrue(json.encodeToByteArray().size > 256 * 1024)
+            server.enqueue(MockResponse().addHeader("Content-Type", "text/plain").setBody(json))
+            val profile = requireNotNull(ModelConnection.parse(server.url("/v1").toString(), "fixture-model", "", streamReplies = false))
+            val turns = listOf(ChatTurn("user", "Describe the fictional library."))
+            assertEquals(listOf(ReplyUpdate.Text(reply)), ModelClient().replyUpdates(profile, turns).toList())
+        }
+    }
+
+    @Test
+    fun cancelsACompleteReplyBeforeAnyResponseArrives() = runBlocking<Unit> {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+            val profile = requireNotNull(ModelConnection.parse(server.url("/v1").toString(), "fixture-model", "", streamReplies = false))
+            val updates = mutableListOf<ReplyUpdate>()
+            val reply = launch {
+                ModelClient().replyUpdates(profile, listOf(ChatTurn("user", "Describe the fictional archive."))).toList(updates)
+            }
+            val request = withContext(Dispatchers.IO) { requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)) }
+            assertFalse(JSONObject(request.body.readUtf8()).getBoolean("stream"))
+            withTimeout(2_000) { reply.cancelAndJoin() }
+            assertTrue(updates.isEmpty())
+            assertEquals(1, server.requestCount)
+        }
+    }
+
+    @Test
+    fun savesReplyModePerModelEvenWhenTheModelsShareAKey() {
+        val old = """{"address":"https://api.example.test/v1","model":"fixture-stream","key":"synthetic-key"}"""
+        val streaming = requireNotNull(ConnectionProfiles.decode(old.encodeToByteArray()).active)
+        assertTrue(streaming.streamReplies)
+        val complete = requireNotNull(ModelConnection.parse(
+            streaming.address.toString(), "fixture-full", streaming.apiKey, streamReplies = false,
+        ))
+        assertFalse(requireNotNull(ConnectionProfiles.decode(ConnectionProfiles(listOf(complete)).encode()).active).streamReplies)
+        val both = ConnectionProfiles(listOf(streaming, complete))
+        val rotatedKey = requireNotNull(ModelConnection.parse(streaming.address.toString(), streaming.model, "synthetic-replacement-key"))
+        val reloaded = ConnectionProfiles.decode(both.activate(rotatedKey).encode())
+        assertTrue(requireNotNull(reloaded.find(streaming.id)).streamReplies)
+        val restored = requireNotNull(reloaded.find(complete.id))
+        assertFalse(restored.streamReplies)
+        assertEquals(rotatedKey.apiKey, restored.apiKey)
+        assertEquals(complete.storageKey, restored.storageKey)
+        assertFalse(requireNotNull(reloaded.select(complete.id).active).streamReplies)
     }
 
     @Test

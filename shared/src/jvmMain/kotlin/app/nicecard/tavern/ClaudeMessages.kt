@@ -1,6 +1,6 @@
 package app.nicecard.tavern
 
-import okhttp3.ResponseBody
+import okio.BufferedSource
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -48,7 +48,7 @@ internal fun claudeRequest(config: ModelConnection, turns: List<ChatTurn>, maxOu
     val messages = if (system == null) context else context.drop(1)
     return JSONObject()
         .put("model", config.model)
-        .put("stream", true)
+        .put("stream", config.streamReplies)
         .put("max_tokens", maxOutputTokens ?: CLAUDE_DEFAULT_MAX_OUTPUT_TOKENS)
         .put("messages", JSONArray(messages.map { JSONObject().put("role", it.role).put("content", claudeContent(it)) }))
         .apply { if (system != null) put("system", system.content) }
@@ -68,8 +68,13 @@ private fun claudeContent(turn: ChatTurn): Any {
 
 private val claudeUsageKeys = listOf("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
 
-internal fun readClaudeReply(body: ResponseBody, rejectTruncation: Boolean, collectUsage: Boolean, emit: (ReplyUpdate) -> Unit) {
-    val source = body.source()
+internal fun readClaudeReply(
+    source: BufferedSource,
+    json: Boolean,
+    rejectTruncation: Boolean,
+    collectUsage: Boolean,
+    emit: (ReplyUpdate) -> Unit,
+) {
     var textSize = 0
     var hasOutput = false
     var reportedThinking = false
@@ -95,9 +100,8 @@ internal fun readClaudeReply(body: ResponseBody, rejectTruncation: Boolean, coll
     }
 
     var stopReason: String? = null
-    if (body.contentType()?.subtype == "json") {
-        if (source.request(MAX_MODEL_EVENT_SIZE + 1L)) throw ModelError("stream")
-        val data = JSONObject(source.readUtf8())
+    if (json) {
+        val data = source.readModelDocument()
         if (data.opt("type") == "error") throw claudeStreamError(data, false)
         val blocks = data.getJSONArray("content")
         repeat(blocks.length()) { index ->

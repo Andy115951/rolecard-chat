@@ -19,7 +19,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
-import okhttp3.ResponseBody
+import okio.BufferedSource
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -30,11 +30,17 @@ import java.security.MessageDigest
 import java.util.Base64
 import java.util.concurrent.TimeUnit
 
+private const val FULL_REPLY_READ_TIMEOUT_MS = 180_000
 private val imageRequestErrors = setOf(400, 415, 422)
 
 data class ConnectionId(val address: HttpUrl, val model: String)
 
-class ModelConnection(val address: HttpUrl, val model: String, val apiKey: String) {
+class ModelConnection(
+    val address: HttpUrl,
+    val model: String,
+    val apiKey: String,
+    val streamReplies: Boolean = true,
+) {
     val id: ConnectionId get() = ConnectionId(address, model)
     internal val protocol: ModelProtocol get() = address.modelProtocol
     val usesClaudeMessages: Boolean get() = protocol == ModelProtocol.Claude
@@ -50,10 +56,13 @@ class ModelConnection(val address: HttpUrl, val model: String, val apiKey: Strin
         get() {
             when (protocol) {
                 ModelProtocol.Claude -> return address.newBuilder().encodedPath("/v1/messages").build()
-                ModelProtocol.Gemini -> return address.newBuilder().encodedPath("/v1beta/models")
-                    .addPathSegment("${bareGeminiModel(model)}:streamGenerateContent")
-                    .addQueryParameter("alt", "sse")
-                    .build()
+                ModelProtocol.Gemini -> {
+                    val action = if (streamReplies) "streamGenerateContent" else "generateContent"
+                    return address.newBuilder().encodedPath("/v1beta/models")
+                        .addPathSegment("${bareGeminiModel(model)}:$action")
+                        .apply { if (streamReplies) addQueryParameter("alt", "sse") }
+                        .build()
+                }
                 ModelProtocol.OpenAI -> Unit
             }
             val segments = address.pathSegments.filter { it.isNotEmpty() }
@@ -82,11 +91,12 @@ class ModelConnection(val address: HttpUrl, val model: String, val apiKey: Strin
             model: String,
             apiKey: String,
             saved: ModelConnection? = null,
+            streamReplies: Boolean = true,
         ): ModelConnection? {
             val name = model.trim()
             val endpoint = ModelEndpoint.parse(address, apiKey, saved) ?: return null
             if (modelError(name, endpoint.protocol) != null) return null
-            return ModelConnection(endpoint.address, name, endpoint.apiKey)
+            return ModelConnection(endpoint.address, name, endpoint.apiKey, streamReplies)
         }
 
         private fun modelError(name: String, protocol: ModelProtocol?): ConnectionInputError? = when {
@@ -229,24 +239,30 @@ class ModelClient(
         val data = when (protocol) {
             ModelProtocol.Claude -> claudeRequest(config, turns, effective.maxOutputTokens)
             ModelProtocol.Gemini -> geminiRequest(turns, effective.maxOutputTokens)
-            ModelProtocol.OpenAI -> JSONObject().put("model", config.model).put("stream", true).put("messages", requestMessages(turns)).apply {
-                if (collectUsage && config.address.isHttps && config.address.host == "api.openai.com" && config.address.port == 443) {
-                    put("stream_options", JSONObject().put("include_usage", true))
+            ModelProtocol.OpenAI -> JSONObject()
+                .put("model", config.model)
+                .put("stream", config.streamReplies)
+                .put("messages", requestMessages(turns))
+                .apply {
+                    if (config.streamReplies && collectUsage && config.address.isHttps &&
+                        config.address.host == "api.openai.com" && config.address.port == 443
+                    ) {
+                        put("stream_options", JSONObject().put("include_usage", true))
+                    }
+                    effective.deepSeekThinking.storedId?.let { put("thinking", JSONObject().put("type", it)) }
+                    effective.temperature?.let { put("temperature", it) }
+                    effective.maxOutputTokens?.let { limit ->
+                        val key = if (config.address.host == "api.openai.com") "max_completion_tokens" else "max_tokens"
+                        put(key, limit)
+                    }
                 }
-                effective.deepSeekThinking.storedId?.let { put("thinking", JSONObject().put("type", it)) }
-                effective.temperature?.let { put("temperature", it) }
-                effective.maxOutputTokens?.let { limit ->
-                    val key = if (config.address.host == "api.openai.com") "max_completion_tokens" else "max_tokens"
-                    put(key, limit)
-                }
-            }
         }
         val request = Request.Builder().url(config.chatUrl)
             .authenticateModel(protocol, config.apiKey)
-            .header("Accept", "text/event-stream")
+            .header("Accept", if (config.streamReplies) "text/event-stream" else "application/json")
             .post(data.toString().toRequestBody("application/json".toMediaType())).build()
         val hasImages = turns.any { it.images.isNotEmpty() }
-        return execute<ReplyUpdate>(request) { response, emit ->
+        return execute<ReplyUpdate>(request, waitForFullReply = !config.streamReplies) { response, emit ->
             if (protocol == ModelProtocol.Gemini && !response.isSuccessful) {
                 val failure = geminiHttpError(response, generationChanged = !effective.usesModelDefaults)
                 if (hasImages && failure.reason == "server" && response.code in imageRequestErrors) throw ModelError("image_input")
@@ -258,10 +274,14 @@ class ModelClient(
             }
             requireSuccess(response)
             val body = response.body ?: throw ModelError("empty")
+            val subtype = body.contentType()?.subtype
+            val json = subtype == "json" || subtype?.endsWith("+json") == true ||
+                (!config.streamReplies && subtype != "event-stream")
+            val source = body.source()
             when (protocol) {
-                ModelProtocol.Claude -> readClaudeReply(body, rejectTruncation, collectUsage, emit)
-                ModelProtocol.Gemini -> readGeminiReply(body, rejectTruncation, collectUsage, emit)
-                ModelProtocol.OpenAI -> readReply(body, rejectTruncation, collectUsage, emit)
+                ModelProtocol.Claude -> readClaudeReply(source, json, rejectTruncation, collectUsage, emit)
+                ModelProtocol.Gemini -> readGeminiReply(source, json, rejectTruncation, collectUsage, emit)
+                ModelProtocol.OpenAI -> readReply(source, json, rejectTruncation, collectUsage, emit)
             }
         }.buffer(Channel.UNLIMITED)
     }
@@ -280,18 +300,23 @@ class ModelClient(
         }
     }
 
-    private fun <T> execute(request: Request, read: (Response, (T) -> Unit) -> Unit) = callbackFlow<T> {
-        val call = when {
-            request.url.isHttps -> client.newCall(request)
-            request.url.isLocalModelAddress -> {
-                // Some local servers close after one response without advertising it.
-                localClient.newCall(request.newBuilder().header("Connection", "close").build())
-            }
-            else -> {
-                close(ModelError("network"))
-                return@callbackFlow
-            }
+    private fun <T> execute(
+        request: Request,
+        waitForFullReply: Boolean = false,
+        read: (Response, (T) -> Unit) -> Unit,
+    ) = callbackFlow<T> {
+        val local = !request.url.isHttps && request.url.isLocalModelAddress
+        if (!request.url.isHttps && !local) {
+            close(ModelError("network"))
+            return@callbackFlow
         }
+        val transport = if (local) localClient else client
+        val replyClient = if (waitForFullReply && transport.readTimeoutMillis in 1 until FULL_REPLY_READ_TIMEOUT_MS) {
+            transport.newBuilder().readTimeout(FULL_REPLY_READ_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS).build()
+        } else transport
+        // Some local servers close after one response without advertising it.
+        val prepared = if (local) request.newBuilder().header("Connection", "close").build() else request
+        val call = replyClient.newCall(prepared)
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 close(ModelError("network"))
@@ -357,22 +382,26 @@ class ModelClient(
         )
     }
 
-    private fun readReply(body: ResponseBody, rejectTruncation: Boolean, collectUsage: Boolean, emit: (ReplyUpdate) -> Unit) {
-        if (body.contentType()?.subtype == "json") {
-            val source = body.source()
-            if (source.request(MAX_MODEL_EVENT_SIZE + 1L)) throw ModelError("stream")
-            val data = JSONObject(source.readUtf8())
+    private fun readReply(
+        source: BufferedSource,
+        json: Boolean,
+        rejectTruncation: Boolean,
+        collectUsage: Boolean,
+        emit: (ReplyUpdate) -> Unit,
+    ) {
+        if (json) {
+            val data = source.readModelDocument()
             val choice = checkedChoice(data)
             val text = choice?.optJSONObject("message")?.opt("content") as? String
             val hitOutputLimit = choice?.opt("finish_reason") == "length"
             if (hitOutputLimit && rejectTruncation) throw ModelError("output_limit")
             if (text.isNullOrBlank()) throw ModelError(if (hitOutputLimit) "output_limit" else "empty")
+            if (text.length > MAX_MODEL_REPLY_CHARS) throw ModelError("stream")
             emit(ReplyUpdate.Text(text))
             if (hitOutputLimit) emit(ReplyUpdate.OutputLimitReached)
             if (collectUsage) readOpenAiUsage(data)?.let { emit(ReplyUpdate.Usage(it)) }
             return
         }
-        val source = body.source()
         var hasOutput = false
         var reportedThinking = false
         var finished = false

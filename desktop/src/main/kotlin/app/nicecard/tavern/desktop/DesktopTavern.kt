@@ -1226,10 +1226,10 @@ internal class DesktopTavern(
         return drafts.flush()
     }
 
-    fun testConnection(address: String, modelId: String, key: String) {
+    fun testConnection(address: String, modelId: String, key: String, streamReplies: Boolean = true) {
         val current = state.value
         if (!current.configuring || current.busy || current.connectionTest == ConnectionTest.Checking) return
-        val profile = ModelConnection.parse(address, modelId, key, current.profiles.forAddress(address))
+        val profile = ModelConnection.parse(address, modelId, key, current.profiles.forAddress(address), streamReplies = streamReplies)
         state.update {
             it.copy(
                 connectionTest = if (profile == null) ConnectionTest.Invalid else ConnectionTest.Checking,
@@ -1257,13 +1257,13 @@ internal class DesktopTavern(
         return model.listModels(endpoint)
     }
 
-    fun saveConnection(address: String, modelId: String, key: String) {
+    fun saveConnection(address: String, modelId: String, key: String, streamReplies: Boolean = true) {
         val current = state.value
         if (current.connectionTest == ConnectionTest.Checking) return
         val session = current.configurationChatId?.let { id -> current.active?.takeIf { it.summary.id == id } ?: return }
         resetConnectionTest()
         val saved = current.profiles.forAddress(address)
-        val profile = ModelConnection.parse(address, modelId, key, saved)
+        val profile = ModelConnection.parse(address, modelId, key, saved, streamReplies = streamReplies)
         if (profile == null) {
             feedback(tr("Check the server address, model ID and authentication.", "请检查服务地址、模型 ID 和认证设置。"))
             return

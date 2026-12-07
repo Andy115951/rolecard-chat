@@ -166,6 +166,7 @@ import app.nicecard.tavern.ui.ChatModelLabels
 import app.nicecard.tavern.ui.ChatModelPicker
 import app.nicecard.tavern.ui.DefaultModelPicker
 import app.nicecard.tavern.ui.ConnectionFormFields
+import app.nicecard.tavern.ui.ConnectionStreamingToggle
 import app.nicecard.tavern.ui.ConnectionTestControls
 import app.nicecard.tavern.ui.CharacterDialog
 import app.nicecard.tavern.ui.CharacterAvatar
@@ -3178,6 +3179,8 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
     var address by rememberSaveable { mutableStateOf(saved?.address?.toString() ?: firstProvider.address) }
     var model by rememberSaveable { mutableStateOf(saved?.model ?: firstProvider.model) }
     var apiKey by remember { mutableStateOf("") }
+    var streamingOverride by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val streamReplies = streamingOverride ?: state.profiles.forModel(address, model)?.streamReplies ?: true
     var menuOpen by remember { mutableStateOf(false) }
     var defaultsOpen by rememberSaveable { mutableStateOf(false) }
     val validation = rememberConnectionFormValidation()
@@ -3244,6 +3247,7 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                                     address = existing?.address?.toString() ?: option.address
                                     model = existing?.model ?: option.model
                                     apiKey = ""
+                                    streamingOverride = null
                                 }
                             },
                             modifier = Modifier.heightIn(min = 48.dp),
@@ -3262,6 +3266,7 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                     provider = ModelPreset.forAddress(address)
                     model = profile.model
                     apiKey = ""
+                    streamingOverride = null
                 },
             )
             ConnectionFormFields(
@@ -3324,6 +3329,13 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                 failureText = { stringResource(it.message()) },
                 select = { model = it; resetValidation() },
             )
+            ConnectionStreamingToggle(
+                checked = streamReplies,
+                enabled = !state.working && !checking,
+                label = stringResource(R.string.connection_stream_replies),
+                hint = stringResource(R.string.connection_stream_replies_hint),
+                change = { streamingOverride = it; resetValidation() },
+            )
             state.error?.let { InlineError(it) }
             ConnectionTestControls(
                 buttonLabel = stringResource(if (checking) R.string.connection_testing else R.string.test_connection),
@@ -3331,11 +3343,11 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                 result = state.connectionTest?.takeUnless { checking }?.let { stringResource(it.message()) },
                 failed = state.connectionTest != ConnectionTest.Passed,
                 enabled = !state.working && !checking,
-                onTest = { if (validateModel()) tavern.testConnection(address, model, apiKey) },
+                onTest = { if (validateModel()) tavern.testConnection(address, model, apiKey, streamReplies) },
             )
         }
         Button(
-            onClick = { if (validateModel()) tavern.saveConnection(address, model, apiKey) },
+            onClick = { if (validateModel()) tavern.saveConnection(address, model, apiKey, streamReplies) },
             enabled = !state.working && !checking,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         ) {

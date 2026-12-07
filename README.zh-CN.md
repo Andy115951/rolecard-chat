@@ -32,6 +32,8 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 在「模型连接」中选择「测试连接」，可以确认模型是否能返回有效回复并正常结束响应。测试会发送一条短消息，可能消耗供应商额度。测试结果独立于已保存的连接和聊天记录。
 
+在「模型连接」中关闭「流式显示回复」，应用会等模型生成完再显示整段回复，适合只支持完整回复的接口。测试连接、聊天、起草和翻译都会沿用所选方式。每个已保存的模型可单独设置，默认开启流式显示。 [OpenAI 聊天接口](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) · [Claude 消息接口](https://platform.claude.com/docs/en/api/messages/create) · [Gemini 生成接口](https://aistudio.google.com/api-reference/generate-content/generate-content)
+
 选择「Claude (Anthropic)」，填入 Claude Console 工作区的 API Key，即可直连 Claude。预设是 Claude Haiku 5.5。可以点「查找模型」选择该密钥可用的模型，也可以手动输入模型 ID。直连时使用 Claude 的采样设置，输出上限留空时由应用设为 4,096 Token。[Claude Messages API](https://platform.claude.com/docs/en/api/messages/create) · [Claude 模型 ID](https://platform.claude.com/docs/en/models/overview)
 
 选择「Gemini (Google)」，填入 Google AI Studio 创建的 API Key，即可直连 Gemini。预设是 Gemini 3.5 Flash-Lite。可以点「查找模型」，也可以手动输入模型 ID。直连时使用 Gemini 的采样设置。每条会话可设输出上限，留空时使用所选模型的默认值。[Gemini 3.5 Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite) · [Gemini 流式 API](https://aistudio.google.com/api-reference/generate-content/stream-generate-content)

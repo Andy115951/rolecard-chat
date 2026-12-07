@@ -593,6 +593,8 @@
     <string name="error_reply_size">The continuation is too long to save. Your original reply is still here.</string>
     <string name="first_message_hint">Send a message to begin.</string>
     <string name="connection_hint">Saving sets the app’s default model. Requests go directly to the selected service.</string>
+    <string name="connection_stream_replies">Stream replies</string>
+    <string name="connection_stream_replies_hint">Turn off to wait for the complete reply.</string>
     <string name="test_connection">Test connection</string>
     <string name="connection_testing">Testing…</string>
     <string name="connection_test_hint">Sends a short test message and may use provider credits.</string>

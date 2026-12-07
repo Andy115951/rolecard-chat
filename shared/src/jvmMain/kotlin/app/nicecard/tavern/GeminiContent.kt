@@ -1,7 +1,7 @@
 package app.nicecard.tavern
 
 import okhttp3.Response
-import okhttp3.ResponseBody
+import okio.BufferedSource
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -111,8 +111,13 @@ private fun geminiError(error: JSONObject?, code: Int, generationChanged: Boolea
     return ModelError(reason, canSavePartialReply = code in 500..599 || reason == "rate")
 }
 
-internal fun readGeminiReply(body: ResponseBody, rejectTruncation: Boolean, collectUsage: Boolean, emit: (ReplyUpdate) -> Unit) {
-    val source = body.source()
+internal fun readGeminiReply(
+    source: BufferedSource,
+    json: Boolean,
+    rejectTruncation: Boolean,
+    collectUsage: Boolean,
+    emit: (ReplyUpdate) -> Unit,
+) {
     var textLength = 0
     var hasText = false
     var thinking = false
@@ -157,9 +162,8 @@ internal fun readGeminiReply(body: ResponseBody, rejectTruncation: Boolean, coll
     }
 
     try {
-        if (body.contentType()?.subtype == "json") {
-            if (source.request(MAX_MODEL_EVENT_SIZE + 1L)) throw ModelError("stream")
-            handle(JSONObject(source.readUtf8()))
+        if (json) {
+            handle(source.readModelDocument())
         } else {
             readModelEvents(source) { payload ->
                 payload == "[DONE]" || (payload.isNotBlank() && handle(JSONObject(payload)))

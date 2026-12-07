@@ -33,7 +33,7 @@ class ConnectionProfiles(val entries: List<ModelConnection> = emptyList()) {
     fun save(profile: ModelConnection, makeDefault: Boolean): ConnectionProfiles {
         val others = entries.filterNot { it.id == profile.id }.map {
             if (it.address == profile.address && it.apiKey != profile.apiKey) {
-                ModelConnection(it.address, it.model, profile.apiKey)
+                ModelConnection(it.address, it.model, profile.apiKey, it.streamReplies)
             } else it
         }
         val previousPosition = entries.indexOfFirst { it.id == profile.id }
@@ -55,6 +55,7 @@ class ConnectionProfiles(val entries: List<ModelConnection> = emptyList()) {
         val profiles = JSONArray(entries.map { profile ->
             JSONObject().put("address", profile.address.toString()).put("model", profile.model).apply {
                 if (legacy) put("key", profile.apiKey)
+                if (!profile.streamReplies) put("streamReplies", false)
             }
         })
         val data = JSONObject().put("version", if (legacy) 1 else 2).put("profiles", profiles)
@@ -70,6 +71,7 @@ class ConnectionProfiles(val entries: List<ModelConnection> = emptyList()) {
             fun parse(objectValue: JSONObject, keys: JSONObject? = null): ModelConnection = requireNotNull(ModelConnection.parse(
                 objectValue.getString("address"), objectValue.getString("model"),
                 keys?.getString(objectValue.getString("address")) ?: objectValue.getString("key"),
+                streamReplies = objectValue.opt("streamReplies") != false,
             ))
             if (!root.has("version")) return ConnectionProfiles(listOf(parse(root)))
             val version = root.getInt("version")
