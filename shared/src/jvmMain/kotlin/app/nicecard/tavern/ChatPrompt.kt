@@ -48,6 +48,8 @@ fun decodeReplyRoundOrder(value: String?): List<String> =
 internal fun readReplyRoundOrder(order: JSONArray): List<String> =
     List(order.length(), order::getString)
 
+data class PreparedChatRequest(val messages: List<ChatTurn>, val loreActivations: List<LoreReplyActivation>)
+
 class ChatPrompt(
     private val card: CharacterCard?,
     private val userName: String,
@@ -66,11 +68,25 @@ class ChatPrompt(
         replyAs: CharacterCard? = null,
     ): List<ChatTurn> = request(history, generation, replyAs, onLoreIncluded = null)
 
+    fun prepareRequest(
+        history: List<ChatTurn>,
+        generation: ChatGeneration,
+        replyAs: CharacterCard? = null,
+    ): PreparedChatRequest {
+        val continuing = generation == ChatGeneration.Continue
+        val previous = if (continuing) history.last().loreActivations else emptyList()
+        val activated = linkedSetOf<String>()
+        val messages = request(history, generation, replyAs, onLoreIncluded = null, onTimedLoreActivated = activated::add)
+        val entries = (previous + activated.map { LoreReplyActivation(it, afterReply = continuing) }).associateBy { it.key }
+        return PreparedChatRequest(messages, entries.values.toList().takeLast(MAX_REPLY_LORE_ACTIVATIONS))
+    }
+
     private fun request(
         history: List<ChatTurn>,
         generation: ChatGeneration,
         replyAs: CharacterCard?,
         onLoreIncluded: ((IncludedLore) -> Unit)?,
+        onTimedLoreActivated: ((String) -> Unit)? = null,
         onHistoryWindow: ((ChatHistoryWindow) -> Unit)? = null,
     ): List<ChatTurn> {
         val earlier = if (generation == ChatGeneration.Regenerate) history.dropLast(1) else history
@@ -102,6 +118,7 @@ class ChatPrompt(
             authorNote = authorNote,
             promptOverrides = promptOverrides,
             onHistoryWindow = onHistoryWindow,
+            onTimedLoreActivated = onTimedLoreActivated,
         ).withRecentRequestImages()
     }
 

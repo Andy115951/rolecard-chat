@@ -83,8 +83,12 @@ internal data class Message(
     val replyCharacterId: String? = null,
     val image: ChatImage? = null,
     @ColumnInfo(defaultValue = "0") val excludedFromContext: Boolean = false,
+    val loreActivationsJson: String? = null,
 ) {
-    fun toTurn() = ChatTurn(role, content, speakerName, bookmarked, replyCharacterId, listOfNotNull(image), excludedFromContext)
+    fun toTurn() = ChatTurn(
+        role, content, speakerName, bookmarked, replyCharacterId, listOfNotNull(image), excludedFromContext,
+        loreActivations = decodeLoreReplyActivations(loreActivationsJson),
+    )
 }
 
 internal class MessageImageConverter {
@@ -150,6 +154,7 @@ internal data class ReplyCheckpoint(
     val speakerName: String?,
     val replyCharacterMetadata: ByteArray?,
     val useCurrentSpeaker: Boolean,
+    val loreActivationsJson: String? = null,
 ) {
     fun matches(anchor: Message?): Boolean = anchor != null &&
         anchor.conversationId == conversationId && anchor.id == anchorMessageId &&
@@ -273,8 +278,13 @@ internal interface TavernDao {
     @Query("SELECT * FROM Message WHERE conversationId = :id ORDER BY id DESC LIMIT 1")
     suspend fun latestMessage(id: String): Message?
 
-    @Query("UPDATE Message SET content = :content, speakerName = :speakerName, replyCharacterId = :cardId WHERE id = :messageId")
-    suspend fun selectReply(messageId: Long, content: String, speakerName: String?, cardId: String?)
+    @Query("""
+        UPDATE Message SET content = :content, speakerName = :speakerName, replyCharacterId = :cardId,
+            loreActivationsJson = :loreActivations WHERE id = :messageId
+    """)
+    suspend fun selectReply(
+        messageId: Long, content: String, speakerName: String?, cardId: String?, loreActivations: String? = null,
+    )
 
     @Query("SELECT metadata FROM StoredReplyCharacter WHERE conversationId = :id AND cardId = :cardId")
     suspend fun replyCharacter(id: String, cardId: String): ByteArray?
@@ -378,7 +388,7 @@ internal interface TavernDao {
         Conversation::class, Message::class, ReplyVariant::class, ChatWorldInfo::class,
         RestoredCardBatch::class, StoredReplyCharacter::class, ReplyCheckpoint::class,
     ],
-    version = 29,
+    version = 30,
 )
 @TypeConverters(MessageImageConverter::class)
 internal abstract class TavernDatabase : RoomDatabase() {
@@ -580,6 +590,13 @@ internal abstract class TavernDatabase : RoomDatabase() {
             }
         }
 
+        private val addLoreActivations = object : Migration(29, 30) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE Message ADD COLUMN loreActivationsJson TEXT")
+                db.execSQL("ALTER TABLE ReplyCheckpoint ADD COLUMN loreActivationsJson TEXT")
+            }
+        }
+
         fun get(context: Context): TavernDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, TavernDatabase::class.java, "nicecard.db")
                 .addMigrations(
@@ -588,7 +605,7 @@ internal abstract class TavernDatabase : RoomDatabase() {
                     addGenerationSettings, addHistoryLength, addReplySpeakers, addReplyInstructions, addDeepSeekThinking,
                     addMessageBookmarks, addReplyCharacters, addPreferredReplyCharacter,
                     addSavedReplyCharacters, addReplyRoundOrder, addMessageImages, addReplyCheckpoints, addMessageExclusion,
-                    addAuthorNote, addPromptOverrides, addBranchSource, addChatGroup, addTokenUsage,
+                    addAuthorNote, addPromptOverrides, addBranchSource, addChatGroup, addTokenUsage, addLoreActivations,
                 )
                 .build().also { instance = it }
         }
@@ -784,6 +801,7 @@ internal class ChatStorage(private val context: Context) {
                         speakerName = it.speakerName, bookmarked = it.bookmarked, replyCharacterId = it.replyCharacterId,
                         excludedFromContext = it.excludedFromContext,
                         image = it.images.singleOrNull(),
+                        loreActivationsJson = encodeLoreReplyActivations(it.loreActivations),
                     )
                 })
                 if (backup.alternatives.isNotEmpty()) dao.insertVariants(backup.alternatives.keys.flatMap { index ->
@@ -882,6 +900,7 @@ internal class ChatStorage(private val context: Context) {
         dao.insertMessage(Message(
             conversationId = id, role = turn.role, content = turn.content, speakerName = turn.speakerName,
             replyCharacterId = turn.replyCharacterId, image = image, excludedFromContext = turn.excludedFromContext,
+            loreActivationsJson = encodeLoreReplyActivations(turn.loreActivations),
         ))
         if (turn.role == "user") dao.namePlainChat(id, cleanConversationTitle(turn.content))
         dao.touch(id, System.currentTimeMillis())
@@ -1011,12 +1030,15 @@ internal class ChatStorage(private val context: Context) {
     private suspend fun commitGeneratedReply(checkpoint: ReplyCheckpoint, anchor: Message) {
         require(checkpoint.content.isNotBlank() && checkpoint.content.length <= ChatBackups.MAX_TURN_CHARS)
         if (checkpoint.originalReply != null) {
-            saveReplyVersion(anchor, checkpoint.content, checkpoint.useCurrentSpeaker)
+            saveReplyVersion(anchor, checkpoint.content, checkpoint.useCurrentSpeaker, checkpoint.loreActivationsJson)
         } else {
             val snapshot = checkpoint.replyCharacterMetadata?.let(ReplyCharacterCard::from)
             appendTurn(
                 checkpoint.conversationId,
-                ChatTurn("assistant", checkpoint.content, checkpoint.speakerName, replyCharacterId = snapshot?.id),
+                ChatTurn(
+                    "assistant", checkpoint.content, checkpoint.speakerName, replyCharacterId = snapshot?.id,
+                    loreActivations = decodeLoreReplyActivations(checkpoint.loreActivationsJson),
+                ),
                 snapshot,
             )
         }
@@ -1028,7 +1050,9 @@ internal class ChatStorage(private val context: Context) {
         saveReplyVersion(requireNotNull(dao.message(id, messageId)), reply)
     }
 
-    private suspend fun saveReplyVersion(message: Message, reply: String, useCurrentSpeaker: Boolean = false) {
+    private suspend fun saveReplyVersion(
+        message: Message, reply: String, useCurrentSpeaker: Boolean = false, loreActivations: String? = null,
+    ) {
         check(message.role == "assistant")
         val messageId = message.id
         val existing = dao.variantsForMessage(messageId).map(ReplyVariant::toVersion)
@@ -1044,7 +1068,7 @@ internal class ChatStorage(private val context: Context) {
             })
         }
         val selected = replies.first { it.content == reply }
-        dao.selectReply(messageId, reply, selected.speakerName, selected.replyCharacterId)
+        dao.selectReply(messageId, reply, selected.speakerName, selected.replyCharacterId, loreActivations)
         dao.touch(message.conversationId, System.currentTimeMillis())
     }
 

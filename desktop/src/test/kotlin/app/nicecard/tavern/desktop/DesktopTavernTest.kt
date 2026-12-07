@@ -13,6 +13,7 @@ import app.nicecard.tavern.characterCardId
 import app.nicecard.tavern.conversationSearchCandidates
 import app.nicecard.tavern.CharacterDetails
 import app.nicecard.tavern.ChatBackup
+import app.nicecard.tavern.ChatGeneration
 import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatDraft
 import app.nicecard.tavern.ChatReadingPosition
@@ -57,6 +58,7 @@ import app.nicecard.tavern.LibraryBackupOverview
 import app.nicecard.tavern.LibraryChat
 import app.nicecard.tavern.UserRole
 import app.nicecard.tavern.WorldInfo
+import app.nicecard.tavern.LoreActivation
 import app.nicecard.tavern.WorldInfoEntryDetails
 import app.nicecard.tavern.WorldInfoSettings
 import app.nicecard.tavern.WorldInfoEntryRules
@@ -5068,6 +5070,29 @@ class DesktopTavernTest {
             originalScope.cancel()
             reopenScope.cancel()
         }
+    }
+
+    @Test
+    fun restoresTheWorldInfoTimerWithARecoveredReply() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val storage = DesktopStorage(root)
+        val world = WorldInfo.read(
+            """{"entries":{"0":{"comment":"Fictional gate","key":["gate"],"content":"A fictional gate glows.","sticky":3,"scanDepth":1}}}"""
+                .encodeToByteArray(),
+            "Fictional archive",
+        )
+        val session = storage.create(ChatBackup(null, listOf(ChatTurn("user", "Find the gate.")), worldInfo = world))
+        val id = session.summary.id
+        val prepared = session.prompt().prepareRequest(session.backup.turns, ChatGeneration.Normal)
+        val fragment = DesktopReplyFragment("A fictional reply.", false, null, null, prepared.loreActivations)
+        storage.saveReplyCheckpoint(id, storage.replyArchiveHash(id), fragment)
+
+        val reopened = DesktopStorage(root)
+        val recovered = requireNotNull(reopened.recoverReply(id))
+        assertEquals(1, recovered.backup.turns.last().loreActivations.size)
+        assertEquals(prepared.loreActivations, recovered.backup.turns.last().loreActivations)
+        assertEquals(LoreActivation.Sticky, recovered.prompt().preview(recovered.backup.turns, "Look around.").worldInfo?.single()?.activation)
+        assertNull(reopened.recoverReply(id))
     }
 
     @Test

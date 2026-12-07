@@ -26,7 +26,7 @@ private fun WorldInfoEntryRules.validFor(previous: WorldInfoEntryRules?): Boolea
         (position !is LorePosition.InChat || position.depth in 0..WorldInfo.MAX_INSERTION_DEPTH) &&
         (position !is LorePosition.Outlet || position.validName) &&
         recursionDelayLevel >= 0 && activationDelay >= 0 && matching.validFor(previous?.matching) &&
-        chance.percent in 0.0..100.0 && inclusion.weight >= 0 &&
+        chance.percent in 0.0..100.0 && inclusion.weight >= 0 && timing.sticky >= 0 && timing.cooldown >= 0 &&
         (inclusion.groups == previous?.inclusion?.groups || inclusion.groups.joinToString(", ").length <= WorldInfo.MAX_GROUP_TEXT)
 
 private fun WorldInfoMatching.validFor(previous: WorldInfoMatching?): Boolean =
@@ -263,6 +263,7 @@ class WorldInfo private constructor(
                     inclusion = inclusion,
                     insertionOrder = optInt("order", 100).takeIf { inclusion.groups.isNotEmpty() && !isNull("order") },
                     chance = readLoreActivationChance(),
+                    timing = readLoreTiming(),
                 ),
                 keyFormat = LoreKeyFormat.SillyTavern,
             )
@@ -271,6 +272,7 @@ class WorldInfo private constructor(
         fun read(bytes: ByteArray, name: String): WorldInfo {
             require(bytes.size in 1..MAX_FILE_BYTES)
             val root = document(bytes)
+            val label = cleanConversationTitle(name).ifBlank { "World Info" }
             val entries = root.getJSONObject("entries")
             var limited = entries.length() > MAX_ENTRIES
             val editable = mutableListOf<WorldInfoEntry>()
@@ -318,10 +320,11 @@ class WorldInfo private constructor(
                         activationDelay = details.rules.activationDelay,
                         inclusion = details.rules.inclusion,
                         activationPercent = details.rules.chance.effectivePercent,
+                        timing = details.rules.timing,
+                        timingKey = if (details.rules.timing.isTimed) timedLoreKey("book:$label", key, entry) else null,
                     ))
                 }
             }.sortedBy { it.order }
-            val label = cleanConversationTitle(name).ifBlank { "World Info" }
             val originalBook = root.optJSONObject("originalData")
             val saved = root.optJSONObject(BOOK_SETTINGS_KEY)
             val importedDepth = originalBook?.optInt("scan_depth", 4) ?: 4
@@ -346,7 +349,6 @@ class WorldInfo private constructor(
 
         private fun JSONObject.requiresAdvancedMatching(): Boolean =
             optBoolean("vectorized") ||
-                optInt("cooldown") > 0 || optInt("sticky") > 0 ||
                 optInt("selectiveLogic") !in 0..3 ||
                 optJSONObject("characterFilter")?.let {
                     (it.optJSONArray("names")?.length() ?: 0) > 0 || (it.optJSONArray("tags")?.length() ?: 0) > 0
@@ -461,6 +463,14 @@ internal fun updateLoreRules(
     if (updated.chance.percent != previous.chance.percent) {
         standalone?.put("probability", updated.chance.percent)
         extensions?.put("probability", updated.chance.percent)
+    }
+    if (updated.timing.sticky != previous.timing.sticky) {
+        standalone?.put("sticky", updated.timing.sticky)
+        extensions?.put("sticky", updated.timing.sticky)
+    }
+    if (updated.timing.cooldown != previous.timing.cooldown) {
+        standalone?.put("cooldown", updated.timing.cooldown)
+        extensions?.put("cooldown", updated.timing.cooldown)
     }
     updateLoreMatching(standalone, embedded, extensions, previous.matching, updated.matching)
 }

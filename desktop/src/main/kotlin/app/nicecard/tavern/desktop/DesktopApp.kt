@@ -2171,6 +2171,7 @@ private fun ColumnScope.ChatPane(
                     LoreActivation.Always -> tr("Always active", "始终生效")
                     LoreActivation.Keyword -> tr("Keyword match", "关键词命中")
                     LoreActivation.Recursive -> tr("Triggered by other entries", "由其他条目触发")
+                    LoreActivation.Sticky -> tr("Still active", "持续生效")
                 }
             },
             historyLimit = {
@@ -3332,6 +3333,10 @@ private fun worldInfoLabels() = WorldInfoLabels(
                 "Counts the opening and messages eligible for context. Leave blank or enter 0 for no delay.",
                 "开场白和可带入上下文的消息都会计数。留空或填 0 时不设延迟。",
             ),
+            stickyMessages = tr("Keep active (messages)", "持续生效消息数"),
+            stickyHint = tr("Keeps the entry active for this many messages after it triggers. Blank or 0 turns it off.", "条目触发后在指定数量的消息内持续生效。留空或填 0 时关闭。"),
+            cooldownMessages = tr("Cooldown (messages)", "冷却消息数"),
+            cooldownHint = tr("Blocks the entry for this many messages after it stops being active. Blank or 0 turns it off.", "条目生效结束后，在指定数量的消息内暂停触发。留空或填 0 时关闭。"),
             useActivationChance = tr("Use activation chance", "启用触发概率"),
             activationChance = tr("Activation chance (%)", "触发概率（%）"),
             activationChanceHint = tr("0 skips the entry. 100 includes it whenever it meets the other rules.", "填 0 时跳过条目，填 100 时只要满足其他规则就会带入。"),

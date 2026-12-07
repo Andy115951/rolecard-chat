@@ -156,6 +156,10 @@
     <string name="world_rules_triggers_entries">可触发其他条目</string>
     <string name="world_rules_activation_delay">触发所需消息数</string>
     <string name="world_rules_activation_delay_hint">开场白和可带入上下文的消息都会计数。留空或填 0 时不设延迟。</string>
+    <string name="world_rules_sticky_messages">持续生效消息数</string>
+    <string name="world_rules_sticky_hint">条目触发后在指定数量的消息内持续生效。留空或填 0 时关闭。</string>
+    <string name="world_rules_cooldown_messages">冷却消息数</string>
+    <string name="world_rules_cooldown_hint">条目生效结束后，在指定数量的消息内暂停触发。留空或填 0 时关闭。</string>
     <string name="world_rules_use_chance">启用触发概率</string>
     <string name="world_rules_chance">触发概率（%）</string>
     <string name="world_rules_chance_hint">填 0 时跳过条目，填 100 时只要满足其他规则就会带入。</string>
@@ -273,6 +277,7 @@
     <string name="preview_untitled_entry">未命名条目</string>
     <string name="preview_world_keyword">关键词命中</string>
     <string name="preview_world_recursive">由其他条目触发</string>
+    <string name="preview_world_sticky">持续生效</string>
     <string name="preview_close">关闭</string>
     <string name="generation_deepseek_thinking">DeepSeek 推理模式</string>
     <string name="generation_deepseek_thinking_hint">开启推理可能需要更长时间。关闭推理时，DeepSeek 才会使用温度设置。</string>

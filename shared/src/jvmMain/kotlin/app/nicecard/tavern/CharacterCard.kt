@@ -29,7 +29,7 @@ object CharacterCards {
     private val supportedLoreExtensions = setOf(
         "case_sensitive", "match_whole_words", "scan_depth", "selectiveLogic",
         "exclude_recursion", "prevent_recursion", "delay_until_recursion", "delay", "position", "depth", "role", "outlet_name", "triggers",
-        "group", "group_override", "group_weight", "use_group_scoring", "useProbability", "probability",
+        "group", "group_override", "group_weight", "use_group_scoring", "useProbability", "probability", "sticky", "cooldown",
     ) + embeddedLoreSources.keys
     private data class TextChunk(val start: Int, val payload: Int, val end: Int, val requireV3: Boolean)
     private data class PngLayout(val cards: List<TextChunk>, val assets: List<IntRange>, val endOffset: Int)
@@ -661,6 +661,7 @@ object CharacterCards {
                     inclusion = inclusion,
                     insertionOrder = order.takeIf { inclusion.groups.isNotEmpty() && !item.isNull("insertion_order") },
                     chance = extensions?.readLoreActivationChance() ?: LoreActivationChance(),
+                    timing = extensions?.readLoreTiming() ?: LoreTiming(),
                 )
                 val skipped = unsupportedText || placement == null && extensions?.optInt("position") == 7
                 embeddedLore += EmbeddedLoreEntry(
@@ -699,6 +700,10 @@ object CharacterCards {
                         activationDelay = rules.activationDelay,
                         inclusion = rules.inclusion,
                         activationPercent = rules.chance.effectivePercent,
+                        timing = rules.timing,
+                        timingKey = if (rules.timing.isTimed) {
+                            timedLoreKey("card:$name:${data.text("creator")}", item.embeddedEntryId() ?: index.toString(), item)
+                        } else null,
                     ),
                 )
             }

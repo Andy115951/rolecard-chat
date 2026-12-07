@@ -69,7 +69,14 @@ data class WorldInfoEntryRules(
     val inclusion: LoreInclusion = LoreInclusion(),
     val insertionOrder: Int? = null,
     val chance: LoreActivationChance = LoreActivationChance(),
+    val timing: LoreTiming = LoreTiming(),
 )
+
+data class LoreTiming(val sticky: Int = 0, val cooldown: Int = 0) {
+    val isTimed: Boolean get() = sticky > 0 || cooldown > 0
+}
+
+data class LoreReplyActivation(val key: String, val afterReply: Boolean = false)
 
 data class LoreActivationChance(val enabled: Boolean = true, val percent: Double = 100.0) {
     val effectivePercent: Double get() = if (enabled) percent else 100.0
@@ -135,9 +142,11 @@ data class LoreEntry(
     val activationDelay: Int = 0,
     val inclusion: LoreInclusion = LoreInclusion(),
     val activationPercent: Double = 100.0,
+    val timing: LoreTiming = LoreTiming(),
+    val timingKey: String? = null,
 )
 
-enum class LoreActivation { Always, Keyword, Recursive }
+enum class LoreActivation { Always, Keyword, Recursive, Sticky }
 
 data class IncludedLore(val title: String, val fromCard: Boolean, val activation: LoreActivation)
 
@@ -179,6 +188,7 @@ data class ChatTurn(
     val replyCharacterId: String? = null,
     val images: List<ChatImage> = emptyList(),
     val excludedFromContext: Boolean = false,
+    val loreActivations: List<LoreReplyActivation> = emptyList(),
 ) {
     val includedInModelHistory: Boolean
         get() = !excludedFromContext && !(role == "assistant" && content.isBlank() && images.isNotEmpty())
@@ -218,6 +228,7 @@ private class LoreMatch(
     val entry: LoreEntry,
     val fromCard: Boolean,
     val indexInBook: Int,
+    val sticky: Boolean,
     private val context: LoreScan,
 ) {
     var recursive = false
@@ -227,6 +238,7 @@ private class LoreMatch(
             entry.keywords.firstOrNull()?.let(::cleanConversationTitle).orEmpty()
         }
         val activation = when {
+            sticky -> LoreActivation.Sticky
             recursive -> LoreActivation.Recursive
             entry.alwaysOn -> LoreActivation.Always
             else -> LoreActivation.Keyword
@@ -247,7 +259,7 @@ private class LoreMatch(
         }
 
     val active: Boolean
-        get() = entry.alwaysOn || !incomplete && primaryFound && secondaryMatches()
+        get() = sticky || entry.alwaysOn || !incomplete && primaryFound && secondaryMatches()
 
     private fun keyMatcher(key: String): (String) -> Boolean {
         val pattern = entry.keyFormat.regexSource(key, entry.caseSensitive)
@@ -309,6 +321,7 @@ private fun Char?.isLoreWordCharacter(): Boolean = this != null &&
 
 private class LoreScan(
     private val history: List<ChatTurn>,
+    fullHistory: List<ChatTurn>,
     val messageCount: Int,
     private val card: CharacterCard?,
     private val macros: CardMacros,
@@ -325,12 +338,36 @@ private class LoreScan(
         }
     }
 
+    private val lastActivations by lazy {
+        buildMap<String, Int> {
+            var messagesBefore = 0
+            for (turn in fullHistory) {
+                if (!turn.includedInModelHistory) continue
+                for (effect in turn.loreActivations) {
+                    put(effect.key, messagesBefore + if (effect.afterReply) 1 else 0)
+                }
+                messagesBefore++
+            }
+        }
+    }
+
+    fun timingOf(entry: LoreEntry): ActiveLoreTiming? {
+        val start = entry.timingKey?.let { lastActivations[it] } ?: return null
+        val elapsed = messageCount - start
+        return when {
+            elapsed >= 0 && entry.timing.sticky > 0 && elapsed <= entry.timing.sticky -> ActiveLoreTiming.Sticky
+            elapsed > entry.timing.sticky && elapsed <= entry.timing.sticky.toLong() + entry.timing.cooldown ->
+                ActiveLoreTiming.Cooldown
+            else -> null
+        }
+    }
+
     fun groupRoll(group: String, totalWeight: Long): Long =
         Random(requestSeed xor group.hashCode()).nextLong(totalWeight)
 
     fun passesChance(match: LoreMatch): Boolean {
         val percent = match.entry.activationPercent
-        if (percent == 100.0) return true
+        if (match.sticky || percent == 100.0) return true
         if (percent == 0.0) return false
 
         val entrySalt = match.indexInBook.toLong() * 2 + if (match.fromCard) 1 else 0
@@ -368,6 +405,8 @@ private class LoreScan(
     }
 }
 
+private enum class ActiveLoreTiming { Sticky, Cooldown }
+
 private fun LoreBook.scan(context: LoreScan, fromCard: Boolean): LoreBookScan {
     val matches = entries.mapIndexedNotNull { index, entry ->
         if (entry.content.isBlank() || entry.activationDelay > context.messageCount) return@mapIndexedNotNull null
@@ -377,9 +416,11 @@ private fun LoreBook.scan(context: LoreScan, fromCard: Boolean): LoreBookScan {
         if (!context.authorNoteActive &&
             (entry.position == LorePosition.BeforeAuthorNote || entry.position == LorePosition.AfterAuthorNote)
         ) return@mapIndexedNotNull null
+        val timing = context.timingOf(entry)
+        if (timing == ActiveLoreTiming.Cooldown) return@mapIndexedNotNull null
         val depth = entry.scanDepth ?: scanDepth
-        LoreMatch(entry, fromCard, index, context).apply {
-            if (depth > 0 && (!entry.alwaysOn || entry.inclusion.groups.isNotEmpty())) {
+        LoreMatch(entry, fromCard, index, timing == ActiveLoreTiming.Sticky, context).apply {
+            if (!sticky && depth > 0 && (!entry.alwaysOn || entry.inclusion.groups.isNotEmpty())) {
                 scan(context.messages(depth))
                 entry.matchSources.forEach { scan(context.source(it)) }
             }
@@ -389,7 +430,7 @@ private fun LoreBook.scan(context: LoreScan, fromCard: Boolean): LoreBookScan {
 }
 
 private class LoreBookScan(val matches: List<LoreMatch>, recursive: Boolean) {
-    val initial = matches.filter { it.entry.recursionDelayLevel == 0 && it.active }
+    val initial = matches.filter { (it.sticky || it.entry.recursionDelayLevel == 0) && it.active }
     private val pending = if (recursive) {
         val initialMatches = initial.toSet()
         matches.filter { it !in initialMatches && !it.entry.excludeRecursion }.toMutableList()
@@ -458,10 +499,20 @@ private fun activateLoreMatches(
     val members = mutableMapOf<String, MutableList<LoreMatch>>()
     val winners = mutableSetOf<LoreMatch>()
     val excluded = mutableSetOf<LoreMatch>()
+    val reservedBySticky = usedGroups.toMutableSet()
+    val stickyMatches = matches.filter(LoreMatch::sticky).sortedByDescending { it.entry.order }
+    for (match in stickyMatches) {
+        val groups = match.entry.inclusion.groups
+        if (groups.none { it in reservedBySticky }) {
+            winners.add(match)
+            reservedBySticky.addAll(groups)
+        }
+    }
     for (match in matches) {
+        if (match.sticky) continue
         val groups = match.entry.inclusion.groups
         if (groups.isEmpty()) winners.add(match)
-        else if (groups.none { it in usedGroups }) {
+        else if (groups.none { it in reservedBySticky }) {
             groups.forEach { members.getOrPut(it, ::mutableListOf).add(match) }
         }
     }
@@ -681,6 +732,7 @@ fun chatContext(
     authorNote: AuthorNote? = null,
     promptOverrides: ChatPromptOverrides = ChatPromptOverrides(),
     onHistoryWindow: ((ChatHistoryWindow) -> Unit)? = null,
+    onTimedLoreActivated: ((String) -> Unit)? = null,
 ): List<ChatTurn> {
     val (recent, shortenedFirst) = recentHistory(history, historyLength.characters)
     val eligibleMessageCount = history.count(ChatTurn::includedInModelHistory)
@@ -700,7 +752,8 @@ fun chatContext(
         val speaker = turn.historicalSpeakerPrefix()
         if (speaker.isNotEmpty()) hasHistoricalSpeaker = true
         val omitted = if (shortenedFirst && index == 0) OMITTED_PREFIX else ""
-        if (speaker.isEmpty() && omitted.isEmpty()) turn else turn.copy(content = speaker + omitted + turn.content)
+        if (speaker.isEmpty() && omitted.isEmpty() && turn.loreActivations.isEmpty()) turn
+        else turn.copy(content = speaker + omitted + turn.content, loreActivations = emptyList())
     }
     val speakerGuidance = SPEAKER_GUIDANCE.takeIf { hasHistoricalSpeaker }
     val persona = userPersona.take(MAX_USER_PERSONA_LENGTH)
@@ -709,10 +762,14 @@ fun chatContext(
         macros.render(it.content.trim(), AuthorNote.MAX_CONTENT).trim().takeIf(String::isNotEmpty)
     }
     val scan = LoreScan(
-        recent, eligibleMessageCount, card, macros, generation, authorNoteActive = noteText != null,
+        recent, history, eligibleMessageCount, card, macros, generation, authorNoteActive = noteText != null,
     )
     val activeLore = activeLore(scan, worldInfo, card)
-    val recordLore: (LoreMatch) -> Unit = { onLoreIncluded?.invoke(it.included()) }
+    val recordLore: (LoreMatch) -> Unit = { match ->
+        onLoreIncluded?.invoke(match.included())
+        val timedKey = match.entry.timingKey
+        if (!match.sticky && timedKey != null) onTimedLoreActivated?.invoke(timedKey)
+    }
 
     fun lore(position: LorePosition) = activeLore.filter { it.entry.position == position }
         .renderLore(macros, LORE_POSITION_CHARACTER_LIMIT, recordLore)
@@ -740,7 +797,7 @@ fun chatContext(
         }
     }
     val historyWithInsertions = requestHistory.withInChatContext(
-        activeLore, notes, macros, continuingReply = generation == ChatGeneration.Continue, onLoreIncluded,
+        activeLore, notes, macros, continuingReply = generation == ChatGeneration.Continue, recordLore,
     )
     val memoryBlock = memory.take(MAX_CONVERSATION_MEMORY_LENGTH).takeIf(String::isNotBlank)
         ?.let { "Conversation memory\n$it" }
@@ -863,7 +920,7 @@ private fun List<ChatTurn>.withInChatContext(
     notes: List<CharacterNote>,
     macros: CardMacros,
     continuingReply: Boolean,
-    onLoreIncluded: ((IncludedLore) -> Unit)?,
+    recordLore: (LoreMatch) -> Unit,
 ): List<ChatTurn> {
     val contents = mutableMapOf<LorePosition.InChat, MutableList<String>>()
     var remaining = IN_CHAT_LORE_CHARACTER_LIMIT
@@ -877,7 +934,7 @@ private fun List<ChatTurn>.withInChatContext(
         if (content.isEmpty()) continue
         contents.getOrPut(position, ::mutableListOf).add(content)
         remaining -= content.length + separatorLength
-        onLoreIncluded?.invoke(match.included())
+        recordLore(match)
     }
     for (note in notes) {
         contents.getOrPut(LorePosition.InChat(note.depth, note.role), ::mutableListOf).add(note.content)

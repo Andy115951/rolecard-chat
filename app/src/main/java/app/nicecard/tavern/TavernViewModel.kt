@@ -2007,6 +2007,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             var replySnapshot = nextSnapshot
             var replyName = speakerName
             var anchorMessageId: Long? = null
+            var loreActivationsJson: String? = null
             fun checkpoint(fragment: String) = ReplyCheckpoint(
                 conversationId = id,
                 anchorMessageId = requireNotNull(anchorMessageId),
@@ -2015,6 +2016,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 speakerName = replyName,
                 replyCharacterMetadata = replySnapshot?.metadata,
                 useCurrentSpeaker = action == SendAction.Regenerate && storedCharacterId == null,
+                loreActivationsJson = loreActivationsJson,
             )
             suspend fun rejectReply(@StringRes cause: Int) {
                 val discarded = withContext(NonCancellable + Dispatchers.IO) {
@@ -2077,19 +2079,20 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         }
                     }
                     anchorMessageId = messages.last().id
-                    val context = withContext(Dispatchers.Default) {
-                        active.prompt().request(
+                    val prepared = withContext(Dispatchers.Default) {
+                        active.prompt().prepareRequest(
                             messages.map(Message::toTurn), action.generation,
                             replyAs = participant?.card ?: storedCard ?: nextSnapshot?.card,
                         )
                     }
+                    loreActivationsJson = encodeLoreReplyActivations(prepared.loreActivations)
                     var hitOutputLimit = false
                     var reportedUsage: TokenUsage? = null
                     withReplyCheckpoints(persist = { fragment ->
                         val pending = checkpoint(fragment)
                         withContext(Dispatchers.IO) { storage.dao.saveReplyCheckpoint(pending) }
                     }) { publish ->
-                        modelClient.replyUpdates(requireNotNull(connection), context, generation).collect { update ->
+                        modelClient.replyUpdates(requireNotNull(connection), prepared.messages, generation).collect { update ->
                             when (update) {
                                 ReplyUpdate.Thinking -> mutable.update { it.copy(thinking = true) }
                                 ReplyUpdate.OutputLimitReached -> hitOutputLimit = true

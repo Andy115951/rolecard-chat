@@ -50,6 +50,7 @@ import app.nicecard.tavern.LorePosition
 import app.nicecard.tavern.LoreRole
 import app.nicecard.tavern.LoreSecondaryRule
 import app.nicecard.tavern.LoreSource
+import app.nicecard.tavern.LoreTiming
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.WorldInfoEntry
 import app.nicecard.tavern.WorldInfoEntryDetails
@@ -176,6 +177,10 @@ internal data class WorldInfoRuleLabels(
     val activationChance: String,
     val activationChanceHint: String,
     val invalidActivationChance: String,
+    val stickyMessages: String,
+    val stickyHint: String,
+    val cooldownMessages: String,
+    val cooldownHint: String,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -560,6 +565,7 @@ internal fun WorldInfoEntryDialog(
         inclusion = selection.inclusion,
         insertionOrder = selection.order,
         chance = selection.chance,
+        timing = selection.timing,
     )
     val updated = WorldInfoEntryDetails(requestedTitle, keys, content, enabled, alwaysOn, currentRules, keyFormat)
     val invalidKeywords = keys.exceedsKeywordLimit(initial?.keywords)
@@ -783,6 +789,8 @@ private class LoreSelectionForm(
     val orderText: MutableState<String>,
     val chanceEnabled: MutableState<Boolean>,
     val percentText: MutableState<String>,
+    val stickyText: MutableState<String>,
+    val cooldownText: MutableState<String>,
 ) {
     private val groups = parseLoreGroups(names.value)
     private val weight = weightText.value.trim().toIntOrNull()
@@ -794,7 +802,12 @@ private class LoreSelectionForm(
     val invalidWeight = hasGroups && !prioritized.value && (weight == null || weight < 0)
     val invalidOrder = hasGroups && orderText.value.isNotBlank() && typedOrder == null
     val invalidChance = chanceEnabled.value && percent == null
-    val hasErrors = invalidGroups || invalidWeight || invalidOrder || invalidChance
+    val sticky = stickyText.value.trim().toIntOrNull()
+    val cooldown = cooldownText.value.trim().toIntOrNull()
+    val invalidSticky = stickyText.value.isNotBlank() && (sticky == null || sticky < 0)
+    val invalidCooldown = cooldownText.value.isNotBlank() && (cooldown == null || cooldown < 0)
+    val hasErrors = invalidGroups || invalidWeight || invalidOrder || invalidChance || invalidSticky || invalidCooldown
+    val timing = LoreTiming(sticky ?: 0, cooldown ?: 0)
     val chance = initial.chance.copy(enabled = chanceEnabled.value, percent = percent ?: initial.chance.percent)
     val inclusion = initial.inclusion.copy(
         groups = groups,
@@ -815,10 +828,18 @@ private fun rememberLoreSelectionForm(entryId: String?, rules: WorldInfoEntryRul
     orderText = rememberSaveable(entryId) { mutableStateOf(rules.insertionOrder?.toString().orEmpty()) },
     chanceEnabled = rememberSaveable(entryId) { mutableStateOf(rules.chance.enabled) },
     percentText = rememberSaveable(entryId) { mutableStateOf(rules.chance.percent.toString().removeSuffix(".0")) },
+    stickyText = rememberSaveable(entryId) { mutableStateOf(rules.timing.sticky.takeIf { it > 0 }?.toString().orEmpty()) },
+    cooldownText = rememberSaveable(entryId) { mutableStateOf(rules.timing.cooldown.takeIf { it > 0 }?.toString().orEmpty()) },
 )
 
 @Composable
 private fun LoreSelectionFields(form: LoreSelectionForm, labels: WorldInfoRuleLabels, saving: Boolean) {
+    LoreDurationField(
+        form.stickyText, labels.stickyMessages, labels.stickyHint, form.invalidSticky, labels.invalidDelay, saving,
+    )
+    LoreDurationField(
+        form.cooldownText, labels.cooldownMessages, labels.cooldownHint, form.invalidCooldown, labels.invalidDelay, saving,
+    )
     WorldInfoToggle(labels.useActivationChance, form.chanceEnabled.value, !saving) { form.chanceEnabled.value = it }
     if (form.chanceEnabled.value) {
         OutlinedTextField(
@@ -852,6 +873,18 @@ private fun LoreSelectionFields(form: LoreSelectionForm, labels: WorldInfoRuleLa
         enabled = !saving, singleLine = true, label = { Text(labels.insertionOrder) },
         supportingText = { Text(if (form.invalidOrder) labels.invalidOrder else labels.insertionOrderHint) },
         isError = form.invalidOrder,
+    )
+}
+
+@Composable
+private fun LoreDurationField(
+    value: MutableState<String>, label: String, hint: String, invalid: Boolean, error: String, saving: Boolean,
+) {
+    OutlinedTextField(
+        value.value, { value.value = it }, Modifier.fillMaxWidth(),
+        enabled = !saving, singleLine = true, label = { Text(label) },
+        supportingText = { Text(if (invalid) error else hint) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), isError = invalid,
     )
 }
 

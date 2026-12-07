@@ -143,13 +143,15 @@ fun ChatBackup.withReplyVersion(
     content: String,
     speakerName: String? = turns.last().speakerName,
     replyCharacterId: String? = turns.last().replyCharacterId,
-): ChatBackup = withReplyVersion(turns.lastIndex, content, speakerName, replyCharacterId)
+    loreActivations: List<LoreReplyActivation>? = null,
+): ChatBackup = withReplyVersion(turns.lastIndex, content, speakerName, replyCharacterId, loreActivations)
 
 fun ChatBackup.withReplyVersion(
     index: Int,
     content: String,
     speakerName: String? = turns[index].speakerName,
     replyCharacterId: String? = turns[index].replyCharacterId,
+    loreActivations: List<LoreReplyActivation>? = null,
 ): ChatBackup {
     val turn = turns[index]
     require(turn.role == "assistant")
@@ -157,7 +159,11 @@ fun ChatBackup.withReplyVersion(
     val current = ReplyVersion(turn.content, turn.speakerName, turn.replyCharacterId)
     val versions = replyVersions(current, versionsAt(index), ReplyVersion(content, speakerName, replyCharacterId))
     val selected = versions.first { it.content == content }
-    val updated = turn.copy(content = content, speakerName = selected.speakerName, replyCharacterId = selected.replyCharacterId)
+    val storedActivations = loreActivations ?: turn.loreActivations.takeIf { content == turn.content }.orEmpty()
+    val updated = turn.copy(
+        content = content, speakerName = selected.speakerName, replyCharacterId = selected.replyCharacterId,
+        loreActivations = storedActivations,
+    )
     val revisedTurns = turns.toMutableList().apply { set(index, updated) }
     return copy(turns = revisedTurns).withVersions(index, updated, versions)
 }
@@ -228,6 +234,7 @@ object ChatBackups {
     private const val ASSISTANT_IMAGES_VERSION = 13
     private const val AUTHOR_NOTE_VERSION = 14
     private const val PROMPT_OVERRIDES_VERSION = 15
+    private const val LORE_TIMING_VERSION = 16
     private const val IMAGES_PREFIX = "images/"
     private const val REPLY_CARDS_PREFIX = "reply-cards/"
     private const val MANIFEST = "conversation.json"
@@ -319,6 +326,7 @@ object ChatBackups {
         require(replyCharacterIds.all(replyCharacterIdPattern::matches))
         var contentLength = 0L
         var imageBytes = 0L
+        var hasLoreTiming = false
         backup.turns.forEachIndexed { index, turn ->
             require(turn.role in roles && turn.content.length <= MAX_TURN_CHARS)
             contentLength += turn.content.length
@@ -330,6 +338,11 @@ object ChatBackups {
             message.put("replyCharacterId", turn.replyCharacterId)
             if (turn.bookmarked) message.put("bookmarked", true)
             if (turn.excludedFromContext) message.put("excludedFromContext", true)
+            if (turn.loreActivations.isNotEmpty()) {
+                require(turn.role == "assistant")
+                message.put("loreActivations", turn.loreActivations.toLoreTimingJson())
+                hasLoreTiming = true
+            }
             if (turn.images.isNotEmpty()) {
                 imageBytes += turn.images.single().size
                 checkChatImageCapacity(imageBytes)
@@ -356,6 +369,7 @@ object ChatBackups {
         val memory = backup.memory.takeIf(String::isNotBlank)
         val userPersona = backup.userPersona.takeIf(String::isNotBlank)
         val version = when {
+            hasLoreTiming -> LORE_TIMING_VERSION
             !backup.promptOverrides.isEmpty -> PROMPT_OVERRIDES_VERSION
             backup.authorNote != null -> AUTHOR_NOTE_VERSION
             backup.turns.any { it.role == "assistant" && it.images.isNotEmpty() } -> ASSISTANT_IMAGES_VERSION
@@ -494,6 +508,7 @@ object ChatBackups {
         val alternativeCharacterIds = mutableMapOf<Int, List<String?>>()
         val turns = List(messages.length()) { index ->
             val message = messages.getJSONObject(index)
+            require(!message.has("loreActivations") || version >= LORE_TIMING_VERSION)
             val turn = readTurn(message)
             if (version >= REPLY_VARIANTS_VERSION && message.has("alternatives")) {
                 val replies = message.getJSONArray("alternatives")
@@ -549,7 +564,9 @@ object ChatBackups {
             require(!manifest.has("authorNote"))
             null
         }
-        val promptOverrides = if (version == PROMPT_OVERRIDES_VERSION) {
+        val promptOverrides = if (version == PROMPT_OVERRIDES_VERSION ||
+            version >= LORE_TIMING_VERSION && manifest.has("promptOverrides")
+        ) {
             manifest.getJSONObject("promptOverrides").readChatPromptOverrides().also { require(!it.isEmpty) }
         } else {
             require(!manifest.has("promptOverrides"))
@@ -557,7 +574,7 @@ object ChatBackups {
         }
         val preferredReplyCharacterId = when (version) {
             PREFERRED_REPLY_CHARACTER_VERSION -> manifest.get("preferredReplyCharacterId") as String
-            in SAVED_REPLY_CHARACTERS_VERSION..PROMPT_OVERRIDES_VERSION ->
+            in SAVED_REPLY_CHARACTERS_VERSION..LORE_TIMING_VERSION ->
                 if (manifest.has("preferredReplyCharacterId")) manifest.get("preferredReplyCharacterId") as String else null
             else -> {
                 require(!manifest.has("preferredReplyCharacterId"))
@@ -606,7 +623,7 @@ object ChatBackups {
     private fun decodeManifest(bytes: ByteArray): JSONObject {
         val manifest = JSONObject(bytes.decodeToString(throwOnInvalidSequence = true))
         val version = manifest.get("version")
-        require(manifest.get("format") == FORMAT && version is Int && version in 1..PROMPT_OVERRIDES_VERSION)
+        require(manifest.get("format") == FORMAT && version is Int && version in 1..LORE_TIMING_VERSION)
         return manifest
     }
 
@@ -620,11 +637,16 @@ object ChatBackups {
         val speakerName = normalizedSpeaker(message.opt("speakerName"))
         val id = if (message.isNull("replyCharacterId")) null else message.get("replyCharacterId") as String
         require(id == null || role == "assistant" && speakerName != null && replyCharacterIdPattern.matches(id))
+        val loreActivations = if (message.has("loreActivations")) {
+            require(role == "assistant")
+            message.getJSONArray("loreActivations").readLoreReplyActivations().also { require(it.isNotEmpty()) }
+        } else emptyList()
         return ChatTurn(
             role, content, speakerName,
             bookmarked = message.opt("bookmarked") == true,
             replyCharacterId = id,
             excludedFromContext = message.opt("excludedFromContext") == true,
+            loreActivations = loreActivations,
         )
     }
 

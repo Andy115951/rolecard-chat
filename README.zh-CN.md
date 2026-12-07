@@ -132,6 +132,8 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 在「更多规则 → 触发所需消息数」可以设置会话达到多少条消息后，条目才开始匹配。开场白和本次发送的消息都会计数。应用会先统计可带入上下文的消息，再按历史长度上限裁剪发送内容。留空或填 `0` 可取消延迟。独立世界书和卡内世界书在导入、编辑、导出及备份时都会保留这项酒馆规则。 [SillyTavern 定时效果](https://docs.sillytavern.app/usage/core-concepts/worldinfo/#timed-effects)
 
+在「更多规则」填写「持续生效消息数」，条目触发后会在指定数量的消息内继续生效。「冷却消息数」从持续生效结束后开始，冷却期间即使命中关键词也会暂停触发。两项留空或填 0 可关闭对应效果。可带入模型上下文的消息都会计数，包括本次发送的草稿。使用该条目的回复保存后，应用会记录触发，这条回复也算一条后续消息。重开会话、从相关回复分支或恢复会话 ZIP 时可继续。请求预览会标出「持续生效」的条目，预览本身不会推进计时。 [SillyTavern 定时效果](https://docs.sillytavern.app/usage/core-concepts/worldinfo/#timed-effects)
+
 在条目的「更多规则」中填写「递归延迟级别」，即可让条目从递归阶段开始匹配，较低级别优先检查。留空或填 `0` 时正常匹配。需要在整本书启用递归扫描，并允许其他条目触发此条目。独立世界书和卡内世界书在导入、编辑和导出时都会保留此规则。[SillyTavern 递归扫描](https://docs.sillytavern.app/usage/core-concepts/worldinfo/#recursive-scanning)
 
 在条目的「更多规则 → 插入位置」里，可以把条目放在示例对话或当前会话作者备注的前后。插在备注旁的条目会沿用备注的触发频率、插入深度和消息角色。

@@ -17,6 +17,7 @@ import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.SillyTavernExportOptions
 import app.nicecard.tavern.ChatGeneration
+import app.nicecard.tavern.LoreReplyActivation
 import app.nicecard.tavern.ChatPreviewAction
 import app.nicecard.tavern.chatPreviewActions
 import app.nicecard.tavern.ChatRequestPreview
@@ -1430,9 +1431,10 @@ internal class DesktopTavern(
             var savedReply = false
             var replySnapshot = nextSnapshot
             var replyName = speakerName
+            var loreActivations = emptyList<LoreReplyActivation>()
             fun replyFragment(fragment: String) = DesktopReplyFragment(
                 previousText?.let { extendReply(it, fragment) } ?: fragment,
-                replacesReply, if (replacesReply) speakerName else replyName, replySnapshot,
+                replacesReply, if (replacesReply) speakerName else replyName, replySnapshot, loreActivations,
             )
             suspend fun discardCheckpoint() = withContext(NonCancellable + Dispatchers.IO) {
                 runCatching { storage.discardReplyCheckpoint(session.summary.id) }
@@ -1494,11 +1496,12 @@ internal class DesktopTavern(
                         replyName = participant.name
                         state.update { it.copy(active = session, partial = "", thinking = false, replyingSpeaker = replyName) }
                     }
-                    val context = withContext(Dispatchers.Default) {
-                        session.prompt().request(
+                    val prepared = withContext(Dispatchers.Default) {
+                        session.prompt().prepareRequest(
                             session.backup.turns, action.generation, replyAs = participant?.card ?: storedCard ?: nextSnapshot?.card,
                         )
                     }
+                    loreActivations = prepared.loreActivations
                     val id = session.summary.id
                     val archiveHash = lazy { storage.replyArchiveHash(id) }
                     var hitOutputLimit = false
@@ -1507,7 +1510,7 @@ internal class DesktopTavern(
                         val checkpoint = replyFragment(fragment)
                         withContext(Dispatchers.IO) { storage.saveReplyCheckpoint(id, archiveHash.value, checkpoint) }
                     }) { publish ->
-                        model.replyUpdates(requireNotNull(connection), context, session.backup.generationSettings).collect { update ->
+                        model.replyUpdates(requireNotNull(connection), prepared.messages, session.backup.generationSettings).collect { update ->
                             when (update) {
                                 ReplyUpdate.Thinking -> state.update { it.copy(thinking = true) }
                                 ReplyUpdate.OutputLimitReached -> hitOutputLimit = true

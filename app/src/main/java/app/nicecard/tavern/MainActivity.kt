@@ -2485,6 +2485,7 @@ private fun ConversationScreen(
                     LoreActivation.Always -> R.string.world_entry_always
                     LoreActivation.Keyword -> R.string.preview_world_keyword
                     LoreActivation.Recursive -> R.string.preview_world_recursive
+                    LoreActivation.Sticky -> R.string.preview_world_sticky
                 })
             },
             historyLimit = { stringResource(R.string.preview_history_limit, it) },
@@ -3123,6 +3124,10 @@ private fun worldInfoLabels(): WorldInfoLabels {
                 recursionDelayLevel = stringResource(R.string.world_rules_recursion_delay),
                 activationDelay = stringResource(R.string.world_rules_activation_delay),
                 activationDelayHint = stringResource(R.string.world_rules_activation_delay_hint),
+                stickyMessages = stringResource(R.string.world_rules_sticky_messages),
+                stickyHint = stringResource(R.string.world_rules_sticky_hint),
+                cooldownMessages = stringResource(R.string.world_rules_cooldown_messages),
+                cooldownHint = stringResource(R.string.world_rules_cooldown_hint),
                 useActivationChance = stringResource(R.string.world_rules_use_chance),
                 activationChance = stringResource(R.string.world_rules_chance),
                 activationChanceHint = stringResource(R.string.world_rules_chance_hint),

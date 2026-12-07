@@ -158,6 +158,10 @@
     <string name="world_rules_triggers_entries">Can trigger other entries</string>
     <string name="world_rules_activation_delay">Minimum messages to activate</string>
     <string name="world_rules_activation_delay_hint">Counts the opening and messages eligible for context. Leave blank or enter 0 for no delay.</string>
+    <string name="world_rules_sticky_messages">Keep active (messages)</string>
+    <string name="world_rules_sticky_hint">Keeps the entry active for this many messages after it triggers. Blank or 0 turns it off.</string>
+    <string name="world_rules_cooldown_messages">Cooldown (messages)</string>
+    <string name="world_rules_cooldown_hint">Blocks the entry for this many messages after it stops being active. Blank or 0 turns it off.</string>
     <string name="world_rules_use_chance">Use activation chance</string>
     <string name="world_rules_chance">Activation chance (%)</string>
     <string name="world_rules_chance_hint">0 skips the entry. 100 includes it whenever it meets the other rules.</string>
@@ -275,6 +279,7 @@
     <string name="preview_untitled_entry">Untitled entry</string>
     <string name="preview_world_keyword">Keyword match</string>
     <string name="preview_world_recursive">Triggered by other entries</string>
+    <string name="preview_world_sticky">Still active</string>
     <string name="preview_close">Close</string>
     <string name="generation_deepseek_thinking">DeepSeek thinking</string>
     <string name="generation_deepseek_thinking_hint">Thinking can take longer. DeepSeek applies the temperature setting when thinking is off.</string>
