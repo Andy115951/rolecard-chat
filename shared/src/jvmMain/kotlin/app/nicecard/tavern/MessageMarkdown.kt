@@ -36,14 +36,17 @@ sealed interface MessageBlock {
     data object Divider : MessageBlock
 }
 
-object MessageMarkdown {
-    private val parser = Parser.builder().maxOpenBlockParsers(64).maxInlineNesting(64).build()
+private val messageParser = Parser.builder().maxOpenBlockParsers(64).maxInlineNesting(64).build()
 
+// Old imports can contain messages larger than a typical model reply.
+internal fun parseMessageMarkdown(text: String): Node? =
+    if (text.length <= 128_000) messageParser.parse(text) else null
+
+object MessageMarkdown {
     fun render(text: String): List<MessageBlock> {
-        // Old imports can contain messages larger than a typical model reply.
-        if (text.length > 128_000) return listOf(MessageBlock.Text(text))
+        val document = parseMessageMarkdown(text) ?: return listOf(MessageBlock.Text(text))
         val blocks = buildList {
-            for (node in parser.parse(text).children()) appendBlock(node)
+            for (node in document.children()) appendBlock(node)
         }
         return blocks.ifEmpty { listOf(MessageBlock.Text(text)) }
     }
@@ -89,21 +92,21 @@ object MessageMarkdown {
             is StrongEmphasis -> MessageStyle.Strong
             is Emphasis -> MessageStyle.Emphasis
             is Code -> MessageStyle.Code
-            is Link -> webUrl(node.destination)?.let { MessageStyle.Link(it) }
+            is Link -> messageWebUrl(node.destination)?.let { MessageStyle.Link(it) }
             else -> null
         }
         if (style != null && text.length > start) spans += MessageSpan(start, text.length, style)
     }
 
-    private fun webUrl(destination: String): String? {
-        if (!destination.startsWith("https://", ignoreCase = true) &&
-            !destination.startsWith("http://", ignoreCase = true)
-        ) return null
-        if (destination.any { it.isWhitespace() || it.isISOControl() || it == '\\' }) return null
-        val url = destination.toHttpUrlOrNull() ?: return null
-        if (url.encodedUsername.isNotEmpty() || url.encodedPassword.isNotEmpty()) return null
-        return url.toUri().toASCIIString()
-    }
-
     private fun Node.children(): Sequence<Node> = generateSequence(firstChild) { it.next }
+}
+
+internal fun messageWebUrl(destination: String): String? {
+    if (!destination.startsWith("https://", ignoreCase = true) &&
+        !destination.startsWith("http://", ignoreCase = true)
+    ) return null
+    if (destination.any { it.isWhitespace() || it.isISOControl() || it == '\\' }) return null
+    val url = destination.toHttpUrlOrNull() ?: return null
+    if (url.encodedUsername.isNotEmpty() || url.encodedPassword.isNotEmpty()) return null
+    return url.toUri().toASCIIString()
 }

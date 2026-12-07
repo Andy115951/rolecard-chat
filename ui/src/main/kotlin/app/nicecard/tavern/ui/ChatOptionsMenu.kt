@@ -37,7 +37,7 @@ import androidx.compose.ui.window.DialogProperties
 
 internal enum class ChatOption {
     FindMessages, BookmarkedMessages, DeleteMessages, SelectReplyCharacter, ManageSpeakers, ContinueCharacter, NewCharacterChat, CardDetails, EditCharacter, Rename, TogglePin, SaveCharacter, MyRole, ReplyInstructions, Memory, WorldInfo, Generation, StartFresh, RequestPreview,
-    ExportBackup, ExportMarkdown, ExportSillyTavern, ExportSillyTavernGroup, ExportCard, ImportSillyTavern, ToggleArchive, Delete,
+    ExportBackup, ExportMarkdown, ExportHtml, ExportSillyTavern, ExportSillyTavernGroup, ExportCard, ImportSillyTavern, ToggleArchive, Delete,
 }
 
 @Composable
@@ -222,6 +222,7 @@ internal fun ChatOptionsMenu(
                     ChatOptionGroup.Files -> {
                         OptionItem(ChatOption.ExportBackup)
                         OptionItem(ChatOption.ExportMarkdown, available = hasMessages)
+                        OptionItem(ChatOption.ExportHtml, available = hasMessages)
                         OptionItem(ChatOption.ExportSillyTavern, available = hasMessages)
                         if (hasNamedSpeakers) OptionItem(ChatOption.ExportSillyTavernGroup)
                         if (hasCharacter) {

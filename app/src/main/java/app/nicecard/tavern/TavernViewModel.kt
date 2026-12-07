@@ -776,11 +776,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 readBackup(conversation)
             }
             requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).use {
-                val labels = MarkdownExportLabels(
+                val labels = TranscriptExportLabels(
                     title = app.getString(R.string.plain_chat),
                     user = app.getString(R.string.you),
                     assistant = app.getString(R.string.assistant),
                     image = app.getString(R.string.chat_image),
+                    language = app.resources.configuration.locales[0]?.toLanguageTag() ?: "en",
                 )
                 ChatExports.write(it, backup, format, labels, includeSillyTavernMemory = includeMemory)
             }
@@ -789,6 +790,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             ChatExportFormat.Backup -> R.string.backup_exported
             ChatExportFormat.SillyTavern, ChatExportFormat.SillyTavernGroup -> R.string.sillytavern_exported
             ChatExportFormat.Markdown -> R.string.markdown_exported
+            ChatExportFormat.Html -> R.string.chat_html_exported
             ChatExportFormat.OriginalCard -> R.string.card_exported
         }
         mutable.update { it.copy(notice = notice) }

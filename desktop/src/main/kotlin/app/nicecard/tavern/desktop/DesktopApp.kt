@@ -1256,7 +1256,7 @@ private fun ColumnScope.ChatPane(
                         ChatOption.WorldInfo -> { focus.clearFocus(); worldInfoOpen = true }
                         ChatOption.ToggleArchive -> tavern.setArchived(!active.summary.isArchived)
                         ChatOption.Delete -> confirmingDeletion = true
-                        ChatOption.ExportBackup, ChatOption.ExportMarkdown, ChatOption.ExportSillyTavern,
+                        ChatOption.ExportBackup, ChatOption.ExportMarkdown, ChatOption.ExportHtml, ChatOption.ExportSillyTavern,
                         ChatOption.ExportSillyTavernGroup,
                         ChatOption.ExportCard, ChatOption.ImportSillyTavern -> transferChat(option, tavern, active, includeMemory)
                     }
@@ -2788,6 +2788,7 @@ private fun chatOptionLabel(option: ChatOption, session: SessionSummary): String
     ChatOption.ExportSillyTavern -> tr("Export SillyTavern solo chat", "导出酒馆单聊")
     ChatOption.ExportSillyTavernGroup -> tr("Export SillyTavern group chat", "导出酒馆群聊")
     ChatOption.ExportMarkdown -> tr("Export Markdown", "导出 Markdown")
+    ChatOption.ExportHtml -> tr("Export HTML (with images)", "导出 HTML（含图片）")
     ChatOption.ExportCard -> tr("Export character card", "导出角色卡")
     ChatOption.ImportSillyTavern -> tr("Import SillyTavern chat", "导入酒馆聊天")
     ChatOption.ToggleArchive -> if (session.isArchived) tr("Move to chats", "移回会话列表") else tr("Archive chat", "归档会话")
@@ -2977,6 +2978,10 @@ private fun transferChat(option: ChatOption, tavern: DesktopTavern, active: Desk
             title, FileNameExtensionFilter("Markdown", "md", "markdown"),
             ChatExports.markdownFilename(active.summary.title),
         )?.let { tavern.export(it, ChatExportFormat.Markdown) }
+        ChatOption.ExportHtml -> chooseFile(
+            title, FileNameExtensionFilter("HTML", "html", "htm"),
+            ChatExports.htmlFilename(active.summary.title),
+        )?.let { tavern.export(it, ChatExportFormat.Html) }
         ChatOption.ImportSillyTavern -> tavern.importConversations(
             choosePaths(title, sillyTavernHistoryFilter(), multiple = true), withCurrentCard = true,
         )

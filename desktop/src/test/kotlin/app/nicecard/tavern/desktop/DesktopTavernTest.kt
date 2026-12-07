@@ -1970,6 +1970,14 @@ class DesktopTavernTest {
             assertTrue(markdown.contains("> Where is the garden?") && markdown.contains("> Follow the stone path."))
             assertFalse("Walk past the gate." in markdown)
             assertFalse("An unsent fictional draft" in markdown)
+
+            val htmlPath = root.resolve("garden.html")
+            tavern.export(htmlPath, ChatExportFormat.Html)
+            withTimeout(5_000) { tavern.state.first { !it.busy && Files.exists(htmlPath) } }
+            val html = Files.readString(htmlPath)
+            assertTrue("<p>Where is the garden?</p>" in html && "<p>Follow the stone path.</p>" in html)
+            assertFalse("Walk past the gate." in html)
+            assertFalse("An unsent fictional draft" in html)
             assertEquals("An unsent fictional draft", tavern.state.value.draft)
             assertEquals(chat.summary.id, tavern.state.value.active?.summary?.id)
         } finally {

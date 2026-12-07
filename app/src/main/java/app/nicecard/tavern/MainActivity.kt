@@ -456,6 +456,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
             ChatExportFormat.SillyTavern -> "application/octet-stream" to "nicecard-conversation.jsonl"
             ChatExportFormat.SillyTavernGroup -> "application/octet-stream" to "nicecard-group-chat.jsonl"
             ChatExportFormat.Markdown -> "text/markdown" to ChatExports.markdownFilename(conversation.title)
+            ChatExportFormat.Html -> "text/html" to ChatExports.htmlFilename(conversation.title)
             ChatExportFormat.OriginalCard -> cardExportTarget(tavern.cardFormat(conversation))
         }
         createDocument.launch(exportDocument(mime, filename))
@@ -1579,6 +1580,7 @@ private fun ConversationScreen(
                             ChatOption.ExportSillyTavern -> export(ChatExportFormat.SillyTavern, includeMemory)
                             ChatOption.ExportSillyTavernGroup -> export(ChatExportFormat.SillyTavernGroup, includeMemory)
                             ChatOption.ExportMarkdown -> export(ChatExportFormat.Markdown, false)
+                            ChatOption.ExportHtml -> export(ChatExportFormat.Html, false)
                             ChatOption.ExportCard -> export(ChatExportFormat.OriginalCard, false)
                             ChatOption.ImportSillyTavern -> importHistory()
                             ChatOption.ToggleArchive -> tavern.setArchived(!chat.conversation.isArchived)
@@ -2633,6 +2635,7 @@ private fun chatOptionLabel(option: ChatOption, conversation: Conversation): Int
     ChatOption.ExportSillyTavern -> R.string.export_sillytavern_history
     ChatOption.ExportSillyTavernGroup -> R.string.export_sillytavern_group_history
     ChatOption.ExportMarkdown -> R.string.export_markdown
+    ChatOption.ExportHtml -> R.string.export_chat_html
     ChatOption.ExportCard -> R.string.export_card
     ChatOption.ImportSillyTavern -> R.string.import_sillytavern_history
     ChatOption.ToggleArchive -> if (conversation.isArchived) R.string.unarchive_chat else R.string.archive_chat

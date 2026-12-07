@@ -8,21 +8,30 @@ internal const val SILLY_TAVERN_SPEAKER_KEY = "nicecard_speaker_name"
 internal const val SILLY_TAVERN_MEMORY_KEY = "memory"
 private const val SILLY_TAVERN_GROUP_HEADER_NAME = "unused"
 
-enum class ChatExportFormat { Backup, SillyTavern, SillyTavernGroup, Markdown, OriginalCard }
+enum class ChatExportFormat { Backup, SillyTavern, SillyTavernGroup, Markdown, Html, OriginalCard }
 
-data class MarkdownExportLabels(
+data class TranscriptExportLabels(
     val title: String = "Chat",
     val user: String = "You",
     val assistant: String = "Assistant",
     val image: String = "Image attached",
+    val language: String = "en",
 )
+
+internal class TranscriptNames(backup: ChatBackup, labels: TranscriptExportLabels) {
+    val title = backup.title.orEmpty().ifBlank { labels.title }
+    private val assistant = backup.originalCard?.let { CharacterCards.read(it).name }.orEmpty().ifBlank { labels.assistant }
+    private val user = backup.userName.ifBlank { labels.user }
+
+    fun speaker(turn: ChatTurn): String = turn.speakerName ?: if (turn.role == "user") user else assistant
+}
 
 object ChatExports {
     fun write(
         destination: OutputStream,
         backup: ChatBackup,
         format: ChatExportFormat,
-        markdownLabels: MarkdownExportLabels = MarkdownExportLabels(),
+        labels: TranscriptExportLabels = TranscriptExportLabels(),
         includeSillyTavernMemory: Boolean = false,
     ) {
         when (format) {
@@ -30,27 +39,30 @@ object ChatExports {
             ChatExportFormat.SillyTavern, ChatExportFormat.SillyTavernGroup -> writeSillyTavern(
                 destination, backup, group = format == ChatExportFormat.SillyTavernGroup, includeMemory = includeSillyTavernMemory,
             )
-            ChatExportFormat.Markdown -> writeMarkdown(destination, backup, markdownLabels)
+            ChatExportFormat.Markdown -> writeMarkdown(destination, backup, labels)
+            ChatExportFormat.Html -> ChatHtmlExport.write(destination, backup, labels)
             ChatExportFormat.OriginalCard -> destination.write(requireNotNull(backup.originalCard))
         }
     }
 
-    fun markdownFilename(title: String): String {
+    fun markdownFilename(title: String): String = transcriptFilename(title, "md")
+
+    fun htmlFilename(title: String): String = transcriptFilename(title, "html")
+
+    private fun transcriptFilename(title: String, extension: String): String {
         val name = cleanConversationTitle(title).map {
             if (it in "\\/:*?\"<>|" || it.isISOControl()) '_' else it
         }.joinToString("").trim('.', ' ')
-        return name.ifBlank { "nicecard-conversation" } + ".md"
+        return name.ifBlank { "nicecard-conversation" } + "." + extension
     }
 
-    private fun writeMarkdown(destination: OutputStream, backup: ChatBackup, labels: MarkdownExportLabels) {
+    private fun writeMarkdown(destination: OutputStream, backup: ChatBackup, labels: TranscriptExportLabels) {
         require(backup.turns.isNotEmpty())
-        val title = backup.title.orEmpty().ifBlank { labels.title }
-        val assistant = backup.originalCard?.let { CharacterCards.read(it).name }.orEmpty().ifBlank { labels.assistant }
-        val user = backup.userName.ifBlank { labels.user }
+        val names = TranscriptNames(backup, labels)
         destination.bufferedWriter(Charsets.UTF_8).use { writer ->
-            writer.append("# ").append(title.markdownLabel()).appendLine()
+            writer.append("# ").append(names.title.markdownLabel()).appendLine()
             for (turn in backup.turns) {
-                val speaker = turn.speakerName ?: if (turn.role == "user") user else assistant
+                val speaker = names.speaker(turn)
                 writer.appendLine().append("**").append(speaker.markdownLabel()).append("**").appendLine().appendLine()
                 if (turn.images.isNotEmpty()) writer.append("> [").append(labels.image).appendLine("]")
                 if (turn.content.isEmpty() && turn.images.isNotEmpty()) continue

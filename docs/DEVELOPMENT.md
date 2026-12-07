@@ -26,6 +26,8 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 
 ## Cross-platform preview acceptance
 
+- Export a fictional chat with an attached picture, a picture-only reply, Markdown, and an unselected reply version using **Export HTML (with images)**. Open the file offline and check the selected messages and embedded pictures. Check that raw HTML in a message displays as text and that Markdown images load no external resources.
+
 - Copy a fictional picture from another app, then paste it into a chat with an unsent caption. Check the preview and reopen the chat. Try again with plain text on the clipboard, and verify that the previous caption and image are still there. On Mac, also paste a single copied PNG or JPEG file.
 
 - Favorite one of two fictional saved cards. Check the order in the character library and the group chat picker. Edit the card, restart, then export and restore the full library in an empty data directory. Check that the favorite is still marked, then remove it through the card menu. Restoring a duplicate must keep the local card’s favorite status.

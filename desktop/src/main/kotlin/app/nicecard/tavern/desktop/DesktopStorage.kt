@@ -16,7 +16,7 @@ import app.nicecard.tavern.ChatLibrary
 import app.nicecard.tavern.GenerationSettings
 import app.nicecard.tavern.LibraryBackupOverview
 import app.nicecard.tavern.LibraryChat
-import app.nicecard.tavern.MarkdownExportLabels
+import app.nicecard.tavern.TranscriptExportLabels
 import app.nicecard.tavern.MessageSearchMatch
 import app.nicecard.tavern.SavedCharacterCards
 import app.nicecard.tavern.SavedGenerationPresets
@@ -288,13 +288,14 @@ internal class DesktopStorage(private val root: Path) {
     }.isSuccess
 
     fun export(file: Path, backup: ChatBackup, format: ChatExportFormat, includeMemory: Boolean = false) {
-        val markdownLabels = MarkdownExportLabels(
+        val labels = TranscriptExportLabels(
             title = tr("Free chat", "自由聊天"),
             user = tr("You", "你"),
             assistant = tr("Assistant", "助手"),
             image = tr("Image attached", "已添加的图片"),
+            language = java.util.Locale.getDefault().toLanguageTag(),
         )
-        writeAtomically(file) { ChatExports.write(it, backup, format, markdownLabels, includeSillyTavernMemory = includeMemory) }
+        writeAtomically(file) { ChatExports.write(it, backup, format, labels, includeSillyTavernMemory = includeMemory) }
     }
 
     suspend fun worldInfoSources(excluding: UUID): List<WorldInfoSource> {

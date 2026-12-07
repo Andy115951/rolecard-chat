@@ -580,6 +580,7 @@
     <string name="export_sillytavern_group_history">导出酒馆群聊</string>
     <string name="export_sillytavern_history">导出酒馆单聊</string>
     <string name="export_markdown">导出 Markdown</string>
+    <string name="export_chat_html">导出 HTML（含图片）</string>
     <string name="export_card">导出角色卡</string>
     <string name="chat_import_result_title">聊天导入结果</string>
     <string name="chat_import_result_summary">已导入 %1$d 个 · 已跳过 %2$d 个</string>
@@ -593,6 +594,7 @@
     <string name="sillytavern_export_continue">继续保存</string>
     <string name="sillytavern_exported">酒馆聊天已保存。</string>
     <string name="markdown_exported">Markdown 文件已保存。</string>
+    <string name="chat_html_exported">聊天网页已保存。</string>
     <string name="export_library">导出资料库备份</string>
     <string name="export_full_library">导出整个资料库</string>
     <string name="choose_chats_to_export">选择要导出的会话</string>
