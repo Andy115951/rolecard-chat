@@ -79,6 +79,7 @@ import app.nicecard.tavern.EmbeddedLoreEdit
 import app.nicecard.tavern.WorldInfoSettings
 import app.nicecard.tavern.freshSetup
 import app.nicecard.tavern.withOpening
+import app.nicecard.tavern.withAdditionalWorldBook
 import app.nicecard.tavern.withUserRole
 import app.nicecard.tavern.withSavedReplyCharacter
 import app.nicecard.tavern.withoutSavedReplyCharacter
@@ -490,6 +491,25 @@ internal class DesktopTavern(
             val source = book.open()
             if (merge) requireNotNull(world).withEntriesFrom(source) else source
         }
+
+    fun attachWorldBook(book: SavedWorldBook, onSaved: () -> Unit) =
+        changeAdditionalWorldBooks(onSaved) { it.withAdditionalWorldBook(book.open()) }
+
+    fun detachWorldBook(name: String) = changeAdditionalWorldBooks(onSaved = {}) { books ->
+        books.filterNot { it.name == name }
+    }
+
+    private fun changeAdditionalWorldBooks(onSaved: () -> Unit, change: (List<WorldInfo>) -> List<WorldInfo>) {
+        val session = state.value.active ?: return
+        work(savedWorldBooksError()) {
+            val updated = withContext(Dispatchers.IO) {
+                storage.save(session, session.backup.copy(additionalWorldBooks = change(session.backup.additionalWorldBooks)))
+            }
+            state.update { it.copy(active = updated) }
+            refresh()
+            onSaved()
+        }
+    }
 
     fun removeWorldInfo() {
         val session = state.value.active?.takeIf { it.backup.worldInfo != null } ?: return

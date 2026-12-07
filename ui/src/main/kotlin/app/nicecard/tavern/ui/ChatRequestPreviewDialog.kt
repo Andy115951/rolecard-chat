@@ -142,7 +142,7 @@ internal fun ChatRequestPreviewDialog(
                             if (worldInfoExpanded) {
                                 items(entries) { entry ->
                                     val source = if (entry.fromCard) labels.cardWorldInfo
-                                    else data.worldInfoName ?: labels.attachedWorldInfo
+                                    else entry.bookName ?: data.worldInfoName ?: labels.attachedWorldInfo
                                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(
                                             entry.title.ifBlank { labels.untitledEntry },

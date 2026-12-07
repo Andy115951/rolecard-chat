@@ -42,6 +42,7 @@ object ChatImports {
         readSillyTavern(source, filename, requireNotNull(character.originalCard)).copy(
             userName = character.userName,
             worldInfo = character.worldInfo,
+            additionalWorldBooks = character.additionalWorldBooks,
             userPersona = character.userPersona,
             replyInstructions = character.replyInstructions,
         )

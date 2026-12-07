@@ -205,6 +205,12 @@
     <string name="saved_world_book_saved">World book saved.</string>
     <string name="saved_world_book_replace">Replace saved copy</string>
     <string name="saved_world_book_save_hint">Save a copy for use in other chats.</string>
+    <string name="world_book_attach">Add as another book</string>
+    <string name="world_book_refresh_attachment">Update this chat’s copy</string>
+    <string name="world_book_attachment_limit">This chat already has eight additional books.</string>
+    <string name="world_books_attached">Additional books in this chat</string>
+    <string name="world_book_detach">Detach</string>
+    <string name="world_book_detach_named">Detach %1$s from this chat</string>
     <string name="saved_world_book_apply">Use in this chat</string>
     <string name="saved_world_book_default">Default for new chats</string>
     <string name="saved_world_book_set_default">Set as default for new chats</string>

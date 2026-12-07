@@ -154,7 +154,7 @@ data class LoreEntry(
 
 enum class LoreActivation { Always, Keyword, Recursive, Sticky }
 
-data class IncludedLore(val title: String, val fromCard: Boolean, val activation: LoreActivation)
+data class IncludedLore(val title: String, val fromCard: Boolean, val activation: LoreActivation, val bookName: String? = null)
 
 sealed interface LorePosition {
     data object BeforeCharacter : LorePosition
@@ -190,6 +190,8 @@ data class LoreBook(
     val recursive: Boolean,
     val tokenBudget: Int = 0,
 )
+
+data class NamedLoreBook(val name: String, val lore: LoreBook)
 
 data class ChatTurn(
     val role: String,
@@ -237,7 +239,7 @@ private const val DEFAULT_ROLEPLAY_PROMPT = "Roleplay as {{char}}. Stay in chara
 
 private class LoreMatch(
     val entry: LoreEntry,
-    val fromCard: Boolean,
+    val source: LoreBookSource,
     val indexInBook: Int,
     val sticky: Boolean,
     private val context: LoreScan,
@@ -254,7 +256,7 @@ private class LoreMatch(
             entry.alwaysOn -> LoreActivation.Always
             else -> LoreActivation.Keyword
         }
-        return IncludedLore(title, fromCard, activation)
+        return IncludedLore(title, source.fromCard, activation, source.name)
     }
 
     private var incomplete = false
@@ -338,20 +340,18 @@ private class LoreScan(
     private val macros: CardMacros,
     val generation: ChatGeneration,
     val authorNoteActive: Boolean,
-    attachedBudget: Int,
 ) {
-    private val attachedLoreBudget = attachedBudget.takeIf { it > 0 }?.let(::LoreBudget)
-    private val cardLoreBudget = card?.loreTokenBudget?.takeIf { it > 0 }?.let(::LoreBudget)
-
-    val skippedByBudget: Int
-        get() = (attachedLoreBudget?.skipped ?: 0) + (cardLoreBudget?.skipped ?: 0)
+    var skippedByBudget = 0
+        private set
 
     fun matchesSpeaker(entry: LoreEntry): Boolean = entry.speakerFilter.allows(card)
 
     fun fitsBudget(match: LoreMatch): Boolean {
-        val budget = if (match.fromCard) cardLoreBudget else attachedLoreBudget
+        val budget = match.source.budget
         if (budget == null || match.entry.ignoreBudget) return true
-        return budget.include(resolve(match.entry.content.trim()).trim())
+        val included = budget.include(resolve(match.entry.content.trim()).trim())
+        if (!included) skippedByBudget++
+        return included
     }
     private val historyByDepth = mutableMapOf<Int, String>()
     private val sources = mutableMapOf<LoreSource, String>()
@@ -395,7 +395,7 @@ private class LoreScan(
         if (match.sticky || percent == 100.0) return true
         if (percent == 0.0) return false
 
-        val entrySalt = match.indexInBook.toLong() * 2 + if (match.fromCard) 1 else 0
+        val entrySalt = match.indexInBook.toLong() * 2 + match.source.chanceSalt
         val seed = (requestSeed.toLong() shl 32) xor entrySalt
         return Random(seed).nextDouble(100.0) < percent
     }
@@ -407,7 +407,7 @@ private class LoreScan(
     }
 
     fun find(regex: LoreRegex, text: String): Boolean? {
-        // Bound the combined work across both books and recursive passes.
+        // Bound the combined work across all books and recursive passes.
         val cost = text.length * regex.size
         if (cost > regexBudget) return null
         regexBudget -= cost
@@ -431,18 +431,12 @@ private class LoreScan(
 }
 
 private class LoreBudget(private var remaining: Int) {
-    var skipped = 0
-        private set
-
     fun include(content: String): Boolean {
         // Model tokenizers vary. Count ASCII at roughly four characters per token and
         // non-ASCII more conservatively, so short CJK text also uses the budget.
         val ascii = content.count { it.code <= 127 }
         val estimatedTokens = (ascii + 3) / 4 + content.length - ascii
-        if (estimatedTokens > remaining) {
-            skipped++
-            return false
-        }
+        if (estimatedTokens > remaining) return false
         remaining -= estimatedTokens
         return true
     }
@@ -450,7 +444,14 @@ private class LoreBudget(private var remaining: Int) {
 
 private enum class ActiveLoreTiming { Sticky, Cooldown }
 
-private fun LoreBook.scan(context: LoreScan, fromCard: Boolean): LoreBookScan {
+private class LoreBookSource(book: LoreBook, val fromCard: Boolean, val name: String?) {
+    val budget = book.tokenBudget.takeIf { it > 0 }?.let(::LoreBudget)
+    val chanceSalt: Long = name?.let { (it.hashCode().toLong() and 0xffffffffL) shl 16 }
+        ?: if (fromCard) 1L else 0L
+}
+
+private fun LoreBook.scan(context: LoreScan, fromCard: Boolean, name: String? = null): LoreBookScan {
+    val source = LoreBookSource(this, fromCard, name)
     val matches = entries.mapIndexedNotNull { index, entry ->
         if (entry.content.isBlank() || entry.activationDelay > context.messageCount) return@mapIndexedNotNull null
         if (!context.matchesSpeaker(entry)) return@mapIndexedNotNull null
@@ -463,17 +464,17 @@ private fun LoreBook.scan(context: LoreScan, fromCard: Boolean): LoreBookScan {
         val timing = context.timingOf(entry)
         if (timing == ActiveLoreTiming.Cooldown) return@mapIndexedNotNull null
         val depth = entry.scanDepth ?: scanDepth
-        LoreMatch(entry, fromCard, index, timing == ActiveLoreTiming.Sticky, context).apply {
+        LoreMatch(entry, source, index, timing == ActiveLoreTiming.Sticky, context).apply {
             if (!sticky && depth > 0 && (!entry.alwaysOn || entry.inclusion.groups.isNotEmpty())) {
                 scan(context.messages(depth))
                 entry.matchSources.forEach { scan(context.source(it)) }
             }
         }
     }
-    return LoreBookScan(matches, recursive)
+    return LoreBookScan(source, matches, recursive)
 }
 
-private class LoreBookScan(val matches: List<LoreMatch>, recursive: Boolean) {
+private class LoreBookScan(private val source: LoreBookSource, val matches: List<LoreMatch>, recursive: Boolean) {
     val initial = matches.filter { (it.sticky || it.entry.recursionDelayLevel == 0) && it.active }
     private val pending = if (recursive) {
         val initialMatches = initial.toSet()
@@ -486,7 +487,7 @@ private class LoreBookScan(val matches: List<LoreMatch>, recursive: Boolean) {
     fun recurse(activated: List<LoreMatch>, context: LoreScan): List<LoreMatch> {
         if (!canRecurse) return emptyList()
         val sources = activated.mapNotNull { match ->
-            match.entry.content.takeUnless { match.entry.preventRecursion }
+            match.entry.content.takeIf { match.source === source && !match.entry.preventRecursion }
                 ?.let(context::resolve)?.takeIf(String::isNotBlank)
         }
         if (sources.isEmpty()) {
@@ -514,25 +515,28 @@ private class LoreBookScan(val matches: List<LoreMatch>, recursive: Boolean) {
 
 private fun activeLore(
     context: LoreScan,
-    attachedBook: LoreBook?,
+    primaryBook: LoreBook?,
+    additionalBooks: List<NamedLoreBook>,
     card: CharacterCard?,
 ): List<LoreMatch> {
-    val activated = mutableSetOf<LoreMatch>()
+    val primary = primaryBook?.scan(context, fromCard = false)
+    val embedded = card?.let {
+        LoreBook(it.lore, it.scanDepth, it.recursiveLore, it.loreTokenBudget).scan(context, fromCard = true)
+    }
+    val additional = additionalBooks.map { it.lore.scan(context, fromCard = false, name = it.name) }
+    val books = listOfNotNull(primary, embedded) + additional
     val usedGroups = mutableSetOf<String>()
-    val attached = attachedBook?.scan(context, fromCard = false)
-    val embedded = card?.let { LoreBook(it.lore, it.scanDepth, it.recursiveLore).scan(context, fromCard = true) }
 
-    // Keep each book's recursive text local. Group winners are shared across both books.
-    var current = activateLoreMatches(attached?.initial.orEmpty() + embedded?.initial.orEmpty(), usedGroups, context)
-    activated.addAll(current)
-    while (attached?.canRecurse == true || embedded?.canRecurse == true) {
-        val next = attached?.recurse(current.filterNot(LoreMatch::fromCard), context).orEmpty() +
-            embedded?.recurse(current.filter(LoreMatch::fromCard), context).orEmpty()
+    // Recursive text stays inside its book. Inclusion groups share a winner across the request.
+    var current = activateLoreMatches(books.flatMap(LoreBookScan::initial), usedGroups, context)
+    val activated = current.toMutableSet()
+    while (books.any(LoreBookScan::canRecurse)) {
+        val next = books.flatMap { it.recurse(current, context) }
         current = activateLoreMatches(next, usedGroups, context)
         activated.addAll(current)
     }
-    return (embedded?.matches.orEmpty() + attached?.matches.orEmpty()).filter { it in activated }
-        .sortedBy { it.entry.order }
+    return (listOfNotNull(embedded, primary) + additional).flatMap(LoreBookScan::matches)
+        .filter { it in activated }.sortedBy { it.entry.order }
 }
 
 private fun activateLoreMatches(
@@ -786,6 +790,7 @@ fun chatContext(
     onHistoryWindow: ((ChatHistoryWindow) -> Unit)? = null,
     onTimedLoreActivated: ((String) -> Unit)? = null,
     onLoreBudgetSkipped: ((Int) -> Unit)? = null,
+    additionalWorldBooks: List<NamedLoreBook> = emptyList(),
 ): List<ChatTurn> {
     val (recent, shortenedFirst) = recentHistory(history, historyLength.characters)
     val eligibleMessageCount = history.count(ChatTurn::includedInModelHistory)
@@ -816,9 +821,9 @@ fun chatContext(
     }
     val scan = LoreScan(
         recent, history, eligibleMessageCount, card, macros, generation,
-        authorNoteActive = noteText != null, attachedBudget = worldInfo?.tokenBudget ?: 0,
+        authorNoteActive = noteText != null,
     )
-    val activeLore = activeLore(scan, worldInfo, card)
+    val activeLore = activeLore(scan, worldInfo, additionalWorldBooks, card)
     onLoreBudgetSkipped?.invoke(scan.skippedByBudget)
     val recordLore: (LoreMatch) -> Unit = { match ->
         onLoreIncluded?.invoke(match.included())

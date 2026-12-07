@@ -2715,9 +2715,12 @@ private fun ConversationScreen(
             remove = { book, done -> tavern.removeWorldBook(book, done) },
             setDefault = { book, done -> tavern.setDefaultWorldBook(book, done) },
             apply = tavern::applyWorldBook,
+            attach = tavern::attachWorldBook,
             error = state.error?.takeIf { it == R.string.error_saved_world_books || it == R.string.error_world_info_merge }
                 ?.let { stringResource(it) },
         ),
+        attachedNames = chat.additionalWorldBooks.map(WorldInfo::name),
+        detachBook = { tavern.detachWorldBook(it) },
         remove = { worldInfoOpen = false; tavern.removeWorldInfo() },
         close = { worldInfoOpen = false },
         embedded = chat.card?.let { card ->
@@ -3043,6 +3046,9 @@ private fun worldInfoLabels(): WorldInfoLabels {
             replaceSaved = stringResource(R.string.saved_world_book_replace),
             saveHint = stringResource(R.string.saved_world_book_save_hint),
             apply = stringResource(R.string.saved_world_book_apply),
+            attach = stringResource(R.string.world_book_attach),
+            refreshAttachment = stringResource(R.string.world_book_refresh_attachment),
+            attachmentLimit = stringResource(R.string.world_book_attachment_limit),
             defaultBook = stringResource(R.string.saved_world_book_default),
             setDefault = stringResource(R.string.saved_world_book_set_default),
             clearDefault = stringResource(R.string.saved_world_book_clear_default),
@@ -3053,6 +3059,9 @@ private fun worldInfoLabels(): WorldInfoLabels {
             unavailable = stringResource(R.string.error_saved_world_books),
         ),
         title = stringResource(R.string.world_info),
+        attachedBooks = stringResource(R.string.world_books_attached),
+        detachBook = stringResource(R.string.world_book_detach),
+        detachBookDescription = { context.getString(R.string.world_book_detach_named, it) },
         embedded = EmbeddedWorldInfoLabels(
             title = stringResource(R.string.embedded_world_info),
             scope = stringResource(R.string.embedded_world_info_scope),

@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
@@ -30,6 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import app.nicecard.tavern.MAX_ADDITIONAL_WORLD_BOOKS
 import app.nicecard.tavern.MAX_CONVERSATION_TITLE_LENGTH
 import app.nicecard.tavern.SavedWorldBook
 import app.nicecard.tavern.WorldInfo
@@ -47,6 +50,9 @@ internal data class SavedWorldBookLabels(
     val replaceSaved: String,
     val saveHint: String,
     val apply: String,
+    val attach: String,
+    val refreshAttachment: String,
+    val attachmentLimit: String,
     val defaultBook: String,
     val setDefault: String,
     val clearDefault: String,
@@ -63,12 +69,14 @@ internal data class SavedWorldBookControls(
     val remove: (SavedWorldBook, () -> Unit) -> Unit,
     val setDefault: (SavedWorldBook?, () -> Unit) -> Unit,
     val apply: (SavedWorldBook, Boolean, () -> Unit) -> Unit,
+    val attach: (SavedWorldBook, () -> Unit) -> Unit,
     val error: String?,
 )
 
 @Composable
 internal fun SavedWorldBookDialog(
     world: WorldInfo?,
+    attachedNames: List<String>,
     labels: WorldInfoLabels,
     controls: SavedWorldBookControls,
     busy: Boolean,
@@ -135,8 +143,20 @@ internal fun SavedWorldBookDialog(
                         modifier = Modifier.fillMaxWidth(),
                         supportingText = { Text(text.saveHint) },
                     )
-                    selected != null -> {
+                    selected != null -> Column(
+                        Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()),
+                    ) {
                         if (world != null) Text(labels.source.mergeDescription)
+                        if (world != null || attachedNames.isNotEmpty()) {
+                            val attached = attachedNames.any { it.equals(selected.name, ignoreCase = true) }
+                            val hasRoom = attached || attachedNames.size < MAX_ADDITIONAL_WORLD_BOOKS
+                            TextButton(
+                                onClick = { controls.attach(selected, done) },
+                                enabled = !busy && hasRoom,
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) { Text(if (attached) text.refreshAttachment else text.attach) }
+                            if (!hasRoom) Text(text.attachmentLimit, style = MaterialTheme.typography.bodySmall)
+                        }
                         TextButton(
                             onClick = {
                                 controls.setDefault(selected.takeUnless(SavedWorldBook::defaultForNewChats)) { revision++ }

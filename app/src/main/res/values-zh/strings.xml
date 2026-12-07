@@ -203,6 +203,12 @@
     <string name="saved_world_book_saved">世界书已保存。</string>
     <string name="saved_world_book_replace">替换已保存的副本</string>
     <string name="saved_world_book_save_hint">保存一份副本，供其他会话使用。</string>
+    <string name="world_book_attach">作为另一本添加</string>
+    <string name="world_book_refresh_attachment">更新此会话的副本</string>
+    <string name="world_book_attachment_limit">此会话已附加八本世界书。</string>
+    <string name="world_books_attached">此会话附加的世界书</string>
+    <string name="world_book_detach">取消附加</string>
+    <string name="world_book_detach_named">从此会话取消附加 %1$s</string>
     <string name="saved_world_book_apply">用于此会话</string>
     <string name="saved_world_book_default">新会话默认</string>
     <string name="saved_world_book_set_default">设为新会话默认</string>

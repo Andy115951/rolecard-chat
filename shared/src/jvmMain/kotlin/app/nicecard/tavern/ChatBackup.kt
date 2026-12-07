@@ -32,6 +32,7 @@ data class ChatBackup(
     val replyRoundOrder: List<String> = emptyList(),
     val authorNote: AuthorNote? = null,
     val promptOverrides: ChatPromptOverrides = ChatPromptOverrides(),
+    val additionalWorldBooks: List<WorldInfo> = emptyList(),
 )
 
 fun ChatBackup.freshSetup(): ChatBackup = ChatBackup(
@@ -46,8 +47,21 @@ fun ChatBackup.freshSetup(): ChatBackup = ChatBackup(
     savedReplyCharacterIds = savedReplyCharacterIds,
     replyRoundOrder = replyRoundOrder,
     promptOverrides = promptOverrides,
+    additionalWorldBooks = additionalWorldBooks,
     replyCharacterCards = replyCharacterCards.filterKeys { it == preferredReplyCharacterId || it in savedReplyCharacterIds },
 )
+
+const val MAX_ADDITIONAL_WORLD_BOOKS = 8
+
+fun List<WorldInfo>.withAdditionalWorldBook(book: WorldInfo): List<WorldInfo> {
+    val sameName = indexOfFirst { it.name.equals(book.name, ignoreCase = true) }
+    if (sameName >= 0) return toMutableList().apply { set(sameName, book) }
+    require(size < MAX_ADDITIONAL_WORLD_BOOKS)
+    return this + book
+}
+
+fun List<WorldInfo>.forPromptAlongside(primary: WorldInfo?): List<NamedLoreBook> =
+    filterNot { primary != null && primary.original.contentEquals(it.original) }.map { NamedLoreBook(it.name, it.lore) }
 
 fun ChatBackup.withUserRole(role: UserRole?): ChatBackup =
     if (role == null) this else copy(userName = role.name, userPersona = role.description)
@@ -252,6 +266,7 @@ object ChatBackups {
     private const val PROMPT_OVERRIDES_VERSION = 15
     private const val LORE_TIMING_VERSION = 16
     private const val MULTIPLE_IMAGES_VERSION = 17
+    private const val ADDITIONAL_WORLD_BOOKS_VERSION = 18
     private const val IMAGES_PREFIX = "images/"
     private const val REPLY_CARDS_PREFIX = "reply-cards/"
     private const val MANIFEST = "conversation.json"
@@ -260,6 +275,10 @@ object ChatBackups {
     private const val CHARX = "card.charx"
     private val cardEntries = setOf(PNG, JSON, CHARX)
     private const val WORLD_INFO = "world-info.json"
+    private const val ADDITIONAL_WORLD_BOOKS = "world-books/"
+
+    private fun additionalWorldBookEntry(index: Int) = "$ADDITIONAL_WORLD_BOOKS$index.json"
+    private val additionalWorldBookEntries = (0 until MAX_ADDITIONAL_WORLD_BOOKS).map(::additionalWorldBookEntry).toSet()
     private const val MAX_METADATA = 16 * 1024 * 1024
     internal const val MAX_TURNS = 20_000
     const val MAX_TURN_CHARS = 256 * 1024
@@ -277,6 +296,9 @@ object ChatBackups {
             zip.entry(MANIFEST, metadata)
             if (filename != null) zip.entry(filename, requireNotNull(card))
             backup.worldInfo?.let { zip.entry(WORLD_INFO, it.original) }
+            backup.additionalWorldBooks.forEachIndexed { index, book ->
+                zip.entry(additionalWorldBookEntry(index), book.original)
+            }
             for ((id, bytes) in replyCards.toSortedMap()) zip.entry("$REPLY_CARDS_PREFIX$id.json", bytes)
             backup.turns.forEachIndexed { index, turn ->
                 turn.images.forEachIndexed { position, image -> zip.entry(imageEntry(index, position), image.jpeg()) }
@@ -388,6 +410,7 @@ object ChatBackups {
         val memory = backup.memory.takeIf(String::isNotBlank)
         val userPersona = backup.userPersona.takeIf(String::isNotBlank)
         val version = when {
+            backup.additionalWorldBooks.isNotEmpty() -> ADDITIONAL_WORLD_BOOKS_VERSION
             backup.turns.any { it.images.size > 1 } -> MULTIPLE_IMAGES_VERSION
             hasLoreTiming -> LORE_TIMING_VERSION
             !backup.promptOverrides.isEmpty -> PROMPT_OVERRIDES_VERSION
@@ -422,6 +445,12 @@ object ChatBackups {
                 backup.title?.let(::cleanConversationTitle)?.takeIf(String::isNotEmpty)?.let { put("title", it) }
                 cleanConversationTitle(backup.userName).takeIf(String::isNotEmpty)?.let { put("userName", it) }
                 backup.worldInfo?.let { put("worldInfoName", it.name) }
+                if (backup.additionalWorldBooks.isNotEmpty()) {
+                    require(backup.additionalWorldBooks.size <= MAX_ADDITIONAL_WORLD_BOOKS)
+                    val names = backup.additionalWorldBooks.map(WorldInfo::name)
+                    require(names.distinctBy(String::lowercase).size == names.size)
+                    put("additionalWorldBookNames", JSONArray(names))
+                }
                 memory?.let { put("memory", it) }
                 userPersona?.let { put("userPersona", it) }
                 backup.replyInstructions.takeIf(String::isNotBlank)?.let { put("replyInstructions", it) }
@@ -482,7 +511,7 @@ object ChatBackups {
                         require(cardEntries.none(entries::containsKey))
                         CharacterCards.MAX_FILE_BYTES
                     }
-                    WORLD_INFO -> WorldInfo.MAX_FILE_BYTES
+                    WORLD_INFO, in additionalWorldBookEntries -> WorldInfo.MAX_FILE_BYTES
                     else -> error("Unexpected backup entry")
                 }
                 require(entry.size in -1L..limit.toLong())
@@ -496,6 +525,19 @@ object ChatBackups {
         val worldInfo = if (version == WORLD_INFO_VERSION || (version >= MEMORY_VERSION && manifest.has("worldInfoName"))) {
             WorldInfo.read(entries.remove(WORLD_INFO) ?: error("Missing world info"), manifest.get("worldInfoName") as String)
         } else null
+        val additionalWorldBooks = if (version == ADDITIONAL_WORLD_BOOKS_VERSION) {
+            val names = manifest.getJSONArray("additionalWorldBookNames")
+            require(names.length() in 1..MAX_ADDITIONAL_WORLD_BOOKS)
+            val seen = mutableSetOf<String>()
+            List(names.length()) { index ->
+                val name = names.get(index) as String
+                val bytes = entries.remove(additionalWorldBookEntry(index)) ?: error("Missing world book")
+                WorldInfo.read(bytes, name).also { require(it.name == name && seen.add(name.lowercase())) }
+            }
+        } else {
+            require(!manifest.has("additionalWorldBookNames"))
+            emptyList()
+        }
         val memory = if (version == MEMORY_VERSION || (version >= USER_PERSONA_VERSION && manifest.has("memory"))) {
             (manifest.get("memory") as String).also {
                 require(it.isNotBlank() && it.length <= MAX_CONVERSATION_MEMORY_LENGTH)
@@ -568,7 +610,9 @@ object ChatBackups {
             turn.copy(images = List(count) { position -> requireNotNull(images.remove(index to position)) })
         }
         require(images.isEmpty())
-        require(turns.any { it.images.size > 1 } == (version == MULTIPLE_IMAGES_VERSION))
+        if (version <= MULTIPLE_IMAGES_VERSION) {
+            require(turns.any { it.images.size > 1 } == (version == MULTIPLE_IMAGES_VERSION))
+        }
         if (version < ASSISTANT_IMAGES_VERSION) {
             require(turns.any(ChatTurn::excludedFromContext) == (version == EXCLUDED_MESSAGES_VERSION))
         }
@@ -599,7 +643,7 @@ object ChatBackups {
         }
         val preferredReplyCharacterId = when (version) {
             PREFERRED_REPLY_CHARACTER_VERSION -> manifest.get("preferredReplyCharacterId") as String
-            in SAVED_REPLY_CHARACTERS_VERSION..MULTIPLE_IMAGES_VERSION ->
+            in SAVED_REPLY_CHARACTERS_VERSION..ADDITIONAL_WORLD_BOOKS_VERSION ->
                 if (manifest.has("preferredReplyCharacterId")) manifest.get("preferredReplyCharacterId") as String else null
             else -> {
                 require(!manifest.has("preferredReplyCharacterId"))
@@ -631,6 +675,7 @@ object ChatBackups {
             replyInstructions, replyCards, alternativeCharacterIds, preferredReplyCharacterId, savedReplyCharacterIds, replyRoundOrder,
             authorNote = authorNote,
             promptOverrides = promptOverrides,
+            additionalWorldBooks = additionalWorldBooks,
         )
         if (version < MESSAGE_IMAGES_VERSION) {
             require((version >= REPLY_CHARACTER_VERSION) == replyCards.isNotEmpty())
@@ -648,7 +693,7 @@ object ChatBackups {
     private fun decodeManifest(bytes: ByteArray): JSONObject {
         val manifest = JSONObject(bytes.decodeToString(throwOnInvalidSequence = true))
         val version = manifest.get("version")
-        require(manifest.get("format") == FORMAT && version is Int && version in 1..MULTIPLE_IMAGES_VERSION)
+        require(manifest.get("format") == FORMAT && version is Int && version in 1..ADDITIONAL_WORLD_BOOKS_VERSION)
         return manifest
     }
 

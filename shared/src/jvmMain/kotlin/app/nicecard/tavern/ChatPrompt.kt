@@ -61,6 +61,7 @@ class ChatPrompt(
     private val worldInfoName: String? = null,
     private val authorNote: AuthorNote? = null,
     private val promptOverrides: ChatPromptOverrides = ChatPromptOverrides(),
+    private val additionalWorldBooks: List<NamedLoreBook> = emptyList(),
 ) {
     fun request(
         history: List<ChatTurn>,
@@ -121,6 +122,7 @@ class ChatPrompt(
             onHistoryWindow = onHistoryWindow,
             onTimedLoreActivated = onTimedLoreActivated,
             onLoreBudgetSkipped = onLoreBudgetSkipped,
+            additionalWorldBooks = additionalWorldBooks,
         ).withRecentRequestImages()
     }
 
@@ -140,7 +142,7 @@ class ChatPrompt(
             history + ChatTurn("user", draft.trim(), images = draftImages)
         } else history
         val currentCard = replyAs ?: card
-        val hasLore = worldInfo != null || currentCard?.let { it.embeddedLore.isNotEmpty() || it.lore.isNotEmpty() } == true
+        val hasLore = worldInfo != null || additionalWorldBooks.isNotEmpty() || currentCard?.let { it.embeddedLore.isNotEmpty() || it.lore.isNotEmpty() } == true
         val included = mutableListOf<IncludedLore>()
         lateinit var historyWindow: ChatHistoryWindow
         var skippedByLoreBudget = 0

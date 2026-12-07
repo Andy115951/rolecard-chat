@@ -31,6 +31,7 @@ import app.nicecard.tavern.SavedWorldBooks
 import app.nicecard.tavern.SpeakerMentions
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.WorldInfoSource
+import app.nicecard.tavern.forPromptAlongside
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 import app.nicecard.tavern.MAX_CHAT_IMAGE_BASE64_LENGTH
 import app.nicecard.tavern.MAX_MESSAGE_IMAGES
@@ -99,6 +100,7 @@ internal data class DesktopSession(
         replyInstructions = backup.replyInstructions,
         authorNote = backup.authorNote,
         promptOverrides = backup.promptOverrides,
+        additionalWorldBooks = backup.additionalWorldBooks.forPromptAlongside(backup.worldInfo),
     )
 }
 

@@ -4517,6 +4517,87 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun usesSeparateWorldBooksInTheRequestAndKeepsThemThroughBranchAndRestore() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val store = DesktopStorage(root.resolve("chats"))
+        fun book(name: String, document: String): WorldInfo = WorldInfo.read(document.trimIndent().encodeToByteArray(), name)
+        val primary = book("Atlas", """
+            {"entries":{"0":{"key":["map"],"comment":"Atlas note","content":"A fictional map mentions a copper gate."}}}
+        """)
+        val coast = book("Coast", """
+            {"token_budget":3,"entries":{
+              "0":{"key":["map"],"comment":"Coast note","content":"Blue dock."},
+              "1":{"key":["map"],"comment":"Too long","content":"This long fictional coast entry exceeds its own budget."},
+              "2":{"key":["copper gate"],"comment":"Cross-book trigger","content":"Gate."}
+            }}
+        """).withSettings(WorldInfoSettings(scanDepth = 2, recursive = true, tokenBudget = 3))
+        val hills = book("Hills", """
+            {"token_budget":3,"entries":{"0":{"key":["map"],"comment":"Hill note","content":"High ridge."}}}
+        """)
+        store.savedWorldBooks.save(coast.name, coast)
+        store.savedWorldBooks.save(hills.name, hills)
+        val savedBooks = store.savedWorldBooks.load().associateBy { it.name }
+        val start = store.create(ChatBackup(null, emptyList(), worldInfo = primary))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val connection = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
+                val tavern = DesktopTavern(scope, store, TestConnections(connection))
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(start.summary.id)).join()
+                val question = "Where is the fictional map?"
+                tavern.draft(question)
+                for (name in listOf(coast.name, hills.name, coast.name)) {
+                    tavern.attachWorldBook(savedBooks.getValue(name)) {}
+                    withTimeout(5_000) { tavern.state.first { !it.busy } }
+                }
+                assertEquals(0, server.requestCount)
+                assertEquals(question, tavern.state.value.draft)
+
+                val reopened = DesktopStorage(root.resolve("chats")).open(start.summary.id)
+                assertEquals(listOf("Coast", "Hills"), reopened.backup.additionalWorldBooks.map { it.name })
+                assertEquals(coast.settings, reopened.backup.additionalWorldBooks.first().settings)
+                val preview = reopened.prompt().preview(emptyList(), question)
+                assertEquals(
+                    setOf("Atlas note" to null, "Coast note" to "Coast", "Hill note" to "Hills"),
+                    preview.worldInfo.orEmpty().map { it.title to it.bookName }.toSet(),
+                )
+                assertEquals(1, preview.skippedByLoreBudget)
+                assertEquals(primary.name, preview.worldInfoName)
+
+                server.enqueue(stream("Follow the fictional map."))
+                tavern.send()
+                withTimeout(5_000) { tavern.state.first { it.partial == null && it.active?.backup?.turns?.size == 2 } }
+                val messages = JSONObject(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8()).getJSONArray("messages")
+                assertEquals(preview.messages.map { it.content }, List(messages.length()) { messages.getJSONObject(it).getString("content") })
+
+                tavern.branchFromMessage(0)
+                val branch = requireNotNull(withTimeout(5_000) {
+                    tavern.state.first { !it.busy && it.active?.summary?.id != start.summary.id }
+                }.active)
+                val archive = root.resolve("fictional-branch.zip")
+                tavern.export(archive, ChatExportFormat.Backup)
+                withTimeout(5_000) { tavern.state.first { !it.busy && Files.isRegularFile(archive) } }
+                val restored = Files.newInputStream(archive).use(ChatBackups::read)
+                assertEquals(listOf("Coast", "Hills"), restored.additionalWorldBooks.map { it.name })
+                assertArrayEquals(hills.original, restored.additionalWorldBooks.last().original)
+                assertArrayEquals(primary.original, requireNotNull(restored.worldInfo).original)
+
+                tavern.draft("Keep the fictional draft.")
+                tavern.detachWorldBook(coast.name)
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                assertEquals("Keep the fictional draft.", tavern.state.value.draft)
+                assertEquals(listOf("Hills"), store.open(branch.summary.id).backup.additionalWorldBooks.map { it.name })
+                assertEquals(listOf("Coast", "Hills"), store.open(start.summary.id).backup.additionalWorldBooks.map { it.name })
+                assertEquals(listOf("Coast", "Hills"), store.savedWorldBooks.load().map { it.name }.sorted())
+                assertEquals(1, server.requestCount)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun newChatDefaultsPersistAndOnlyApplyToFreshChats() = runBlocking {
         val folder = temporary.newFolder().toPath()
         val store = DesktopStorage(folder.resolve("chats"))

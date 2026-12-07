@@ -152,6 +152,19 @@ internal data class ChatWorldInfo(
     val bytes: ByteArray,
 )
 
+@Entity(
+    primaryKeys = ["conversationId", "position"],
+    foreignKeys = [ForeignKey(
+        entity = Conversation::class, parentColumns = ["id"], childColumns = ["conversationId"], onDelete = ForeignKey.CASCADE,
+    )],
+)
+internal data class AttachedWorldBook(
+    val conversationId: String,
+    val position: Int,
+    val name: String,
+    val bytes: ByteArray,
+)
+
 @Entity(foreignKeys = [ForeignKey(
     entity = Conversation::class,
     parentColumns = ["id"],
@@ -394,6 +407,15 @@ internal interface TavernDao {
     @Query("DELETE FROM ChatWorldInfo WHERE conversationId = :id")
     suspend fun removeWorldInfo(id: String)
 
+    @Query("SELECT * FROM AttachedWorldBook WHERE conversationId = :id ORDER BY position")
+    suspend fun additionalWorldBooks(id: String): List<AttachedWorldBook>
+
+    @Insert
+    suspend fun insertAdditionalWorldBooks(books: List<AttachedWorldBook>)
+
+    @Query("DELETE FROM AttachedWorldBook WHERE conversationId = :id")
+    suspend fun removeAdditionalWorldBooks(id: String)
+
     @Query("SELECT id FROM RestoredCardBatch")
     suspend fun restoredCardBatches(): List<String>
 
@@ -404,9 +426,9 @@ internal interface TavernDao {
 @Database(
     entities = [
         Conversation::class, Message::class, ReplyVariant::class, ChatWorldInfo::class,
-        RestoredCardBatch::class, StoredReplyCharacter::class, ReplyCheckpoint::class,
+        RestoredCardBatch::class, StoredReplyCharacter::class, ReplyCheckpoint::class, AttachedWorldBook::class,
     ],
-    version = 32,
+    version = 33,
 )
 @TypeConverters(MessageImageConverter::class)
 internal abstract class TavernDatabase : RoomDatabase() {
@@ -627,6 +649,16 @@ internal abstract class TavernDatabase : RoomDatabase() {
             }
         }
 
+        private val addAttachedWorldBooks = object : Migration(32, 33) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS AttachedWorldBook (conversationId TEXT NOT NULL, position INTEGER NOT NULL, " +
+                        "name TEXT NOT NULL, bytes BLOB NOT NULL, PRIMARY KEY(conversationId, position), " +
+                        "FOREIGN KEY(conversationId) REFERENCES Conversation(id) ON UPDATE NO ACTION ON DELETE CASCADE)",
+                )
+            }
+        }
+
         fun get(context: Context): TavernDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, TavernDatabase::class.java, "nicecard.db")
                 .addMigrations(
@@ -636,7 +668,7 @@ internal abstract class TavernDatabase : RoomDatabase() {
                     addMessageBookmarks, addReplyCharacters, addPreferredReplyCharacter,
                     addSavedReplyCharacters, addReplyRoundOrder, addMessageImages, addReplyCheckpoints, addMessageExclusion,
                     addAuthorNote, addPromptOverrides, addBranchSource, addChatGroup, addTokenUsage, addLoreActivations,
-                    addExtraImages, addAdvancedSampling,
+                    addExtraImages, addAdvancedSampling, addAttachedWorldBooks,
                 )
                 .build().also { instance = it }
         }
@@ -823,6 +855,9 @@ internal class ChatStorage(private val context: Context) {
             db.withTransaction {
                 dao.insertConversation(conversation)
                 backup.worldInfo?.let { setWorldInfo(conversation.id, it) }
+                if (backup.additionalWorldBooks.isNotEmpty()) {
+                    setAdditionalWorldBooks(conversation.id, backup.additionalWorldBooks)
+                }
                 for (id in backup.usedReplyCharacterIds()) {
                     dao.insertReplyCharacter(StoredReplyCharacter(
                         conversation.id, id, backup.replyCharacterCards.getValue(id), id in backup.savedReplyCharacterIds,
@@ -1053,6 +1088,19 @@ internal class ChatStorage(private val context: Context) {
     suspend fun setWorldInfo(id: String, world: WorldInfo?) {
         if (world == null) dao.removeWorldInfo(id)
         else dao.saveWorldInfo(ChatWorldInfo(id, world.name, world.original))
+    }
+
+    suspend fun additionalWorldBooks(id: String): List<WorldInfo> =
+        dao.additionalWorldBooks(id).map { WorldInfo.read(it.bytes, it.name) }
+
+    suspend fun setAdditionalWorldBooks(id: String, books: List<WorldInfo>) = db.withTransaction {
+        require(books.size <= MAX_ADDITIONAL_WORLD_BOOKS)
+        dao.removeAdditionalWorldBooks(id)
+        if (books.isNotEmpty()) {
+            dao.insertAdditionalWorldBooks(books.mapIndexed { position, world ->
+                AttachedWorldBook(id, position, world.name, world.original)
+            })
+        }
     }
 
     suspend fun saveGeneratedReply(checkpoint: ReplyCheckpoint, usage: ReplyUsageRecord? = null) = db.withTransaction {

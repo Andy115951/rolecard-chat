@@ -40,6 +40,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -83,6 +85,9 @@ internal data class WorldInfoLabels(
     val book: WorldInfoSettingsLabels,
     val source: WorldInfoSourceLabels,
     val savedBooks: SavedWorldBookLabels,
+    val attachedBooks: String,
+    val detachBook: String,
+    val detachBookDescription: (String) -> String,
     val embedded: EmbeddedWorldInfoLabels,
 )
 
@@ -259,6 +264,8 @@ internal fun WorldInfoDialog(
     copyWorldInfo: (String, Boolean, () -> Unit) -> Unit,
     copyError: String?,
     savedBooks: SavedWorldBookControls,
+    attachedNames: List<String>,
+    detachBook: (String) -> Unit,
     remove: () -> Unit,
     close: () -> Unit,
     embedded: EmbeddedWorldInfoControls? = null,
@@ -291,7 +298,7 @@ internal fun WorldInfoDialog(
     }
     if (choosingSavedBook) {
         SavedWorldBookDialog(
-            world, labels, savedBooks, saving,
+            world, attachedNames, labels, savedBooks, saving,
             done = { choosingSavedBook = false; search = "" },
             close = { choosingSavedBook = false },
         )
@@ -374,13 +381,34 @@ internal fun WorldInfoDialog(
                         ) { Text(labels.mergeFile) }
                     }
                 }
+                if (attachedNames.isNotEmpty()) {
+                    item {
+                        Text(labels.attachedBooks, style = MaterialTheme.typography.titleSmall)
+                        savedBooks.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    }
+                    items(attachedNames, key = { "attached:$it" }) { name ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(name, Modifier.weight(1f))
+                            TextButton(
+                                onClick = { detachBook(name) },
+                                enabled = !saving,
+                                modifier = Modifier.heightIn(min = 48.dp)
+                                    .semantics { contentDescription = labels.detachBookDescription(name) },
+                            ) { Text(labels.detachBook) }
+                        }
+                    }
+                }
                 if (entries.size > 1 || search.isNotEmpty()) item {
                     ConversationSearchField(search, { search = it }, labels.search, labels.clear)
                 }
                 if (world != null && matching.isEmpty()) item {
                     Text(if (entries.isEmpty()) labels.empty else labels.noMatches)
                 }
-                items(matching, key = { it.id }) { entry ->
+                items(matching, key = { "entry:${it.id}" }) { entry ->
                     DropdownMenuItem(
                         text = {
                             Column {

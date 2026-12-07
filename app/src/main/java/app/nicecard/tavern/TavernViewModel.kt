@@ -36,6 +36,7 @@ internal data class ActiveChat(
     val readingPosition: ChatReadingPosition? = null,
     val preferredReplySnapshot: ReplyCharacterCard? = null,
     val savedReplyCharacters: List<ReplyCharacterCard> = emptyList(),
+    val additionalWorldBooks: List<WorldInfo> = emptyList(),
 ) {
     val alternatives = replyVariants.mapValues { (_, replies) -> replies.map { it.content } }
     val replyRoundOrder: List<String> get() = decodeReplyRoundOrder(conversation.replyRoundOrder)
@@ -61,6 +62,7 @@ internal data class ActiveChat(
         replyInstructions = conversation.replyInstructions,
         authorNote = authorNote,
         promptOverrides = promptOverrides,
+        additionalWorldBooks = additionalWorldBooks.forPromptAlongside(worldInfo),
     )
 
     fun backupAlternatives(upTo: List<Message> = messages): Map<Int, List<String>> =
@@ -435,6 +437,24 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             if (merge) requireNotNull(world).withEntriesFrom(source) else source
         }
 
+    fun attachWorldBook(book: SavedWorldBook, onSaved: () -> Unit) =
+        changeAdditionalWorldBooks(onSaved) { it.withAdditionalWorldBook(book.open()) }
+
+    fun detachWorldBook(name: String) = changeAdditionalWorldBooks(onSaved = {}) { books ->
+        books.filterNot { it.name == name }
+    }
+
+    private fun changeAdditionalWorldBooks(onSaved: () -> Unit, change: (List<WorldInfo>) -> List<WorldInfo>) {
+        val chat = ui.value.active ?: return
+        work(R.string.error_saved_world_books) {
+            val books = withContext(Dispatchers.IO) {
+                change(chat.additionalWorldBooks).also { storage.setAdditionalWorldBooks(chat.conversation.id, it) }
+            }
+            mutable.update { it.copy(active = chat.copy(additionalWorldBooks = books)) }
+            onSaved()
+        }
+    }
+
     fun removeWorldInfo() {
         val chat = ui.value.active?.takeIf { it.worldInfo != null } ?: return
         work(R.string.error_storage) {
@@ -752,6 +772,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             worldInfo = source?.let { storage.worldInfo(it.id) },
             userPersona = source?.userPersona.orEmpty(),
             replyInstructions = source?.replyInstructions.orEmpty(),
+            additionalWorldBooks = source?.let { storage.additionalWorldBooks(it.id) }.orEmpty(),
         )
     }
 
@@ -930,6 +951,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             replyRoundOrder = validReplyRoundOrder(replyRoundOrder, savedCards.keys, originalCard != null),
             authorNote = authorNote,
             promptOverrides = promptOverrides,
+            additionalWorldBooks = additionalWorldBooks,
         )
         val cards = backup.usedReplyCharacterIds().associateWith { id ->
             savedCards[id] ?: requireNotNull(storage.dao.replyCharacter(conversation.id, id))
@@ -1001,6 +1023,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 ReplyCharacterCard.from(requireNotNull(storage.dao.replyCharacter(conversation.id, id)))
             },
             savedReplyCharacters = storage.dao.savedReplyCharacters(conversation.id).map(ReplyCharacterCard::from),
+            additionalWorldBooks = storage.additionalWorldBooks(conversation.id),
         )
 
     fun renameConversation(value: String, conversation: Conversation? = ui.value.active?.conversation) {
