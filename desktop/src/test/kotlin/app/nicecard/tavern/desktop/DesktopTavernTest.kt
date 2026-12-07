@@ -23,6 +23,7 @@ import app.nicecard.tavern.ChatImportResult
 import app.nicecard.tavern.ChatImports
 import app.nicecard.tavern.ChatLibrary
 import app.nicecard.tavern.ChatPreviewAction
+import app.nicecard.tavern.ChatPromptOverrides
 import app.nicecard.tavern.ChatTurn
 import app.nicecard.tavern.ReplyVersion
 import app.nicecard.tavern.ReplyCharacterCard
@@ -1220,7 +1221,7 @@ class DesktopTavernTest {
                 {"name":"Night team","members":["Archive keeper.json","Map curator.json"],"chats":["Evening round"]}
             """.trimIndent().encodeToByteArray(),
             "group chats/Evening round.jsonl" to """
-                {"user_name":"unused","character_name":"unused","chat_metadata":{"persona":"keeper.png","note_prompt":"Keep attention on the fictional map.","note_depth":0}}
+                {"user_name":"unused","character_name":"unused","chat_metadata":{"persona":"keeper.png","note_prompt":"Keep attention on the fictional map.","note_depth":0,"scenario":"The fictional map is in a glass case.","mes_example":"{{char}}: Mind the glass.","system_prompt":"Describe the map."}}
                 {"name":"Mira","is_user":true,"mes":"Can you find the route?"}
                 {"name":"Arden","is_user":false,"original_avatar":"Map curator.json","mes":"Check the blue map."}
             """.trimIndent().encodeToByteArray(),
@@ -1289,6 +1290,13 @@ class DesktopTavernTest {
             assertEquals(AuthorNote("Keep attention on the fictional map.", depth = 0), group.backup.authorNote)
             val previewNote = group.prompt().preview(group.backup.turns, "We check the map again.")
             assertTrue(previewNote.messages.any { it.content.contains("Keep attention on the fictional map.") })
+            assertEquals(
+                ChatPromptOverrides("The fictional map is in a glass case.", "{{char}}: Mind the glass.", "Describe the map."),
+                group.backup.promptOverrides,
+            )
+            assertTrue(previewNote.messages.first().content.contains("Scenario: The fictional map is in a glass case."))
+            assertTrue(previewNote.messages.first().content.contains("Describe the map."))
+            assertTrue(previewNote.messages.first().content.contains("Mind the glass."))
             assertEquals("", group.backup.userPersona)
             assertEquals("Mira", group.backup.turns.first().speakerName)
             assertEquals("Arden", group.backup.turns.last().speakerName)

@@ -10,7 +10,11 @@ private const val SILLY_TAVERN_GROUP_HEADER_NAME = "unused"
 
 enum class ChatExportFormat { Backup, SillyTavern, SillyTavernGroup, Markdown, Html, OriginalCard }
 
-data class SillyTavernExportOptions(val includeMemory: Boolean = false, val includeAuthorNote: Boolean = false)
+data class SillyTavernExportOptions(
+    val includeMemory: Boolean = false,
+    val includeAuthorNote: Boolean = false,
+    val includePromptOverrides: Boolean = false,
+)
 
 data class TranscriptExportLabels(
     val title: String = "Chat",
@@ -36,12 +40,14 @@ object ChatExports {
         labels: TranscriptExportLabels = TranscriptExportLabels(),
         includeSillyTavernMemory: Boolean = false,
         includeSillyTavernAuthorNote: Boolean = false,
+        includeSillyTavernPromptOverrides: Boolean = false,
     ) {
         when (format) {
             ChatExportFormat.Backup -> ChatBackups.write(destination, backup)
             ChatExportFormat.SillyTavern, ChatExportFormat.SillyTavernGroup -> writeSillyTavern(
                 destination, backup, group = format == ChatExportFormat.SillyTavernGroup, includeMemory = includeSillyTavernMemory,
                 includeAuthorNote = includeSillyTavernAuthorNote,
+                includePromptOverrides = includeSillyTavernPromptOverrides,
             )
             ChatExportFormat.Markdown -> writeMarkdown(destination, backup, labels)
             ChatExportFormat.Html -> ChatHtmlExport.write(destination, backup, labels)
@@ -93,6 +99,7 @@ object ChatExports {
         group: Boolean,
         includeMemory: Boolean,
         includeAuthorNote: Boolean,
+        includePromptOverrides: Boolean,
     ) {
         require(backup.turns.isNotEmpty())
         val card = backup.originalCard?.let(CharacterCards::read)
@@ -101,10 +108,12 @@ object ChatExports {
         val summary = backup.memory.takeIf { includeMemory && it.isNotBlank() }
         val summaryIndex = (backup.turns.lastIndex - 1).coerceAtLeast(0)
         // Group settings and card filenames are assigned by the destination tavern.
+        val metadata = backup.authorNote?.takeIf { includeAuthorNote }?.toSillyTavernMetadata() ?: JSONObject()
+        if (includePromptOverrides) metadata.withPromptOverrides(backup.promptOverrides)
         val header = JSONObject()
             .put("user_name", if (group) SILLY_TAVERN_GROUP_HEADER_NAME else userName)
             .put("character_name", if (group) SILLY_TAVERN_GROUP_HEADER_NAME else characterName)
-            .put("chat_metadata", backup.authorNote?.takeIf { includeAuthorNote }?.toSillyTavernMetadata() ?: JSONObject())
+            .put("chat_metadata", metadata)
         destination.bufferedWriter(Charsets.UTF_8).use { writer ->
             writer.append(header.toString()).append('\n')
             backup.turns.forEachIndexed { index, turn ->

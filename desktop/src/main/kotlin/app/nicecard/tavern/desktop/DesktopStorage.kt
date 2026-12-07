@@ -91,6 +91,7 @@ internal data class DesktopSession(
         historyLength = backup.generationSettings.historyLength,
         replyInstructions = backup.replyInstructions,
         authorNote = backup.authorNote,
+        promptOverrides = backup.promptOverrides,
     )
 }
 
@@ -306,6 +307,7 @@ internal class DesktopStorage(private val root: Path) {
                 it, backup, format, labels,
                 includeSillyTavernMemory = options.includeMemory,
                 includeSillyTavernAuthorNote = options.includeAuthorNote,
+                includeSillyTavernPromptOverrides = options.includePromptOverrides,
             )
         }
     }

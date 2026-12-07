@@ -90,7 +90,7 @@ Open a character’s menu in **Characters → Set up new chat** to review even a
 
 In that opening screen, use **Chat settings** to choose a saved model, generation preset, or standalone world book for the new conversation. These choices apply from the first request. The opening screen can be canceled before a chat is created, and app defaults stay in place.
 
-Choose **More → Chat settings → New chat with these settings** to reuse the character, player role, world info, reply instructions, generation settings, model selection, and pinned speaker. A character chat starts at an opening and a free chat starts empty. Story memory and drafts stay with the source conversation.
+Choose **More → Chat settings → New chat with these settings** to reuse the character, player role, world info, scenario and prompts, reply instructions, generation settings, model selection, and pinned speaker. A character chat starts at an opening and a free chat starts empty. Story memory and drafts stay with the source conversation.
 
 In a conversation with messages, choose **More → Continue with a character card** and select a card from **Characters** or open a card file. The app creates a new branch with the existing history and the selected card. Reply alternatives, the player role, chat memory, standalone world info, and model settings carry over. Earlier replies keep their speaker names, including in the history sent to the model. New replies and regenerations use the selected character’s name. **Continue reply** asks the model to extend the selected reply in its original speaker’s voice. Speaker names carry through reply alternatives, ZIP backups, and Markdown exports. The original conversation keeps its draft.
 
@@ -226,6 +226,10 @@ Tap an image in a conversation, the draft, or **Request preview** to enlarge it.
 
 ## Move a conversation
 
+Open **More → Chat settings → Scenario and prompts** to set the scene, example dialogue, or main system prompt for one conversation. A blank field uses the current speaker’s character card setting when available. Enter `{{original}}` in the main prompt to include the speaker’s regular prompt. Check the result in **Request preview**.
+
+SillyTavern solo and group chats carry these three fields over in JSONL and account ZIP imports. NiceCard Tavern chat and library backups preserve them. To carry them back to SillyTavern, select **Include scenario and prompts** when exporting JSONL. Restoring a NiceCard backup with these fields requires support for conversation format version 15. [SillyTavern chat settings](https://github.com/SillyTavern/SillyTavern/blob/release/public/script.js#L8290)
+
 Open **More → Chat settings → Author’s note** to set a note for the current chat. Choose before the main prompt, after the scenario, or a depth and message role in chat history. Use frequency 0 to pause it, 1 to include it with every reply request, or a higher number to include it on each multiple of that many player messages. Check the effective note in **Request preview**. [SillyTavern Author’s Note](https://docs.sillytavern.app/usage/core-concepts/authors-note/)
 
 Notes saved to individual SillyTavern chats carry over from JSONL files and account ZIPs. NiceCard Tavern chat and library backups preserve the note, including when paused. A conversation branch inherits its note. A new chat starts without one. To carry the note back to SillyTavern, turn on **Include author’s note** when exporting JSONL.
@@ -248,7 +252,7 @@ Whole-library exports also include saved world books. On restore, books with the
 
 Choose **Export library backup → Choose chats to export** to pack several specific chats, including archived chats, into one ZIP. Search by title to find chats. Selections stay checked when the search changes. The ZIP contains the selected chats and their attached cards and chat settings. Restore it through **Import chat or backup**.
 
-**Import chat or backup** also opens SillyTavern solo and group JSONL files up to 8 MB, preserving message order and reply alternatives. To continue with a character, choose **Import SillyTavern chat** in the menu beside its card in **Characters**. You can also choose **More → Import and export → Import SillyTavern chat** in a character conversation. Each file creates a new conversation using the selected card and the filename as the title. System rows, attachments, and per-chat overrides are skipped.
+**Import chat or backup** also opens SillyTavern solo and group JSONL files up to 8 MB, preserving message order and reply alternatives. To continue with a character, choose **Import SillyTavern chat** in the menu beside its card in **Characters**. You can also choose **More → Import and export → Import SillyTavern chat** in a character conversation. Each file creates a new conversation using the selected card and the filename as the title. Standalone JSONL import skips system rows and attachments.
 
 If the SillyTavern chat has a saved summary, the JSONL and account ZIP imports put it in **More → Chat settings → Conversation memory**. You can edit it there before continuing. NiceCard keeps up to 4,000 characters of the summary. This uses the summary already in the file. [SillyTavern Summarize](https://docs.sillytavern.app/extensions/summarize/)
 

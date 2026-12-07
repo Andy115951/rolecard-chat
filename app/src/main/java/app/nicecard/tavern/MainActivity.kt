@@ -101,6 +101,8 @@ import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.SpeakerMentionControls
 import app.nicecard.tavern.ui.AuthorNoteDialog
 import app.nicecard.tavern.ui.AuthorNoteLabels
+import app.nicecard.tavern.ui.ChatPromptOverridesDialog
+import app.nicecard.tavern.ui.ChatPromptOverridesLabels
 import app.nicecard.tavern.ui.ChatImagePreview
 import app.nicecard.tavern.ui.ChatImageViewer
 import app.nicecard.tavern.ui.ChatImageViewerLabels
@@ -400,6 +402,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
     var exportFormat by rememberSaveable { mutableStateOf(ChatExportFormat.Backup) }
     var exportMemory by rememberSaveable { mutableStateOf(false) }
     var exportAuthorNote by rememberSaveable { mutableStateOf(false) }
+    var exportPromptOverrides by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
     var archivedOnly by rememberSaveable { mutableStateOf(false) }
     var showCreateCharacter by rememberSaveable { mutableStateOf(false) }
@@ -419,9 +422,10 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
     val createDocument = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val id = exportId
         exportId = null
-        val options = SillyTavernExportOptions(exportMemory, exportAuthorNote)
+        val options = SillyTavernExportOptions(exportMemory, exportAuthorNote, exportPromptOverrides)
         exportMemory = false
         exportAuthorNote = false
+        exportPromptOverrides = false
         val uri = result.data?.data
         if (result.resultCode == Activity.RESULT_OK && id != null && uri != null) {
             tavern.exportChat(uri, id, exportFormat, options)
@@ -458,6 +462,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
         exportFormat = format
         exportMemory = options.includeMemory
         exportAuthorNote = options.includeAuthorNote
+        exportPromptOverrides = options.includePromptOverrides
         val (mime, filename) = when (format) {
             ChatExportFormat.Backup -> "application/zip" to "nicecard-conversation.zip"
             ChatExportFormat.SillyTavern -> "application/octet-stream" to "nicecard-conversation.jsonl"
@@ -1387,6 +1392,7 @@ private fun ConversationScreen(
     var quoteMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var replyInstructionsOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var authorNoteOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var promptOverridesOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var generationOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var requestPreviewOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var quickPhrasesOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
@@ -1565,8 +1571,10 @@ private fun ConversationScreen(
                     },
                     hasMemory = chat.conversation.memory.isNotBlank(),
                     hasAuthorNote = chat.authorNote != null,
+                    hasPromptOverrides = !chat.promptOverrides.isEmpty,
                     includeMemoryLabel = stringResource(R.string.sillytavern_export_memory),
                     includeAuthorNoteLabel = stringResource(R.string.sillytavern_export_author_note),
+                    includePromptOverridesLabel = stringResource(R.string.sillytavern_export_prompt_overrides),
                     exportLabel = stringResource(R.string.sillytavern_export_continue),
                     cancelLabel = stringResource(R.string.cancel),
                     canPreviewRequest = previewActions.isNotEmpty(),
@@ -1590,6 +1598,7 @@ private fun ConversationScreen(
                             ChatOption.Memory -> memoryOpen = true
                             ChatOption.ReplyInstructions -> replyInstructionsOpen = true
                             ChatOption.AuthorNote -> { focus.clearFocus(); authorNoteOpen = true }
+                            ChatOption.PromptOverrides -> { focus.clearFocus(); promptOverridesOpen = true }
                             ChatOption.Generation -> { focus.clearFocus(); generationOpen = true }
                             ChatOption.StartFresh -> { focus.clearFocus(); tavern.startFreshWithSettings() }
                             ChatOption.RequestPreview -> { focus.clearFocus(); requestPreviewOpen = true }
@@ -2323,6 +2332,23 @@ private fun ConversationScreen(
         onDismiss = { generationOpen = false },
         onSave = { settings -> tavern.changeGenerationSettings(settings) { generationOpen = false } },
     )
+    if (promptOverridesOpen) ChatPromptOverridesDialog(
+        initial = chat.promptOverrides,
+        labels = ChatPromptOverridesLabels(
+            title = stringResource(R.string.prompt_overrides),
+            hint = stringResource(R.string.prompt_overrides_hint),
+            scenario = stringResource(R.string.prompt_overrides_scenario),
+            examples = stringResource(R.string.prompt_overrides_examples),
+            systemPrompt = stringResource(R.string.prompt_overrides_system),
+            lengthWarning = stringResource(R.string.reply_instructions_limit, ChatPromptOverrides.MAX_FIELD_CHARS),
+            save = stringResource(R.string.save_chat_title),
+            cancel = stringResource(R.string.cancel),
+        ),
+        saving = state.working,
+        error = state.error?.takeIf { it == R.string.error_prompt_overrides_save }?.let { stringResource(it) },
+        onDismiss = { promptOverridesOpen = false },
+        onSave = { overrides -> tavern.changePromptOverrides(overrides) { promptOverridesOpen = false } },
+    )
     if (authorNoteOpen) AuthorNoteDialog(
         initial = chat.authorNote,
         labels = authorNoteLabels(),
@@ -2668,6 +2694,7 @@ private fun chatOptionLabel(option: ChatOption, conversation: Conversation): Int
     ChatOption.Memory -> R.string.conversation_memory
     ChatOption.ReplyInstructions -> R.string.reply_instructions
     ChatOption.AuthorNote -> R.string.author_note
+    ChatOption.PromptOverrides -> R.string.prompt_overrides
     ChatOption.Generation -> R.string.generation_settings
     ChatOption.StartFresh -> R.string.start_fresh_with_settings
     ChatOption.RequestPreview -> R.string.request_preview
@@ -3252,6 +3279,7 @@ private fun ImportDialog(
                     withoutOpeningLabel = stringResource(R.string.start_without_opening),
                     select = { selected = it },
                     userRole = imported.openingRole,
+                    scenarioOverride = imported.setup?.promptOverrides?.scenario.orEmpty(),
                 )
                 error?.let { InlineError(it) }
             }

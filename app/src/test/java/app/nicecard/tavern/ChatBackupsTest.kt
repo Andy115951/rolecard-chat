@@ -957,6 +957,84 @@ class ChatBackupsTest {
     }
 
     @Test
+    fun importsChatPromptOverridesAndExportsThemOnlyWhenSelected() {
+        val overrides = ChatPromptOverrides("The fictional glasshouse is closed.", "{{char}}: Use the side gate.", "Speak softly.")
+        val note = AuthorNote("Keep the lantern lit.", interval = 0)
+        val source = """
+            {"chat_metadata":{"scenario":"${overrides.scenario}","mes_example":"${overrides.examples}","system_prompt":"${overrides.systemPrompt}","note_prompt":"${note.content}","note_interval":0}}
+            {"name":"Mira","is_user":true,"mes":"Where is the gate?"}
+        """.trimIndent()
+        val original = CharacterCards.create("Iona", "Looks after the fictional garden.", "")
+        val imported = ChatImports.readForCharacter(source.byteInputStream(), "Glasshouse.jsonl", ChatBackup(original, emptyList()))
+        assertEquals(overrides, imported.promptOverrides)
+        assertEquals(overrides, imported.freshSetup().promptOverrides)
+        val restored = roundTrip(imported)
+        assertEquals(overrides, restored.promptOverrides)
+        assertEquals(note, restored.authorNote)
+        assertArrayEquals(original, restored.originalCard)
+        assertEquals(ChatPromptOverrides(), roundTrip(restored.copy(promptOverrides = ChatPromptOverrides())).promptOverrides)
+
+        for (format in listOf(ChatExportFormat.SillyTavern, ChatExportFormat.SillyTavernGroup)) {
+            val omitted = ByteArrayOutputStream()
+            ChatExports.write(omitted, restored, format)
+            val omittedHeader = JSONObject(omitted.toString(Charsets.UTF_8.name()).lineSequence().first())
+            assertEquals(0, omittedHeader.getJSONObject("chat_metadata").length())
+            val included = ByteArrayOutputStream()
+            ChatExports.write(
+                included, restored, format, includeSillyTavernAuthorNote = true, includeSillyTavernPromptOverrides = true,
+            )
+            val exported = ChatImports.read(included.toByteArray().inputStream(), "Glasshouse.jsonl")
+            assertEquals(overrides, exported.promptOverrides)
+            assertEquals(note, exported.authorNote)
+            assertEquals(overrides, roundTrip(exported.copy(authorNote = null)).promptOverrides)
+        }
+    }
+
+    @Test
+    fun chatPromptOverridesReplaceCardFieldsAndApplyToRequestsAndScenarioLore() {
+        val card = CharacterCards.fromJson("""
+            {"spec":"chara_card_v2","spec_version":"2.0","data":{"name":"Iona","scenario":"The fictional archive is open.","mes_example":"A quiet day.","system_prompt":"{{original}} Keep records.","first_mes":"Welcome to {{scenario}}"}}
+        """.trimIndent())
+        val guest = card.copy(name = "Arden", chatName = "Arden", systemPrompt = "Draw maps as {{char}}.")
+        val overrides = ChatPromptOverrides("The fictional garden of {{user}}.", "{{char}}: Bring the lantern.", "{{original}} Speak softly.")
+        val lore = LoreEntry(
+            listOf("garden of Mira"), emptyList(), "Map annotation: {{scenario}}",
+            alwaysOn = false, caseSensitive = false, order = 0, position = LorePosition.AfterCharacter,
+            matchSources = setOf(LoreSource.Scenario),
+        )
+        val world = LoreBook(listOf(lore), scanDepth = 1, recursive = false)
+        val prompt = ChatPrompt(card, "Mira", world, "", "", HistoryLength.Standard, "", promptOverrides = overrides)
+        val turn = ChatTurn("user", "Where is the gate?")
+        val preview = prompt.preview(emptyList(), turn.content)
+        val system = preview.messages.first().content
+        assertEquals(prompt.request(listOf(turn)), preview.messages)
+        assertTrue(system.startsWith("Roleplay as Iona. Stay in character and respond to the latest message. Keep records. Speak softly."))
+        assertTrue(system.contains("Scenario: The fictional garden of Mira."))
+        assertTrue(system.contains("Example dialogue:\nIona: Bring the lantern."))
+        assertTrue(system.contains("Map annotation: The fictional garden of Mira."))
+        assertFalse(system.contains("The fictional archive is open."))
+        assertFalse(system.contains("A quiet day."))
+
+        val alternate = prompt.request(listOf(turn), replyAs = guest).first().content
+        assertTrue(alternate.startsWith("Draw maps as Arden. Speak softly."))
+        assertTrue(alternate.contains("Scenario: The fictional garden of Mira."))
+        assertTrue(alternate.contains("Example dialogue:\nArden: Bring the lantern."))
+        val freeChat = chatContext(null, listOf(turn), userName = "Mira", promptOverrides = overrides).first().content
+        assertTrue(freeChat.contains("Speak softly."))
+        assertTrue(freeChat.contains("Scenario: The fictional garden of Mira."))
+        assertTrue(freeChat.contains("Example dialogue:\nAssistant: Bring the lantern."))
+        assertFalse(freeChat.contains("{{original}}"))
+        val opening = ChatBackup(null, emptyList(), promptOverrides = overrides).withOpening(card, 0, UserRole("Mira"))
+        assertEquals("Welcome to The fictional garden of Mira.", opening.turns.single().content)
+
+        val defaults = chatContext(card, listOf(turn), userName = "Mira", worldInfo = world).first().content
+        assertTrue(defaults.contains("Scenario: The fictional archive is open."))
+        assertTrue(defaults.contains("Example dialogue:\nA quiet day."))
+        assertFalse(defaults.contains("Speak softly."))
+        assertFalse(defaults.contains("Map annotation:"))
+    }
+
+    @Test
     fun exportsConversationMemoryOnlyWhenSelectedAndOnTheCurrentSwipe() {
         val turns = listOf(ChatTurn("assistant", "Take the blue map.", "Iona"), ChatTurn("user", "I will.", "Mira"))
         val backup = ChatBackup(

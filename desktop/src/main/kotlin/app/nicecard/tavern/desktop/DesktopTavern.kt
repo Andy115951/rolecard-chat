@@ -10,6 +10,7 @@ import app.nicecard.tavern.characterCardId
 import app.nicecard.tavern.CharacterDetails
 import app.nicecard.tavern.ChatBackup
 import app.nicecard.tavern.AuthorNote
+import app.nicecard.tavern.ChatPromptOverrides
 import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.SillyTavernExportOptions
@@ -934,6 +935,17 @@ internal class DesktopTavern(
         if (note == session.backup.authorNote) return
         work(authorNoteSaveError()) {
             val saved = withContext(Dispatchers.IO) { storage.save(session, session.backup.copy(authorNote = note)) }
+            state.update { it.copy(active = saved) }
+            refresh()
+            onSaved()
+        }
+    }
+
+    fun changePromptOverrides(overrides: ChatPromptOverrides, onSaved: () -> Unit) {
+        val session = state.value.active ?: return
+        if (overrides == session.backup.promptOverrides) return
+        work(promptOverridesSaveError()) {
+            val saved = withContext(Dispatchers.IO) { storage.save(session, session.backup.copy(promptOverrides = overrides)) }
             state.update { it.copy(active = saved) }
             refresh()
             onSaved()
@@ -1901,6 +1913,7 @@ internal fun embeddedWorldInfoSaveError() = tr("Couldn’t update the card’s w
 internal fun memorySaveError() = tr("Couldn’t save the conversation memory.", "无法保存会话记忆。")
 
 internal fun replyInstructionsSaveError() = tr("Couldn’t save reply instructions.", "无法保存回复要求。")
+internal fun promptOverridesSaveError() = tr("Couldn’t save the scenario and prompts.", "无法保存场景与提示词。")
 internal fun authorNoteSaveError() = tr("Couldn’t save the author’s note.", "无法保存作者备注。")
 
 internal fun memoryDraftConnectionHint() = tr("Connect a model for this chat to draft memory.", "为此会话连接模型后即可起草。")

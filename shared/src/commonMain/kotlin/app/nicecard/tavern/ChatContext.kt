@@ -516,6 +516,7 @@ fun chatContext(
     replyAction: ChatTurn? = null,
     onLoreIncluded: ((IncludedLore) -> Unit)? = null,
     authorNote: AuthorNote? = null,
+    promptOverrides: ChatPromptOverrides = ChatPromptOverrides(),
 ): List<ChatTurn> {
     val (recent, shortenedFirst) = recentHistory(history, historyLength.characters)
     var hasHistoricalSpeaker = false
@@ -527,7 +528,7 @@ fun chatContext(
     }
     val speakerGuidance = SPEAKER_GUIDANCE.takeIf { hasHistoricalSpeaker }
     val persona = userPersona.take(MAX_USER_PERSONA_LENGTH)
-    val macros = CardMacros(card, userName, persona)
+    val macros = CardMacros(card, userName, persona, promptOverrides.scenario)
     val scan = LoreScan(recent, card, macros, generation)
     val attached = worldInfo?.let { it.entries.activeLore(scan, it.scanDepth, it.recursive, fromCard = false) }.orEmpty()
     val embedded = card?.lore?.activeLore(scan, card.scanDepth, card.recursiveLore, fromCard = true).orEmpty()
@@ -561,30 +562,38 @@ fun chatContext(
     val hasUserRole = userName.isNotBlank() || personaBlock != null
     val noteBefore = authorText.takeIf { authorNote?.position == AuthorNotePosition.BeforePrompt }
     val noteAfter = authorText.takeIf { authorNote?.position == AuthorNotePosition.AfterScenario }
+    val cardPrompt = card?.systemPrompt?.ifBlank { DEFAULT_ROLEPLAY_PROMPT }
+        ?.withOriginalPrompt(DEFAULT_ROLEPLAY_PROMPT).orEmpty()
+    val mainPrompt = macros.render(
+        promptOverrides.systemPrompt.takeIf(String::isNotBlank)?.withOriginalPrompt(cardPrompt) ?: cardPrompt,
+    ).takeIf(String::isNotBlank)
+    val scenario = macros.field("scenario").takeIf(String::isNotBlank)?.let { "Scenario: $it" }
+    val examples = macros.render(promptOverrides.examples.ifBlank { card?.examples.orEmpty() })
+        .takeIf(String::isNotBlank)?.let { "Example dialogue:\n$it" }
     val system = if (card == null) {
         val setting = activeLore.filterNot { it.entry.position is LorePosition.InChat }
             .renderLore(macros, 12_000, onLoreIncluded)
         val name = if (hasUserRole) "User name: ${macros.playerName}" else null
-        listOfNotNull(noteBefore, setting.takeIf(String::isNotBlank), noteAfter, name, personaBlock, memoryBlock, speakerGuidance)
-            .joinToString("\n\n")
+        listOfNotNull(
+            noteBefore, mainPrompt, setting.takeIf(String::isNotBlank), scenario, noteAfter,
+            examples, name, personaBlock, memoryBlock, speakerGuidance,
+        ).joinToString("\n\n")
     } else {
         fun lore(position: LorePosition) = activeLore.filter { it.entry.position == position }
             .renderLore(macros, 6_000, onLoreIncluded)
 
         buildList {
             noteBefore?.let(::add)
-            val mainPrompt = card.systemPrompt.ifBlank { DEFAULT_ROLEPLAY_PROMPT }
-                .replace(originalPromptMacro) { DEFAULT_ROLEPLAY_PROMPT }
-            add(macros.render(mainPrompt))
+            mainPrompt?.let(::add)
             add(lore(LorePosition.BeforeCharacter))
             add("Character: ${macros.characterName}")
             if (hasUserRole) add("User name: ${macros.playerName}")
             add(macros.field("description"))
             macros.field("personality").takeIf(String::isNotBlank)?.let { add("Personality: $it") }
-            macros.field("scenario").takeIf(String::isNotBlank)?.let { add("Scenario: $it") }
+            scenario?.let(::add)
             noteAfter?.let(::add)
             add(lore(LorePosition.AfterCharacter))
-            macros.render(card.examples).takeIf(String::isNotBlank)?.let { add("Example dialogue:\n$it") }
+            examples?.let(::add)
             personaBlock?.let(::add)
             memoryBlock?.let(::add)
             speakerGuidance?.let(::add)
@@ -597,6 +606,14 @@ fun chatContext(
         generation != ChatGeneration.Continue && recent.lastOrNull()?.role == "user" && context.last().role != "user"
     ) ChatTurn("user", "Respond to the latest user message.") else replyAction
     return context.withReplyInstructions(instructions, followUp)
+}
+
+private fun String.withOriginalPrompt(original: String): String {
+    // Bound repeated insertions before expanding the remaining card macros.
+    var remaining = MAX_EXPANDED_CARD_TEXT
+    return replace(originalPromptMacro) {
+        original.take(remaining).also { remaining -= it.length }
+    }
 }
 
 private fun List<ChatTurn>.withReplyInstructions(instructions: String, replyAction: ChatTurn?): List<ChatTurn> {

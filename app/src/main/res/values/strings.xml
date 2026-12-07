@@ -161,6 +161,13 @@
     <string name="reply_instructions_hint">Set the language, tone, or format for replies in this chat. Save an empty field to clear the instructions.</string>
     <string name="reply_instructions_limit">Use up to %1$d characters.</string>
     <string name="error_reply_instructions_save">Couldn’t save reply instructions.</string>
+    <string name="prompt_overrides">Scenario and prompts</string>
+    <string name="prompt_overrides_hint">These settings apply to this chat. Leave a field blank to use the character card’s setting, if available.</string>
+    <string name="prompt_overrides_scenario">Scenario</string>
+    <string name="prompt_overrides_examples">Example dialogue</string>
+    <string name="prompt_overrides_system">Main system prompt</string>
+    <string name="sillytavern_export_prompt_overrides">Include scenario and prompts</string>
+    <string name="error_prompt_overrides_save">Couldn’t save the scenario and prompts.</string>
     <string name="author_note">Author’s note</string>
     <string name="author_note_hint">This note applies to this chat. Clear the field and save to remove it.</string>
     <string name="author_note_content">Note for this chat</string>

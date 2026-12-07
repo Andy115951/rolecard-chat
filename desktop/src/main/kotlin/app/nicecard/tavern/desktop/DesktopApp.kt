@@ -69,6 +69,7 @@ import androidx.compose.ui.window.rememberWindowState
 import app.nicecard.tavern.CardFormat
 import app.nicecard.tavern.AuthorNote
 import app.nicecard.tavern.AuthorNotePosition
+import app.nicecard.tavern.ChatPromptOverrides
 import app.nicecard.tavern.CLAUDE_DEFAULT_MAX_OUTPUT_TOKENS
 import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.renderDescription
@@ -114,6 +115,8 @@ import app.nicecard.tavern.historicalSpeakerNames
 import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.AuthorNoteDialog
 import app.nicecard.tavern.ui.AuthorNoteLabels
+import app.nicecard.tavern.ui.ChatPromptOverridesDialog
+import app.nicecard.tavern.ui.ChatPromptOverridesLabels
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.SpeakerMentionControls
 import app.nicecard.tavern.ui.ChatImagePreview
@@ -1090,6 +1093,7 @@ private fun ColumnScope.ChatPane(
     var quoteMessageIndex by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var replyInstructionsOpen by remember(active.summary.id) { mutableStateOf(false) }
     var authorNoteOpen by remember(active.summary.id) { mutableStateOf(false) }
+    var promptOverridesOpen by remember(active.summary.id) { mutableStateOf(false) }
     var generationOpen by remember(active.summary.id) { mutableStateOf(false) }
     var requestPreviewOpen by remember(active.summary.id) { mutableStateOf(false) }
     var quickPhrasesOpen by remember(active.summary.id) { mutableStateOf(false) }
@@ -1242,7 +1246,9 @@ private fun ColumnScope.ChatPane(
                 hasMemory = active.backup.memory.isNotBlank(),
                 includeMemoryLabel = tr("Include conversation memory", "包含会话记忆"),
                 hasAuthorNote = active.backup.authorNote != null,
+                hasPromptOverrides = !active.backup.promptOverrides.isEmpty,
                 includeAuthorNoteLabel = tr("Include author’s note", "包含作者备注"),
+                includePromptOverridesLabel = tr("Include scenario and prompts", "包含场景与提示词"),
                 exportLabel = tr("Continue to save", "继续保存"),
                 cancelLabel = tr("Cancel", "取消"),
                 canPreviewRequest = previewActions.isNotEmpty(),
@@ -1266,6 +1272,7 @@ private fun ColumnScope.ChatPane(
                         ChatOption.Memory -> memoryOpen = true
                         ChatOption.ReplyInstructions -> replyInstructionsOpen = true
                         ChatOption.AuthorNote -> { focus.clearFocus(); authorNoteOpen = true }
+                        ChatOption.PromptOverrides -> { focus.clearFocus(); promptOverridesOpen = true }
                         ChatOption.Generation -> { focus.clearFocus(); generationOpen = true }
                         ChatOption.StartFresh -> { focus.clearFocus(); tavern.startFreshWithSettings() }
                         ChatOption.RequestPreview -> { focus.clearFocus(); requestPreviewOpen = true }
@@ -2021,6 +2028,29 @@ private fun ColumnScope.ChatPane(
         onDismiss = { generationOpen = false },
         onSave = { settings -> tavern.changeGenerationSettings(settings) { generationOpen = false } },
     )
+    if (promptOverridesOpen) ChatPromptOverridesDialog(
+        initial = active.backup.promptOverrides,
+        labels = ChatPromptOverridesLabels(
+            title = tr("Scenario and prompts", "场景与提示词"),
+            hint = tr(
+                "These settings apply to this chat. Leave a field blank to use the character card’s setting, if available.",
+                "只影响当前会话。如有角色卡，留空会沿用卡片设定。",
+            ),
+            scenario = tr("Scenario", "场景"),
+            examples = tr("Example dialogue", "示例对话"),
+            systemPrompt = tr("Main system prompt", "主提示词"),
+            lengthWarning = tr(
+                "Use up to ${ChatPromptOverrides.MAX_FIELD_CHARS} characters.",
+                "请输入不超过 ${ChatPromptOverrides.MAX_FIELD_CHARS} 个字符。",
+            ),
+            save = tr("Save", "保存"),
+            cancel = tr("Cancel", "取消"),
+        ),
+        saving = state.busy,
+        error = state.feedback?.takeIf { it == promptOverridesSaveError() },
+        onDismiss = { promptOverridesOpen = false },
+        onSave = { overrides -> tavern.changePromptOverrides(overrides) { promptOverridesOpen = false } },
+    )
     if (authorNoteOpen) AuthorNoteDialog(
         initial = active.backup.authorNote,
         labels = authorNoteLabels(),
@@ -2743,6 +2773,7 @@ private fun CardDialog(
                     withoutOpeningLabel = tr("I’ll write the first message", "由我先开口"),
                     select = { selected = it },
                     userRole = selection.openingRole,
+                    scenarioOverride = selection.setup?.promptOverrides?.scenario.orEmpty(),
                 )
                 feedback?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
@@ -2824,6 +2855,7 @@ private fun chatOptionLabel(option: ChatOption, session: SessionSummary): String
     ChatOption.Memory -> tr("Conversation memory", "会话记忆")
     ChatOption.ReplyInstructions -> tr("Reply instructions", "回复要求")
     ChatOption.AuthorNote -> tr("Author’s note", "作者备注")
+    ChatOption.PromptOverrides -> tr("Scenario and prompts", "场景与提示词")
     ChatOption.Generation -> tr("Generation settings", "生成设置")
     ChatOption.StartFresh -> tr("New chat with these settings", "按当前设置新聊")
     ChatOption.RequestPreview -> tr("Request preview", "请求预览")

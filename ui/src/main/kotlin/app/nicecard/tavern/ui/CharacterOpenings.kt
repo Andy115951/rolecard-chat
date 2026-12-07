@@ -31,9 +31,10 @@ fun CharacterOpenings(
     withoutOpeningLabel: String,
     select: (Int?) -> Unit,
     userRole: UserRole = UserRole(),
+    scenarioOverride: String = "",
 ) {
-    val openings = remember(card, userRole) {
-        card.greetings.map { card.renderOpening(it, userRole.name, userRole.description) }
+    val openings = remember(card, userRole, scenarioOverride) {
+        card.greetings.map { card.renderOpening(it, userRole.name, userRole.description, scenarioOverride) }
     }
     if (openings.isNotEmpty()) {
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {

@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 
 internal enum class ChatOption {
-    FindMessages, BookmarkedMessages, DeleteMessages, SelectReplyCharacter, ManageSpeakers, ContinueCharacter, NewCharacterChat, CardDetails, EditCharacter, Rename, TogglePin, SaveCharacter, MyRole, ReplyInstructions, AuthorNote, Memory, WorldInfo, Generation, StartFresh, RequestPreview,
+    FindMessages, BookmarkedMessages, DeleteMessages, SelectReplyCharacter, ManageSpeakers, ContinueCharacter, NewCharacterChat, CardDetails, EditCharacter, Rename, TogglePin, SaveCharacter, MyRole, ReplyInstructions, PromptOverrides, AuthorNote, Memory, WorldInfo, Generation, StartFresh, RequestPreview,
     ExportBackup, ExportMarkdown, ExportHtml, ExportSillyTavern, ExportSillyTavernGroup, ExportCard, ImportSillyTavern, ToggleArchive, Delete,
 }
 
@@ -108,8 +108,10 @@ internal fun ChatOptionsMenu(
     hasNamedSpeakers: Boolean,
     hasMemory: Boolean,
     hasAuthorNote: Boolean,
+    hasPromptOverrides: Boolean,
     includeMemoryLabel: String,
     includeAuthorNoteLabel: String,
+    includePromptOverridesLabel: String,
     exportLabel: String,
     cancelLabel: String,
     canPreviewRequest: Boolean,
@@ -139,7 +141,7 @@ internal fun ChatOptionsMenu(
             onClick = {
                 expanded = false
                 group = null
-                if ((hasMemory || hasAuthorNote) &&
+                if ((hasMemory || hasAuthorNote || hasPromptOverrides) &&
                     (option == ChatOption.ExportSillyTavern || option == ChatOption.ExportSillyTavernGroup)
                 ) {
                     focus.clearFocus()
@@ -188,19 +190,30 @@ internal fun ChatOptionsMenu(
     pendingExport?.let { option ->
         var includeMemory by rememberSaveable { mutableStateOf(false) }
         var includeNote by rememberSaveable { mutableStateOf(false) }
+        var includeOverrides by rememberSaveable { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { pendingExport = null },
             title = { Text(label(option)) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     if (hasMemory) ExportCheckbox(includeMemoryLabel, includeMemory) { includeMemory = it }
                     if (hasAuthorNote) ExportCheckbox(includeAuthorNoteLabel, includeNote) { includeNote = it }
+                    if (hasPromptOverrides) {
+                        ExportCheckbox(includePromptOverridesLabel, includeOverrides) { includeOverrides = it }
+                    }
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
                     pendingExport = null
-                    onSelect(option, SillyTavernExportOptions(includeMemory && hasMemory, includeNote && hasAuthorNote))
+                    onSelect(
+                        option,
+                        SillyTavernExportOptions(
+                            includeMemory = includeMemory && hasMemory,
+                            includeAuthorNote = includeNote && hasAuthorNote,
+                            includePromptOverrides = includeOverrides && hasPromptOverrides,
+                        ),
+                    )
                 }, modifier = Modifier.heightIn(min = 48.dp)) { Text(exportLabel) }
             },
             dismissButton = {
@@ -230,6 +243,7 @@ internal fun ChatOptionsMenu(
                         if (hasCharacter) OptionItem(ChatOption.SaveCharacter)
                         OptionItem(ChatOption.MyRole)
                         OptionItem(ChatOption.ReplyInstructions)
+                        OptionItem(ChatOption.PromptOverrides)
                         OptionItem(ChatOption.AuthorNote)
                         OptionItem(ChatOption.Memory)
                         OptionItem(ChatOption.WorldInfo)

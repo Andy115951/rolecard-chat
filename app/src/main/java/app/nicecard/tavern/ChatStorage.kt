@@ -54,6 +54,7 @@ internal data class Conversation(
     val preferredReplyCharacterId: String? = null,
     val replyRoundOrder: String? = null,
     val authorNoteJson: String? = null,
+    val promptOverridesJson: String? = null,
 ) {
     fun generationSettings() = GenerationSettings(
         generationTemperature, maxOutputTokens, HistoryLength.fromId(historyLength), DeepSeekThinking.fromId(deepSeekThinking),
@@ -197,6 +198,9 @@ internal interface TavernDao {
 
     @Query("UPDATE Conversation SET authorNoteJson = :note, updatedAt = :time WHERE id = :id")
     suspend fun setAuthorNote(id: String, note: String?, time: Long): Int
+
+    @Query("UPDATE Conversation SET promptOverridesJson = :overrides, updatedAt = :time WHERE id = :id")
+    suspend fun setPromptOverrides(id: String, overrides: String?, time: Long): Int
 
     @Query(
         "UPDATE Conversation SET generationTemperature = :temperature, maxOutputTokens = :maxOutputTokens, " +
@@ -357,7 +361,7 @@ internal interface TavernDao {
         Conversation::class, Message::class, ReplyVariant::class, ChatWorldInfo::class,
         RestoredCardBatch::class, StoredReplyCharacter::class, ReplyCheckpoint::class,
     ],
-    version = 25,
+    version = 26,
 )
 @TypeConverters(MessageImageConverter::class)
 internal abstract class TavernDatabase : RoomDatabase() {
@@ -535,6 +539,12 @@ internal abstract class TavernDatabase : RoomDatabase() {
             }
         }
 
+        private val addPromptOverrides = object : Migration(25, 26) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE Conversation ADD COLUMN promptOverridesJson TEXT")
+            }
+        }
+
         fun get(context: Context): TavernDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, TavernDatabase::class.java, "nicecard.db")
                 .addMigrations(
@@ -543,7 +553,7 @@ internal abstract class TavernDatabase : RoomDatabase() {
                     addGenerationSettings, addHistoryLength, addReplySpeakers, addReplyInstructions, addDeepSeekThinking,
                     addMessageBookmarks, addReplyCharacters, addPreferredReplyCharacter,
                     addSavedReplyCharacters, addReplyRoundOrder, addMessageImages, addReplyCheckpoints, addMessageExclusion,
-                    addAuthorNote,
+                    addAuthorNote, addPromptOverrides,
                 )
                 .build().also { instance = it }
         }
@@ -695,6 +705,7 @@ internal class ChatStorage(private val context: Context) {
             preferredReplyCharacterId = backup.preferredReplyCharacterId,
             replyRoundOrder = encodeReplyRoundOrder(backup.replyRoundOrder),
             authorNoteJson = encodeAuthorNote(backup.authorNote),
+            promptOverridesJson = encodeChatPromptOverrides(backup.promptOverrides),
         )
         require(conversation.isPlain == (bytes == null))
         val file = bytes?.let { originalCard(conversation) }

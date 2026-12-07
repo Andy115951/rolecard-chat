@@ -40,6 +40,7 @@ internal data class ActiveChat(
     val alternatives = replyVariants.mapValues { (_, replies) -> replies.map { it.content } }
     val replyRoundOrder: List<String> get() = decodeReplyRoundOrder(conversation.replyRoundOrder)
     val authorNote: AuthorNote? = decodeAuthorNote(conversation.authorNoteJson)
+    val promptOverrides = decodeChatPromptOverrides(conversation.promptOverridesJson)
     val speakerMentions = SpeakerMentions(savedReplyCharacters)
 
     val lastUserIndex: Int get() = messages.indexOfLast { it.role == "user" }
@@ -59,6 +60,7 @@ internal data class ActiveChat(
         historyLength = HistoryLength.fromId(conversation.historyLength),
         replyInstructions = conversation.replyInstructions,
         authorNote = authorNote,
+        promptOverrides = promptOverrides,
     )
 
     fun backupAlternatives(upTo: List<Message> = messages): Map<Int, List<String>> =
@@ -806,6 +808,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     it, backup, format, labels,
                     includeSillyTavernMemory = options.includeMemory,
                     includeSillyTavernAuthorNote = options.includeAuthorNote,
+                    includeSillyTavernPromptOverrides = options.includePromptOverrides,
                 )
             }
         }
@@ -879,6 +882,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             savedReplyCharacterIds = savedCards.keys,
             replyRoundOrder = validReplyRoundOrder(replyRoundOrder, savedCards.keys, originalCard != null),
             authorNote = authorNote,
+            promptOverrides = promptOverrides,
         )
         val cards = backup.usedReplyCharacterIds().associateWith { id ->
             savedCards[id] ?: requireNotNull(storage.dao.replyCharacter(conversation.id, id))
@@ -1062,6 +1066,20 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             val updatedAt = System.currentTimeMillis()
             check(storage.dao.setAuthorNote(chat.conversation.id, saved, updatedAt) == 1)
             val conversation = chat.conversation.copy(authorNoteJson = saved, updatedAt = updatedAt)
+            mutable.update { it.copy(active = chat.copy(conversation = conversation)) }
+            refreshConversations()
+            onSaved()
+        }
+    }
+
+    fun changePromptOverrides(overrides: ChatPromptOverrides, onSaved: () -> Unit) {
+        val chat = ui.value.active ?: return
+        if (overrides == chat.promptOverrides) return
+        work(R.string.error_prompt_overrides_save) {
+            val saved = encodeChatPromptOverrides(overrides)
+            val updatedAt = System.currentTimeMillis()
+            check(storage.dao.setPromptOverrides(chat.conversation.id, saved, updatedAt) == 1)
+            val conversation = chat.conversation.copy(promptOverridesJson = saved, updatedAt = updatedAt)
             mutable.update { it.copy(active = chat.copy(conversation = conversation)) }
             refreshConversations()
             onSaved()

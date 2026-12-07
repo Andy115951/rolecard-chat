@@ -4,24 +4,28 @@ private val cardMacro = Regex(
     """\{\{[ \t]*(char|user|group|groupNotMuted|charIfNotGroup|description|personality|scenario|persona)[ \t]*\}\}|<(char|bot|user|group|charIfNotGroup)>""",
     RegexOption.IGNORE_CASE,
 )
-private const val MAX_EXPANDED_CARD_TEXT = 24_000
+internal const val MAX_EXPANDED_CARD_TEXT = 24_000
 
 fun addNames(text: String, name: String, userName: String = ""): String =
     cardMacro.replace(text) { match -> participantName(match.macroName(), name, userName) ?: match.value }
 
-fun CharacterCard.renderOpening(text: String, userName: String = "", userPersona: String = ""): String =
-    CardMacros(this, userName, userPersona.take(MAX_USER_PERSONA_LENGTH)).render(text)
+fun CharacterCard.renderOpening(
+    text: String,
+    userName: String = "",
+    userPersona: String = "",
+    scenarioOverride: String = "",
+): String = CardMacros(this, userName, userPersona.take(MAX_USER_PERSONA_LENGTH), scenarioOverride).render(text)
 
 fun CharacterCard.renderDescription(userName: String = "", userPersona: String = ""): String =
     CardMacros(this, userName, userPersona.take(MAX_USER_PERSONA_LENGTH)).field("description")
 
-internal class CardMacros(card: CharacterCard?, userName: String, persona: String) {
+internal class CardMacros(card: CharacterCard?, userName: String, persona: String, scenarioOverride: String = "") {
     val characterName = card?.chatName ?: "Assistant"
     val playerName = userName.ifBlank { DEFAULT_USER_NAME }
     private val fields = mapOf(
         "description" to card?.description.orEmpty(),
         "personality" to card?.personality.orEmpty(),
-        "scenario" to card?.scenario.orEmpty(),
+        "scenario" to scenarioOverride.ifBlank { card?.scenario.orEmpty() },
         "persona" to persona,
     )
 

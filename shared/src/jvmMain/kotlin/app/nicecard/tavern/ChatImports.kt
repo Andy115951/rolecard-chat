@@ -111,6 +111,7 @@ object ChatImports {
         var bookName: String? = null
         var personaId: String? = null
         var authorNote: AuthorNote? = null
+        var promptOverrides = ChatPromptOverrides()
         var userName = ""
         var previousRecordSummary: String? = null
         var summary: String? = null
@@ -131,6 +132,7 @@ object ChatImports {
                     bookName = metadata?.opt("world_info") as? String
                     personaId = metadata?.opt("persona") as? String
                     authorNote = metadata?.readSillyTavernAuthorNote()
+                    if (metadata != null) promptOverrides = metadata.readSillyTavernPromptOverrides()
                     userName = normalizedSpeaker(entry.opt("user_name"))?.takeUnless { it == "unused" }.orEmpty()
                     continue
                 }
@@ -202,6 +204,7 @@ object ChatImports {
         val backup = ChatBackup(
             originalCard, turns, alternatives, title, memory = memory, alternativeSpeakers = alternativeSpeakers,
             authorNote = authorNote,
+            promptOverrides = promptOverrides,
         ).also(ChatBackups::validateImportedMessages)
         val player = userName.ifEmpty { messages.firstOrNull { it.turn.role == "user" }?.sourceName.orEmpty() }
         ImportedSillyTavernChat(backup, bookName, personaId, player, messages.map(ImportedMessage::avatar), skippedImages)
