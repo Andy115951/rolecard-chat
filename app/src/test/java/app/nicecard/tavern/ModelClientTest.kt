@@ -65,6 +65,50 @@ class ModelClientTest {
     }
 
     @Test
+    fun readsOpenAiUsageWithoutRequiringCompatibleServersToAcceptStreamOptions() = runBlocking {
+        MockWebServer().use { server ->
+            val model = ModelClient(OkHttpClient.Builder().addInterceptor { chain ->
+                val request = chain.request()
+                chain.proceed(request.newBuilder().url(server.url(request.url.encodedPath)).build())
+            }.build())
+            val official = requireNotNull(ModelConnection.parse(ModelPreset.OpenAI.address, "fixture-model", "synthetic-test-key"))
+            val compatible = requireNotNull(ModelConnection.parse("https://model.example.test/v1", "fixture-model", "synthetic-test-key"))
+            val turns = listOf(ChatTurn("user", "What is growing in the fictional garden?"))
+
+            fun streamedReply() = MockResponse().addHeader("Content-Type", "text/event-stream").setBody(
+                listOf(
+                    """{"choices":[{"delta":{"content":"A rose."}}],"usage":null}""",
+                    """{"choices":[{"finish_reason":"stop"}]}""",
+                    """{"choices":[],"usage":{"prompt_tokens":37,"completion_tokens":13,"total_tokens":50}}""",
+                    "[DONE]",
+                ).joinToString("") { "data: $it\n\n" },
+            )
+
+            fun requestBody() = JSONObject(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
+            val expected = listOf(ReplyUpdate.Text("A rose."), ReplyUpdate.Usage(TokenUsage(37, 13, 50)))
+            server.enqueue(streamedReply())
+            assertEquals(expected, model.replyUpdates(official, turns).toList())
+            assertTrue(requestBody().getJSONObject("stream_options").getBoolean("include_usage"))
+
+            server.enqueue(streamedReply())
+            assertEquals(expected, model.replyUpdates(compatible, turns).toList())
+            assertFalse(requestBody().has("stream_options"))
+
+            server.enqueue(streamedReply())
+            assertEquals(listOf("A rose."), model.reply(official, turns).toList())
+            assertFalse(requestBody().has("stream_options"))
+
+            server.enqueue(MockResponse().addHeader("Content-Type", "application/json").setBody(
+                """{"choices":[{"message":{"content":"A rose."}}],"usage":{"prompt_tokens":"37","completion_tokens":-1,"total_tokens":0}}""",
+            ))
+            assertEquals(
+                listOf(ReplyUpdate.Text("A rose."), ReplyUpdate.Usage(TokenUsage(total = 0))),
+                model.replyUpdates(compatible, turns).toList(),
+            )
+        }
+    }
+
+    @Test
     fun translatesOnlyTheSelectedTextAndRejectsTruncationAcrossProtocols() = runBlocking {
         val original = "**A fictional lantern.**\n\nhttps://example.test/catalog"
         val translated = "**一盏虚构的灯笼。**\n\nhttps://example.test/catalog"

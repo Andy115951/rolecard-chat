@@ -66,11 +66,18 @@ private fun claudeContent(turn: ChatTurn): Any {
     }
 }
 
-internal fun readClaudeReply(body: ResponseBody, rejectTruncation: Boolean, emit: (ReplyUpdate) -> Unit) {
+private val claudeUsageKeys = listOf("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
+
+internal fun readClaudeReply(body: ResponseBody, rejectTruncation: Boolean, collectUsage: Boolean, emit: (ReplyUpdate) -> Unit) {
     val source = body.source()
     var textSize = 0
     var hasOutput = false
     var reportedThinking = false
+    val usage = mutableMapOf<String, Long>()
+
+    fun captureUsage(data: JSONObject?) {
+        if (collectUsage) data?.optJSONObject("usage")?.let { usage.putAll(it.tokenCounts(claudeUsageKeys)) }
+    }
 
     fun showText(value: Any?) {
         val text = value as? String ?: return
@@ -98,6 +105,7 @@ internal fun readClaudeReply(body: ResponseBody, rejectTruncation: Boolean, emit
             if (block.opt("type") == "text") showText(block.opt("text"))
         }
         stopReason = data.opt("stop_reason") as? String
+        captureUsage(data)
     } else {
         var stopped = false
         try {
@@ -105,6 +113,7 @@ internal fun readClaudeReply(body: ResponseBody, rejectTruncation: Boolean, emit
                 if (payload.isBlank()) return@readModelEvents false
                 val data = JSONObject(payload)
                 when (data.opt("type")) {
+                    "message_start" -> captureUsage(data.optJSONObject("message"))
                     "content_block_start" -> data.optJSONObject("content_block")?.let { block ->
                         when (block.opt("type")) {
                             "text" -> showText(block.opt("text"))
@@ -117,8 +126,9 @@ internal fun readClaudeReply(body: ResponseBody, rejectTruncation: Boolean, emit
                             "thinking_delta" -> showThinking()
                         }
                     }
-                    "message_delta" -> (data.optJSONObject("delta")?.opt("stop_reason") as? String)?.let {
-                        stopReason = it
+                    "message_delta" -> {
+                        (data.optJSONObject("delta")?.opt("stop_reason") as? String)?.let { stopReason = it }
+                        captureUsage(data)
                     }
                     "message_stop" -> stopped = true
                     "error" -> throw claudeStreamError(data, hasOutput)
@@ -141,6 +151,10 @@ internal fun readClaudeReply(body: ResponseBody, rejectTruncation: Boolean, emit
     if (rejectTruncation && hitOutputLimit) throw ModelError("output_limit")
     if (!hasOutput) throw ModelError(if (hitOutputLimit) "output_limit" else "empty")
     if (hitOutputLimit) emit(ReplyUpdate.OutputLimitReached)
+    TokenUsage(
+        input = sumTokens(usage["input_tokens"], usage["cache_creation_input_tokens"], usage["cache_read_input_tokens"]),
+        output = usage["output_tokens"],
+    ).withTotal().ifReported()?.let { emit(ReplyUpdate.Usage(it)) }
 }
 
 private fun claudeStreamError(data: JSONObject, hasOutput: Boolean): ModelError =

@@ -104,6 +104,7 @@ sealed interface ReplyUpdate {
     data object Thinking : ReplyUpdate
     data object OutputLimitReached : ReplyUpdate
     data class Text(val delta: String) : ReplyUpdate
+    data class Usage(val tokens: TokenUsage) : ReplyUpdate
 }
 
 enum class ConnectionTest {
@@ -204,20 +205,21 @@ class ModelClient(
         turns: List<ChatTurn>,
         generation: GenerationSettings = GenerationSettings(),
         rejectTruncation: Boolean = false,
-    ): Flow<String> = requestReplyUpdates(config, turns, generation, rejectTruncation)
+    ): Flow<String> = requestReplyUpdates(config, turns, generation, rejectTruncation, collectUsage = false)
         .mapNotNull { (it as? ReplyUpdate.Text)?.delta }
 
     fun replyUpdates(
         config: ModelConnection,
         turns: List<ChatTurn>,
         generation: GenerationSettings = GenerationSettings(),
-    ): Flow<ReplyUpdate> = requestReplyUpdates(config, turns, generation, rejectTruncation = false)
+    ): Flow<ReplyUpdate> = requestReplyUpdates(config, turns, generation, rejectTruncation = false, collectUsage = true)
 
     private fun requestReplyUpdates(
         config: ModelConnection,
         turns: List<ChatTurn>,
         generation: GenerationSettings,
         rejectTruncation: Boolean,
+        collectUsage: Boolean,
     ): Flow<ReplyUpdate> {
         val protocol = config.protocol
         val effective = generation.copy(
@@ -228,6 +230,9 @@ class ModelClient(
             ModelProtocol.Claude -> claudeRequest(config, turns, effective.maxOutputTokens)
             ModelProtocol.Gemini -> geminiRequest(turns, effective.maxOutputTokens)
             ModelProtocol.OpenAI -> JSONObject().put("model", config.model).put("stream", true).put("messages", requestMessages(turns)).apply {
+                if (collectUsage && config.address.isHttps && config.address.host == "api.openai.com" && config.address.port == 443) {
+                    put("stream_options", JSONObject().put("include_usage", true))
+                }
                 effective.deepSeekThinking.storedId?.let { put("thinking", JSONObject().put("type", it)) }
                 effective.temperature?.let { put("temperature", it) }
                 effective.maxOutputTokens?.let { limit ->
@@ -254,9 +259,9 @@ class ModelClient(
             requireSuccess(response)
             val body = response.body ?: throw ModelError("empty")
             when (protocol) {
-                ModelProtocol.Claude -> readClaudeReply(body, rejectTruncation, emit)
-                ModelProtocol.Gemini -> readGeminiReply(body, rejectTruncation, emit)
-                ModelProtocol.OpenAI -> readReply(body, rejectTruncation, emit)
+                ModelProtocol.Claude -> readClaudeReply(body, rejectTruncation, collectUsage, emit)
+                ModelProtocol.Gemini -> readGeminiReply(body, rejectTruncation, collectUsage, emit)
+                ModelProtocol.OpenAI -> readReply(body, rejectTruncation, collectUsage, emit)
             }
         }.buffer(Channel.UNLIMITED)
     }
@@ -352,17 +357,19 @@ class ModelClient(
         )
     }
 
-    private fun readReply(body: ResponseBody, rejectTruncation: Boolean, emit: (ReplyUpdate) -> Unit) {
+    private fun readReply(body: ResponseBody, rejectTruncation: Boolean, collectUsage: Boolean, emit: (ReplyUpdate) -> Unit) {
         if (body.contentType()?.subtype == "json") {
             val source = body.source()
             if (source.request(MAX_MODEL_EVENT_SIZE + 1L)) throw ModelError("stream")
-            val choice = checkedChoice(JSONObject(source.readUtf8()))
+            val data = JSONObject(source.readUtf8())
+            val choice = checkedChoice(data)
             val text = choice?.optJSONObject("message")?.opt("content") as? String
             val hitOutputLimit = choice?.opt("finish_reason") == "length"
             if (hitOutputLimit && rejectTruncation) throw ModelError("output_limit")
             if (text.isNullOrBlank()) throw ModelError(if (hitOutputLimit) "output_limit" else "empty")
             emit(ReplyUpdate.Text(text))
             if (hitOutputLimit) emit(ReplyUpdate.OutputLimitReached)
+            if (collectUsage) readOpenAiUsage(data)?.let { emit(ReplyUpdate.Usage(it)) }
             return
         }
         val source = body.source()
@@ -371,13 +378,17 @@ class ModelClient(
         var finished = false
         var hitOutputLimit = false
         var characters = 0
+        var usage: TokenUsage? = null
         fun handleEvent(payload: String): Boolean {
             if (payload == "[DONE]") {
                 finished = true
                 return true
             }
             if (payload.isBlank()) return false
-            val choice = checkedChoice(JSONObject(payload)) ?: return false
+            val data = JSONObject(payload)
+            val choice = checkedChoice(data)
+            if (collectUsage) readOpenAiUsage(data)?.let { usage = it }
+            if (choice == null) return false
             val delta = choice.optJSONObject("delta")
             val content = delta?.opt("content") as? String
             if (!hasOutput && !reportedThinking && content.isNullOrBlank() && delta?.hasReasoning() == true) {
@@ -407,6 +418,12 @@ class ModelClient(
         if (!hasOutput) throw ModelError(if (hitOutputLimit) "output_limit" else "empty")
         if (!finished) throw ModelError("stream", canSavePartialReply = true)
         if (hitOutputLimit) emit(ReplyUpdate.OutputLimitReached)
+        usage?.let { emit(ReplyUpdate.Usage(it)) }
+    }
+
+    private fun readOpenAiUsage(data: JSONObject): TokenUsage? = data.optJSONObject("usage")?.let { usage ->
+        TokenUsage(usage.tokenCount("prompt_tokens"), usage.tokenCount("completion_tokens"), usage.tokenCount("total_tokens"))
+            .withTotal().ifReported()
     }
 
     private fun JSONObject.hasReasoning(): Boolean =

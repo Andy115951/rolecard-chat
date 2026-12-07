@@ -74,6 +74,8 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 如果模型返回了部分正文后达到输出上限，应用会保存收到的内容，并在提示旁提供「继续写」。续写仍由原发言角色完成。多人轮流回复时，本轮会在达到上限的那条回复处结束。 [OpenAI 结束原因](https://developers.openai.com/api/reference/resources/chat/subresources/methods/create) · [Claude 停止原因](https://platform.claude.com/docs/en/api/messages/create) · [Gemini 结束原因](https://aistudio.google.com/api-reference/generate-content#Resource:Candidate)
 
+打开 **更多 → 会话设置 → Token 用量**，可以查看最近一次完成的回复请求和当前会话已报告的用量合计。每项合计只累加供应商实际返回的对应计数。页面会显示有多少次完成的请求返回了用量，续写和重新生成也计入。记录从新回复开始，用量数据留在当前设备。 [OpenAI 流式用量](https://developers.openai.com/cookbook/examples/how_to_stream_completions) · [Claude 流式用量](https://platform.claude.com/docs/en/build-with-claude/streaming) · [Gemini 用量数据](https://aistudio.google.com/api-reference/generate-content#Resource:UsageMetadata)
+
 回复生成中途断线时，应用会保留已收到的正文。点断线提示里的「继续写」即可接着生成。收到正文前断线时，可点「生成回复」。
 
 如果安卓在生成过程中关闭了应用，重新打开原会话即可找回截至最近一次本机保存的回复。找回后可以在会话里选择「继续写」。

@@ -216,6 +216,16 @@
     <string name="memory_draft_timeout">Drafting took too long. Try again.</string>
     <string name="error_memory_save">Couldn’t save the conversation memory.</string>
     <string name="generation_settings">Generation settings</string>
+    <string name="token_usage">Token usage</string>
+    <string name="token_usage_empty">No completed reply requests have been recorded.</string>
+    <string name="token_usage_latest">Latest completed reply</string>
+    <string name="token_usage_unreported">The provider didn’t return usage for this reply.</string>
+    <string name="token_usage_totals">Reported totals for this chat</string>
+    <string name="token_usage_coverage">%1$s of %2$s completed requests reported usage.</string>
+    <string name="token_usage_input">Input tokens</string>
+    <string name="token_usage_output">Output tokens</string>
+    <string name="token_usage_total">Total tokens</string>
+    <string name="token_usage_close">Close</string>
     <string name="request_preview">Request preview</string>
     <string name="preview_send_draft">Send draft</string>
     <string name="preview_unavailable">Couldn’t prepare this request preview.</string>

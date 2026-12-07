@@ -111,14 +111,19 @@ private fun geminiError(error: JSONObject?, code: Int, generationChanged: Boolea
     return ModelError(reason, canSavePartialReply = code in 500..599 || reason == "rate")
 }
 
-internal fun readGeminiReply(body: ResponseBody, rejectTruncation: Boolean, emit: (ReplyUpdate) -> Unit) {
+internal fun readGeminiReply(body: ResponseBody, rejectTruncation: Boolean, collectUsage: Boolean, emit: (ReplyUpdate) -> Unit) {
     val source = body.source()
     var textLength = 0
     var hasText = false
     var thinking = false
     var finish: String? = null
+    var usage: TokenUsage? = null
 
     fun handle(chunk: JSONObject): Boolean {
+        val reported = if (collectUsage) readGeminiUsage(chunk) else null
+        if (reported != null) usage = reported
+        // Once the reply is complete, any remaining events are only needed for usage.
+        if (finish != null) return reported != null
         chunk.optJSONObject("error")?.let { throw geminiError(it, it.optInt("code"), generationChanged = false) }
         val feedback = chunk.optJSONObject("promptFeedback")?.opt("blockReason") as? String
         if (!feedback.isNullOrBlank() && feedback != "BLOCK_REASON_UNSPECIFIED") throw ModelError("gemini_blocked")
@@ -148,7 +153,7 @@ internal fun readGeminiReply(body: ResponseBody, rejectTruncation: Boolean, emit
             emit(ReplyUpdate.Text(delta))
         }
         finish = reason?.takeUnless { it == "FINISH_REASON_UNSPECIFIED" }
-        return finish != null
+        return finish != null && (!collectUsage || reported != null)
     }
 
     try {
@@ -156,17 +161,30 @@ internal fun readGeminiReply(body: ResponseBody, rejectTruncation: Boolean, emit
             if (source.request(MAX_MODEL_EVENT_SIZE + 1L)) throw ModelError("stream")
             handle(JSONObject(source.readUtf8()))
         } else {
-            readModelEvents(source) { payload -> payload.isNotBlank() && handle(JSONObject(payload)) }
+            readModelEvents(source) { payload ->
+                payload == "[DONE]" || (payload.isNotBlank() && handle(JSONObject(payload)))
+            }
         }
     } catch (_: JSONException) {
-        throw ModelError("stream", canSavePartialReply = hasText)
+        if (finish == null) throw ModelError("stream", canSavePartialReply = hasText)
     } catch (failure: IOException) {
-        if (failure is ModelError || source.buffer.size > MAX_MODEL_EVENT_SIZE) throw failure
-        throw ModelError("stream", canSavePartialReply = hasText)
+        if (finish == null) {
+            if (failure is ModelError || source.buffer.size > MAX_MODEL_EVENT_SIZE) throw failure
+            throw ModelError("stream", canSavePartialReply = hasText)
+        }
     }
     if (finish == null) throw ModelError("stream", canSavePartialReply = hasText)
     val hitOutputLimit = finish == "MAX_TOKENS" || finish == "CONTINUATION"
     if (rejectTruncation && hitOutputLimit) throw ModelError("output_limit")
     if (!hasText) throw ModelError(if (hitOutputLimit) "output_limit" else "empty")
     if (hitOutputLimit) emit(ReplyUpdate.OutputLimitReached)
+    usage?.let { emit(ReplyUpdate.Usage(it)) }
+}
+
+private fun readGeminiUsage(chunk: JSONObject): TokenUsage? = chunk.optJSONObject("usageMetadata")?.let { usage ->
+    TokenUsage(
+        input = sumTokens(usage.tokenCount("promptTokenCount"), usage.tokenCount("toolUsePromptTokenCount")),
+        output = sumTokens(usage.tokenCount("candidatesTokenCount"), usage.tokenCount("thoughtsTokenCount")),
+        total = usage.tokenCount("totalTokenCount"),
+    ).withTotal().ifReported()
 }

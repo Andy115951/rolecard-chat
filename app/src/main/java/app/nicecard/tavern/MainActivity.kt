@@ -139,6 +139,8 @@ import app.nicecard.tavern.ui.ChatRequestPreviewLabels
 import app.nicecard.tavern.ui.DeepSeekThinkingLabels
 import app.nicecard.tavern.ui.GenerationPresetControls
 import app.nicecard.tavern.ui.GenerationPresetLabels
+import app.nicecard.tavern.ui.ChatTokenUsageDialog
+import app.nicecard.tavern.ui.ChatTokenUsageLabels
 import app.nicecard.tavern.ui.GenerationSettingsDialog
 import app.nicecard.tavern.ui.GenerationSettingsLabels
 import app.nicecard.tavern.ui.UserRoleDialog
@@ -1482,6 +1484,7 @@ private fun ConversationScreen(
     var authorNoteOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var promptOverridesOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var generationOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var tokenUsageOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var requestPreviewOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var quickPhrasesOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var confirmingDeletion by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
@@ -1690,6 +1693,7 @@ private fun ConversationScreen(
                             ChatOption.AuthorNote -> { focus.clearFocus(); authorNoteOpen = true }
                             ChatOption.PromptOverrides -> { focus.clearFocus(); promptOverridesOpen = true }
                             ChatOption.Generation -> { focus.clearFocus(); generationOpen = true }
+                            ChatOption.TokenUsage -> { focus.clearFocus(); tokenUsageOpen = true }
                             ChatOption.StartFresh -> { focus.clearFocus(); tavern.startFreshWithSettings() }
                             ChatOption.RequestPreview -> { focus.clearFocus(); requestPreviewOpen = true }
                             ChatOption.WorldInfo -> { focus.clearFocus(); worldInfoOpen = true }
@@ -2455,6 +2459,26 @@ private fun ConversationScreen(
         onDismiss = { generationOpen = false },
         onSave = { settings -> tavern.changeGenerationSettings(settings) { generationOpen = false } },
     )
+    if (tokenUsageOpen) {
+        val usage = remember(chat.conversation.tokenUsageJson) { ChatTokenUsage.decode(chat.conversation.tokenUsageJson) }
+        val coverage = stringResource(R.string.token_usage_coverage)
+        ChatTokenUsageDialog(
+            usage = usage,
+            labels = ChatTokenUsageLabels(
+                title = stringResource(R.string.token_usage),
+                empty = stringResource(R.string.token_usage_empty),
+                latest = stringResource(R.string.token_usage_latest),
+                unreported = stringResource(R.string.token_usage_unreported),
+                totals = stringResource(R.string.token_usage_totals),
+                coverage = { reported, completed -> coverage.format(reported, completed) },
+                input = stringResource(R.string.token_usage_input),
+                output = stringResource(R.string.token_usage_output),
+                total = stringResource(R.string.token_usage_total),
+                close = stringResource(R.string.token_usage_close),
+            ),
+            onDismiss = { tokenUsageOpen = false },
+        )
+    }
     if (promptOverridesOpen) ChatPromptOverridesDialog(
         initial = chat.promptOverrides,
         labels = ChatPromptOverridesLabels(
@@ -2820,6 +2844,7 @@ private fun chatOptionLabel(option: ChatOption, conversation: Conversation): Int
     ChatOption.AuthorNote -> R.string.author_note
     ChatOption.PromptOverrides -> R.string.prompt_overrides
     ChatOption.Generation -> R.string.generation_settings
+    ChatOption.TokenUsage -> R.string.token_usage
     ChatOption.StartFresh -> R.string.start_fresh_with_settings
     ChatOption.RequestPreview -> R.string.request_preview
     ChatOption.WorldInfo -> R.string.world_info

@@ -65,6 +65,8 @@ import app.nicecard.tavern.LibraryCharacter
 import app.nicecard.tavern.ModelEndpoint
 import app.nicecard.tavern.ModelError
 import app.nicecard.tavern.ReplyUpdate
+import app.nicecard.tavern.ReplyUsageRecord
+import app.nicecard.tavern.TokenUsage
 import app.nicecard.tavern.ReplyStopped
 import app.nicecard.tavern.UserRole
 import app.nicecard.tavern.UserRoleLibrary
@@ -1395,9 +1397,12 @@ internal class DesktopTavern(
             suspend fun discardCheckpoint() = withContext(NonCancellable + Dispatchers.IO) {
                 runCatching { storage.discardReplyCheckpoint(session.summary.id) }
             }
-            suspend fun saveReply() = withContext(NonCancellable) {
+            suspend fun saveReply(usage: ReplyUsageRecord? = null) = withContext(NonCancellable) {
                 val backup = replyFragment(result.toString()).applyTo(session.backup)
-                session = withContext(Dispatchers.IO) { storage.save(session, backup) }
+                session = withContext(Dispatchers.IO) {
+                    val saved = storage.save(session, backup)
+                    if (usage == null) saved else storage.recordReplyUsage(saved, usage)
+                }
                 discardCheckpoint()
                 savedReply = true
             }
@@ -1457,6 +1462,7 @@ internal class DesktopTavern(
                     val id = session.summary.id
                     val archiveHash = lazy { storage.replyArchiveHash(id) }
                     var hitOutputLimit = false
+                    var reportedUsage: TokenUsage? = null
                     withReplyCheckpoints(persist = { fragment ->
                         val checkpoint = replyFragment(fragment)
                         withContext(Dispatchers.IO) { storage.saveReplyCheckpoint(id, archiveHash.value, checkpoint) }
@@ -1465,6 +1471,7 @@ internal class DesktopTavern(
                             when (update) {
                                 ReplyUpdate.Thinking -> state.update { it.copy(thinking = true) }
                                 ReplyUpdate.OutputLimitReached -> hitOutputLimit = true
+                                is ReplyUpdate.Usage -> reportedUsage = update.tokens
                                 is ReplyUpdate.Text -> {
                                     result.append(update.delta)
                                     val fragment = result.toString()
@@ -1475,7 +1482,7 @@ internal class DesktopTavern(
                         }
                     }
                     coroutineContext.ensureActive()
-                    saveReply()
+                    saveReply(ReplyUsageRecord(requireNotNull(connection).model, reportedUsage))
                     if (hitOutputLimit) {
                         feedback(outputLimitedReplySaved(roundStopped = round != null && index < round.lastIndex))
                         break

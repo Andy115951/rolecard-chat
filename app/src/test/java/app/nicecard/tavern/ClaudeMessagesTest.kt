@@ -150,6 +150,25 @@ class ClaudeMessagesTest {
         }
     }
 
+    @Test
+    fun countsCachedInputAndTheFinalCumulativeOutput() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(events(
+                """{"type":"message_start","message":{"usage":{"input_tokens":8,"cache_creation_input_tokens":12,"cache_read_input_tokens":5,"output_tokens":1}}}""",
+                """{"type":"content_block_delta","delta":{"type":"text_delta","text":"The fictional atlas is on the desk."}}""",
+                """{"type":"message_delta","delta":{},"usage":{"output_tokens":2}}""",
+                """{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":7}}""",
+                """{"type":"message_stop"}""",
+            ))
+            val config = requireNotNull(ModelConnection.parse(ModelPreset.Anthropic.address, "fixture-model", "synthetic-test-key"))
+            val turns = listOf(ChatTurn("user", "Where is the atlas?"))
+            assertEquals(
+                listOf(ReplyUpdate.Text("The fictional atlas is on the desk."), ReplyUpdate.Usage(TokenUsage(25, 7, 32))),
+                localClaude(server).replyUpdates(config, turns).toList(),
+            )
+        }
+    }
+
     private fun localClaude(server: MockWebServer): ModelClient =
         ModelClient(OkHttpClient.Builder().followRedirects(false).addInterceptor { chain ->
             val request = chain.request()

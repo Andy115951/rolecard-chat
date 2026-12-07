@@ -6,6 +6,8 @@ import app.nicecard.tavern.ChatBackup
 import app.nicecard.tavern.cleanConversationGroup
 import app.nicecard.tavern.ChatImage
 import app.nicecard.tavern.ChatPrompt
+import app.nicecard.tavern.ChatTokenUsage
+import app.nicecard.tavern.ReplyUsageRecord
 import app.nicecard.tavern.ChatReadingPosition
 import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ReplyCharacterCard
@@ -71,6 +73,7 @@ internal data class DesktopSession(
     val modelOverride: String? = null,
     val openingMessageIndex: Int? = null,
     val readingPosition: ChatReadingPosition? = null,
+    val tokenUsage: ChatTokenUsage = ChatTokenUsage(),
 ) {
     val lastUserIndex: Int get() = backup.turns.indexOfLast { it.role == "user" }
 
@@ -153,6 +156,7 @@ internal class DesktopStorage(private val root: Path) {
         return DesktopSession(
             summary(id) { backup }, backup, backup.originalCard?.let(CharacterCards::read), readModelOverride(id),
             readingPosition = readReadingPosition(id),
+            tokenUsage = readTokenUsage(id),
         )
     }
 
@@ -233,7 +237,31 @@ internal class DesktopStorage(private val root: Path) {
     fun save(session: DesktopSession, backup: ChatBackup): DesktopSession {
         val card = if (backup.originalCard === session.backup.originalCard) session.card
         else backup.originalCard?.let(CharacterCards::read)
-        return save(session.summary.id, backup, card, session.modelOverride).copy(readingPosition = session.readingPosition)
+        return save(session.summary.id, backup, card, session.modelOverride).copy(
+            readingPosition = session.readingPosition,
+            tokenUsage = session.tokenUsage,
+        )
+    }
+
+    fun recordReplyUsage(session: DesktopSession, reply: ReplyUsageRecord): DesktopSession {
+        val updated = session.tokenUsage.record(reply)
+        try {
+            writeAtomically(tokenUsageFile(session.summary.id)) { it.write(updated.encode().encodeToByteArray()) }
+        } catch (_: IOException) {
+            return session
+        } catch (_: SecurityException) {
+            return session
+        }
+        return session.copy(tokenUsage = updated)
+    }
+
+    private fun readTokenUsage(id: UUID): ChatTokenUsage {
+        val value = runCatching {
+            Files.newInputStream(tokenUsageFile(id), LinkOption.NOFOLLOW_LINKS).use {
+                it.readBounded(8 * 1024).decodeToString(throwOnInvalidSequence = true)
+            }
+        }.getOrNull()
+        return ChatTokenUsage.decode(value)
     }
 
     private fun save(id: UUID, backup: ChatBackup, card: CharacterCard?, modelOverride: String?): DesktopSession {
@@ -538,6 +566,7 @@ internal class DesktopStorage(private val root: Path) {
     private fun archiveMarker(id: UUID) = folder(id).resolve(".archived")
     private fun pinMarker(id: UUID) = folder(id).resolve(".pinned")
     private fun archive(id: UUID) = folder(id).resolve("conversation.zip")
+    private fun tokenUsageFile(id: UUID) = folder(id).resolve("token-usage.json")
     private fun replyCheckpointFile(id: UUID) = folder(id).resolve("reply-recovery.json")
     private fun folder(id: UUID): Path {
         val direct = root.resolve(id.toString())

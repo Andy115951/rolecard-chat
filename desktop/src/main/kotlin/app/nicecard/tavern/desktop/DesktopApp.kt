@@ -161,6 +161,8 @@ import app.nicecard.tavern.ui.ChatRequestPreviewLabels
 import app.nicecard.tavern.ui.DeepSeekThinkingLabels
 import app.nicecard.tavern.ui.GenerationPresetControls
 import app.nicecard.tavern.ui.GenerationPresetLabels
+import app.nicecard.tavern.ui.ChatTokenUsageDialog
+import app.nicecard.tavern.ui.ChatTokenUsageLabels
 import app.nicecard.tavern.ui.GenerationSettingsDialog
 import app.nicecard.tavern.ui.GenerationSettingsLabels
 import app.nicecard.tavern.ui.UserRoleDialog
@@ -1178,6 +1180,7 @@ private fun ColumnScope.ChatPane(
     var authorNoteOpen by remember(active.summary.id) { mutableStateOf(false) }
     var promptOverridesOpen by remember(active.summary.id) { mutableStateOf(false) }
     var generationOpen by remember(active.summary.id) { mutableStateOf(false) }
+    var tokenUsageOpen by remember(active.summary.id) { mutableStateOf(false) }
     var requestPreviewOpen by remember(active.summary.id) { mutableStateOf(false) }
     var quickPhrasesOpen by remember(active.summary.id) { mutableStateOf(false) }
     var confirmingDeletion by remember(active.summary.id) { mutableStateOf(false) }
@@ -1359,6 +1362,7 @@ private fun ColumnScope.ChatPane(
                         ChatOption.AuthorNote -> { focus.clearFocus(); authorNoteOpen = true }
                         ChatOption.PromptOverrides -> { focus.clearFocus(); promptOverridesOpen = true }
                         ChatOption.Generation -> { focus.clearFocus(); generationOpen = true }
+                        ChatOption.TokenUsage -> { focus.clearFocus(); tokenUsageOpen = true }
                         ChatOption.StartFresh -> { focus.clearFocus(); tavern.startFreshWithSettings() }
                         ChatOption.RequestPreview -> { focus.clearFocus(); requestPreviewOpen = true }
                         ChatOption.WorldInfo -> { focus.clearFocus(); worldInfoOpen = true }
@@ -2149,6 +2153,24 @@ private fun ColumnScope.ChatPane(
         error = state.feedback?.takeIf { it == generationSaveError() },
         onDismiss = { generationOpen = false },
         onSave = { settings -> tavern.changeGenerationSettings(settings) { generationOpen = false } },
+    )
+    if (tokenUsageOpen) ChatTokenUsageDialog(
+        usage = active.tokenUsage,
+        labels = ChatTokenUsageLabels(
+            title = tr("Token usage", "Token 用量"),
+            empty = tr("No completed reply requests have been recorded.", "还没有记录到完成的回复请求。"),
+            latest = tr("Latest completed reply", "最近一次完成的回复"),
+            unreported = tr("The provider didn’t return usage for this reply.", "供应商没有返回这次回复的用量。"),
+            totals = tr("Reported totals for this chat", "本会话已报告的用量合计"),
+            coverage = { reported, completed ->
+                tr("$reported of $completed completed requests reported usage.", "$completed 次完成的请求中，$reported 次返回了用量。")
+            },
+            input = tr("Input tokens", "输入 Token"),
+            output = tr("Output tokens", "输出 Token"),
+            total = tr("Total tokens", "总 Token"),
+            close = tr("Close", "关闭"),
+        ),
+        onDismiss = { tokenUsageOpen = false },
     )
     if (promptOverridesOpen) ChatPromptOverridesDialog(
         initial = active.backup.promptOverrides,
@@ -2988,6 +3010,7 @@ private fun chatOptionLabel(option: ChatOption, session: SessionSummary): String
     ChatOption.AuthorNote -> tr("Author’s note", "作者备注")
     ChatOption.PromptOverrides -> tr("Scenario and prompts", "场景与提示词")
     ChatOption.Generation -> tr("Generation settings", "生成设置")
+    ChatOption.TokenUsage -> tr("Token usage", "Token 用量")
     ChatOption.StartFresh -> tr("New chat with these settings", "按当前设置新聊")
     ChatOption.RequestPreview -> tr("Request preview", "请求预览")
     ChatOption.WorldInfo -> tr("World info", "世界书")

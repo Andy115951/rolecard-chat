@@ -74,6 +74,8 @@ Choose **Message actions → Delete message** and confirm to remove a single mes
 
 If a model reaches its output limit after returning text, the app saves the text and shows **Continue reply** beside the notice. The continuation uses the same speaker. A multi-character round ends at the reply that hit the limit. [OpenAI finish reasons](https://developers.openai.com/api/reference/resources/chat/subresources/methods/create) · [Claude stop reasons](https://platform.claude.com/docs/en/api/messages/create) · [Gemini finish reasons](https://aistudio.google.com/api-reference/generate-content#Resource:Candidate)
 
+Open **More → Chat settings → Token usage** to see the latest completed reply request and the reported totals for the current chat. Each total adds the counts the provider returned for that field. The dialog shows how many completed requests reported usage, including continuations and regenerations. Recording starts with new replies, and the figures stay on the current device. [OpenAI streaming usage](https://developers.openai.com/cookbook/examples/how_to_stream_completions) · [Claude streaming usage](https://platform.claude.com/docs/en/build-with-claude/streaming) · [Gemini usage metadata](https://aistudio.google.com/api-reference/generate-content#Resource:UsageMetadata)
+
 If the connection drops while a reply is streaming, the app saves the text received so far. Choose **Continue reply** in the interruption message to resume. If the connection drops before the reply starts, use **Generate reply**.
 
 If Android closes the app during generation, reopen the conversation to recover the reply through its latest local save. The recovered reply can be continued in the chat.

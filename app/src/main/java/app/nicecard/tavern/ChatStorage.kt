@@ -57,6 +57,7 @@ internal data class Conversation(
     val promptOverridesJson: String? = null,
     val branchSourceId: String? = null,
     val chatGroup: String? = null,
+    val tokenUsageJson: String? = null,
 ) {
     fun generationSettings() = GenerationSettings(
         generationTemperature, maxOutputTokens, HistoryLength.fromId(historyLength), DeepSeekThinking.fromId(deepSeekThinking),
@@ -182,6 +183,9 @@ internal interface TavernDao {
 
     @Query("UPDATE Conversation SET chatGroup = :group WHERE id = :id")
     suspend fun setGroup(id: String, group: String?): Int
+
+    @Query("UPDATE Conversation SET tokenUsageJson = :usage WHERE id = :id")
+    suspend fun setTokenUsage(id: String, usage: String)
 
     @Query("UPDATE Conversation SET userName = :userName, userPersona = :userPersona, updatedAt = :time WHERE id = :id")
     suspend fun setUserRole(id: String, userName: String, userPersona: String, time: Long): Int
@@ -366,7 +370,7 @@ internal interface TavernDao {
         Conversation::class, Message::class, ReplyVariant::class, ChatWorldInfo::class,
         RestoredCardBatch::class, StoredReplyCharacter::class, ReplyCheckpoint::class,
     ],
-    version = 28,
+    version = 29,
 )
 @TypeConverters(MessageImageConverter::class)
 internal abstract class TavernDatabase : RoomDatabase() {
@@ -562,6 +566,12 @@ internal abstract class TavernDatabase : RoomDatabase() {
             }
         }
 
+        private val addTokenUsage = object : Migration(28, 29) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE Conversation ADD COLUMN tokenUsageJson TEXT")
+            }
+        }
+
         fun get(context: Context): TavernDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, TavernDatabase::class.java, "nicecard.db")
                 .addMigrations(
@@ -570,7 +580,7 @@ internal abstract class TavernDatabase : RoomDatabase() {
                     addGenerationSettings, addHistoryLength, addReplySpeakers, addReplyInstructions, addDeepSeekThinking,
                     addMessageBookmarks, addReplyCharacters, addPreferredReplyCharacter,
                     addSavedReplyCharacters, addReplyRoundOrder, addMessageImages, addReplyCheckpoints, addMessageExclusion,
-                    addAuthorNote, addPromptOverrides, addBranchSource, addChatGroup,
+                    addAuthorNote, addPromptOverrides, addBranchSource, addChatGroup, addTokenUsage,
                 )
                 .build().also { instance = it }
         }
@@ -951,10 +961,15 @@ internal class ChatStorage(private val context: Context) {
         else dao.saveWorldInfo(ChatWorldInfo(id, world.name, world.original))
     }
 
-    suspend fun saveGeneratedReply(checkpoint: ReplyCheckpoint) = db.withTransaction {
-        val anchor = dao.latestMessage(checkpoint.conversationId)
+    suspend fun saveGeneratedReply(checkpoint: ReplyCheckpoint, usage: ReplyUsageRecord? = null) = db.withTransaction {
+        val id = checkpoint.conversationId
+        val anchor = dao.latestMessage(id)
         check(checkpoint.matches(anchor))
         commitGeneratedReply(checkpoint, requireNotNull(anchor))
+        if (usage != null) {
+            val previous = ChatTokenUsage.decode(requireNotNull(dao.conversation(id)).tokenUsageJson)
+            dao.setTokenUsage(id, previous.record(usage).encode())
+        }
     }
 
     suspend fun recoverReply(id: String): Boolean = db.withTransaction {

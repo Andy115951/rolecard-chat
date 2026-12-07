@@ -1978,9 +1978,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 }
                 setError(if (discarded) cause else R.string.error_storage)
             }
-            suspend fun saveReply() = withContext(NonCancellable) {
+            suspend fun saveReply(usage: ReplyUsageRecord? = null) = withContext(NonCancellable) {
                 val completed = checkpoint(response.toString())
-                withContext(Dispatchers.IO) { storage.saveGeneratedReply(completed) }
+                withContext(Dispatchers.IO) { storage.saveGeneratedReply(completed, usage) }
                 savedReply = true
             }
             suspend fun savePartialReply(onSaved: () -> Unit) {
@@ -2045,6 +2045,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         )
                     }
                     var hitOutputLimit = false
+                    var reportedUsage: TokenUsage? = null
                     withReplyCheckpoints(persist = { fragment ->
                         val pending = checkpoint(fragment)
                         withContext(Dispatchers.IO) { storage.dao.saveReplyCheckpoint(pending) }
@@ -2053,6 +2054,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                             when (update) {
                                 ReplyUpdate.Thinking -> mutable.update { it.copy(thinking = true) }
                                 ReplyUpdate.OutputLimitReached -> hitOutputLimit = true
+                                is ReplyUpdate.Usage -> reportedUsage = update.tokens
                                 is ReplyUpdate.Text -> {
                                     response.append(update.delta)
                                     val fragment = response.toString()
@@ -2063,7 +2065,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         }
                     }
                     coroutineContext.ensureActive()
-                    saveReply()
+                    saveReply(ReplyUsageRecord(requireNotNull(connection).model, reportedUsage))
                     if (hitOutputLimit) {
                         setError(if (round != null && index < round.lastIndex) {
                             R.string.output_limited_round_stopped

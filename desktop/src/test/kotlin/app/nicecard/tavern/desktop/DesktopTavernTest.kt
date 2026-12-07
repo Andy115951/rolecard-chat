@@ -26,6 +26,9 @@ import app.nicecard.tavern.ChatPreviewAction
 import app.nicecard.tavern.chatPreviewActions
 import app.nicecard.tavern.ChatPromptOverrides
 import app.nicecard.tavern.ChatTurn
+import app.nicecard.tavern.ChatTokenUsage
+import app.nicecard.tavern.ReplyUsageRecord
+import app.nicecard.tavern.TokenUsage
 import app.nicecard.tavern.ReplyVersion
 import app.nicecard.tavern.ReplyCharacterCard
 import app.nicecard.tavern.SpeakerListChoice
@@ -3066,7 +3069,9 @@ class DesktopTavernTest {
                 tavern.replyRound(id, listOf(guest.id, originalKey, third.id))
                 withTimeout(5_000) { tavern.state.first { it.partial == null && it.feedback == interruptedReplySaved() } }
                 assertEquals(4, server.requestCount)
-                val interrupted = store.open(id).backup.turns
+                val reopened = store.open(id)
+                assertEquals(ChatTokenUsage(3, 0, latest = ReplyUsageRecord("fixture-model", null)), reopened.tokenUsage)
+                val interrupted = reopened.backup.turns
                 assertEquals(complete.turns, interrupted.dropLast(2))
                 assertEquals(listOf("Neri", "Pip"), interrupted.takeLast(2).map { it.speakerName })
                 assertEquals(listOf("There is also a comet.", "It is near"), interrupted.takeLast(2).map { it.content })
@@ -3102,7 +3107,8 @@ class DesktopTavernTest {
                 val incomplete = "Open the gate."
                 val extension = "The stream is on the other side."
                 tavern.draft(question.content)
-                server.enqueue(stream(incomplete, finishReason = "length"))
+                val reported = TokenUsage(37, 13, 50)
+                server.enqueue(stream(incomplete, finishReason = "length", usage = reported))
                 tavern.replyRound(session.summary.id, listOf(guest.id, originalKey))
 
                 val limited = withTimeout(5_000) {
@@ -3113,6 +3119,7 @@ class DesktopTavernTest {
                 assertEquals(listOf(opening, question, ChatTurn("assistant", incomplete, "Neri", replyCharacterId = guest.id)),
                     before.turns)
                 assertEquals(before.turns, limited.active?.backup?.turns)
+                assertEquals(ChatTokenUsage(1, 1, reported, ReplyUsageRecord("fixture-model", reported)), limited.active?.tokenUsage)
                 assertEquals(listOf(guest.id, originalKey), before.replyRoundOrder)
                 assertTrue(ChatPreviewAction.Continue in chatPreviewActions(before.turns, ""))
                 assertTrue(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8().contains(question.content))
@@ -3137,6 +3144,10 @@ class DesktopTavernTest {
                 assertEquals(before.turns.dropLast(1) + ChatTurn("assistant", continued, "Neri", replyCharacterId = guest.id),
                     saved.turns)
                 assertEquals(listOf(incomplete, continued), saved.alternatives[2])
+                val usage = ChatTokenUsage(2, 1, reported, ReplyUsageRecord("fixture-model", null))
+                assertEquals(usage, after.active?.tokenUsage)
+                assertEquals(usage, store.open(session.summary.id).tokenUsage)
+                assertEquals(ChatTokenUsage(), store.create(saved).tokenUsage)
             }
         } finally {
             scope.cancel()
@@ -5055,7 +5066,7 @@ class DesktopTavernTest {
         }
     }
 
-    private fun stream(vararg delta: String, finishReason: String? = null): MockResponse = MockResponse()
+    private fun stream(vararg delta: String, finishReason: String? = null, usage: TokenUsage? = null): MockResponse = MockResponse()
         .addHeader("Content-Type", "text/event-stream")
         .setBody(buildString {
             for (part in delta) {
@@ -5063,6 +5074,10 @@ class DesktopTavernTest {
             }
             if (finishReason != null) {
                 append("data: {\"choices\":[{\"delta\":{},\"finish_reason\":${JSONObject.quote(finishReason)}}]}\n\n")
+            }
+            if (usage != null) {
+                val counts = JSONObject().put("prompt_tokens", usage.input).put("completion_tokens", usage.output).put("total_tokens", usage.total)
+                append("data: {\"choices\":[],\"usage\":$counts}\n\n")
             }
             append("data: [DONE]\n\n")
         })

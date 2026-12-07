@@ -54,7 +54,10 @@ class GeminiContentTest {
                 config, turns,
                 GenerationSettings(temperature = 1.4, maxOutputTokens = 700, deepSeekThinking = DeepSeekThinking.Enabled),
             ).toList()
-            assertEquals(listOf(ReplyUpdate.Thinking, ReplyUpdate.Text("On "), ReplyUpdate.Text("the shelf.")), updates)
+            assertEquals(
+                listOf(ReplyUpdate.Thinking, ReplyUpdate.Text("On "), ReplyUpdate.Text("the shelf."), ReplyUpdate.Usage(TokenUsage(output = 5))),
+                updates,
+            )
             val request = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS))
             assertEquals("/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse", request.path)
             assertEquals("synthetic-gemini-key", request.getHeader("x-goog-api-key"))
@@ -78,6 +81,26 @@ class GeminiContentTest {
                 "Where is the fictional atlas?\n\nCould you show it to me?",
                 contents.getJSONObject(2).getJSONArray("parts").getJSONObject(0).getString("text"),
             )
+        }
+    }
+
+    @Test
+    fun readsGeminiUsageAfterTheFinishEventWithoutCountingCachedInputTwice() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(events(
+                """{"candidates":[{"content":{"parts":[{"text":"On the shelf."}]}}]}""",
+                """{"candidates":[{"finishReason":"STOP"}]}""",
+                """{"usageMetadata":{"promptTokenCount":35,"cachedContentTokenCount":20,"toolUsePromptTokenCount":2,"candidatesTokenCount":8,"thoughtsTokenCount":5,"totalTokenCount":50}}""",
+            ))
+            assertEquals(
+                listOf(ReplyUpdate.Text("On the shelf."), ReplyUpdate.Usage(TokenUsage(37, 13, 50))),
+                localGemini(server).replyUpdates(config, listOf(question)).toList(),
+            )
+            server.enqueue(events(
+                """{"candidates":[{"content":{"parts":[{"text":"On the shelf."}]},"finishReason":"STOP"}]}""",
+                """{"usageMetadata":""",
+            ))
+            assertEquals(listOf(ReplyUpdate.Text("On the shelf.")), localGemini(server).replyUpdates(config, listOf(question)).toList())
         }
     }
 
