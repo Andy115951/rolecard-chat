@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -25,6 +26,7 @@ import app.nicecard.tavern.ui.ChatHeaderIdentity
 import app.nicecard.tavern.ui.ChatHistory
 import app.nicecard.tavern.ui.ChatModelLabels
 import app.nicecard.tavern.ui.ChatModelPicker
+import app.nicecard.tavern.ui.rememberChatDisplayState
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -79,6 +81,68 @@ class ChatHistoryTest {
             assertTrue("Title and model should fit in one short row", headerHeight < regularHeaderHeight)
             assertTrue("A compact chat should leave room for a message", historyHeight >= 96)
             assertTrue("Compacting the chat should reclaim history space", historyHeight > regularHistoryHeight)
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test
+    fun streamedTextUpdatesOnlyTheReplyWhileDraftAndCompletionStillUpdateTheScreen() {
+        data class Frame(val draft: String = "", val reply: String? = null)
+
+        val frame = mutableStateOf(Frame(reply = ""))
+        val list = LazyListState()
+        val drafts = mutableListOf<String>()
+        var renderedReply = ""
+        val scene = ImageComposeScene(400, 600, coroutineContext = Dispatchers.Unconfined) {
+            val display = rememberChatDisplayState(
+                frame,
+                screenState = { it.copy(reply = it.reply?.let { "" }) },
+                replyText = { it.reply.orEmpty() },
+            )
+            val screen = display.screen.value
+            SideEffect { drafts.add(screen.draft) }
+            MaterialTheme {
+                ChatHistory(
+                    state = list,
+                    sendingOrReplying = screen.reply != null,
+                    messageCount = 40,
+                    recordReadingPosition = false,
+                    saveReadingPosition = {},
+                    jumpLabel = "Jump to latest",
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (screen.reply != null) item(key = "stream") {
+                        val current = display.replyText.value
+                        Text(current)
+                        SideEffect { renderedReply = current }
+                    }
+                    items(40, key = { 39 - it }) { Text("Fictional message $it", Modifier.height(48.dp)) }
+                }
+            }
+        }
+        fun draw() = repeat(3) { scene.render().close() }
+
+        try {
+            draw()
+            val initialCompositions = drafts.size
+            var reply = ""
+            repeat(20) {
+                reply += "Note $it. "
+                frame.value = frame.value.copy(reply = reply)
+                draw()
+                assertEquals(reply, renderedReply)
+            }
+            assertEquals(initialCompositions, drafts.size)
+
+            frame.value = frame.value.copy(draft = "Fictional unsent draft")
+            draw()
+            assertEquals("Fictional unsent draft", drafts.last())
+
+            frame.value = frame.value.copy(reply = null)
+            draw()
+            assertTrue(list.layoutInfo.visibleItemsInfo.none { it.key == "stream" })
+            assertEquals("Fictional unsent draft", drafts.last())
         } finally {
             scene.close()
         }

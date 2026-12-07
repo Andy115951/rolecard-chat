@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -32,12 +33,24 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun PendingReply(label: String) {
+private fun PendingReply(label: String) {
     Text(
         label,
         Modifier.padding(8.dp).semantics { liveRegion = LiveRegionMode.Polite },
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+}
+
+@Composable
+internal fun StreamingReply(
+    replyText: State<String>,
+    speaker: String,
+    pendingLabel: String,
+    labels: MessageLabels,
+) {
+    val text = replyText.value
+    if (text.isBlank()) PendingReply(pendingLabel)
+    else MessageBubble(speaker, text, own = false, labels = labels, streaming = true)
 }
 
 @Composable

@@ -66,6 +66,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -123,7 +124,8 @@ import app.nicecard.tavern.ui.SavedReplyRoundAction
 import app.nicecard.tavern.ui.ChatHeaderIdentity
 import app.nicecard.tavern.ui.ChatHistory
 import app.nicecard.tavern.ui.CompactChatHeight
-import app.nicecard.tavern.ui.PendingReply
+import app.nicecard.tavern.ui.StreamingReply
+import app.nicecard.tavern.ui.rememberChatDisplayState
 import app.nicecard.tavern.ui.ChatImportResultDialog
 import app.nicecard.tavern.ui.ChatImportResultLabels
 import app.nicecard.tavern.ui.ChatSelectionDialog
@@ -257,7 +259,12 @@ class MainActivity : ComponentActivity() {
         }
         enableEdgeToEdge()
         setContent {
-            val state by tavern.ui.collectAsStateWithLifecycle()
+            val display = rememberChatDisplayState(
+                tavern.ui.collectAsStateWithLifecycle(),
+                screenState = { it.copy(partial = "") },
+                replyText = TavernState::partial,
+            )
+            val state by display.screen
             MaterialTheme(colorScheme = if (isSystemInDarkTheme()) NightPalette else DayPalette) {
                 Surface(color = MaterialTheme.colorScheme.background) {
                     Column(
@@ -265,7 +272,7 @@ class MainActivity : ComponentActivity() {
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Box(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
-                            Tavern(state, tavern, pendingSharedDocument) { pendingSharedDocument = null }
+                            Tavern(state, display.replyText, tavern, pendingSharedDocument) { pendingSharedDocument = null }
                         }
                     }
                 }
@@ -359,7 +366,13 @@ private val NightPalette = darkColorScheme(
 )
 
 @Composable
-private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: SharedDocument?, consumeShared: () -> Unit) {
+private fun Tavern(
+    state: TavernState,
+    replyText: State<String>,
+    tavern: TavernViewModel,
+    pendingShared: SharedDocument?,
+    consumeShared: () -> Unit,
+) {
     val cardTypes = remember {
         arrayOf(
             "image/png", "application/json", SharedDocumentTypes.CHARX,
@@ -545,6 +558,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
                 state,
                 active,
                 tavern,
+                replyText = replyText,
                 copy = copyMessage,
                 importHistory = { pickHistory(active.conversation.id) },
                 chooseContinuationCard = {
@@ -1517,6 +1531,7 @@ private fun ConversationScreen(
     state: TavernState,
     chat: ActiveChat,
     tavern: TavernViewModel,
+    replyText: State<String>,
     copy: (String) -> Unit,
     importHistory: () -> Unit,
     chooseContinuationCard: () -> Unit,
@@ -1832,11 +1847,12 @@ private fun ConversationScreen(
         ) {
             if (state.streaming) {
                 item(key = "stream") {
-                    if (state.partial.isBlank()) {
-                        PendingReply(stringResource(if (state.thinking) R.string.model_thinking else R.string.waiting_reply))
-                    } else {
-                        MessageBubble(state.replyingSpeaker ?: assistant, state.partial, own = false, labels = messageLabels, streaming = true)
-                    }
+                    StreamingReply(
+                        replyText,
+                        speaker = state.replyingSpeaker ?: assistant,
+                        pendingLabel = stringResource(if (state.thinking) R.string.model_thinking else R.string.waiting_reply),
+                        labels = messageLabels,
+                    )
                 }
             }
             items(chat.messages.asReversed(), key = { it.id }) { message ->

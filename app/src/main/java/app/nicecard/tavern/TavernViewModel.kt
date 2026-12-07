@@ -2237,24 +2237,26 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 setError(R.string.error_storage)
             } finally {
                 withContext(NonCancellable) {
+                    var updated: ActiveChat? = null
+                    var conversations: List<Conversation>? = null
                     try {
-                        val updated = withContext(Dispatchers.IO) {
+                        updated = withContext(Dispatchers.IO) {
                             readChat(requireNotNull(storage.dao.conversation(id)), active.card)
                         }
-                        mutable.update {
-                            val persisted = it.copy(active = updated)
-                            if (sent && it.committingMessage) persisted.withDraft(id, null) else persisted
-                        }
-                        refreshConversations()
+                        conversations = withContext(Dispatchers.IO) { storage.dao.conversations() }
                     } catch (failure: Exception) {
                         setError(R.string.error_storage)
                     } finally {
-                        mutable.update {
-                            it.copy(
+                        mutable.update { current ->
+                            // Replace the temporary row and show the saved reply in the same frame.
+                            val finished = current.copy(
+                                active = updated?.copy(readingPosition = current.active?.readingPosition) ?: current.active,
+                                conversations = conversations ?: current.conversations,
                                 working = false, streaming = false, thinking = false, committingMessage = false, partial = "",
                                 replyingSpeaker = null,
-                                nextReplyCharacter = it.nextReplyCharacter.takeUnless { savedReply && consumesTemporarySpeaker },
+                                nextReplyCharacter = current.nextReplyCharacter.takeUnless { savedReply && consumesTemporarySpeaker },
                             )
+                            if (updated != null && sent && current.committingMessage) finished.withDraft(id, null) else finished
                         }
                     }
                 }

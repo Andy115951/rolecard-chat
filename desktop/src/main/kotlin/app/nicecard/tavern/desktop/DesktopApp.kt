@@ -43,6 +43,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -146,7 +147,8 @@ import app.nicecard.tavern.replyRoundOptions
 import app.nicecard.tavern.ui.ChatHeaderIdentity
 import app.nicecard.tavern.ui.ChatHistory
 import app.nicecard.tavern.ui.CompactChatHeight
-import app.nicecard.tavern.ui.PendingReply
+import app.nicecard.tavern.ui.StreamingReply
+import app.nicecard.tavern.ui.rememberChatDisplayState
 import app.nicecard.tavern.ChatImportIssue
 import app.nicecard.tavern.ui.ChatImportResultDialog
 import app.nicecard.tavern.ui.ChatImportResultLabels
@@ -296,7 +298,12 @@ fun main() = application {
         title = tr("NiceCard Tavern", "好人卡"),
         state = rememberWindowState(width = 1040.dp, height = 720.dp),
     ) {
-        val state by tavern.state.collectAsState()
+        val display = rememberChatDisplayState(
+            tavern.state.collectAsState(),
+            screenState = { it.copy(partial = it.partial?.let { "" }) },
+            replyText = { it.partial.orEmpty() },
+        )
+        val state by display.screen
         val palette = if (isSystemInDarkTheme()) darkColorScheme(
             primary = Color(0xFFF0BBCF),
             onPrimary = Color(0xFF412335),
@@ -318,7 +325,7 @@ fun main() = application {
         )
         MaterialTheme(colorScheme = palette) {
             Surface(Modifier.fillMaxSize(), color = palette.background, contentColor = palette.onSurface) {
-                TavernWindow(tavern, state)
+                TavernWindow(tavern, state, display.replyText)
             }
         }
     }
@@ -338,7 +345,7 @@ private fun RenameChatDialog(title: String, dismiss: () -> Unit, save: (String) 
 }
 
 @Composable
-private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
+private fun TavernWindow(tavern: DesktopTavern, state: DesktopState, replyText: State<String>) {
     var characterLibraryOpen by remember { mutableStateOf(false) }
     var newGroupOpen by remember { mutableStateOf(false) }
     var libraryExportOpen by remember { mutableStateOf(false) }
@@ -767,6 +774,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                     } else {
                         ChatPane(
                             tavern, state, active, copy,
+                            replyText = replyText,
                             back = if (wide) null else { { showList = true } },
                             compactHeight = compactChatHeight,
                         )
@@ -1208,6 +1216,7 @@ private fun ColumnScope.ChatPane(
     state: DesktopState,
     active: DesktopSession,
     copy: (String) -> Unit,
+    replyText: State<String>,
     back: (() -> Unit)?,
     compactHeight: Boolean,
 ) {
@@ -1489,13 +1498,15 @@ private fun ColumnScope.ChatPane(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = if (compactHeight) 4.dp else 12.dp),
     ) {
-        state.partial?.let {
+        if (state.partial != null) {
             item(key = "stream") {
-                if (it.isBlank()) {
-                    PendingReply(if (state.thinking) tr("Model is thinking…", "模型正在思考…") else tr("Waiting for a reply…", "正在等待回复…"))
-                } else {
-                    MessageBubble(state.replyingSpeaker ?: assistant, it, own = false, labels = messageLabels, streaming = true)
-                }
+                StreamingReply(
+                    replyText,
+                    speaker = state.replyingSpeaker ?: assistant,
+                    pendingLabel = if (state.thinking) tr("Model is thinking…", "模型正在思考…")
+                        else tr("Waiting for a reply…", "正在等待回复…"),
+                    labels = messageLabels,
+                )
             }
         }
         itemsIndexed(turns.asReversed(), key = { reversed, _ -> turns.lastIndex - reversed }) { reversed, turn ->
