@@ -828,7 +828,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             val conversations = if (chatIds == null) allConversations else {
                 allConversations.filter { it.id in chatIds }.also { require(it.isNotEmpty() && it.size == chatIds.size) }
             }
-            val index = conversations.map { LibraryChat(it.updatedAt, it.isArchived, it.isPinned) }
+            val positions = conversations.mapIndexed { index, conversation -> conversation.id to index }.toMap()
+            val index = conversations.map {
+                LibraryChat(it.updatedAt, it.isArchived, it.isPinned, it.branchSourceId?.let(positions::get))
+            }
             val cards = if (chatIds == null) savedCharacters.ids() else emptyList()
             val staged = File.createTempFile("nicecard-library-", ".zip", app.cacheDir)
             try {
@@ -892,9 +895,19 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     fun dismissNotice() = mutable.update { it.copy(notice = null) }
 
-    private suspend fun openCreatedChat(backup: ChatBackup, card: CharacterCard?, modelOverride: String? = null) {
+    private suspend fun openCreatedChat(
+        backup: ChatBackup,
+        card: CharacterCard?,
+        modelOverride: String? = null,
+        branchSourceId: String? = null,
+    ) {
+        val named = if (branchSourceId == null) backup else {
+            val siblings = ui.value.conversations.filter { it.branchSourceId == branchSourceId }.map(Conversation::title)
+            val title = backup.title ?: card?.name ?: suggestedConversationTitle(backup.turns)
+            backup.copy(title = distinctBranchTitle(title, siblings))
+        }
         val active = withContext(NonCancellable + Dispatchers.IO) {
-            val conversation = storage.create(backup, card, modelOverride = modelOverride)
+            val conversation = storage.create(named, card, modelOverride = modelOverride, branchSourceId = branchSourceId)
             readChat(conversation, card)
         }
         mutable.update { it.copy(active = active, imported = null, draft = "", draftImage = null) }
@@ -1434,7 +1447,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 .withPreferredReplyCharacter(null)
             backup to card
         }
-        openCreatedChat(backup, card, source.conversation.modelOverride)
+        openCreatedChat(backup, card, source.conversation.modelOverride, branchSourceId = source.conversation.id)
     }
 
     fun branchFromMessage(messageId: Long, reply: String? = null) {
@@ -1447,7 +1460,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 val prefix = prefixBackup(chat, index)
                 if (reply != null) prefix.withReplyVersion(reply) else prefix
             }
-            openCreatedChat(backup, chat.card, chat.conversation.modelOverride)
+            openCreatedChat(backup, chat.card, chat.conversation.modelOverride, branchSourceId = chat.conversation.id)
         }
     }
 
@@ -1504,7 +1517,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     turns = prefix.turns.dropLast(1) + edited.toTurn(),
                 )
             }
-            openCreatedChat(backup, chat.card, chat.conversation.modelOverride)
+            openCreatedChat(backup, chat.card, chat.conversation.modelOverride, branchSourceId = id)
             createdId = ui.value.active?.conversation?.id
             onSaved()
         }
@@ -1538,7 +1551,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     storage.saveDraft(id, ChatDraft(chat.lastUserIndex, state.draft, image = state.draftImage), durable = true)
                     prefixBackup(chat, index).withReplyVersion(content)
                 }
-                openCreatedChat(backup, chat.card, chat.conversation.modelOverride)
+                openCreatedChat(backup, chat.card, chat.conversation.modelOverride, branchSourceId = id)
                 onSaved()
             }
         }

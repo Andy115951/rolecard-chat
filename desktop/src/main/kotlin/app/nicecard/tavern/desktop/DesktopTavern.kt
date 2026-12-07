@@ -11,6 +11,8 @@ import app.nicecard.tavern.CharacterDetails
 import app.nicecard.tavern.ChatBackup
 import app.nicecard.tavern.AuthorNote
 import app.nicecard.tavern.ChatPromptOverrides
+import app.nicecard.tavern.distinctBranchTitle
+import app.nicecard.tavern.suggestedConversationTitle
 import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.SillyTavernExportOptions
@@ -1722,7 +1724,7 @@ internal class DesktopTavern(
             val backup = source.backup.freezeAssistantSpeakers(formerSpeaker)
                 .copy(originalCard = bytes, title = title)
                 .withPreferredReplyCharacter(null)
-            storage.create(backup, modelOverride = source.modelOverride)
+            storeBranch(source, backup)
         }
         openNew(continuation)
     }
@@ -1732,7 +1734,7 @@ internal class DesktopTavern(
         val message = session.backup.turns.getOrNull(index) ?: return
         if (reply != null && (message.role != "assistant" || reply !in session.backup.alternatives[index].orEmpty())) return
         val prefix = prefixBackup(session, index)
-        createBranch(if (reply != null) prefix.withReplyVersion(reply) else prefix, session.modelOverride)
+        createBranch(session, if (reply != null) prefix.withReplyVersion(reply) else prefix)
     }
 
     private fun prefixBackup(session: DesktopSession, index: Int): ChatBackup {
@@ -1746,12 +1748,24 @@ internal class DesktopTavern(
         )
     }
 
-    private fun createBranch(backup: ChatBackup, modelOverride: String?, onCreated: () -> Unit = {}) {
+    private fun createBranch(source: DesktopSession, backup: ChatBackup, onCreated: () -> Unit = {}) {
         work(branchChatError()) {
             if (!drafts.flush()) return@work
-            openNew(withContext(Dispatchers.IO) { storage.create(backup, modelOverride = modelOverride) })
+            val created = withContext(Dispatchers.IO) { storeBranch(source, backup) }
+            openNew(created)
             onCreated()
         }
+    }
+
+    private fun storeBranch(source: DesktopSession, backup: ChatBackup): DesktopSession {
+        val id = source.summary.id
+        val siblings = state.value.sessions.filter { it.branchSourceId == id }.map(SessionSummary::title)
+        val title = backup.title ?: source.card?.name ?: suggestedConversationTitle(backup.turns)
+        return storage.create(
+            backup.copy(title = distinctBranchTitle(title, siblings)),
+            modelOverride = source.modelOverride,
+            branchSourceId = id,
+        )
     }
 
     fun editMessage(
@@ -1789,7 +1803,7 @@ internal class DesktopTavern(
                 title = prefix.title.takeUnless { sendInNewChat },
                 turns = prefix.turns.dropLast(1) + edited,
             )
-            val branch = withContext(Dispatchers.IO) { storage.create(backup, modelOverride = session.modelOverride) }
+            val branch = withContext(Dispatchers.IO) { storeBranch(session, backup) }
             openNew(branch)
             createdId = branch.summary.id
             onSaved()
@@ -1813,7 +1827,7 @@ internal class DesktopTavern(
                 refresh()
             }
         } else {
-            createBranch(prefixBackup(session, index).withReplyVersion(content), session.modelOverride, onSaved)
+            createBranch(session, prefixBackup(session, index).withReplyVersion(content), onSaved)
         }
     }
 

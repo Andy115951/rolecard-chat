@@ -38,7 +38,7 @@ class ChatImagesTest {
         }
         val restored = mutableListOf<ChatBackup>()
         val overview = ChatLibrary.readOverview(file.toByteArray().inputStream())
-        ChatLibrary.read(file.toByteArray().inputStream(), expectedOverview = overview) { _, item -> restored += item }
+        ChatLibrary.read(file.toByteArray().inputStream(), expectedOverview = overview) { _, _, item -> restored += item }
         assertEquals(listOf(backup), restored)
 
         val guest = ReplyCharacterCard.from(CharacterCards.create("Iona", "Keeps the fictional archive.", ""))
@@ -113,7 +113,7 @@ class ChatImagesTest {
             assertEquals(0, preview.skippedImages)
             assertEquals(listOf(preview.file), cache.listFiles()?.toList())
             val restored = mutableListOf<ChatBackup>()
-            ChatLibrary.read(preview.file.inputStream(), expectedOverview = preview.overview) { _, item -> restored += item }
+            ChatLibrary.read(preview.file.inputStream(), expectedOverview = preview.overview) { _, _, item -> restored += item }
             assertEquals(listOf(picture), restored.single().turns.single().images)
         } finally {
             cache.deleteRecursively()

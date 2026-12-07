@@ -70,6 +70,8 @@ import app.nicecard.tavern.CardFormat
 import app.nicecard.tavern.AuthorNote
 import app.nicecard.tavern.AuthorNotePosition
 import app.nicecard.tavern.ChatPromptOverrides
+import app.nicecard.tavern.ChatBranchRelation
+import app.nicecard.tavern.relatedChats
 import app.nicecard.tavern.CLAUDE_DEFAULT_MAX_OUTPUT_TOKENS
 import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.renderDescription
@@ -192,7 +194,8 @@ import app.nicecard.tavern.ui.ConnectionRemovalLabels
 import app.nicecard.tavern.ui.RemoveSavedConnection
 import app.nicecard.tavern.ui.CharacterLibraryLabels
 import app.nicecard.tavern.ui.CardLinkLabels
-import app.nicecard.tavern.ui.CharacterChatSummary
+import app.nicecard.tavern.ui.ChatPickerDialog
+import app.nicecard.tavern.ui.ChatPickerRow
 import app.nicecard.tavern.ui.CharacterLibraryPicker
 import app.nicecard.tavern.ui.CharacterListLabels
 import app.nicecard.tavern.ui.ChatCharacterPicker
@@ -948,15 +951,15 @@ private fun characterListLabels() = CharacterListLabels(
     error = tr("Couldn’t update the character library.", "无法更新角色库。"),
 )
 
-private fun libraryChatSummary(recent: SessionSummary): CharacterChatSummary {
+private fun libraryChatSummary(recent: SessionSummary): ChatPickerRow {
     val activity = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(recent.updatedAt)
     val detail = if (recent.isArchived) tr("Archived · $activity", "已归档 · $activity") else activity
-    return CharacterChatSummary(sessionTitle(recent), detail)
+    return ChatPickerRow(sessionTitle(recent), detail)
 }
 
 private fun librarySourceLabel(recent: SessionSummary): String {
     val summary = libraryChatSummary(recent)
-    return "${summary.title} · ${summary.activity}"
+    return "${summary.title} · ${summary.detail}"
 }
 
 private fun loreRoleLabel(role: LoreRole): String = when (role) {
@@ -1073,6 +1076,10 @@ private fun ColumnScope.ChatPane(
     var edit by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var deletingMessages by remember(active.summary.id) { mutableStateOf(false) }
     var deletingMessage by remember(active.summary.id) { mutableStateOf<Int?>(null) }
+    var showBranches by remember(active.summary.id) { mutableStateOf(false) }
+    val branches = remember(active.summary, state.sessions) {
+        relatedChats(active.summary, state.sessions, SessionSummary::id, SessionSummary::branchSourceId)
+    }
     var branchingMessage by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var managingReplyVersions by remember(active.summary.id) { mutableStateOf(false) }
     var renaming by remember(active.summary.id) { mutableStateOf(false) }
@@ -1239,6 +1246,7 @@ private fun ColumnScope.ChatPane(
                 enabled = interactive,
                 hasCharacter = active.card != null,
                 hasMessages = turns.isNotEmpty(),
+                hasBranches = branches.isNotEmpty(),
                 hasNamedSpeakers = remember(turns, active.backup.alternativeSpeakers) {
                     turns.any { it.speakerName != null } ||
                         active.backup.alternativeSpeakers.values.any { names -> names.any { it != null } }
@@ -1257,6 +1265,7 @@ private fun ColumnScope.ChatPane(
                 onSelect = { option, options ->
                     when (option) {
                         ChatOption.FindMessages -> openChatSearch()
+                        ChatOption.StoryBranches -> { focus.clearFocus(); showBranches = true }
                         ChatOption.BookmarkedMessages -> { focus.clearFocus(); bookmarksOpen = true }
                         ChatOption.DeleteMessages -> { focus.clearFocus(); deletingMessages = true }
                         ChatOption.SelectReplyCharacter -> { focus.clearFocus(); selectReplyCharacter = true }
@@ -1788,6 +1797,27 @@ private fun ColumnScope.ChatPane(
             activeSearch = searchQuery.trim()
             searching = false
             revealMessage(index)
+        },
+    )
+    if (showBranches) ChatPickerDialog(
+        title = tr("Story branches", "剧情分支"),
+        chats = branches,
+        enabled = interactive,
+        empty = tr("No related chats available.", "没有可打开的相关会话。"),
+        describe = { branch ->
+            val summary = libraryChatSummary(branch.chat)
+            val relation = when (branch.relation) {
+                ChatBranchRelation.Source -> tr("Source chat", "原会话")
+                ChatBranchRelation.Child -> tr("Branch", "分支")
+                ChatBranchRelation.Sibling -> tr("Branch from the same chat", "同源分支")
+            }
+            summary.copy(detail = "$relation · ${summary.detail}")
+        },
+        closeLabel = tr("Close", "关闭"),
+        close = { showBranches = false },
+        open = { branch ->
+            showBranches = false
+            tavern.open(branch.chat.id)
         },
     )
     if (bookmarksOpen) BookmarkedMessagesDialog(
@@ -2854,6 +2884,7 @@ private fun chatOptionLabel(option: ChatOption, session: SessionSummary): String
     ChatOption.MyRole -> tr("My role", "我的角色")
     ChatOption.Memory -> tr("Conversation memory", "会话记忆")
     ChatOption.ReplyInstructions -> tr("Reply instructions", "回复要求")
+    ChatOption.StoryBranches -> tr("Story branches", "剧情分支")
     ChatOption.AuthorNote -> tr("Author’s note", "作者备注")
     ChatOption.PromptOverrides -> tr("Scenario and prompts", "场景与提示词")
     ChatOption.Generation -> tr("Generation settings", "生成设置")

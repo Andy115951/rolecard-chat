@@ -108,7 +108,7 @@ class CharxTest {
         val library = ChatLibrary.read(output.toByteArray().inputStream(), restoreCard = { restoredCard, favorite ->
             assertArrayEquals(bytes, restoredCard)
             assertFalse(favorite)
-        }) { _, chat ->
+        }) { _, _, chat ->
             assertArrayEquals(bytes, chat.originalCard)
             assertEquals(withPersona.userPersona, chat.userPersona)
         }

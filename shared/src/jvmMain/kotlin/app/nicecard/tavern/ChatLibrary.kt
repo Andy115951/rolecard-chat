@@ -11,7 +11,12 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
-data class LibraryChat(val updatedAt: Long, val archived: Boolean, val pinned: Boolean = false)
+data class LibraryChat(
+    val updatedAt: Long,
+    val archived: Boolean,
+    val pinned: Boolean = false,
+    val branchSourceIndex: Int? = null,
+)
 
 data class LibraryBackupOverview(
     val chatCount: Int,
@@ -33,6 +38,7 @@ data class RestoredLibrary(
 
 object ChatLibrary {
     private const val FORMAT = "nicecard-library"
+    private const val BRANCHES_VERSION = 7
     private const val INDEX = "library.json"
     private const val SAVED_ROLES = "user-roles.json"
     private const val GENERATION_PRESETS = "generation-presets.json"
@@ -89,6 +95,7 @@ object ChatLibrary {
         ZipOutputStream(destination).use { zip ->
             require(chats.size <= MAX_CHATS && savedCardCount in 0..MAX_SAVED_CARDS)
             require(favoriteCardPositions.all { it in 0 until savedCardCount })
+            validateBranchLinks(chats)
             require(chats.isNotEmpty() || savedCardCount > 0 || userRoleLibrary.roles.isNotEmpty() ||
                 generationPresets.isNotEmpty() || savedWorldBooks.isNotEmpty() || quickPhrases.isNotEmpty())
             val roleData = if (userRoleLibrary.roles.isEmpty()) null
@@ -97,6 +104,7 @@ object ChatLibrary {
             val bookData = if (savedWorldBooks.isEmpty()) null else encodeSavedWorldBooks(SavedListSnapshot(savedWorldBooks))
             val phraseData = if (quickPhrases.isEmpty()) null else encodeQuickPhrases(SavedListSnapshot(quickPhrases))
             val version = when {
+                chats.any { it.branchSourceIndex != null } -> BRANCHES_VERSION
                 phraseData != null -> 6
                 bookData != null -> 5
                 presetData != null -> 4
@@ -109,6 +117,7 @@ object ChatLibrary {
                 require(chat.updatedAt >= 0)
                 val entry = JSONObject().put("updatedAt", chat.updatedAt).put("archived", chat.archived)
                 if (chat.pinned) entry.put("pinned", true)
+                chat.branchSourceIndex?.let { entry.put("branchSourceIndex", it) }
                 entries.put(entry)
             }
             val index = JSONObject().put("format", FORMAT)
@@ -174,7 +183,7 @@ object ChatLibrary {
         source: InputStream,
         restoreCard: suspend (ByteArray, Boolean) -> Unit = { _, _ -> error("Saved cards are unsupported") },
         expectedOverview: LibraryBackupOverview? = null,
-        restore: suspend (LibraryChat, ChatBackup) -> Unit,
+        restore: suspend (Int, LibraryChat, ChatBackup) -> Unit,
     ): RestoredLibrary =
         ZipInputStream(source).use { zip ->
             val index = readIndex(zip)
@@ -189,7 +198,7 @@ object ChatLibrary {
                 // The inner ZIP reader can stop at its central directory. Read the
                 // rest of the outer entry to enforce the limit and check its CRC.
                 while (input.read(buffer) != -1) Unit
-                restore(chat, backup)
+                restore(position, chat, backup)
             }
             repeat(index.savedCardCount) { position ->
                 val entry = requireNotNull(zip.nextEntry)
@@ -230,7 +239,7 @@ object ChatLibrary {
         val savedCardCount = when (version) {
             1 -> 0
             2 -> (index.get("savedCards") as Int).also { require(it in 1..MAX_SAVED_CARDS) }
-            3, 4, 5, 6 -> if (index.has("savedCards")) {
+            in 3..BRANCHES_VERSION -> if (index.has("savedCards")) {
                 (index.get("savedCards") as Int).also { require(it in 1..MAX_SAVED_CARDS) }
             } else 0
             else -> error("Unsupported library backup version")
@@ -250,10 +259,12 @@ object ChatLibrary {
         val presetCount = if (version == 4 || version >= 5 && index.has("generationPresets")) {
             (index.get("generationPresets") as Int).also { require(it > 0) }
         } else 0
-        val bookCount = if (version == 5 || version == 6 && index.has("savedWorldBooks")) {
+        val bookCount = if (version == 5 || version > 5 && index.has("savedWorldBooks")) {
             (index.get("savedWorldBooks") as Int).also { require(it in 1..MAX_SAVED_WORLD_BOOKS) }
         } else 0
-        val phraseCount = if (version == 6) (index.get("quickPhrases") as Int).also { require(it > 0) } else 0
+        val phraseCount = if (version == 6 || version > 6 && index.has("quickPhrases")) {
+            (index.get("quickPhrases") as Int).also { require(it > 0) }
+        } else 0
         val chats = index.getJSONArray("chats")
         require(chats.length() <= MAX_CHATS &&
             (chats.length() > 0 || savedCardCount > 0 || hasSavedRoles || presetCount > 0 || bookCount > 0 || phraseCount > 0))
@@ -262,9 +273,31 @@ object ChatLibrary {
             val timestamp = chat.getLong("updatedAt")
             require(timestamp >= 0)
             val pinned = if (chat.has("pinned")) chat.get("pinned") as Boolean else false
-            LibraryChat(timestamp, chat.get("archived") as Boolean, pinned)
+            val source = if (chat.has("branchSourceIndex")) {
+                require(version >= BRANCHES_VERSION)
+                chat.get("branchSourceIndex") as Int
+            } else null
+            LibraryChat(timestamp, chat.get("archived") as Boolean, pinned, source)
         }
+        if (version == BRANCHES_VERSION) require(metadata.any { it.branchSourceIndex != null })
+        validateBranchLinks(metadata)
         return Index(metadata, savedCardCount, favoriteCardPositions, hasSavedRoles, presetCount, bookCount, phraseCount)
+    }
+
+    private fun validateBranchLinks(chats: List<LibraryChat>) {
+        val checked = BooleanArray(chats.size)
+        for (start in chats.indices) {
+            if (checked[start]) continue
+            val path = mutableSetOf<Int>()
+            var current: Int? = start
+            while (current != null) {
+                require(current in chats.indices)
+                if (checked[current]) break
+                require(path.add(current)) { "Cyclic chat branches" }
+                current = chats[current].branchSourceIndex
+            }
+            path.forEach { checked[it] = true }
+        }
     }
 
     private fun chatEntry(position: Int): String = "chats/" + (position + 1) + ".zip"

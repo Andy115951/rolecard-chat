@@ -60,6 +60,7 @@ internal data class SessionSummary(
     val updatedAt: Long,
     val isArchived: Boolean,
     val isPinned: Boolean,
+    val branchSourceId: UUID? = null,
 )
 internal data class DesktopSession(
     val summary: SessionSummary,
@@ -188,15 +189,24 @@ internal class DesktopStorage(private val root: Path) {
         return restored
     }
 
-    fun create(backup: ChatBackup, restored: LibraryChat? = null, modelOverride: String? = null): DesktopSession {
+    fun create(
+        backup: ChatBackup,
+        restored: LibraryChat? = null,
+        modelOverride: String? = null,
+        branchSourceId: UUID? = null,
+        id: UUID = UUID.randomUUID(),
+    ): DesktopSession {
+        require(branchSourceId != id)
         val card = backup.originalCard?.let(CharacterCards::read)
         val title = backup.title ?: card?.name ?: suggestedConversationTitle(backup.turns)
         Files.createDirectories(root)
-        val id = UUID.randomUUID()
         Files.createDirectory(folder(id))
         try {
             writeTitle(id, title)
             if (modelOverride != null) writeModelOverride(id, modelOverride)
+            if (branchSourceId != null) {
+                writeAtomically(folder(id).resolve(BRANCH_SOURCE)) { it.write(branchSourceId.toString().encodeToByteArray()) }
+            }
             val session = save(id, backup, card, modelOverride)
             if (restored == null) return session
             if (restored.archived) setArchived(session.summary, true)
@@ -208,6 +218,7 @@ internal class DesktopStorage(private val root: Path) {
             Files.deleteIfExists(pinMarker(id))
             Files.deleteIfExists(modelFile(id))
             Files.deleteIfExists(titleFile(id))
+            Files.deleteIfExists(folder(id).resolve(BRANCH_SOURCE))
             Files.deleteIfExists(archive(id))
             Files.deleteIfExists(folder(id))
             throw failure
@@ -337,7 +348,10 @@ internal class DesktopStorage(private val root: Path) {
         val sessions = if (chatIds == null) allSessions else {
             allSessions.filter { it.id in chatIds }.also { require(it.isNotEmpty() && it.size == chatIds.size) }
         }
-        val index = sessions.map { LibraryChat(it.updatedAt, it.isArchived, it.isPinned) }
+        val positions = sessions.mapIndexed { index, session -> session.id to index }.toMap()
+        val index = sessions.map {
+            LibraryChat(it.updatedAt, it.isArchived, it.isPinned, it.branchSourceId?.let(positions::get))
+        }
         val cards = if (chatIds == null) savedCharacters.ids() else emptyList()
         val roles = if (chatIds == null) savedUserRoles.load() else UserRoleLibrary()
         val presets = if (chatIds == null) savedGenerationPresets.load() else emptyList()
@@ -366,6 +380,8 @@ internal class DesktopStorage(private val root: Path) {
         val staging = Files.createTempDirectory(root, ".library-restore-")
         try {
             val stagedStorage = DesktopStorage(staging)
+            val restoredIds = mutableMapOf<Int, UUID>()
+            fun restoreId(position: Int) = restoredIds.getOrPut(position, UUID::randomUUID)
             val restoreCard = savedCharacters.restoredCardWriter { stagedStorage.savedCharacters }
             val imported = ChatLibrary.read(
                 source,
@@ -374,9 +390,11 @@ internal class DesktopStorage(private val root: Path) {
                     restoreCard(bytes, favorite)
                 },
                 expectedOverview = overview,
-            ) { record, backup ->
+            ) { position, record, backup ->
                 currentCoroutineContext().ensureActive()
-                stagedStorage.create(backup, record)
+                stagedStorage.create(
+                    backup, record, branchSourceId = record.branchSourceIndex?.let(::restoreId), id = restoreId(position),
+                )
             }
             currentCoroutineContext().ensureActive()
             val rolesAdded = savedUserRoles.stageRestore(imported.userRoleLibrary) { staging }
@@ -476,8 +494,16 @@ internal class DesktopStorage(private val root: Path) {
             id, title, updatedAt,
             isArchived = directory.resolve(".archived").exists(),
             isPinned = directory.resolve(".pinned").exists(),
+            branchSourceId = readBranchSource(directory)?.takeUnless { it == id },
         )
     }
+
+    private fun readBranchSource(directory: Path): UUID? = runCatching {
+        Files.newInputStream(directory.resolve(BRANCH_SOURCE)).use { source ->
+            val value = source.readBounded(36).decodeToString()
+            UUID.fromString(value).takeIf { it.toString() == value }
+        }
+    }.getOrNull()
 
     private fun writeTitle(id: UUID, title: String) = writeAtomically(titleFile(id)) { it.write(title.encodeToByteArray()) }
     private fun readArchive(id: UUID) = ChatBackups.read(Files.newInputStream(archive(id)))
@@ -504,6 +530,7 @@ internal class DesktopStorage(private val root: Path) {
     private fun Path.isPublishedLibrary(): Boolean = fileName.toString().startsWith("library-")
 
     private companion object {
+        const val BRANCH_SOURCE = "branch-source.txt"
         const val DELETION_PREFIX = ".deleting-"
         const val SAVED_CARDS = ".saved-characters"
     }

@@ -26,6 +26,8 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 
 ## Cross-platform preview acceptance
 
+- Upgrade Android from Room schema 26 to 27 with a fictional conversation and draft. Create a branch from a reply, a sibling using an edited player message, and a branch of a branch. Open **Story branches** on both ends and verify navigation, archive labels, and drafts after restart. Export all the linked chats together and restore twice. Check that each batch links to its own copies. Restore a ZIP containing only one branch, and remove the archived source to verify the independent branches still open.
+
 - In a group with two fictional speakers, type `@` or use **Send options → Address a speaker** with an unsent multiline draft. Pick a saved speaker and check that the caret is after the inserted address and the existing text and image remain. Compare the preview and mock request, then fail before receiving text and retry while a new draft is open. Check the reply’s speaker and the unchanged default. Repeat with a shared nickname, a unique full name, and a manually selected temporary speaker.
 
 - Upgrade Android from Room schema 25 to 26 with a fictional conversation and draft. Import scenario, example dialogue, and the main prompt from solo JSONL and a group in a SillyTavern account ZIP. Compare **Request preview** before and after editing the fields, including a different speaker and a scenario-triggered world entry. Clear the fields to restore card defaults. Verify a version 15 ZIP with an author’s note, and export JSONL with the three fields selected and omitted.

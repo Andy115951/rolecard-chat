@@ -82,6 +82,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -269,6 +270,7 @@ class DesktopTavernTest {
                 }
                 val branch = store.open(requireNotNull(state.active).summary.id)
                 assertEquals(tr("Branch · Garden", "分支 · Garden"), branch.summary.title)
+                assertEquals(source.summary.id, branch.summary.branchSourceId)
                 assertFalse(branch.summary.isArchived)
                 assertEquals(listOf(turns.first(), ChatTurn("assistant", selected)), branch.backup.turns)
                 assertEquals(mapOf(1 to alternatives.getValue(1)), branch.backup.alternatives)
@@ -409,6 +411,53 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun libraryRestoresBranchLinksToItsOwnCopiesAndKeepsBranchesWhenTheSourceIsDeleted() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val sourceStore = DesktopStorage(root.resolve("source"))
+        val turns = listOf(ChatTurn("user", "Where is the fictional moon?"))
+        val source = sourceStore.create(ChatBackup(null, turns, title = "Map"))
+        val branch = sourceStore.create(ChatBackup(null, turns, title = "Garden"), branchSourceId = source.summary.id)
+        val child = sourceStore.create(ChatBackup(null, turns, title = "Observatory"), branchSourceId = branch.summary.id)
+        sourceStore.setArchived(source.summary, true)
+
+        val archive = root.resolve("library.zip")
+        sourceStore.exportLibrary(archive)
+        ZipFile(archive.toFile()).use { zip ->
+            val json = zip.getInputStream(zip.getEntry("library.json")).reader().use { it.readText() }
+            assertEquals(7, JSONObject(json).getInt("version"))
+            assertFalse(json.contains(source.summary.id.toString()))
+        }
+
+        val targetRoot = root.resolve("restored")
+        val target = DesktopStorage(targetRoot)
+        Files.newInputStream(archive).use { target.restoreLibrary(it) }
+        val restored = DesktopStorage(targetRoot).list().associateBy { it.title }
+        val newSource = restored.getValue("Map")
+        val newBranch = restored.getValue("Garden")
+        val newChild = restored.getValue("Observatory")
+        assertTrue(newSource.isArchived)
+        assertNotEquals(source.summary.id, newSource.id)
+        assertEquals(newSource.id, newBranch.branchSourceId)
+        assertEquals(newBranch.id, newChild.branchSourceId)
+        assertEquals(turns, target.open(newBranch.id).backup.turns)
+
+        Files.newInputStream(archive).use { target.restoreLibrary(it) }
+        val copies = target.list().filter { it.id !in restored.values.map(SessionSummary::id) }.associateBy { it.title }
+        assertEquals(copies.getValue("Map").id, copies.getValue("Garden").branchSourceId)
+        assertEquals(copies.getValue("Garden").id, copies.getValue("Observatory").branchSourceId)
+
+        val selected = root.resolve("selected.zip")
+        sourceStore.exportLibrary(selected, setOf(child.summary.id))
+        val selectedStore = DesktopStorage(root.resolve("selected"))
+        Files.newInputStream(selected).use { selectedStore.restoreLibrary(it) }
+        assertNull(selectedStore.list().single().branchSourceId)
+
+        assertTrue(target.deleteArchived(newSource.id))
+        assertEquals(turns, target.open(newBranch.id).backup.turns)
+        assertEquals(newBranch.id, target.open(newChild.id).summary.branchSourceId)
+    }
+
+    @Test
     fun usesTheSavedRoleInRequestsAndKeepsTheOriginalDraftAndGreeting() = runBlocking {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val card = """
@@ -455,6 +504,7 @@ class DesktopTavernTest {
                 assertEquals("Mira 月", fresh.active?.backup?.userName)
                 assertEquals(persona, fresh.active?.backup?.userPersona)
                 assertEquals("Welcome, Mira 月.", fresh.active?.backup?.turns?.single()?.content)
+                assertNull(fresh.active?.summary?.branchSourceId)
                 tavern.changeUserRole("", "") {}
                 val cleared = withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.userName == "" } }
                 assertEquals("Welcome, Mira 月.", cleared.active?.backup?.turns?.single()?.content)
@@ -3051,6 +3101,7 @@ class DesktopTavernTest {
                 requireNotNull(tavern.continueWithCard(source.summary.id, selected)).join()
                 val first = requireNotNull(tavern.state.value.active)
                 assertEquals("Iona · Old maps", first.summary.title)
+                assertEquals(source.summary.id, first.summary.branchSourceId)
                 assertArrayEquals(card, first.backup.originalCard)
                 assertEquals(frozen, first.backup.turns)
                 assertEquals(replies, first.backup.alternatives)
@@ -3064,6 +3115,7 @@ class DesktopTavernTest {
                 requireNotNull(tavern.continueWithCard(first.summary.id, otherFile)).join()
                 val second = requireNotNull(tavern.state.value.active)
                 assertArrayEquals(otherCard, second.backup.originalCard)
+                assertEquals(first.summary.id, second.summary.branchSourceId)
                 assertEquals(frozen, second.backup.turns)
                 assertEquals(replies, second.backup.alternatives)
                 assertEquals("Mira", second.backup.userName)

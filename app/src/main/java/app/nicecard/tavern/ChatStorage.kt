@@ -55,6 +55,7 @@ internal data class Conversation(
     val replyRoundOrder: String? = null,
     val authorNoteJson: String? = null,
     val promptOverridesJson: String? = null,
+    val branchSourceId: String? = null,
 ) {
     fun generationSettings() = GenerationSettings(
         generationTemperature, maxOutputTokens, HistoryLength.fromId(historyLength), DeepSeekThinking.fromId(deepSeekThinking),
@@ -361,7 +362,7 @@ internal interface TavernDao {
         Conversation::class, Message::class, ReplyVariant::class, ChatWorldInfo::class,
         RestoredCardBatch::class, StoredReplyCharacter::class, ReplyCheckpoint::class,
     ],
-    version = 26,
+    version = 27,
 )
 @TypeConverters(MessageImageConverter::class)
 internal abstract class TavernDatabase : RoomDatabase() {
@@ -545,6 +546,12 @@ internal abstract class TavernDatabase : RoomDatabase() {
             }
         }
 
+        private val addBranchSource = object : Migration(26, 27) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE Conversation ADD COLUMN branchSourceId TEXT")
+            }
+        }
+
         fun get(context: Context): TavernDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, TavernDatabase::class.java, "nicecard.db")
                 .addMigrations(
@@ -553,7 +560,7 @@ internal abstract class TavernDatabase : RoomDatabase() {
                     addGenerationSettings, addHistoryLength, addReplySpeakers, addReplyInstructions, addDeepSeekThinking,
                     addMessageBookmarks, addReplyCharacters, addPreferredReplyCharacter,
                     addSavedReplyCharacters, addReplyRoundOrder, addMessageImages, addReplyCheckpoints, addMessageExclusion,
-                    addAuthorNote, addPromptOverrides,
+                    addAuthorNote, addPromptOverrides, addBranchSource,
                 )
                 .build().also { instance = it }
         }
@@ -683,10 +690,14 @@ internal class ChatStorage(private val context: Context) {
         archived: Boolean = false,
         pinned: Boolean = false,
         modelOverride: String? = null,
+        branchSourceId: String? = null,
+        id: String = UUID.randomUUID().toString(),
     ): Conversation {
+        require(isConversationId(id))
+        require(branchSourceId == null || branchSourceId != id && isConversationId(branchSourceId))
         val bytes = backup.originalCard
         val conversation = Conversation(
-            id = UUID.randomUUID().toString(),
+            id = id,
             title = backup.title ?: card?.name ?: suggestedConversationTitle(backup.turns),
             isPng = bytes?.let(CharacterCards::isPng) == true,
             updatedAt = updatedAt,
@@ -706,6 +717,7 @@ internal class ChatStorage(private val context: Context) {
             replyRoundOrder = encodeReplyRoundOrder(backup.replyRoundOrder),
             authorNoteJson = encodeAuthorNote(backup.authorNote),
             promptOverridesJson = encodeChatPromptOverrides(backup.promptOverrides),
+            branchSourceId = branchSourceId,
         )
         require(conversation.isPlain == (bytes == null))
         val file = bytes?.let { originalCard(conversation) }
@@ -768,6 +780,8 @@ internal class ChatStorage(private val context: Context) {
 
     suspend fun restoreLibrary(source: InputStream, overview: LibraryBackupOverview) = withContext(NonCancellable) {
         val importedCards = mutableListOf<File>()
+        val restoredIds = mutableMapOf<Int, String>()
+        fun restoreId(position: Int) = restoredIds.getOrPut(position) { UUID.randomUUID().toString() }
         val staging = lazy {
             Files.createDirectories(restoredCardRoot)
             Files.createTempDirectory(restoredCardRoot, "import-")
@@ -780,10 +794,11 @@ internal class ChatStorage(private val context: Context) {
                     source,
                     restoreCard = { bytes, favorite -> restoreCard(bytes, favorite) },
                     expectedOverview = overview,
-                ) { record, backup ->
+                ) { position, record, backup ->
                     val card = backup.originalCard?.let(CharacterCards::read)
                     val conversation = create(
                         backup, card, updatedAt = record.updatedAt, archived = record.archived, pinned = record.pinned,
+                        branchSourceId = record.branchSourceIndex?.let(::restoreId), id = restoreId(position),
                     )
                     if (card != null) importedCards.add(originalCard(conversation))
                 }

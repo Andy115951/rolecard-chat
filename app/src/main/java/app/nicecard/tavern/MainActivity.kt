@@ -195,7 +195,8 @@ import app.nicecard.tavern.ui.RemoveSavedConnection
 import app.nicecard.tavern.ui.CharacterLibraryLabels
 import app.nicecard.tavern.ui.CardLinkDialog
 import app.nicecard.tavern.ui.CardLinkLabels
-import app.nicecard.tavern.ui.CharacterChatSummary
+import app.nicecard.tavern.ui.ChatPickerDialog
+import app.nicecard.tavern.ui.ChatPickerRow
 import app.nicecard.tavern.ui.CharacterLibraryPicker
 import app.nicecard.tavern.ui.CharacterListLabels
 import app.nicecard.tavern.ui.ChatCharacterPicker
@@ -1166,16 +1167,16 @@ private fun characterListLabels() = CharacterListLabels(
 )
 
 @Composable
-private fun libraryChatSummary(recent: Conversation): CharacterChatSummary {
+private fun libraryChatSummary(recent: Conversation): ChatPickerRow {
     val activity = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(recent.updatedAt)
     val detail = if (recent.isArchived) "${stringResource(R.string.view_archived)} · $activity" else activity
-    return CharacterChatSummary(conversationTitle(recent), detail)
+    return ChatPickerRow(conversationTitle(recent), detail)
 }
 
 @Composable
 private fun librarySourceLabel(recent: Conversation): String {
     val summary = libraryChatSummary(recent)
-    return "${summary.title} · ${summary.activity}"
+    return "${summary.title} · ${summary.detail}"
 }
 
 @Composable
@@ -1373,6 +1374,10 @@ private fun ConversationScreen(
     var deletingMessages by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var deletingMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var branchingMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
+    var showBranches by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    val branches = remember(chat.conversation, state.conversations) {
+        relatedChats(chat.conversation, state.conversations, Conversation::id, Conversation::branchSourceId)
+    }
     var managingReplyVersions by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var renaming by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var editingRole by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
@@ -1565,6 +1570,7 @@ private fun ConversationScreen(
                     enabled = interactive,
                     hasCharacter = chat.card != null,
                     hasMessages = chat.messages.isNotEmpty(),
+                    hasBranches = branches.isNotEmpty(),
                     hasNamedSpeakers = remember(chat.messages, chat.replyVariants) {
                         chat.messages.any { it.speakerName != null } ||
                             chat.replyVariants.values.any { replies -> replies.any { it.speakerName != null } }
@@ -1583,6 +1589,7 @@ private fun ConversationScreen(
                     onSelect = { option, options ->
                         when (option) {
                             ChatOption.FindMessages -> openChatSearch()
+                            ChatOption.StoryBranches -> { focus.clearFocus(); showBranches = true }
                             ChatOption.BookmarkedMessages -> { focus.clearFocus(); bookmarksOpen = true }
                             ChatOption.DeleteMessages -> { focus.clearFocus(); deletingMessages = true }
                             ChatOption.SelectReplyCharacter -> { focus.clearFocus(); selectReplyCharacter = true }
@@ -2096,6 +2103,27 @@ private fun ConversationScreen(
             activeSearch = searchQuery.trim()
             searching = false
             revealMessage(index)
+        },
+    )
+    if (showBranches) ChatPickerDialog(
+        title = stringResource(R.string.story_branches),
+        chats = branches,
+        enabled = interactive,
+        empty = stringResource(R.string.no_story_branches),
+        describe = { branch ->
+            val summary = libraryChatSummary(branch.chat)
+            val relation = stringResource(when (branch.relation) {
+                ChatBranchRelation.Source -> R.string.story_branch_source
+                ChatBranchRelation.Child -> R.string.story_branch_child
+                ChatBranchRelation.Sibling -> R.string.story_branch_sibling
+            })
+            summary.copy(detail = "$relation · ${summary.detail}")
+        },
+        closeLabel = stringResource(R.string.close_models),
+        close = { showBranches = false },
+        open = { branch ->
+            showBranches = false
+            tavern.open(branch.chat)
         },
     )
     if (bookmarksOpen) BookmarkedMessagesDialog(
@@ -2693,6 +2721,7 @@ private fun chatOptionLabel(option: ChatOption, conversation: Conversation): Int
     ChatOption.MyRole -> R.string.my_role
     ChatOption.Memory -> R.string.conversation_memory
     ChatOption.ReplyInstructions -> R.string.reply_instructions
+    ChatOption.StoryBranches -> R.string.story_branches
     ChatOption.AuthorNote -> R.string.author_note
     ChatOption.PromptOverrides -> R.string.prompt_overrides
     ChatOption.Generation -> R.string.generation_settings

@@ -684,6 +684,11 @@
     <string name="previous_reply_short">上一个</string>
     <string name="next_reply_short">下一个</string>
     <string name="create_reply_branch">创建分支</string>
+    <string name="story_branches">剧情分支</string>
+    <string name="no_story_branches">没有可打开的相关会话。</string>
+    <string name="story_branch_source">原会话</string>
+    <string name="story_branch_child">分支</string>
+    <string name="story_branch_sibling">同源分支</string>
     <string name="branch_title">分支 · %1$s</string>
     <string name="error_branch_chat">无法从这条消息创建分支。</string>
     <string name="message_actions">消息操作</string>

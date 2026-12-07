@@ -64,6 +64,8 @@ Choose **Edit message → Save** to correct your last message in place. For an e
 
 To explore another path, open a message’s menu and choose **Branch from here**. The new chat includes the selected message and its preceding context. If the message has several reply versions, preview them and choose which one to use. You can continue either conversation.
 
+Open **More → Story branches** to revisit the source chat, jump to one of its other branches, or open a branch made from this chat. Archived chats appear with their archive label. The list appears once a related chat exists, and each conversation keeps its own draft. A library ZIP preserves links between chats included together. Restoring those links requires library format version 7.
+
 Use **Edit reply** in the assistant message menu to save a correction. Editing the latest reply creates another version in the current chat. For an earlier reply, **Save in this chat** adds a new version and keeps later messages. **Save to new branch** starts a branch at the corrected reply. Both edits are saved locally.
 
 Choose **Message actions → Delete message** and confirm to remove a single message and all its saved versions. To remove several at once, choose **More → Delete multiple messages**. Search by speaker or message text and select the rows you want, then review the total and confirm. The other messages and your draft stay in the conversation.

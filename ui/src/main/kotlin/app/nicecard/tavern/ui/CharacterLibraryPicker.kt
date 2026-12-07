@@ -98,8 +98,6 @@ internal data class CharacterLibraryLabels(
     val cancel: String,
 )
 
-internal data class CharacterChatSummary(val title: String, val activity: String)
-
 @Composable
 internal fun <T : Any> CharacterLibraryPicker(
     labels: CharacterLibraryLabels,
@@ -122,7 +120,7 @@ internal fun <T : Any> CharacterLibraryPicker(
     editLore: suspend (String, String, EmbeddedLoreEdit) -> SavedCharacterEditor,
     worldLabels: @Composable () -> WorldInfoLabels,
     sourceLabel: @Composable (T) -> String,
-    describeChat: @Composable (T) -> CharacterChatSummary,
+    describeChat: @Composable (T) -> ChatPickerRow,
     openChat: (T) -> Unit,
     select: (LibraryCharacter<T>) -> Unit,
     setUpChat: (LibraryCharacter<T>) -> Unit,
@@ -252,7 +250,7 @@ internal fun <T : Any> CharacterLibraryPicker(
     val historyKey = chatHistoryKey
     if (historyKey != null) {
         val character = result?.getOrNull()?.firstOrNull { it.libraryKey == historyKey }
-        CharacterChatHistoryDialog(
+        ChatPickerDialog(
             title = character?.let { labels.chatsWith(it.name) } ?: labels.chatHistory,
             chats = character?.sources.orEmpty(),
             enabled = enabled,
@@ -558,60 +556,6 @@ internal fun CharacterListHeading(title: String) {
         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).semantics { heading() },
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurface,
-    )
-}
-
-@Composable
-private fun <T> CharacterChatHistoryDialog(
-    title: String,
-    chats: List<T>,
-    enabled: Boolean,
-    loading: Boolean,
-    empty: String,
-    error: String?,
-    describe: @Composable (T) -> CharacterChatSummary,
-    closeLabel: String,
-    close: () -> Unit,
-    open: (T) -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = close,
-        modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(0.92f),
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-        title = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-        text = {
-            when {
-                loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                error != null -> Text(error, color = MaterialTheme.colorScheme.error)
-                chats.isEmpty() -> Text(empty)
-                else -> LazyColumn(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(chats) { chat ->
-                        val summary = describe(chat)
-                        DropdownMenuItem(
-                            text = {
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(summary.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Text(
-                                        summary.activity,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            },
-                            enabled = enabled,
-                            onClick = { open(chat) },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text(closeLabel) }
-        },
     )
 }
 
