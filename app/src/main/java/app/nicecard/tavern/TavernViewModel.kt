@@ -2178,21 +2178,18 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     loreActivationsJson = encodeLoreReplyActivations(prepared.loreActivations)
                     var hitOutputLimit = false
                     var reportedUsage: TokenUsage? = null
-                    withReplyCheckpoints(persist = { fragment ->
+                    withReplyPreview(response = response, show = { fragment ->
+                        mutable.update { it.copy(partial = fragment) }
+                    }, persist = { fragment ->
                         val pending = checkpoint(fragment)
                         withContext(Dispatchers.IO) { storage.dao.saveReplyCheckpoint(pending) }
-                    }) { publish ->
+                    }) { append ->
                         modelClient.replyUpdates(requireNotNull(connection), prepared.messages, generation).collect { update ->
                             when (update) {
                                 ReplyUpdate.Thinking -> mutable.update { it.copy(thinking = true) }
                                 ReplyUpdate.OutputLimitReached -> hitOutputLimit = true
                                 is ReplyUpdate.Usage -> reportedUsage = update.tokens
-                                is ReplyUpdate.Text -> {
-                                    response.append(update.delta)
-                                    val fragment = response.toString()
-                                    publish(fragment)
-                                    mutable.update { it.copy(partial = fragment) }
-                                }
+                                is ReplyUpdate.Text -> append(update.delta)
                             }
                         }
                     }

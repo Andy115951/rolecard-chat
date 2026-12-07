@@ -95,7 +95,7 @@ import app.nicecard.tavern.draftMemory
 import app.nicecard.tavern.draftPlayerReply
 import app.nicecard.tavern.translateMessage
 import app.nicecard.tavern.extendReply
-import app.nicecard.tavern.withReplyCheckpoints
+import app.nicecard.tavern.withReplyPreview
 import app.nicecard.tavern.readBounded
 import app.nicecard.tavern.freezeAssistantSpeakers
 import app.nicecard.tavern.withPreferredReplyCharacter
@@ -1584,21 +1584,18 @@ internal class DesktopTavern(
                     val archiveHash = lazy { storage.replyArchiveHash(id) }
                     var hitOutputLimit = false
                     var reportedUsage: TokenUsage? = null
-                    withReplyCheckpoints(persist = { fragment ->
+                    withReplyPreview(response = result, show = { fragment ->
+                        state.update { it.copy(partial = fragment) }
+                    }, persist = { fragment ->
                         val checkpoint = replyFragment(fragment)
                         withContext(Dispatchers.IO) { storage.saveReplyCheckpoint(id, archiveHash.value, checkpoint) }
-                    }) { publish ->
+                    }) { append ->
                         model.replyUpdates(requireNotNull(connection), prepared.messages, session.backup.generationSettings).collect { update ->
                             when (update) {
                                 ReplyUpdate.Thinking -> state.update { it.copy(thinking = true) }
                                 ReplyUpdate.OutputLimitReached -> hitOutputLimit = true
                                 is ReplyUpdate.Usage -> reportedUsage = update.tokens
-                                is ReplyUpdate.Text -> {
-                                    result.append(update.delta)
-                                    val fragment = result.toString()
-                                    publish(fragment)
-                                    state.update { it.copy(partial = fragment) }
-                                }
+                                is ReplyUpdate.Text -> append(update.delta)
                             }
                         }
                     }
