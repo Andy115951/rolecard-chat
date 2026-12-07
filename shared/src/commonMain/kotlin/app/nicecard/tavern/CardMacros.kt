@@ -35,14 +35,27 @@ internal class CardMacros(card: CharacterCard?, userName: String, persona: Strin
             render(fields.getValue(name), MAX_EXPANDED_CARD_TEXT, alreadyVisited = visiting + name)
         }
 
-    fun render(text: String, limit: Int = MAX_EXPANDED_CARD_TEXT): String =
-        render(text, limit, alreadyVisited = emptySet())
+    fun render(
+        text: String,
+        limit: Int = MAX_EXPANDED_CARD_TEXT,
+        substitute: (String) -> String = { it },
+    ): String = render(text, limit, alreadyVisited = emptySet(), substitute = substitute)
 
-    private fun render(text: String, limit: Int, alreadyVisited: Set<String>): String = buildString {
-        appendMacros(text, limit, alreadyVisited)
+    private fun render(
+        text: String,
+        limit: Int,
+        alreadyVisited: Set<String>,
+        substitute: (String) -> String = { it },
+    ): String = buildString {
+        appendMacros(text, limit, alreadyVisited, substitute)
     }.dropLastWhile(Char::isHighSurrogate)
 
-    private fun StringBuilder.appendMacros(text: String, limit: Int, visiting: Set<String>) {
+    private fun StringBuilder.appendMacros(
+        text: String,
+        limit: Int,
+        visiting: Set<String>,
+        substitute: (String) -> String,
+    ) {
         var start = 0
         for (match in cardMacro.findAll(text)) {
             appendWithinLimit(text, limit, start, match.range.first)
@@ -50,8 +63,8 @@ internal class CardMacros(card: CharacterCard?, userName: String, persona: Strin
             val key = match.macroName()
             val name = participantName(key, characterName, playerName)
             when {
-                name != null -> appendWithinLimit(name, limit)
-                key in fields && key !in visiting -> appendWithinLimit(expandField(key, visiting), limit)
+                name != null -> appendWithinLimit(substitute(name), limit)
+                key in fields && key !in visiting -> appendWithinLimit(substitute(expandField(key, visiting)), limit)
                 else -> appendWithinLimit(match.value, limit)
             }
             if (length == limit) return

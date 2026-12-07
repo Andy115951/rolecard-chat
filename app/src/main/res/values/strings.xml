@@ -257,6 +257,9 @@
     <string name="world_entry_title">Entry title (optional)</string>
     <string name="world_entry_keywords">Keywords</string>
     <string name="world_entry_keyword_hint">Enter one keyword per line.</string>
+    <string name="world_entry_delimited_regex_hint">Enter one keyword per line. For a pattern, use /pattern/ or /pattern/i to ignore case.</string>
+    <string name="world_entry_raw_regex_hint">Enter one regular expression per line.</string>
+    <string name="world_entry_invalid_regex">Check the pattern. It may be invalid, unsupported, or too long.</string>
     <string name="world_entry_keyword_required">Enter a keyword or turn on Always active.</string>
     <string name="world_entry_keyword_invalid">Use up to 64 keywords, each up to 12,000 characters.</string>
     <string name="world_entry_content">Entry content</string>

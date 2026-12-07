@@ -97,7 +97,7 @@ class ChatBackupsTest {
         assertEquals(alternatives, restored.alternatives)
         assertEquals("Glass garden", info.name)
         assertArrayEquals(original, info.original)
-        assertTrue(info.limited)
+        assertFalse(info.limited)
 
         val context = chatContext(null, chat, worldInfo = info.lore)
         assertEquals("system", context.first().role)
@@ -105,7 +105,7 @@ class ChatBackupsTest {
         assertTrue(context.first().content.contains("glass garden"))
         assertTrue(context.first().content.contains("blue key"))
         assertFalse(context.first().content.contains("red door"))
-        assertFalse(context.first().content.contains("silver door"))
+        assertTrue(context.first().content.contains("silver door"))
         for (text in listOf("The gatehouse is tall.", "Paint the gate.")) {
             val request = chatContext(null, listOf(ChatTurn("user", text)), worldInfo = info.lore)
             assertTrue(request.first().content.contains("glass garden"))

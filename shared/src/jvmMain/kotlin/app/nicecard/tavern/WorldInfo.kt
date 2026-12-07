@@ -10,12 +10,13 @@ data class WorldInfoEntryDetails(
     val enabled: Boolean,
     val alwaysOn: Boolean,
     val rules: WorldInfoEntryRules = WorldInfoEntryRules(),
+    val keyFormat: LoreKeyFormat = LoreKeyFormat.Literal,
 ) {
     fun validFor(previous: WorldInfoEntryDetails?): Boolean =
         (title == previous?.title || title.length <= WorldInfo.MAX_ENTRY_TITLE) &&
             (content == previous?.content || content.length <= WorldInfo.MAX_ENTRY_TEXT) &&
             keywords.validKeywords(previous?.keywords) &&
-            content.isNotBlank() && (!enabled || alwaysOn || keywords.any { it.isNotBlank() }) &&
+            content.isNotBlank() && (!enabled || alwaysOn || keywords.any(keyFormat::hasText)) &&
             rules.validFor(previous?.rules)
 }
 
@@ -32,7 +33,7 @@ private fun List<String>.validKeywords(previous: List<String>?): Boolean =
     this == previous || size <= WorldInfo.MAX_ENTRY_KEYWORDS && all { it.length <= WorldInfo.MAX_ENTRY_TEXT }
 
 fun EmbeddedLoreEntry.editableDetails(): WorldInfoEntryDetails =
-    WorldInfoEntryDetails(title, keywords, content, enabled, alwaysOn, rules)
+    WorldInfoEntryDetails(title, keywords, content, enabled, alwaysOn, rules, keyFormat)
 
 sealed interface EmbeddedLoreEdit {
     data class Add(val details: WorldInfoEntryDetails) : EmbeddedLoreEdit
@@ -253,6 +254,7 @@ class WorldInfo private constructor(
                     preventRecursion = optBoolean("preventRecursion"),
                     recursionDelayLevel = readRecursionDelay("delayUntilRecursion"),
                 ),
+                keyFormat = LoreKeyFormat.SillyTavern,
             )
         }
 
@@ -277,7 +279,7 @@ class WorldInfo private constructor(
                     val position = details.rules.position
                     val triggers = details.rules.generationTriggers
                     if (entry.requiresAdvancedMatching() || position == null ||
-                        primary.any(::looksLikeRegex) || secondary.any(::looksLikeRegex) ||
+                        details.keyFormat.hasUnsupportedRegex(primary + secondary, matching.caseSensitive) ||
                         text.lineSequence().any { it.trimStart().startsWith("@@") }
                     ) {
                         limited = true
@@ -302,6 +304,7 @@ class WorldInfo private constructor(
                         generationTriggers = triggers,
                         title = details.title,
                         recursionDelayLevel = details.rules.recursionDelayLevel,
+                        keyFormat = details.keyFormat,
                     ))
                 }
             }.sortedBy { it.order }
@@ -320,7 +323,10 @@ class WorldInfo private constructor(
 
         private fun JSONArray.keywords(): List<String> =
             (0 until minOf(MAX_ENTRY_KEYWORDS, length())).mapNotNull { index ->
-                (get(index) as String).trim().take(MAX_ENTRY_TEXT).takeIf { it.isNotEmpty() }
+                val key = (get(index) as String).trim()
+                // Keep the closing delimiter when an imported expression is too long to match.
+                if (LoreKeyFormat.SillyTavern.regexSource(key, caseSensitive = false) != null) key
+                else key.take(MAX_ENTRY_TEXT).takeIf { it.isNotEmpty() }
             }.distinct()
 
         private fun JSONArray.stringValues(): List<String> = (0 until length()).mapNotNull { opt(it) as? String }
@@ -333,8 +339,6 @@ class WorldInfo private constructor(
                 optJSONObject("characterFilter")?.let {
                     (it.optJSONArray("names")?.length() ?: 0) > 0 || (it.optJSONArray("tags")?.length() ?: 0) > 0
                 } == true
-
-        private fun looksLikeRegex(key: String): Boolean = key.startsWith('/') && key.lastIndexOf('/') > 0
     }
 }
 

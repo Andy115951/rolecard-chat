@@ -2888,6 +2888,15 @@ private fun worldInfoLabels() = WorldInfoLabels(
         title = tr("Entry title (optional)", "条目标题（可选）"),
         keywords = tr("Keywords", "关键词"),
         keywordHint = tr("Enter one keyword per line.", "每行输入一个关键词。"),
+        delimitedRegexHint = tr(
+            "Enter one keyword per line. For a pattern, use /pattern/ or /pattern/i to ignore case.",
+            "每行输入一个关键词。正则写成 /表达式/，末尾加 i 可忽略大小写。",
+        ),
+        rawRegexHint = tr("Enter one regular expression per line.", "每行输入一个正则表达式。"),
+        invalidRegex = tr(
+            "Check the pattern. It may be invalid, unsupported, or too long.",
+            "请检查正则表达式。语法可能有误、暂不支持或超出长度限制。",
+        ),
         requiredKeyword = tr("Enter a keyword or turn on Always active.", "请输入关键词，或打开「始终生效」。"),
         invalidKeywords = tr("Use up to 64 keywords, each up to 12,000 characters.", "最多 64 个关键词，每个最多 12,000 个字符。"),
         content = tr("Entry content", "条目正文"),

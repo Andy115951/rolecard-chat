@@ -257,6 +257,9 @@
     <string name="world_entry_title">条目标题（可选）</string>
     <string name="world_entry_keywords">关键词</string>
     <string name="world_entry_keyword_hint">每行输入一个关键词。</string>
+    <string name="world_entry_delimited_regex_hint">每行输入一个关键词。正则写成 /表达式/，末尾加 i 可忽略大小写。</string>
+    <string name="world_entry_raw_regex_hint">每行输入一个正则表达式。</string>
+    <string name="world_entry_invalid_regex">请检查正则表达式。语法可能有误、暂不支持或超出长度限制。</string>
     <string name="world_entry_keyword_required">请输入关键词，或打开「始终生效」。</string>
     <string name="world_entry_keyword_invalid">最多 64 个关键词，每个最多 12,000 个字符。</string>
     <string name="world_entry_content">条目正文</string>

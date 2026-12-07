@@ -281,12 +281,18 @@ object CharacterCards {
         val entries = requireNotNull(root.embeddedEntries())
         val mirror = alternate?.embeddedEntries()
         val mirrorIndex = entries.mirroredEntryIndex(index, mirror)
-        fun update(item: JSONObject) {
-            item.applyEmbeddedChanges(changes)
+        fun update(item: JSONObject, fields: Map<String, Any> = changes) {
+            item.applyEmbeddedChanges(fields)
             updateLoreRules(standalone = null, embedded = item, entry.rules, updatedRules)
         }
         update(entries.getJSONObject(index))
-        mirrorIndex?.let { update(requireNotNull(mirror).getJSONObject(it)) }
+        if (mirrorIndex != null) {
+            val item = requireNotNull(mirror).getJSONObject(mirrorIndex)
+            val mirrorUsesRegex = alternate?.isV3Card() == true && item.optBoolean("use_regex")
+            val keysUseRegex = entry.keyFormat == LoreKeyFormat.CardRegex
+            // Keep the other card format's own keywords when it uses a different matching mode.
+            update(item, if (keysUseRegex == mirrorUsesRegex) changes else changes - "keys")
+        }
         true
     }
 
@@ -608,19 +614,24 @@ object CharacterCards {
             repeat(minOf(entries?.length() ?: 0, MAX_EMBEDDED_LORE_ENTRIES)) { index ->
                 val item = entries?.optJSONObject(index) ?: return@repeat
                 val enabled = item.optBoolean("enabled", true)
-                val keywords = item.strings("keys")
+                val rawRegex = isV3 && item.optBoolean("use_regex")
+                val keyFormat = if (rawRegex) LoreKeyFormat.CardRegex else LoreKeyFormat.Literal
+                val keywords = item.strings("keys", trim = !rawRegex)
                 val extensions = item.optJSONObject("extensions")
                 val selectiveLogic = extensions?.optInt("selectiveLogic", 0) ?: 0
                 val matching = WorldInfoMatching(
                     caseSensitive = (extensions?.opt("case_sensitive") as? Boolean) ?: item.optBoolean("case_sensitive"),
-                    wholeWords = extensions?.optBoolean("match_whole_words") == true,
+                    wholeWords = !rawRegex && extensions?.optBoolean("match_whole_words") == true,
                     scanDepth = extensions?.optInt("scan_depth", -1)?.takeIf { it >= 0 }?.coerceAtMost(MAX_LORE_SCAN_DEPTH),
-                    secondaryKeywords = if (item.optBoolean("selective")) item.strings("secondary_keys") else emptyList(),
+                    secondaryKeywords = if (!rawRegex && item.optBoolean("selective")) item.strings("secondary_keys") else emptyList(),
                     secondaryRule = secondaryLoreRule(selectiveLogic),
                 )
                 val content = item.text("content")
-                val skipped = isV3 && (item.optBoolean("use_regex") || content.lineSequence().any { it.trimStart().startsWith("@@") })
-                val alwaysOn = item.optBoolean("constant")
+                val skipped = isV3 && (
+                    keyFormat.hasUnsupportedRegex(keywords, matching.caseSensitive) ||
+                        content.lineSequence().any { it.trimStart().startsWith("@@") }
+                )
+                val alwaysOn = !rawRegex && item.optBoolean("constant")
                 val title = item.text("name").ifBlank { item.text("comment") }.take(MAX_NAME_LENGTH)
                 val position = item.text("position")
                 val knownPosition = position.isEmpty() || position == "before_char" || position == "after_char"
@@ -639,7 +650,7 @@ object CharacterCards {
                 )
                 embeddedLore += EmbeddedLoreEntry(
                     index, title,
-                    keywords, content, enabled, alwaysOn, skipped, rules,
+                    keywords, content, enabled, alwaysOn, skipped, rules, keyFormat,
                 )
                 if (!enabled) return@repeat
                 if (skipped) {
@@ -669,6 +680,7 @@ object CharacterCards {
                         generationTriggers = rules.generationTriggers,
                         title = title,
                         recursionDelayLevel = rules.recursionDelayLevel,
+                        keyFormat = keyFormat,
                     ),
                 )
             }
@@ -732,10 +744,11 @@ object CharacterCards {
 
     private fun JSONObject.text(key: String): String = (opt(key) as? String).orEmpty().take(MAX_TEXT_LENGTH)
 
-    private fun JSONObject.strings(key: String): List<String> =
+    private fun JSONObject.strings(key: String, trim: Boolean = true): List<String> =
         (optJSONArray(key) ?: JSONArray()).let { array ->
             (0 until minOf(array.length(), 64)).mapNotNull { index ->
-                (array.opt(index) as? String)?.trim()?.take(MAX_TEXT_LENGTH)?.takeIf { it.isNotEmpty() }
+                val value = array.opt(index) as? String ?: return@mapNotNull null
+                (if (trim) value.trim() else value).take(MAX_TEXT_LENGTH).takeIf { it.isNotEmpty() }
             }
         }
 }

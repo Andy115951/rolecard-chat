@@ -49,6 +49,7 @@ data class EmbeddedLoreEntry(
     val alwaysOn: Boolean,
     val skipped: Boolean,
     val rules: WorldInfoEntryRules,
+    val keyFormat: LoreKeyFormat = LoreKeyFormat.Literal,
 ) {
     val secondaryKeywords: List<String> get() = rules.matching.secondaryKeywords
 }
@@ -109,6 +110,7 @@ data class LoreEntry(
     val generationTriggers: Set<String> = emptySet(),
     val title: String = "",
     val recursionDelayLevel: Int = 0,
+    val keyFormat: LoreKeyFormat = LoreKeyFormat.Literal,
 )
 
 enum class LoreActivation { Always, Keyword, Recursive }
@@ -172,7 +174,7 @@ const val DEFAULT_USER_NAME = "User"
 private val originalPromptMacro = Regex("""\{\{[ \t]*original[ \t]*\}\}""", RegexOption.IGNORE_CASE)
 private const val DEFAULT_ROLEPLAY_PROMPT = "Roleplay as {{char}}. Stay in character and respond to the latest message."
 
-private class LoreMatch(val entry: LoreEntry, private val fromCard: Boolean, resolve: (String) -> String) {
+private class LoreMatch(val entry: LoreEntry, private val fromCard: Boolean, private val context: LoreScan) {
     var recursive = false
 
     fun included(): IncludedLore {
@@ -187,11 +189,31 @@ private class LoreMatch(val entry: LoreEntry, private val fromCard: Boolean, res
         return IncludedLore(title, fromCard, activation)
     }
 
-    private val keywords = entry.keywords.map(resolve)
+    private var incomplete = false
+    private val keywords = entry.keywords.map(::keyMatcher)
     private var primaryFound = false
-    private val unmatchedSecondary = entry.secondary.map(resolve).toMutableList()
+    private val unmatchedSecondary = entry.secondary.map(::keyMatcher).toMutableList()
     val active: Boolean
-        get() = entry.alwaysOn || primaryFound && secondaryMatches()
+        get() = entry.alwaysOn || !incomplete && primaryFound && secondaryMatches()
+
+    private fun keyMatcher(key: String): (String) -> Boolean {
+        val pattern = entry.keyFormat.regexSource(key, entry.caseSensitive)
+        if (pattern == null) {
+            val literal = context.resolve(key)
+            return { text -> containsLoreKey(text, literal, entry.caseSensitive, entry.matchWholeWords) }
+        }
+        val regex = context.compile(pattern)
+        if (regex == null) {
+            incomplete = true
+            return { false }
+        }
+        return { text ->
+            context.find(regex, text) ?: run {
+                incomplete = true
+                false
+            }
+        }
+    }
 
     private fun secondaryMatches(): Boolean {
         if (entry.secondary.isEmpty()) return true
@@ -204,10 +226,9 @@ private class LoreMatch(val entry: LoreEntry, private val fromCard: Boolean, res
     }
 
     fun scan(text: String) {
-        if (entry.alwaysOn || text.isEmpty()) return
-        fun contains(key: String) = containsLoreKey(text, key, entry.caseSensitive, entry.matchWholeWords)
-        primaryFound = primaryFound || keywords.any(::contains)
-        unmatchedSecondary.removeAll(::contains)
+        if (entry.alwaysOn || incomplete || text.isEmpty()) return
+        primaryFound = primaryFound || keywords.any { it(text) }
+        unmatchedSecondary.removeAll { it(text) }
     }
 }
 
@@ -236,7 +257,21 @@ private class LoreScan(
 ) {
     private val historyByDepth = mutableMapOf<Int, String>()
     private val sources = mutableMapOf<LoreSource, String>()
+    private val patterns = mutableMapOf<LoreRegexSource, LoreRegex?>()
+    private var regexBudget = 40_000_000
     fun resolve(text: String): String = macros.render(text, LORE_SCAN_CHARACTER_LIMIT)
+    fun compile(source: LoreRegexSource): LoreRegex? {
+        if (source !in patterns) patterns[source] = source.compile(macros)
+        return patterns[source]
+    }
+
+    fun find(regex: LoreRegex, text: String): Boolean? {
+        // Bound the combined work across both books and recursive passes.
+        val cost = text.length * regex.size
+        if (cost > regexBudget) return null
+        regexBudget -= cost
+        return regex.findsMatchIn(text)
+    }
 
     fun messages(depth: Int): String = historyByDepth.getOrPut(depth) {
         history.takeLast(depth).joinToString("\n") { it.content }.takeLast(LORE_SCAN_CHARACTER_LIMIT)
@@ -265,7 +300,7 @@ private fun List<LoreEntry>.activeLore(
             return@mapNotNull null
         }
         val depth = entry.scanDepth ?: scanDepth
-        LoreMatch(entry, fromCard, context::resolve).apply {
+        LoreMatch(entry, fromCard, context).apply {
             if (!entry.alwaysOn && depth > 0) {
                 scan(context.messages(depth))
                 entry.matchSources.forEach { scan(context.source(it)) }

@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.ChatGeneration
+import app.nicecard.tavern.LoreKeyFormat
 import app.nicecard.tavern.LorePosition
 import app.nicecard.tavern.LoreRole
 import app.nicecard.tavern.LoreSecondaryRule
@@ -48,8 +49,9 @@ import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.WorldInfoEntry
 import app.nicecard.tavern.WorldInfoEntryDetails
 import app.nicecard.tavern.WorldInfoEntryRules
-import app.nicecard.tavern.WorldInfoSource
 import app.nicecard.tavern.WorldInfoSettings
+import app.nicecard.tavern.WorldInfoSource
+import app.nicecard.tavern.hasUnsupportedRegex
 
 internal data class WorldInfoLabels(
     val title: String,
@@ -89,6 +91,9 @@ internal data class WorldInfoEntryLabels(
     val title: String,
     val keywords: String,
     val keywordHint: String,
+    val delimitedRegexHint: String,
+    val rawRegexHint: String,
+    val invalidRegex: String,
     val requiredKeyword: String,
     val invalidKeywords: String,
     val content: String,
@@ -381,8 +386,11 @@ internal fun WorldInfoEntryDialog(
     onDismiss: () -> Unit,
     onSave: (WorldInfoEntryDetails) -> Unit,
     onRemove: ((String) -> Unit)? = null,
+    defaultKeyFormat: LoreKeyFormat = LoreKeyFormat.SillyTavern,
 ) {
     val initial = entry?.details
+    val keyFormat = initial?.keyFormat ?: defaultKeyFormat
+    val rawRegex = keyFormat == LoreKeyFormat.CardRegex
     val initialKeywords = initial?.keywords.orEmpty().joinToString("\n")
     var title by rememberSaveable(entry?.id) { mutableStateOf(initial?.title.orEmpty()) }
     var keywords by rememberSaveable(entry?.id) { mutableStateOf(initialKeywords) }
@@ -422,7 +430,7 @@ internal fun WorldInfoEntryDialog(
         mutableStateOf(rules.generationTriggers.toList().ifEmpty { ChatGeneration.entries.map { it.loreTrigger } })
     }
     val keys = if (keywords == initialKeywords) initial?.keywords.orEmpty()
-    else keywords.toWorldInfoKeywords()
+    else keywords.toWorldInfoKeywords(keyFormat)
     val secondaryKeys = if (secondary == initialSecondary) matching.secondaryKeywords else secondary.toWorldInfoKeywords()
     val requestedTitle = if (title == initial?.title) title else title.trim()
     val depthValue = depth.toIntOrNull()
@@ -431,6 +439,10 @@ internal fun WorldInfoEntryDialog(
     val scanDepthValue = scanDepth.trim().toIntOrNull()
     val invalidScanDepth = scanDepth.isNotBlank() && (scanDepthValue == null || scanDepthValue !in 0..WorldInfo.MAX_SCAN_DEPTH)
     val invalidSecondary = secondaryKeys.exceedsKeywordLimit(matching.secondaryKeywords)
+    val invalidSecondaryRegex = remember(secondaryKeys, caseSensitive, keyFormat) {
+        !invalidSecondary && secondaryKeys != matching.secondaryKeywords &&
+            keyFormat.hasUnsupportedRegex(secondaryKeys, caseSensitive)
+    }
     val recursionDelayLevel = recursionDelay.trim().toIntOrNull()
     val invalidRecursionDelay = recursionDelay.isNotBlank() && (recursionDelayLevel == null || recursionDelayLevel < 0)
     val position = when (placement) {
@@ -454,10 +466,19 @@ internal fun WorldInfoEntryDialog(
         preventRecursion = preventsRecursion,
         recursionDelayLevel = recursionDelayLevel ?: 0,
     )
-    val updated = WorldInfoEntryDetails(requestedTitle, keys, content, enabled, alwaysOn, currentRules)
-    val valid = updated != initial && updated.validFor(initial) && !invalidActions && !invalidScanDepth && !invalidRecursionDelay
+    val updated = WorldInfoEntryDetails(requestedTitle, keys, content, enabled, alwaysOn, currentRules, keyFormat)
     val invalidKeywords = keys.exceedsKeywordLimit(initial?.keywords)
-    val missingKeywords = enabled && !alwaysOn && keys.none { it.isNotBlank() }
+    val invalidPrimaryRegex = remember(keys, caseSensitive, keyFormat) {
+        !invalidKeywords && keys != initial?.keywords && keyFormat.hasUnsupportedRegex(keys, caseSensitive)
+    }
+    val valid = updated != initial && updated.validFor(initial) && !invalidActions && !invalidScanDepth &&
+        !invalidRecursionDelay && !invalidPrimaryRegex && !invalidSecondaryRegex
+    val missingKeywords = enabled && !alwaysOn && keys.none(keyFormat::hasText)
+    val keywordHint = when (keyFormat) {
+        LoreKeyFormat.Literal -> labels.keywordHint
+        LoreKeyFormat.SillyTavern -> labels.delimitedRegexHint
+        LoreKeyFormat.CardRegex -> labels.rawRegexHint
+    }
 
     if (removing && entry != null && onRemove != null) {
         ConfirmRemovalDialog(
@@ -481,21 +502,22 @@ internal fun WorldInfoEntryDialog(
                     Modifier.fillMaxWidth(), maxLines = 4, enabled = !saving, maxLength = WorldInfo.MAX_ENTRY_TEXT)
                 OutlinedTextField(
                     keywords, { keywords = it }, Modifier.fillMaxWidth(), enabled = !saving,
-                    label = { Text(labels.keywords) }, maxLines = 3, isError = invalidKeywords,
+                    label = { Text(labels.keywords) }, maxLines = 3, isError = invalidKeywords || invalidPrimaryRegex,
                     supportingText = {
                         Text(when {
                             invalidKeywords -> labels.invalidKeywords
-                            missingKeywords -> labels.requiredKeyword
-                            else -> labels.keywordHint
+                            invalidPrimaryRegex -> labels.invalidRegex
+                            missingKeywords && !rawRegex -> labels.requiredKeyword
+                            else -> keywordHint
                         })
                     },
                 )
-                WorldInfoToggle(labels.alwaysOn, alwaysOn, !saving) { alwaysOn = it }
+                if (!rawRegex) WorldInfoToggle(labels.alwaysOn, alwaysOn, !saving) { alwaysOn = it }
                 WorldInfoToggle(labels.enabled, enabled, !saving) { enabled = it }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(
                         onClick = { focus.clearFocus(); showMatching = !showMatching },
-                        enabled = !saving && (!showMatching || !invalidScanDepth && !invalidSecondary),
+                        enabled = !saving && (!showMatching || !invalidScanDepth && !invalidSecondary && !invalidSecondaryRegex),
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(if (showMatching) labels.matching.hide else labels.matching.show) }
                     TextButton(
@@ -514,18 +536,27 @@ internal fun WorldInfoEntryDialog(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), isError = invalidScanDepth,
                     )
                     LaunchedEffect(Unit) { anchor.bringIntoView() }
-                    WorldInfoToggle(matchLabels.wholeWords, wholeWords, !saving) { wholeWords = it }
+                    if (!rawRegex) WorldInfoToggle(matchLabels.wholeWords, wholeWords, !saving) { wholeWords = it }
                     WorldInfoToggle(matchLabels.caseSensitive, caseSensitive, !saving) { caseSensitive = it }
-                    OutlinedTextField(
-                        secondary, { secondary = it }, Modifier.fillMaxWidth(), enabled = !saving,
-                        label = { Text(matchLabels.secondaryKeywords) }, maxLines = 3, isError = invalidSecondary,
-                        supportingText = { Text(if (invalidSecondary) labels.invalidKeywords else labels.keywordHint) },
-                    )
-                    if (secondaryKeys.isNotEmpty()) {
-                        Text(matchLabels.secondaryCondition, style = MaterialTheme.typography.titleSmall)
-                        OptionChips(
-                            LoreSecondaryRule.entries, !saving, matchLabels.condition, { it == secondaryRule }, { secondaryRule = it },
+                    if (!rawRegex) {
+                        OutlinedTextField(
+                            secondary, { secondary = it }, Modifier.fillMaxWidth(), enabled = !saving,
+                            label = { Text(matchLabels.secondaryKeywords) }, maxLines = 3,
+                            isError = invalidSecondary || invalidSecondaryRegex,
+                            supportingText = {
+                                Text(when {
+                                    invalidSecondary -> labels.invalidKeywords
+                                    invalidSecondaryRegex -> labels.invalidRegex
+                                    else -> keywordHint
+                                })
+                            },
                         )
+                        if (secondaryKeys.isNotEmpty()) {
+                            Text(matchLabels.secondaryCondition, style = MaterialTheme.typography.titleSmall)
+                            OptionChips(
+                                LoreSecondaryRule.entries, !saving, matchLabels.condition, { it == secondaryRule }, { secondaryRule = it },
+                            )
+                        }
                     }
                 }
                 if (showRules) {
@@ -637,8 +668,9 @@ private fun WorldInfoToggle(label: String, checked: Boolean, interactive: Boolea
     }
 }
 
-private fun String.toWorldInfoKeywords(): List<String> =
-    lineSequence().map(String::trim).filter(String::isNotEmpty).distinct().toList()
+private fun String.toWorldInfoKeywords(format: LoreKeyFormat = LoreKeyFormat.Literal): List<String> =
+    lineSequence().map { if (format == LoreKeyFormat.CardRegex) it else it.trim() }
+        .filter(format::hasText).distinct().toList()
 
 private fun List<String>.exceedsKeywordLimit(initial: List<String>?): Boolean =
     this != initial && (size > WorldInfo.MAX_ENTRY_KEYWORDS || any { it.length > WorldInfo.MAX_ENTRY_TEXT })

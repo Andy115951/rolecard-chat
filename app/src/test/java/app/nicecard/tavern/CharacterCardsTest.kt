@@ -920,9 +920,83 @@ class CharacterCardsTest {
         val prompt = chatContext(card, listOf(ChatTurn("user", "Can I see the comet?"))).first().content
         assertTrue(prompt.contains("Arden keeps a fictional observatory."))
         assertTrue(prompt.contains("The cobalt comet crosses the north window."))
-        assertFalse(prompt.contains("regex-only"))
+        assertTrue(prompt.contains("regex-only"))
         assertFalse(prompt.contains("decorated entry"))
         assertTrue(card.hasUnsupportedFeatures)
+    }
+
+    @Test
+    fun v3RegexKeysRespectCaseAndPreservePatternsWhenEdited() {
+        val cardJson = JSONObject(v3Fixture.decodeToString())
+        val entries = cardJson.getJSONObject("data").getJSONObject("character_book").getJSONArray("entries")
+        val expression = """ {{user}}\s+star\d{2,3}"""
+        entries.getJSONObject(1).put("id", 15).put("keys", JSONArray(listOf(expression))).put("case_sensitive", true)
+            .put("constant", true).put("selective", true).put("secondary_keys", JSONArray(listOf("obtain the key")))
+        entries.put(JSONObject().put("keys", JSONArray(listOf("(?<=comet)tail")))
+            .put("content", "The invalid entry must stay out.").put("use_regex", true))
+        val original = cardJson.toString().encodeToByteArray()
+        val card = CharacterCards.read(original)
+        val entry = card.embeddedLore.single { it.index == 1 }
+        assertEquals(listOf(expression), entry.keywords)
+        assertFalse(entry.skipped)
+        assertTrue(card.embeddedLore.last().skipped)
+        fun request(currentCard: CharacterCard, draft: String) =
+            chatContext(currentCard, listOf(ChatTurn("user", draft)), userName = "Mira.").first().content
+        assertTrue(request(card, "Ask Mira. star23").contains("regex-only"))
+        for (draft in listOf("Mira. star23", "Ask MiraX star23", "Ask mira. star23", "comettail")) {
+            val content = request(card, draft)
+            assertFalse(draft, content.contains("regex-only"))
+            assertFalse(draft, content.contains("The invalid entry"))
+        }
+        val newExpression = """ {{user}}\s+star\d{3,4}"""
+        val v2 = JSONObject(original.decodeToString()).put("spec", "chara_card_v2").put("spec_version", "2.0")
+        v2.getJSONObject("data").getJSONObject("character_book").getJSONArray("entries").getJSONObject(1)
+            .put("keys", JSONArray(listOf("literal fallback")))
+        val fallback = v2.toString().encodeToByteArray()
+        val dual = pngWithCards("chara" to fallback, "CCV3" to original)
+        val details = entry.editableDetails().copy(keywords = listOf(newExpression))
+        val edited = CharacterCards.editEmbeddedLore(dual, entry.index, details)
+        val restored = CharacterCards.read(edited)
+        assertEquals(listOf(newExpression), restored.embeddedLore[1].keywords)
+        assertTrue(request(restored, "Ask Mira. star123").contains("regex-only"))
+        assertFalse(request(restored, "Ask Mira. star23").contains("regex-only"))
+        val editedV3 = CharacterCards.editEmbeddedLore(original, entry.index, details)
+        assertArrayEquals(pngWithCards("chara" to fallback, "CCV3" to editedV3), edited)
+    }
+
+    @Test
+    fun standaloneRegexKeysSurviveEditsAndReachPreviewAndRequestOnlyWhenMatched() {
+        val source = """
+            {"entries":{
+              "0":{"comment":"Atlas","key":["/\\bcomet\\s{1,3}\\d{1,2}\\b/i","observatory"],
+                   "keysecondary":["/polar\\s+sigil/i"],"selective":true,"matchWholeWords":true,
+                   "caseSensitive":true,"content":"An atlas lies open."},
+              "1":{"comment":"Ribbon","key":["/^KITE/m"],"content":"A ribbon drifts."},
+              "2":{"comment":"Map","key":["/star\\/map/i"],"content":"A parchment unfolds."},
+              "3":{"comment":"Glossary","key":["/^NORTH.*SOUTH$/s"],"content":"A glossary lists both."},
+              "4":{"comment":"Unsupported","key":["/(?<=comet)tail/"],"content":"This must stay out."},
+              "5":{"comment":"Bad secondary","key":["comet"],"selective":true,"selectiveLogic":2,
+                   "keysecondary":["/(([)))/"],"content":"An invalid secondary is not a negative match."}
+            }}
+        """.trimIndent()
+        val book = WorldInfo.read(source.encodeToByteArray(), "Fictional charts")
+        assertTrue(book.limited)
+        val atlas = book.entries.first().details
+        val edited = book.withEntry("0", atlas.copy(content = "An atlas is open."))
+        val restored = WorldInfo.read(edited.original, edited.name)
+        assertEquals(atlas.keywords, restored.entries.first().details.keywords)
+        assertEquals(atlas.rules.matching.secondaryKeywords, restored.entries.first().details.rules.matching.secondaryKeywords)
+
+        val prompt = ChatPrompt(null, "", restored.lore, "", "", HistoryLength.Standard, "", restored.name)
+        val draft = "COMET  23 polar sigil\nKITE and STAR/MAP"
+        val preview = prompt.preview(emptyList(), draft)
+        assertEquals(prompt.request(listOf(ChatTurn("user", draft))), preview.messages)
+        assertEquals(setOf("Atlas", "Ribbon", "Map"), requireNotNull(preview.worldInfo).map { it.title }.toSet())
+        assertTrue(preview.messages.first().content.contains("An atlas is open."))
+        assertTrue(requireNotNull(prompt.preview(emptyList(), "comet 2 kite").worldInfo).isEmpty())
+        val multiline = prompt.preview(emptyList(), "NORTH\nSOUTH")
+        assertEquals(listOf("Glossary"), requireNotNull(multiline.worldInfo).map { it.title })
+        assertTrue(requireNotNull(prompt.preview(emptyList(), "comettail").worldInfo).isEmpty())
     }
 
     @Test

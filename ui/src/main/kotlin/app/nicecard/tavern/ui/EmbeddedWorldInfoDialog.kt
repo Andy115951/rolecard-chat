@@ -31,6 +31,7 @@ import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.CharacterCard
 import app.nicecard.tavern.EmbeddedLoreEdit
 import app.nicecard.tavern.EmbeddedLoreEntry
+import app.nicecard.tavern.LoreKeyFormat
 import app.nicecard.tavern.SavedCharacterEditor
 import app.nicecard.tavern.WorldInfoEntry
 import app.nicecard.tavern.WorldInfoSettings
@@ -151,6 +152,7 @@ internal fun EmbeddedWorldInfoDialog(
         WorldInfoEntryDialog(
             entry = selected?.let { WorldInfoEntry(it.index.toString(), it.editableDetails()) },
             labels = labels.entry.copy(removeMessage = embedded.removeMessage),
+            defaultKeyFormat = LoreKeyFormat.Literal,
             saving = saving,
             error = controls.error,
             onDismiss = { editing = false },
