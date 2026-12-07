@@ -72,6 +72,8 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 点「停止」会保留已收到的回复文字。想接着生成，可以在最近一条模型回复的「消息操作」里选择「继续写」。原版和续写版会保存在同一条消息下，可以来回切换。
 
+如果模型返回了部分正文后达到输出上限，应用会保存收到的内容，并在提示旁提供「继续写」。续写仍由原发言角色完成。多人轮流回复时，本轮会在达到上限的那条回复处结束。 [OpenAI 结束原因](https://developers.openai.com/api/reference/resources/chat/subresources/methods/create) · [Claude 停止原因](https://platform.claude.com/docs/en/api/messages/create) · [Gemini 结束原因](https://aistudio.google.com/api-reference/generate-content#Resource:Candidate)
+
 回复生成中途断线时，应用会保留已收到的正文。点断线提示里的「继续写」即可接着生成。收到正文前断线时，可点「生成回复」。
 
 如果安卓在生成过程中关闭了应用，重新打开原会话即可找回截至最近一次本机保存的回复。找回后可以在会话里选择「继续写」。

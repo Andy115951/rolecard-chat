@@ -1440,7 +1440,7 @@ internal class DesktopTavern(
                 if (addWithoutReply) return@launch
 
                 val storedCard = withContext(Dispatchers.Default) { storedCharacterId?.let { session.storedReplyCard(it) } }
-                for (participant in round ?: listOf(null)) {
+                for ((index, participant) in (round ?: listOf(null)).withIndex()) {
                     coroutineContext.ensureActive()
                     if (participant != null) {
                         result.clear()
@@ -1456,6 +1456,7 @@ internal class DesktopTavern(
                     }
                     val id = session.summary.id
                     val archiveHash = lazy { storage.replyArchiveHash(id) }
+                    var hitOutputLimit = false
                     withReplyCheckpoints(persist = { fragment ->
                         val checkpoint = replyFragment(fragment)
                         withContext(Dispatchers.IO) { storage.saveReplyCheckpoint(id, archiveHash.value, checkpoint) }
@@ -1463,6 +1464,7 @@ internal class DesktopTavern(
                         model.replyUpdates(requireNotNull(connection), context, session.backup.generationSettings).collect { update ->
                             when (update) {
                                 ReplyUpdate.Thinking -> state.update { it.copy(thinking = true) }
+                                ReplyUpdate.OutputLimitReached -> hitOutputLimit = true
                                 is ReplyUpdate.Text -> {
                                     result.append(update.delta)
                                     val fragment = result.toString()
@@ -1474,6 +1476,10 @@ internal class DesktopTavern(
                     }
                     coroutineContext.ensureActive()
                     saveReply()
+                    if (hitOutputLimit) {
+                        feedback(outputLimitedReplySaved(roundStopped = round != null && index < round.lastIndex))
+                        break
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 if (cancelled is ReplyStopped && (round != null || !savedReply)) {
@@ -1909,6 +1915,12 @@ private fun replySizeError() =
 internal fun deleteMessagesError() = tr("Couldn’t delete the selected messages.", "无法删除所选消息。")
 
 internal fun recoveredReply() = tr("Recovered the reply that was in progress.", "已找回中断前保存的回复。")
+
+internal fun outputLimitedReplySaved(roundStopped: Boolean = false) =
+    if (roundStopped) tr(
+        "The reply reached the output limit. Text saved. This round ended here.",
+        "回复达到输出上限。已保存收到的内容，本轮发言到此结束。",
+    ) else tr("The reply reached the output limit. Text saved.", "回复达到输出上限，已保存收到的内容。")
 
 internal fun interruptedReplySaved() =
     tr("Connection lost. Text saved.", "连接中断，已保存部分回复。")

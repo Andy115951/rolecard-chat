@@ -165,6 +165,8 @@ internal fun readGeminiReply(body: ResponseBody, rejectTruncation: Boolean, emit
         throw ModelError("stream", canSavePartialReply = hasText)
     }
     if (finish == null) throw ModelError("stream", canSavePartialReply = hasText)
-    if (rejectTruncation && finish == "MAX_TOKENS") throw ModelError("output_limit")
-    if (!hasText) throw ModelError(if (finish == "MAX_TOKENS") "output_limit" else "empty")
+    val hitOutputLimit = finish == "MAX_TOKENS" || finish == "CONTINUATION"
+    if (rejectTruncation && hitOutputLimit) throw ModelError("output_limit")
+    if (!hasText) throw ModelError(if (hitOutputLimit) "output_limit" else "empty")
+    if (hitOutputLimit) emit(ReplyUpdate.OutputLimitReached)
 }

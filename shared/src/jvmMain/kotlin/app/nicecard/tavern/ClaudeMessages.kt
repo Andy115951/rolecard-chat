@@ -137,8 +137,10 @@ internal fun readClaudeReply(body: ResponseBody, rejectTruncation: Boolean, emit
         "model_context_window_exceeded" -> throw ModelError("request_size", canSavePartialReply = hasOutput)
         "pause_turn", "tool_use" -> throw ModelError("stream")
     }
-    if (rejectTruncation && stopReason == "max_tokens") throw ModelError("output_limit")
-    if (!hasOutput) throw ModelError(if (stopReason == "max_tokens") "output_limit" else "empty")
+    val hitOutputLimit = stopReason == "max_tokens"
+    if (rejectTruncation && hitOutputLimit) throw ModelError("output_limit")
+    if (!hasOutput) throw ModelError(if (hitOutputLimit) "output_limit" else "empty")
+    if (hitOutputLimit) emit(ReplyUpdate.OutputLimitReached)
 }
 
 private fun claudeStreamError(data: JSONObject, hasOutput: Boolean): ModelError =

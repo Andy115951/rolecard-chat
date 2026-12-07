@@ -749,7 +749,8 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                     TextButton(onClick = tavern::configureForChat, modifier = Modifier.heightIn(min = 48.dp)) {
                                         Text(tr("Fix model connection", "修复模型连接"))
                                     }
-                                (it == interruptedReplySaved() || it == recoveredReply()) &&
+                                (it == interruptedReplySaved() || it == recoveredReply() ||
+                                    it == outputLimitedReplySaved() || it == outputLimitedReplySaved(roundStopped = true)) &&
                                     ChatPreviewAction.Continue in chatPreviewActions(turns, "") ->
                                     TextButton(
                                         onClick = { tavern.send(ReplyAction.Continue) },
@@ -1639,7 +1640,10 @@ private fun ColumnScope.ChatPane(
             ),
         )
     }
-    if (interactive && state.feedback in listOf(generationRejectedError(), outputLimitError(), requestSizeError())) {
+    val reachedOutputLimit = state.feedback == outputLimitedReplySaved() || state.feedback == outputLimitedReplySaved(roundStopped = true)
+    if (interactive && (state.feedback in listOf(generationRejectedError(), outputLimitError(), requestSizeError()) ||
+            reachedOutputLimit && ChatPreviewAction.Continue !in previewActions)
+    ) {
         TextButton(onClick = { focus.clearFocus(); generationOpen = true }, modifier = Modifier.heightIn(min = 48.dp)) {
             Text(tr("Generation settings", "生成设置"))
         }

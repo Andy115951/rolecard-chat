@@ -102,6 +102,7 @@ class ModelError(val reason: String, val canSavePartialReply: Boolean = false) :
 
 sealed interface ReplyUpdate {
     data object Thinking : ReplyUpdate
+    data object OutputLimitReached : ReplyUpdate
     data class Text(val delta: String) : ReplyUpdate
 }
 
@@ -361,6 +362,7 @@ class ModelClient(
             if (hitOutputLimit && rejectTruncation) throw ModelError("output_limit")
             if (text.isNullOrBlank()) throw ModelError(if (hitOutputLimit) "output_limit" else "empty")
             emit(ReplyUpdate.Text(text))
+            if (hitOutputLimit) emit(ReplyUpdate.OutputLimitReached)
             return
         }
         val source = body.source()
@@ -404,6 +406,7 @@ class ModelClient(
         if (hitOutputLimit && rejectTruncation) throw ModelError("output_limit")
         if (!hasOutput) throw ModelError(if (hitOutputLimit) "output_limit" else "empty")
         if (!finished) throw ModelError("stream", canSavePartialReply = true)
+        if (hitOutputLimit) emit(ReplyUpdate.OutputLimitReached)
     }
 
     private fun JSONObject.hasReasoning(): Boolean =

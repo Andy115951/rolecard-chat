@@ -26,6 +26,45 @@ import java.util.concurrent.atomic.AtomicReference
 
 class ModelClientTest {
     @Test
+    fun reportsTheOutputLimitAfterVisibleTextInStreamsAndJsonFallbacks() = runBlocking {
+        val text = "A fictional lantern begins to glow"
+        val encoded = JSONObject.quote(text)
+        val expected = listOf(ReplyUpdate.Text(text), ReplyUpdate.OutputLimitReached)
+        for (preset in listOf(ModelPreset.OpenAI, ModelPreset.Anthropic, ModelPreset.Gemini)) {
+            MockWebServer().use { server ->
+                val connection = requireNotNull(ModelConnection.parse(preset.address, preset.model, "synthetic-test-key"))
+                val client = ModelClient(OkHttpClient.Builder().addInterceptor { chain ->
+                    val request = chain.request()
+                    val url = server.url(request.url.encodedPath).newBuilder().encodedQuery(request.url.encodedQuery).build()
+                    chain.proceed(request.newBuilder().url(url).build())
+                }.build())
+                val turns = listOf(ChatTurn("user", "Describe the fictional garden."))
+                val (events, fallback) = when {
+                    connection.usesClaudeMessages -> listOf(
+                        """{"type":"content_block_delta","delta":{"type":"text_delta","text":$encoded}}""",
+                        """{"type":"message_delta","delta":{"stop_reason":"max_tokens"}}""",
+                        """{"type":"message_stop"}""",
+                    ) to """{"content":[{"type":"text","text":$encoded}],"stop_reason":"max_tokens"}"""
+                    connection.usesGeminiContent -> listOf(
+                        """{"candidates":[{"content":{"parts":[{"text":$encoded}]}}]}""",
+                        """{"candidates":[{"finishReason":"MAX_TOKENS"}]}""",
+                    ) to """{"candidates":[{"content":{"parts":[{"text":$encoded}]},"finishReason":"CONTINUATION"}]}"""
+                    else -> listOf(
+                        """{"choices":[{"delta":{"content":$encoded}}]}""",
+                        """{"choices":[{"delta":{},"finish_reason":"length"}]}""",
+                        "[DONE]",
+                    ) to """{"choices":[{"message":{"content":$encoded},"finish_reason":"length"}]}"""
+                }
+                server.enqueue(MockResponse().addHeader("Content-Type", "text/event-stream")
+                    .setBody(events.joinToString(separator = "") { "data: $it\n\n" }))
+                assertEquals(preset.name, expected, client.replyUpdates(connection, turns).toList())
+                server.enqueue(MockResponse().addHeader("Content-Type", "application/json").setBody(fallback))
+                assertEquals(preset.name, expected, client.replyUpdates(connection, turns).toList())
+            }
+        }
+    }
+
+    @Test
     fun translatesOnlyTheSelectedTextAndRejectsTruncationAcrossProtocols() = runBlocking {
         val original = "**A fictional lantern.**\n\nhttps://example.test/catalog"
         val translated = "**一盏虚构的灯笼。**\n\nhttps://example.test/catalog"

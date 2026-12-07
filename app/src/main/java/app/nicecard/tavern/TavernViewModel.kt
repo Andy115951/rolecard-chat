@@ -2044,6 +2044,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                             replyAs = participant?.card ?: storedCard ?: nextSnapshot?.card,
                         )
                     }
+                    var hitOutputLimit = false
                     withReplyCheckpoints(persist = { fragment ->
                         val pending = checkpoint(fragment)
                         withContext(Dispatchers.IO) { storage.dao.saveReplyCheckpoint(pending) }
@@ -2051,6 +2052,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         modelClient.replyUpdates(requireNotNull(connection), context, generation).collect { update ->
                             when (update) {
                                 ReplyUpdate.Thinking -> mutable.update { it.copy(thinking = true) }
+                                ReplyUpdate.OutputLimitReached -> hitOutputLimit = true
                                 is ReplyUpdate.Text -> {
                                     response.append(update.delta)
                                     val fragment = response.toString()
@@ -2062,6 +2064,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     }
                     coroutineContext.ensureActive()
                     saveReply()
+                    if (hitOutputLimit) {
+                        setError(if (round != null && index < round.lastIndex) {
+                            R.string.output_limited_round_stopped
+                        } else R.string.output_limited_reply_saved)
+                        break
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 if (cancelled is ReplyStopped && (round != null || !savedReply)) {

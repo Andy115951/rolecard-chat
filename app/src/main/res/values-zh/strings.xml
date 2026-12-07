@@ -563,6 +563,8 @@
     <string name="reply_stopped">已停止回复，可以重试上一条消息。</string>
     <string name="partial_reply_saved">已停止，收到的回复已保存。</string>
     <string name="recovered_reply">已找回中断前保存的回复。</string>
+    <string name="output_limited_reply_saved">回复达到输出上限，已保存收到的内容。</string>
+    <string name="output_limited_round_stopped">回复达到输出上限。已保存收到的内容，本轮发言到此结束。</string>
     <string name="interrupted_reply_saved">连接中断，已保存部分回复。</string>
     <string name="continue_reply">继续写</string>
     <string name="generate_next_reply">生成下一条回复</string>

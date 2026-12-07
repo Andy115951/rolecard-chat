@@ -23,6 +23,7 @@ import app.nicecard.tavern.ChatImportResult
 import app.nicecard.tavern.ChatImports
 import app.nicecard.tavern.ChatLibrary
 import app.nicecard.tavern.ChatPreviewAction
+import app.nicecard.tavern.chatPreviewActions
 import app.nicecard.tavern.ChatPromptOverrides
 import app.nicecard.tavern.ChatTurn
 import app.nicecard.tavern.ReplyVersion
@@ -3075,6 +3076,67 @@ class DesktopTavernTest {
                 withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.replyRoundOrder == listOf(originalKey, third.id) } }
                 assertEquals(listOf(originalKey, third.id), store.open(id).backup.replyRoundOrder)
                 assertEquals(interrupted, store.open(id).backup.turns)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun savesOutputLimitedReplyStopsTheRoundAndContinuesTheSameSpeaker() = runBlocking<Unit> {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val host = CharacterCards.create("Pip", "Guards a fictional garden.", "")
+        val opening = ChatTurn("assistant", "Welcome to the garden.")
+        val guest = ReplyCharacterCard.from(CharacterCards.create("Neri", "Carries the fictional map.", ""))
+        val session = store.create(ChatBackup(host, listOf(opening)).withSavedReplyCharacter(guest))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val tavern = DesktopTavern(
+                    scope, store, TestConnections(ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")),
+                )
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(session.summary.id)).join()
+                val originalKey = replyRoundOptions(session.card, session.savedReplyCharacters).first().key
+                val question = ChatTurn("user", "What is beyond the garden?")
+                val incomplete = "Open the gate."
+                val extension = "The stream is on the other side."
+                tavern.draft(question.content)
+                server.enqueue(stream(incomplete, finishReason = "length"))
+                tavern.replyRound(session.summary.id, listOf(guest.id, originalKey))
+
+                val limited = withTimeout(5_000) {
+                    tavern.state.first { it.partial == null && it.feedback == outputLimitedReplySaved(roundStopped = true) }
+                }
+                val before = store.open(session.summary.id).backup
+                assertEquals(1, server.requestCount)
+                assertEquals(listOf(opening, question, ChatTurn("assistant", incomplete, "Neri", replyCharacterId = guest.id)),
+                    before.turns)
+                assertEquals(before.turns, limited.active?.backup?.turns)
+                assertEquals(listOf(guest.id, originalKey), before.replyRoundOrder)
+                assertTrue(ChatPreviewAction.Continue in chatPreviewActions(before.turns, ""))
+                assertTrue(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8().contains(question.content))
+
+                val draft = "A new fictional draft."
+                tavern.draft(draft)
+                server.enqueue(stream(" $extension", finishReason = "stop"))
+                tavern.send(ReplyAction.Continue)
+                val after = withTimeout(5_000) {
+                    tavern.state.first { it.partial == null && it.active?.backup?.turns?.lastOrNull()?.content?.endsWith(extension) == true }
+                }
+                val request = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8()
+                val messages = JSONObject(request).getJSONArray("messages")
+                assertTrue(messages.getJSONObject(0).getString("content").contains("Carries the fictional map."))
+                assertTrue(messages.toString().contains(incomplete))
+                assertFalse(messages.toString().contains(draft))
+                assertEquals(2, server.requestCount)
+                assertEquals(draft, after.draft)
+                assertNull(after.feedback)
+                val saved = store.open(session.summary.id).backup
+                val continued = "$incomplete $extension"
+                assertEquals(before.turns.dropLast(1) + ChatTurn("assistant", continued, "Neri", replyCharacterId = guest.id),
+                    saved.turns)
+                assertEquals(listOf(incomplete, continued), saved.alternatives[2])
             }
         } finally {
             scope.cancel()
