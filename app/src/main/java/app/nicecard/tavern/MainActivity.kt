@@ -2697,6 +2697,7 @@ private fun ConversationScreen(
             load = tavern::loadSavedWorldBooks,
             save = tavern::saveWorldBook,
             remove = { book, done -> tavern.removeWorldBook(book, done) },
+            setDefault = { book, done -> tavern.setDefaultWorldBook(book, done) },
             apply = tavern::applyWorldBook,
             error = state.error?.takeIf { it == R.string.error_saved_world_books || it == R.string.error_world_info_merge }
                 ?.let { stringResource(it) },
@@ -2989,6 +2990,10 @@ private fun worldInfoLabels(): WorldInfoLabels {
             replaceSaved = stringResource(R.string.saved_world_book_replace),
             saveHint = stringResource(R.string.saved_world_book_save_hint),
             apply = stringResource(R.string.saved_world_book_apply),
+            defaultBook = stringResource(R.string.saved_world_book_default),
+            setDefault = stringResource(R.string.saved_world_book_set_default),
+            clearDefault = stringResource(R.string.saved_world_book_clear_default),
+            defaultHint = stringResource(R.string.saved_world_book_default_hint),
             removeSaved = stringResource(R.string.saved_world_book_remove),
             confirmRemoval = stringResource(R.string.saved_world_book_confirm_remove),
             removalMessage = stringResource(R.string.saved_world_book_remove_message),
@@ -3469,6 +3474,7 @@ private fun ConnectionTest.message(): Int = when (this) {
 private fun CharacterOpeningSettings(tavern: TavernViewModel, state: TavernState, selection: CardImport) {
     val initial = OpeningChatSettings(
         selection.modelOverride, selection.setup?.generationSettings ?: state.newChatGeneration, selection.setup?.worldInfo,
+        savedBook = state.defaultWorldBook.takeIf { selection.setup == null },
     )
     OpeningSettingsButton(
         initial = initial,
@@ -3486,6 +3492,7 @@ private fun CharacterOpeningSettings(tavern: TavernViewModel, state: TavernState
             world = stringResource(R.string.saved_world_books),
             noBook = stringResource(R.string.opening_settings_no_book),
             originalBook = stringResource(R.string.opening_settings_original_book),
+            defaultBook = stringResource(R.string.saved_world_book_default),
             emptyBooks = stringResource(R.string.saved_world_book_empty),
             search = stringResource(R.string.opening_settings_search),
             clear = stringResource(R.string.clear_search),

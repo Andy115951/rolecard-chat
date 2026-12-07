@@ -195,6 +195,10 @@
     <string name="saved_world_book_replace">Replace saved copy</string>
     <string name="saved_world_book_save_hint">Save a copy for use in other chats.</string>
     <string name="saved_world_book_apply">Use in this chat</string>
+    <string name="saved_world_book_default">Default for new chats</string>
+    <string name="saved_world_book_set_default">Set as default for new chats</string>
+    <string name="saved_world_book_clear_default">Clear default for new chats</string>
+    <string name="saved_world_book_default_hint">New chats start with a copy of this book.</string>
     <string name="saved_world_book_remove">Remove saved copy</string>
     <string name="saved_world_book_confirm_remove">Remove this saved book?</string>
     <string name="saved_world_book_remove_message">Chats keep their own copies.</string>

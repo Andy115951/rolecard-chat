@@ -1907,6 +1907,95 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun newChatDefaultsCopySavedWorldBooksAndRespectOpeningChoices() = runBlocking<Unit> {
+        val storage = DesktopStorage(temporary.newFolder().toPath())
+        val world = WorldInfo.create("Fictional atlas").withEntry(null, WorldInfoEntryDetails(
+            "Ferry", listOf("ferry"), "A fictional ferry follows the moon.", true, false,
+        ))
+        val older = storage.create(ChatBackup(null, emptyList(), title = "Earlier chat"))
+        storage.savedWorldBooks.save("Atlas", world)
+        storage.savedCharacters.save(CharacterCards.create("Ari", "Draws fictional maps.", "Hello."))
+        storage.savedCharacters.save(CharacterCards.create("Neri", "Keeps fictional maps.", "Welcome."))
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, storage, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            val book = tavern.loadSavedWorldBooks().single()
+            requireNotNull(tavern.setDefaultWorldBook(book) {}).join()
+            assertTrue(tavern.state.value.defaultWorldBook?.defaultForNewChats == true)
+
+            requireNotNull(tavern.newChat()).join()
+            val free = requireNotNull(tavern.state.value.active)
+            assertArrayEquals(world.original, free.backup.worldInfo?.original)
+            val preview = tavern.requestPreview(tavern.state.value.copy(draft = "ferry"), ChatPreviewAction.Send)
+            assertEquals("Ferry", preview.worldInfo?.single()?.title)
+            assertNull(storage.open(older.summary.id).backup.worldInfo)
+
+            val roster = tavern.listCharacters()
+            val character = roster.first()
+            requireNotNull(tavern.newChatWithCharacter(character, showSetup = true)).join()
+            val oldChat = tavern.state.value.active?.summary?.id
+            tavern.confirmCard(null)
+            val withCard = withTimeout(5_000) {
+                requireNotNull(tavern.state.first { !it.busy && it.active?.summary?.id != oldChat }.active)
+            }
+            assertArrayEquals(world.original, withCard.backup.worldInfo?.original)
+
+            requireNotNull(tavern.newChatWithCharacter(character, showSetup = true)).join()
+            tavern.chooseOpeningSettings(OpeningChatSettings(null, GenerationSettings(), null))
+            tavern.confirmCard(null)
+            val withoutBook = withTimeout(5_000) {
+                requireNotNull(tavern.state.first { !it.busy && it.active?.summary?.id != withCard.summary.id }.active)
+            }
+            assertNull(withoutBook.backup.worldInfo)
+            requireNotNull(tavern.startFreshWithSettings()).join()
+            assertNull(tavern.state.value.active?.backup?.worldInfo)
+
+            requireNotNull(tavern.startGroupChat(roster)).join()
+            assertArrayEquals(world.original, tavern.state.value.active?.backup?.worldInfo?.original)
+            requireNotNull(tavern.setDefaultWorldBook(null) {}).join()
+            requireNotNull(tavern.newChat()).join()
+            assertNull(tavern.state.value.active?.backup?.worldInfo)
+            assertArrayEquals(world.original, storage.open(free.summary.id).backup.worldInfo?.original)
+            assertTrue(storage.savedWorldBooks.load().none { it.defaultForNewChats })
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun restoresTheDefaultWorldBookThroughConflictsWithoutOverwritingALocalChoice() = runBlocking<Unit> {
+        val root = temporary.newFolder().toPath()
+        val source = DesktopStorage(root.resolve("source"))
+        val target = DesktopStorage(root.resolve("target"))
+        val incoming = WorldInfo.create("Fictional atlas").withSettings(WorldInfoSettings(2, recursive = true, tokenBudget = 32))
+        val local = WorldInfo.create("Local atlas")
+        source.savedWorldBooks.setDefault(source.savedWorldBooks.save("Atlas", incoming).single())
+        target.savedWorldBooks.setDefault(target.savedWorldBooks.save("ATLAS", local).single())
+
+        val archive = root.resolve("default-world-book.zip")
+        source.exportLibrary(archive)
+        suspend fun restore() {
+            Files.newInputStream(archive).use { target.restoreLibrary(it) }
+        }
+
+        restore()
+        assertEquals("ATLAS", target.savedWorldBooks.load().single { it.defaultForNewChats }.name)
+        target.savedWorldBooks.setDefault(null)
+        repeat(2) { restore() }
+        val books = DesktopStorage(root.resolve("target")).savedWorldBooks.load()
+        assertEquals(listOf("ATLAS", "Atlas (2)"), books.map { it.name })
+        val default = books.single { it.defaultForNewChats }
+        assertEquals("Atlas (2)", default.name)
+        assertEquals(incoming.settings, default.open().settings)
+
+        val revised = target.savedWorldBooks.save(default.name, local, replacing = default).first()
+        assertTrue(revised.defaultForNewChats)
+        assertTrue(target.savedWorldBooks.remove(revised).none { it.defaultForNewChats })
+    }
+
+    @Test
     fun presetCountMismatchRollsBackTheWholeLibraryImport() = runBlocking<Unit> {
         val root = temporary.newFolder().toPath()
         val archive = ByteArrayOutputStream()

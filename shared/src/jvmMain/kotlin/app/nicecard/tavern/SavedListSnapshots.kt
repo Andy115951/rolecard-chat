@@ -52,6 +52,7 @@ internal fun <T, V> mergeNamedCopies(
     imported: List<T>,
     nameOf: (T) -> String,
     valueOf: (T) -> V,
+    onResolved: (imported: T, resolved: T) -> Unit = { _, _ -> },
     rename: (T, String) -> T,
 ): List<T> {
     val byName = TreeMap<String, T>(String.CASE_INSENSITIVE_ORDER)
@@ -66,13 +67,16 @@ internal fun <T, V> mergeNamedCopies(
             val name = nameOf(item)
             val value = valueOf(item)
             val prior = byName[name]
-            val identical = (prior != null && valueOf(prior) == value) || byValue[value].orEmpty().any { saved ->
+            val existingCopy = prior?.takeIf { valueOf(it) == value } ?: byValue[value].orEmpty().firstOrNull { saved ->
                 val savedName = nameOf(saved)
                 val suffix = numberedCopy.find(savedName)?.value
                 savedName !in reservedNames && suffix != null &&
                     numberedCopyName(name, suffix).equals(savedName, ignoreCase = true)
             }
-            if (identical) continue
+            if (existingCopy != null) {
+                onResolved(item, existingCopy)
+                continue
+            }
             val restoredName = if (prior == null) name else generateSequence(2) { it + 1 }
                 .map { numberedCopyName(name, " ($it)") }
                 .first { it !in byName && it !in reservedNames }
@@ -80,6 +84,7 @@ internal fun <T, V> mergeNamedCopies(
             byName[restoredName] = restored
             byValue.getOrPut(value) { mutableListOf() }.add(restored)
             add(restored)
+            onResolved(item, restored)
         }
     }
 }

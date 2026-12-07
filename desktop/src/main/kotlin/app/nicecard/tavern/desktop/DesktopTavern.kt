@@ -174,6 +174,7 @@ internal data class DesktopState(
     val hasSavedCharacters: Boolean = false,
     val hasSavedGenerationPresets: Boolean = false,
     val hasSavedWorldBooks: Boolean = false,
+    val defaultWorldBook: SavedWorldBook? = null,
     val feedback: String? = null,
     val canRepairConnection: Boolean = false,
 ) {
@@ -277,9 +278,12 @@ internal class DesktopTavern(
 
     fun newChat() = work(tr("Couldn’t start a chat.", "无法新建会话。")) {
         val current = state.value
-        val backup = ChatBackup(null, emptyList(), generationSettings = current.newChatGeneration)
-            .withUserRole(current.userRoleLibrary.defaultRole)
-        openNew(withContext(Dispatchers.IO) { storage.create(backup) })
+        openNew(withContext(Dispatchers.IO) {
+            val backup = ChatBackup(
+                null, emptyList(), worldInfo = current.defaultWorldBook?.open(), generationSettings = current.newChatGeneration,
+            ).withUserRole(current.userRoleLibrary.defaultRole)
+            storage.create(backup)
+        })
     }
 
     suspend fun previewGroupOpenings(characters: List<LibraryCharacter<SessionSummary>>, userRole: UserRole) =
@@ -301,7 +305,7 @@ internal class DesktopTavern(
                     val backup = prepareGroupChat(
                         characters, current.newChatGeneration, current.userRoleLibrary.defaultRole ?: UserRole(),
                         opening, ::readLibraryCardBytes,
-                    )
+                    ).copy(worldInfo = current.defaultWorldBook?.open())
                     storage.create(backup)
                 }
             } catch (failure: GroupChatSetupError) {
@@ -447,23 +451,36 @@ internal class DesktopTavern(
     }
 
     suspend fun loadSavedWorldBooks(): List<SavedWorldBook> =
-        withContext(Dispatchers.IO) { storage.savedWorldBooks.load() }.also { books ->
-            state.update { it.copy(hasSavedWorldBooks = books.isNotEmpty()) }
+        withContext(Dispatchers.IO) { storage.savedWorldBooks.load() }.also(::updateSavedWorldBooks)
+
+    private fun updateSavedWorldBooks(books: List<SavedWorldBook>) {
+        state.update {
+            it.copy(
+                hasSavedWorldBooks = books.isNotEmpty(),
+                defaultWorldBook = books.firstOrNull(SavedWorldBook::defaultForNewChats),
+            )
         }
+    }
 
     fun saveWorldBook(name: String, replacing: SavedWorldBook?, onSaved: () -> Unit) {
         val world = state.value.active?.backup?.worldInfo ?: return
         work(savedWorldBooksError()) {
-            withContext(Dispatchers.IO) { storage.savedWorldBooks.save(name, world, replacing) }
-            state.update { it.copy(hasSavedWorldBooks = true) }
+            val books = withContext(Dispatchers.IO) { storage.savedWorldBooks.save(name, world, replacing) }
+            updateSavedWorldBooks(books)
             onSaved()
         }
     }
 
     fun removeWorldBook(book: SavedWorldBook, onRemoved: () -> Unit) = work(savedWorldBooksError()) {
         val books = withContext(Dispatchers.IO) { storage.savedWorldBooks.remove(book) }
-        state.update { it.copy(hasSavedWorldBooks = books.isNotEmpty()) }
+        updateSavedWorldBooks(books)
         onRemoved()
+    }
+
+    fun setDefaultWorldBook(book: SavedWorldBook?, onSaved: () -> Unit) = work(savedWorldBooksError()) {
+        val books = withContext(Dispatchers.IO) { storage.savedWorldBooks.setDefault(book) }
+        updateSavedWorldBooks(books)
+        onSaved()
     }
 
     fun applyWorldBook(book: SavedWorldBook, merge: Boolean, onApplied: () -> Unit) =
@@ -718,11 +735,17 @@ internal class DesktopTavern(
     }
 
     private suspend fun createCharacterChat(selection: CardSelection, greeting: Int?) {
-        val setup = selection.setup ?: ChatBackup(selection.bytes, emptyList(), generationSettings = state.value.newChatGeneration)
+        val current = state.value
+        val setup = selection.setup ?: ChatBackup(selection.bytes, emptyList(), generationSettings = current.newChatGeneration)
         val settings = selection.openingSettings
         val model = if (settings == null) selection.modelOverride else settings.modelOverride
         openNew(withContext(Dispatchers.IO) {
-            val backup = (settings?.applyTo(setup) ?: setup).withOpening(selection.card, greeting, selection.openingRole)
+            val configured = when {
+                settings != null -> settings.applyTo(setup)
+                selection.setup == null -> setup.copy(worldInfo = current.defaultWorldBook?.open())
+                else -> setup
+            }
+            val backup = configured.withOpening(selection.card, greeting, selection.openingRole)
             storage.create(backup, modelOverride = model)
         })
     }

@@ -193,6 +193,10 @@
     <string name="saved_world_book_replace">替换已保存的副本</string>
     <string name="saved_world_book_save_hint">保存一份副本，供其他会话使用。</string>
     <string name="saved_world_book_apply">用于此会话</string>
+    <string name="saved_world_book_default">新会话默认</string>
+    <string name="saved_world_book_set_default">设为新会话默认</string>
+    <string name="saved_world_book_clear_default">取消新会话默认</string>
+    <string name="saved_world_book_default_hint">新会话会带入这本世界书的副本。</string>
     <string name="saved_world_book_remove">移除已保存的副本</string>
     <string name="saved_world_book_confirm_remove">移除这本已保存的世界书？</string>
     <string name="saved_world_book_remove_message">已有会话会保留各自的副本。</string>

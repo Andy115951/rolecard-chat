@@ -26,6 +26,8 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 
 ## Cross-platform preview acceptance
 
+- Set a fictional saved world book as the default from the world info dialog. Restart, create a free chat, a character chat, and a group chat, then check for the book in request preview. Choose no book in the character opening settings and use **Start fresh with current settings** from that chat. Clear the default and verify that the earlier chat copies can still be opened. Restore the full library ZIP into a library with a different book of the same name. Check that an existing local default wins and, after clearing it and restoring again, the restored default points to the renamed copy.
+
 - Import a fictional standalone book and a character card with distinct token budgets. Compare the request preview with the mock model payload after a keyword matches both books. Verify that an oversized match is skipped, a smaller match can still fit, and a skipped entry cannot start recursion or a sticky timer. Try an exempt entry, invalid input, and a blank budget in **Book settings**. Export the book and card and restore a conversation ZIP to confirm the settings round-trip.
 
 - Upgrade Android Room from version 29 to 30 with a fictional chat already present. Import a standalone and embedded entry with sticky and cooldown durations. Compare the preview and mock model request at the initial trigger, while sticky, while cooling, and after expiry. Reopen the chat between requests, regenerate the latest reply, and test a branch and a restored version 16 ZIP with prompt overrides and an author note. Change the source entry and verify its previous timer no longer applies.

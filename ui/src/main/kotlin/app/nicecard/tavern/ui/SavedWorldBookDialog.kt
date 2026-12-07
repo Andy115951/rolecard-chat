@@ -47,6 +47,10 @@ internal data class SavedWorldBookLabels(
     val replaceSaved: String,
     val saveHint: String,
     val apply: String,
+    val defaultBook: String,
+    val setDefault: String,
+    val clearDefault: String,
+    val defaultHint: String,
     val removeSaved: String,
     val confirmRemoval: String,
     val removalMessage: String,
@@ -57,6 +61,7 @@ internal data class SavedWorldBookControls(
     val load: suspend () -> List<SavedWorldBook>,
     val save: (String, SavedWorldBook?, () -> Unit) -> Unit,
     val remove: (SavedWorldBook, () -> Unit) -> Unit,
+    val setDefault: (SavedWorldBook?, () -> Unit) -> Unit,
     val apply: (SavedWorldBook, Boolean, () -> Unit) -> Unit,
     val error: String?,
 )
@@ -79,6 +84,7 @@ internal fun SavedWorldBookDialog(
     var removing by rememberSaveable { mutableStateOf(false) }
     var saved by rememberSaveable { mutableStateOf(false) }
     val result by produceState<Result<List<SavedWorldBook>>?>(null, revision) {
+        value = null
         value = try {
             Result.success(controls.load())
         } catch (failure: Exception) {
@@ -132,6 +138,16 @@ internal fun SavedWorldBookDialog(
                     selected != null -> {
                         if (world != null) Text(labels.source.mergeDescription)
                         TextButton(
+                            onClick = {
+                                controls.setDefault(selected.takeUnless(SavedWorldBook::defaultForNewChats)) { revision++ }
+                            },
+                            enabled = !busy,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(if (selected.defaultForNewChats) text.clearDefault else text.setDefault) }
+                        if (selected.defaultForNewChats) {
+                            Text(text.defaultHint, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                        }
+                        TextButton(
                             onClick = { removing = true }, enabled = !busy,
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) { Text(text.removeSaved) }
@@ -147,7 +163,14 @@ internal fun SavedWorldBookDialog(
                             else -> LazyColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp)) {
                                 items(matches, key = { it.name }) { book ->
                                     DropdownMenuItem(
-                                        text = { Text(book.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                                        text = {
+                                            Column {
+                                                Text(book.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                if (book.defaultForNewChats) {
+                                                    Text(text.defaultBook, style = MaterialTheme.typography.bodySmall)
+                                                }
+                                            }
+                                        },
                                         onClick = { selectedName = book.name; saved = false },
                                         enabled = !busy,
                                         modifier = Modifier.heightIn(min = 48.dp),

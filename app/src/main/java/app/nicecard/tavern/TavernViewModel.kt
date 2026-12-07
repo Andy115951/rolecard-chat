@@ -139,6 +139,7 @@ internal data class TavernState(
     val hasSavedCharacters: Boolean = false,
     val hasSavedGenerationPresets: Boolean = false,
     val hasSavedWorldBooks: Boolean = false,
+    val defaultWorldBook: SavedWorldBook? = null,
     @param:StringRes val error: Int? = null,
     @param:StringRes val notice: Int? = null,
 ) {
@@ -396,23 +397,36 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     }
 
     suspend fun loadSavedWorldBooks(): List<SavedWorldBook> =
-        withContext(Dispatchers.IO) { storage.savedWorldBooks.load() }.also { books ->
-            mutable.update { it.copy(hasSavedWorldBooks = books.isNotEmpty()) }
+        withContext(Dispatchers.IO) { storage.savedWorldBooks.load() }.also(::updateSavedWorldBooks)
+
+    private fun updateSavedWorldBooks(books: List<SavedWorldBook>) {
+        mutable.update {
+            it.copy(
+                hasSavedWorldBooks = books.isNotEmpty(),
+                defaultWorldBook = books.firstOrNull(SavedWorldBook::defaultForNewChats),
+            )
         }
+    }
 
     fun saveWorldBook(name: String, replacing: SavedWorldBook?, onSaved: () -> Unit) {
         val world = ui.value.active?.worldInfo ?: return
         work(R.string.error_saved_world_books) {
-            withContext(Dispatchers.IO) { storage.savedWorldBooks.save(name, world, replacing) }
-            mutable.update { it.copy(hasSavedWorldBooks = true) }
+            val books = withContext(Dispatchers.IO) { storage.savedWorldBooks.save(name, world, replacing) }
+            updateSavedWorldBooks(books)
             onSaved()
         }
     }
 
     fun removeWorldBook(book: SavedWorldBook, onRemoved: () -> Unit) = work(R.string.error_saved_world_books) {
         val books = withContext(Dispatchers.IO) { storage.savedWorldBooks.remove(book) }
-        mutable.update { it.copy(hasSavedWorldBooks = books.isNotEmpty()) }
+        updateSavedWorldBooks(books)
         onRemoved()
+    }
+
+    fun setDefaultWorldBook(book: SavedWorldBook?, onSaved: () -> Unit) = work(R.string.error_saved_world_books) {
+        val books = withContext(Dispatchers.IO) { storage.savedWorldBooks.setDefault(book) }
+        updateSavedWorldBooks(books)
+        onSaved()
     }
 
     fun applyWorldBook(book: SavedWorldBook, merge: Boolean, onApplied: () -> Unit) =
@@ -649,17 +663,25 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     }
 
     private suspend fun createChat(imported: CardImport, greeting: Int?) {
-        val setup = imported.setup ?: ChatBackup(imported.bytes, emptyList(), generationSettings = ui.value.newChatGeneration)
+        val current = ui.value
+        val setup = imported.setup ?: ChatBackup(imported.bytes, emptyList(), generationSettings = current.newChatGeneration)
         val settings = imported.openingSettings
-        val configured = if (settings == null) setup else withContext(Dispatchers.IO) { settings.applyTo(setup) }
-        val backup = configured.withOpening(imported.card, greeting, imported.openingRole)
+        val backup = withContext(Dispatchers.IO) {
+            val configured = when {
+                settings != null -> settings.applyTo(setup)
+                imported.setup == null -> setup.copy(worldInfo = current.defaultWorldBook?.open())
+                else -> setup
+            }
+            configured.withOpening(imported.card, greeting, imported.openingRole)
+        }
         openCreatedChat(backup, imported.card, if (settings == null) imported.modelOverride else settings.modelOverride)
     }
 
     fun startPlainChat() {
         work(R.string.error_storage) {
             val current = ui.value
-            val backup = ChatBackup(null, emptyList(), generationSettings = current.newChatGeneration)
+            val world = withContext(Dispatchers.IO) { current.defaultWorldBook?.open() }
+            val backup = ChatBackup(null, emptyList(), worldInfo = world, generationSettings = current.newChatGeneration)
                 .withUserRole(current.userRoleLibrary.defaultRole)
             openCreatedChat(backup, null)
         }
@@ -680,7 +702,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     prepareGroupChat(
                         characters, current.newChatGeneration, current.userRoleLibrary.defaultRole ?: UserRole(),
                         opening, ::readLibraryCardBytes,
-                    )
+                    ).copy(worldInfo = current.defaultWorldBook?.open())
                 }
             } catch (failure: GroupChatSetupError) {
                 setError(when (failure.reason) {

@@ -2422,6 +2422,7 @@ private fun ColumnScope.ChatPane(
             load = tavern::loadSavedWorldBooks,
             save = tavern::saveWorldBook,
             remove = { book, done -> tavern.removeWorldBook(book, done) },
+            setDefault = { book, done -> tavern.setDefaultWorldBook(book, done) },
             apply = tavern::applyWorldBook,
             error = state.feedback?.takeIf { it == savedWorldBooksError() || it == worldInfoMergeError() },
         ),
@@ -2930,6 +2931,7 @@ private fun ConnectionTest.message(): String = when (this) {
 private fun CharacterOpeningSettings(tavern: DesktopTavern, state: DesktopState, selection: CardSelection) {
     val initial = OpeningChatSettings(
         selection.modelOverride, selection.setup?.generationSettings ?: state.newChatGeneration, selection.setup?.worldInfo,
+        savedBook = state.defaultWorldBook.takeIf { selection.setup == null },
     )
     OpeningSettingsButton(
         initial = initial,
@@ -2947,6 +2949,7 @@ private fun CharacterOpeningSettings(tavern: DesktopTavern, state: DesktopState,
             world = tr("Saved world books", "已保存的世界书"),
             noBook = tr("No standalone book", "不使用独立世界书"),
             originalBook = tr("Keep original book", "沿用原有世界书"),
+            defaultBook = tr("Default for new chats", "新会话默认"),
             emptyBooks = tr("No saved world books yet.", "还没有保存的世界书。"),
             search = tr("Search options", "搜索选项"),
             clear = tr("Clear", "清除"),
@@ -3169,6 +3172,10 @@ private fun worldInfoLabels() = WorldInfoLabels(
         replaceSaved = tr("Replace saved copy", "替换已保存的副本"),
         saveHint = tr("Save a copy for use in other chats.", "保存一份副本，供其他会话使用。"),
         apply = tr("Use in this chat", "用于此会话"),
+        defaultBook = tr("Default for new chats", "新会话默认"),
+        setDefault = tr("Set as default for new chats", "设为新会话默认"),
+        clearDefault = tr("Clear default for new chats", "取消新会话默认"),
+        defaultHint = tr("New chats start with a copy of this book.", "新会话会带入这本世界书的副本。"),
         removeSaved = tr("Remove saved copy", "移除已保存的副本"),
         confirmRemoval = tr("Remove this saved book?", "移除这本已保存的世界书？"),
         removalMessage = tr("Chats keep their own copies.", "已有会话会保留各自的副本。"),

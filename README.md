@@ -114,6 +114,8 @@ When the chat already has a book, choose **Copy from chat → Merge entries** to
 
 Choose **World info → Saved world books → Save this book** to name a reusable copy of the current standalone book. In another chat, search the saved list by name and choose **Use in this chat**, **Replace book**, or **Merge entries**. Each chat keeps its own copy. To update a saved book, save the edited chat copy under the same name and choose **Replace saved copy**.
 
+In **Saved world books**, open a book and choose **Set as default for new chats**. New free chats, character chats, and group chats start with a copy. In the character opening dialog, use **Chat settings → Saved world books** to choose another book or start without one. Changing or clearing the default applies to future chats. **Start fresh with current settings** uses the source chat’s world book selection. A full library ZIP carries the default and restores it when the destination has no default book.
+
 Imported standalone and embedded SillyTavern world info can place matched entries at a specified depth in the history sent to the model. Depth 0 goes after the latest message, and depth 1 goes before it. When extending a reply, depth 0 goes before that reply. The configured system, user, or assistant role applies to the model request.
 
 Entries can also match against selected sources such as the player’s role description, character details, or scenario. Action filters apply to regular messages, regenerations, and continuations. A regular retry uses the same rules as sending the original message.

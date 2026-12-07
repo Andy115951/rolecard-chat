@@ -50,6 +50,7 @@ internal data class OpeningSettingsLabels(
     val world: String,
     val noBook: String,
     val originalBook: String,
+    val defaultBook: String,
     val emptyBooks: String,
     val search: String,
     val clear: String,
@@ -168,7 +169,10 @@ internal fun OpeningSettingsButton(
                 }
             }
             val choices = result?.getOrNull().orEmpty().map { book ->
-                OpeningChoice(book.name, book.name, selected = book == current.savedBook) {
+                OpeningChoice(
+                    book.name, book.name, summary = labels.defaultBook.takeIf { book.defaultForNewChats },
+                    selected = book == current.savedBook,
+                ) {
                     apply(current.copy(world = null, savedBook = book))
                 }
             }
