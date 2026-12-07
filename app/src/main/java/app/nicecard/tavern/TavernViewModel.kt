@@ -830,7 +830,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             }
             val positions = conversations.mapIndexed { index, conversation -> conversation.id to index }.toMap()
             val index = conversations.map {
-                LibraryChat(it.updatedAt, it.isArchived, it.isPinned, it.branchSourceId?.let(positions::get))
+                LibraryChat(it.updatedAt, it.isArchived, it.isPinned, it.branchSourceId?.let(positions::get), it.chatGroup)
             }
             val cards = if (chatIds == null) savedCharacters.ids() else emptyList()
             val staged = File.createTempFile("nicecard-library-", ".zip", app.cacheDir)
@@ -907,7 +907,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             backup.copy(title = distinctBranchTitle(title, siblings))
         }
         val active = withContext(NonCancellable + Dispatchers.IO) {
-            val conversation = storage.create(named, card, modelOverride = modelOverride, branchSourceId = branchSourceId)
+            val group = branchSourceId?.let { sourceId ->
+                ui.value.conversations.firstOrNull { it.id == sourceId }?.chatGroup
+            }
+            val conversation = storage.create(
+                named, card, modelOverride = modelOverride, branchSourceId = branchSourceId, group = group,
+            )
             readChat(conversation, card)
         }
         mutable.update { it.copy(active = active, imported = null, draft = "", draftImage = null) }
@@ -973,6 +978,26 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     },
                 )
             }
+        }
+    }
+
+    fun moveToGroup(conversation: Conversation, value: String, onMoved: () -> Unit) {
+        work(R.string.error_chat_group) {
+            val groups = conversationGroupNames(ui.value.conversations.map(Conversation::chatGroup))
+            val group = resolveConversationGroup(value, groups)
+            check(storage.dao.setGroup(conversation.id, group) == 1)
+            mutable.update { state ->
+                val active = state.active
+                state.copy(
+                    active = if (active?.conversation?.id == conversation.id) {
+                        active.copy(conversation = active.conversation.copy(chatGroup = group))
+                    } else active,
+                    conversations = state.conversations.map {
+                        if (it.id == conversation.id) it.copy(chatGroup = group) else it
+                    },
+                )
+            }
+            onMoved()
         }
     }
 

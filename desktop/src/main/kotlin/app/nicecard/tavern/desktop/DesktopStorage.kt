@@ -3,6 +3,7 @@ package app.nicecard.tavern.desktop
 import app.nicecard.tavern.CharacterCard
 import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.ChatBackup
+import app.nicecard.tavern.cleanConversationGroup
 import app.nicecard.tavern.ChatImage
 import app.nicecard.tavern.ChatPrompt
 import app.nicecard.tavern.ChatReadingPosition
@@ -61,6 +62,7 @@ internal data class SessionSummary(
     val isArchived: Boolean,
     val isPinned: Boolean,
     val branchSourceId: UUID? = null,
+    val chatGroup: String? = null,
 )
 internal data class DesktopSession(
     val summary: SessionSummary,
@@ -194,6 +196,7 @@ internal class DesktopStorage(private val root: Path) {
         restored: LibraryChat? = null,
         modelOverride: String? = null,
         branchSourceId: UUID? = null,
+        group: String? = restored?.group,
         id: UUID = UUID.randomUUID(),
     ): DesktopSession {
         require(branchSourceId != id)
@@ -207,6 +210,7 @@ internal class DesktopStorage(private val root: Path) {
             if (branchSourceId != null) {
                 writeAtomically(folder(id).resolve(BRANCH_SOURCE)) { it.write(branchSourceId.toString().encodeToByteArray()) }
             }
+            if (group != null) writeGroup(id, group)
             val session = save(id, backup, card, modelOverride)
             if (restored == null) return session
             if (restored.archived) setArchived(session.summary, true)
@@ -219,6 +223,7 @@ internal class DesktopStorage(private val root: Path) {
             Files.deleteIfExists(modelFile(id))
             Files.deleteIfExists(titleFile(id))
             Files.deleteIfExists(folder(id).resolve(BRANCH_SOURCE))
+            Files.deleteIfExists(folder(id).resolve(CHAT_GROUP))
             Files.deleteIfExists(archive(id))
             Files.deleteIfExists(folder(id))
             throw failure
@@ -240,6 +245,18 @@ internal class DesktopStorage(private val root: Path) {
     fun rename(session: SessionSummary, title: String): SessionSummary {
         writeTitle(session.id, title)
         return session.copy(title = title)
+    }
+
+    @Synchronized
+    fun moveToGroup(id: UUID, group: String?) {
+        check(Files.isRegularFile(archive(id), LinkOption.NOFOLLOW_LINKS))
+        writeGroup(id, group)
+    }
+
+    private fun writeGroup(id: UUID, group: String?) {
+        val file = folder(id).resolve(CHAT_GROUP)
+        if (group == null) Files.deleteIfExists(file)
+        else writeAtomically(file) { it.write(group.encodeToByteArray(throwOnInvalidSequence = true)) }
     }
 
     @Synchronized
@@ -350,7 +367,7 @@ internal class DesktopStorage(private val root: Path) {
         }
         val positions = sessions.mapIndexed { index, session -> session.id to index }.toMap()
         val index = sessions.map {
-            LibraryChat(it.updatedAt, it.isArchived, it.isPinned, it.branchSourceId?.let(positions::get))
+            LibraryChat(it.updatedAt, it.isArchived, it.isPinned, it.branchSourceId?.let(positions::get), it.chatGroup)
         }
         val cards = if (chatIds == null) savedCharacters.ids() else emptyList()
         val roles = if (chatIds == null) savedUserRoles.load() else UserRoleLibrary()
@@ -495,8 +512,16 @@ internal class DesktopStorage(private val root: Path) {
             isArchived = directory.resolve(".archived").exists(),
             isPinned = directory.resolve(".pinned").exists(),
             branchSourceId = readBranchSource(directory)?.takeUnless { it == id },
+            chatGroup = readGroup(directory),
         )
     }
+
+    private fun readGroup(directory: Path): String? = runCatching {
+        Files.newInputStream(directory.resolve(CHAT_GROUP)).use { source ->
+            source.readBounded(320).decodeToString(throwOnInvalidSequence = true)
+                .takeIf { it.isNotEmpty() && it == cleanConversationGroup(it) }
+        }
+    }.getOrNull()
 
     private fun readBranchSource(directory: Path): UUID? = runCatching {
         Files.newInputStream(directory.resolve(BRANCH_SOURCE)).use { source ->
@@ -531,6 +556,7 @@ internal class DesktopStorage(private val root: Path) {
 
     private companion object {
         const val BRANCH_SOURCE = "branch-source.txt"
+        private const val CHAT_GROUP = "chat-group.txt"
         const val DELETION_PREFIX = ".deleting-"
         const val SAVED_CARDS = ".saved-characters"
     }

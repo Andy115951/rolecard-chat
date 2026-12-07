@@ -188,6 +188,9 @@ import app.nicecard.tavern.ui.ModelCatalogPicker
 import app.nicecard.tavern.ui.rememberConnectionFormValidation
 import app.nicecard.tavern.ui.rememberChatMessageMatches
 import app.nicecard.tavern.ui.ConversationActionsMenu
+import app.nicecard.tavern.ui.ChatGroupFilter
+import app.nicecard.tavern.ui.ChatGroupLabels
+import app.nicecard.tavern.ui.MoveToChatGroupDialog
 import app.nicecard.tavern.ui.ConversationSearchField
 import app.nicecard.tavern.ui.ConfirmRemovalDialog
 import app.nicecard.tavern.ui.ConnectionRemovalLabels
@@ -407,6 +410,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
     var exportPromptOverrides by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
     var archivedOnly by rememberSaveable { mutableStateOf(false) }
+    var groupFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var showCreateCharacter by rememberSaveable { mutableStateOf(false) }
     val readyForShare = !state.working && !state.streaming && !state.showConnection &&
         state.imported == null && state.libraryRestore == null && state.chatImportResult == null && !showCreateCharacter
@@ -552,6 +556,8 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
                 { showArchive(!archivedOnly) },
                 search,
                 { search = it },
+                groupFilter,
+                { groupFilter = it },
                 { showCreateCharacter = true },
                 pickCard = { picker.launch(cardTypes) },
                 pickHistory = { pickHistory() },
@@ -785,6 +791,8 @@ private fun HomeScreen(
     toggleArchived: () -> Unit,
     search: String,
     changeSearch: (String) -> Unit,
+    groupFilter: String?,
+    changeGroupFilter: (String?) -> Unit,
     createCharacter: () -> Unit,
     pickCard: () -> Unit,
     pickHistory: () -> Unit,
@@ -795,6 +803,13 @@ private fun HomeScreen(
     tavern: TavernViewModel,
 ) {
     var renameId by rememberSaveable { mutableStateOf<String?>(null) }
+    var moveToGroupId by rememberSaveable { mutableStateOf<String?>(null) }
+    val groups = remember(state.conversations) { conversationGroupNames(state.conversations.map(Conversation::chatGroup)) }
+    val selectedGroup = groupFilter?.takeIf { it.isEmpty() || groups.any { group -> matchesConversationGroup(group, it) } }
+    LaunchedEffect(groupFilter, selectedGroup, state.conversations.isNotEmpty()) {
+        if (state.conversations.isNotEmpty() && groupFilter != selectedGroup) changeGroupFilter(selectedGroup)
+    }
+    val groupLabels = chatGroupLabels()
     var characterLibraryOpen by rememberSaveable { mutableStateOf(false) }
     var newGroupOpen by rememberSaveable { mutableStateOf(false) }
     var libraryExportOpen by rememberSaveable { mutableStateOf(false) }
@@ -870,10 +885,10 @@ private fun HomeScreen(
             val fallback = stringResource(R.string.plain_chat)
             val term = search.trim()
             val searching = term.isNotEmpty()
-            val conversations = remember(state.conversations, archivedOnly, searching) {
+            val conversations = remember(state.conversations, archivedOnly, searching, selectedGroup) {
                 conversationSearchCandidates(
                     state.conversations, archivedOnly, searching, Conversation::isArchived, Conversation::isPinned,
-                )
+                ).filter { matchesConversationGroup(it.chatGroup, selectedGroup) }
             }
             val ids = remember(conversations) { conversations.map { it.id } }
             val results = conversationMessageMatches(term, ids, search = tavern::findConversationMessages)
@@ -916,6 +931,7 @@ private fun HomeScreen(
                         }
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ChatGroupFilter(groups, selectedGroup, groupLabels, !state.working, changeGroupFilter)
                         if (state.conversations.any { it.isArchived == archivedOnly }) TextButton(
                             onClick = { batchArchiveDestination = !archivedOnly },
                             enabled = !state.working,
@@ -931,7 +947,7 @@ private fun HomeScreen(
                     }
                 }
                 if (!archivedOnly && compactHeight) item { actions(Modifier) }
-                if (!archivedOnly || conversations.isNotEmpty()) item {
+                if (!archivedOnly || state.conversations.any { it.isArchived }) item {
                     ConversationSearchField(
                         search, changeSearch, stringResource(R.string.search_chats), stringResource(R.string.clear_search),
                     )
@@ -942,7 +958,8 @@ private fun HomeScreen(
                 }
                 if (matching.isEmpty() && results?.isSuccess == true) item {
                     val emptyText = when {
-                        conversations.isNotEmpty() -> R.string.no_matching_chats
+                        selectedGroup != null && !searching -> R.string.no_chats_for_group
+                        conversations.isNotEmpty() || selectedGroup != null -> R.string.no_matching_chats
                         archivedOnly -> R.string.no_archived_chats
                         else -> R.string.no_recent_chats
                     }
@@ -979,6 +996,14 @@ private fun HomeScreen(
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     messageMatch?.let { MessageSearchExcerpt(it) }
+                                    if (selectedGroup == null) recent.chatGroup?.let { group ->
+                                        Text(
+                                            groupLabels.entry(group),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                     val activity = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(recent.updatedAt)
                                     Text(
                                         when {
@@ -996,6 +1021,8 @@ private fun HomeScreen(
                                 enabled = !state.working,
                                 label = { stringResource(chatOptionLabel(it, recent)) },
                                 onRename = { renameId = recent.id },
+                                groupLabel = groupLabels.move,
+                                onMoveToGroup = { moveToGroupId = recent.id },
                                 onTogglePin = { tavern.setPinned(!recent.isPinned, recent) },
                                 onToggleArchive = { tavern.setArchived(!recent.isArchived, recent) },
                             )
@@ -1087,6 +1114,17 @@ private fun HomeScreen(
             characterLibraryOpen = false
         }
     }
+    state.conversations.firstOrNull { it.id == moveToGroupId }?.let { conversation ->
+        MoveToChatGroupDialog(
+            initial = conversation.chatGroup,
+            groups = groups,
+            labels = groupLabels,
+            busy = state.working,
+            error = state.error?.takeIf { it == R.string.error_chat_group }?.let { stringResource(it) },
+            dismiss = { moveToGroupId = null },
+            move = { value -> tavern.moveToGroup(conversation, value) { moveToGroupId = null } },
+        )
+    }
     state.conversations.firstOrNull { it.id == renameId }?.let { conversation ->
         RenameChatDialog(
             title = conversation.title,
@@ -1097,6 +1135,21 @@ private fun HomeScreen(
             },
         )
     }
+}
+
+@Composable
+private fun chatGroupLabels(): ChatGroupLabels {
+    val context = LocalContext.current
+    return ChatGroupLabels(
+        filter = stringResource(R.string.chat_groups),
+        all = stringResource(R.string.all_chat_groups),
+        ungrouped = stringResource(R.string.ungrouped_chats),
+        move = stringResource(R.string.move_to_chat_group),
+        field = stringResource(R.string.chat_group_name),
+        entry = { context.getString(R.string.chat_group_entry, it) },
+        save = stringResource(R.string.save_chat_title),
+        cancel = stringResource(R.string.cancel),
+    )
 }
 
 @Composable

@@ -47,15 +47,17 @@ internal fun ConversationActionsMenu(
     enabled: Boolean,
     label: @Composable (ChatOption) -> String,
     onRename: () -> Unit,
+    groupLabel: String,
+    onMoveToGroup: () -> Unit,
     onTogglePin: () -> Unit,
     onToggleArchive: () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
 
     @Composable
-    fun Item(option: ChatOption, action: () -> Unit) {
+    fun Item(title: String, action: () -> Unit) {
         DropdownMenuItem(
-            text = { Text(label(option)) },
+            text = { Text(title) },
             enabled = enabled,
             modifier = Modifier.heightIn(min = 48.dp),
             onClick = {
@@ -74,9 +76,10 @@ internal fun ConversationActionsMenu(
             Text("⋯", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.headlineSmall)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            Item(ChatOption.Rename, onRename)
-            Item(ChatOption.TogglePin, onTogglePin)
-            Item(ChatOption.ToggleArchive, onToggleArchive)
+            Item(label(ChatOption.Rename), onRename)
+            Item(groupLabel, onMoveToGroup)
+            Item(label(ChatOption.TogglePin), onTogglePin)
+            Item(label(ChatOption.ToggleArchive), onToggleArchive)
         }
     }
 }

@@ -77,6 +77,8 @@ import app.nicecard.tavern.withUserRole
 import app.nicecard.tavern.withSavedReplyCharacter
 import app.nicecard.tavern.withoutSavedReplyCharacter
 import app.nicecard.tavern.cleanConversationTitle
+import app.nicecard.tavern.conversationGroupNames
+import app.nicecard.tavern.resolveConversationGroup
 import app.nicecard.tavern.condenseMemory
 import app.nicecard.tavern.draftMemory
 import app.nicecard.tavern.draftPlayerReply
@@ -839,6 +841,26 @@ internal class DesktopTavern(
                     sessions = current.sessions.map { if (it.id == summary.id) summary else it },
                 )
             }
+        }
+    }
+
+    fun moveToGroup(target: SessionSummary, value: String, onMoved: () -> Unit) {
+        work(chatGroupError()) {
+            val groups = conversationGroupNames(state.value.sessions.map(SessionSummary::chatGroup))
+            val group = resolveConversationGroup(value, groups)
+            withContext(Dispatchers.IO) { storage.moveToGroup(target.id, group) }
+            state.update { current ->
+                val active = current.active
+                current.copy(
+                    active = if (active?.summary?.id == target.id) {
+                        active.copy(summary = active.summary.copy(chatGroup = group))
+                    } else active,
+                    sessions = current.sessions.map {
+                        if (it.id == target.id) it.copy(chatGroup = group) else it
+                    },
+                )
+            }
+            onMoved()
         }
     }
 
@@ -1765,6 +1787,7 @@ internal class DesktopTavern(
             backup.copy(title = distinctBranchTitle(title, siblings)),
             modelOverride = source.modelOverride,
             branchSourceId = id,
+            group = source.summary.chatGroup,
         )
     }
 
@@ -1860,6 +1883,8 @@ internal class DesktopTavern(
         }
     }
 }
+
+internal fun chatGroupError() = tr("Couldn’t save the chat group.", "无法保存会话分组。")
 
 internal fun groupChatError() = tr("Couldn’t start the group chat. Reopen setup to refresh the cards.", "无法新建群聊。请重新打开选角窗口以刷新角色卡。")
 internal fun duplicateGroupSpeakersError() =

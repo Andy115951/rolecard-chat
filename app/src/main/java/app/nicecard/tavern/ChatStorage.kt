@@ -56,6 +56,7 @@ internal data class Conversation(
     val authorNoteJson: String? = null,
     val promptOverridesJson: String? = null,
     val branchSourceId: String? = null,
+    val chatGroup: String? = null,
 ) {
     fun generationSettings() = GenerationSettings(
         generationTemperature, maxOutputTokens, HistoryLength.fromId(historyLength), DeepSeekThinking.fromId(deepSeekThinking),
@@ -178,6 +179,9 @@ internal interface TavernDao {
 
     @Query("UPDATE Conversation SET title = :title WHERE id = :id")
     suspend fun rename(id: String, title: String): Int
+
+    @Query("UPDATE Conversation SET chatGroup = :group WHERE id = :id")
+    suspend fun setGroup(id: String, group: String?): Int
 
     @Query("UPDATE Conversation SET userName = :userName, userPersona = :userPersona, updatedAt = :time WHERE id = :id")
     suspend fun setUserRole(id: String, userName: String, userPersona: String, time: Long): Int
@@ -362,7 +366,7 @@ internal interface TavernDao {
         Conversation::class, Message::class, ReplyVariant::class, ChatWorldInfo::class,
         RestoredCardBatch::class, StoredReplyCharacter::class, ReplyCheckpoint::class,
     ],
-    version = 27,
+    version = 28,
 )
 @TypeConverters(MessageImageConverter::class)
 internal abstract class TavernDatabase : RoomDatabase() {
@@ -552,6 +556,12 @@ internal abstract class TavernDatabase : RoomDatabase() {
             }
         }
 
+        private val addChatGroup = object : Migration(27, 28) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE Conversation ADD COLUMN chatGroup TEXT")
+            }
+        }
+
         fun get(context: Context): TavernDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, TavernDatabase::class.java, "nicecard.db")
                 .addMigrations(
@@ -560,7 +570,7 @@ internal abstract class TavernDatabase : RoomDatabase() {
                     addGenerationSettings, addHistoryLength, addReplySpeakers, addReplyInstructions, addDeepSeekThinking,
                     addMessageBookmarks, addReplyCharacters, addPreferredReplyCharacter,
                     addSavedReplyCharacters, addReplyRoundOrder, addMessageImages, addReplyCheckpoints, addMessageExclusion,
-                    addAuthorNote, addPromptOverrides, addBranchSource,
+                    addAuthorNote, addPromptOverrides, addBranchSource, addChatGroup,
                 )
                 .build().also { instance = it }
         }
@@ -691,6 +701,7 @@ internal class ChatStorage(private val context: Context) {
         pinned: Boolean = false,
         modelOverride: String? = null,
         branchSourceId: String? = null,
+        group: String? = null,
         id: String = UUID.randomUUID().toString(),
     ): Conversation {
         require(isConversationId(id))
@@ -718,6 +729,7 @@ internal class ChatStorage(private val context: Context) {
             authorNoteJson = encodeAuthorNote(backup.authorNote),
             promptOverridesJson = encodeChatPromptOverrides(backup.promptOverrides),
             branchSourceId = branchSourceId,
+            chatGroup = group,
         )
         require(conversation.isPlain == (bytes == null))
         val file = bytes?.let { originalCard(conversation) }
@@ -798,7 +810,8 @@ internal class ChatStorage(private val context: Context) {
                     val card = backup.originalCard?.let(CharacterCards::read)
                     val conversation = create(
                         backup, card, updatedAt = record.updatedAt, archived = record.archived, pinned = record.pinned,
-                        branchSourceId = record.branchSourceIndex?.let(::restoreId), id = restoreId(position),
+                        branchSourceId = record.branchSourceIndex?.let(::restoreId), group = record.group,
+                        id = restoreId(position),
                     )
                     if (card != null) importedCards.add(originalCard(conversation))
                 }

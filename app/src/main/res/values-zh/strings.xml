@@ -118,6 +118,14 @@
     <string name="no_matching_chats">没有匹配的会话，试试其他关键词。</string>
     <string name="error_search_chats">无法搜索消息。</string>
     <string name="conversation_actions">%1$s 的会话操作</string>
+    <string name="chat_groups">会话分组</string>
+    <string name="all_chat_groups">全部分组</string>
+    <string name="ungrouped_chats">未分组</string>
+    <string name="move_to_chat_group">移至分组</string>
+    <string name="chat_group_name">分组名称</string>
+    <string name="chat_group_entry">分组 · %1$s</string>
+    <string name="no_chats_for_group">当前分组筛选下没有会话。</string>
+    <string name="error_chat_group">无法保存会话分组。</string>
     <string name="rename_chat">重命名会话</string>
     <string name="pin_chat">置顶会话</string>
     <string name="unpin_chat">取消置顶</string>

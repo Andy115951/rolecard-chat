@@ -109,7 +109,9 @@ import app.nicecard.tavern.UserRole
 import app.nicecard.tavern.SillyTavernExportOptions
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.cleanConversationTitle
+import app.nicecard.tavern.conversationGroupNames
 import app.nicecard.tavern.conversationSearchCandidates
+import app.nicecard.tavern.matchesConversationGroup
 import app.nicecard.tavern.chatDraftWithQuote
 import app.nicecard.tavern.memoryDraftWithMessages
 import app.nicecard.tavern.recentReplySpeakers
@@ -188,6 +190,9 @@ import app.nicecard.tavern.ui.CharacterCardInfoLabels
 import app.nicecard.tavern.ui.CharacterLabels
 import app.nicecard.tavern.ui.CharacterNoteLabels
 import app.nicecard.tavern.ui.ConversationActionsMenu
+import app.nicecard.tavern.ui.ChatGroupFilter
+import app.nicecard.tavern.ui.ChatGroupLabels
+import app.nicecard.tavern.ui.MoveToChatGroupDialog
 import app.nicecard.tavern.ui.ConversationSearchField
 import app.nicecard.tavern.ui.ConfirmRemovalDialog
 import app.nicecard.tavern.ui.ConnectionRemovalLabels
@@ -324,6 +329,14 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
     var batchArchiveError by remember { mutableStateOf<String?>(null) }
     var showList by remember { mutableStateOf(true) }
     var renameId by remember { mutableStateOf<UUID?>(null) }
+    var moveToGroupId by remember { mutableStateOf<UUID?>(null) }
+    var groupFilter by remember { mutableStateOf<String?>(null) }
+    val groups = remember(state.sessions) { conversationGroupNames(state.sessions.map(SessionSummary::chatGroup)) }
+    val selectedGroup = groupFilter?.takeIf { it.isEmpty() || groups.any { group -> matchesConversationGroup(group, it) } }
+    LaunchedEffect(groupFilter, selectedGroup) {
+        if (groupFilter != selectedGroup) groupFilter = selectedGroup
+    }
+    val groupLabels = chatGroupLabels()
     var search by remember { mutableStateOf("") }
     var archivedOnly by remember { mutableStateOf(false) }
     var showCreateCharacter by remember { mutableStateOf(false) }
@@ -582,6 +595,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                     if (!wide && state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     HorizontalDivider()
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ChatGroupFilter(groups, selectedGroup, groupLabels, interactive) { groupFilter = it }
                         if (archivedOnly || state.sessions.any { it.isArchived }) FilterChip(
                             selected = archivedOnly,
                             onClick = { archivedOnly = !archivedOnly; search = "" },
@@ -600,10 +614,10 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                     }
                     val term = search.trim()
                     val searching = term.isNotEmpty()
-                    val conversations = remember(state.sessions, archivedOnly, searching) {
+                    val conversations = remember(state.sessions, archivedOnly, searching, selectedGroup) {
                         conversationSearchCandidates(
                             state.sessions, archivedOnly, searching, SessionSummary::isArchived, SessionSummary::isPinned,
-                        )
+                        ).filter { matchesConversationGroup(it.chatGroup, selectedGroup) }
                     }
                     val ids = remember(conversations) { conversations.map { it.id } }
                     val results = conversationMessageMatches(term, ids, conversations, tavern::findConversationMessages)
@@ -611,7 +625,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                     val matching = conversations.filter {
                         it.id in messageMatches || sessionTitle(it).contains(term, ignoreCase = true)
                     }
-                    if (state.sessions.isNotEmpty() && (!archivedOnly || conversations.isNotEmpty())) {
+                    if (state.sessions.isNotEmpty() && (!archivedOnly || state.sessions.any { it.isArchived })) {
                         ConversationSearchField(search, { search = it }, tr("Search chats and messages", "搜索会话和消息"), tr("Clear", "清除"))
                     }
                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -621,7 +635,9 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                         }
                         if (state.sessions.isNotEmpty() && matching.isEmpty() && results?.isSuccess == true) item {
                             val message = when {
-                                conversations.isNotEmpty() -> tr("No matching chats. Try another word or phrase.", "没有匹配的会话，试试其他关键词。")
+                                selectedGroup != null && !searching -> tr("No chats for this filter.", "当前分组筛选下没有会话。")
+                                conversations.isNotEmpty() || selectedGroup != null ->
+                                    tr("No matching chats. Try another word or phrase.", "没有匹配的会话，试试其他关键词。")
                                 archivedOnly -> tr("No archived chats.", "还没有归档的会话。")
                                 else -> tr("No chats in this list.", "会话列表为空。")
                             }
@@ -658,6 +674,14 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                         Column(Modifier.weight(1f)) {
                                             Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             messageMatch?.let { MessageSearchExcerpt(it) }
+                                            if (selectedGroup == null) session.chatGroup?.let { group ->
+                                                Text(
+                                                    groupLabels.entry(group),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
                                             val activity = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
                                                 .format(session.updatedAt)
                                             Text(
@@ -676,6 +700,8 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                     enabled = interactive,
                                     label = { chatOptionLabel(it, session) },
                                     onRename = { renameId = session.id },
+                                    groupLabel = groupLabels.move,
+                                    onMoveToGroup = { moveToGroupId = session.id },
                                     onTogglePin = { tavern.setPinned(!session.isPinned, session) },
                                     onToggleArchive = { tavern.setArchived(!session.isArchived, session) },
                                 )
@@ -891,6 +917,17 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
             tavern::dismissChatImportResult,
         )
     }
+    state.sessions.firstOrNull { it.id == moveToGroupId }?.let { session ->
+        MoveToChatGroupDialog(
+            initial = session.chatGroup,
+            groups = groups,
+            labels = groupLabels,
+            busy = state.busy,
+            error = state.feedback?.takeIf { it == chatGroupError() },
+            dismiss = { moveToGroupId = null },
+            move = { value -> tavern.moveToGroup(session, value) { moveToGroupId = null } },
+        )
+    }
     state.sessions.firstOrNull { it.id == renameId }?.let { session ->
         RenameChatDialog(
             title = session.title,
@@ -940,6 +977,17 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
         }
     }
 }
+
+private fun chatGroupLabels() = ChatGroupLabels(
+    filter = tr("Chat groups", "会话分组"),
+    all = tr("All groups", "全部分组"),
+    ungrouped = tr("No group", "未分组"),
+    move = tr("Move to group", "移至分组"),
+    field = tr("Group name", "分组名称"),
+    entry = { tr("Group · $it", "分组 · $it") },
+    save = tr("Save", "保存"),
+    cancel = tr("Cancel", "取消"),
+)
 
 private fun characterListLabels() = CharacterListLabels(
     loading = tr("Loading characters…", "正在加载角色…"),

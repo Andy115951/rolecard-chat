@@ -458,6 +458,39 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun movingAChatBetweenGroupsPreservesItsDataAndTheLibraryRestoresTheGroup() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val store = DesktopStorage(root.resolve("source"))
+        val turns = listOf(ChatTurn("user", "The fictional library is open."))
+        val session = store.create(ChatBackup(null, turns, title = "Garden"))
+        val id = session.summary.id
+        val draft = ChatDraft(0, "An unsent fictional line.")
+        store.writeDraft(id, draft)
+        store.setPinned(session.summary, true)
+        store.setArchived(session.summary, true)
+
+        store.moveToGroup(id, "月下花园")
+        val reloadedStore = DesktopStorage(root.resolve("source"))
+        val grouped = reloadedStore.open(id)
+        assertEquals("月下花园", grouped.summary.chatGroup)
+        assertEquals(session.summary.updatedAt, grouped.summary.updatedAt)
+        assertTrue(grouped.summary.isPinned)
+        assertTrue(grouped.summary.isArchived)
+        assertEquals(turns, grouped.backup.turns)
+        assertEquals(draft, reloadedStore.readDraft(id))
+
+        val archive = root.resolve("library.zip")
+        reloadedStore.exportLibrary(archive, setOf(id))
+        val restoredStore = DesktopStorage(root.resolve("restored"))
+        Files.newInputStream(archive).use { restoredStore.restoreLibrary(it) }
+        assertEquals("月下花园", restoredStore.list().single().chatGroup)
+
+        reloadedStore.moveToGroup(id, null)
+        assertNull(store.list().single().chatGroup)
+        assertEquals(draft, store.readDraft(id))
+    }
+
+    @Test
     fun usesTheSavedRoleInRequestsAndKeepsTheOriginalDraftAndGreeting() = runBlocking {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val card = """

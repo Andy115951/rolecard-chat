@@ -118,6 +118,14 @@
     <string name="no_matching_chats">No matching chats. Try another word or phrase.</string>
     <string name="error_search_chats">Couldn’t search messages.</string>
     <string name="conversation_actions">Chat actions for %1$s</string>
+    <string name="chat_groups">Chat groups</string>
+    <string name="all_chat_groups">All groups</string>
+    <string name="ungrouped_chats">No group</string>
+    <string name="move_to_chat_group">Move to group</string>
+    <string name="chat_group_name">Group name</string>
+    <string name="chat_group_entry">Group · %1$s</string>
+    <string name="no_chats_for_group">No chats for this filter.</string>
+    <string name="error_chat_group">Couldn’t save the chat group.</string>
     <string name="rename_chat">Rename chat</string>
     <string name="pin_chat">Pin chat</string>
     <string name="unpin_chat">Unpin chat</string>

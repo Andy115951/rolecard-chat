@@ -26,6 +26,8 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 
 ## Cross-platform preview acceptance
 
+- Upgrade Android from Room schema 27 to 28 with fictional regular, pinned, and archived chats. Use **Move to group** to create a group, move another chat into it using an existing name, and leave a third chat ungrouped. Verify that moving a chat preserves its draft and activity time. Check **Chat groups** with title and message searches in both Regular and Archived. Remove an assignment, make a story branch, and reopen the app. Export a selected-chat library ZIP and a full library ZIP. Restore on the other platform and verify the group names and branch links. A library ZIP with groups uses format version 8.
+
 - Upgrade Android from Room schema 26 to 27 with a fictional conversation and draft. Create a branch from a reply, a sibling using an edited player message, and a branch of a branch. Open **Story branches** on both ends and verify navigation, archive labels, and drafts after restart. Export all the linked chats together and restore twice. Check that each batch links to its own copies. Restore a ZIP containing only one branch, and remove the archived source to verify the independent branches still open.
 
 - In a group with two fictional speakers, type `@` or use **Send options → Address a speaker** with an unsent multiline draft. Pick a saved speaker and check that the caret is after the inserted address and the existing text and image remain. Compare the preview and mock request, then fail before receiving text and retry while a new draft is open. Check the reply’s speaker and the unchanged default. Repeat with a shared nickname, a unique full name, and a manually selected temporary speaker.

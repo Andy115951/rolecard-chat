@@ -16,6 +16,7 @@ data class LibraryChat(
     val archived: Boolean,
     val pinned: Boolean = false,
     val branchSourceIndex: Int? = null,
+    val group: String? = null,
 )
 
 data class LibraryBackupOverview(
@@ -39,12 +40,13 @@ data class RestoredLibrary(
 object ChatLibrary {
     private const val FORMAT = "nicecard-library"
     private const val BRANCHES_VERSION = 7
+    private const val GROUPS_VERSION = 8
     private const val INDEX = "library.json"
     private const val SAVED_ROLES = "user-roles.json"
     private const val GENERATION_PRESETS = "generation-presets.json"
     private const val SAVED_WORLD_BOOKS = "world-books.json"
     private const val QUICK_PHRASES = "quick-phrases.json"
-    private const val MAX_INDEX_BYTES = 1024 * 1024
+    private const val MAX_INDEX_BYTES = 4 * 1024 * 1024
     private const val MAX_CHATS = 10_000
     private const val MAX_SAVED_CARDS = 10_000
     private const val MAX_CHAT_ZIP_BYTES = 30 * 1024 * 1024 + MAX_REPLY_CHARACTER_BYTES + MAX_CONVERSATION_IMAGE_BYTES
@@ -104,6 +106,7 @@ object ChatLibrary {
             val bookData = if (savedWorldBooks.isEmpty()) null else encodeSavedWorldBooks(SavedListSnapshot(savedWorldBooks))
             val phraseData = if (quickPhrases.isEmpty()) null else encodeQuickPhrases(SavedListSnapshot(quickPhrases))
             val version = when {
+                chats.any { it.group != null } -> GROUPS_VERSION
                 chats.any { it.branchSourceIndex != null } -> BRANCHES_VERSION
                 phraseData != null -> 6
                 bookData != null -> 5
@@ -118,6 +121,10 @@ object ChatLibrary {
                 val entry = JSONObject().put("updatedAt", chat.updatedAt).put("archived", chat.archived)
                 if (chat.pinned) entry.put("pinned", true)
                 chat.branchSourceIndex?.let { entry.put("branchSourceIndex", it) }
+                chat.group?.let { group ->
+                    require(group.isNotEmpty() && group == cleanConversationGroup(group))
+                    entry.put("group", group)
+                }
                 entries.put(entry)
             }
             val index = JSONObject().put("format", FORMAT)
@@ -131,8 +138,10 @@ object ChatLibrary {
             if (bookData != null) index.put("savedWorldBooks", savedWorldBooks.size)
             if (phraseData != null) index.put("quickPhrases", quickPhrases.size)
             if (version >= 4 && roleData != null) index.put("savedRoles", true)
+            val indexBytes = index.toString().encodeToByteArray(throwOnInvalidSequence = true)
+            require(indexBytes.size <= MAX_INDEX_BYTES)
             zip.putNextEntry(ZipEntry(INDEX))
-            zip.write(index.toString().encodeToByteArray())
+            zip.write(indexBytes)
             zip.closeEntry()
 
             // Each conversation already uses the single-chat ZIP format and compression.
@@ -239,7 +248,7 @@ object ChatLibrary {
         val savedCardCount = when (version) {
             1 -> 0
             2 -> (index.get("savedCards") as Int).also { require(it in 1..MAX_SAVED_CARDS) }
-            in 3..BRANCHES_VERSION -> if (index.has("savedCards")) {
+            in 3..GROUPS_VERSION -> if (index.has("savedCards")) {
                 (index.get("savedCards") as Int).also { require(it in 1..MAX_SAVED_CARDS) }
             } else 0
             else -> error("Unsupported library backup version")
@@ -277,9 +286,16 @@ object ChatLibrary {
                 require(version >= BRANCHES_VERSION)
                 chat.get("branchSourceIndex") as Int
             } else null
-            LibraryChat(timestamp, chat.get("archived") as Boolean, pinned, source)
+            val group = if (chat.has("group")) {
+                require(version >= GROUPS_VERSION)
+                (chat.get("group") as String).also {
+                    require(it.isNotEmpty() && it == cleanConversationGroup(it))
+                }
+            } else null
+            LibraryChat(timestamp, chat.get("archived") as Boolean, pinned, source, group)
         }
         if (version == BRANCHES_VERSION) require(metadata.any { it.branchSourceIndex != null })
+        if (version == GROUPS_VERSION) require(metadata.any { it.group != null })
         validateBranchLinks(metadata)
         return Index(metadata, savedCardCount, favoriteCardPositions, hasSavedRoles, presetCount, bookCount, phraseCount)
     }
