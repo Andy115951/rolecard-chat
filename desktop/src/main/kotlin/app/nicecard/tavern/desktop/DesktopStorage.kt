@@ -33,6 +33,7 @@ import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.WorldInfoSource
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 import app.nicecard.tavern.MAX_CHAT_IMAGE_BASE64_LENGTH
+import app.nicecard.tavern.MAX_MESSAGE_IMAGES
 import app.nicecard.tavern.readBounded
 import app.nicecard.tavern.readGenerationSettings
 import app.nicecard.tavern.suggestedConversationTitle
@@ -514,7 +515,8 @@ internal class DesktopStorage(private val root: Path) {
 
     fun readDraft(id: UUID): ChatDraft? = try {
         Files.newInputStream(draftFile(id)).use {
-            ChatDraft.decode(it.readBounded(MAX_CHAT_DRAFT_LENGTH * 4 + MAX_CHAT_IMAGE_BASE64_LENGTH + 48).decodeToString())
+            val limit = MAX_CHAT_DRAFT_LENGTH * 4 + MAX_MESSAGE_IMAGES * (MAX_CHAT_IMAGE_BASE64_LENGTH + 1) + 48
+            ChatDraft.decode(it.readBounded(limit).decodeToString())
         }
     } catch (_: NoSuchFileException) {
         null

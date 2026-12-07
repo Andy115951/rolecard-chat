@@ -27,11 +27,13 @@ class ChatImagesTest {
     @Test
     fun restoresImageOnlyDraftsAndRoundTripsImagesThroughLibraryBackups() = runBlocking {
         val picture = image(1)
-        val draft = ChatDraft(4, "", beforeDeletion = 6, image = picture)
+        val pictures = listOf(picture, image(10), image(11))
+        val draft = ChatDraft(4, "", beforeDeletion = 6, images = pictures)
+        assertEquals(listOf(picture), ChatDraft.decode("image:4\n${picture.base64}\n")?.images)
         assertEquals(draft, ChatDraft.decode(draft.encode()))
         assertFalse(draft.isEmpty)
         assertEquals(ChatDraft(4, "A fictional caption."), ChatDraft.decode("4\nA fictional caption."))
-        val turn = ChatTurn("user", "", bookmarked = true, images = listOf(picture))
+        val turn = ChatTurn("user", "", bookmarked = true, images = pictures)
         val backup = ChatBackup(null, listOf(turn, ChatTurn("assistant", "I see a blue detail.")))
         val file = ByteArrayOutputStream().also {
             ChatLibrary.write(it, listOf(LibraryChat(10, false))) { backup }
@@ -150,12 +152,12 @@ class ChatImagesTest {
     @Test
     fun sendsRecentImagesAndCaptionsWithTheCorrectPartsForEachProvider() = runBlocking {
         val oldPictures = List(4) { image(it + 2) }
-        val latest = image(6)
+        val latest = listOf(image(6), image(7))
         val history = oldPictures.mapIndexed { index, picture ->
             ChatTurn("user", "Fictional caption $index", images = listOf(picture))
         }
         val prompt = ChatPrompt(null, "", null, "", "", HistoryLength.Standard, "")
-        val allTurns = history + ChatTurn("user", "", images = listOf(latest))
+        val allTurns = history + ChatTurn("user", "", images = latest)
         for (preset in listOf(ModelPreset.OpenAI, ModelPreset.Anthropic, ModelPreset.Gemini)) {
             MockWebServer().use { server ->
                 val config = requireNotNull(ModelConnection.parse(preset.address, preset.model, "synthetic-vision-key"))
@@ -177,27 +179,33 @@ class ChatImagesTest {
                     chain.proceed(request.newBuilder().url(url).build())
                 }.build())
 
-                val preview = prompt.preview(history, "", connection = config, draftImage = latest)
+                val preview = prompt.preview(history, "", connection = config, draftImages = latest)
                 assertEquals(ChatPreviewAction.Send, preview.action)
-                assertEquals(oldPictures.drop(1) + latest, preview.messages.flatMap(ChatTurn::images))
+                assertEquals(oldPictures.drop(2) + latest, preview.messages.flatMap(ChatTurn::images))
                 assertEquals(listOf("Blue."), model.reply(config, prompt.request(allTurns)).toList())
                 val payload = JSONObject(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
                 val last = if (config.usesGeminiContent) {
                     val parts = payload.getJSONArray("contents").getJSONObject(0).getJSONArray("parts")
-                    assertEquals(oldPictures[1].base64, parts.getJSONObject(1).getJSONObject("inlineData").getString("data"))
-                    assertEquals("Fictional caption 1", parts.getJSONObject(2).getString("text"))
-                    parts.getJSONObject(parts.length() - 1).getJSONObject("inlineData").getString("data")
+                    val orderedParts = List(parts.length(), parts::getJSONObject)
+                    val imageParts = orderedParts.mapNotNull { it.optJSONObject("inlineData")?.getString("data") }
+                    assertEquals((oldPictures.drop(2) + latest).map(ChatImage::base64), imageParts)
+                    val firstImage = orderedParts.indexOfFirst { it.has("inlineData") }
+                    assertEquals("Fictional caption 2", orderedParts[firstImage + 1].getString("text"))
+                    imageParts.takeLast(latest.size)
                 } else {
                     val messages = payload.getJSONArray("messages")
                     assertEquals("Fictional caption 0", messages.getJSONObject(0).getString("content"))
-                    val part = messages.getJSONObject(messages.length() - 1).getJSONArray("content").getJSONObject(0)
-                    if (config.usesClaudeMessages) {
-                        val source = part.getJSONObject("source")
-                        assertEquals(ChatImage.MIME_TYPE, source.getString("media_type"))
-                        source.getString("data")
-                    } else part.getJSONObject("image_url").getString("url").removePrefix("data:image/jpeg;base64,")
+                    val content = messages.getJSONObject(messages.length() - 1).getJSONArray("content")
+                    List(content.length()) { index ->
+                        val part = content.getJSONObject(index)
+                        if (config.usesClaudeMessages) {
+                            val source = part.getJSONObject("source")
+                            assertEquals(ChatImage.MIME_TYPE, source.getString("media_type"))
+                            source.getString("data")
+                        } else part.getJSONObject("image_url").getString("url").removePrefix("data:image/jpeg;base64,")
+                    }
                 }
-                assertEquals(latest.base64, last)
+                assertEquals(latest.map(ChatImage::base64), last)
                 assertTrue(preview.messages.last().content.isEmpty())
             }
         }

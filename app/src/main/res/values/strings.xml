@@ -566,8 +566,13 @@
     <string name="remove_quick_phrase">Remove this phrase?</string>
     <string name="remove_quick_phrase_message">This removes the phrase from the list.</string>
     <string name="error_quick_phrases">Couldn’t load or save quick phrases.</string>
+    <string name="add_chat_images">Add images</string>
+    <string name="chat_image_position">Attached image %1$d</string>
+    <string name="remove_chat_image_position">Remove image %1$d</string>
+    <string name="error_too_many_message_images">You can attach up to four images per message.</string>
     <string name="add_chat_image">Add image</string>
     <string name="paste_chat_image">Paste image</string>
+    <string name="replace_chat_image_position">Replace image %1$d</string>
     <string name="replace_chat_image">Replace image</string>
     <string name="remove_chat_image">Remove image</string>
     <string name="chat_image">Attached image</string>

@@ -256,11 +256,11 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 ### 在聊天中发图
 
-打开「发送选项 → 添加图片」，选择不超过 20 MB 的 PNG 或 JPEG。看过缩略图后，可以连同说明一起发送，也可以只发图。点「仅记入会话」可先保存图片，不调用模型。需要回复时，请选择支持图片输入的模型。好人卡会在选定的历史范围内最多带入最近四张图片，「请求预览」可以查看实际会带入哪些图。图片最长边会缩放至最多 1,536 像素，并按 JPEG 保存。草稿和好人卡 ZIP 备份会保留图片，Markdown 导出用文字标出图片位置。 [OpenAI 图片输入](https://developers.openai.com/api/docs/guides/images-vision?api-mode=chat) · [Claude 视觉输入](https://platform.claude.com/docs/en/build-with-claude/vision) · [Gemini 流式 API](https://aistudio.google.com/api-reference/generate-content/stream-generate-content)
+打开「发送选项 → 添加图片」，每条消息可以选择最多四张 PNG 或 JPEG，每张不超过 20 MB。可先看缩略图并逐张移除，也可以配上文字再发送。点「仅记入会话」可先保存图片，不调用模型。需要回复时，请选择支持图片输入的模型。好人卡会在选定的历史范围内最多带入最近四张图片，「请求预览」可以查看实际会带入哪些图。图片最长边会缩放至最多 1,536 像素，并按 JPEG 保存。草稿和好人卡 ZIP 备份会保留图片，Markdown 导出用文字标出图片位置。 [OpenAI 图片输入](https://developers.openai.com/api/docs/guides/images-vision?api-mode=chat) · [Claude 视觉输入](https://platform.claude.com/docs/en/build-with-claude/vision) · [Gemini 流式 API](https://aistudio.google.com/api-reference/generate-content/stream-generate-content)
 
-复制图片后，选择「发送选项 → 粘贴图片」把它贴进草稿。Android 需要从支持复制 PNG 或 JPEG 图片的应用中复制。Mac 也可以从 Finder 复制单张 PNG 或 JPEG 文件。粘贴会替换草稿里的图片，并保留已经写好的文字。
+复制图片后，选择「发送选项 → 粘贴图片」把它贴进草稿。Android 需要从支持复制 PNG 或 JPEG 图片的应用中复制。Mac 也可以从 Finder 复制单张 PNG 或 JPEG 文件。粘贴会把图片追加到草稿，直到达到每条消息的上限。
 
-想改已经发送的玩家消息，可以打开「消息操作 → 编辑消息」，在同一个编辑框里添加、替换或移除图片。保存时至少保留文字或图片。可在当前会话保存，也可存到新分支。「发到新会话」会用改好的文字和图片发起请求，原输入框草稿单独保留。
+想改已经发送的玩家消息，可以打开「消息操作 → 编辑消息」，在同一个编辑框里添加图片，也可逐张替换或移除。保存时至少保留文字或图片。可在当前会话保存，也可存到新分支。「发到新会话」会用改好的文字和图片发起请求，原输入框草稿单独保留。含多图消息的好人卡 ZIP 采用第 17 版会话格式。
 
 点击聊天、草稿或「请求预览」里的图片即可查看大图。可以双指缩放，也可以点「放大」或「缩小」，放大后拖动查看细节。点「适应窗口」恢复整图。使用键盘时可按 **+**、**−**、**0** 和方向键。点「保存图片」可将聊天使用的图片另存为 JPEG 文件。
 

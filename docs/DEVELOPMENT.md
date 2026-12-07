@@ -26,6 +26,8 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 
 ## Cross-platform preview acceptance
 
+- Upgrade Android Room from version 30 with a saved single image and an image draft. Add two images to the draft at once, remove one by position, then reopen the chat. Compare the remaining images and their order in request preview and in a mock provider request. Save the message, replace one attachment, and restore a version 17 conversation ZIP. Check that the older message and single image are preserved.
+
 - In a fictional chat, edit a saved image-only player message and replace the image. Cancel the picker once, then select an unreadable file and confirm the previous image is still shown. Remove the image and verify that saving requires text or another image. Add an image to an older text message, save it in place, and check the later messages and draft. Use **Send in new chat** to verify that the branch uses the edited image in the mock request. Reopen the source and verify the saved text and attachments.
 
 - Open **Manage message context** from a fictional chat’s request preview. Select nonadjacent messages across two searches and exclude them in one operation. Confirm the updated preview and mock request skip the same messages while the draft, bookmarks, and reply versions are retained. Reopen the chat, filter to excluded messages, then include them again. Recheck the existing bulk deletion confirmation and its cancel action.

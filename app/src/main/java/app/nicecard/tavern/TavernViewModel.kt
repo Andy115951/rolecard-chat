@@ -127,7 +127,7 @@ internal data class TavernState(
     val nextReplyCharacter: NextReplyCharacter<String>? = null,
     val replyingSpeaker: String? = null,
     val draft: String = "",
-    val draftImage: ChatImage? = null,
+    val draftImages: List<ChatImage> = emptyList(),
     val imageSaving: Boolean = false,
     val streaming: Boolean = false,
     val thinking: Boolean = false,
@@ -145,7 +145,7 @@ internal data class TavernState(
 ) {
     val savedUserRoles: List<UserRole> get() = userRoleLibrary.roles
 
-    val hasDraft: Boolean get() = draft.isNotBlank() || draftImage != null
+    val hasDraft: Boolean get() = draft.isNotBlank() || draftImages.isNotEmpty()
     fun withDraft(id: String, draft: ChatDraft?): TavernState {
         val present = draft?.hasContent == true
         val revised = when {
@@ -153,7 +153,7 @@ internal data class TavernState(
             present -> draftChats + id
             else -> draftChats - id
         }
-        return if (active?.conversation?.id == id) copy(draft = draft?.text.orEmpty(), draftImage = draft?.image, draftChats = revised)
+        return if (active?.conversation?.id == id) copy(draft = draft?.text.orEmpty(), draftImages = draft?.images.orEmpty(), draftChats = revised)
         else copy(draftChats = revised)
     }
 
@@ -494,7 +494,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val chat = state.active ?: return null
         return work(R.string.error_storage) {
             val backup = withContext(Dispatchers.IO) {
-                storage.saveDraft(chat.conversation.id, ChatDraft(chat.lastUserIndex, state.draft, image = state.draftImage), durable = true)
+                storage.saveDraft(chat.conversation.id, ChatDraft(chat.lastUserIndex, state.draft, images = state.draftImages), durable = true)
                 chat.toBackup(readCardBytes(chat.conversation), included = emptyList()).freshSetup()
             }
             val model = chat.conversation.modelOverride
@@ -959,7 +959,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             )
             readChat(conversation, card)
         }
-        mutable.update { it.copy(active = active, imported = null, draft = "", draftImage = null) }
+        mutable.update { it.copy(active = active, imported = null, draft = "", draftImages = emptyList()) }
         refreshConversations()
     }
 
@@ -1301,7 +1301,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     draftChats = current.draftChats - id,
                     active = null,
                     draft = "",
-                    draftImage = null,
+                    draftImages = emptyList(),
                     notice = if (cleaned) R.string.chat_deleted else R.string.chat_delete_cleanup_pending,
                 )
             }
@@ -1371,7 +1371,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             val updatedAt = System.currentTimeMillis()
             withContext(NonCancellable + Dispatchers.IO) {
                 if (after != before) {
-                    storage.saveDraft(id, ChatDraft(after, current.draft, beforeDeletion = before, image = current.draftImage), durable = true)
+                    storage.saveDraft(id, ChatDraft(after, current.draft, beforeDeletion = before, images = current.draftImages), durable = true)
                 }
                 storage.deleteMessages(id, messageIds, updatedAt)
             }
@@ -1584,14 +1584,16 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         if (!sendInNewChat && (saveInThisChat || index == chat.messages.lastIndex)) {
             return work(R.string.error_edit_message) {
                 val updatedAt = System.currentTimeMillis()
-                val image = edited.images.singleOrNull()
+                val updated = message.copy(
+                    content = edited.content, image = edited.images.firstOrNull(), extraImages = edited.images.encodeExtraImages(),
+                )
                 withContext(Dispatchers.IO) {
-                    storage.editUserMessage(id, messageId, edited.content, image, updatedAt, allowEarlier = saveInThisChat)
+                    storage.editUserMessage(id, messageId, edited.content, edited.images, updatedAt, allowEarlier = saveInThisChat)
                 }
                 mutable.update {
                     it.copy(active = chat.copy(
                         conversation = chat.conversation.copy(updatedAt = updatedAt),
-                        messages = chat.messages.toMutableList().apply { set(index, message.copy(content = edited.content, image = image)) },
+                        messages = chat.messages.toMutableList().apply { set(index, updated) },
                     ))
                 }
                 onSaved()
@@ -1602,7 +1604,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         var createdId: String? = null
         val job = work(R.string.error_branch_chat) {
             val backup = withContext(Dispatchers.IO) {
-                storage.saveDraft(id, ChatDraft(chat.lastUserIndex, state.draft, image = state.draftImage), durable = true)
+                storage.saveDraft(id, ChatDraft(chat.lastUserIndex, state.draft, images = state.draftImages), durable = true)
                 val prefix = prefixBackup(chat, index)
                 prefix.copy(
                     title = prefix.title.takeUnless { sendInNewChat },
@@ -1640,7 +1642,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         } else {
             work(R.string.error_branch_chat) {
                 val backup = withContext(Dispatchers.IO) {
-                    storage.saveDraft(id, ChatDraft(chat.lastUserIndex, state.draft, image = state.draftImage), durable = true)
+                    storage.saveDraft(id, ChatDraft(chat.lastUserIndex, state.draft, images = state.draftImages), durable = true)
                     prefixBackup(chat, index).withReplyVersion(content)
                 }
                 openCreatedChat(backup, chat.card, chat.conversation.modelOverride, branchSourceId = id)
@@ -1689,7 +1691,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     fun home() {
         if (!ui.value.working && !ui.value.streaming) {
-            mutable.update { it.copy(active = null, error = null, draft = "", draftImage = null) }
+            mutable.update { it.copy(active = null, error = null, draft = "", draftImages = emptyList()) }
         }
     }
 
@@ -1709,7 +1711,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val current = ui.value
         val chat = current.active ?: return
         if (current.working || current.committingMessage || value.length > MAX_CHAT_DRAFT_LENGTH) return
-        val draft = ChatDraft(chat.lastUserIndex, value, image = current.draftImage)
+        val draft = ChatDraft(chat.lastUserIndex, value, images = current.draftImages)
         storage.saveDraft(chat.conversation.id, draft)
         mutable.update { it.withDraft(chat.conversation.id, draft) }
     }
@@ -1732,8 +1734,17 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         onRemoved()
     }
 
-    fun attachDraftImage(chatId: String, uri: Uri) = work(R.string.error_chat_image) {
-        setDraftImage(chatId, loadChatImage(uri))
+    fun attachDraftImages(chatId: String, uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        val current = ui.value.takeIf { it.active?.conversation?.id == chatId } ?: return
+        if (current.draftImages.size + uris.size > MAX_MESSAGE_IMAGES) {
+            setError(R.string.error_too_many_message_images)
+            return
+        }
+        work(R.string.error_chat_image) {
+            val images = withContext(Dispatchers.IO) { uris.map(::readChatImage) }
+            setDraftImages(chatId, current.draftImages + images)
+        }
     }
 
     suspend fun loadChatImage(uri: Uri): ChatImage = withContext(Dispatchers.IO) { readChatImage(uri) }
@@ -1747,7 +1758,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             require(clip.description.hasMimeType("image/*") || app.contentResolver.getType(uri)?.startsWith("image/") == true)
             readChatImage(uri)
         }
-        setDraftImage(chatId, image)
+        setDraftImages(chatId, ui.value.draftImages + image)
     }
 
     private fun readChatImage(uri: Uri): ChatImage {
@@ -1804,14 +1815,20 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
-    fun removeDraftImage(chatId: String) {
-        if (!ui.value.working && !ui.value.streaming) setDraftImage(chatId, null)
+    fun removeDraftImage(chatId: String, index: Int) {
+        val current = ui.value
+        if (current.working || current.streaming || index !in current.draftImages.indices) return
+        setDraftImages(chatId, current.draftImages.filterIndexed { position, _ -> position != index })
     }
 
-    private fun setDraftImage(chatId: String, image: ChatImage?) {
+    private fun setDraftImages(chatId: String, images: List<ChatImage>) {
         val current = ui.value
         val chat = current.active?.takeIf { it.conversation.id == chatId } ?: return
-        val draft = ChatDraft(chat.lastUserIndex, current.draft, image = image)
+        if (images.size > MAX_MESSAGE_IMAGES) {
+            setError(R.string.error_too_many_message_images)
+            return
+        }
+        val draft = ChatDraft(chat.lastUserIndex, current.draft, images = images)
         storage.saveDraft(chatId, draft)
         mutable.update { it.withDraft(chatId, draft) }
     }
@@ -1944,7 +1961,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val chat = requireNotNull(state.active)
         val speaker = if (action.generation == ChatGeneration.Normal) state.replySnapshotFor(action)?.card
         else chat.latestReply?.replyCharacterId?.let { storedReplyCard(chat.conversation.id, it) }
-        return chat.prompt().preview(chat.messages.map(Message::toTurn), state.draft, speaker, action, state.connection, state.draftImage)
+        return chat.prompt().preview(chat.messages.map(Message::toTurn), state.draft, speaker, action, state.connection, state.draftImages)
     }
 
     fun replyRound(chatId: String, orderedKeys: List<String>) {
@@ -2084,8 +2101,8 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 if (commitsDraft) {
                     messages = withContext(NonCancellable + Dispatchers.IO) {
                         // Remove any deletion fallback before a committed send advances the position.
-                        storage.saveDraft(id, ChatDraft(active.lastUserIndex, state.draft, image = state.draftImage), durable = true)
-                        storage.append(id, ChatTurn("user", draft, images = listOfNotNull(state.draftImage)))
+                        storage.saveDraft(id, ChatDraft(active.lastUserIndex, state.draft, images = state.draftImages), durable = true)
+                        storage.append(id, ChatTurn("user", draft, images = state.draftImages))
                         sent = true
                         storage.saveDraft(id, ChatDraft(-1, ""))
                         storage.dao.messages(id)

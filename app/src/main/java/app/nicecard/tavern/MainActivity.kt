@@ -106,6 +106,7 @@ import app.nicecard.tavern.ui.AuthorNoteLabels
 import app.nicecard.tavern.ui.ChatPromptOverridesDialog
 import app.nicecard.tavern.ui.ChatPromptOverridesLabels
 import app.nicecard.tavern.ui.ChatImagePreview
+import app.nicecard.tavern.ui.MessageImagePreviews
 import app.nicecard.tavern.ui.ChatImageViewer
 import app.nicecard.tavern.ui.ChatImageViewerLabels
 import app.nicecard.tavern.ui.DraftImageControls
@@ -1584,8 +1585,8 @@ private fun ConversationScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     var viewedImage by remember(chat.conversation.id) { mutableStateOf<ChatImage?>(null) }
     val openImageLabel = stringResource(R.string.open_chat_image)
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let { tavern.attachDraftImage(chat.conversation.id, it) }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        tavern.attachDraftImages(chat.conversation.id, uris)
     }
     var focusDraft by remember { mutableStateOf(false) }
     var playerDraftOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
@@ -1635,7 +1636,7 @@ private fun ConversationScreen(
     } else emptyList()
     val searchMatches = rememberChatMessageMatches(searchableMessages, searchTerm)
     val turns = remember(chat.messages) { chat.messages.map(Message::toTurn) }
-    val previewActions = chatPreviewActions(turns, state.draft, state.draftImage)
+    val previewActions = chatPreviewActions(turns, state.draft, state.draftImages)
     LaunchedEffect(previewActions.isEmpty()) {
         if (previewActions.isEmpty()) requestPreviewOpen = false
     }
@@ -1846,13 +1847,13 @@ private fun ConversationScreen(
                         speechAction = if (own || message.content.isBlank()) null else MessageSpeechAction(
                             stringResource(if (speechState.message == message.id) R.string.stop_reading_reply else R.string.read_reply),
                         ) { speech.toggle(message.id, message.content) },
-                        attachment = message.image?.let { image ->
+                        attachment = message.images.takeIf { it.isNotEmpty() }?.let { images ->
                             {
-                                ChatImagePreview(
-                                    image, stringResource(R.string.chat_image), ::decodeChatImage,
-                                    Modifier.widthIn(max = 260.dp).fillMaxWidth().height(if (compactHeight) 104.dp else 168.dp),
-                                    openLabel = openImageLabel,
-                                    onOpen = { focus.clearFocus(); viewedImage = image },
+                                MessageImagePreviews(
+                                    images, if (compactHeight) 104.dp else 168.dp,
+                                    label = { index -> stringResource(R.string.chat_image_position, index + 1) },
+                                    decode = ::decodeChatImage, openLabel = openImageLabel,
+                                    onOpen = { focus.clearFocus(); viewedImage = it },
                                 )
                             }
                         },
@@ -2086,16 +2087,17 @@ private fun ConversationScreen(
                 quickPhrasesLabel = stringResource(R.string.quick_phrases),
                 quickPhrases = { focus.clearFocus(); quickPhrasesOpen = true },
                 image = DraftImageControls(
-                    selected = state.draftImage,
-                    chooseLabel = stringResource(if (state.draftImage == null) R.string.add_chat_image else R.string.replace_chat_image),
+                    selected = state.draftImages,
+                    chooseLabel = stringResource(R.string.add_chat_images),
                     pasteLabel = stringResource(R.string.paste_chat_image),
-                    removeLabel = stringResource(R.string.remove_chat_image),
+                    removeLabel = { index -> stringResource(R.string.remove_chat_image_position, index + 1) },
+                    limitLabel = stringResource(R.string.error_too_many_message_images),
                     choose = { focus.clearFocus(); imagePicker.launch(arrayOf("image/jpeg", "image/png")) },
                     paste = { tavern.pasteDraftImage(chat.conversation.id) },
-                    remove = { tavern.removeDraftImage(chat.conversation.id) },
-                    preview = { image ->
+                    remove = { index -> tavern.removeDraftImage(chat.conversation.id, index) },
+                    preview = { index, image ->
                         ChatImagePreview(
-                            image, stringResource(R.string.chat_image), ::decodeChatImage,
+                            image, stringResource(R.string.chat_image_position, index + 1), ::decodeChatImage,
                             Modifier.size(if (compactHeight) 48.dp else 56.dp), openLabel = openImageLabel,
                             onOpen = { focus.clearFocus(); viewedImage = image },
                         )
@@ -2863,13 +2865,14 @@ private fun ConversationScreen(
         val latest = message.id == chat.messages.lastOrNull()?.id
         val close = { editingId = null }
         val limit = if (own) MAX_CHAT_DRAFT_LENGTH else ChatBackups.MAX_TURN_CHARS
-        val imageEdit = if (own) rememberMessageImageEdit(message.image) { source ->
+        val imageEdit = if (own) rememberMessageImageEdit(message.images) { source ->
             tavern.loadChatImage(Uri.parse(source))
         } else null
+        var imageToReplace by rememberSaveable(message.id) { mutableStateOf<Int?>(null) }
         val editImagePicker = if (imageEdit != null) rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            uri?.let { imageEdit.select(it.toString()) }
+            uri?.let { imageEdit.select(it.toString(), imageToReplace) }
         } else null
-        val images = imageEdit?.let { listOfNotNull(it.image) }
+        val images = imageEdit?.images
         EditMessageDialog(
             before = message.content,
             maxLength = limit,
@@ -2909,15 +2912,16 @@ private fun ConversationScreen(
             attachment = imageEdit?.attachment(
                 MessageImageEditLabels(
                     add = stringResource(R.string.add_chat_image),
-                    replace = stringResource(R.string.replace_chat_image),
-                    remove = stringResource(R.string.remove_chat_image),
-                    image = stringResource(R.string.chat_image),
+                    replace = { index -> stringResource(R.string.replace_chat_image_position, index + 1) },
+                    remove = { index -> stringResource(R.string.remove_chat_image_position, index + 1) },
+                    image = { index -> stringResource(R.string.chat_image_position, index + 1) },
                     invalidFile = stringResource(R.string.error_chat_image),
                     emptyMessage = stringResource(R.string.edited_message_needs_content),
                 ),
                 ::decodeChatImage,
-            ) {
+            ) { index ->
                 focus.clearFocus()
+                imageToReplace = index
                 editImagePicker?.launch(arrayOf("image/jpeg", "image/png"))
             },
         )

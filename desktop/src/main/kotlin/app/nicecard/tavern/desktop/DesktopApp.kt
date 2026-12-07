@@ -124,6 +124,7 @@ import app.nicecard.tavern.ui.ChatPromptOverridesLabels
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.SpeakerMentionControls
 import app.nicecard.tavern.ui.ChatImagePreview
+import app.nicecard.tavern.ui.MessageImagePreviews
 import app.nicecard.tavern.ui.ChatImageViewer
 import app.nicecard.tavern.ui.ChatImageViewerLabels
 import app.nicecard.tavern.ui.DraftImageControls
@@ -1207,7 +1208,7 @@ private fun ColumnScope.ChatPane(
     compactHeight: Boolean,
 ) {
     val turns = active.backup.turns
-    val previewActions = chatPreviewActions(turns, state.draft, state.draftImage)
+    val previewActions = chatPreviewActions(turns, state.draft, state.draftImages)
     val mentions = active.speakerMentions.takeIf { state.temporaryReplySnapshot == null }
     val draftMention = mentions?.target(state.draft)
     val waitingForReply = ChatPreviewAction.Retry in previewActions
@@ -1504,13 +1505,13 @@ private fun ColumnScope.ChatPane(
                 speechAction = if (own || turn.content.isBlank()) null else MessageSpeechAction(
                     if (speechState.message == index) tr("Stop reading", "停止朗读") else tr("Read aloud", "朗读"),
                 ) { speech.toggle(index, turn.content) },
-                attachment = turn.images.singleOrNull()?.let { image ->
+                attachment = turn.images.takeIf { it.isNotEmpty() }?.let { images ->
                     {
-                        ChatImagePreview(
-                            image, tr("Attached image", "已添加的图片"), ::decodeChatImage,
-                            Modifier.widthIn(max = 260.dp).fillMaxWidth().height(if (compactHeight) 104.dp else 168.dp),
-                            openLabel = openImageLabel,
-                            onOpen = { focus.clearFocus(); viewedImage = image },
+                        MessageImagePreviews(
+                            images, if (compactHeight) 104.dp else 168.dp,
+                            label = { index -> tr("Attached image ${index + 1}", "已添加的图片 ${index + 1}") },
+                            decode = ::decodeChatImage, openLabel = openImageLabel,
+                            onOpen = { focus.clearFocus(); viewedImage = it },
                         )
                     }
                 },
@@ -1705,20 +1706,21 @@ private fun ColumnScope.ChatPane(
             quickPhrasesLabel = tr("Quick phrases", "常用短语"),
             quickPhrases = { focus.clearFocus(); quickPhrasesOpen = true },
             image = DraftImageControls(
-                selected = state.draftImage,
-                chooseLabel = if (state.draftImage == null) tr("Add image", "添加图片") else tr("Replace image", "替换图片"),
+                selected = state.draftImages,
+                chooseLabel = tr("Add images", "添加图片"),
                 pasteLabel = tr("Paste image", "粘贴图片"),
-                removeLabel = tr("Remove image", "移除图片"),
+                removeLabel = { index -> tr("Remove image ${index + 1}", "移除第 ${index + 1} 张图片") },
+                limitLabel = messageImageLimitError(),
                 choose = {
                     focus.clearFocus()
                     val filter = FileNameExtensionFilter(tr("Images (PNG, JPEG)", "图片（PNG、JPEG）"), "png", "jpg", "jpeg")
-                    chooseFile(tr("Choose an image", "选择图片"), filter)?.let { tavern.attachDraftImage(active.summary.id, it) }
+                    tavern.attachDraftImages(active.summary.id, choosePaths(tr("Choose images", "选择图片"), filter, multiple = true))
                 },
                 paste = { tavern.pasteDraftImage(active.summary.id) },
-                remove = { tavern.removeDraftImage(active.summary.id) },
-                preview = { image ->
+                remove = { index -> tavern.removeDraftImage(active.summary.id, index) },
+                preview = { index, image ->
                     ChatImagePreview(
-                        image, tr("Attached image", "已添加的图片"), ::decodeChatImage,
+                        image, tr("Attached image ${index + 1}", "已添加的图片 ${index + 1}"), ::decodeChatImage,
                         Modifier.size(if (compactHeight) 48.dp else 56.dp), openLabel = openImageLabel,
                         onOpen = { focus.clearFocus(); viewedImage = image },
                     )
@@ -1906,10 +1908,10 @@ private fun ColumnScope.ChatPane(
             val latest = index == turns.lastIndex
             val close = { edit = null }
             val limit = if (own) MAX_CHAT_DRAFT_LENGTH else ChatBackups.MAX_TURN_CHARS
-            val imageEdit = if (own) rememberMessageImageEdit(turn.images.singleOrNull()) { source ->
+            val imageEdit = if (own) rememberMessageImageEdit(turn.images) { source ->
                 tavern.loadChatImage(Path.of(source))
             } else null
-            val images = imageEdit?.let { listOfNotNull(it.image) }
+            val images = imageEdit?.images
             EditMessageDialog(
                 before = turn.content,
                 maxLength = limit,
@@ -1955,17 +1957,17 @@ private fun ColumnScope.ChatPane(
                 attachment = imageEdit?.attachment(
                     MessageImageEditLabels(
                         add = tr("Add image", "添加图片"),
-                        replace = tr("Replace image", "替换图片"),
-                        remove = tr("Remove image", "移除图片"),
-                        image = tr("Attached image", "已添加的图片"),
+                        replace = { index -> tr("Replace image ${index + 1}", "替换第 ${index + 1} 张图片") },
+                        remove = { index -> tr("Remove image ${index + 1}", "移除第 ${index + 1} 张图片") },
+                        image = { index -> tr("Attached image ${index + 1}", "已添加的图片 ${index + 1}") },
                         invalidFile = tr("Choose a readable PNG or JPEG up to 20 MB.", "请选择不超过 20 MB 的 PNG 或 JPEG 图片。"),
                         emptyMessage = tr("Enter a message or add an image.", "请输入消息或添加图片。"),
                     ),
                     ::decodeChatImage,
-                ) {
+                ) { index ->
                     focus.clearFocus()
                     val filter = FileNameExtensionFilter(tr("Images (PNG, JPEG)", "图片（PNG、JPEG）"), "png", "jpg", "jpeg")
-                    chooseFile(tr("Choose an image", "选择图片"), filter)?.let { imageEdit.select(it.toString()) }
+                    chooseFile(tr("Choose an image", "选择图片"), filter)?.let { imageEdit.select(it.toString(), index) }
                 },
             )
         }
@@ -2023,7 +2025,7 @@ private fun ColumnScope.ChatPane(
             turn.speakerName ?: if (turn.role == "user") user else assistant
         },
         content = { turns[it].content },
-        image = { turns[it].images.singleOrNull() },
+        image = { turns[it].images.firstOrNull() },
         imageLabel = tr("Attached image", "已添加的图片"),
         decodeImage = ::decodeChatImage,
         close = { bookmarksOpen = false },

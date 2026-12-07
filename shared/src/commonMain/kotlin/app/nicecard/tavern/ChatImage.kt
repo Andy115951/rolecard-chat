@@ -8,6 +8,19 @@ const val MAX_CHAT_IMAGE_BYTES = 320 * 1024
 const val MAX_CHAT_IMAGE_BASE64_LENGTH = (MAX_CHAT_IMAGE_BYTES + 2) / 3 * 4
 const val MAX_CONVERSATION_IMAGE_BYTES = 24 * 1024 * 1024
 const val MAX_REQUEST_IMAGES = 4
+const val MAX_MESSAGE_IMAGES = MAX_REQUEST_IMAGES
+
+fun encodeChatImageList(images: List<ChatImage>): String {
+    require(images.size <= MAX_MESSAGE_IMAGES)
+    return images.joinToString(",") { it.base64 }
+}
+
+fun decodeChatImageList(encoded: String): List<ChatImage> {
+    if (encoded.isEmpty()) return emptyList()
+    val parts = encoded.split(',', limit = MAX_MESSAGE_IMAGES + 1)
+    require(parts.size <= MAX_MESSAGE_IMAGES)
+    return parts.map(ChatImage::fromBase64)
+}
 
 /** A locally prepared JPEG. Equality and draft restoration do not depend on a file URI. */
 class ChatImage private constructor(val base64: String) {

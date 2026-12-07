@@ -133,11 +133,11 @@ class ChatPrompt(
         replyAs: CharacterCard? = null,
         action: ChatPreviewAction? = null,
         connection: ModelConnection? = null,
-        draftImage: ChatImage? = null,
+        draftImages: List<ChatImage> = emptyList(),
     ): ChatRequestPreview {
-        val selected = action ?: chatPreviewActions(history, draft, draftImage).firstOrNull() ?: ChatPreviewAction.Retry
+        val selected = action ?: chatPreviewActions(history, draft, draftImages).firstOrNull() ?: ChatPreviewAction.Retry
         val turns = if (selected == ChatPreviewAction.Send) {
-            history + ChatTurn("user", draft.trim(), images = listOfNotNull(draftImage))
+            history + ChatTurn("user", draft.trim(), images = draftImages)
         } else history
         val currentCard = replyAs ?: card
         val hasLore = worldInfo != null || currentCard?.let { it.embeddedLore.isNotEmpty() || it.lore.isNotEmpty() } == true
@@ -168,8 +168,12 @@ enum class ChatPreviewAction(val generation: ChatGeneration = ChatGeneration.Nor
     Continue(ChatGeneration.Continue),
 }
 
-fun chatPreviewActions(history: List<ChatTurn>, draft: String, image: ChatImage? = null): List<ChatPreviewAction> = buildList {
-    if (draft.isNotBlank() || image != null) add(ChatPreviewAction.Send)
+fun chatPreviewActions(
+    history: List<ChatTurn>,
+    draft: String,
+    images: List<ChatImage> = emptyList(),
+): List<ChatPreviewAction> = buildList {
+    if (draft.isNotBlank() || images.isNotEmpty()) add(ChatPreviewAction.Send)
     val last = history.lastOrNull() ?: return@buildList
     when {
         !last.includedInModelHistory -> {

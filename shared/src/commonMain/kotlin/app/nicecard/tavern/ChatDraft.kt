@@ -17,16 +17,16 @@ data class ChatDraft(
     val afterUserTurn: Int,
     val text: String,
     val beforeDeletion: Int? = null,
-    val image: ChatImage? = null,
+    val images: List<ChatImage> = emptyList(),
 ) {
-    val isEmpty: Boolean get() = text.isEmpty() && image == null
-    val hasContent: Boolean get() = text.isNotBlank() || image != null
+    val isEmpty: Boolean get() = text.isEmpty() && images.isEmpty()
+    val hasContent: Boolean get() = text.isNotBlank() || images.isNotEmpty()
     fun matches(position: Int): Boolean = position == afterUserTurn || position == beforeDeletion
 
     fun encode(): String {
         // A staged deletion can be interrupted on either side of the history write.
         val position = beforeDeletion?.let { "$afterUserTurn,$it" } ?: afterUserTurn.toString()
-        return if (image == null) "$position\n$text" else "image:$position\n${image.base64}\n$text"
+        return if (images.isEmpty()) "$position\n$text" else "image:$position\n${encodeChatImageList(images)}\n$text"
     }
 
     companion object {
@@ -40,14 +40,15 @@ data class ChatDraft(
             val beforeDeletion = if (anchors.size == 2) anchors[1].toIntOrNull() ?: return null else null
             val imageEnd = if (hasImage) value.indexOf('\n', split + 1) else split
             if (imageEnd < 0) return null
-            val image = if (hasImage) {
-                runCatching { ChatImage.fromBase64(value.substring(split + 1, imageEnd)) }.getOrNull() ?: return null
-            } else null
+            val images = if (hasImage) {
+                runCatching { decodeChatImageList(value.substring(split + 1, imageEnd)) }
+                    .getOrNull()?.takeIf { it.isNotEmpty() } ?: return null
+            } else emptyList()
             val text = value.substring(imageEnd + 1)
             if (position < -1 || (beforeDeletion != null && beforeDeletion < -1) || text.length > MAX_CHAT_DRAFT_LENGTH) {
                 return null
             }
-            return ChatDraft(position, text, beforeDeletion, image)
+            return ChatDraft(position, text, beforeDeletion, images)
         }
     }
 }

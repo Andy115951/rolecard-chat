@@ -84,12 +84,19 @@ internal data class Message(
     val image: ChatImage? = null,
     @ColumnInfo(defaultValue = "0") val excludedFromContext: Boolean = false,
     val loreActivationsJson: String? = null,
+    val extraImages: String? = null,
 ) {
+    val images: List<ChatImage>
+        get() = listOfNotNull(image) + extraImages?.let(::decodeChatImageList).orEmpty()
+
     fun toTurn() = ChatTurn(
-        role, content, speakerName, bookmarked, replyCharacterId, listOfNotNull(image), excludedFromContext,
+        role, content, speakerName, bookmarked, replyCharacterId, images, excludedFromContext,
         loreActivations = decodeLoreReplyActivations(loreActivationsJson),
     )
 }
+
+internal fun List<ChatImage>.encodeExtraImages(): String? =
+    encodeChatImageList(drop(1)).takeIf(String::isNotEmpty)
 
 internal class MessageImageConverter {
     @TypeConverter fun encode(image: ChatImage?): String? = image?.base64
@@ -267,11 +274,12 @@ internal interface TavernDao {
     suspend fun deleteReplyVariant(messageId: Long, content: String, clearAll: Boolean): Int
 
     @Query("""
-        SELECT COALESCE(SUM(length(image) * 3 / 4 - CASE
-            WHEN substr(image, -2) = '==' THEN 2
-            WHEN substr(image, -1) = '=' THEN 1
-            ELSE 0 END), 0)
-        FROM Message WHERE conversationId = :id AND image IS NOT NULL
+        WITH encodedImages AS (
+            SELECT COALESCE(image, '') || replace(COALESCE(extraImages, ''), ',', '') AS data
+            FROM Message WHERE conversationId = :id AND (image IS NOT NULL OR extraImages IS NOT NULL)
+        )
+        SELECT COALESCE(SUM(length(data) * 3 / 4 - (length(data) - length(replace(data, '=', '')))), 0)
+        FROM encodedImages
     """)
     suspend fun imageBytes(id: String): Long
 
@@ -322,8 +330,11 @@ internal interface TavernDao {
     """)
     suspend fun pruneReplyCharacters(id: String)
 
-    @Query("UPDATE Message SET content = :content, image = :image WHERE conversationId = :id AND id = :messageId AND role = 'user'")
-    suspend fun updateUserMessage(id: String, messageId: Long, content: String, image: ChatImage?): Int
+    @Query("""
+        UPDATE Message SET content = :content, image = :image, extraImages = :extraImages
+        WHERE conversationId = :id AND id = :messageId AND role = 'user'
+    """)
+    suspend fun updateUserMessage(id: String, messageId: Long, content: String, image: ChatImage?, extraImages: String?): Int
 
     @Query("UPDATE Message SET bookmarked = :bookmarked WHERE conversationId = :id AND id = :messageId")
     suspend fun setMessageBookmark(id: String, messageId: Long, bookmarked: Boolean): Int
@@ -388,7 +399,7 @@ internal interface TavernDao {
         Conversation::class, Message::class, ReplyVariant::class, ChatWorldInfo::class,
         RestoredCardBatch::class, StoredReplyCharacter::class, ReplyCheckpoint::class,
     ],
-    version = 30,
+    version = 31,
 )
 @TypeConverters(MessageImageConverter::class)
 internal abstract class TavernDatabase : RoomDatabase() {
@@ -597,6 +608,12 @@ internal abstract class TavernDatabase : RoomDatabase() {
             }
         }
 
+        private val addExtraImages = object : Migration(30, 31) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE Message ADD COLUMN extraImages TEXT")
+            }
+        }
+
         fun get(context: Context): TavernDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, TavernDatabase::class.java, "nicecard.db")
                 .addMigrations(
@@ -605,7 +622,7 @@ internal abstract class TavernDatabase : RoomDatabase() {
                     addGenerationSettings, addHistoryLength, addReplySpeakers, addReplyInstructions, addDeepSeekThinking,
                     addMessageBookmarks, addReplyCharacters, addPreferredReplyCharacter,
                     addSavedReplyCharacters, addReplyRoundOrder, addMessageImages, addReplyCheckpoints, addMessageExclusion,
-                    addAuthorNote, addPromptOverrides, addBranchSource, addChatGroup, addTokenUsage, addLoreActivations,
+                    addAuthorNote, addPromptOverrides, addBranchSource, addChatGroup, addTokenUsage, addLoreActivations, addExtraImages,
                 )
                 .build().also { instance = it }
         }
@@ -781,7 +798,8 @@ internal class ChatStorage(private val context: Context) {
         )
         require(conversation.isPlain == (bytes == null))
         val file = bytes?.let { originalCard(conversation) }
-        checkChatImageCapacity(backup.turns.sumOf { it.images.singleOrNull()?.size?.toLong() ?: 0L })
+        require(backup.turns.all { it.images.size <= MAX_MESSAGE_IMAGES })
+        checkChatImageCapacity(backup.turns.sumOf { turn -> turn.images.sumOf(ChatImage::size).toLong() })
         try {
             if (file != null) {
                 file.parentFile?.mkdirs()
@@ -800,7 +818,8 @@ internal class ChatStorage(private val context: Context) {
                         conversationId = conversation.id, role = it.role, content = it.content,
                         speakerName = it.speakerName, bookmarked = it.bookmarked, replyCharacterId = it.replyCharacterId,
                         excludedFromContext = it.excludedFromContext,
-                        image = it.images.singleOrNull(),
+                        image = it.images.firstOrNull(),
+                        extraImages = it.images.encodeExtraImages(),
                         loreActivationsJson = encodeLoreReplyActivations(it.loreActivations),
                     )
                 })
@@ -888,10 +907,10 @@ internal class ChatStorage(private val context: Context) {
 
     private suspend fun appendTurn(id: String, turn: ChatTurn, replyCharacter: ReplyCharacterCard?) {
         require(turn.replyCharacterId == replyCharacter?.id)
-        val image = turn.images.singleOrNull()
-        if (image != null) {
+        require(turn.images.size <= MAX_MESSAGE_IMAGES)
+        if (turn.images.isNotEmpty()) {
             require(turn.role == "user")
-            checkChatImageCapacity(dao.imageBytes(id) + image.size)
+            checkChatImageCapacity(dao.imageBytes(id) + turn.images.sumOf(ChatImage::size))
         }
         if (replyCharacter != null) {
             require(canStoreReplyCharacter(id, replyCharacter))
@@ -899,7 +918,8 @@ internal class ChatStorage(private val context: Context) {
         }
         dao.insertMessage(Message(
             conversationId = id, role = turn.role, content = turn.content, speakerName = turn.speakerName,
-            replyCharacterId = turn.replyCharacterId, image = image, excludedFromContext = turn.excludedFromContext,
+            replyCharacterId = turn.replyCharacterId, image = turn.images.firstOrNull(), excludedFromContext = turn.excludedFromContext,
+            extraImages = turn.images.encodeExtraImages(),
             loreActivationsJson = encodeLoreReplyActivations(turn.loreActivations),
         ))
         if (turn.role == "user") dao.namePlainChat(id, cleanConversationTitle(turn.content))
@@ -910,17 +930,18 @@ internal class ChatStorage(private val context: Context) {
         id: String,
         messageId: Long,
         content: String,
-        image: ChatImage?,
+        images: List<ChatImage>,
         updatedAt: Long,
         allowEarlier: Boolean,
     ) = db.withTransaction {
         val message = if (allowEarlier) dao.message(id, messageId) else dao.latestMessage(id)
         check(message?.id == messageId && message.role == "user")
-        if (image != null && image != message.image) {
-            val existingBytes = message.image?.size ?: 0
-            checkChatImageCapacity(dao.imageBytes(id) - existingBytes + image.size)
+        require(images.size <= MAX_MESSAGE_IMAGES)
+        if (images.isNotEmpty() && images != message.images) {
+            val existingBytes = message.images.sumOf(ChatImage::size)
+            checkChatImageCapacity(dao.imageBytes(id) - existingBytes + images.sumOf(ChatImage::size))
         }
-        check(dao.updateUserMessage(id, messageId, content, image) == 1)
+        check(dao.updateUserMessage(id, messageId, content, images.firstOrNull(), images.encodeExtraImages()) == 1)
         dao.touch(id, updatedAt)
     }
 

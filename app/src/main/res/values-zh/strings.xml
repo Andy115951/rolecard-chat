@@ -564,8 +564,13 @@
     <string name="remove_quick_phrase">移除这条短语？</string>
     <string name="remove_quick_phrase_message">这条内容会从常用短语列表中移除。</string>
     <string name="error_quick_phrases">无法读取或保存常用短语。</string>
+    <string name="add_chat_images">添加图片</string>
+    <string name="chat_image_position">已添加的图片 %1$d</string>
+    <string name="remove_chat_image_position">移除第 %1$d 张图片</string>
+    <string name="error_too_many_message_images">每条消息最多添加 4 张图片。</string>
     <string name="add_chat_image">添加图片</string>
     <string name="paste_chat_image">粘贴图片</string>
+    <string name="replace_chat_image_position">替换第 %1$d 张图片</string>
     <string name="replace_chat_image">替换图片</string>
     <string name="remove_chat_image">移除图片</string>
     <string name="chat_image">已添加的图片</string>

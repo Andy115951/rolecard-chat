@@ -74,7 +74,7 @@ fun ChatTurn.withUserEdit(text: String, editedImages: List<ChatImage>?, sendInNe
     if (role != "user") return null
     val revisedText = if (text == content) content else text.trim()
     val revisedImages = editedImages ?: images
-    if (revisedImages.size > 1 || revisedText.isBlank() && revisedImages.isEmpty()) return null
+    if (revisedImages.size > MAX_MESSAGE_IMAGES || revisedText.isBlank() && revisedImages.isEmpty()) return null
     if (revisedText != content && revisedText.length > MAX_CHAT_DRAFT_LENGTH) return null
     if (revisedText == content && revisedImages == images) return null
 
@@ -251,6 +251,7 @@ object ChatBackups {
     private const val AUTHOR_NOTE_VERSION = 14
     private const val PROMPT_OVERRIDES_VERSION = 15
     private const val LORE_TIMING_VERSION = 16
+    private const val MULTIPLE_IMAGES_VERSION = 17
     private const val IMAGES_PREFIX = "images/"
     private const val REPLY_CARDS_PREFIX = "reply-cards/"
     private const val MANIFEST = "conversation.json"
@@ -278,7 +279,7 @@ object ChatBackups {
             backup.worldInfo?.let { zip.entry(WORLD_INFO, it.original) }
             for ((id, bytes) in replyCards.toSortedMap()) zip.entry("$REPLY_CARDS_PREFIX$id.json", bytes)
             backup.turns.forEachIndexed { index, turn ->
-                turn.images.singleOrNull()?.let { zip.entry(imageEntry(index), it.jpeg()) }
+                turn.images.forEachIndexed { position, image -> zip.entry(imageEntry(index, position), image.jpeg()) }
             }
         }
     }
@@ -360,9 +361,11 @@ object ChatBackups {
                 hasLoreTiming = true
             }
             if (turn.images.isNotEmpty()) {
-                imageBytes += turn.images.single().size
+                require(turn.images.size <= MAX_MESSAGE_IMAGES)
+                imageBytes += turn.images.sumOf(ChatImage::size)
                 checkChatImageCapacity(imageBytes)
                 message.put("image", true)
+                if (turn.images.size > 1) message.put("imageCount", turn.images.size)
             }
             backup.alternatives[index]?.let { replies ->
                 validateAlternatives(turn, replies)
@@ -385,6 +388,7 @@ object ChatBackups {
         val memory = backup.memory.takeIf(String::isNotBlank)
         val userPersona = backup.userPersona.takeIf(String::isNotBlank)
         val version = when {
+            backup.turns.any { it.images.size > 1 } -> MULTIPLE_IMAGES_VERSION
             hasLoreTiming -> LORE_TIMING_VERSION
             !backup.promptOverrides.isEmpty -> PROMPT_OVERRIDES_VERSION
             backup.authorNote != null -> AUTHOR_NOTE_VERSION
@@ -440,7 +444,7 @@ object ChatBackups {
         val replyCards = mutableMapOf<String, ByteArray>()
         var replyCardBytes = 0
         var imageBytes = 0L
-        val images = mutableMapOf<Int, ChatImage>()
+        val images = mutableMapOf<Pair<Int, Int>, ChatImage>()
         ZipInputStream(source).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
@@ -458,13 +462,17 @@ object ChatBackups {
                     continue
                 }
                 if (entry.name.startsWith(IMAGES_PREFIX)) {
-                    val index = requireNotNull(entry.name.removePrefix(IMAGES_PREFIX).removeSuffix(".jpg").toIntOrNull())
-                    require(index in 0 until MAX_TURNS && entry.name == imageEntry(index) && index !in images)
+                    val parts = entry.name.removePrefix(IMAGES_PREFIX).removeSuffix(".jpg").split('-', limit = 2)
+                    val index = requireNotNull(parts.first().toIntOrNull())
+                    val position = parts.getOrNull(1)?.let { requireNotNull(it.toIntOrNull()) } ?: 0
+                    val key = index to position
+                    require(index in 0 until MAX_TURNS && position in 0 until MAX_MESSAGE_IMAGES &&
+                        entry.name == imageEntry(index, position) && key !in images)
                     val available = minOf(MAX_CHAT_IMAGE_BYTES.toLong(), MAX_CONVERSATION_IMAGE_BYTES - imageBytes).toInt()
                     require(entry.size in -1L..available.toLong())
                     val image = ChatImage.fromJpeg(zip.readBounded(available))
                     imageBytes += image.size
-                    images[index] = image
+                    images[key] = image
                     zip.closeEntry()
                     continue
                 }
@@ -552,14 +560,15 @@ object ChatBackups {
                     alternativeCharacterIds[index] = characters
                 }
             }
-            val image = images.remove(index)
-            require((message.opt("image") == true) == (image != null))
-            if (image == null) turn else {
-                require(turn.role == "user" || version >= ASSISTANT_IMAGES_VERSION)
-                turn.copy(images = listOf(image))
-            }
+            val count = if (message.has("imageCount")) {
+                require(version >= MULTIPLE_IMAGES_VERSION && message.opt("image") == true)
+                (message.get("imageCount") as Int).also { require(it in 2..MAX_MESSAGE_IMAGES) }
+            } else if (message.opt("image") == true) 1 else 0
+            if (count > 0) require(turn.role == "user" || version >= ASSISTANT_IMAGES_VERSION)
+            turn.copy(images = List(count) { position -> requireNotNull(images.remove(index to position)) })
         }
         require(images.isEmpty())
+        require(turns.any { it.images.size > 1 } == (version == MULTIPLE_IMAGES_VERSION))
         if (version < ASSISTANT_IMAGES_VERSION) {
             require(turns.any(ChatTurn::excludedFromContext) == (version == EXCLUDED_MESSAGES_VERSION))
         }
@@ -590,7 +599,7 @@ object ChatBackups {
         }
         val preferredReplyCharacterId = when (version) {
             PREFERRED_REPLY_CHARACTER_VERSION -> manifest.get("preferredReplyCharacterId") as String
-            in SAVED_REPLY_CHARACTERS_VERSION..LORE_TIMING_VERSION ->
+            in SAVED_REPLY_CHARACTERS_VERSION..MULTIPLE_IMAGES_VERSION ->
                 if (manifest.has("preferredReplyCharacterId")) manifest.get("preferredReplyCharacterId") as String else null
             else -> {
                 require(!manifest.has("preferredReplyCharacterId"))
@@ -639,7 +648,7 @@ object ChatBackups {
     private fun decodeManifest(bytes: ByteArray): JSONObject {
         val manifest = JSONObject(bytes.decodeToString(throwOnInvalidSequence = true))
         val version = manifest.get("version")
-        require(manifest.get("format") == FORMAT && version is Int && version in 1..LORE_TIMING_VERSION)
+        require(manifest.get("format") == FORMAT && version is Int && version in 1..MULTIPLE_IMAGES_VERSION)
         return manifest
     }
 
@@ -682,7 +691,8 @@ object ChatBackups {
         require(replies.all { it.isNotBlank() && it.length <= MAX_TURN_CHARS } && replies.distinct().size == replies.size)
     }
 
-    private fun imageEntry(index: Int): String = "$IMAGES_PREFIX$index.jpg"
+    private fun imageEntry(index: Int, position: Int): String =
+        if (position == 0) "$IMAGES_PREFIX$index.jpg" else "$IMAGES_PREFIX$index-$position.jpg"
 
     private fun ZipOutputStream.entry(name: String, bytes: ByteArray) {
         putNextEntry(ZipEntry(name))

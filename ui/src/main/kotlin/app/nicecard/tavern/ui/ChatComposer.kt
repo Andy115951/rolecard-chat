@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -40,20 +41,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.nicecard.tavern.ChatImage
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
+import app.nicecard.tavern.MAX_MESSAGE_IMAGES
 import app.nicecard.tavern.SpeakerMentionEdit
 import app.nicecard.tavern.SpeakerMentions
 import app.nicecard.tavern.completeSpeakerMention
 import app.nicecard.tavern.startSpeakerMention
 
 data class DraftImageControls(
-    val selected: ChatImage?,
+    val selected: List<ChatImage>,
     val chooseLabel: String,
     val pasteLabel: String,
-    val removeLabel: String,
+    val removeLabel: @Composable (Int) -> String,
+    val limitLabel: String,
     val choose: () -> Unit,
     val paste: () -> Unit,
-    val remove: () -> Unit,
-    val preview: @Composable (ChatImage) -> Unit,
+    val remove: (Int) -> Unit,
+    val preview: @Composable (Int, ChatImage) -> Unit,
 )
 
 data class SpeakerMentionControls(
@@ -98,7 +101,7 @@ fun ChatComposer(
     savedReplyRound: SavedReplyRoundAction? = null,
 ) {
     val enabled = !working && !committingMessage
-    val canSubmit = enabled && (draft.isNotBlank() || image?.selected != null)
+    val canSubmit = enabled && (draft.isNotBlank() || image?.selected?.isNotEmpty() == true)
     var mentionEdit by remember { mutableStateOf<SpeakerMentionEdit?>(null) }
     fun applyMention(edit: SpeakerMentionEdit) {
         mentionEdit = edit
@@ -112,14 +115,21 @@ fun ChatComposer(
     }
     val startMention = if (mentions?.speakers?.isAvailable == true) startSpeakerMention(draft) else null
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        image?.selected?.let { selected ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                image.preview(selected)
-                TextButton(
-                    onClick = image.remove,
-                    enabled = enabled && !generating,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) { Text(image.removeLabel) }
+        if (image != null && image.selected.isNotEmpty()) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                itemsIndexed(image.selected) { index, selected ->
+                    val remove = image.removeLabel(index)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        image.preview(index, selected)
+                        IconButton(
+                            onClick = { image.remove(index) },
+                            enabled = enabled && !generating,
+                            modifier = Modifier.size(48.dp).semantics { contentDescription = remove },
+                        ) {
+                            Text("×", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleLarge)
+                        }
+                    }
+                }
             }
         }
         if (enabled && !generating && mentions != null) {
@@ -220,8 +230,9 @@ private fun SendOptions(
         }
         DropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false }) {
             @Composable
-            fun Option(text: String, action: () -> Unit, subtitle: String? = null) {
+            fun Option(text: String, action: () -> Unit, subtitle: String? = null, available: Boolean = true) {
                 DropdownMenuItem(
+                    enabled = available,
                     text = {
                         Column {
                             Text(text)
@@ -244,8 +255,9 @@ private fun SendOptions(
                 )
             }
             if (image != null) {
-                Option(image.chooseLabel, image.choose)
-                Option(image.pasteLabel, image.paste)
+                val room = image.selected.size < MAX_MESSAGE_IMAGES
+                Option(image.chooseLabel, image.choose, subtitle = image.limitLabel.takeUnless { room }, available = room)
+                Option(image.pasteLabel, image.paste, available = room)
             }
             if (quickPhrases != null) Option(quickPhrasesLabel, quickPhrases)
             if (mention != null) Option(mentionLabel, mention)
