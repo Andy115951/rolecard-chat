@@ -383,6 +383,14 @@ internal fun ChatTurn.historicalSpeakerPrefix(): String {
 
 private data class RecentHistory(val turns: List<ChatTurn>, val shortenedFirst: Boolean = false)
 
+data class ChatHistoryWindow(
+    val characterLimit: Int,
+    val omittedByLimit: Int,
+    val excludedByUser: Int,
+    val shortenedOldest: Boolean,
+    val latestExceedsLimit: Boolean,
+)
+
 private fun recentHistory(
     history: List<ChatTurn>,
     characterLimit: Int,
@@ -538,8 +546,20 @@ fun chatContext(
     onLoreIncluded: ((IncludedLore) -> Unit)? = null,
     authorNote: AuthorNote? = null,
     promptOverrides: ChatPromptOverrides = ChatPromptOverrides(),
+    onHistoryWindow: ((ChatHistoryWindow) -> Unit)? = null,
 ): List<ChatTurn> {
     val (recent, shortenedFirst) = recentHistory(history, historyLength.characters)
+    if (onHistoryWindow != null) {
+        val latest = recent.lastOrNull()
+        onHistoryWindow(ChatHistoryWindow(
+            characterLimit = historyLength.characters,
+            omittedByLimit = history.count(ChatTurn::includedInModelHistory) - recent.size,
+            excludedByUser = history.count(ChatTurn::excludedFromContext),
+            shortenedOldest = shortenedFirst,
+            latestExceedsLimit = latest != null &&
+                latest.content.length + latest.historicalSpeakerPrefix().length > historyLength.characters,
+        ))
+    }
     var hasHistoricalSpeaker = false
     val requestHistory = recent.mapIndexed { index, turn ->
         val speaker = turn.historicalSpeakerPrefix()

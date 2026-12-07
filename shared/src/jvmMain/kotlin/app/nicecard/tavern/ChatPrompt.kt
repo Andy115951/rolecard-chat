@@ -71,6 +71,7 @@ class ChatPrompt(
         generation: ChatGeneration,
         replyAs: CharacterCard?,
         onLoreIncluded: ((IncludedLore) -> Unit)?,
+        onHistoryWindow: ((ChatHistoryWindow) -> Unit)? = null,
     ): List<ChatTurn> {
         val earlier = if (generation == ChatGeneration.Regenerate) history.dropLast(1) else history
         val speaker = replyAs
@@ -100,6 +101,7 @@ class ChatPrompt(
             onLoreIncluded = onLoreIncluded,
             authorNote = authorNote,
             promptOverrides = promptOverrides,
+            onHistoryWindow = onHistoryWindow,
         ).withRecentRequestImages()
     }
 
@@ -121,13 +123,16 @@ class ChatPrompt(
         val currentCard = replyAs ?: card
         val hasLore = worldInfo != null || currentCard?.let { it.embeddedLore.isNotEmpty() || it.lore.isNotEmpty() } == true
         val included = mutableListOf<IncludedLore>()
-        val messages = request(turns, selected.generation, replyAs, included::add)
+        lateinit var historyWindow: ChatHistoryWindow
+        val messages = request(turns, selected.generation, replyAs, included::add) { historyWindow = it }
         val request = when (connection?.protocol) {
             ModelProtocol.Claude -> claudeRequestTurns(messages, connection.model)
             ModelProtocol.Gemini -> geminiRequestTurns(messages)
             else -> modelRequestTurns(messages)
         }
-        return ChatRequestPreview(selected, request, included.takeIf { hasLore }, worldInfoName)
+        return ChatRequestPreview(
+            selected, request, historyWindow, included.takeIf { hasLore }, worldInfoName,
+        )
     }
 }
 
@@ -160,6 +165,7 @@ fun chatPreviewActions(history: List<ChatTurn>, draft: String, image: ChatImage?
 data class ChatRequestPreview(
     val action: ChatPreviewAction,
     val messages: List<ChatTurn>,
+    val history: ChatHistoryWindow,
     val worldInfo: List<IncludedLore>? = null,
     val worldInfoName: String? = null,
 )

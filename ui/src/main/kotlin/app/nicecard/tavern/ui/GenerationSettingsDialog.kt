@@ -53,6 +53,9 @@ internal data class GenerationSettingsLabels(
     val historyLength: String,
     val historyLengthHint: String,
     val historyOption: @Composable (HistoryLength) -> String,
+    val customHistory: String,
+    val historyCharacters: String,
+    val historyCharactersRange: String,
     val save: String,
     val cancel: String,
     val deepSeekThinking: DeepSeekThinkingLabels? = null,
@@ -77,15 +80,22 @@ internal fun GenerationSettingsDialog(
 ) {
     var temperature by rememberSaveable(initial) { mutableStateOf(initial.temperature?.toString().orEmpty()) }
     var maxOutputTokens by rememberSaveable(initial) { mutableStateOf(initial.maxOutputTokens?.toString().orEmpty()) }
-    var historyLength by rememberSaveable(initial) { mutableStateOf(initial.historyLength) }
+    var historyPresetId by rememberSaveable(initial) { mutableStateOf(initial.historyLength.storedId) }
+    var customHistory by rememberSaveable(initial) { mutableStateOf(initial.historyLength is HistoryLength.Custom) }
+    var historyCharacters by rememberSaveable(initial) {
+        mutableStateOf((initial.historyLength as? HistoryLength.Custom)?.characters?.toString().orEmpty())
+    }
     var deepSeekThinking by rememberSaveable(initial) { mutableStateOf(initial.deepSeekThinking) }
     val sampling = temperature.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..2.0 }
     val tokenLimit = maxOutputTokens.trim().toIntOrNull()?.takeIf { it > 0 }
     val invalidTemperature = temperature.isNotBlank() && sampling == null
     val editTemperature = labels.fixedTemperatureHint == null
     val invalidTokenLimit = maxOutputTokens.isNotBlank() && tokenLimit == null
-    val updated = if (invalidTemperature || invalidTokenLimit) null
-    else GenerationSettings(sampling, tokenLimit, historyLength, deepSeekThinking)
+    val length = if (customHistory) {
+        historyCharacters.trim().toIntOrNull()?.let { HistoryLength.customOrNull(it) }
+    } else HistoryLength.fromId(historyPresetId)
+    val updated = if (invalidTemperature || invalidTokenLimit || length == null) null
+    else GenerationSettings(sampling, tokenLimit, length, deepSeekThinking)
     var presetsOpen by rememberSaveable { mutableStateOf(false) }
     if (presetsOpen) {
         GenerationPresetsDialog(
@@ -94,7 +104,10 @@ internal fun GenerationSettingsDialog(
             apply = { selected ->
                 temperature = selected.temperature?.toString().orEmpty()
                 maxOutputTokens = selected.maxOutputTokens?.toString().orEmpty()
-                historyLength = selected.historyLength
+                val selectedLength = selected.historyLength
+                customHistory = selectedLength is HistoryLength.Custom
+                historyPresetId = selectedLength.storedId
+                historyCharacters = if (customHistory) selectedLength.characters.toString() else ""
                 deepSeekThinking = selected.deepSeekThinking
                 presetsOpen = false
             },
@@ -147,20 +160,28 @@ internal fun GenerationSettingsDialog(
                 Column(Modifier.selectableGroup()) {
                     Text(labels.historyLength, style = MaterialTheme.typography.titleSmall)
                     Text(labels.historyLengthHint, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    for (length in HistoryLength.entries) {
-                        val selected = historyLength == length
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
-                                selected = selected, enabled = !saving, role = Role.RadioButton,
-                                onClick = { historyLength = length },
-                            ),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = selected, onClick = null, enabled = !saving)
-                            Text(labels.historyOption(length), Modifier.padding(start = 12.dp))
+                    for (preset in HistoryLength.presets) {
+                        HistoryLengthChoice(labels.historyOption(preset), !customHistory && length == preset, enabled = !saving) {
+                            historyPresetId = preset.storedId
+                            customHistory = false
                         }
                     }
+                    HistoryLengthChoice(labels.customHistory, customHistory, enabled = !saving) {
+                        if (historyCharacters.isEmpty()) historyCharacters = HistoryLength.fromId(historyPresetId).characters.toString()
+                        customHistory = true
+                    }
                 }
+                if (customHistory) OutlinedTextField(
+                    value = historyCharacters,
+                    onValueChange = { historyCharacters = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !saving,
+                    label = { Text(labels.historyCharacters) },
+                    supportingText = { Text(labels.historyCharactersRange) },
+                    isError = length == null,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
@@ -174,6 +195,19 @@ internal fun GenerationSettingsDialog(
             TextButton(onClick = onDismiss, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.cancel) }
         },
     )
+}
+
+@Composable
+private fun HistoryLengthChoice(label: String, selected: Boolean, enabled: Boolean, select: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
+            selected = selected, enabled = enabled, role = Role.RadioButton, onClick = select,
+        ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null, enabled = enabled)
+        Text(label, Modifier.padding(start = 12.dp))
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

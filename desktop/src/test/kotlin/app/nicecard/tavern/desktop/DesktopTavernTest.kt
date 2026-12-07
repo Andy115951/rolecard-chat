@@ -3349,6 +3349,51 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun customHistoryPreviewMatchesTheRequestAndSurvivesReopening() = runBlocking<Unit> {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val newest = "Which door can we open?"
+        val source = store.create(ChatBackup(null, listOf(
+            ChatTurn("user", "An old fictional note."),
+            ChatTurn("assistant", "Excluded fictional note.", excludedFromContext = true),
+            ChatTurn("assistant", "Fictional beginning " + "x".repeat(1_400) + " and a useful ending."),
+            ChatTurn("user", newest),
+        )))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val connection = ModelConnection(server.url("/v1"), "fixture-model", "fake-fixture-key")
+                val tavern = DesktopTavern(scope, store, TestConnections(connection))
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(source.summary.id)).join()
+                val settings = GenerationSettings(historyLength = HistoryLength.Custom(1_000))
+                tavern.changeGenerationSettings(settings) {}
+                val ready = withTimeout(5_000) {
+                    tavern.state.first { !it.busy && it.active?.backup?.generationSettings == settings }
+                }
+
+                val preview = tavern.requestPreview(ready, ChatPreviewAction.Retry)
+                assertEquals(1, preview.history.omittedByLimit)
+                assertEquals(1, preview.history.excludedByUser)
+                assertTrue(preview.history.shortenedOldest)
+                assertEquals(0, server.requestCount)
+
+                server.enqueue(stream("The brass door."))
+                tavern.send(ReplyAction.Retry)
+                val request = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+                val messages = JSONObject(request.body.readUtf8()).getJSONArray("messages")
+                assertEquals(preview.messages.map { it.content },
+                    List(messages.length()) { messages.getJSONObject(it).getString("content") })
+                withTimeout(5_000) {
+                    tavern.state.first { it.partial == null && it.active?.backup?.turns?.lastOrNull()?.content == "The brass door." }
+                }
+                assertEquals(settings, store.open(source.summary.id).backup.generationSettings)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun pinsArchivesAndRestoresAConversationWithItsDraftAndReplyAlternatives() = runBlocking {
         val root = temporary.newFolder().toPath()
         val storage = DesktopStorage(root.resolve("conversations"))

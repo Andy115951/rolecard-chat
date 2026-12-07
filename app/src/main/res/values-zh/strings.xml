@@ -224,6 +224,11 @@
     <string name="preview_world_info">查看带入的世界书条目（%1$d）</string>
     <string name="preview_hide_world_info">收起带入的世界书条目（%1$d）</string>
     <string name="preview_no_world_info">本次请求未带入世界书条目</string>
+    <string name="preview_history_limit">历史上限 · %1$,d 字符</string>
+    <string name="preview_history_omitted">因长度上限省略的旧消息 · %1$d 条</string>
+    <string name="preview_history_excluded">你手动排除的消息 · %1$d 条</string>
+    <string name="preview_history_shortened">最早保留的消息已截去开头。</string>
+    <string name="preview_history_latest">最近一条消息超出上限，仍完整保留。</string>
     <string name="preview_untitled_entry">未命名条目</string>
     <string name="preview_world_keyword">关键词命中</string>
     <string name="preview_world_recursive">由其他条目触发</string>
@@ -264,6 +269,9 @@
     <string name="generation_history_short">短 · %1$,d 字符</string>
     <string name="generation_history_standard">标准 · %1$,d 字符</string>
     <string name="generation_history_extended">长 · %1$,d 字符</string>
+    <string name="generation_history_custom">自定义</string>
+    <string name="generation_history_characters">历史字符上限</string>
+    <string name="generation_history_characters_range">请输入 %1$,d 到 %2$,d 之间的整数。</string>
     <string name="error_generation_save">无法保存生成设置。</string>
     <string name="error_generation_rejected">模型拒绝了请求。请检查它支持的生成参数，或使用模型默认值。</string>
     <string name="error_output_limit">模型达到输出上限时还未返回正文。请提高上限，或使用模型默认值。</string>

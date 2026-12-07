@@ -2083,12 +2083,25 @@ private fun ColumnScope.ChatPane(
                     LoreActivation.Recursive -> tr("Triggered by other entries", "由其他条目触发")
                 }
             },
+            historyLimit = {
+                val count = NumberFormat.getIntegerInstance().format(it)
+                tr("History limit · $count characters", "历史上限 · $count 字符")
+            },
+            omittedHistory = { tr("Older messages omitted by length · $it", "因长度上限省略的旧消息 · $it 条") },
+            excludedHistory = { tr("Messages you excluded · $it", "你手动排除的消息 · $it 条") },
+            shortenedHistory = tr("The earliest included message was shortened.", "最早保留的消息已截去开头。"),
+            oversizedLatest = tr("The latest message exceeds the limit and is kept in full.", "最近一条消息超出上限，仍完整保留。"),
+            adjustHistory = tr("Generation settings", "生成设置"),
             unavailable = tr("Couldn’t prepare this request preview.", "无法准备此请求预览。"),
             close = tr("Close", "关闭"),
         ),
         actions = previewActions,
         load = { tavern.requestPreview(state, it) },
         close = { requestPreviewOpen = false },
+        adjustHistory = {
+            requestPreviewOpen = false
+            generationOpen = true
+        },
         imagePreview = { image ->
             ChatImagePreview(image, tr("Attached image", "已添加的图片"), ::decodeChatImage, Modifier.size(88.dp),
                 openLabel = openImageLabel, onOpen = { viewedImage = image })
@@ -2524,9 +2537,17 @@ private fun generationSettingsLabels(forNewChats: Boolean, connection: ModelConn
             HistoryLength.Short -> tr("Short", "短")
             HistoryLength.Standard -> tr("Standard", "标准")
             HistoryLength.Extended -> tr("Extended", "长")
+            is HistoryLength.Custom -> tr("Custom", "自定义")
         }
         val characters = NumberFormat.getIntegerInstance().format(length.characters)
         tr("$title · $characters chars", "$title · $characters 字符")
+    },
+    customHistory = tr("Custom", "自定义"),
+    historyCharacters = tr("History character limit", "历史字符上限"),
+    historyCharactersRange = NumberFormat.getIntegerInstance().let { format ->
+        val min = format.format(HistoryLength.MIN_CUSTOM_CHARACTERS)
+        val max = format.format(HistoryLength.MAX_CUSTOM_CHARACTERS)
+        tr("Enter a whole number from $min to $max.", "请输入 $min 到 $max 之间的整数。")
     },
     save = tr("Save", "保存"),
     cancel = tr("Cancel", "取消"),

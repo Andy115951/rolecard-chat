@@ -1,14 +1,38 @@
 package app.nicecard.tavern
 
-enum class HistoryLength(val id: String, val characters: Int) {
-    Short("short", 12_000),
-    Standard("standard", 24_000),
-    Extended("extended", 48_000);
+sealed class HistoryLength(val characters: Int) {
+    data object Short : HistoryLength(12_000)
+    data object Standard : HistoryLength(24_000)
+    data object Extended : HistoryLength(48_000)
+    data class Custom(val limit: Int) : HistoryLength(limit) {
+        init {
+            require(limit in MIN_CUSTOM_CHARACTERS..MAX_CUSTOM_CHARACTERS)
+        }
+    }
 
-    val storedId: String? get() = id.takeUnless { this == Standard }
+    val storedId: String?
+        get() = when (this) {
+            Short -> "short"
+            Standard -> null
+            Extended -> "extended"
+            is Custom -> CUSTOM_PREFIX + limit
+        }
 
     companion object {
-        fun fromId(id: String?): HistoryLength = entries.firstOrNull { it.id == id } ?: Standard
+        const val MIN_CUSTOM_CHARACTERS = 1_000
+        const val MAX_CUSTOM_CHARACTERS = 256_000
+        private const val CUSTOM_PREFIX = "custom:"
+        val presets by lazy { listOf(Short, Standard, Extended) }
+
+        fun fromId(id: String?): HistoryLength = when (id) {
+            "short" -> Short
+            "extended" -> Extended
+            else -> id?.takeIf { it.startsWith(CUSTOM_PREFIX) }
+                ?.removePrefix(CUSTOM_PREFIX)?.toIntOrNull()?.let(::customOrNull) ?: Standard
+        }
+
+        fun customOrNull(characters: Int): Custom? =
+            if (characters in MIN_CUSTOM_CHARACTERS..MAX_CUSTOM_CHARACTERS) Custom(characters) else null
     }
 }
 

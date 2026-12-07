@@ -2397,12 +2397,22 @@ private fun ConversationScreen(
                     LoreActivation.Recursive -> R.string.preview_world_recursive
                 })
             },
+            historyLimit = { stringResource(R.string.preview_history_limit, it) },
+            omittedHistory = { stringResource(R.string.preview_history_omitted, it) },
+            excludedHistory = { stringResource(R.string.preview_history_excluded, it) },
+            shortenedHistory = stringResource(R.string.preview_history_shortened),
+            oversizedLatest = stringResource(R.string.preview_history_latest),
+            adjustHistory = stringResource(R.string.generation_settings),
             unavailable = stringResource(R.string.preview_unavailable),
             close = stringResource(R.string.preview_close),
         ),
         actions = previewActions,
         load = { tavern.requestPreview(state, it) },
         close = { requestPreviewOpen = false },
+        adjustHistory = {
+            requestPreviewOpen = false
+            generationOpen = true
+        },
         imagePreview = { image ->
             ChatImagePreview(image, stringResource(R.string.chat_image), ::decodeChatImage, Modifier.size(88.dp),
                 openLabel = openImageLabel, onOpen = { viewedImage = image })
@@ -3059,9 +3069,15 @@ private fun generationSettingsLabels(forNewChats: Boolean, connection: ModelConn
             HistoryLength.Short -> R.string.generation_history_short
             HistoryLength.Standard -> R.string.generation_history_standard
             HistoryLength.Extended -> R.string.generation_history_extended
+            is HistoryLength.Custom -> R.string.generation_history_custom
         }
         stringResource(label, length.characters)
     },
+    customHistory = stringResource(R.string.generation_history_custom),
+    historyCharacters = stringResource(R.string.generation_history_characters),
+    historyCharactersRange = stringResource(
+        R.string.generation_history_characters_range, HistoryLength.MIN_CUSTOM_CHARACTERS, HistoryLength.MAX_CUSTOM_CHARACTERS,
+    ),
     save = stringResource(R.string.save_chat_title),
     cancel = stringResource(R.string.cancel),
     deepSeekThinking = if (connection?.supportsDeepSeekThinking == true) DeepSeekThinkingLabels(

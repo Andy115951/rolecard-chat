@@ -200,7 +200,7 @@ Choose **Message actions → Bookmark message** to save your place. Open **More 
 
 New messages and edits to user messages support up to 24,000 characters. Any shortened history is marked in the request. The original messages stay in your conversation and exports.
 
-In **More → Chat settings → Generation settings**, choose Short, Standard, or Extended to send up to 12,000, 24,000, or 48,000 characters of recent chat history. Standard is the default. The latest message is sent in full even when it exceeds the selected range. The choice carries over to branches and ZIP backups. Longer history can use more input tokens.
+In **More → Chat settings → Generation settings**, choose Short, Standard, or Extended for 12,000, 24,000, or 48,000 characters of recent chat history. Choose **Custom** to set a limit from 1,000 to 256,000 characters. Standard is the default. The latest eligible message is sent in full, even when it exceeds the limit. The choice carries over to branches, ZIP backups, and saved generation presets. Longer history can use more input tokens.
 
 Open **More → Chat settings → Conversation memory** to keep important notes in the model’s context as the chat grows. **Draft from chat** sends recent messages and the notes in the editor to this chat’s model in a separate request. Review and edit the result, then choose **Save** to use it. You can save up to 4,000 characters in each chat. Save an empty field to clear the notes. ZIP backups include them, and a conversation branch starts with its own copy.
 
@@ -213,6 +213,8 @@ After adding a message or bookmarks to memory, choose **Condense into memory** t
 Choose **More → Chat settings → Reply instructions** to set the language, tone, or format of replies in a free chat or character chat. The saved instructions apply to future replies in this chat. You can enter up to 2,000 characters or save an empty field to clear them. Branches and ZIP backups carry their own copy.
 
 Choose **More → Chat settings → Request preview** to see the messages prepared for the model, including the current draft, matched world info and the history that fits your settings. Expand **Show included world info** to see which entries made it into the request, their source, and what triggered them. Use the action menu at the top to switch between sending the draft, replying to the last message, generating the next reply, regenerating, or continuing, when available. Regenerating and continuing preview the character settings used for the latest reply. Opening or switching previews keeps your draft on the device.
+
+The preview shows the history limit, how many older messages were omitted, and whether the earliest included message was shortened. It also shows how many messages you excluded explicitly. When the limit affects the request, open **Generation settings** from the preview to adjust it.
 
 ## Run the macOS preview
 

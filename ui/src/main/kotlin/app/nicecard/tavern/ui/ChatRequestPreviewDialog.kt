@@ -49,6 +49,12 @@ internal data class ChatRequestPreviewLabels(
     val attachedWorldInfo: String,
     val untitledEntry: String,
     val activation: @Composable (LoreActivation) -> String,
+    val historyLimit: @Composable (Int) -> String,
+    val omittedHistory: @Composable (Int) -> String,
+    val excludedHistory: @Composable (Int) -> String,
+    val shortenedHistory: String,
+    val oversizedLatest: String,
+    val adjustHistory: String,
     val unavailable: String,
     val close: String,
 )
@@ -59,6 +65,7 @@ internal fun ChatRequestPreviewDialog(
     actions: List<ChatPreviewAction>,
     load: suspend (ChatPreviewAction) -> ChatRequestPreview,
     close: () -> Unit,
+    adjustHistory: () -> Unit,
     imagePreview: @Composable (ChatImage) -> Unit,
 ) {
     if (actions.isEmpty()) return
@@ -90,6 +97,21 @@ internal fun ChatRequestPreviewDialog(
                             else Text(labels.unavailable, color = MaterialTheme.colorScheme.error)
                         }
                         return@LazyColumn
+                    }
+                    item {
+                        val history = data.history
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(labels.historyLimit(history.characterLimit), style = MaterialTheme.typography.titleSmall)
+                            if (history.omittedByLimit > 0) Text(labels.omittedHistory(history.omittedByLimit))
+                            if (history.shortenedOldest) Text(labels.shortenedHistory)
+                            if (history.latestExceedsLimit) Text(labels.oversizedLatest)
+                            if (history.excludedByUser > 0) Text(labels.excludedHistory(history.excludedByUser))
+                            if (history.omittedByLimit > 0 || history.shortenedOldest || history.latestExceedsLimit) {
+                                TextButton(onClick = adjustHistory, modifier = Modifier.heightIn(min = 48.dp)) {
+                                    Text(labels.adjustHistory)
+                                }
+                            }
+                        }
                     }
                     val entries = data.worldInfo
                     if (entries != null) {
