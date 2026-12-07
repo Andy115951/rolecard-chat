@@ -172,6 +172,7 @@ import app.nicecard.tavern.ui.ChatModelLabels
 import app.nicecard.tavern.ui.ChatModelPicker
 import app.nicecard.tavern.ui.DefaultModelPicker
 import app.nicecard.tavern.ui.ConnectionFormFields
+import app.nicecard.tavern.ui.ConnectionModelOptions
 import app.nicecard.tavern.ui.ConnectionStreamingToggle
 import app.nicecard.tavern.ui.ConnectionTestControls
 import app.nicecard.tavern.ui.CharacterDialog
@@ -3402,6 +3403,8 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
     }
     fun validateModel() = validation.show(ModelConnection.inputError(address, model, apiKey, existingKey))
     val checking = state.connectionTest == ConnectionTest.Checking
+    var modelOptionsOpen by rememberSaveable { mutableStateOf(false) }
+    val showModelOptions = modelOptionsOpen || forChat || state.profiles.entries.isNotEmpty() || provider.hasEditableAddress
     DisposableEffect(tavern) {
         onDispose(tavern::resetConnectionTest)
     }
@@ -3411,7 +3414,7 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
     ) {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(if (showModelOptions) 16.dp else 12.dp),
         ) {
             TextButton(onClick = tavern::dismissConnection, enabled = !state.working, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.back))
@@ -3421,11 +3424,6 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                 style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Serif),
             )
             Text(stringResource(if (forChat) R.string.chat_connection_hint else R.string.connection_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (!forChat && state.pendingSend == null) TextButton(
-                onClick = { defaultsOpen = true },
-                enabled = !state.working && !checking,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) { Text(stringResource(R.string.new_chat_generation)) }
             ExposedDropdownMenuBox(
                 expanded = menuOpen,
                 onExpandedChange = { menuOpen = it },
@@ -3440,7 +3438,7 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                     label = { Text(stringResource(R.string.model_provider)) },
                     singleLine = true,
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = menuOpen) },
-                    supportingText = if (provider.hasEditableAddress) null else {
+                    supportingText = if (!showModelOptions || provider.hasEditableAddress) null else {
                         { Text(address, style = MaterialTheme.typography.bodySmall, maxLines = 2) }
                     },
                 )
@@ -3484,6 +3482,7 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                 model = model,
                 apiKey = apiKey,
                 customAddress = provider.hasEditableAddress,
+                showModel = showModelOptions,
                 enabled = !state.working,
                 validation = validation,
                 addressLabel = stringResource(R.string.api_url),
@@ -3524,28 +3523,42 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                 fallbackMessage = { stringResource(R.string.remove_connection_fallback, it) },
                 remove = tavern::removeConnection,
             )
-            ModelCatalogPicker(
-                labels = ModelCatalogLabels(
-                    browse = stringResource(R.string.find_models),
-                    title = stringResource(R.string.choose_model),
-                    loading = stringResource(R.string.loading_models),
-                    search = stringResource(R.string.search_models),
-                    noMatches = stringResource(R.string.no_matching_models),
-                    close = stringResource(R.string.close_models),
-                ),
-                enabled = !state.working && !checking,
-                canOpen = { validation.show(ModelEndpoint.inputError(address, apiKey, existingKey)) },
-                load = { tavern.listModels(address, apiKey) },
-                failureText = { stringResource(it.message()) },
-                select = { model = it; resetValidation() },
-            )
-            ConnectionStreamingToggle(
-                checked = streamReplies,
-                enabled = !state.working && !checking,
-                label = stringResource(R.string.connection_stream_replies),
-                hint = stringResource(R.string.connection_stream_replies_hint),
-                change = { streamingOverride = it; resetValidation() },
-            )
+            if (showModelOptions) {
+                ModelCatalogPicker(
+                    labels = ModelCatalogLabels(
+                        browse = stringResource(R.string.find_models),
+                        title = stringResource(R.string.choose_model),
+                        loading = stringResource(R.string.loading_models),
+                        search = stringResource(R.string.search_models),
+                        noMatches = stringResource(R.string.no_matching_models),
+                        close = stringResource(R.string.close_models),
+                    ),
+                    enabled = !state.working && !checking,
+                    canOpen = { validation.show(ModelEndpoint.inputError(address, apiKey, existingKey)) },
+                    load = { tavern.listModels(address, apiKey) },
+                    failureText = { stringResource(it.message()) },
+                    select = { model = it; resetValidation() },
+                )
+                ConnectionStreamingToggle(
+                    checked = streamReplies,
+                    enabled = !state.working && !checking,
+                    label = stringResource(R.string.connection_stream_replies),
+                    hint = stringResource(R.string.connection_stream_replies_hint),
+                    change = { streamingOverride = it; resetValidation() },
+                )
+                if (!forChat && state.pendingSend == null) TextButton(
+                    onClick = { defaultsOpen = true },
+                    enabled = !state.working && !checking,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(stringResource(R.string.new_chat_generation)) }
+            } else {
+                ConnectionModelOptions(
+                    label = stringResource(R.string.connection_model_options),
+                    model = model,
+                    enabled = !state.working,
+                    onOpen = { modelOptionsOpen = true },
+                )
+            }
             state.error?.let { InlineError(it) }
             ConnectionTestControls(
                 buttonLabel = stringResource(if (checking) R.string.connection_testing else R.string.test_connection),

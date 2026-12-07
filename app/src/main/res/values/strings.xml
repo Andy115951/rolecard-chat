@@ -690,6 +690,7 @@
     <string name="connection_test_passed">The model returned a reply.</string>
     <string name="connection_test_timeout">The model took too long to reply. Try again or choose another model.</string>
     <string name="connection_test_reply">The service didn’t return a usable reply. Check the model ID or try again.</string>
+    <string name="connection_model_options">Model options</string>
     <string name="model_provider">Provider</string>
     <string name="saved_connections">Saved models</string>
     <string name="remove_connection">Remove saved model</string>

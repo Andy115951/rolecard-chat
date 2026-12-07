@@ -688,6 +688,7 @@
     <string name="connection_test_passed">模型已返回回复。</string>
     <string name="connection_test_timeout">等待模型回复超时。可以重试或选择其他模型。</string>
     <string name="connection_test_reply">服务没有返回可用的回复。请检查模型 ID 或重试。</string>
+    <string name="connection_model_options">模型选项</string>
     <string name="model_provider">供应商</string>
     <string name="saved_connections">已保存的模型</string>
     <string name="remove_connection">移除已保存的模型</string>

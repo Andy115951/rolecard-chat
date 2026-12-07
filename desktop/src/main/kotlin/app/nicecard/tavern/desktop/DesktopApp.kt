@@ -195,6 +195,7 @@ import app.nicecard.tavern.ui.ChatModelLabels
 import app.nicecard.tavern.ui.ChatModelPicker
 import app.nicecard.tavern.ui.DefaultModelPicker
 import app.nicecard.tavern.ui.ConnectionFormFields
+import app.nicecard.tavern.ui.ConnectionModelOptions
 import app.nicecard.tavern.ui.ConnectionStreamingToggle
 import app.nicecard.tavern.ui.ConnectionTestControls
 import app.nicecard.tavern.ui.CharacterDialog
@@ -2797,6 +2798,8 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
     var menu by remember { mutableStateOf(false) }
     var defaultsOpen by remember { mutableStateOf(false) }
     val checking = state.connectionTest == ConnectionTest.Checking
+    var modelOptionsOpen by remember { mutableStateOf(false) }
+    val showModelOptions = modelOptionsOpen || forChat || state.profiles.entries.isNotEmpty() || preset.hasEditableAddress
     val validation = rememberConnectionFormValidation()
     val existingKey = state.profiles.forAddress(address)?.takeIf { it.apiKey.isNotEmpty() }
     val localAddress = ModelEndpoint.isLocalAddress(address)
@@ -2821,11 +2824,6 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                if (!forChat && state.pending == null) TextButton(
-                    onClick = { defaultsOpen = true },
-                    enabled = !state.busy && !checking,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) { Text(tr("New chat defaults", "新会话默认设置")) }
                 Column {
                     FilledTonalButton(onClick = { menu = true }, enabled = !state.busy) { Text(providerName(preset)) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -2859,12 +2857,13 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                         streamingOverride = null
                     },
                 )
-                if (!preset.hasEditableAddress) Text(address, style = MaterialTheme.typography.bodySmall)
+                if (showModelOptions && !preset.hasEditableAddress) Text(address, style = MaterialTheme.typography.bodySmall)
                 ConnectionFormFields(
                     address = address,
                     model = model,
                     apiKey = key,
                     customAddress = preset.hasEditableAddress,
+                    showModel = showModelOptions,
                     enabled = !state.busy,
                     validation = validation,
                     addressLabel = tr("Server address", "服务地址"),
@@ -2918,28 +2917,42 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                     remove = tavern::removeConnection,
                 )
                 state.connectionNotice?.let { Text(it) }
-                ModelCatalogPicker(
-                    labels = ModelCatalogLabels(
-                        browse = tr("Find models", "查找模型"),
-                        title = tr("Choose a model", "选择模型"),
-                        loading = tr("Loading models from the service…", "正在从服务获取模型…"),
-                        search = tr("Search model IDs", "搜索模型 ID"),
-                        noMatches = tr("No models match your search.", "没有匹配的模型。"),
-                        close = tr("Close", "关闭"),
-                    ),
-                    enabled = !state.busy && !checking,
-                    canOpen = { validation.show(ModelEndpoint.inputError(address, key, existingKey)) },
-                    load = { tavern.listModels(address, key) },
-                    failureText = { it.message() },
-                    select = { model = it; resetValidation() },
-                )
-                ConnectionStreamingToggle(
-                    checked = streamReplies,
-                    enabled = !state.busy && !checking,
-                    label = tr("Stream replies", "流式显示回复"),
-                    hint = tr("Turn off to wait for the complete reply.", "关闭后，等模型生成完再显示整段回复。"),
-                    change = { streamingOverride = it; resetValidation() },
-                )
+                if (showModelOptions) {
+                    ModelCatalogPicker(
+                        labels = ModelCatalogLabels(
+                            browse = tr("Find models", "查找模型"),
+                            title = tr("Choose a model", "选择模型"),
+                            loading = tr("Loading models from the service…", "正在从服务获取模型…"),
+                            search = tr("Search model IDs", "搜索模型 ID"),
+                            noMatches = tr("No models match your search.", "没有匹配的模型。"),
+                            close = tr("Close", "关闭"),
+                        ),
+                        enabled = !state.busy && !checking,
+                        canOpen = { validation.show(ModelEndpoint.inputError(address, key, existingKey)) },
+                        load = { tavern.listModels(address, key) },
+                        failureText = { it.message() },
+                        select = { model = it; resetValidation() },
+                    )
+                    ConnectionStreamingToggle(
+                        checked = streamReplies,
+                        enabled = !state.busy && !checking,
+                        label = tr("Stream replies", "流式显示回复"),
+                        hint = tr("Turn off to wait for the complete reply.", "关闭后，等模型生成完再显示整段回复。"),
+                        change = { streamingOverride = it; resetValidation() },
+                    )
+                    if (!forChat && state.pending == null) TextButton(
+                        onClick = { defaultsOpen = true },
+                        enabled = !state.busy && !checking,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(tr("New chat defaults", "新会话默认设置")) }
+                } else {
+                    ConnectionModelOptions(
+                        label = tr("Model options", "模型选项"),
+                        model = model,
+                        enabled = !state.busy,
+                        onOpen = { modelOptionsOpen = true },
+                    )
+                }
                 state.feedback?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 ConnectionTestControls(
                     buttonLabel = if (checking) tr("Testing…", "正在测试…") else tr("Test connection", "测试连接"),

@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +28,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.nicecard.tavern.ConnectionField
 import app.nicecard.tavern.ConnectionInputError
@@ -63,6 +65,7 @@ internal fun ConnectionFormFields(
     model: String,
     apiKey: String,
     customAddress: Boolean,
+    showModel: Boolean,
     enabled: Boolean,
     validation: ConnectionFormValidation,
     addressLabel: String,
@@ -101,16 +104,6 @@ internal fun ConnectionFormFields(
         supportingText = support(ConnectionField.Address),
     )
     OutlinedTextField(
-        value = model,
-        onValueChange = changeModel,
-        modifier = validation.anchor(ConnectionField.Model).fillMaxWidth(),
-        enabled = enabled,
-        singleLine = true,
-        label = { Text(modelLabel) },
-        isError = validation.error?.field == ConnectionField.Model,
-        supportingText = support(ConnectionField.Model),
-    )
-    OutlinedTextField(
         value = apiKey,
         onValueChange = changeKey,
         modifier = validation.anchor(ConnectionField.ApiKey).fillMaxWidth(),
@@ -122,6 +115,31 @@ internal fun ConnectionFormFields(
         isError = validation.error?.field == ConnectionField.ApiKey,
         supportingText = support(ConnectionField.ApiKey, keyHint),
     )
+    if (showModel) OutlinedTextField(
+        value = model,
+        onValueChange = changeModel,
+        modifier = validation.anchor(ConnectionField.Model).fillMaxWidth(),
+        enabled = enabled,
+        singleLine = true,
+        label = { Text(modelLabel) },
+        isError = validation.error?.field == ConnectionField.Model,
+        supportingText = support(ConnectionField.Model),
+    )
+}
+
+@Composable
+internal fun ConnectionModelOptions(
+    label: String,
+    model: String,
+    enabled: Boolean,
+    onOpen: () -> Unit,
+) {
+    TextButton(onClick = onOpen, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+        Column {
+            Text(label)
+            Text(model, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
 }
 
 @Composable
