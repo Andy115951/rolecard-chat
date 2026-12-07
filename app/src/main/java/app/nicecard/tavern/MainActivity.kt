@@ -1874,7 +1874,7 @@ private fun ConversationScreen(
                                 MessageImagePreviews(
                                     images, if (compactHeight) 104.dp else 168.dp,
                                     label = { index -> stringResource(R.string.chat_image_position, index + 1) },
-                                    decode = ::decodeChatImage, openLabel = openImageLabel,
+                                    decode = ::decodeChatThumbnail, openLabel = openImageLabel,
                                     onOpen = { focus.clearFocus(); viewedImage = it },
                                 )
                             }
@@ -2119,8 +2119,8 @@ private fun ConversationScreen(
                     remove = { index -> tavern.removeDraftImage(chat.conversation.id, index) },
                     preview = { index, image ->
                         ChatImagePreview(
-                            image, stringResource(R.string.chat_image_position, index + 1), ::decodeChatImage,
-                            Modifier.size(if (compactHeight) 48.dp else 56.dp), openLabel = openImageLabel,
+                            image, stringResource(R.string.chat_image_position, index + 1), ::decodeChatThumbnail,
+                            edge = if (compactHeight) 48.dp else 56.dp, openLabel = openImageLabel,
                             onOpen = { focus.clearFocus(); viewedImage = image },
                         )
                     },
@@ -2346,7 +2346,7 @@ private fun ConversationScreen(
         content = { chat.messages[it].content },
         image = { chat.messages[it].image },
         imageLabel = stringResource(R.string.chat_image),
-        decodeImage = ::decodeChatImage,
+        decodeImage = ::decodeChatThumbnail,
         close = { bookmarksOpen = false },
         select = { index ->
             bookmarksOpen = false
@@ -2542,7 +2542,7 @@ private fun ConversationScreen(
         },
         manageContext = if (turns.isEmpty()) null else ({ managingMessageContext = true }),
         imagePreview = { image ->
-            ChatImagePreview(image, stringResource(R.string.chat_image), ::decodeChatImage, Modifier.size(88.dp),
+            ChatImagePreview(image, stringResource(R.string.chat_image), ::decodeChatThumbnail, edge = 88.dp,
                 openLabel = openImageLabel, onOpen = { viewedImage = image })
         },
     )
@@ -2943,7 +2943,7 @@ private fun ConversationScreen(
                     invalidFile = stringResource(R.string.error_chat_image),
                     emptyMessage = stringResource(R.string.edited_message_needs_content),
                 ),
-                ::decodeChatImage,
+                ::decodeChatThumbnail,
             ) { index ->
                 focus.clearFocus()
                 imageToReplace = index

@@ -1525,7 +1525,7 @@ private fun ColumnScope.ChatPane(
                         MessageImagePreviews(
                             images, if (compactHeight) 104.dp else 168.dp,
                             label = { index -> tr("Attached image ${index + 1}", "已添加的图片 ${index + 1}") },
-                            decode = ::decodeChatImage, openLabel = openImageLabel,
+                            decode = ::decodeChatThumbnail, openLabel = openImageLabel,
                             onOpen = { focus.clearFocus(); viewedImage = it },
                         )
                     }
@@ -1735,8 +1735,8 @@ private fun ColumnScope.ChatPane(
                 remove = { index -> tavern.removeDraftImage(active.summary.id, index) },
                 preview = { index, image ->
                     ChatImagePreview(
-                        image, tr("Attached image ${index + 1}", "已添加的图片 ${index + 1}"), ::decodeChatImage,
-                        Modifier.size(if (compactHeight) 48.dp else 56.dp), openLabel = openImageLabel,
+                        image, tr("Attached image ${index + 1}", "已添加的图片 ${index + 1}"), ::decodeChatThumbnail,
+                        edge = if (compactHeight) 48.dp else 56.dp, openLabel = openImageLabel,
                         onOpen = { focus.clearFocus(); viewedImage = image },
                     )
                 },
@@ -1978,7 +1978,7 @@ private fun ColumnScope.ChatPane(
                         invalidFile = tr("Choose a readable PNG or JPEG up to 20 MB.", "请选择不超过 20 MB 的 PNG 或 JPEG 图片。"),
                         emptyMessage = tr("Enter a message or add an image.", "请输入消息或添加图片。"),
                     ),
-                    ::decodeChatImage,
+                    ::decodeChatThumbnail,
                 ) { index ->
                     focus.clearFocus()
                     val filter = FileNameExtensionFilter(tr("Images (PNG, JPEG)", "图片（PNG、JPEG）"), "png", "jpg", "jpeg")
@@ -2042,7 +2042,7 @@ private fun ColumnScope.ChatPane(
         content = { turns[it].content },
         image = { turns[it].images.firstOrNull() },
         imageLabel = tr("Attached image", "已添加的图片"),
-        decodeImage = ::decodeChatImage,
+        decodeImage = ::decodeChatThumbnail,
         close = { bookmarksOpen = false },
         select = { index ->
             bookmarksOpen = false
@@ -2243,7 +2243,7 @@ private fun ColumnScope.ChatPane(
         },
         manageContext = if (turns.isEmpty()) null else ({ managingMessageContext = true }),
         imagePreview = { image ->
-            ChatImagePreview(image, tr("Attached image", "已添加的图片"), ::decodeChatImage, Modifier.size(88.dp),
+            ChatImagePreview(image, tr("Attached image", "已添加的图片"), ::decodeChatThumbnail, edge = 88.dp,
                 openLabel = openImageLabel, onOpen = { viewedImage = image })
         },
     )

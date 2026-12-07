@@ -70,6 +70,7 @@ internal fun ChatHistory(
 ) {
     val scope = rememberCoroutineScope()
     val markdown = remember(state) { ChatMarkdownCache() }
+    val thumbnails = remember(state) { ChatThumbnailCache() }
     val currentMessageCount by rememberUpdatedState(messageCount)
     val savePosition by rememberUpdatedState(saveReadingPosition)
     LaunchedEffect(state, recordReadingPosition) {
@@ -89,7 +90,10 @@ internal fun ChatHistory(
         if (sendingOrReplying) state.scrollToItem(0)
     }
     Box(modifier) {
-        CompositionLocalProvider(LocalChatMarkdownCache provides markdown) {
+        CompositionLocalProvider(
+            LocalChatMarkdownCache provides markdown,
+            LocalChatThumbnailCache provides thumbnails,
+        ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 state = state,

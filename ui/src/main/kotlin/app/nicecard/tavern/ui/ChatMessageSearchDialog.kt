@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -193,7 +192,7 @@ internal fun BookmarkedMessagesDialog(
     content: (Int) -> String,
     image: (Int) -> ChatImage?,
     imageLabel: String,
-    decodeImage: (ChatImage) -> ImageBitmap?,
+    decodeImage: (ChatImage, Int) -> ImageBitmap?,
     close: () -> Unit,
     select: (Int) -> Unit,
     memoryLabels: BookmarkMemoryLabels,
@@ -251,7 +250,7 @@ internal fun BookmarkedMessagesDialog(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     // The bookmark row navigates to the message, including when its image is tapped.
-                                    ChatImagePreview(picture, imageLabel, decodeImage, Modifier.size(64.dp))
+                                    ChatImagePreview(picture, imageLabel, decodeImage, edge = 64.dp)
                                     if (message.isNotBlank()) BookmarkExcerpt(message)
                                 }
                             }

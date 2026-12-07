@@ -37,7 +37,9 @@ internal fun decodeCardPortrait(bytes: ByteArray): ImageBitmap? {
     return decodePhoto(portrait, 256)
 }
 
-internal fun decodeChatImage(image: ChatImage): ImageBitmap? = decodePhoto(image.jpeg(), MAX_CHAT_IMAGE_EDGE)
+internal fun decodeChatImage(image: ChatImage): ImageBitmap? = decodeChatThumbnail(image, MAX_CHAT_IMAGE_EDGE)
+
+internal fun decodeChatThumbnail(image: ChatImage, edge: Int): ImageBitmap? = decodePhoto(image.jpeg(), edge)
 
 private fun decodePhoto(bytes: ByteArray, edge: Int): ImageBitmap? {
     return try {

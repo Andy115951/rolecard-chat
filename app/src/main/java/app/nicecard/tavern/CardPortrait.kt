@@ -58,9 +58,11 @@ internal fun encodeSelectedChatImage(bytes: ByteArray): ChatImage =
         }
     }
 
-internal fun decodeChatImage(image: ChatImage): ImageBitmap? {
+internal fun decodeChatImage(image: ChatImage): ImageBitmap? = decodeChatThumbnail(image, MAX_CHAT_IMAGE_EDGE)
+
+internal fun decodeChatThumbnail(image: ChatImage, edge: Int): ImageBitmap? {
     val bytes = image.jpeg()
-    return decodeSampledPortrait(MAX_CHAT_IMAGE_EDGE) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, it) }
+    return decodeSampledPortrait(edge) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, it) }
 }
 
 private fun <T> withOrientedPhoto(bytes: ByteArray, maxEdge: Int, use: (Bitmap) -> T): T {

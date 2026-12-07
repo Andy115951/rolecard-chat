@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -112,7 +111,7 @@ internal data class MessageImageEditLabels(
 
 internal fun MessageImageEdit.attachment(
     labels: MessageImageEditLabels,
-    decode: (ChatImage) -> ImageBitmap?,
+    decode: (ChatImage, Int) -> ImageBitmap?,
     choose: (Int?) -> Unit,
 ): EditMessageAttachment = EditMessageAttachment(
     hasImage = images.isNotEmpty(),
@@ -123,7 +122,7 @@ internal fun MessageImageEdit.attachment(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             images.forEachIndexed { index, image ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ChatImagePreview(image, labels.image(index), decode, Modifier.size(64.dp))
+                    ChatImagePreview(image, labels.image(index), decode, edge = 64.dp)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(
                             onClick = { choose(index) }, enabled = enabled && !loading,
