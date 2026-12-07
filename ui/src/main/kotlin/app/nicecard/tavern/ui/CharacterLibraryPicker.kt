@@ -64,6 +64,7 @@ internal data class CharacterListLabels(
     val empty: String,
     val noMatches: String,
     val saved: String,
+    val favorited: String,
     val error: String,
 )
 
@@ -84,6 +85,8 @@ internal data class CharacterLibraryLabels(
     val savedRoles: String,
     val exportCard: String,
     val saveCard: String,
+    val addFavorite: String,
+    val removeFavorite: String,
     val setPortrait: String,
     val worldInfo: String,
     val worldInfoScope: String,
@@ -129,6 +132,7 @@ internal fun <T : Any> CharacterLibraryPicker(
     importHistory: (LibraryCharacter<T>, onOpened: () -> Unit) -> Unit,
     exportCard: (LibraryCharacter<T>) -> Unit,
     saveRecentCard: (LibraryCharacter<T>) -> Unit,
+    setFavorite: (String, Boolean) -> Unit,
     setPortrait: (LibraryCharacter<T>) -> Unit,
     createCard: (CharacterDetails, List<String>) -> Unit,
     editCard: (String, String, CharacterDetails, List<String>?) -> Unit,
@@ -389,6 +393,8 @@ internal fun <T : Any> CharacterLibraryPicker(
                             removalFailed = false
                             saveRecentCard(character)
                         }),
+                        favoriteLabel = if (character.favorite) labels.removeFavorite else labels.addFavorite,
+                        toggleFavorite = if (character.saved) ({ setFavorite(character.id, !character.favorite) }) else null,
                         editWorldInfo = if (character.saved) ({ worldInfoId = character.id }) else null,
                         setPortrait = if (character.saved) ({ setPortrait(character) }) else null,
                         remove = if (character.saved) ({ pendingRemoval = character }) else null,
@@ -502,7 +508,17 @@ internal fun <T : Any> CharacterCardList(
                             val name = if (checked != null && character.speakerName != character.name) {
                                 "${character.speakerName} · ${character.name}"
                             } else character.name
-                            Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (character.favorite) Text(
+                                    "★",
+                                    modifier = Modifier.clearAndSetSemantics { contentDescription = labels.favorited },
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
                             val subtitle = when {
                                 checked != null && character.descriptionPreview.isNotBlank() -> character.descriptionPreview
                                 character.saved -> labels.saved
@@ -618,6 +634,8 @@ private fun CharacterFileMenu(
     editWorldInfo: (() -> Unit)?,
     setPortrait: (() -> Unit)?,
     save: (() -> Unit)?,
+    favoriteLabel: String,
+    toggleFavorite: (() -> Unit)?,
     remove: (() -> Unit)?,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -634,6 +652,11 @@ private fun CharacterFileMenu(
                 text = { Text(labels.setUpChat) },
                 enabled = enabled,
                 onClick = { open = false; setUpChat() },
+            )
+            if (toggleFavorite != null) DropdownMenuItem(
+                text = { Text(favoriteLabel) },
+                enabled = enabled,
+                onClick = { open = false; toggleFavorite() },
             )
             if (showChatHistory != null) DropdownMenuItem(
                 text = { Text(labels.chatHistory) },

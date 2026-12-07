@@ -22,6 +22,7 @@ data class LibraryCharacter<T : Any>(
     val contentId: String = id,
     val speakerName: String = name,
     val descriptionPreview: String = "",
+    val favorite: Boolean = false,
 ) {
     val source: T? get() = sources.firstOrNull()
 }
@@ -74,14 +75,16 @@ class SavedCharacterCards(
         }
     }
 
-    fun restoredCardWriter(destination: () -> SavedCharacterCards): (ByteArray) -> Unit {
+    fun restoredCardWriter(destination: () -> SavedCharacterCards): (ByteArray, Boolean) -> Unit {
         val existing by lazy { contentIndex() }
         val occupiedSlots by lazy { ids().toSet() }
         val imported = mutableSetOf<String>()
-        return { bytes ->
+        return { bytes, favorite ->
             val contentId = characterCardId(bytes)
             if (imported.add(contentId) && !containsContent(contentId, existing)) {
-                destination().writeNew(bytes, contentId, occupiedSlots)
+                val staged = destination()
+                val file = staged.writeNew(bytes, contentId, occupiedSlots)
+                if (favorite) Files.createFile(favoriteMarker(file))
             }
         }
     }
@@ -113,12 +116,16 @@ class SavedCharacterCards(
         return StoredCard(stored.file, updated, contentId)
     }
 
-    private fun writeNew(bytes: ByteArray, contentId: String, occupiedSlots: Set<String> = emptySet()) {
+    private fun writeNew(bytes: ByteArray, contentId: String, occupiedSlots: Set<String> = emptySet()): Path {
         var id = contentId
-        while (id in occupiedSlots || filesFor(id).any { Files.exists(it, LinkOption.NOFOLLOW_LINKS) }) {
+        while (id in occupiedSlots || filesFor(id).any {
+                Files.exists(it, LinkOption.NOFOLLOW_LINKS) || Files.exists(favoriteMarker(it), LinkOption.NOFOLLOW_LINKS)
+            }) {
             id = characterCardId(UUID.randomUUID().toString().encodeToByteArray())
         }
-        write(directory.resolve(cardFilename(id)), bytes, contentId = contentId.takeUnless { it == id })
+        val target = directory.resolve(cardFilename(id))
+        write(target, bytes, contentId = contentId.takeUnless { it == id })
+        return target
     }
 
     private fun write(target: Path, bytes: ByteArray, contentId: String?) {
@@ -184,10 +191,31 @@ class SavedCharacterCards(
     private fun containsContent(contentId: String, index: Map<String, List<String>>): Boolean =
         index[contentId].orEmpty().any { id -> runCatching { readRecord(id).contentId == contentId }.getOrDefault(false) }
 
+    fun isFavorite(id: String): Boolean = filesFor(id)
+        .firstOrNull { Files.isRegularFile(it, LinkOption.NOFOLLOW_LINKS) }
+        ?.let(::hasFavoriteMarker) == true
+
+    @Synchronized
+    fun setFavorite(id: String, favorite: Boolean) {
+        val file = readRecord(id).file
+        if (favorite) {
+            if (!hasFavoriteMarker(file)) Files.createFile(favoriteMarker(file))
+        } else {
+            Files.deleteIfExists(favoriteMarker(file))
+        }
+    }
+
     @Synchronized
     fun remove(id: String) {
-        filesFor(id).forEach { Files.deleteIfExists(it) }
+        filesFor(id).forEach {
+            Files.deleteIfExists(it)
+            Files.deleteIfExists(favoriteMarker(it))
+        }
     }
+
+    private fun favoriteMarker(file: Path): Path = file.resolveSibling(file.fileName.toString() + ".favorite")
+
+    private fun hasFavoriteMarker(file: Path): Boolean = Files.isRegularFile(favoriteMarker(file), LinkOption.NOFOLLOW_LINKS)
 
     suspend fun <T : Any> list(sources: List<T>, readCard: (T) -> ByteArray?): List<LibraryCharacter<T>> {
         val recent = recentCharacters(sources, readCard).associateByTo(linkedMapOf()) { it.id }
@@ -201,13 +229,14 @@ class SavedCharacterCards(
                     id, card.name, previous?.sources.orEmpty(),
                     saved = true, format = CharacterCards.format(stored.bytes), tags = card.tags, contentId = stored.contentId,
                     speakerName = card.chatName, descriptionPreview = card.descriptionPreview(),
+                    favorite = hasFavoriteMarker(stored.file),
                 )
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
                 null
             }
         }
-        return saved + recent.values.map {
+        return saved.sortedByDescending { it.favorite } + recent.values.map {
             LibraryCharacter(
                 it.id, it.name, it.sources, saved = false, format = it.format, tags = it.tags,
                 speakerName = it.speakerName, descriptionPreview = it.descriptionPreview,

@@ -28,6 +28,10 @@
     <string name="loading_character_library">Loading characters…</string>
     <string name="no_characters">Create a character or import a card to see it here.</string>
     <string name="saved_character">Saved to library</string>
+    <string name="favorite_character">Favorite character</string>
+    <string name="unfavorite_character">Remove from favorites</string>
+    <string name="character_favorited">Favorited character</string>
+    <string name="error_character_favorite">Couldn’t update the character favorite.</string>
     <string name="confirm_remove_saved_character">Remove this saved character?</string>
     <string name="remove_saved_character_message">This removes the saved card from the library. Existing chats keep their own cards.</string>
     <string name="error_character_library">Couldn’t update the character library.</string>

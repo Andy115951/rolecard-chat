@@ -26,6 +26,8 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 
 ## Cross-platform preview acceptance
 
+- Favorite one of two fictional saved cards. Check the order in the character library and the group chat picker. Edit the card, restart, then export and restore the full library in an empty data directory. Check that the favorite is still marked, then remove it through the card menu. Restoring a duplicate must keep the local card’s favorite status.
+
 - Bookmark a fictional picture-only message and a picture with a caption. Reopen the chat and its bookmarks, check the thumbnails, then select one and open the original image viewer. Check that only bookmarks with text can be added to memory. Export and restore a NiceCard ZIP and verify the image bookmarks survive.
 
 - Import a fictional SillyTavern account ZIP containing a selected gallery picture, a legacy reply picture, an image-only message, and missing or remote references. Check the preview counts, saved messages, and picture viewer. Export a NiceCard ZIP and reopen it. A backup with pictures on character replies uses chat format version 13. Compare the next request with **Request preview** and check that only player pictures are included.

@@ -48,6 +48,7 @@ object ChatLibrary {
     private data class Index(
         val chats: List<LibraryChat>,
         val savedCardCount: Int,
+        val favoriteCardPositions: Set<Int>,
         val hasSavedRoles: Boolean,
         val generationPresetCount: Int,
         val savedWorldBookCount: Int,
@@ -82,10 +83,12 @@ object ChatLibrary {
         generationPresets: List<GenerationPreset> = emptyList(),
         savedWorldBooks: List<SavedWorldBook> = emptyList(),
         quickPhrases: List<QuickPhrase> = emptyList(),
+        favoriteCardPositions: Set<Int> = emptySet(),
         backupAt: suspend (Int) -> ChatBackup,
     ) {
         ZipOutputStream(destination).use { zip ->
             require(chats.size <= MAX_CHATS && savedCardCount in 0..MAX_SAVED_CARDS)
+            require(favoriteCardPositions.all { it in 0 until savedCardCount })
             require(chats.isNotEmpty() || savedCardCount > 0 || savedRoles.isNotEmpty() ||
                 generationPresets.isNotEmpty() || savedWorldBooks.isNotEmpty() || quickPhrases.isNotEmpty())
             val roleData = if (savedRoles.isEmpty()) null else encodeUserRoles(SavedListSnapshot(savedRoles))
@@ -111,6 +114,9 @@ object ChatLibrary {
                 .put("version", version)
                 .put("chats", entries)
             if (savedCardCount > 0) index.put("savedCards", savedCardCount)
+            if (favoriteCardPositions.isNotEmpty()) {
+                index.put("favoriteCards", JSONArray(favoriteCardPositions.sorted()))
+            }
             if (presetData != null) index.put("generationPresets", generationPresets.size)
             if (bookData != null) index.put("savedWorldBooks", savedWorldBooks.size)
             if (phraseData != null) index.put("quickPhrases", quickPhrases.size)
@@ -165,7 +171,7 @@ object ChatLibrary {
     // The caller publishes the imported data only after validation succeeds.
     suspend fun read(
         source: InputStream,
-        restoreCard: suspend (ByteArray) -> Unit = { error("Saved cards are unsupported") },
+        restoreCard: suspend (ByteArray, Boolean) -> Unit = { _, _ -> error("Saved cards are unsupported") },
         expectedOverview: LibraryBackupOverview? = null,
         restore: suspend (LibraryChat, ChatBackup) -> Unit,
     ): RestoredLibrary =
@@ -189,7 +195,7 @@ object ChatLibrary {
                 require(entry.name == cardEntry(position) && entry.size in -1L..CharacterCards.MAX_FILE_BYTES.toLong())
                 val bytes = zip.readBounded(CharacterCards.MAX_FILE_BYTES)
                 CharacterCards.read(bytes)
-                restoreCard(bytes)
+                restoreCard(bytes, position in index.favoriteCardPositions)
             }
             val roles = if (index.hasSavedRoles) {
                 val entry = requireNotNull(zip.nextEntry)
@@ -228,6 +234,16 @@ object ChatLibrary {
             } else 0
             else -> error("Unsupported library backup version")
         }
+        val favoriteCardPositions = if (index.has("favoriteCards")) {
+            val positions = index.getJSONArray("favoriteCards")
+            require(positions.length() <= savedCardCount)
+            buildSet {
+                repeat(positions.length()) {
+                    val position = positions.get(it) as Int
+                    require(position in 0 until savedCardCount && add(position))
+                }
+            }
+        } else emptySet()
         val hasSavedRoles = version == 3 || (version >= 4 && index.has("savedRoles") &&
             (index.get("savedRoles") as Boolean))
         val presetCount = if (version == 4 || version >= 5 && index.has("generationPresets")) {
@@ -247,7 +263,7 @@ object ChatLibrary {
             val pinned = if (chat.has("pinned")) chat.get("pinned") as Boolean else false
             LibraryChat(timestamp, chat.get("archived") as Boolean, pinned)
         }
-        return Index(metadata, savedCardCount, hasSavedRoles, presetCount, bookCount, phraseCount)
+        return Index(metadata, savedCardCount, favoriteCardPositions, hasSavedRoles, presetCount, bookCount, phraseCount)
     }
 
     private fun chatEntry(position: Int): String = "chats/" + (position + 1) + ".zip"

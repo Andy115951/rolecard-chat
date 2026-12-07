@@ -337,6 +337,7 @@ internal class DesktopStorage(private val root: Path) {
                 generationPresets = presets,
                 savedWorldBooks = books,
                 quickPhrases = phrases,
+                favoriteCardPositions = cards.indices.filterTo(mutableSetOf()) { savedCharacters.isFavorite(cards[it]) },
             ) { position ->
                 currentCoroutineContext().ensureActive()
                 val session = sessions[position]
@@ -353,9 +354,9 @@ internal class DesktopStorage(private val root: Path) {
             val restoreCard = savedCharacters.restoredCardWriter { stagedStorage.savedCharacters }
             val imported = ChatLibrary.read(
                 source,
-                restoreCard = { bytes ->
+                restoreCard = { bytes, favorite ->
                     currentCoroutineContext().ensureActive()
-                    restoreCard(bytes)
+                    restoreCard(bytes, favorite)
                 },
                 expectedOverview = overview,
             ) { record, backup ->

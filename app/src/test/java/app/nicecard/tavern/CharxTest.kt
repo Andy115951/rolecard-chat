@@ -4,6 +4,7 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
@@ -104,8 +105,9 @@ class CharxTest {
         val output = ByteArrayOutputStream()
         val withPersona = backup.copy(userPersona = "A fictional courier")
         ChatLibrary.write(output, listOf(LibraryChat(1, false)), 1, cardAt = { bytes }) { withPersona }
-        val library = ChatLibrary.read(output.toByteArray().inputStream(), restoreCard = {
-            assertArrayEquals(bytes, it)
+        val library = ChatLibrary.read(output.toByteArray().inputStream(), restoreCard = { restoredCard, favorite ->
+            assertArrayEquals(bytes, restoredCard)
+            assertFalse(favorite)
         }) { _, chat ->
             assertArrayEquals(bytes, chat.originalCard)
             assertEquals(withPersona.userPersona, chat.userPersona)

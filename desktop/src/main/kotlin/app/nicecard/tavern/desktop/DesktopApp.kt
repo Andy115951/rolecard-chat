@@ -403,6 +403,8 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                 savedRoles = tr("Saved roles", "常用身份"),
                                 exportCard = tr("Export character card", "导出角色卡"),
                                 saveCard = tr("Save character to library", "保存角色到角色库"),
+                                addFavorite = tr("Favorite character", "收藏角色"),
+                                removeFavorite = tr("Remove from favorites", "取消收藏"),
                                 setPortrait = tr("Set portrait", "设置头像"),
                                 worldInfo = tr("Card world info", "卡内世界书"),
                                 worldInfoScope = tr(
@@ -436,7 +438,8 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                             transferError = state.feedback?.takeIf {
                                 it == libraryCardImportError() || it == libraryCardExportError() ||
                                     it == libraryCardSaveError() || it == libraryPortraitError() ||
-                                    it == sillyTavernHistoryImportError() || it == pasteCardError()
+                                    it == sillyTavernHistoryImportError() || it == pasteCardError() ||
+                                    it == libraryCardFavoriteError()
                             },
                             linkError = state.feedback?.takeIf { it == cardDownloadError() || it == downloadedCardError() },
                             creationError = state.feedback?.takeIf { it == characterCreateError() },
@@ -485,6 +488,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                     ?.let { tavern.exportLibraryCard(it, character) }
                             },
                             saveRecentCard = tavern::saveRecentLibraryCharacter,
+                            setFavorite = tavern::setLibraryCharacterFavorite,
                             setPortrait = { character ->
                                 chooseFile(
                                     tr("Set portrait", "设置头像"),
@@ -927,6 +931,7 @@ private fun characterListLabels() = CharacterListLabels(
     empty = tr("Create a character or import a card to see it here.", "创建角色或导入角色卡后，可在这里找到该角色。"),
     noMatches = tr("No characters match your search.", "没有匹配的角色。"),
     saved = tr("Saved to library", "已保存到角色库"),
+    favorited = tr("Favorited character", "已收藏的角色"),
     error = tr("Couldn’t update the character library.", "无法更新角色库。"),
 )
 

@@ -1148,6 +1148,7 @@ private fun characterListLabels() = CharacterListLabels(
     empty = stringResource(R.string.no_characters),
     noMatches = stringResource(R.string.no_matching_characters),
     saved = stringResource(R.string.saved_character),
+    favorited = stringResource(R.string.character_favorited),
     error = stringResource(R.string.error_character_library),
 )
 
@@ -1201,6 +1202,8 @@ private fun CharacterLibraryAction(
             savedRoles = stringResource(R.string.saved_roles),
             exportCard = stringResource(R.string.export_card),
             saveCard = stringResource(R.string.save_character),
+            addFavorite = stringResource(R.string.favorite_character),
+            removeFavorite = stringResource(R.string.unfavorite_character),
             setPortrait = stringResource(R.string.set_character_portrait),
             worldInfo = stringResource(R.string.embedded_world_info),
             worldInfoScope = stringResource(R.string.library_world_info_scope),
@@ -1225,7 +1228,8 @@ private fun CharacterLibraryAction(
         transferError = state.error?.takeIf {
             it == R.string.error_import_library_card || it == R.string.error_export_library_card ||
                 it == R.string.error_save_character || it == R.string.error_character_portrait ||
-                it == R.string.error_import_sillytavern_history || it == R.string.error_paste_card
+                it == R.string.error_import_sillytavern_history || it == R.string.error_paste_card ||
+                it == R.string.error_character_favorite
         }
             ?.let { stringResource(it) },
         linkError = cardLinkError(state.error),
@@ -1256,6 +1260,7 @@ private fun CharacterLibraryAction(
         importHistory = { character, _ -> importHistory(character) },
         exportCard = exportCard,
         saveRecentCard = tavern::saveRecentLibraryCharacter,
+        setFavorite = tavern::setLibraryCharacterFavorite,
         setPortrait = { character ->
             portraitCardId = character.id
             portraitContentId = character.contentId

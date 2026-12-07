@@ -136,6 +136,8 @@ You can also share a direct HTTPS card link from your Android browser to **NiceC
 
 Choose **Save character to library** from a recent character’s menu, or from **More → Chat settings** in a character chat. Saved cards appear at the top of **Characters** and can start a conversation after the original chat is deleted. Use **Remove** in a saved character’s menu to remove that copy.
 
+Choose **Favorite character** in a saved card’s menu to put it at the top of the character list. Choose **Remove from favorites** to undo it. A full library backup carries favorites for cards added during restore. Existing copies keep their local favorite status.
+
 Open a saved card’s menu in **Characters** and choose **Edit character**. The changes apply to the saved card, its exports, and new conversations started from it. Existing conversations keep their own card settings and history.
 
 Open **More character settings → Tags** when creating or editing a character. Enter one tag per line. Search for these tags in **Characters** and review them in **Card details**. Clearing the field removes all tags from that copy of the card. Tags travel with card exports and backups.

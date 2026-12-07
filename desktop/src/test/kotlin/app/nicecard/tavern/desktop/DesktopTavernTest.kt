@@ -1474,6 +1474,8 @@ class DesktopTavernTest {
         val otherCard = CharacterCards.create("Arden", "Keeps imaginary maps.", "")
         source.savedCharacters.save(card)
         source.savedCharacters.save(otherCard)
+        source.savedCharacters.setFavorite(characterCardId(card), true)
+        source.savedCharacters.setFavorite(characterCardId(otherCard), true)
         assertTrue(source.list().isEmpty())
         val archive = root.resolve("cards-only.zip")
         source.exportLibrary(archive)
@@ -1496,6 +1498,8 @@ class DesktopTavernTest {
             assertEquals(2, reopened.savedCharacters.ids().size)
             assertArrayEquals(otherCard, reopened.savedCharacters.read(characterCardId(otherCard)))
             assertArrayEquals(card, reopened.savedCharacters.read(characterCardId(card)))
+            assertEquals(listOf("Arden", "Iona"), tavern.listCharacters().map { it.name })
+            assertEquals(listOf(true, false), tavern.listCharacters().map { it.favorite })
             val folderCount = Files.list(targetRoot).use { it.count() }
             Files.newInputStream(archive).use { reopened.restoreLibrary(it) }
             assertEquals(folderCount, Files.list(targetRoot).use { it.count() })
@@ -1509,8 +1513,20 @@ class DesktopTavernTest {
             assertEquals(listOf("Existing chat"), restored.list().map { it.title })
             assertEquals(reopened.savedCharacters.ids().toSet(), restored.savedCharacters.ids().toSet())
             assertEquals(listOf(savedRole), restored.savedUserRoles.load())
-            restored.savedCharacters.remove(characterCardId(otherCard))
+            val favoriteId = characterCardId(otherCard)
+            assertTrue(restored.savedCharacters.isFavorite(favoriteId))
+            assertFalse(restored.savedCharacters.isFavorite(characterCardId(card)))
+            val cardEditor = restored.savedCharacters.readForEditing(favoriteId)
+            restored.savedCharacters.edit(favoriteId, cardEditor.contentId, CharacterDetails(
+                "Arden North", "Keeps imaginary maps.", "",
+            ), null)
+            assertTrue(restored.savedCharacters.isFavorite(favoriteId))
+            requireNotNull(tavern.setLibraryCharacterFavorite(favoriteId, false)).join()
+            assertFalse(reopened.savedCharacters.isFavorite(favoriteId))
+            restored.savedCharacters.remove(favoriteId)
             assertEquals(listOf(characterCardId(card)), restored.savedCharacters.ids())
+            restored.savedCharacters.save(otherCard)
+            assertFalse(restored.savedCharacters.isFavorite(favoriteId))
         } finally {
             scope.cancel()
         }

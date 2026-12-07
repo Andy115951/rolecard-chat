@@ -516,6 +516,11 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         onCharacterSaved()
     }
 
+    fun setLibraryCharacterFavorite(id: String, favorite: Boolean) = work(R.string.error_character_favorite) {
+        withContext(Dispatchers.IO) { savedCharacters.setFavorite(id, favorite) }
+        mutable.update { it.copy(characterLibraryRevision = it.characterLibraryRevision + 1) }
+    }
+
     fun importLibraryCards(uris: List<Uri>) {
         if (uris.isEmpty()) return
         work(R.string.error_import_library_card) {
@@ -810,6 +815,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     generationPresets = presets,
                     savedWorldBooks = books,
                     quickPhrases = phrases,
+                    favoriteCardPositions = cards.indices.filterTo(mutableSetOf()) { savedCharacters.isFavorite(cards[it]) },
                 ) { position ->
                     readBackup(conversations[position])
                 }

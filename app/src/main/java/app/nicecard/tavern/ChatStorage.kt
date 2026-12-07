@@ -755,7 +755,7 @@ internal class ChatStorage(private val context: Context) {
             db.withTransaction {
                 val imported = ChatLibrary.read(
                     source,
-                    restoreCard = { bytes -> restoreCard(bytes) },
+                    restoreCard = { bytes, favorite -> restoreCard(bytes, favorite) },
                     expectedOverview = overview,
                 ) { record, backup ->
                     val card = backup.originalCard?.let(CharacterCards::read)

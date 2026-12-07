@@ -556,6 +556,11 @@ internal class DesktopTavern(
         onCharacterSaved()
     }
 
+    fun setLibraryCharacterFavorite(id: String, favorite: Boolean) = work(libraryCardFavoriteError()) {
+        withContext(Dispatchers.IO) { storage.savedCharacters.setFavorite(id, favorite) }
+        state.update { it.copy(characterLibraryRevision = it.characterLibraryRevision + 1) }
+    }
+
     fun importLibraryCards(paths: List<Path>): Job? {
         if (paths.isEmpty()) return null
         return work(libraryCardImportError()) {
@@ -1840,6 +1845,8 @@ internal fun libraryPortraitError() = tr(
     "无法设置头像。请选择不超过 12 MB 的 PNG 或 JPEG。",
 )
 internal fun libraryPortraitSaved() = tr("Character portrait updated.", "角色头像已更新。")
+internal fun libraryCardFavoriteError() = tr("Couldn’t update the character favorite.", "无法更新角色收藏。")
+
 internal fun libraryCardSaveError() = tr("Couldn’t save the character.", "无法保存角色。")
 internal fun libraryCardSaved() = tr("Character saved to the library.", "角色已保存到角色库。")
 internal fun libraryCardExported() = tr("Character card exported.", "角色卡已导出。")

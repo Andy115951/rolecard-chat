@@ -28,6 +28,10 @@
     <string name="loading_character_library">正在加载角色…</string>
     <string name="no_characters">创建角色或导入角色卡后，可在这里找到该角色。</string>
     <string name="saved_character">已保存到角色库</string>
+    <string name="favorite_character">收藏角色</string>
+    <string name="unfavorite_character">取消收藏</string>
+    <string name="character_favorited">已收藏的角色</string>
+    <string name="error_character_favorite">无法更新角色收藏。</string>
     <string name="confirm_remove_saved_character">移除已保存的角色？</string>
     <string name="remove_saved_character_message">这会从角色库移除已保存的角色卡。已有会话保留各自的角色卡。</string>
     <string name="error_character_library">无法更新角色库。</string>
