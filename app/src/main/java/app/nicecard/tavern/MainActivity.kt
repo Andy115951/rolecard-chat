@@ -116,6 +116,7 @@ import app.nicecard.tavern.ui.NewGroupChatDialog
 import app.nicecard.tavern.ui.NewGroupChatLabels
 import app.nicecard.tavern.ui.ReplyRoundDialog
 import app.nicecard.tavern.ui.ReplyRoundLabels
+import app.nicecard.tavern.ui.SavedReplyRoundAction
 import app.nicecard.tavern.ui.ChatHeaderIdentity
 import app.nicecard.tavern.ui.ChatHistory
 import app.nicecard.tavern.ui.CompactChatHeight
@@ -1571,6 +1572,9 @@ private fun ConversationScreen(
     val searchMatches = rememberChatMessageMatches(searchableMessages, searchTerm)
     val turns = remember(chat.messages) { chat.messages.map(Message::toTurn) }
     val previewActions = chatPreviewActions(turns, state.draft, state.draftImage)
+    val savedRound = remember(roundSpeakers, chat.conversation.replyRoundOrder) {
+        chooseReplyRound(roundSpeakers, chat.replyRoundOrder)
+    }
     val mentions = chat.speakerMentions.takeIf { state.temporaryReplySnapshot == null }
     val draftMention = mentions?.target(state.draft)
     val latestReply = chat.latestReply.takeIf { ChatPreviewAction.Regenerate in previewActions }
@@ -1982,9 +1986,21 @@ private fun ConversationScreen(
                     { focus.clearFocus(); playerDraftOpen = true }
                 },
                 replyRoundLabel = stringResource(R.string.reply_round),
-                replyRound = if (roundSpeakers.size >= 2 && previewActions.isNotEmpty()) {
+                replyRound = if (roundSpeakers.size >= 2) {
                     { focus.clearFocus(); replyRoundOpen = true }
                 } else null,
+                savedReplyRound = savedRound?.takeIf { previewActions.isNotEmpty() }?.let { speakers ->
+                    SavedReplyRoundAction(
+                        label = stringResource(
+                            if (state.hasDraft) R.string.send_in_saved_order else R.string.reply_in_saved_order,
+                        ),
+                        speakers = speakers.joinToString(" → ") { it.name },
+                        start = {
+                            focus.clearFocus()
+                            tavern.replyRound(chat.conversation.id, speakers.map(ReplyRoundSpeaker::key))
+                        },
+                    )
+                },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (compactHeight) 4.dp else 8.dp),
                 committingMessage = state.committingMessage,
                 inputModifier = Modifier.focusRequester(composerFocus),
@@ -2047,9 +2063,12 @@ private fun ConversationScreen(
         save = { edit -> tavern.editSpeakerList(chat.conversation.id, edit) { speakerListOpen = false } },
         close = { speakerListOpen = false },
     )
-    if (replyRoundOpen && interactive) ReplyRoundDialog(
+    if (replyRoundOpen) ReplyRoundDialog(
         speakers = roundSpeakers,
         initialOrder = chat.replyRoundOrder,
+        canStart = previewActions.isNotEmpty(),
+        busy = !interactive,
+        error = state.error?.takeIf { it == R.string.error_reply_round_order }?.let { stringResource(it) },
         labels = ReplyRoundLabels(
             title = stringResource(R.string.reply_round),
             instructions = stringResource(R.string.reply_round_instructions),
@@ -2058,8 +2077,14 @@ private fun ConversationScreen(
             confirm = { context.getString(R.string.reply_round_start, it) },
             cancel = stringResource(R.string.cancel),
             clear = stringResource(R.string.reply_round_clear),
+            save = stringResource(R.string.reply_round_save_order),
+            removeSaved = stringResource(R.string.reply_round_remove_order),
+            noMessage = stringResource(R.string.reply_round_no_message),
+            moveEarlier = { context.getString(R.string.reply_round_move_earlier, it) },
+            moveLater = { context.getString(R.string.reply_round_move_later, it) },
         ),
         onDismiss = { replyRoundOpen = false },
+        onSave = { keys -> tavern.saveReplyRoundOrder(chat.conversation.id, keys) { replyRoundOpen = false } },
         onConfirm = {
             replyRoundOpen = false
             tavern.replyRound(chat.conversation.id, it)

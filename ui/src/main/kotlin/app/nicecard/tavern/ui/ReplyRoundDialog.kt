@@ -7,14 +7,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -28,6 +31,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,6 +48,11 @@ internal data class ReplyRoundLabels(
     val confirm: (Int) -> String,
     val cancel: String,
     val clear: String,
+    val save: String,
+    val removeSaved: String,
+    val noMessage: String,
+    val moveEarlier: (String) -> String,
+    val moveLater: (String) -> String,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -50,18 +60,26 @@ internal data class ReplyRoundLabels(
 internal fun ReplyRoundDialog(
     speakers: List<ReplyRoundSpeaker>,
     initialOrder: List<String>,
+    canStart: Boolean,
+    busy: Boolean,
+    error: String?,
     labels: ReplyRoundLabels,
     onDismiss: () -> Unit,
+    onSave: (List<String>) -> Unit,
     onConfirm: (List<String>) -> Unit,
 ) {
-    val available = remember(speakers) { speakers.mapTo(hashSetOf(), ReplyRoundSpeaker::key) }
-    var selectedKeys by rememberSaveable {
-        val remembered = initialOrder.filter { it in available }.takeIf { it.size >= 2 }.orEmpty()
-        mutableStateOf(ArrayList(remembered))
-    }
+    val available = remember(speakers) { speakers.associateBy(ReplyRoundSpeaker::key) }
+    val saved = initialOrder.filter { it in available }.takeIf { it.size >= 2 }.orEmpty()
+    var selectedKeys by rememberSaveable { mutableStateOf(ArrayList(saved)) }
     val selected = selectedKeys.filter { it in available }
+    val displayed = selected.map(available::getValue) + speakers.filter { it.key !in selected }
+    val canSave = selected != saved && (selected.isEmpty() || selected.size >= 2)
+    fun move(from: Int, to: Int) {
+        selectedKeys = ArrayList(selected).apply { add(to, removeAt(from)) }
+    }
+
     BasicAlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!busy) onDismiss() },
         modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.92f),
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
@@ -74,60 +92,90 @@ internal fun ReplyRoundDialog(
                 LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 360.dp)) {
                     item {
                         Text(labels.instructions, style = MaterialTheme.typography.bodyMedium)
-                        labels.draftWillSend?.let {
-                            Text(it, Modifier.padding(top = 4.dp, bottom = 4.dp), style = MaterialTheme.typography.bodyMedium)
-                        }
+                        val hint = if (canStart) labels.draftWillSend else labels.noMessage
+                        hint?.let { Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium) }
                     }
-                    items(speakers, key = ReplyRoundSpeaker::key) { speaker ->
-                        val order = selected.indexOf(speaker.key) + 1
-                        val checked = order > 0
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                .toggleable(checked, role = Role.Checkbox, onValueChange = { value ->
-                                    selectedKeys = ArrayList(if (value) selected + speaker.key else selected - speaker.key)
-                                })
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Checkbox(checked, onCheckedChange = null)
-                            Column {
-                                Text(
-                                    if (checked) "$order. ${speaker.name}" else speaker.name,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                val detail = listOfNotNull(
-                                    labels.originalCharacter.takeIf { speaker.snapshot == null },
-                                    speaker.card.name.takeIf { it != speaker.card.chatName },
-                                    speaker.card.description.trim().lineSequence().firstOrNull()?.take(160)?.takeIf(String::isNotBlank),
-                                ).joinToString(" · ")
-                                if (detail.isNotEmpty()) Text(
-                                    detail,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                    itemsIndexed(displayed, key = { _, speaker -> speaker.key }) { index, speaker ->
+                        val checked = index < selected.size
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                Modifier.weight(1f).heightIn(min = 48.dp)
+                                    .toggleable(checked, enabled = !busy, role = Role.Checkbox, onValueChange = { checkedNow ->
+                                        selectedKeys = ArrayList(if (checkedNow) selected + speaker.key else selected - speaker.key)
+                                    })
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Checkbox(checked, onCheckedChange = null, enabled = !busy)
+                                Column {
+                                    Text(
+                                        if (checked) "${index + 1}. ${speaker.name}" else speaker.name,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val detail = listOfNotNull(
+                                        labels.originalCharacter.takeIf { speaker.snapshot == null },
+                                        speaker.card.name.takeIf { it != speaker.card.chatName },
+                                        speaker.card.description.trim().lineSequence().firstOrNull()
+                                            ?.take(160)?.takeIf(String::isNotBlank),
+                                    ).joinToString(" · ")
+                                    if (detail.isNotEmpty()) Text(
+                                        detail,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            if (checked) {
+                                MoveSpeakerButton("↑", labels.moveEarlier(speaker.name), !busy && index > 0) {
+                                    move(index, index - 1)
+                                }
+                                MoveSpeakerButton("↓", labels.moveLater(speaker.name), !busy && index < selected.lastIndex) {
+                                    move(index, index + 1)
+                                }
                             }
                         }
                     }
+                    if (selected.isNotEmpty()) item {
+                        TextButton(
+                            onClick = { selectedKeys = arrayListOf() },
+                            enabled = !busy,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(labels.clear) }
+                    }
                 }
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                    if (selected.isNotEmpty()) TextButton(
-                        onClick = { selectedKeys = arrayListOf() },
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) { Text(labels.clear) }
-                    TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+                    TextButton(onClick = onDismiss, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(labels.cancel)
                     }
+                    TextButton(
+                        onClick = { onSave(selected) },
+                        enabled = !busy && canSave,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(if (selected.isEmpty() && saved.isNotEmpty()) labels.removeSaved else labels.save) }
                     Button(
                         onClick = { onConfirm(selected) },
-                        enabled = selected.size >= 2,
+                        enabled = !busy && canStart && selected.size >= 2,
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(labels.confirm(selected.size)) }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MoveSpeakerButton(arrow: String, label: String, enabled: Boolean, onClick: () -> Unit) {
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.size(48.dp).semantics { contentDescription = label },
+    ) {
+        Text(arrow, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleMedium)
     }
 }

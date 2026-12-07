@@ -26,6 +26,8 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 
 ## Cross-platform preview acceptance
 
+- In an empty fictional group chat, move a speaker up and save the order. Confirm the model received zero requests. Reopen the chat, type a draft and choose **Send and reply in saved order**. Compare the names in the menu with the mock requests, and verify the draft is sent once. Clear the saved order, reopen the chat and verify that the shortcut is gone.
+
 - Import a fictional standalone book and a character card containing an entry that requires two messages before it can activate. Compare Request preview before and after reaching the threshold, with a long draft that leaves older messages out of the prompt. Toggle message exclusion, regenerate the latest reply, and check both keyword and always-on entries. Edit the threshold under Advanced rules, then reimport the exported book or card and restore a chat backup.
 
 - Return visible fictional text followed by an output-limit finish in OpenAI-compatible, Claude, and Gemini fixtures. Repeat with JSON responses, a normal finish, and a limit hit before any visible text. Check the saved reply, the **Continue reply** action, and the settings link when the provider returns no text. In a group round, cut off one speaker with others still queued and verify the queued requests never start. Continue the saved reply, compare its speaker and prompt with the interrupted reply, and check that both versions and the unsent draft are available.

@@ -3088,6 +3088,61 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun savesAndClearsSpeakingOrderWithoutSendingTheDraft() = runBlocking<Unit> {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val host = CharacterCards.create("Pip", "Guards a fictional garden.", "")
+        val guest = ReplyCharacterCard.from(CharacterCards.create("Neri", "Carries the fictional map.", ""))
+        val chat = store.create(ChatBackup(host, emptyList()).withSavedReplyCharacter(guest))
+        val id = chat.summary.id
+        val hostKey = replyRoundOptions(chat.card, chat.savedReplyCharacters).first().key
+        val order = listOf(guest.id, hostKey)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val tavern = DesktopTavern(
+                    scope, store, TestConnections(ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")),
+                )
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(id)).join()
+                val draft = "Where is the fictional garden?"
+                tavern.draft(draft)
+                var saved = false
+                requireNotNull(tavern.saveReplyRoundOrder(id, order) { saved = true }).join()
+                assertTrue(saved)
+                assertEquals(0, server.requestCount)
+                assertEquals(draft, tavern.state.value.draft)
+                assertTrue(store.open(id).backup.turns.isEmpty())
+                requireNotNull(tavern.open(id)).join()
+                assertEquals(order, tavern.state.value.active?.backup?.replyRoundOrder)
+                assertEquals(draft, tavern.state.value.draft)
+
+                server.enqueue(stream("Follow the map."))
+                server.enqueue(stream("The garden is open."))
+                val savedOrder = requireNotNull(tavern.state.value.active).backup.replyRoundOrder
+                tavern.replyRound(id, savedOrder)
+                withTimeout(5_000) { tavern.state.first { it.partial == null && it.active?.backup?.turns?.size == 3 } }
+                val completed = store.open(id).backup
+                assertEquals(listOf(draft, "Follow the map.", "The garden is open."), completed.turns.map(ChatTurn::content))
+                assertEquals(listOf(null, "Neri", "Pip"), completed.turns.map(ChatTurn::speakerName))
+                assertTrue(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8().contains("Carries the fictional map."))
+                val second = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8()
+                assertTrue(second.contains("Guards a fictional garden."))
+                assertTrue(second.contains("Follow the map."))
+
+                tavern.draft("A fictional unsent note.")
+                requireNotNull(tavern.saveReplyRoundOrder(id, emptyList()) {}).join()
+                requireNotNull(tavern.open(id)).join()
+                assertEquals(emptyList<String>(), tavern.state.value.active?.backup?.replyRoundOrder)
+                assertEquals("A fictional unsent note.", tavern.state.value.draft)
+                assertEquals(completed.turns, store.open(id).backup.turns)
+                assertEquals(2, server.requestCount)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun savesOutputLimitedReplyStopsTheRoundAndContinuesTheSameSpeaker() = runBlocking<Unit> {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val host = CharacterCards.create("Pip", "Guards a fictional garden.", "")

@@ -1330,6 +1330,16 @@ internal class DesktopTavern(
         send(action, speakers)
     }
 
+    fun saveReplyRoundOrder(chatId: UUID, keys: List<String>, onSaved: () -> Unit) =
+        work(replyRoundOrderError()) {
+            val chat = state.value.active?.takeIf { it.summary.id == chatId } ?: return@work
+            require(keys.isEmpty() || chooseReplyRound(replyRoundOptions(chat.card, chat.savedReplyCharacters), keys) != null)
+            val revised = rememberRoundOrder(chat, keys)
+            state.update { it.copy(active = revised) }
+            refresh()
+            onSaved()
+        }
+
     fun send(action: ReplyAction = ReplyAction.Send) = send(action, null)
 
     private suspend fun rememberRoundOrder(chat: DesktopSession, keys: List<String>): DesktopSession =
@@ -1907,6 +1917,8 @@ internal class DesktopTavern(
         }
     }
 }
+
+internal fun replyRoundOrderError() = tr("Couldn’t save the speaking order.", "无法保存发言顺序。")
 
 internal fun chatGroupError() = tr("Couldn’t save the chat group.", "无法保存会话分组。")
 

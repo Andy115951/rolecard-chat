@@ -1897,6 +1897,20 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         send(action, speakers)
     }
 
+    fun saveReplyRoundOrder(chatId: String, keys: List<String>, onSaved: () -> Unit) =
+        work(R.string.error_reply_round_order) {
+            val chat = ui.value.active?.takeIf { it.conversation.id == chatId } ?: return@work
+            require(keys.isEmpty() || chooseReplyRound(replyRoundOptions(chat.card, chat.savedReplyCharacters), keys) != null)
+            val revised = rememberRoundOrder(chat, keys)
+            mutable.update { state ->
+                state.copy(
+                    active = revised,
+                    conversations = state.conversations.map { if (it.id == chatId) revised.conversation else it },
+                )
+            }
+            onSaved()
+        }
+
     fun send(action: SendAction) = send(action, null)
 
     private suspend fun rememberRoundOrder(chat: ActiveChat, keys: List<String>): ActiveChat {

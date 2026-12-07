@@ -134,8 +134,11 @@ import app.nicecard.tavern.ui.SpeakerListLabels
 import app.nicecard.tavern.ui.GroupOpeningLabels
 import app.nicecard.tavern.ui.NewGroupChatDialog
 import app.nicecard.tavern.ui.NewGroupChatLabels
+import app.nicecard.tavern.ReplyRoundSpeaker
+import app.nicecard.tavern.chooseReplyRound
 import app.nicecard.tavern.ui.ReplyRoundDialog
 import app.nicecard.tavern.ui.ReplyRoundLabels
+import app.nicecard.tavern.ui.SavedReplyRoundAction
 import app.nicecard.tavern.replyRoundOptions
 import app.nicecard.tavern.ui.ChatHeaderIdentity
 import app.nicecard.tavern.ui.ChatHistory
@@ -1169,6 +1172,9 @@ private fun ColumnScope.ChatPane(
     val roundSpeakers = remember(active.card, active.savedReplyCharacters) {
         replyRoundOptions(active.card, active.savedReplyCharacters)
     }
+    val savedRound = remember(roundSpeakers, active.backup.replyRoundOrder) {
+        chooseReplyRound(roundSpeakers, active.backup.replyRoundOrder)
+    }
     var showCardDetails by remember(active.summary.id) { mutableStateOf(false) }
     var editingCharacter by remember(active.summary.id) { mutableStateOf(false) }
     var worldInfoOpen by remember(active.summary.id) { mutableStateOf(false) }
@@ -1604,9 +1610,20 @@ private fun ColumnScope.ChatPane(
                 { focus.clearFocus(); playerDraftOpen = true }
             },
             replyRoundLabel = tr("Let several characters reply", "让多位角色回复"),
-            replyRound = if (roundSpeakers.size >= 2 && previewActions.isNotEmpty()) {
+            replyRound = if (roundSpeakers.size >= 2) {
                 { focus.clearFocus(); replyRoundOpen = true }
             } else null,
+            savedReplyRound = savedRound?.takeIf { previewActions.isNotEmpty() }?.let { speakers ->
+                SavedReplyRoundAction(
+                    label = if (state.hasDraft) tr("Send and reply in saved order", "发送并按已保存顺序回复")
+                    else tr("Reply in saved order", "按已保存顺序回复"),
+                    speakers = speakers.joinToString(" → ") { it.name },
+                    start = {
+                        focus.clearFocus()
+                        tavern.replyRound(active.summary.id, speakers.map(ReplyRoundSpeaker::key))
+                    },
+                )
+            },
             modifier = Modifier.fillMaxWidth(),
             committingMessage = state.committingMessage,
             inputModifier = Modifier.focusRequester(composerFocus),
@@ -1678,14 +1695,17 @@ private fun ColumnScope.ChatPane(
         save = { edit -> tavern.editSpeakerList(active.summary.id, edit) { speakerListOpen = false } },
         close = { speakerListOpen = false },
     )
-    if (replyRoundOpen && interactive) ReplyRoundDialog(
+    if (replyRoundOpen) ReplyRoundDialog(
         speakers = roundSpeakers,
         initialOrder = active.backup.replyRoundOrder,
+        canStart = previewActions.isNotEmpty(),
+        busy = !interactive,
+        error = state.feedback?.takeIf { it == replyRoundOrderError() },
         labels = ReplyRoundLabels(
             title = tr("Let several characters reply", "让多位角色回复"),
             instructions = tr(
-                "Select at least two characters in speaking order. Each uses one model request.",
-                "按发言顺序选择至少两位角色，每位角色会请求模型一次。",
+                "Choose at least two characters. Starting a round sends one model request per character.",
+                "至少选择两位角色。开始发言后，每位角色会请求模型一次。",
             ),
             draftWillSend = if (state.hasDraft) tr(
                 "Your draft will be sent before they reply.", "开始后会先发送当前草稿。",
@@ -1694,8 +1714,14 @@ private fun ColumnScope.ChatPane(
             confirm = { tr("Start round ($it)", "开始发言（$it）") },
             cancel = tr("Cancel", "取消"),
             clear = tr("Clear selection", "清空选择"),
+            save = tr("Save order", "保存顺序"),
+            removeSaved = tr("Remove saved order", "移除已保存顺序"),
+            noMessage = tr("Add a message before starting a round.", "写一条消息后即可开始发言。"),
+            moveEarlier = { tr("Move $it earlier", "将 $it 前移") },
+            moveLater = { tr("Move $it later", "将 $it 后移") },
         ),
         onDismiss = { replyRoundOpen = false },
+        onSave = { keys -> tavern.saveReplyRoundOrder(active.summary.id, keys) { replyRoundOpen = false } },
         onConfirm = {
             replyRoundOpen = false
             tavern.replyRound(active.summary.id, it)

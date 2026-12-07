@@ -64,6 +64,12 @@ data class SpeakerMentionControls(
     val focusInput: () -> Unit,
 )
 
+data class SavedReplyRoundAction(
+    val label: String,
+    val speakers: String,
+    val start: () -> Unit,
+)
+
 @Composable
 fun ChatComposer(
     draft: String,
@@ -89,6 +95,7 @@ fun ChatComposer(
     quickPhrasesLabel: String = "",
     quickPhrases: (() -> Unit)? = null,
     mentions: SpeakerMentionControls? = null,
+    savedReplyRound: SavedReplyRoundAction? = null,
 ) {
     val enabled = !working && !committingMessage
     val canSubmit = enabled && (draft.isNotBlank() || image?.selected != null)
@@ -160,12 +167,14 @@ fun ChatComposer(
                 label = optionsLabel,
                 addWithoutReplyLabel = addWithoutReplyLabel,
                 enabled = enabled && !generating &&
-                    (canSubmit || draftReply != null || replyRound != null || image != null || quickPhrases != null || startMention != null),
+                    (canSubmit || draftReply != null || replyRound != null || savedReplyRound != null ||
+                        image != null || quickPhrases != null || startMention != null),
                 addWithoutReply = addWithoutReply.takeIf { canSubmit },
                 draftReplyLabel = draftReplyLabel,
                 draftReply = draftReply,
                 replyRoundLabel = replyRoundLabel,
                 replyRound = replyRound,
+                savedReplyRound = savedReplyRound,
                 image = image,
                 quickPhrasesLabel = quickPhrasesLabel,
                 quickPhrases = quickPhrases,
@@ -193,6 +202,7 @@ private fun SendOptions(
     draftReply: (() -> Unit)?,
     replyRoundLabel: String,
     replyRound: (() -> Unit)?,
+    savedReplyRound: SavedReplyRoundAction?,
     image: DraftImageControls?,
     quickPhrasesLabel: String,
     quickPhrases: (() -> Unit)?,
@@ -210,9 +220,22 @@ private fun SendOptions(
         }
         DropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false }) {
             @Composable
-            fun Option(text: String, action: () -> Unit) {
+            fun Option(text: String, action: () -> Unit, subtitle: String? = null) {
                 DropdownMenuItem(
-                    text = { Text(text) },
+                    text = {
+                        Column {
+                            Text(text)
+                            subtitle?.let {
+                                Text(
+                                    it,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    },
                     modifier = Modifier.heightIn(min = 48.dp),
                     onClick = {
                         expanded = false
@@ -226,6 +249,7 @@ private fun SendOptions(
             }
             if (quickPhrases != null) Option(quickPhrasesLabel, quickPhrases)
             if (mention != null) Option(mentionLabel, mention)
+            savedReplyRound?.let { Option(it.label, it.start, subtitle = it.speakers) }
             if (replyRound != null) Option(replyRoundLabel, replyRound)
             if (draftReply != null) Option(draftReplyLabel, draftReply)
             if (addWithoutReply != null) Option(addWithoutReplyLabel, addWithoutReply)
