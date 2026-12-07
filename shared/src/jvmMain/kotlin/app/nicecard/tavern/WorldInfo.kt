@@ -69,6 +69,23 @@ class WorldInfo private constructor(
 ) {
     val settings: WorldInfoSettings get() = WorldInfoSettings(lore.scanDepth, lore.recursive, lore.tokenBudget)
 
+    internal fun withResolvedSillyTavernSpeakers(speakers: SillyTavernLoreSpeakers): WorldInfo {
+        if (entries.none { it.details.rules.speakerFilter.mode == LoreSpeakerMode.Imported }) return this
+        val root = document(original)
+        val records = root.getJSONObject("entries")
+        var changed = false
+        for (entry in entries) {
+            val record = records.getJSONObject(entry.id)
+            if (record.has(LORE_SPEAKER_FILTER_KEY)) continue
+            val resolved = record.legacySpeakerFilter()?.let(speakers::resolve) ?: continue
+            record.put(LORE_SPEAKER_FILTER_KEY, resolved.toJson())
+            changed = true
+        }
+        if (!changed) return this
+        val bytes = root.toString().encodeToByteArray()
+        return if (bytes.size <= MAX_FILE_BYTES) read(bytes, name) else this
+    }
+
     fun withSettings(settings: WorldInfoSettings): WorldInfo {
         require(settings.scanDepth in 0..MAX_SCAN_DEPTH && settings.tokenBudget >= 0)
         if (settings == this.settings) return this

@@ -10,7 +10,7 @@ internal fun readLoreSpeakerFilter(primary: JSONObject, secondary: JSONObject? =
     val holder = primary.takeIf { it.has(LORE_SPEAKER_FILTER_KEY) }
         ?: secondary?.takeIf { it.has(LORE_SPEAKER_FILTER_KEY) }
     if (holder == null) {
-        return if (primary.hasLegacySpeakerFilter() || secondary?.hasLegacySpeakerFilter() == true) imported
+        return if (primary.legacySpeakerFilter() != null || secondary?.legacySpeakerFilter() != null) imported
         else LoreSpeakerFilter()
     }
     val filter = holder.optJSONObject(LORE_SPEAKER_FILTER_KEY) ?: return imported
@@ -35,10 +35,9 @@ internal fun LoreSpeakerFilter.toJson(): JSONObject = JSONObject()
     .put("names", JSONArray(names))
     .put("tags", JSONArray(tags))
 
-private fun JSONObject.hasLegacySpeakerFilter(): Boolean = listOf("characterFilter", "character_filter").any { key ->
-    val value = optJSONObject(key) ?: return@any false
-    (value.optJSONArray("names")?.length() ?: 0) > 0 || (value.optJSONArray("tags")?.length() ?: 0) > 0
-}
+internal fun JSONObject.legacySpeakerFilter(): JSONObject? = sequenceOf("characterFilter", "character_filter")
+    .mapNotNull(::optJSONObject)
+    .firstOrNull { (it.optJSONArray("names")?.length() ?: 0) > 0 || (it.optJSONArray("tags")?.length() ?: 0) > 0 }
 
 private fun JSONObject.terms(key: String): List<String>? {
     if (!has(key)) return emptyList()

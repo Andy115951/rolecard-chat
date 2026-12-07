@@ -83,16 +83,24 @@ object SillyTavernBackup {
             }
             fun cardBytes(entry: ZipEntry) = zip.read(entry, CharacterCards.MAX_FILE_BYTES)
 
-            val personas = byKind[Kind.Settings]?.singleOrNull()?.let { entry ->
-                read(entry) { readPersonas(zip.read(it, MAX_SETTINGS_BYTES)) }
+            val settingsFile = byKind[Kind.Settings]?.singleOrNull()
+            val settings = settingsFile?.let { entry ->
+                read(entry) {
+                    JSONObject(zip.read(it, MAX_SETTINGS_BYTES).decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF"))
+                }
             }
+            val personas = if (settingsFile != null && settings != null) read(settingsFile) { readPersonas(settings) } else null
             if (personas?.incomplete == true) skipped++
             val savedRoles = personas?.byId?.values.orEmpty().map(Persona::role).distinct()
             val userRoleLibrary = UserRoleLibrary(savedRoles, personas?.defaultRole)
 
-            val cardFiles = byKind[Kind.Card].orEmpty().filter { entry ->
-                read(entry) { CharacterCards.read(cardBytes(it)) } != null
+            val archivedSpeakers = linkedMapOf<ZipEntry, SillyTavernLoreSpeaker>()
+            for (entry in byKind[Kind.Card].orEmpty()) {
+                val card = read(entry) { CharacterCards.read(cardBytes(it)) } ?: continue
+                archivedSpeakers[entry] = SillyTavernLoreSpeaker(entry.filename, card.name, card.chatName)
             }
+            val cardFiles = archivedSpeakers.keys.toList()
+            val worldSpeakers = SillyTavernLoreSpeakers(archivedSpeakers.values.toList(), settings)
             val cardsByName = cardFiles.associateBy { it.filename }
             val soloCards = cardFiles.groupBy { it.stem }.mapValues { (_, matches) ->
                 matches.singleOrNull() ?: matches.singleOrNull { it.filename.endsWith(".png", ignoreCase = true) }
@@ -105,7 +113,9 @@ object SillyTavernBackup {
                     skipped++
                     continue
                 }
-                val world = read(entry) { WorldInfo.read(zip.read(it, WorldInfo.MAX_FILE_BYTES), entry.stem) } ?: continue
+                val world = read(entry) {
+                    WorldInfo.read(zip.read(it, WorldInfo.MAX_FILE_BYTES), entry.stem).withResolvedSillyTavernSpeakers(worldSpeakers)
+                } ?: continue
                 val document = world.original.decodeToString(throwOnInvalidSequence = true)
                 // The library format stores the book as a JSON string. Allow space for its title and record keys.
                 val encodedSize = JSONObject.quote(document).encodeToByteArray().size + 1024
@@ -309,8 +319,7 @@ object SillyTavernBackup {
     private data class Persona(val role: UserRole, val useDescriptionInChat: Boolean)
     private data class Personas(val byId: Map<String, Persona>, val incomplete: Boolean, val defaultRole: UserRole? = null)
 
-    private fun readPersonas(bytes: ByteArray): Personas {
-        val settings = JSONObject(bytes.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF"))
+    private fun readPersonas(settings: JSONObject): Personas {
         val powerUser = settings.optJSONObject("power_user") ?: return Personas(emptyMap(), incomplete = false)
         val names = powerUser.optJSONObject("personas") ?: return Personas(emptyMap(), incomplete = false)
         val descriptions = powerUser.optJSONObject("persona_descriptions")

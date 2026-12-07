@@ -45,6 +45,7 @@ import app.nicecard.tavern.GenerationPreset
 import app.nicecard.tavern.GenerationSettings
 import app.nicecard.tavern.LoreSpeakerFilter
 import app.nicecard.tavern.LoreSpeakerMode
+import app.nicecard.tavern.SillyTavernBackup
 import app.nicecard.tavern.InvalidSillyTavernGenerationPreset
 import app.nicecard.tavern.DeepSeekThinking
 import app.nicecard.tavern.EmbeddedLoreEdit
@@ -1397,7 +1398,8 @@ class DesktopTavernTest {
         val watcher = UserRole("Rowan", "Watches the fictional gate.")
         val files = linkedMapOf(
             "settings.json" to """
-                {"fixture":"fictional-settings-marker","power_user":{
+                {"fixture":"fictional-settings-marker","tags":[{"id":"coast-id","name":"Coast"},{"id":"mountain-id","name":"Mountain"}],
+                  "tag_map":{"Archive keeper.json":["coast-id"],"Map curator.json":["mountain-id"]},"power_user":{
                   "personas":{"mapper.png":"Mira","mapper-copy.png":"Mira","keeper.png":"Rowan"},
                   "persona_descriptions":{
                     "mapper.png":{"description":"${cartographer.description}","position":0},
@@ -1427,12 +1429,22 @@ class DesktopTavernTest {
                 {"name":"Night team","members":["Archive keeper.json","Map curator.json"],"chats":["Evening round"]}
             """.trimIndent().encodeToByteArray(),
             "group chats/Evening round.jsonl" to """
-                {"user_name":"unused","character_name":"unused","chat_metadata":{"persona":"keeper.png","note_prompt":"Keep attention on the fictional map.","note_depth":0,"scenario":"The fictional map is in a glass case.","mes_example":"{{char}}: Mind the glass.","system_prompt":"Describe the map."}}
+                {"user_name":"unused","character_name":"unused","chat_metadata":{"world_info":"Moon archive","persona":"keeper.png","note_prompt":"Keep attention on the fictional map.","note_depth":0,"scenario":"The fictional map is in a glass case.","mes_example":"{{char}}: Mind the glass.","system_prompt":"Describe the map."}}
                 {"name":"Mira","is_user":true,"mes":"Can you find the route?"}
                 {"name":"Arden","is_user":false,"original_avatar":"Map curator.json","mes":"Check the blue map."}
             """.trimIndent().encodeToByteArray(),
             "worlds/Moon archive.json" to """
-                {"entries":{"0":{"key":["archive"],"content":"The archive closes at midnight."}}}
+                {"entries":{
+                  "0":{"key":["archive"],"content":"The archive closes at midnight."},
+                  "1":{"key":[],"constant":true,"comment":"Coastal shelf","content":"The fictional shelf has a lantern.",
+                    "characterFilter":{"names":["Archive keeper","Map curator"],"tags":["coast-id"]}},
+                  "2":{"key":[],"constant":true,"comment":"Private atlas","content":"The fictional atlas is silver.",
+                    "characterFilter":{"tags":["mountain-id"],"isExclude":true}},
+                  "3":{"key":[],"constant":true,"comment":"Unknown card","content":"A fictional unavailable ledger.",
+                    "characterFilter":{"names":["Former file"]}},
+                  "4":{"key":[],"constant":true,"comment":"Existing override","content":"The fictional red route.",
+                    "characterFilter":{"names":["Archive keeper"]},"nicecard_speaker_filter":{"mode":"only","names":["Arden"]}}
+                }}
             """.trimIndent().encodeToByteArray(),
         )
         ZipOutputStream(Files.newOutputStream(archive)).use { zip ->
@@ -1510,6 +1522,20 @@ class DesktopTavernTest {
                 CharacterCards.read(group.backup.replyCharacterCards.getValue(id)).name
             })
             assertEquals(group.backup.replyRoundOrder[1], group.backup.turns.last().replyCharacterId)
+            val savedBook = storage.savedWorldBooks.load().single().open()
+            val filters = savedBook.entries.associate { it.id to it.details.rules.speakerFilter }
+            assertEquals(LoreSpeakerFilter(LoreSpeakerMode.Only, names = listOf("Iona")), filters["1"])
+            assertEquals(LoreSpeakerFilter(LoreSpeakerMode.Except, names = listOf("Arden")), filters["2"])
+            assertEquals(LoreSpeakerMode.Imported, filters.getValue("3").mode)
+            assertEquals(LoreSpeakerFilter(LoreSpeakerMode.Only, names = listOf("Arden")), filters["4"])
+            assertArrayEquals(savedBook.original, requireNotNull(group.backup.worldInfo).original)
+            assertArrayEquals(savedBook.original, requireNotNull(solo.worldInfo).original)
+            val entry = JSONObject(savedBook.original.decodeToString()).getJSONObject("entries").getJSONObject("1")
+            assertEquals("coast-id", entry.getJSONObject("characterFilter").getJSONArray("tags").getString(0))
+            for ((card, expected) in listOf(iona to setOf("Coastal shelf", "Private atlas"), arden to setOf("Existing override"))) {
+                val reading = group.prompt().preview(group.backup.turns, "Check the fictional coast.", replyAs = CharacterCards.read(card))
+                assertEquals(expected, reading.worldInfo.orEmpty().map { it.title }.toSet())
+            }
             val importedRoles = storage.savedUserRoles.load()
             assertEquals(listOf(watcher, cartographer), importedRoles.roles)
             assertNull(importedRoles.defaultRole)
@@ -1549,6 +1575,43 @@ class DesktopTavernTest {
             assertEquals(GenerationSettings(), tavern.state.value.newChatGeneration)
         } finally {
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun usesAUniqueNicknameForAWorldRuleAndLeavesAnAmbiguousFilterForReview() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val source = root.resolve("fictional-repeated-character-names.zip")
+        val cardsAndWorld = mapOf(
+            "characters/East file.json" to """
+                {"spec":"chara_card_v3","spec_version":"3.0","data":{"name":"Iona","nickname":"Reef keeper",
+                  "description":"Guards a fictional reef."}}
+            """.trimIndent().encodeToByteArray(),
+            "characters/West file.json" to CharacterCards.create("Iona", "Charts a fictional mountain.", ""),
+            "worlds/Fictional limits.json" to """
+                {"entries":{
+                  "0":{"key":[],"constant":true,"content":"The fictional reef opens.","characterFilter":{"names":["East file"]}},
+                  "1":{"key":[],"constant":true,"content":"The fictional mountain is closed.","characterFilter":{"names":["West file"],"isExclude":true}}
+                }}
+            """.trimIndent().encodeToByteArray(),
+        )
+        ZipOutputStream(Files.newOutputStream(source)).use { zip ->
+            for ((name, data) in cardsAndWorld) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(data)
+                zip.closeEntry()
+            }
+        }
+        val prepared = requireNotNull(SillyTavernBackup.prepare(source.toFile()))
+        try {
+            val storage = DesktopStorage(root.resolve("target"))
+            prepared.file.inputStream().use { storage.restoreLibrary(it, prepared.overview) }
+            val book = storage.savedWorldBooks.load().single().open()
+            assertEquals(LoreSpeakerFilter(LoreSpeakerMode.Only, names = listOf("Reef keeper")), book.entries[0].details.rules.speakerFilter)
+            assertEquals(LoreSpeakerMode.Imported, book.entries[1].details.rules.speakerFilter.mode)
+            assertTrue(book.limited)
+        } finally {
+            prepared.file.delete()
         }
     }
 
