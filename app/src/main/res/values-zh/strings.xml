@@ -139,9 +139,11 @@
     <string name="world_book_recursive">允许条目互相触发</string>
     <string name="world_rules_triggered_by_entries">可被其他条目触发</string>
     <string name="world_rules_triggers_entries">可触发其他条目</string>
+    <string name="world_rules_activation_delay">触发所需消息数</string>
+    <string name="world_rules_activation_delay_hint">开场白和可带入上下文的消息都会计数。留空或填 0 时不设延迟。</string>
     <string name="world_rules_recursion_delay">递归延迟级别</string>
     <string name="world_rules_recursion_delay_hint">留空或填 0 时正常匹配。启用递归扫描后，先检查较低级别。</string>
-    <string name="world_rules_invalid_recursion_delay">请输入 0 到 2,147,483,647 之间的整数。</string>
+    <string name="world_rules_invalid_delay">请输入 0 到 2,147,483,647 之间的整数。</string>
     <string name="world_rules_recursion_delay_excluded">允许其他条目触发此条目后，递归延迟级别才会生效。</string>
     <string name="world_info">世界书</string>
     <string name="saved_world_books">已保存的世界书</string>

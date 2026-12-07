@@ -124,6 +124,8 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 独立世界书的主要和次要关键词都支持正则，每行填一条。例如 `/comet\s+\d{1,2}/i` 会忽略大小写。开启正则匹配的 V3 卡片直接使用原表达式，无需斜杠。「请求预览」会列出命中的条目。好人卡使用 RE2 语法。导入的条目如果使用前瞻、后顾或反向引用等语法，会保留在原文件中，并在兼容提示中说明条目被跳过。 [SillyTavern 正则关键词](https://docs.sillytavern.app/usage/core-concepts/worldinfo/#regular-expression-regex-as-keys) · [RE2 语法](https://github.com/google/re2/wiki/Syntax)
 
+在「更多规则 → 触发所需消息数」可以设置会话达到多少条消息后，条目才开始匹配。开场白和本次发送的消息都会计数。应用会先统计可带入上下文的消息，再按历史长度上限裁剪发送内容。留空或填 `0` 可取消延迟。独立世界书和卡内世界书在导入、编辑、导出及备份时都会保留这项酒馆规则。 [SillyTavern 定时效果](https://docs.sillytavern.app/usage/core-concepts/worldinfo/#timed-effects)
+
 在条目的「更多规则」中填写「递归延迟级别」，即可让条目从递归阶段开始匹配，较低级别优先检查。留空或填 `0` 时正常匹配。需要在整本书启用递归扫描，并允许其他条目触发此条目。独立世界书和卡内世界书在导入、编辑和导出时都会保留此规则。[SillyTavern 递归扫描](https://docs.sillytavern.app/usage/core-concepts/worldinfo/#recursive-scanning)
 
 在条目的「更多规则 → 插入位置」里，可以把条目放在示例对话或当前会话作者备注的前后。插在备注旁的条目会沿用备注的触发频率、插入深度和消息角色。

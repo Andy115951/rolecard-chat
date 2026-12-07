@@ -63,6 +63,7 @@ data class WorldInfoEntryRules(
     val excludeRecursion: Boolean = false,
     val preventRecursion: Boolean = false,
     val recursionDelayLevel: Int = 0,
+    val activationDelay: Int = 0,
 )
 
 data class WorldInfoMatching(
@@ -112,6 +113,7 @@ data class LoreEntry(
     val title: String = "",
     val recursionDelayLevel: Int = 0,
     val keyFormat: LoreKeyFormat = LoreKeyFormat.Literal,
+    val activationDelay: Int = 0,
 )
 
 enum class LoreActivation { Always, Keyword, Recursive }
@@ -268,6 +270,7 @@ private fun Char?.isLoreWordCharacter(): Boolean = this != null &&
 
 private class LoreScan(
     private val history: List<ChatTurn>,
+    val messageCount: Int,
     private val card: CharacterCard?,
     private val macros: CardMacros,
     val generation: ChatGeneration,
@@ -314,6 +317,7 @@ private fun List<LoreEntry>.activeLore(
     fromCard: Boolean,
 ): List<LoreMatch> {
     val matches = mapNotNull { entry ->
+        if (entry.activationDelay > context.messageCount) return@mapNotNull null
         if (entry.generationTriggers.isNotEmpty() && context.generation.loreTrigger !in entry.generationTriggers) {
             return@mapNotNull null
         }
@@ -549,11 +553,12 @@ fun chatContext(
     onHistoryWindow: ((ChatHistoryWindow) -> Unit)? = null,
 ): List<ChatTurn> {
     val (recent, shortenedFirst) = recentHistory(history, historyLength.characters)
+    val eligibleMessageCount = history.count(ChatTurn::includedInModelHistory)
     if (onHistoryWindow != null) {
         val latest = recent.lastOrNull()
         onHistoryWindow(ChatHistoryWindow(
             characterLimit = historyLength.characters,
-            omittedByLimit = history.count(ChatTurn::includedInModelHistory) - recent.size,
+            omittedByLimit = eligibleMessageCount - recent.size,
             excludedByUser = history.count(ChatTurn::excludedFromContext),
             shortenedOldest = shortenedFirst,
             latestExceedsLimit = latest != null &&
@@ -573,7 +578,9 @@ fun chatContext(
     val noteText = authorNote?.takeIf { it.appliesTo(history) }?.let {
         macros.render(it.content.trim(), AuthorNote.MAX_CONTENT).trim().takeIf(String::isNotEmpty)
     }
-    val scan = LoreScan(recent, card, macros, generation, authorNoteActive = noteText != null)
+    val scan = LoreScan(
+        recent, eligibleMessageCount, card, macros, generation, authorNoteActive = noteText != null,
+    )
     val attached = worldInfo?.let { it.entries.activeLore(scan, it.scanDepth, it.recursive, fromCard = false) }.orEmpty()
     val embedded = card?.lore?.activeLore(scan, card.scanDepth, card.recursiveLore, fromCard = true).orEmpty()
     val activeLore = (embedded + attached).sortedBy { it.entry.order }

@@ -156,8 +156,10 @@ internal data class WorldInfoRuleLabels(
     val triggersOtherEntries: String,
     val recursionDelayLevel: String,
     val recursionDelayHint: String,
-    val invalidRecursionDelay: String,
+    val invalidDelay: String,
     val recursionDelayExcluded: String,
+    val activationDelay: String,
+    val activationDelayHint: String,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -466,6 +468,9 @@ internal fun WorldInfoEntryDialog(
     var recursionDelay by rememberSaveable(entry?.id) {
         mutableStateOf(rules.recursionDelayLevel.takeIf { it > 0 }?.toString().orEmpty())
     }
+    var activationDelay by rememberSaveable(entry?.id) {
+        mutableStateOf(rules.activationDelay.takeIf { it > 0 }?.toString().orEmpty())
+    }
     val initialDepth = rules.position as? LorePosition.InChat
     var placement by rememberSaveable(entry?.id) {
         mutableStateOf(when (rules.position) {
@@ -506,6 +511,8 @@ internal fun WorldInfoEntryDialog(
     }
     val recursionDelayLevel = recursionDelay.trim().toIntOrNull()
     val invalidRecursionDelay = recursionDelay.isNotBlank() && (recursionDelayLevel == null || recursionDelayLevel < 0)
+    val activationDelayValue = activationDelay.trim().toIntOrNull()
+    val invalidActivationDelay = activationDelay.isNotBlank() && (activationDelayValue == null || activationDelayValue < 0)
     val position = when (placement) {
         WorldInfoPlacement.Before -> LorePosition.BeforeCharacter
         WorldInfoPlacement.After -> LorePosition.AfterCharacter
@@ -532,6 +539,7 @@ internal fun WorldInfoEntryDialog(
         excludeRecursion = excludedFromRecursion,
         preventRecursion = preventsRecursion,
         recursionDelayLevel = recursionDelayLevel ?: 0,
+        activationDelay = activationDelayValue ?: 0,
     )
     val updated = WorldInfoEntryDetails(requestedTitle, keys, content, enabled, alwaysOn, currentRules, keyFormat)
     val invalidKeywords = keys.exceedsKeywordLimit(initial?.keywords)
@@ -539,7 +547,7 @@ internal fun WorldInfoEntryDialog(
         !invalidKeywords && keys != initial?.keywords && keyFormat.hasUnsupportedRegex(keys, caseSensitive)
     }
     val valid = updated != initial && updated.validFor(initial) && !invalidActions && !invalidScanDepth &&
-        !invalidRecursionDelay && !invalidPrimaryRegex && !invalidSecondaryRegex
+        !invalidRecursionDelay && !invalidActivationDelay && !invalidPrimaryRegex && !invalidSecondaryRegex
     val missingKeywords = enabled && !alwaysOn && keys.none(keyFormat::hasText)
     val keywordHint = when (keyFormat) {
         LoreKeyFormat.Literal -> labels.keywordHint
@@ -656,6 +664,15 @@ internal fun WorldInfoEntryDialog(
                         Text(ruleLabels.messageRole, style = MaterialTheme.typography.titleSmall)
                         OptionChips(LoreRole.entries, !saving, ruleLabels.role, { it == role }, { role = it })
                     }
+                    OutlinedTextField(
+                        activationDelay, { activationDelay = it }, Modifier.fillMaxWidth(),
+                        enabled = !saving, singleLine = true, label = { Text(ruleLabels.activationDelay) },
+                        supportingText = {
+                            Text(if (invalidActivationDelay) ruleLabels.invalidDelay else ruleLabels.activationDelayHint)
+                        },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        isError = invalidActivationDelay,
+                    )
                     Text(ruleLabels.matchSources, style = MaterialTheme.typography.titleSmall)
                     OptionChips(LoreSource.entries, !saving, ruleLabels.source, { it in sources }) {
                         sources = if (it in sources) sources - it else sources + it
@@ -673,7 +690,7 @@ internal fun WorldInfoEntryDialog(
                             label = { Text(ruleLabels.recursionDelayLevel) },
                             supportingText = {
                                 Text(when {
-                                    invalidRecursionDelay -> ruleLabels.invalidRecursionDelay
+                                    invalidRecursionDelay -> ruleLabels.invalidDelay
                                     excludedFromRecursion && (recursionDelayLevel ?: 0) > 0 -> ruleLabels.recursionDelayExcluded
                                     else -> ruleLabels.recursionDelayHint
                                 })

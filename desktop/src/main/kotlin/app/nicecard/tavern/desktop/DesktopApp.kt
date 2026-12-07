@@ -3234,11 +3234,16 @@ private fun worldInfoLabels() = WorldInfoLabels(
             triggeredByOtherEntries = tr("Can be triggered by other entries", "可被其他条目触发"),
             triggersOtherEntries = tr("Can trigger other entries", "可触发其他条目"),
             recursionDelayLevel = tr("Recursion delay level", "递归延迟级别"),
+            activationDelay = tr("Minimum messages to activate", "触发所需消息数"),
+            activationDelayHint = tr(
+                "Counts the opening and messages eligible for context. Leave blank or enter 0 for no delay.",
+                "开场白和可带入上下文的消息都会计数。留空或填 0 时不设延迟。",
+            ),
             recursionDelayHint = tr(
                 "Leave blank or enter 0 for normal matching. With recursive scanning on, lower levels are checked first.",
                 "留空或填 0 时正常匹配。启用递归扫描后，先检查较低级别。",
             ),
-            invalidRecursionDelay = tr(
+            invalidDelay = tr(
                 "Enter a whole number from 0 to 2,147,483,647.",
                 "请输入 0 到 2,147,483,647 之间的整数。",
             ),
