@@ -2477,6 +2477,7 @@ private fun ConversationScreen(
                 stringResource(if (expanded) R.string.preview_hide_world_info else R.string.preview_world_info, count)
             },
             noWorldInfo = stringResource(R.string.preview_no_world_info),
+            skippedByLoreBudget = { stringResource(R.string.preview_lore_budget_skipped, it) },
             cardWorldInfo = stringResource(R.string.embedded_world_info),
             attachedWorldInfo = stringResource(R.string.world_info),
             untitledEntry = stringResource(R.string.preview_untitled_entry),
@@ -3025,6 +3026,9 @@ private fun worldInfoLabels(): WorldInfoLabels {
             scanDepthHint = stringResource(R.string.world_book_scan_depth_hint),
             invalidScanDepth = stringResource(R.string.world_matching_invalid_scan, WorldInfo.MAX_SCAN_DEPTH),
             recursive = stringResource(R.string.world_book_recursive),
+            tokenBudget = stringResource(R.string.world_book_token_budget),
+            tokenBudgetHint = stringResource(R.string.world_book_token_budget_hint),
+            invalidTokenBudget = stringResource(R.string.world_book_token_budget_invalid),
         ),
         source = WorldInfoSourceLabels(
             copy = stringResource(R.string.world_info_copy_from_chat),
@@ -3128,6 +3132,7 @@ private fun worldInfoLabels(): WorldInfoLabels {
                 stickyHint = stringResource(R.string.world_rules_sticky_hint),
                 cooldownMessages = stringResource(R.string.world_rules_cooldown_messages),
                 cooldownHint = stringResource(R.string.world_rules_cooldown_hint),
+                ignoreBudget = stringResource(R.string.world_rules_ignore_budget),
                 useActivationChance = stringResource(R.string.world_rules_use_chance),
                 activationChance = stringResource(R.string.world_rules_chance),
                 activationChanceHint = stringResource(R.string.world_rules_chance_hint),

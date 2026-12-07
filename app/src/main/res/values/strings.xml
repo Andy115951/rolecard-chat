@@ -154,6 +154,9 @@
     <string name="world_book_scan_depth">Default messages to scan</string>
     <string name="world_book_scan_depth_hint">Used by entries without their own scan count. 0 skips chat messages.</string>
     <string name="world_book_recursive">Let entries trigger other entries</string>
+    <string name="world_book_token_budget">Estimated token budget</string>
+    <string name="world_book_token_budget_hint">Limits entries from this book per request. Leave blank or enter 0 for no limit.</string>
+    <string name="world_book_token_budget_invalid">Enter a nonnegative whole number.</string>
     <string name="world_rules_triggered_by_entries">Can be triggered by other entries</string>
     <string name="world_rules_triggers_entries">Can trigger other entries</string>
     <string name="world_rules_activation_delay">Minimum messages to activate</string>
@@ -162,6 +165,7 @@
     <string name="world_rules_sticky_hint">Keeps the entry active for this many messages after it triggers. Blank or 0 turns it off.</string>
     <string name="world_rules_cooldown_messages">Cooldown (messages)</string>
     <string name="world_rules_cooldown_hint">Blocks the entry for this many messages after it stops being active. Blank or 0 turns it off.</string>
+    <string name="world_rules_ignore_budget">Exempt from the book’s token budget</string>
     <string name="world_rules_use_chance">Use activation chance</string>
     <string name="world_rules_chance">Activation chance (%)</string>
     <string name="world_rules_chance_hint">0 skips the entry. 100 includes it whenever it meets the other rules.</string>
@@ -271,6 +275,7 @@
     <string name="preview_world_info">Show included world info (%1$d)</string>
     <string name="preview_hide_world_info">Hide included world info (%1$d)</string>
     <string name="preview_no_world_info">No world info entries in this request</string>
+    <string name="preview_lore_budget_skipped">World info entries skipped by token budget · %1$d</string>
     <string name="preview_history_limit">History limit · %1$,d characters</string>
     <string name="preview_history_omitted">Older messages omitted by length · %1$d</string>
     <string name="preview_history_excluded">Messages you excluded · %1$d</string>

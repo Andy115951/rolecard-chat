@@ -45,6 +45,7 @@ internal data class ChatRequestPreviewLabels(
     val role: @Composable (String) -> String,
     val worldInfo: @Composable (count: Int, expanded: Boolean) -> String,
     val noWorldInfo: String,
+    val skippedByLoreBudget: @Composable (Int) -> String,
     val cardWorldInfo: String,
     val attachedWorldInfo: String,
     val untitledEntry: String,
@@ -112,6 +113,9 @@ internal fun ChatRequestPreviewDialog(
                                 }
                             }
                         }
+                    }
+                    if (data.skippedByLoreBudget > 0) {
+                        item { Text(labels.skippedByLoreBudget(data.skippedByLoreBudget)) }
                     }
                     val entries = data.worldInfo
                     if (entries != null) {

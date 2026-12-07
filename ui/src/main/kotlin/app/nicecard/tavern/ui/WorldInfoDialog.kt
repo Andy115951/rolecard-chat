@@ -90,6 +90,9 @@ internal data class WorldInfoSettingsLabels(
     val scanDepthHint: String,
     val invalidScanDepth: String,
     val recursive: String,
+    val tokenBudget: String,
+    val tokenBudgetHint: String,
+    val invalidTokenBudget: String,
 )
 
 internal data class WorldInfoEntryLabels(
@@ -181,6 +184,7 @@ internal data class WorldInfoRuleLabels(
     val stickyHint: String,
     val cooldownMessages: String,
     val cooldownHint: String,
+    val ignoreBudget: String,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -418,7 +422,12 @@ internal fun WorldInfoSettingsDialog(
     var depth by rememberSaveable(settings.scanDepth) { mutableStateOf(settings.scanDepth.toString()) }
     var recursive by rememberSaveable(settings.recursive) { mutableStateOf(settings.recursive) }
     val parsedDepth = depth.trim().toIntOrNull()?.takeIf { it in 0..WorldInfo.MAX_SCAN_DEPTH }
-    val updated = parsedDepth?.let { WorldInfoSettings(it, recursive) }
+    val initialBudget = settings.tokenBudget.takeIf { it > 0 }?.toString().orEmpty()
+    val budget = rememberSaveable(initialBudget) { mutableStateOf(initialBudget) }
+    val parsedBudget = budget.value.trim().ifEmpty { "0" }.toIntOrNull()?.takeIf { it >= 0 }
+    val updated = if (parsedDepth != null && parsedBudget != null) {
+        WorldInfoSettings(parsedDepth, recursive, parsedBudget)
+    } else null
     AlertDialog(
         onDismissRequest = { if (!saving) close() },
         modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f),
@@ -429,11 +438,15 @@ internal fun WorldInfoSettingsDialog(
                 OutlinedTextField(
                     depth, { depth = it }, Modifier.fillMaxWidth(), enabled = !saving, singleLine = true,
                     label = { Text(labels.book.scanDepth) },
-                    supportingText = { Text(if (updated == null) labels.book.invalidScanDepth else labels.book.scanDepthHint) },
+                    supportingText = { Text(if (parsedDepth == null) labels.book.invalidScanDepth else labels.book.scanDepthHint) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    isError = updated == null,
+                    isError = parsedDepth == null,
                 )
                 WorldInfoToggle(labels.book.recursive, recursive, !saving) { recursive = it }
+                LoreNumberField(
+                    budget, labels.book.tokenBudget, labels.book.tokenBudgetHint,
+                    parsedBudget == null, labels.book.invalidTokenBudget, saving,
+                )
                 if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
@@ -492,6 +505,7 @@ internal fun WorldInfoEntryDialog(
     var activationDelay by rememberSaveable(entry?.id) {
         mutableStateOf(rules.activationDelay.takeIf { it > 0 }?.toString().orEmpty())
     }
+    var ignoresBudget by rememberSaveable(entry?.id) { mutableStateOf(rules.ignoreBudget) }
     val selection = rememberLoreSelectionForm(entry?.id, rules)
     val initialDepth = rules.position as? LorePosition.InChat
     var placement by rememberSaveable(entry?.id) {
@@ -566,6 +580,7 @@ internal fun WorldInfoEntryDialog(
         insertionOrder = selection.order,
         chance = selection.chance,
         timing = selection.timing,
+        ignoreBudget = ignoresBudget,
     )
     val updated = WorldInfoEntryDetails(requestedTitle, keys, content, enabled, alwaysOn, currentRules, keyFormat)
     val invalidKeywords = keys.exceedsKeywordLimit(initial?.keywords)
@@ -703,6 +718,7 @@ internal fun WorldInfoEntryDialog(
                         isError = invalidActivationDelay,
                     )
                     LoreSelectionFields(selection, ruleLabels, saving)
+                    WorldInfoToggle(ruleLabels.ignoreBudget, ignoresBudget, !saving) { ignoresBudget = it }
                     Text(ruleLabels.matchSources, style = MaterialTheme.typography.titleSmall)
                     OptionChips(LoreSource.entries, !saving, ruleLabels.source, { it in sources }) {
                         sources = if (it in sources) sources - it else sources + it
@@ -834,10 +850,10 @@ private fun rememberLoreSelectionForm(entryId: String?, rules: WorldInfoEntryRul
 
 @Composable
 private fun LoreSelectionFields(form: LoreSelectionForm, labels: WorldInfoRuleLabels, saving: Boolean) {
-    LoreDurationField(
+    LoreNumberField(
         form.stickyText, labels.stickyMessages, labels.stickyHint, form.invalidSticky, labels.invalidDelay, saving,
     )
-    LoreDurationField(
+    LoreNumberField(
         form.cooldownText, labels.cooldownMessages, labels.cooldownHint, form.invalidCooldown, labels.invalidDelay, saving,
     )
     WorldInfoToggle(labels.useActivationChance, form.chanceEnabled.value, !saving) { form.chanceEnabled.value = it }
@@ -877,7 +893,7 @@ private fun LoreSelectionFields(form: LoreSelectionForm, labels: WorldInfoRuleLa
 }
 
 @Composable
-private fun LoreDurationField(
+private fun LoreNumberField(
     value: MutableState<String>, label: String, hint: String, invalid: Boolean, error: String, saving: Boolean,
 ) {
     OutlinedTextField(

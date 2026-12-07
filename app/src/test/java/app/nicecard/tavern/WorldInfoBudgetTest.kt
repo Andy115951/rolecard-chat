@@ -1,0 +1,101 @@
+package app.nicecard.tavern
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayOutputStream
+
+class WorldInfoBudgetTest {
+    @Test
+    fun skipsWholeEntriesAndKeepsTheirTextOutOfRecursionAndReplyTimers() {
+        val world = WorldInfo.read("""
+            {"nicecard_settings":{"token_budget":4,"recursive_scanning":true},"entries":{
+              "0":{"comment":"Mist","key":[],"constant":true,"content":"雾港","order":1},
+              "1":{"comment":"Long","key":["gate"],"content":"A fictional beacon flashes.","order":300,"sticky":2},
+              "2":{"comment":"Short","key":["gate"],"content":"MoonGate","order":200},
+              "3":{"comment":"Extra","key":["gate"],"content":"Left","order":100},
+              "4":{"comment":"Followup","key":["beacon"],"content":"Bell"},
+              "5":{"comment":"Exempt","key":["gate"],"content":"The fictional archive is open.","ignoreBudget":true,"order":500}
+            }}
+        """.trimIndent().encodeToByteArray(), "Fictional coast")
+        val prompt = prompt(world)
+        val preview = prompt.preview(emptyList(), "gate")
+        assertEquals(listOf("Mist", "Short", "Exempt"), preview.worldInfo?.map { it.title })
+        assertEquals(2, preview.skippedByLoreBudget)
+
+        val prepared = prompt.prepareRequest(listOf(ChatTurn("user", "gate")), ChatGeneration.Normal)
+        assertEquals(preview.messages, prepared.messages)
+        assertTrue(prepared.loreActivations.isEmpty())
+        assertFalse(prepared.messages.any { "beacon" in it.content || "Bell" in it.content })
+
+        val unlimited = prompt(world.withSettings(world.settings.copy(tokenBudget = 0)))
+        val uncapped = unlimited.preview(emptyList(), "gate")
+        assertEquals(0, uncapped.skippedByLoreBudget)
+        assertEquals(LoreActivation.Recursive, uncapped.worldInfo?.first { it.title == "Followup" }?.activation)
+    }
+
+    @Test
+    fun givesTheCardItsOwnBudgetAndHonorsImportedPriorityAndExpandedText() {
+        val world = WorldInfo.read("""
+            {"token_budget":1,"entries":{"0":{"comment":"Signal","key":["gate"],"content":"Mark"}}}
+        """.trimIndent().encodeToByteArray(), "Fictional coast")
+        val card = CharacterCards.read(cardBytes())
+        val prompt = prompt(world, card)
+        val preview = prompt.preview(emptyList(), "gate")
+        assertEquals(listOf("Key", "Signal"), preview.worldInfo?.map { it.title })
+        assertEquals(2, preview.skippedByLoreBudget)
+        assertTrue(preview.messages.any { "Key." in it.content && "Map." !in it.content })
+
+        val shortName = prompt(world, card, userName = "Ari").preview(emptyList(), "gate")
+        assertEquals(listOf("Signal", "Name"), shortName.worldInfo?.map { it.title })
+    }
+
+    @Test
+    fun preservesEditsAndUnknownFieldsAcrossJsonAndConversationBackup() {
+        val original = WorldInfo.read("""
+            {"entries":{"0":{"uid":0,"key":["gate"],"content":"Mark"}},
+             "originalData":{"token_budget":18,"entries":[{"id":0,"extensions":{"fixture":"keep"}}]}}
+        """.trimIndent().encodeToByteArray(), "Fictional coast")
+        assertEquals(18, original.settings.tokenBudget)
+        val entry = original.entries.single().details
+        val world = original.withSettings(original.settings.copy(tokenBudget = 1))
+            .withEntry("0", entry.copy(rules = entry.rules.copy(ignoreBudget = true)))
+        val exported = JSONObject(world.original.decodeToString())
+        val mirror = exported.getJSONObject("originalData")
+        val extensions = mirror.getJSONArray("entries").getJSONObject(0).getJSONObject("extensions")
+        assertEquals(1, mirror.getInt("token_budget"))
+        assertTrue(extensions.getBoolean("ignore_budget"))
+        assertEquals("keep", extensions.getString("fixture"))
+        assertEquals(0, world.withSettings(world.settings.copy(tokenBudget = 0)).lore.tokenBudget)
+
+        val bytes = cardBytes()
+        val cardEntry = CharacterCards.read(bytes).embeddedLore.first().editableDetails()
+        val edited = CharacterCards.editEmbeddedLore(bytes, 0, cardEntry.copy(rules = cardEntry.rules.copy(ignoreBudget = true)))
+        val card = CharacterCards.applyLoreEdit(edited, EmbeddedLoreEdit.SetBookSettings(WorldInfoSettings(4, false, 2)))
+        val zip = ByteArrayOutputStream()
+        ChatBackups.write(zip, ChatBackup(card, listOf(ChatTurn("user", "gate")), worldInfo = world))
+        val restored = ChatBackups.read(zip.toByteArray().inputStream())
+        assertEquals(world.settings, restored.worldInfo?.settings)
+        assertTrue(requireNotNull(restored.worldInfo).lore.entries.single().ignoreBudget)
+        val restoredCard = CharacterCards.read(requireNotNull(restored.originalCard))
+        assertEquals(2, restoredCard.loreTokenBudget)
+        assertTrue(restoredCard.embeddedLore.first().rules.ignoreBudget)
+        assertFalse(restoredCard.hasUnsupportedFeatures)
+    }
+
+    private fun prompt(
+        world: WorldInfo,
+        card: CharacterCard? = null,
+        userName: String = "Fictional Visitor",
+    ) = ChatPrompt(card, userName, world.lore, "", "", HistoryLength.Standard, "")
+
+    private fun cardBytes(): ByteArray = """
+        {"spec":"chara_card_v2","spec_version":"2.0","data":{"name":"Iona","character_book":{"token_budget":1,"entries":[
+          {"name":"Map","keys":["gate"],"content":"Map.","insertion_order":100,"priority":-1},
+          {"name":"Key","keys":["gate"],"content":"Key.","insertion_order":75,"priority":10},
+          {"name":"Name","keys":["gate"],"content":"{{user}}","insertion_order":102,"priority":20}
+        ]}}}
+    """.trimIndent().encodeToByteArray()
+}

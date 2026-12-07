@@ -26,6 +26,8 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 
 ## Cross-platform preview acceptance
 
+- Import a fictional standalone book and a character card with distinct token budgets. Compare the request preview with the mock model payload after a keyword matches both books. Verify that an oversized match is skipped, a smaller match can still fit, and a skipped entry cannot start recursion or a sticky timer. Try an exempt entry, invalid input, and a blank budget in **Book settings**. Export the book and card and restore a conversation ZIP to confirm the settings round-trip.
+
 - Upgrade Android Room from version 29 to 30 with a fictional chat already present. Import a standalone and embedded entry with sticky and cooldown durations. Compare the preview and mock model request at the initial trigger, while sticky, while cooling, and after expiry. Reopen the chat between requests, regenerate the latest reply, and test a branch and a restored version 16 ZIP with prompt overrides and an author note. Change the source entry and verify its previous timer no longer applies.
 
 - Import a fictional book containing 0%, fractional, and 100% activation chances, plus an entry with its stored chance switched off. Test keyword, always-active, and recursive entries. Check that a group winner which fails its chance check is omitted along with any lore it would have triggered. Compare successive previews and the mock request for the same context. Enter an out-of-range percentage before saving a valid one. Switch chance off and back on, and check its value in standalone JSON, a card and a restored ZIP.

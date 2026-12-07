@@ -88,6 +88,7 @@ class ChatPrompt(
         onLoreIncluded: ((IncludedLore) -> Unit)?,
         onTimedLoreActivated: ((String) -> Unit)? = null,
         onHistoryWindow: ((ChatHistoryWindow) -> Unit)? = null,
+        onLoreBudgetSkipped: ((Int) -> Unit)? = null,
     ): List<ChatTurn> {
         val earlier = if (generation == ChatGeneration.Regenerate) history.dropLast(1) else history
         val speaker = replyAs
@@ -119,6 +120,7 @@ class ChatPrompt(
             promptOverrides = promptOverrides,
             onHistoryWindow = onHistoryWindow,
             onTimedLoreActivated = onTimedLoreActivated,
+            onLoreBudgetSkipped = onLoreBudgetSkipped,
         ).withRecentRequestImages()
     }
 
@@ -141,14 +143,19 @@ class ChatPrompt(
         val hasLore = worldInfo != null || currentCard?.let { it.embeddedLore.isNotEmpty() || it.lore.isNotEmpty() } == true
         val included = mutableListOf<IncludedLore>()
         lateinit var historyWindow: ChatHistoryWindow
-        val messages = request(turns, selected.generation, replyAs, included::add) { historyWindow = it }
+        var skippedByLoreBudget = 0
+        val messages = request(
+            turns, selected.generation, replyAs, included::add,
+            onHistoryWindow = { historyWindow = it },
+            onLoreBudgetSkipped = { skippedByLoreBudget = it },
+        )
         val request = when (connection?.protocol) {
             ModelProtocol.Claude -> claudeRequestTurns(messages, connection.model)
             ModelProtocol.Gemini -> geminiRequestTurns(messages)
             else -> modelRequestTurns(messages)
         }
         return ChatRequestPreview(
-            selected, request, historyWindow, included.takeIf { hasLore }, worldInfoName,
+            selected, request, historyWindow, included.takeIf { hasLore }, worldInfoName, skippedByLoreBudget,
         )
     }
 }
@@ -185,6 +192,7 @@ data class ChatRequestPreview(
     val history: ChatHistoryWindow,
     val worldInfo: List<IncludedLore>? = null,
     val worldInfoName: String? = null,
+    val skippedByLoreBudget: Int = 0,
 )
 
 private fun List<ChatTurn>.withRecentRequestImages(): List<ChatTurn> {

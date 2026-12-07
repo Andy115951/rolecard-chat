@@ -28,6 +28,7 @@ data class CharacterCard(
     val canAddEmbeddedLore: Boolean = true,
     val canEditEmbeddedLoreSettings: Boolean = true,
     val groupOnlyGreetings: List<String> = emptyList(),
+    val loreTokenBudget: Int = 0,
 ) {
     val details: CharacterDetails
         get() = CharacterDetails(
@@ -70,6 +71,7 @@ data class WorldInfoEntryRules(
     val insertionOrder: Int? = null,
     val chance: LoreActivationChance = LoreActivationChance(),
     val timing: LoreTiming = LoreTiming(),
+    val ignoreBudget: Boolean = false,
 )
 
 data class LoreTiming(val sticky: Int = 0, val cooldown: Int = 0) {
@@ -144,6 +146,8 @@ data class LoreEntry(
     val activationPercent: Double = 100.0,
     val timing: LoreTiming = LoreTiming(),
     val timingKey: String? = null,
+    val ignoreBudget: Boolean = false,
+    val budgetPriority: Int? = null,
 )
 
 enum class LoreActivation { Always, Keyword, Recursive, Sticky }
@@ -178,7 +182,12 @@ enum class LoreSource { Persona, Description, Personality, DepthNote, Scenario, 
 
 enum class ChatGeneration(val loreTrigger: String) { Normal("normal"), Continue("continue"), Regenerate("regenerate") }
 
-data class LoreBook(val entries: List<LoreEntry>, val scanDepth: Int, val recursive: Boolean)
+data class LoreBook(
+    val entries: List<LoreEntry>,
+    val scanDepth: Int,
+    val recursive: Boolean,
+    val tokenBudget: Int = 0,
+)
 
 data class ChatTurn(
     val role: String,
@@ -327,7 +336,19 @@ private class LoreScan(
     private val macros: CardMacros,
     val generation: ChatGeneration,
     val authorNoteActive: Boolean,
+    attachedBudget: Int,
 ) {
+    private val attachedLoreBudget = attachedBudget.takeIf { it > 0 }?.let(::LoreBudget)
+    private val cardLoreBudget = card?.loreTokenBudget?.takeIf { it > 0 }?.let(::LoreBudget)
+
+    val skippedByBudget: Int
+        get() = (attachedLoreBudget?.skipped ?: 0) + (cardLoreBudget?.skipped ?: 0)
+
+    fun fitsBudget(match: LoreMatch): Boolean {
+        val budget = if (match.fromCard) cardLoreBudget else attachedLoreBudget
+        if (budget == null || match.entry.ignoreBudget) return true
+        return budget.include(resolve(match.entry.content.trim()).trim())
+    }
     private val historyByDepth = mutableMapOf<Int, String>()
     private val sources = mutableMapOf<LoreSource, String>()
     private val patterns = mutableMapOf<LoreRegexSource, LoreRegex?>()
@@ -402,6 +423,24 @@ private class LoreScan(
             LoreSource.DepthNote -> resolve(card?.note?.content.orEmpty())
             LoreSource.CreatorNotes -> resolve(card?.creatorNotes.orEmpty())
         }
+    }
+}
+
+private class LoreBudget(private var remaining: Int) {
+    var skipped = 0
+        private set
+
+    fun include(content: String): Boolean {
+        // Model tokenizers vary. Count ASCII at roughly four characters per token and
+        // non-ASCII more conservatively, so short CJK text also uses the budget.
+        val ascii = content.count { it.code <= 127 }
+        val estimatedTokens = (ascii + 3) / 4 + content.length - ascii
+        if (estimatedTokens > remaining) {
+            skipped++
+            return false
+        }
+        remaining -= estimatedTokens
+        return true
     }
 }
 
@@ -533,7 +572,15 @@ private fun activateLoreMatches(
         }
     }
     // A failed roll rules out the winner for this pass. Later recursion can still use its groups.
-    val activated = matches.filter { it in winners && context.passesChance(it) }
+    val withinBudget = matches.asSequence()
+        .filter { it in winners && context.passesChance(it) }
+        .sortedWith(compareByDescending<LoreMatch> { it.sticky }
+            .thenByDescending { it.entry.alwaysOn }
+            .thenByDescending { it.entry.budgetPriority ?: it.entry.order }
+            .thenByDescending { it.entry.order })
+        .filter(context::fitsBudget)
+        .toSet()
+    val activated = matches.filter { it in withinBudget }
     activated.forEach { usedGroups.addAll(it.entry.inclusion.groups) }
     return activated
 }
@@ -733,6 +780,7 @@ fun chatContext(
     promptOverrides: ChatPromptOverrides = ChatPromptOverrides(),
     onHistoryWindow: ((ChatHistoryWindow) -> Unit)? = null,
     onTimedLoreActivated: ((String) -> Unit)? = null,
+    onLoreBudgetSkipped: ((Int) -> Unit)? = null,
 ): List<ChatTurn> {
     val (recent, shortenedFirst) = recentHistory(history, historyLength.characters)
     val eligibleMessageCount = history.count(ChatTurn::includedInModelHistory)
@@ -762,9 +810,11 @@ fun chatContext(
         macros.render(it.content.trim(), AuthorNote.MAX_CONTENT).trim().takeIf(String::isNotEmpty)
     }
     val scan = LoreScan(
-        recent, history, eligibleMessageCount, card, macros, generation, authorNoteActive = noteText != null,
+        recent, history, eligibleMessageCount, card, macros, generation,
+        authorNoteActive = noteText != null, attachedBudget = worldInfo?.tokenBudget ?: 0,
     )
     val activeLore = activeLore(scan, worldInfo, card)
+    onLoreBudgetSkipped?.invoke(scan.skippedByBudget)
     val recordLore: (LoreMatch) -> Unit = { match ->
         onLoreIncluded?.invoke(match.included())
         val timedKey = match.entry.timingKey

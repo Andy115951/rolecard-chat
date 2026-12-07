@@ -49,7 +49,7 @@ sealed interface EmbeddedLoreEdit {
 
 data class WorldInfoEntry(val id: String, val details: WorldInfoEntryDetails)
 
-data class WorldInfoSettings(val scanDepth: Int, val recursive: Boolean)
+data class WorldInfoSettings(val scanDepth: Int, val recursive: Boolean, val tokenBudget: Int = 0)
 
 data class WorldInfoSource(
     val conversationId: String,
@@ -66,15 +66,20 @@ class WorldInfo private constructor(
     val entries: List<WorldInfoEntry>,
     val canAddEntry: Boolean,
 ) {
-    val settings: WorldInfoSettings get() = WorldInfoSettings(lore.scanDepth, lore.recursive)
+    val settings: WorldInfoSettings get() = WorldInfoSettings(lore.scanDepth, lore.recursive, lore.tokenBudget)
 
     fun withSettings(settings: WorldInfoSettings): WorldInfo {
-        require(settings.scanDepth in 0..MAX_SCAN_DEPTH)
+        require(settings.scanDepth in 0..MAX_SCAN_DEPTH && settings.tokenBudget >= 0)
         if (settings == this.settings) return this
 
         val root = document(original)
         val saved = root.optJSONObject(BOOK_SETTINGS_KEY) ?: JSONObject().also { root.put(BOOK_SETTINGS_KEY, it) }
         saved.put("scan_depth", settings.scanDepth).put("recursive_scanning", settings.recursive)
+        if (settings.tokenBudget != lore.tokenBudget) {
+            saved.put("token_budget", settings.tokenBudget)
+            if (root.has("token_budget")) root.put("token_budget", settings.tokenBudget)
+            root.optJSONObject("originalData")?.put("token_budget", settings.tokenBudget)
+        }
         return read(root.toString().encodeToByteArray(), name)
     }
 
@@ -264,6 +269,7 @@ class WorldInfo private constructor(
                     insertionOrder = optInt("order", 100).takeIf { inclusion.groups.isNotEmpty() && !isNull("order") },
                     chance = readLoreActivationChance(),
                     timing = readLoreTiming(),
+                    ignoreBudget = optBoolean("ignoreBudget"),
                 ),
                 keyFormat = LoreKeyFormat.SillyTavern,
             )
@@ -274,6 +280,8 @@ class WorldInfo private constructor(
             val root = document(bytes)
             val label = cleanConversationTitle(name).ifBlank { "World Info" }
             val entries = root.getJSONObject("entries")
+            val originalBook = root.optJSONObject("originalData")
+            val mirror = originalBook?.optJSONArray("entries")
             var limited = entries.length() > MAX_ENTRIES
             val editable = mutableListOf<WorldInfoEntry>()
             val lore = buildList {
@@ -321,18 +329,23 @@ class WorldInfo private constructor(
                         inclusion = details.rules.inclusion,
                         activationPercent = details.rules.chance.effectivePercent,
                         timing = details.rules.timing,
+                        ignoreBudget = details.rules.ignoreBudget,
+                        budgetPriority = entry.readLoreInteger("priority")
+                            ?: mirror?.entryFor(key, entry)?.readLoreInteger("priority"),
                         timingKey = if (details.rules.timing.isTimed) timedLoreKey("book:$label", key, entry) else null,
                     ))
                 }
             }.sortedBy { it.order }
-            val originalBook = root.optJSONObject("originalData")
             val saved = root.optJSONObject(BOOK_SETTINGS_KEY)
             val importedDepth = originalBook?.optInt("scan_depth", 4) ?: 4
             val importedRecursion = originalBook?.optBoolean("recursive_scanning") == true
             val depth = (saved?.optInt("scan_depth", importedDepth) ?: importedDepth).coerceIn(0, MAX_SCAN_DEPTH)
             val recursive = saved?.optBoolean("recursive_scanning", importedRecursion) ?: importedRecursion
+            val budget = (saved?.readLoreInteger("token_budget")
+                ?: root.readLoreInteger("token_budget")
+                ?: originalBook?.readLoreInteger("token_budget") ?: 0).coerceAtLeast(0)
             return WorldInfo(
-                label, bytes, LoreBook(lore, depth, recursive), limited,
+                label, bytes, LoreBook(lore, depth, recursive, budget), limited,
                 editable, canAddEntry = entries.length() < MAX_ENTRIES,
             )
         }
@@ -355,6 +368,10 @@ class WorldInfo private constructor(
                 } == true
     }
 }
+
+internal fun JSONObject.readLoreInteger(key: String): Int? =
+    opt(key)?.toString()?.toDoubleOrNull()
+        ?.takeIf { it in Int.MIN_VALUE.toDouble()..Int.MAX_VALUE.toDouble() && it % 1.0 == 0.0 }?.toInt()
 
 internal fun JSONObject.readRecursionDelay(key: String): Int = when (val value = opt(key)) {
     true -> 1
@@ -471,6 +488,10 @@ internal fun updateLoreRules(
     if (updated.timing.cooldown != previous.timing.cooldown) {
         standalone?.put("cooldown", updated.timing.cooldown)
         extensions?.put("cooldown", updated.timing.cooldown)
+    }
+    if (updated.ignoreBudget != previous.ignoreBudget) {
+        standalone?.put("ignoreBudget", updated.ignoreBudget)
+        extensions?.put("ignore_budget", updated.ignoreBudget)
     }
     updateLoreMatching(standalone, embedded, extensions, previous.matching, updated.matching)
 }

@@ -134,6 +134,8 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 在「更多规则」填写「持续生效消息数」，条目触发后会在指定数量的消息内继续生效。「冷却消息数」从持续生效结束后开始，冷却期间即使命中关键词也会暂停触发。两项留空或填 0 可关闭对应效果。可带入模型上下文的消息都会计数，包括本次发送的草稿。使用该条目的回复保存后，应用会记录触发，这条回复也算一条后续消息。重开会话、从相关回复分支或恢复会话 ZIP 时可继续。请求预览会标出「持续生效」的条目，预览本身不会推进计时。 [SillyTavern 定时效果](https://docs.sillytavern.app/usage/core-concepts/worldinfo/#timed-effects)
 
+在独立世界书或卡内世界书的「整本设置」里填写「Token 预算（估算）」，即可限制这本书在单次请求中带入的内容。留空或填 0 时不限制。每本书的预算单独计算，估算使用展开占位符后的条目正文。每轮匹配先检查持续生效的条目，再检查始终生效的条目，同类按优先级或插入顺序处理。超过剩余预算时会跳过整条，较短的条目仍可带入。可在「更多规则」里勾选「此条目不占用本书的 Token 预算」。「请求预览」会显示因预算跳过的条目数。设置随 JSON 和 ZIP 备份保留。 [SillyTavern 世界书预算](https://docs.sillytavern.app/usage/core-concepts/worldinfo/#context--budget) · [角色卡世界书字段](https://github.com/malfoyslastname/character-card-spec-v2/blob/main/spec_v2.md#character_book)
+
 在条目的「更多规则」中填写「递归延迟级别」，即可让条目从递归阶段开始匹配，较低级别优先检查。留空或填 `0` 时正常匹配。需要在整本书启用递归扫描，并允许其他条目触发此条目。独立世界书和卡内世界书在导入、编辑和导出时都会保留此规则。[SillyTavern 递归扫描](https://docs.sillytavern.app/usage/core-concepts/worldinfo/#recursive-scanning)
 
 在条目的「更多规则 → 插入位置」里，可以把条目放在示例对话或当前会话作者备注的前后。插在备注旁的条目会沿用备注的触发频率、插入深度和消息角色。

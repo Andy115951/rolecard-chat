@@ -139,7 +139,7 @@ internal fun EmbeddedWorldInfoDialog(
     val selected = entries.firstOrNull { it.index == selectedIndex }
     if (settingsOpen && card.canEditEmbeddedLoreSettings) {
         WorldInfoSettingsDialog(
-            settings = WorldInfoSettings(card.scanDepth, card.recursiveLore),
+            settings = WorldInfoSettings(card.scanDepth, card.recursiveLore, card.loreTokenBudget),
             labels = labels,
             saving = saving,
             error = controls.error,

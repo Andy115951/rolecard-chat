@@ -152,6 +152,9 @@
     <string name="world_book_scan_depth">默认扫描消息条数</string>
     <string name="world_book_scan_depth_hint">条目未指定扫描条数时使用此值。填 0 会跳过聊天消息。</string>
     <string name="world_book_recursive">允许条目互相触发</string>
+    <string name="world_book_token_budget">Token 预算（估算）</string>
+    <string name="world_book_token_budget_hint">限制每次请求从本书带入的条目。留空或填 0 时不限制。</string>
+    <string name="world_book_token_budget_invalid">请输入大于或等于 0 的整数。</string>
     <string name="world_rules_triggered_by_entries">可被其他条目触发</string>
     <string name="world_rules_triggers_entries">可触发其他条目</string>
     <string name="world_rules_activation_delay">触发所需消息数</string>
@@ -160,6 +163,7 @@
     <string name="world_rules_sticky_hint">条目触发后在指定数量的消息内持续生效。留空或填 0 时关闭。</string>
     <string name="world_rules_cooldown_messages">冷却消息数</string>
     <string name="world_rules_cooldown_hint">条目生效结束后，在指定数量的消息内暂停触发。留空或填 0 时关闭。</string>
+    <string name="world_rules_ignore_budget">此条目不占用本书的 Token 预算</string>
     <string name="world_rules_use_chance">启用触发概率</string>
     <string name="world_rules_chance">触发概率（%）</string>
     <string name="world_rules_chance_hint">填 0 时跳过条目，填 100 时只要满足其他规则就会带入。</string>
@@ -269,6 +273,7 @@
     <string name="preview_world_info">查看带入的世界书条目（%1$d）</string>
     <string name="preview_hide_world_info">收起带入的世界书条目（%1$d）</string>
     <string name="preview_no_world_info">本次请求未带入世界书条目</string>
+    <string name="preview_lore_budget_skipped">因 Token 预算跳过的世界书条目 · %1$d 条</string>
     <string name="preview_history_limit">历史上限 · %1$,d 字符</string>
     <string name="preview_history_omitted">因长度上限省略的旧消息 · %1$d 条</string>
     <string name="preview_history_excluded">你手动排除的消息 · %1$d 条</string>

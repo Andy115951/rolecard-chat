@@ -2163,6 +2163,7 @@ private fun ColumnScope.ChatPane(
                 else tr("Show included world info ($count)", "查看带入的世界书条目（$count）")
             },
             noWorldInfo = tr("No world info entries in this request", "本次请求未带入世界书条目"),
+            skippedByLoreBudget = { tr("World info entries skipped by token budget · $it", "因 Token 预算跳过的世界书条目 · $it 条") },
             cardWorldInfo = tr("Card world info", "卡内世界书"),
             attachedWorldInfo = tr("World info", "世界书"),
             untitledEntry = tr("Untitled entry", "未命名条目"),
@@ -3217,6 +3218,9 @@ private fun worldInfoLabels() = WorldInfoLabels(
             "请输入 0 到 ${WorldInfo.MAX_SCAN_DEPTH} 之间的整数。",
         ),
         recursive = tr("Let entries trigger other entries", "允许条目互相触发"),
+        tokenBudget = tr("Estimated token budget", "Token 预算（估算）"),
+        tokenBudgetHint = tr("Limits entries from this book per request. Leave blank or enter 0 for no limit.", "限制每次请求从本书带入的条目。留空或填 0 时不限制。"),
+        invalidTokenBudget = tr("Enter a nonnegative whole number.", "请输入大于或等于 0 的整数。"),
     ),
     source = WorldInfoSourceLabels(
         copy = tr("Copy from chat", "从会话复制"),
@@ -3335,6 +3339,7 @@ private fun worldInfoLabels() = WorldInfoLabels(
             ),
             stickyMessages = tr("Keep active (messages)", "持续生效消息数"),
             stickyHint = tr("Keeps the entry active for this many messages after it triggers. Blank or 0 turns it off.", "条目触发后在指定数量的消息内持续生效。留空或填 0 时关闭。"),
+            ignoreBudget = tr("Exempt from the book’s token budget", "此条目不占用本书的 Token 预算"),
             cooldownMessages = tr("Cooldown (messages)", "冷却消息数"),
             cooldownHint = tr("Blocks the entry for this many messages after it stops being active. Blank or 0 turns it off.", "条目生效结束后，在指定数量的消息内暂停触发。留空或填 0 时关闭。"),
             useActivationChance = tr("Use activation chance", "启用触发概率"),

@@ -29,7 +29,7 @@ object CharacterCards {
     private val supportedLoreExtensions = setOf(
         "case_sensitive", "match_whole_words", "scan_depth", "selectiveLogic",
         "exclude_recursion", "prevent_recursion", "delay_until_recursion", "delay", "position", "depth", "role", "outlet_name", "triggers",
-        "group", "group_override", "group_weight", "use_group_scoring", "useProbability", "probability", "sticky", "cooldown",
+        "group", "group_override", "group_weight", "use_group_scoring", "useProbability", "probability", "sticky", "cooldown", "ignore_budget",
     ) + embeddedLoreSources.keys
     private data class TextChunk(val start: Int, val payload: Int, val end: Int, val requireV3: Boolean)
     private data class PngLayout(val cards: List<TextChunk>, val assets: List<IntRange>, val endOffset: Int)
@@ -194,15 +194,17 @@ object CharacterCards {
 
     private fun editEmbeddedBookSettings(bytes: ByteArray, settings: WorldInfoSettings): ByteArray =
         rewriteEmbeddedLore(bytes) { root, card, alternate ->
-            require(card.canEditEmbeddedLoreSettings && settings.scanDepth in 0..MAX_LORE_SCAN_DEPTH)
+            require(card.canEditEmbeddedLoreSettings && settings.scanDepth in 0..MAX_LORE_SCAN_DEPTH && settings.tokenBudget >= 0)
             val changeDepth = settings.scanDepth != card.scanDepth
             val changeRecursion = settings.recursive != card.recursiveLore
-            if (!changeDepth && !changeRecursion) return@rewriteEmbeddedLore false
+            val changeBudget = settings.tokenBudget != card.loreTokenBudget
+            if (!changeDepth && !changeRecursion && !changeBudget) return@rewriteEmbeddedLore false
 
             fun update(document: JSONObject) {
                 val book = document.getOrCreateEmbeddedBook()
                 if (changeDepth) book.put("scan_depth", settings.scanDepth)
                 if (changeRecursion) book.put("recursive_scanning", settings.recursive)
+                if (changeBudget) book.put("token_budget", settings.tokenBudget)
             }
             update(root)
             alternate?.takeIf { it.isSameCharacterAs(root) && it.canEditEmbeddedBookSettings() }?.let(::update)
@@ -662,6 +664,7 @@ object CharacterCards {
                     insertionOrder = order.takeIf { inclusion.groups.isNotEmpty() && !item.isNull("insertion_order") },
                     chance = extensions?.readLoreActivationChance() ?: LoreActivationChance(),
                     timing = extensions?.readLoreTiming() ?: LoreTiming(),
+                    ignoreBudget = extensions?.optBoolean("ignore_budget") == true,
                 )
                 val skipped = unsupportedText || placement == null && extensions?.optInt("position") == 7
                 embeddedLore += EmbeddedLoreEntry(
@@ -701,6 +704,8 @@ object CharacterCards {
                         inclusion = rules.inclusion,
                         activationPercent = rules.chance.effectivePercent,
                         timing = rules.timing,
+                        ignoreBudget = rules.ignoreBudget,
+                        budgetPriority = item.readLoreInteger("priority"),
                         timingKey = if (rules.timing.isTimed) {
                             timedLoreKey("card:$name:${data.text("creator")}", item.embeddedEntryId() ?: index.toString(), item)
                         } else null,
@@ -724,6 +729,7 @@ object CharacterCards {
             hasUnsupportedFeatures = unsupported,
             chatName = if (isV3) data.text("nickname").trim().take(MAX_NAME_LENGTH).ifBlank { name } else name,
             recursiveLore = book?.optBoolean("recursive_scanning") == true,
+            loreTokenBudget = book?.readLoreInteger("token_budget")?.coerceAtLeast(0) ?: 0,
             opening = opening,
             alternateGreetings = data.optJSONArray("alternate_greetings")?.let { array ->
                 array.editableGreetingIndices().map(array::getString)
