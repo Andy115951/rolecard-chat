@@ -8,6 +8,10 @@ NiceCard Tavern (好人卡) is an independent roleplay chat app for Android and 
 
 [Development plan](docs/DEVELOPMENT.md)
 
+## Download a test build
+
+Sign in to GitHub, open a successful main-branch or manually triggered **Verify previews** run, and download the Android or Mac ZIP under **Artifacts**. Extract the installer and read the included installation notes. Artifacts are kept for 14 days. [Verify previews runs](https://github.com/Andy115951/rolecard-chat/actions/workflows/verify-previews.yml) · [Installation notes](docs/PREVIEW-INSTALL.md)
+
 ## First milestone
 
 - Import V2 and V3 character cards in PNG or JSON, and V3 CHARX files, with solo greetings and keyword-triggered lore. Embedded SillyTavern lore can use per-entry scan depth, whole-word and case-sensitive matches, secondary keyword rules, and recursion filters.

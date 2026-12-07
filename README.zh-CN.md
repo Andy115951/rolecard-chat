@@ -8,6 +8,10 @@
 
 [开发方案](docs/DEVELOPMENT.zh-CN.md)
 
+## 下载测试版
+
+登录 GitHub，打开一次主分支或手动触发的成功 **Verify previews** 构建，在 **Artifacts** 区域下载 Android 或 Mac 的 ZIP。解压后可找到安装包及安装说明。构建产物保留 14 天。 [查看构建记录](https://github.com/Andy115951/rolecard-chat/actions/workflows/verify-previews.yml) · [安装说明](docs/PREVIEW-INSTALL.zh-CN.md)
+
 ## 第一个里程碑
 
 - 导入 PNG 或 JSON 格式的 V2、V3 角色卡，以及 V3 的 CHARX 文件，支持单聊开场白和关键词触发的世界书。SillyTavern 内嵌世界书支持条目自己的扫描深度、整词匹配、区分大小写、次关键词条件，以及递归触发限制。

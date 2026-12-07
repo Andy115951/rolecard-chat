@@ -55,6 +55,29 @@ jobs:
             --no-daemon :app:assembleDebug :app:testDebugUnitTest
           (cd .local/builds && shasum -a 256 -c nicecard-tavern-android-*-preview.apk.sha256)
 
+      - name: Prepare Android test download
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        run: |
+          shopt -s nullglob
+          apks=(.local/builds/nicecard-tavern-android-*-preview.apk)
+          if [[ "${#apks[@]}" != 1 ]]; then
+            printf 'Expected exactly one verified Android preview APK.\n' >&2
+            exit 1
+          fi
+          out="$RUNNER_TEMP/nicecard-android-download"
+          mkdir "$out"
+          cp "${apks[0]}" "${apks[0]}.sha256" docs/PREVIEW-INSTALL.md docs/PREVIEW-INSTALL.zh-CN.md "$out/"
+          (cd "$out" && shasum -a 256 -c "$(basename "${apks[0]}").sha256")
+      - name: Upload Android test download
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nicecard-android-test-${{ github.run_number }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/nicecard-android-download/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
   macos:
     name: Apple silicon Mac build
     runs-on: macos-15
@@ -77,3 +100,27 @@ jobs:
           app="desktop/build/compose/binaries/main/app/NiceCard Tavern.app"
           codesign --verify --deep "$app"
           test "$(lipo -archs "$app/Contents/MacOS/NiceCard Tavern")" = arm64
+
+      - name: Prepare Mac test download
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        run: |
+          shopt -s nullglob
+          dmgs=(desktop/build/compose/binaries/main/dmg/*.dmg)
+          if [[ "${#dmgs[@]}" != 1 ]]; then
+            printf 'Expected exactly one verified Apple silicon preview DMG.\n' >&2
+            exit 1
+          fi
+          out="$RUNNER_TEMP/nicecard-macos-download"
+          mkdir "$out"
+          cp "${dmgs[0]}" docs/PREVIEW-INSTALL.md docs/PREVIEW-INSTALL.zh-CN.md "$out/"
+          file=$(basename "${dmgs[0]}")
+          (cd "$out" && shasum -a 256 "$file" > "$file.sha256" && shasum -a 256 -c "$file.sha256")
+      - name: Upload Mac test download
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nicecard-macos-arm64-test-${{ github.run_number }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/nicecard-macos-download/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

@@ -213,7 +213,7 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 
 ## Continuous build checks
 
-The preview workflow runs for pull requests to `main`, changes pushed to `main`, and manual runs. The Android job builds and tests the debug and release variants, signs the preview APK with a temporary key, and verifies its signature and SHA-256 checksum. The Mac job runs desktop tests, builds the Apple silicon DMG, and verifies the disk image, app signature, and executable architecture. These checks run without release credentials and publish no downloads. [Verify previews workflow](../.github/workflows/verify-previews.yml)
+The preview workflow runs for pull requests to `main`, changes pushed to `main`, and manual runs. The Android job builds and tests the debug and release variants, signs the preview APK with a temporary key, and verifies its signature and SHA-256 checksum. The Mac job runs desktop tests, builds the Apple silicon DMG, and verifies the disk image, app signature, and executable architecture. These checks run without release credentials. Successful runs on the main branch or started manually attach separate Android and Mac test downloads, each with the installer, SHA-256 checksum, and installation notes. Pull requests run the checks. Test downloads expire after 14 days. [Verify previews workflow](../.github/workflows/verify-previews.yml)
 
 ## Package a preview
 
