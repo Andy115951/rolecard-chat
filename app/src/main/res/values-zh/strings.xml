@@ -526,6 +526,11 @@
     <string name="new_group_instructions">选择至少两位角色。最先选中的角色默认发言。</string>
     <string name="new_group_default_speaker">默认发言 · %1$s</string>
     <string name="open_character_library">打开角色库</string>
+    <string name="group_opening_selected">开场白 · %1$s</string>
+    <string name="group_opening_option">群聊专用开场白 %1$d</string>
+    <string name="loading_group_openings">正在加载开场白…</string>
+    <string name="error_group_openings">无法加载群聊开场白。</string>
+    <string name="no_group_openings">所选角色没有可用的开场白。</string>
     <string name="start_group_chat">开始群聊（%1$d）</string>
     <string name="error_group_chat">无法新建群聊。请重新打开选角窗口以刷新角色卡。</string>
     <string name="error_group_duplicate_speakers">选中的两张角色卡设定相同，请只选其中一张。</string>

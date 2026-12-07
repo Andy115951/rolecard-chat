@@ -26,7 +26,7 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 首次试用可以直接开始聊天，也可以导入[虚构 V2 角色卡](app/src/test/resources/moonlit-archive.json)。选择 DeepSeek、OpenAI、Claude (Anthropic)、Gemini (Google)、OpenRouter 或硅基流动即可预填地址和模型，请使用自己的 API Key。也可以选择「自定义」，填写兼容 OpenAI 的 HTTPS 接口。
 
-在首页点「新建群聊」，从角色库或近期角色会话中选至少两张卡。最先选中的角色默认发言。开始群聊时会保存发言名单，并打开一条空白会话。准备好后，可以发送第一条消息，也可以用「发送选项 → 让多位角色回复」。
+在首页点「新建群聊」，从角色库或近期角色会话中选至少两张卡。最先选中的角色默认发言。点「选择开场白」可预览任一已选角色的开场白，包括 V3 卡片的群聊专用开场白。预览会代入默认玩家身份和当前群聊成员。「由我先开口」或直接开始群聊会打开空白会话。开场白会带着角色署名保存，也会随会话备份保留。准备好后，可以发送第一条消息，也可以用「发送选项 → 让多位角色回复」。 [角色卡 V3 群聊专用开场白](https://github.com/kwaroran/character-card-spec-v3/blob/main/SPEC_V3.md#group_only_greetings)
 
 想用同一台设备上的模型，先启动兼容服务，再打开「模型连接 → 本机服务」。默认地址是 Ollama 的 `http://127.0.0.1:11434/v1`。使用 LM Studio 时，可填 `http://127.0.0.1:1234/v1` 或 LM Studio 显示的地址。点「查找模型」或手填模型 ID，再测试并保存。服务开启认证时填写 API Key。连接另一台设备上的服务，请使用它的 HTTPS 地址。 [Ollama 兼容接口](https://docs.ollama.com/api/openai-compatibility#local-server-usage) · [LM Studio 兼容接口](https://lmstudio.ai/docs/developer/openai-compat)
 

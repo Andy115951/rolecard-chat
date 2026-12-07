@@ -111,6 +111,7 @@ import app.nicecard.tavern.ui.QuickPhraseLabels
 import app.nicecard.tavern.ui.QuickPhrasesDialog
 import app.nicecard.tavern.ui.SpeakerListDialog
 import app.nicecard.tavern.ui.SpeakerListLabels
+import app.nicecard.tavern.ui.GroupOpeningLabels
 import app.nicecard.tavern.ui.NewGroupChatDialog
 import app.nicecard.tavern.ui.NewGroupChatLabels
 import app.nicecard.tavern.ui.ReplyRoundDialog
@@ -1094,6 +1095,18 @@ private fun HomeScreen(
                 create = { context.getString(R.string.start_group_chat, it) },
                 cancel = stringResource(R.string.cancel),
                 list = characterListLabels(),
+                openings = GroupOpeningLabels(
+                    choose = stringResource(R.string.select_greeting),
+                    chosen = { context.getString(R.string.group_opening_selected, it) },
+                    withoutOpening = stringResource(R.string.start_without_opening),
+                    groupOpening = { stringResource(R.string.group_opening_option, it) },
+                    opening = { stringResource(R.string.greeting_option, it) },
+                    loading = stringResource(R.string.loading_group_openings),
+                    error = stringResource(R.string.error_group_openings),
+                    empty = stringResource(R.string.no_group_openings),
+                    apply = stringResource(R.string.apply_opening_role),
+                    cancel = stringResource(R.string.cancel),
+                ),
             ),
             busy = state.working,
             error = state.error?.takeIf {
@@ -1105,7 +1118,9 @@ private fun HomeScreen(
             loadPortrait = { tavern.readLibraryPortrait(it)?.let(::decodeCardPortrait) },
             sourceLabel = { librarySourceLabel(it) },
             openLibrary = { newGroupOpen = false; characterLibraryOpen = true },
-            create = { cards -> tavern.startGroupChat(cards) { newGroupOpen = false } },
+            userRole = state.userRoleLibrary.defaultRole ?: UserRole(),
+            loadOpenings = tavern::previewGroupOpenings,
+            create = { cards, opening -> tavern.startGroupChat(cards, opening) { newGroupOpen = false } },
             close = { newGroupOpen = false },
         )
     }

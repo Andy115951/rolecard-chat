@@ -38,33 +38,37 @@ fun CharacterOpenings(
     }
     if (openings.isNotEmpty()) {
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .selectable(selected == null, enabled = enabled, role = Role.RadioButton, onClick = { select(null) }),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                RadioButton(selected == null, onClick = null, enabled = enabled)
-                Text(withoutOpeningLabel, style = MaterialTheme.typography.labelLarge)
-            }
+            OpeningChoiceRow(withoutOpeningLabel, null, selected == null, enabled) { select(null) }
             openings.forEachIndexed { index, opening ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .selectable(selected == index, enabled = enabled, role = Role.RadioButton, onClick = { select(index) })
-                        .padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    RadioButton(selected == index, onClick = null, enabled = enabled)
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(openingLabel(index + 1), style = MaterialTheme.typography.labelLarge)
-                        Text(
-                            opening,
-                            maxLines = if (selected == index) Int.MAX_VALUE else 3,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+                OpeningChoiceRow(openingLabel(index + 1), opening, selected == index, enabled) { select(index) }
             }
+        }
+    }
+}
+
+@Composable
+internal fun OpeningChoiceRow(
+    label: String,
+    preview: String?,
+    selected: Boolean,
+    enabled: Boolean,
+    select: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = select)
+            .padding(vertical = if (preview == null) 0.dp else 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        RadioButton(selected, onClick = null, enabled = enabled)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(label, style = MaterialTheme.typography.labelLarge)
+            if (preview != null) Text(
+                preview,
+                maxLines = if (selected) Int.MAX_VALUE else 3,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

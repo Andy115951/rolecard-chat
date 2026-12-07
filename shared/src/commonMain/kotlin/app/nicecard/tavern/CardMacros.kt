@@ -14,14 +14,24 @@ fun CharacterCard.renderOpening(
     userName: String = "",
     userPersona: String = "",
     scenarioOverride: String = "",
-): String = CardMacros(this, userName, userPersona.take(MAX_USER_PERSONA_LENGTH), scenarioOverride).render(text)
+    groupMembers: List<String> = emptyList(),
+): String = CardMacros(
+    this, userName, userPersona.take(MAX_USER_PERSONA_LENGTH), scenarioOverride, groupMembers,
+).render(text)
 
 fun CharacterCard.renderDescription(userName: String = "", userPersona: String = ""): String =
     CardMacros(this, userName, userPersona.take(MAX_USER_PERSONA_LENGTH)).field("description")
 
-internal class CardMacros(card: CharacterCard?, userName: String, persona: String, scenarioOverride: String = "") {
+internal class CardMacros(
+    card: CharacterCard?,
+    userName: String,
+    persona: String,
+    scenarioOverride: String = "",
+    groupMembers: List<String> = emptyList(),
+) {
     val characterName = card?.chatName ?: "Assistant"
     val playerName = userName.ifBlank { DEFAULT_USER_NAME }
+    private val groupNames = groupMembers.takeIf { it.isNotEmpty() }?.joinToString(", ")
     private val fields = mapOf(
         "description" to card?.description.orEmpty(),
         "personality" to card?.personality.orEmpty(),
@@ -65,7 +75,7 @@ internal class CardMacros(card: CharacterCard?, userName: String, persona: Strin
             appendWithinLimit(text, limit, start, match.range.first)
             if (length == limit) return
             val key = match.macroName()
-            val name = participantName(key, characterName, playerName)
+            val name = participantName(key, characterName, playerName, groupNames)
             when {
                 name != null -> appendWithinLimit(substitute(name), limit)
                 key in fields && key !in visiting -> appendWithinLimit(substitute(expandField(key, visiting)), limit)
@@ -84,8 +94,10 @@ internal class CardMacros(card: CharacterCard?, userName: String, persona: Strin
 
 private fun MatchResult.macroName(): String = groupValues[1].ifEmpty { groupValues[2] }.lowercase()
 
-private fun participantName(macro: String, characterName: String, userName: String): String? = when (macro) {
+private fun participantName(macro: String, characterName: String, userName: String, groupNames: String? = null): String? = when (macro) {
     "user" -> userName.ifBlank { DEFAULT_USER_NAME }
-    "char", "bot", "group", "groupnotmuted", "charifnotgroup" -> characterName
+    "char", "bot" -> characterName
+    "group", "groupnotmuted" -> groupNames ?: characterName
+    "charifnotgroup" -> if (groupNames == null) characterName else ""
     else -> null
 }

@@ -23,6 +23,7 @@ data class LibraryCharacter<T : Any>(
     val speakerName: String = name,
     val descriptionPreview: String = "",
     val favorite: Boolean = false,
+    val hasGroupOpenings: Boolean = false,
 ) {
     val source: T? get() = sources.firstOrNull()
 }
@@ -230,6 +231,7 @@ class SavedCharacterCards(
                     saved = true, format = CharacterCards.format(stored.bytes), tags = card.tags, contentId = stored.contentId,
                     speakerName = card.chatName, descriptionPreview = card.descriptionPreview(),
                     favorite = hasFavoriteMarker(stored.file),
+                    hasGroupOpenings = card.hasGroupOpenings,
                 )
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
@@ -240,6 +242,7 @@ class SavedCharacterCards(
             LibraryCharacter(
                 it.id, it.name, it.sources, saved = false, format = it.format, tags = it.tags,
                 speakerName = it.speakerName, descriptionPreview = it.descriptionPreview,
+                hasGroupOpenings = it.hasGroupOpenings,
             )
         }
     }

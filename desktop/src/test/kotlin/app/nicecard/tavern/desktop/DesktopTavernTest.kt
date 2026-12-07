@@ -2820,6 +2820,7 @@ class DesktopTavernTest {
         val guest = JSONObject(CharacterCards.create("Moth Archivist", "Keeps a fictional sky atlas.", "Welcome to the library.").decodeToString())
             .put("spec", "chara_card_v3").put("spec_version", "3.0")
         guest.getJSONObject("data").put("nickname", "Night Guide")
+            .put("group_only_greetings", org.json.JSONArray(listOf("{{char}} shows {{user}} the atlas. {{group}} listen.")))
         val guestBytes = guest.toString().encodeToByteArray()
         store.savedCharacters.save(guestBytes)
         val player = UserRole("Mira", "Draws fictional star charts.")
@@ -2877,6 +2878,22 @@ class DesktopTavernTest {
                 ), savedGroup.turns)
                 assertEquals(listOf(hostOpening), store.open(source.summary.id).backup.turns)
                 assertEquals(draft, store.readDraft(source.summary.id)?.text)
+
+                val roster = listOf(recent, saved)
+                val opening = tavern.previewGroupOpenings(roster, player)
+                    .single { it.speakerName == "Night Guide" }.openings.first()
+                requireNotNull(tavern.startGroupChat(roster, opening.selection)).join()
+                val openedWithGreeting = requireNotNull(tavern.state.value.active)
+                val storedOpening = store.open(openedWithGreeting.summary.id).backup
+                assertEquals("Night Guide shows Mira the atlas. Pip, Night Guide listen.", opening.text)
+                assertEquals(listOf(ChatTurn("assistant", opening.text, "Night Guide", replyCharacterId = guestId)),
+                    storedOpening.turns)
+                assertEquals(ReplyCharacterCard.from(host).id, storedOpening.preferredReplyCharacterId)
+                assertEquals(1, server.requestCount)
+                tavern.draft("May I look?")
+                val preview = tavern.requestPreview(tavern.state.value, ChatPreviewAction.Send)
+                assertTrue(preview.messages.first().content.contains("Guards a fictional observatory."))
+                assertTrue(preview.messages.any { it.role == "assistant" && it.content.contains(opening.text) })
             }
         } finally {
             scope.cancel()

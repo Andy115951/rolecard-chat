@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -31,7 +32,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import app.nicecard.tavern.GroupOpeningSelection
+import app.nicecard.tavern.GroupOpeningSpeaker
 import app.nicecard.tavern.LibraryCharacter
+import app.nicecard.tavern.UserRole
 import app.nicecard.tavern.cleanConversationTitle
 import kotlinx.coroutines.CancellationException
 
@@ -43,6 +47,7 @@ internal data class NewGroupChatLabels(
     val create: (Int) -> String,
     val cancel: String,
     val list: CharacterListLabels,
+    val openings: GroupOpeningLabels,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -53,16 +58,21 @@ internal fun <T : Any> NewGroupChatDialog(
     error: String?,
     revision: Int,
     load: suspend () -> List<LibraryCharacter<T>>,
+    userRole: UserRole,
+    loadOpenings: suspend (List<LibraryCharacter<T>>, UserRole) -> List<GroupOpeningSpeaker>,
     loadPortrait: (LibraryCharacter<T>) -> ImageBitmap?,
     sourceLabel: @Composable (T) -> String,
     openLibrary: () -> Unit,
-    create: (List<LibraryCharacter<T>>) -> Unit,
+    create: (List<LibraryCharacter<T>>, GroupOpeningSelection?) -> Unit,
     close: () -> Unit,
 ) {
     var search by rememberSaveable { mutableStateOf("") }
     var filters by rememberCharacterFilters()
     var selectedIds by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var submitted by rememberSaveable { mutableStateOf(false) }
+    var choosingOpening by rememberSaveable { mutableStateOf(false) }
+    var opening by rememberGroupOpening()
+    val focus = LocalFocusManager.current
     val cards by produceState<Result<List<LibraryCharacter<T>>>?>(null, revision) {
         value = null
         value = try {
@@ -76,6 +86,8 @@ internal fun <T : Any> NewGroupChatDialog(
     val byContent = loaded.orEmpty().associateBy(LibraryCharacter<T>::contentId)
     val selected = selectedIds.mapNotNull(byContent::get)
     val validIds = selected.map(LibraryCharacter<T>::contentId)
+    val opener = selected.firstOrNull { it.contentId == opening?.cardContentId }
+    val canChooseOpening = selected.size >= 2 && selected.any { it.hasGroupOpenings }
     BasicAlertDialog(
         onDismissRequest = { if (!busy) close() },
         modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.92f),
@@ -107,6 +119,7 @@ internal fun <T : Any> NewGroupChatDialog(
                     choose = { character ->
                         val id = character.contentId
                         selectedIds = ArrayList(if (id in validIds) validIds - id else validIds + id)
+                        if (id in validIds && id == opening?.cardContentId) opening = null
                         submitted = false
                     },
                     modifier = Modifier.weight(1f, fill = false),
@@ -132,11 +145,28 @@ internal fun <T : Any> NewGroupChatDialog(
                     )
                 }
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                    if (canChooseOpening) TextButton(
+                        onClick = {
+                            focus.clearFocus()
+                            choosingOpening = true
+                        },
+                        enabled = !busy,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text(
+                            opener?.let { labels.openings.chosen(cleanConversationTitle(it.speakerName)) } ?: labels.openings.choose,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     TextButton(onClick = close, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(labels.cancel)
                     }
                     Button(
-                        onClick = { submitted = true; create(selected) },
+                        onClick = {
+                            submitted = true
+                            create(selected, opening.takeIf { opener != null })
+                        },
                         enabled = !busy && selected.size >= 2,
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(labels.create(selected.size)) }
@@ -144,4 +174,17 @@ internal fun <T : Any> NewGroupChatDialog(
             }
         }
     }
+    if (choosingOpening && canChooseOpening) GroupOpeningDialog(
+        initial = opening.takeIf { opener != null },
+        characters = selected,
+        userRole = userRole,
+        labels = labels.openings,
+        load = loadOpenings,
+        apply = {
+            opening = it
+            submitted = false
+            choosingOpening = false
+        },
+        close = { choosingOpening = false },
+    )
 }

@@ -25,6 +25,7 @@ data class CharacterCard(
     val embeddedLore: List<EmbeddedLoreEntry> = emptyList(),
     val canAddEmbeddedLore: Boolean = true,
     val canEditEmbeddedLoreSettings: Boolean = true,
+    val groupOnlyGreetings: List<String> = emptyList(),
 ) {
     val details: CharacterDetails
         get() = CharacterDetails(

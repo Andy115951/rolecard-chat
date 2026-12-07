@@ -652,13 +652,22 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
-    fun startGroupChat(characters: List<LibraryCharacter<Conversation>>, onOpened: () -> Unit) =
+    suspend fun previewGroupOpenings(characters: List<LibraryCharacter<Conversation>>, userRole: UserRole) =
+        withContext(Dispatchers.IO) { loadGroupOpeningPreviews(characters, userRole, ::readLibraryCardBytes) }
+
+    fun startGroupChat(
+        characters: List<LibraryCharacter<Conversation>>,
+        opening: GroupOpeningSelection?,
+        onOpened: () -> Unit,
+    ) =
         work(R.string.error_group_chat) {
             val backup = try {
                 val current = ui.value
                 withContext(Dispatchers.IO) {
-                    prepareGroupChat(characters, current.newChatGeneration, ::readLibraryCardBytes)
-                        .withUserRole(current.userRoleLibrary.defaultRole)
+                    prepareGroupChat(
+                        characters, current.newChatGeneration, current.userRoleLibrary.defaultRole ?: UserRole(),
+                        opening, ::readLibraryCardBytes,
+                    )
                 }
             } catch (failure: GroupChatSetupError) {
                 setError(when (failure.reason) {

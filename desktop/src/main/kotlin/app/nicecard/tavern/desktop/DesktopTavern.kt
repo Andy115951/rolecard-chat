@@ -57,6 +57,8 @@ import app.nicecard.tavern.MAX_REPLY_CHARACTER_BYTES
 import app.nicecard.tavern.GenerationPreset
 import app.nicecard.tavern.GenerationSettings
 import app.nicecard.tavern.GroupChatSetupError
+import app.nicecard.tavern.GroupOpeningSelection
+import app.nicecard.tavern.loadGroupOpeningPreviews
 import app.nicecard.tavern.prepareGroupChat
 import app.nicecard.tavern.LibraryBackupOverview
 import app.nicecard.tavern.LibraryCharacter
@@ -261,7 +263,14 @@ internal class DesktopTavern(
         openNew(withContext(Dispatchers.IO) { storage.create(backup) })
     }
 
-    fun startGroupChat(characters: List<LibraryCharacter<SessionSummary>>, onOpened: () -> Unit = {}) =
+    suspend fun previewGroupOpenings(characters: List<LibraryCharacter<SessionSummary>>, userRole: UserRole) =
+        withContext(Dispatchers.IO) { loadGroupOpeningPreviews(characters, userRole, ::readLibraryCardBytes) }
+
+    fun startGroupChat(
+        characters: List<LibraryCharacter<SessionSummary>>,
+        opening: GroupOpeningSelection? = null,
+        onOpened: () -> Unit = {},
+    ) =
         work(groupChatError()) {
             if (!drafts.flush()) {
                 feedback(groupChatError())
@@ -270,8 +279,10 @@ internal class DesktopTavern(
             val session = try {
                 withContext(Dispatchers.IO) {
                     val current = state.value
-                    val backup = prepareGroupChat(characters, current.newChatGeneration, ::readLibraryCardBytes)
-                        .withUserRole(current.userRoleLibrary.defaultRole)
+                    val backup = prepareGroupChat(
+                        characters, current.newChatGeneration, current.userRoleLibrary.defaultRole ?: UserRole(),
+                        opening, ::readLibraryCardBytes,
+                    )
                     storage.create(backup)
                 }
             } catch (failure: GroupChatSetupError) {

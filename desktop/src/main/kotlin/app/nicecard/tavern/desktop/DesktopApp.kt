@@ -131,6 +131,7 @@ import app.nicecard.tavern.ui.QuickPhraseLabels
 import app.nicecard.tavern.ui.QuickPhrasesDialog
 import app.nicecard.tavern.ui.SpeakerListDialog
 import app.nicecard.tavern.ui.SpeakerListLabels
+import app.nicecard.tavern.ui.GroupOpeningLabels
 import app.nicecard.tavern.ui.NewGroupChatDialog
 import app.nicecard.tavern.ui.NewGroupChatLabels
 import app.nicecard.tavern.ui.ReplyRoundDialog
@@ -776,6 +777,18 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
             create = { tr("Start group chat ($it)", "开始群聊（$it）") },
             cancel = tr("Cancel", "取消"),
             list = characterListLabels(),
+            openings = GroupOpeningLabels(
+                choose = tr("Choose an opening", "选择开场白"),
+                chosen = { tr("Opening · $it", "开场白 · $it") },
+                withoutOpening = tr("I’ll write the first message", "由我先开口"),
+                groupOpening = { tr("Group-only opening $it", "群聊专用开场白 $it") },
+                opening = { tr("Opening $it", "开场白 $it") },
+                loading = tr("Loading openings…", "正在加载开场白…"),
+                error = tr("Couldn’t load group openings.", "无法加载群聊开场白。"),
+                empty = tr("No openings are available for these characters.", "所选角色没有可用的开场白。"),
+                apply = tr("Apply", "应用"),
+                cancel = tr("Cancel", "取消"),
+            ),
         ),
         busy = !interactive,
         error = state.feedback?.takeIf { it in listOf(groupChatError(), duplicateGroupSpeakersError(), groupSpeakerCapacityError()) },
@@ -784,7 +797,9 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
         loadPortrait = { tavern.readLibraryPortrait(it)?.let(::decodeCardPortrait) },
         sourceLabel = { librarySourceLabel(it) },
         openLibrary = { newGroupOpen = false; characterLibraryOpen = true },
-        create = { cards -> tavern.startGroupChat(cards) { newGroupOpen = false; showNewChat() } },
+        userRole = state.userRoleLibrary.defaultRole ?: UserRole(),
+        loadOpenings = tavern::previewGroupOpenings,
+        create = { cards, opening -> tavern.startGroupChat(cards, opening) { newGroupOpen = false; showNewChat() } },
         close = { newGroupOpen = false },
     )
     batchArchiveDestination?.let { archived ->

@@ -14,6 +14,7 @@ data class RecentCharacter<T>(
     val tags: List<String> = emptyList(),
     val speakerName: String = name,
     val descriptionPreview: String = "",
+    val hasGroupOpenings: Boolean = false,
 ) {
     val source: T get() = sources.first()
 }
@@ -43,6 +44,7 @@ suspend fun <T> recentCharacters(sources: List<T>, readCard: (T) -> ByteArray?):
                 characters.add(RecentCharacter(
                     group, card.name, id, CharacterCards.format(bytes), card.tags,
                     speakerName = card.chatName, descriptionPreview = card.descriptionPreview(),
+                    hasGroupOpenings = card.hasGroupOpenings,
                 ))
             }
         } catch (failure: Exception) {

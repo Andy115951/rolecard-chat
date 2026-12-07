@@ -724,6 +724,7 @@ object CharacterCards {
             embeddedLore = embeddedLore,
             canAddEmbeddedLore = root.canAppendEmbeddedEntry(),
             canEditEmbeddedLoreSettings = root.canEditEmbeddedBookSettings(),
+            groupOnlyGreetings = if (isV3) data.strings("group_only_greetings").distinct().take(MAX_GREETINGS) else emptyList(),
         )
     }
 
