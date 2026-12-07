@@ -43,6 +43,8 @@ import app.nicecard.tavern.ConnectionId
 import app.nicecard.tavern.ConnectionProfiles
 import app.nicecard.tavern.GenerationPreset
 import app.nicecard.tavern.GenerationSettings
+import app.nicecard.tavern.LoreSpeakerFilter
+import app.nicecard.tavern.LoreSpeakerMode
 import app.nicecard.tavern.InvalidSillyTavernGenerationPreset
 import app.nicecard.tavern.DeepSeekThinking
 import app.nicecard.tavern.EmbeddedLoreEdit
@@ -3386,7 +3388,13 @@ class DesktopTavernTest {
         val original = CharacterCards.create("Pip", "Guards the observatory.", "")
         val guest = ReplyCharacterCard.from(CharacterCards.create("Neri", "Maps the fictional sky.", ""))
         val third = ReplyCharacterCard.from(CharacterCards.create("Tessa", "Carries a fictional compass.", ""))
-        val start = store.create(ChatBackup(original, emptyList()).withSavedReplyCharacter(guest).withSavedReplyCharacter(third))
+        val guestLore = "Neri carries the fictional silver atlas."
+        val world = WorldInfo.create("Private atlas").withEntry(null, WorldInfoEntryDetails(
+            "Atlas", emptyList(), guestLore, enabled = true, alwaysOn = true,
+            rules = WorldInfoEntryRules(speakerFilter = LoreSpeakerFilter(LoreSpeakerMode.Only, names = listOf("neri"))),
+        ))
+        val start = store.create(ChatBackup(original, emptyList(), worldInfo = world)
+            .withSavedReplyCharacter(guest).withSavedReplyCharacter(third))
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             MockWebServer().use { server ->
@@ -3412,9 +3420,11 @@ class DesktopTavernTest {
                 val first = server.takeRequest(2, TimeUnit.SECONDS)?.body?.readUtf8().orEmpty()
                 val second = server.takeRequest(2, TimeUnit.SECONDS)?.body?.readUtf8().orEmpty()
                 assertTrue(first.contains("Maps the fictional sky."))
+                assertTrue(first.contains(guestLore))
                 assertTrue(first.contains(question.content))
                 assertFalse(first.contains("Guards the observatory."))
                 assertTrue(second.contains("Guards the observatory."))
+                assertFalse(second.contains(guestLore))
                 assertTrue(second.contains("[Speaker: Neri]"))
                 assertTrue(second.contains("The moon is blue."))
                 val complete = store.open(id).backup

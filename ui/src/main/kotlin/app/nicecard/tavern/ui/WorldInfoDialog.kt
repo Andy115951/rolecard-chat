@@ -50,6 +50,8 @@ import app.nicecard.tavern.LorePosition
 import app.nicecard.tavern.LoreRole
 import app.nicecard.tavern.LoreSecondaryRule
 import app.nicecard.tavern.LoreSource
+import app.nicecard.tavern.LoreSpeakerFilter
+import app.nicecard.tavern.LoreSpeakerMode
 import app.nicecard.tavern.LoreTiming
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.WorldInfoEntry
@@ -185,6 +187,18 @@ internal data class WorldInfoRuleLabels(
     val cooldownMessages: String,
     val cooldownHint: String,
     val ignoreBudget: String,
+    val speaker: WorldInfoSpeakerLabels,
+)
+
+internal data class WorldInfoSpeakerLabels(
+    val title: String,
+    val mode: (LoreSpeakerMode) -> String,
+    val names: String,
+    val tags: String,
+    val includeHint: String,
+    val excludeHint: String,
+    val invalid: String,
+    val importedHint: String,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -506,6 +520,7 @@ internal fun WorldInfoEntryDialog(
         mutableStateOf(rules.activationDelay.takeIf { it > 0 }?.toString().orEmpty())
     }
     var ignoresBudget by rememberSaveable(entry?.id) { mutableStateOf(rules.ignoreBudget) }
+    val speaker = rememberLoreSpeakerForm(entry?.id, rules.speakerFilter)
     val selection = rememberLoreSelectionForm(entry?.id, rules)
     val initialDepth = rules.position as? LorePosition.InChat
     var placement by rememberSaveable(entry?.id) {
@@ -581,6 +596,7 @@ internal fun WorldInfoEntryDialog(
         chance = selection.chance,
         timing = selection.timing,
         ignoreBudget = ignoresBudget,
+        speakerFilter = speaker.filter,
     )
     val updated = WorldInfoEntryDetails(requestedTitle, keys, content, enabled, alwaysOn, currentRules, keyFormat)
     val invalidKeywords = keys.exceedsKeywordLimit(initial?.keywords)
@@ -708,6 +724,7 @@ internal fun WorldInfoEntryDialog(
                         Text(ruleLabels.messageRole, style = MaterialTheme.typography.titleSmall)
                         OptionChips(LoreRole.entries, !saving, ruleLabels.role, { it == role }, { role = it })
                     }
+                    LoreSpeakerFields(speaker, ruleLabels.speaker, saving)
                     OutlinedTextField(
                         activationDelay, { activationDelay = it }, Modifier.fillMaxWidth(),
                         enabled = !saving, singleLine = true, label = { Text(ruleLabels.activationDelay) },
@@ -794,6 +811,52 @@ internal fun <T> OptionChips(
             )
         }
     }
+}
+
+private class LoreSpeakerForm(
+    initial: LoreSpeakerFilter,
+    val mode: MutableState<LoreSpeakerMode>,
+    val names: MutableState<String>,
+    val tags: MutableState<String>,
+) {
+    val modes = LoreSpeakerMode.entries.filter { it != LoreSpeakerMode.Imported || initial.mode == LoreSpeakerMode.Imported }
+    val restricted = mode.value == LoreSpeakerMode.Only || mode.value == LoreSpeakerMode.Except
+    val filter = if (restricted) LoreSpeakerFilter(mode.value, names.value.terms(), tags.value.terms())
+    else LoreSpeakerFilter(mode.value)
+
+    private fun String.terms(): List<String> = lineSequence().map(String::trim)
+        .filter(String::isNotEmpty).distinctBy(String::lowercase).toList()
+}
+
+@Composable
+private fun rememberLoreSpeakerForm(entryId: String?, initial: LoreSpeakerFilter) = LoreSpeakerForm(
+    initial,
+    mode = rememberSaveable(entryId) { mutableStateOf(initial.mode) },
+    names = rememberSaveable(entryId) { mutableStateOf(initial.names.joinToString("\n")) },
+    tags = rememberSaveable(entryId) { mutableStateOf(initial.tags.joinToString("\n")) },
+)
+
+@Composable
+private fun LoreSpeakerFields(form: LoreSpeakerForm, labels: WorldInfoSpeakerLabels, saving: Boolean) {
+    Text(labels.title, style = MaterialTheme.typography.titleSmall)
+    OptionChips(form.modes, !saving, labels.mode, { it == form.mode.value }, { form.mode.value = it })
+    if (form.mode.value == LoreSpeakerMode.Imported) {
+        Text(labels.importedHint, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (!form.restricted) return
+    Text(
+        if (form.mode.value == LoreSpeakerMode.Only) labels.includeHint else labels.excludeHint,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    OutlinedTextField(
+        form.names.value, { form.names.value = it }, Modifier.fillMaxWidth(), enabled = !saving,
+        label = { Text(labels.names) }, maxLines = 3,
+    )
+    OutlinedTextField(
+        form.tags.value, { form.tags.value = it }, Modifier.fillMaxWidth(), enabled = !saving,
+        label = { Text(labels.tags) }, maxLines = 3,
+    )
+    if (!form.filter.valid) Text(labels.invalid, color = MaterialTheme.colorScheme.error)
 }
 
 private class LoreSelectionForm(

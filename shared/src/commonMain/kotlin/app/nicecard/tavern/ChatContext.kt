@@ -72,6 +72,7 @@ data class WorldInfoEntryRules(
     val chance: LoreActivationChance = LoreActivationChance(),
     val timing: LoreTiming = LoreTiming(),
     val ignoreBudget: Boolean = false,
+    val speakerFilter: LoreSpeakerFilter = LoreSpeakerFilter(),
 )
 
 data class LoreTiming(val sticky: Int = 0, val cooldown: Int = 0) {
@@ -148,6 +149,7 @@ data class LoreEntry(
     val timingKey: String? = null,
     val ignoreBudget: Boolean = false,
     val budgetPriority: Int? = null,
+    val speakerFilter: LoreSpeakerFilter = LoreSpeakerFilter(),
 )
 
 enum class LoreActivation { Always, Keyword, Recursive, Sticky }
@@ -344,6 +346,8 @@ private class LoreScan(
     val skippedByBudget: Int
         get() = (attachedLoreBudget?.skipped ?: 0) + (cardLoreBudget?.skipped ?: 0)
 
+    fun matchesSpeaker(entry: LoreEntry): Boolean = entry.speakerFilter.allows(card)
+
     fun fitsBudget(match: LoreMatch): Boolean {
         val budget = if (match.fromCard) cardLoreBudget else attachedLoreBudget
         if (budget == null || match.entry.ignoreBudget) return true
@@ -449,6 +453,7 @@ private enum class ActiveLoreTiming { Sticky, Cooldown }
 private fun LoreBook.scan(context: LoreScan, fromCard: Boolean): LoreBookScan {
     val matches = entries.mapIndexedNotNull { index, entry ->
         if (entry.content.isBlank() || entry.activationDelay > context.messageCount) return@mapIndexedNotNull null
+        if (!context.matchesSpeaker(entry)) return@mapIndexedNotNull null
         if (entry.generationTriggers.isNotEmpty() && context.generation.loreTrigger !in entry.generationTriggers) {
             return@mapIndexedNotNull null
         }

@@ -346,6 +346,41 @@ class ChatBackupsTest {
     }
 
     @Test
+    fun speakerFiltersGateAlwaysActiveEntriesBeforeRecursionAndSurviveBackups() {
+        val source = WorldInfo.read("""
+            {"entries":{"0":{"key":[],"content":"The fictional compass is brass.","constant":true,
+              "characterFilter":{"names":["Fictional file name"],"tags":["fictional-foreign-tag"]}},
+              "1":{"key":["brass"],"content":"The fictional gallery opens."}}}
+        """.trimIndent().encodeToByteArray(), "Compass book").withSettings(WorldInfoSettings(4, recursive = true))
+        val entry = source.entries.first().details
+        val card = CharacterCards.read(CharacterCards.create("Iona", "Keeps the fictional coast.", ""))
+            .copy(chatName = "Io", tags = listOf("Coast"))
+        fun included(book: WorldInfo, replyAs: CharacterCard?) = buildList {
+            chatContext(replyAs, turns, worldInfo = book.lore, onLoreIncluded = { add(it.title) })
+        }.size
+
+        assertEquals(LoreSpeakerMode.Imported, entry.rules.speakerFilter.mode)
+        assertTrue(source.limited)
+        assertEquals(0, included(source, card))
+        val filter = LoreSpeakerFilter(LoreSpeakerMode.Only, listOf("io"), listOf("coast"))
+        val updated = source.withEntry("0", entry.copy(rules = entry.rules.copy(speakerFilter = filter)))
+        val restored = requireNotNull(roundTrip(ChatBackup(null, turns, worldInfo = updated)).worldInfo)
+        assertFalse(restored.limited)
+        assertEquals(filter, restored.entries.first().details.rules.speakerFilter)
+        assertEquals(2, included(restored, card))
+        assertEquals(0, included(restored, card.copy(tags = listOf("Mountain"))))
+        assertEquals(0, included(restored, card.copy(chatName = "Iona")))
+        assertEquals(0, included(restored, null))
+        val exclude = restored.withEntry("0", restored.entries.first().details.let {
+            it.copy(rules = it.rules.copy(speakerFilter = filter.copy(mode = LoreSpeakerMode.Except)))
+        })
+        assertEquals(0, included(exclude, card.copy(chatName = "Iona")))
+        assertEquals(2, included(exclude, null))
+        val encoded = JSONObject(exclude.original.decodeToString()).getJSONObject("entries").getJSONObject("0")
+        assertEquals("Fictional file name", encoded.getJSONObject("characterFilter").getJSONArray("names").getString(0))
+    }
+
+    @Test
     fun editsBookScanDepthAndRecursionWithoutChangingTheImportedDefaults() {
         val source = WorldInfo.read("""
             {

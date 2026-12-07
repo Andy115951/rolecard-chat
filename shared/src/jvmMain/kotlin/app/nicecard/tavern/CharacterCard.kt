@@ -30,6 +30,7 @@ object CharacterCards {
         "case_sensitive", "match_whole_words", "scan_depth", "selectiveLogic",
         "exclude_recursion", "prevent_recursion", "delay_until_recursion", "delay", "position", "depth", "role", "outlet_name", "triggers",
         "group", "group_override", "group_weight", "use_group_scoring", "useProbability", "probability", "sticky", "cooldown", "ignore_budget",
+        LORE_SPEAKER_FILTER_KEY, "characterFilter", "character_filter",
     ) + embeddedLoreSources.keys
     private data class TextChunk(val start: Int, val payload: Int, val end: Int, val requireV3: Boolean)
     private data class PngLayout(val cards: List<TextChunk>, val assets: List<IntRange>, val endOffset: Int)
@@ -665,8 +666,10 @@ object CharacterCards {
                     chance = extensions?.readLoreActivationChance() ?: LoreActivationChance(),
                     timing = extensions?.readLoreTiming() ?: LoreTiming(),
                     ignoreBudget = extensions?.optBoolean("ignore_budget") == true,
+                    speakerFilter = readLoreSpeakerFilter(extensions ?: item, item.takeIf { extensions != null }),
                 )
-                val skipped = unsupportedText || placement == null && extensions?.optInt("position") == 7
+                val skipped = unsupportedText || rules.speakerFilter.mode == LoreSpeakerMode.Imported ||
+                    placement == null && extensions?.optInt("position") == 7
                 embeddedLore += EmbeddedLoreEntry(
                     index, title,
                     keywords, content, enabled, alwaysOn, skipped, rules, keyFormat,
@@ -705,6 +708,7 @@ object CharacterCards {
                         activationPercent = rules.chance.effectivePercent,
                         timing = rules.timing,
                         ignoreBudget = rules.ignoreBudget,
+                        speakerFilter = rules.speakerFilter,
                         budgetPriority = item.readLoreInteger("priority"),
                         timingKey = if (rules.timing.isTimed) {
                             timedLoreKey("card:$name:${data.text("creator")}", item.embeddedEntryId() ?: index.toString(), item)

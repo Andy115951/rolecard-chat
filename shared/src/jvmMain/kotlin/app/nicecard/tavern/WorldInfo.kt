@@ -27,6 +27,7 @@ private fun WorldInfoEntryRules.validFor(previous: WorldInfoEntryRules?): Boolea
         (position !is LorePosition.Outlet || position.validName) &&
         recursionDelayLevel >= 0 && activationDelay >= 0 && matching.validFor(previous?.matching) &&
         chance.percent in 0.0..100.0 && inclusion.weight >= 0 && timing.sticky >= 0 && timing.cooldown >= 0 &&
+        speakerFilter.valid && (speakerFilter.mode != LoreSpeakerMode.Imported || speakerFilter == previous?.speakerFilter) &&
         (inclusion.groups == previous?.inclusion?.groups || inclusion.groups.joinToString(", ").length <= WorldInfo.MAX_GROUP_TEXT)
 
 private fun WorldInfoMatching.validFor(previous: WorldInfoMatching?): Boolean =
@@ -270,6 +271,7 @@ class WorldInfo private constructor(
                     chance = readLoreActivationChance(),
                     timing = readLoreTiming(),
                     ignoreBudget = optBoolean("ignoreBudget"),
+                    speakerFilter = readLoreSpeakerFilter(this),
                 ),
                 keyFormat = LoreKeyFormat.SillyTavern,
             )
@@ -298,7 +300,7 @@ class WorldInfo private constructor(
                     } else emptyList()
                     val position = details.rules.position
                     val triggers = details.rules.generationTriggers
-                    if (entry.requiresAdvancedMatching() || position == null ||
+                    if (entry.requiresAdvancedMatching() || position == null || details.rules.speakerFilter.mode == LoreSpeakerMode.Imported ||
                         details.keyFormat.hasUnsupportedRegex(primary + secondary, matching.caseSensitive) ||
                         text.lineSequence().any { it.trimStart().startsWith("@@") }
                     ) {
@@ -330,6 +332,7 @@ class WorldInfo private constructor(
                         activationPercent = details.rules.chance.effectivePercent,
                         timing = details.rules.timing,
                         ignoreBudget = details.rules.ignoreBudget,
+                        speakerFilter = details.rules.speakerFilter,
                         budgetPriority = entry.readLoreInteger("priority")
                             ?: mirror?.entryFor(key, entry)?.readLoreInteger("priority"),
                         timingKey = if (details.rules.timing.isTimed) timedLoreKey("book:$label", key, entry) else null,
@@ -361,11 +364,7 @@ class WorldInfo private constructor(
         private fun JSONArray.stringValues(): List<String> = (0 until length()).mapNotNull { opt(it) as? String }
 
         private fun JSONObject.requiresAdvancedMatching(): Boolean =
-            optBoolean("vectorized") ||
-                optInt("selectiveLogic") !in 0..3 ||
-                optJSONObject("characterFilter")?.let {
-                    (it.optJSONArray("names")?.length() ?: 0) > 0 || (it.optJSONArray("tags")?.length() ?: 0) > 0
-                } == true
+            optBoolean("vectorized") || optInt("selectiveLogic") !in 0..3
     }
 }
 
@@ -431,6 +430,11 @@ internal fun updateLoreRules(
     }
     standalone?.updateLoreSources(standaloneLoreSources, previous.matchSources, updated.matchSources)
     extensions?.updateLoreSources(embeddedLoreSources, previous.matchSources, updated.matchSources)
+    if (updated.speakerFilter != previous.speakerFilter) {
+        val filter = updated.speakerFilter.toJson()
+        standalone?.put(LORE_SPEAKER_FILTER_KEY, filter)
+        extensions?.put(LORE_SPEAKER_FILTER_KEY, filter)
+    }
     if (updated.generationTriggers != previous.generationTriggers) {
         val triggers = JSONArray(updated.generationTriggers.toList())
         standalone?.put("triggers", triggers)

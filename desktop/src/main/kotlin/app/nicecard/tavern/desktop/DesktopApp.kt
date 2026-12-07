@@ -95,6 +95,8 @@ import app.nicecard.tavern.CharacterNote
 import app.nicecard.tavern.LoreRole
 import app.nicecard.tavern.LoreSecondaryRule
 import app.nicecard.tavern.LoreSource
+import app.nicecard.tavern.LoreSpeakerFilter
+import app.nicecard.tavern.LoreSpeakerMode
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 import app.nicecard.tavern.MAX_CONVERSATION_MEMORY_LENGTH
 import app.nicecard.tavern.MAX_MEMORY_SOURCE_LENGTH
@@ -253,6 +255,7 @@ import app.nicecard.tavern.ui.WorldInfoLabels
 import app.nicecard.tavern.ui.WorldInfoMatchingLabels
 import app.nicecard.tavern.ui.WorldInfoPlacement
 import app.nicecard.tavern.ui.WorldInfoRuleLabels
+import app.nicecard.tavern.ui.WorldInfoSpeakerLabels
 import app.nicecard.tavern.ui.WorldInfoSettingsLabels
 import app.nicecard.tavern.ui.WorldInfoSourceLabels
 import kotlinx.coroutines.launch
@@ -3429,6 +3432,35 @@ private fun worldInfoLabels() = WorldInfoLabels(
             stickyMessages = tr("Keep active (messages)", "持续生效消息数"),
             stickyHint = tr("Keeps the entry active for this many messages after it triggers. Blank or 0 turns it off.", "条目触发后在指定数量的消息内持续生效。留空或填 0 时关闭。"),
             ignoreBudget = tr("Exempt from the book’s token budget", "此条目不占用本书的 Token 预算"),
+            speaker = WorldInfoSpeakerLabels(
+                title = tr("Replying character", "回复角色"),
+                mode = { mode ->
+                    when (mode) {
+                        LoreSpeakerMode.All -> tr("All replies", "适用于所有回复")
+                        LoreSpeakerMode.Only -> tr("Only matches", "仅匹配角色")
+                        LoreSpeakerMode.Except -> tr("Exclude matches", "排除匹配角色")
+                        LoreSpeakerMode.Imported -> tr("Needs review", "待检查")
+                    }
+                },
+                names = tr("Character names", "角色名称"),
+                tags = tr("Character card tags", "角色卡标签"),
+                includeHint = tr(
+                    "Enter one name or tag per line. If you fill both fields, the replying card must match both.",
+                    "每行填写一个名称或标签。两项都有填写时，回复角色卡须同时匹配两项。",
+                ),
+                excludeHint = tr(
+                    "Enter one name or tag per line. A match in either field skips the entry.",
+                    "每行填写一个名称或标签。任一项匹配时跳过此条目。",
+                ),
+                invalid = tr(
+                    "Enter at least one name or tag. Use up to ${LoreSpeakerFilter.MAX_TERMS} lines per field, ${LoreSpeakerFilter.MAX_TERM_CHARS} characters each.",
+                    "请输入至少一个名称或标签。每项最多 ${LoreSpeakerFilter.MAX_TERMS} 行，每行最多 ${LoreSpeakerFilter.MAX_TERM_CHARS} 字符。",
+                ),
+                importedHint = tr(
+                    "Choose a rule for this app to activate the entry. The imported filter uses SillyTavern’s character files or tag IDs.",
+                    "请选择适用于好人卡的规则以启用此条目。原筛选使用酒馆的角色文件或标签 ID。",
+                ),
+            ),
             cooldownMessages = tr("Cooldown (messages)", "冷却消息数"),
             cooldownHint = tr("Blocks the entry for this many messages after it stops being active. Blank or 0 turns it off.", "条目生效结束后，在指定数量的消息内暂停触发。留空或填 0 时关闭。"),
             useActivationChance = tr("Use activation chance", "启用触发概率"),

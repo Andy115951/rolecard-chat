@@ -166,6 +166,17 @@
     <string name="world_rules_cooldown_messages">Cooldown (messages)</string>
     <string name="world_rules_cooldown_hint">Blocks the entry for this many messages after it stops being active. Blank or 0 turns it off.</string>
     <string name="world_rules_ignore_budget">Exempt from the book’s token budget</string>
+    <string name="world_speakers_title">Replying character</string>
+    <string name="world_speakers_all">All replies</string>
+    <string name="world_speakers_only">Only matches</string>
+    <string name="world_speakers_except">Exclude matches</string>
+    <string name="world_speakers_imported">Needs review</string>
+    <string name="world_speakers_names">Character names</string>
+    <string name="world_speakers_tags">Character card tags</string>
+    <string name="world_speakers_include_hint">Enter one name or tag per line. If you fill both fields, the replying card must match both.</string>
+    <string name="world_speakers_exclude_hint">Enter one name or tag per line. A match in either field skips the entry.</string>
+    <string name="world_speakers_invalid">Enter at least one name or tag. Use up to %1$d lines per field, %2$d characters each.</string>
+    <string name="world_speakers_imported_hint">Choose a rule for this app to activate the entry. The imported filter uses SillyTavern’s character files or tag IDs.</string>
     <string name="world_rules_use_chance">Use activation chance</string>
     <string name="world_rules_chance">Activation chance (%)</string>
     <string name="world_rules_chance_hint">0 skips the entry. 100 includes it whenever it meets the other rules.</string>

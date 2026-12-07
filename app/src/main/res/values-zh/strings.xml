@@ -164,6 +164,17 @@
     <string name="world_rules_cooldown_messages">冷却消息数</string>
     <string name="world_rules_cooldown_hint">条目生效结束后，在指定数量的消息内暂停触发。留空或填 0 时关闭。</string>
     <string name="world_rules_ignore_budget">此条目不占用本书的 Token 预算</string>
+    <string name="world_speakers_title">回复角色</string>
+    <string name="world_speakers_all">适用于所有回复</string>
+    <string name="world_speakers_only">仅匹配角色</string>
+    <string name="world_speakers_except">排除匹配角色</string>
+    <string name="world_speakers_imported">待检查</string>
+    <string name="world_speakers_names">角色名称</string>
+    <string name="world_speakers_tags">角色卡标签</string>
+    <string name="world_speakers_include_hint">每行填写一个名称或标签。两项都有填写时，回复角色卡须同时匹配两项。</string>
+    <string name="world_speakers_exclude_hint">每行填写一个名称或标签。任一项匹配时跳过此条目。</string>
+    <string name="world_speakers_invalid">请输入至少一个名称或标签。每项最多 %1$d 行，每行最多 %2$d 字符。</string>
+    <string name="world_speakers_imported_hint">请选择适用于好人卡的规则以启用此条目。原筛选使用酒馆的角色文件或标签 ID。</string>
     <string name="world_rules_use_chance">启用触发概率</string>
     <string name="world_rules_chance">触发概率（%）</string>
     <string name="world_rules_chance_hint">填 0 时跳过条目，填 100 时只要满足其他规则就会带入。</string>

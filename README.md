@@ -126,6 +126,8 @@ Entries can also match against selected sources such as the player’s role desc
 
 In the standalone world info editor, open an entry’s **Advanced rules** to choose its insertion position, additional sources, and chat actions. Changes are saved with the world info copy in this chat and are included in JSON exports.
 
+In **Advanced rules → Replying character**, restrict a standalone or embedded entry by character name, nickname, or card tag. Enter one per line. **Only matches** requires a match in both fields when you fill both. **Exclude matches** skips the entry when either field matches. Group rounds check each replying card separately, including for always-active entries. Imported SillyTavern filters based on character filenames or tag IDs appear as **Needs review**. Choose a rule in NiceCard to use that entry. [SillyTavern character filters](https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/world-info.js#L4476)
+
 Open **Matching rules** on an entry to set whole-word matching, case sensitivity, the number of messages to scan, and a secondary keyword condition. A blank scan count uses the book’s default. Set it to 0 to skip chat messages. Clear the secondary keywords to remove their condition.
 
 In **World info → Book settings**, set the default number of recent messages to scan and whether entries can trigger other entries. An entry can use its own scan count and control whether it can trigger or be triggered by other entries under **Advanced rules**. Book settings carry over when you copy the book, restore a chat backup, or reimport its JSON in NiceCard Tavern. [World Info activation rules](https://docs.sillytavern.app/usage/core-concepts/worldinfo/#activation-settings)

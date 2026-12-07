@@ -233,6 +233,7 @@ import app.nicecard.tavern.ui.WorldInfoLabels
 import app.nicecard.tavern.ui.WorldInfoMatchingLabels
 import app.nicecard.tavern.ui.WorldInfoPlacement
 import app.nicecard.tavern.ui.WorldInfoRuleLabels
+import app.nicecard.tavern.ui.WorldInfoSpeakerLabels
 import app.nicecard.tavern.ui.WorldInfoSettingsLabels
 import app.nicecard.tavern.ui.WorldInfoSourceLabels
 import kotlinx.coroutines.launch
@@ -3190,6 +3191,7 @@ private fun worldInfoLabels(): WorldInfoLabels {
                 cooldownMessages = stringResource(R.string.world_rules_cooldown_messages),
                 cooldownHint = stringResource(R.string.world_rules_cooldown_hint),
                 ignoreBudget = stringResource(R.string.world_rules_ignore_budget),
+                speaker = worldInfoSpeakerLabels(),
                 useActivationChance = stringResource(R.string.world_rules_use_chance),
                 activationChance = stringResource(R.string.world_rules_chance),
                 activationChanceHint = stringResource(R.string.world_rules_chance_hint),
@@ -3209,6 +3211,28 @@ private fun worldInfoLabels(): WorldInfoLabels {
                 recursionDelayExcluded = stringResource(R.string.world_rules_recursion_delay_excluded),
             ),
         ),
+    )
+}
+
+@Composable
+private fun worldInfoSpeakerLabels(): WorldInfoSpeakerLabels {
+    val modes = mapOf(
+        LoreSpeakerMode.All to stringResource(R.string.world_speakers_all),
+        LoreSpeakerMode.Only to stringResource(R.string.world_speakers_only),
+        LoreSpeakerMode.Except to stringResource(R.string.world_speakers_except),
+        LoreSpeakerMode.Imported to stringResource(R.string.world_speakers_imported),
+    )
+    return WorldInfoSpeakerLabels(
+        title = stringResource(R.string.world_speakers_title),
+        mode = modes::getValue,
+        names = stringResource(R.string.world_speakers_names),
+        tags = stringResource(R.string.world_speakers_tags),
+        includeHint = stringResource(R.string.world_speakers_include_hint),
+        excludeHint = stringResource(R.string.world_speakers_exclude_hint),
+        invalid = stringResource(
+            R.string.world_speakers_invalid, LoreSpeakerFilter.MAX_TERMS, LoreSpeakerFilter.MAX_TERM_CHARS,
+        ),
+        importedHint = stringResource(R.string.world_speakers_imported_hint),
     )
 }
 

@@ -494,6 +494,32 @@ class CharacterCardsTest {
     }
 
     @Test
+    fun replacingAnImportedSpeakerFilterKeepsTheOriginalRuleInTheCard() {
+        val entry = JSONObject("""{
+            "keys":[],"constant":true,"content":"The fictional beacon is green.",
+            "extensions":{"characterFilter":{"names":["Fictional filename"]}}
+        }""")
+        val bytes = withEmbeddedEntries(fixture, entry)
+        val original = CharacterCards.read(bytes)
+        val imported = original.embeddedLore.single()
+        assertTrue(imported.skipped)
+        assertEquals(LoreSpeakerMode.Imported, imported.rules.speakerFilter.mode)
+        val filter = LoreSpeakerFilter(LoreSpeakerMode.Only, listOf(original.name))
+        val updated = CharacterCards.applyLoreEdit(bytes, EmbeddedLoreEdit.Update(0, imported.editableDetails().copy(
+            rules = imported.rules.copy(speakerFilter = filter),
+        )))
+        val card = CharacterCards.read(updated)
+        assertEquals(filter, card.embeddedLore.single().rules.speakerFilter)
+        assertFalse(card.embeddedLore.single().skipped)
+        val extension = JSONObject(updated.decodeToString()).getJSONObject("data").getJSONObject("character_book")
+            .getJSONArray("entries").getJSONObject(0).getJSONObject("extensions")
+        assertEquals("Fictional filename", extension.getJSONObject("characterFilter").getJSONArray("names").getString(0))
+        val turns = listOf(ChatTurn("user", "Check the coast."))
+        assertTrue(chatContext(card, turns).any { it.content.contains("fictional beacon") })
+        assertFalse(chatContext(card.copy(name = "Visitor", chatName = "Visitor"), turns).any { it.content.contains("fictional beacon") })
+    }
+
+    @Test
     fun editsEmbeddedLoreInDualCardsAndUsesTheNewTriggerAfterBackupRestore() {
         val gate = JSONObject("""
             {"id":8,"keys":["gate"],"secondary_keys":["moon"],"selective":true,
