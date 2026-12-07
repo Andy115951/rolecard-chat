@@ -156,6 +156,16 @@
     <string name="world_rules_triggers_entries">可触发其他条目</string>
     <string name="world_rules_activation_delay">触发所需消息数</string>
     <string name="world_rules_activation_delay_hint">开场白和可带入上下文的消息都会计数。留空或填 0 时不设延迟。</string>
+    <string name="world_rules_inclusion_groups">互斥分组</string>
+    <string name="world_rules_inclusion_hint">用英文逗号分隔组名。每组最多带入一条匹配的条目。</string>
+    <string name="world_rules_invalid_inclusion">组名合计最多 1,000 个字符。</string>
+    <string name="world_rules_inclusion_priority">优先选择此条目</string>
+    <string name="world_rules_score_group_keys">优先选择命中更多关键词的条目</string>
+    <string name="world_rules_group_weight">分组权重</string>
+    <string name="world_rules_group_weight_hint">没有优先条目时，权重越高越容易选中。</string>
+    <string name="world_rules_insertion_order">插入顺序</string>
+    <string name="world_rules_insertion_order_hint">多条优先条目同时匹配时，选择顺序值最高的条目。</string>
+    <string name="world_rules_invalid_order">请输入范围内的整数。</string>
     <string name="world_rules_recursion_delay">递归延迟级别</string>
     <string name="world_rules_recursion_delay_hint">留空或填 0 时正常匹配。启用递归扫描后，先检查较低级别。</string>
     <string name="world_rules_invalid_delay">请输入 0 到 2,147,483,647 之间的整数。</string>

@@ -25,7 +25,9 @@ private fun WorldInfoEntryRules.validFor(previous: WorldInfoEntryRules?): Boolea
     (position != null || previous != null && previous.position == null) &&
         (position !is LorePosition.InChat || position.depth in 0..WorldInfo.MAX_INSERTION_DEPTH) &&
         (position !is LorePosition.Outlet || position.validName) &&
-        recursionDelayLevel >= 0 && activationDelay >= 0 && matching.validFor(previous?.matching)
+        recursionDelayLevel >= 0 && activationDelay >= 0 && matching.validFor(previous?.matching) &&
+        inclusion.weight >= 0 &&
+        (inclusion.groups == previous?.inclusion?.groups || inclusion.groups.joinToString(", ").length <= WorldInfo.MAX_GROUP_TEXT)
 
 private fun WorldInfoMatching.validFor(previous: WorldInfoMatching?): Boolean =
     (scanDepth == null || scanDepth in 0..WorldInfo.MAX_SCAN_DEPTH) &&
@@ -180,6 +182,7 @@ class WorldInfo private constructor(
         const val MAX_FILE_BYTES = 512 * 1024
         const val MAX_ENTRY_TITLE = 100
         const val MAX_ENTRY_TEXT = 12_000
+        const val MAX_GROUP_TEXT = 1_000
         const val MAX_ENTRY_KEYWORDS = 64
         const val MAX_INSERTION_DEPTH = 10_000
         const val MAX_SCAN_DEPTH = 12
@@ -233,6 +236,7 @@ class WorldInfo private constructor(
 
         private fun JSONObject.entryDetails(): WorldInfoEntryDetails {
             val keys = getJSONArray("key")
+            val inclusion = readLoreInclusion(embedded = false)
             return WorldInfoEntryDetails(
                 title = (opt("comment") as? String).orEmpty(),
                 keywords = (0 until keys.length()).mapNotNull { keys.opt(it) as? String },
@@ -256,6 +260,8 @@ class WorldInfo private constructor(
                     preventRecursion = optBoolean("preventRecursion"),
                     recursionDelayLevel = readRecursionDelay("delayUntilRecursion"),
                     activationDelay = readLoreActivationDelay(),
+                    inclusion = inclusion,
+                    insertionOrder = optInt("order", 100).takeIf { inclusion.groups.isNotEmpty() && !isNull("order") },
                 ),
                 keyFormat = LoreKeyFormat.SillyTavern,
             )
@@ -309,6 +315,7 @@ class WorldInfo private constructor(
                         recursionDelayLevel = details.rules.recursionDelayLevel,
                         keyFormat = details.keyFormat,
                         activationDelay = details.rules.activationDelay,
+                        inclusion = details.rules.inclusion,
                     ))
                 }
             }.sortedBy { it.order }
@@ -339,7 +346,7 @@ class WorldInfo private constructor(
             (optBoolean("useProbability", true) && optDouble("probability", 100.0) < 100) ||
                 optBoolean("vectorized") ||
                 optInt("cooldown") > 0 || optInt("sticky") > 0 ||
-                optInt("selectiveLogic") !in 0..3 || optString("group").isNotBlank() ||
+                optInt("selectiveLogic") !in 0..3 ||
                 optJSONObject("characterFilter")?.let {
                     (it.optJSONArray("names")?.length() ?: 0) > 0 || (it.optJSONArray("tags")?.length() ?: 0) > 0
                 } == true
@@ -355,6 +362,13 @@ internal fun JSONObject.readRecursionDelay(key: String): Int = when (val value =
 
 internal fun JSONObject.readLoreActivationDelay(): Int =
     optDouble("delay", 0.0).takeIf { it > 0.0 }?.let { ceil(it).toInt() } ?: 0
+
+internal fun JSONObject.readLoreInclusion(embedded: Boolean): LoreInclusion = LoreInclusion(
+    groups = parseLoreGroups((opt("group") as? String).orEmpty()),
+    priority = optBoolean(if (embedded) "group_override" else "groupOverride"),
+    weight = optInt(if (embedded) "group_weight" else "groupWeight", 100).coerceAtLeast(0),
+    scoreKeys = optBoolean(if (embedded) "use_group_scoring" else "useGroupScoring"),
+)
 
 internal fun updateLoreRules(
     standalone: JSONObject?,
@@ -412,6 +426,27 @@ internal fun updateLoreRules(
     if (updated.activationDelay != previous.activationDelay) {
         standalone?.put("delay", updated.activationDelay)
         extensions?.put("delay", updated.activationDelay)
+    }
+    if (updated.insertionOrder != null && updated.insertionOrder != previous.insertionOrder) {
+        standalone?.put("order", updated.insertionOrder)
+        embedded?.put("insertion_order", updated.insertionOrder)
+    }
+    if (updated.inclusion.groups != previous.inclusion.groups) {
+        val group = updated.inclusion.groups.joinToString(", ")
+        standalone?.put("group", group)
+        extensions?.put("group", group)
+    }
+    if (updated.inclusion.priority != previous.inclusion.priority) {
+        standalone?.put("groupOverride", updated.inclusion.priority)
+        extensions?.put("group_override", updated.inclusion.priority)
+    }
+    if (updated.inclusion.weight != previous.inclusion.weight) {
+        standalone?.put("groupWeight", updated.inclusion.weight)
+        extensions?.put("group_weight", updated.inclusion.weight)
+    }
+    if (updated.inclusion.scoreKeys != previous.inclusion.scoreKeys) {
+        standalone?.put("useGroupScoring", updated.inclusion.scoreKeys)
+        extensions?.put("use_group_scoring", updated.inclusion.scoreKeys)
     }
     updateLoreMatching(standalone, embedded, extensions, previous.matching, updated.matching)
 }

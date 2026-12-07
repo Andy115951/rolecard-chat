@@ -158,6 +158,16 @@
     <string name="world_rules_triggers_entries">Can trigger other entries</string>
     <string name="world_rules_activation_delay">Minimum messages to activate</string>
     <string name="world_rules_activation_delay_hint">Counts the opening and messages eligible for context. Leave blank or enter 0 for no delay.</string>
+    <string name="world_rules_inclusion_groups">Inclusion groups</string>
+    <string name="world_rules_inclusion_hint">Separate group names with commas. Each group includes at most one matching entry.</string>
+    <string name="world_rules_invalid_inclusion">Use up to 1,000 characters for the group names.</string>
+    <string name="world_rules_inclusion_priority">Prioritize this entry</string>
+    <string name="world_rules_score_group_keys">Prefer entries matching more keywords</string>
+    <string name="world_rules_group_weight">Group weight</string>
+    <string name="world_rules_group_weight_hint">Higher weights have a better chance when no entry is prioritized.</string>
+    <string name="world_rules_insertion_order">Insertion order</string>
+    <string name="world_rules_insertion_order_hint">If several prioritized entries match, the highest order wins.</string>
+    <string name="world_rules_invalid_order">Enter a whole number within the supported range.</string>
     <string name="world_rules_recursion_delay">Recursion delay level</string>
     <string name="world_rules_recursion_delay_hint">Leave blank or enter 0 for normal matching. With recursive scanning on, lower levels are checked first.</string>
     <string name="world_rules_invalid_delay">Enter a whole number from 0 to 2,147,483,647.</string>

@@ -1,5 +1,7 @@
 package app.nicecard.tavern
 
+import kotlin.random.Random
+
 data class CharacterCard(
     val name: String,
     val greetings: List<String>,
@@ -64,7 +66,19 @@ data class WorldInfoEntryRules(
     val preventRecursion: Boolean = false,
     val recursionDelayLevel: Int = 0,
     val activationDelay: Int = 0,
+    val inclusion: LoreInclusion = LoreInclusion(),
+    val insertionOrder: Int? = null,
 )
+
+data class LoreInclusion(
+    val groups: List<String> = emptyList(),
+    val priority: Boolean = false,
+    val weight: Int = 100,
+    val scoreKeys: Boolean = false,
+)
+
+fun parseLoreGroups(value: String): List<String> =
+    value.splitToSequence(',').map(String::trim).filter(String::isNotEmpty).distinct().toList()
 
 data class WorldInfoMatching(
     val caseSensitive: Boolean = false,
@@ -114,6 +128,7 @@ data class LoreEntry(
     val recursionDelayLevel: Int = 0,
     val keyFormat: LoreKeyFormat = LoreKeyFormat.Literal,
     val activationDelay: Int = 0,
+    val inclusion: LoreInclusion = LoreInclusion(),
 )
 
 enum class LoreActivation { Always, Keyword, Recursive }
@@ -193,7 +208,7 @@ private const val LORE_POSITION_CHARACTER_LIMIT = 6_000
 private val originalPromptMacro = Regex("""\{\{[ \t]*original[ \t]*\}\}""", RegexOption.IGNORE_CASE)
 private const val DEFAULT_ROLEPLAY_PROMPT = "Roleplay as {{char}}. Stay in character and respond to the latest message."
 
-private class LoreMatch(val entry: LoreEntry, private val fromCard: Boolean, private val context: LoreScan) {
+private class LoreMatch(val entry: LoreEntry, val fromCard: Boolean, private val context: LoreScan) {
     var recursive = false
 
     fun included(): IncludedLore {
@@ -209,9 +224,17 @@ private class LoreMatch(val entry: LoreEntry, private val fromCard: Boolean, pri
     }
 
     private var incomplete = false
-    private val keywords = entry.keywords.map(::keyMatcher)
+    private val unmatchedPrimary = entry.keywords.map(::keyMatcher).toMutableList()
     private var primaryFound = false
     private val unmatchedSecondary = entry.secondary.map(::keyMatcher).toMutableList()
+    private val grouped = entry.inclusion.groups.isNotEmpty()
+    val score: Int
+        get() = entry.keywords.size - unmatchedPrimary.size + when (entry.secondaryRule) {
+            LoreSecondaryRule.Any -> entry.secondary.size - unmatchedSecondary.size
+            LoreSecondaryRule.All -> if (unmatchedSecondary.isEmpty()) entry.secondary.size else 0
+            LoreSecondaryRule.NotAll, LoreSecondaryRule.None -> 0
+        }
+
     val active: Boolean
         get() = entry.alwaysOn || !incomplete && primaryFound && secondaryMatches()
 
@@ -245,8 +268,13 @@ private class LoreMatch(val entry: LoreEntry, private val fromCard: Boolean, pri
     }
 
     fun scan(text: String) {
-        if (entry.alwaysOn || incomplete || text.isEmpty()) return
-        primaryFound = primaryFound || keywords.any { it(text) }
+        if (entry.alwaysOn && !grouped || incomplete || text.isEmpty()) return
+        if (grouped) {
+            unmatchedPrimary.removeAll { it(text) }
+            primaryFound = unmatchedPrimary.size < entry.keywords.size
+        } else {
+            primaryFound = primaryFound || unmatchedPrimary.any { it(text) }
+        }
         unmatchedSecondary.removeAll { it(text) }
     }
 }
@@ -280,6 +308,15 @@ private class LoreScan(
     private val sources = mutableMapOf<LoreSource, String>()
     private val patterns = mutableMapOf<LoreRegexSource, LoreRegex?>()
     private var regexBudget = 40_000_000
+    private val groupSeed by lazy {
+        history.takeLast(4).fold(messageCount * 31 + generation.ordinal) { hash, turn ->
+            hash * 31 + turn.content.hashCode()
+        }
+    }
+
+    fun groupRoll(group: String, totalWeight: Long): Long =
+        Random(groupSeed xor group.hashCode()).nextLong(totalWeight)
+
     fun resolve(text: String): String = macros.render(text, LORE_SCAN_CHARACTER_LIMIT)
     fun compile(source: LoreRegexSource): LoreRegex? {
         if (source !in patterns) patterns[source] = source.compile(macros)
@@ -310,14 +347,9 @@ private class LoreScan(
     }
 }
 
-private fun List<LoreEntry>.activeLore(
-    context: LoreScan,
-    scanDepth: Int,
-    recursiveLore: Boolean,
-    fromCard: Boolean,
-): List<LoreMatch> {
-    val matches = mapNotNull { entry ->
-        if (entry.activationDelay > context.messageCount) return@mapNotNull null
+private fun LoreBook.scan(context: LoreScan, fromCard: Boolean): LoreBookScan {
+    val matches = entries.mapNotNull { entry ->
+        if (entry.content.isBlank() || entry.activationDelay > context.messageCount) return@mapNotNull null
         if (entry.generationTriggers.isNotEmpty() && context.generation.loreTrigger !in entry.generationTriggers) {
             return@mapNotNull null
         }
@@ -326,46 +358,122 @@ private fun List<LoreEntry>.activeLore(
         ) return@mapNotNull null
         val depth = entry.scanDepth ?: scanDepth
         LoreMatch(entry, fromCard, context).apply {
-            if (!entry.alwaysOn && depth > 0) {
+            if (depth > 0 && (!entry.alwaysOn || entry.inclusion.groups.isNotEmpty())) {
                 scan(context.messages(depth))
                 entry.matchSources.forEach { scan(context.source(it)) }
             }
         }
     }
-    val initial = matches.filter { it.entry.recursionDelayLevel == 0 && it.active }
-    if (!recursiveLore) return initial
-
-    val activated = initial.toMutableSet()
-    val pending = matches.filter { it !in activated && !it.entry.excludeRecursion }.toMutableList()
-    val levels = pending.map { it.entry.recursionDelayLevel }.filter { it > 0 }.distinct().sorted().iterator()
-    var level = if (levels.hasNext()) levels.next() else 0
-    var sources = initial.recursionSources(context)
-    while (pending.isNotEmpty()) {
-        if (sources.isEmpty()) {
-            if (!levels.hasNext()) break
-            level = levels.next()
-        }
-        val next = mutableListOf<LoreMatch>()
-        val candidates = pending.iterator()
-        while (candidates.hasNext()) {
-            val match = candidates.next()
-            // Higher levels must still see the text discovered in earlier rounds.
-            sources.forEach(match::scan)
-            if (match.entry.recursionDelayLevel <= level && match.active) {
-                match.recursive = true
-                next.add(match)
-                candidates.remove()
-            }
-        }
-        activated.addAll(next)
-        sources = next.recursionSources(context)
-    }
-    return matches.filter { it in activated }
+    return LoreBookScan(matches, recursive)
 }
 
-private fun List<LoreMatch>.recursionSources(context: LoreScan): List<String> = mapNotNull { match ->
-    match.entry.content.takeUnless { match.entry.preventRecursion || it.isBlank() }
-        ?.let(context::resolve)?.takeIf(String::isNotBlank)
+private class LoreBookScan(val matches: List<LoreMatch>, recursive: Boolean) {
+    val initial = matches.filter { it.entry.recursionDelayLevel == 0 && it.active }
+    private val pending = if (recursive) {
+        val initialMatches = initial.toSet()
+        matches.filter { it !in initialMatches && !it.entry.excludeRecursion }.toMutableList()
+    } else mutableListOf()
+    private val levels = pending.map { it.entry.recursionDelayLevel }.filter { it > 0 }.distinct().sorted().iterator()
+    private var level = if (levels.hasNext()) levels.next() else 0
+    val canRecurse: Boolean get() = pending.isNotEmpty()
+
+    fun recurse(activated: List<LoreMatch>, context: LoreScan): List<LoreMatch> {
+        if (!canRecurse) return emptyList()
+        val sources = activated.mapNotNull { match ->
+            match.entry.content.takeUnless { match.entry.preventRecursion }
+                ?.let(context::resolve)?.takeIf(String::isNotBlank)
+        }
+        if (sources.isEmpty()) {
+            if (!levels.hasNext()) {
+                pending.clear()
+                return emptyList()
+            }
+            level = levels.next()
+        }
+        return buildList {
+            val candidates = pending.iterator()
+            while (candidates.hasNext()) {
+                val match = candidates.next()
+                // Entries at higher levels still see text discovered in earlier passes.
+                sources.forEach(match::scan)
+                if (match.entry.recursionDelayLevel <= level && match.active) {
+                    match.recursive = true
+                    add(match)
+                    candidates.remove()
+                }
+            }
+        }
+    }
+}
+
+private fun activeLore(
+    context: LoreScan,
+    attachedBook: LoreBook?,
+    card: CharacterCard?,
+): List<LoreMatch> {
+    val activated = mutableSetOf<LoreMatch>()
+    val usedGroups = mutableSetOf<String>()
+    val attached = attachedBook?.scan(context, fromCard = false)
+    val embedded = card?.let { LoreBook(it.lore, it.scanDepth, it.recursiveLore).scan(context, fromCard = true) }
+
+    // Keep each book's recursive text local. Group winners are shared across both books.
+    var current = selectLoreGroups(attached?.initial.orEmpty() + embedded?.initial.orEmpty(), usedGroups, context)
+    activated.addAll(current)
+    while (attached?.canRecurse == true || embedded?.canRecurse == true) {
+        val next = attached?.recurse(current.filterNot(LoreMatch::fromCard), context).orEmpty() +
+            embedded?.recurse(current.filter(LoreMatch::fromCard), context).orEmpty()
+        current = selectLoreGroups(next, usedGroups, context)
+        activated.addAll(current)
+    }
+    return (embedded?.matches.orEmpty() + attached?.matches.orEmpty()).filter { it in activated }
+        .sortedBy { it.entry.order }
+}
+
+private fun selectLoreGroups(
+    matches: List<LoreMatch>,
+    usedGroups: MutableSet<String>,
+    context: LoreScan,
+): List<LoreMatch> {
+    val members = mutableMapOf<String, MutableList<LoreMatch>>()
+    val winners = mutableSetOf<LoreMatch>()
+    val excluded = mutableSetOf<LoreMatch>()
+    for (match in matches) {
+        val groups = match.entry.inclusion.groups
+        if (groups.isEmpty()) winners.add(match)
+        else if (groups.none { it in usedGroups }) {
+            groups.forEach { members.getOrPut(it, ::mutableListOf).add(match) }
+        }
+    }
+    // Resolve competing groups before a single member can reserve them via another name.
+    val groupsByCompetition = members.entries.sortedWith(
+        compareByDescending<Map.Entry<String, List<LoreMatch>>> { it.value.size > 1 }.thenBy { it.key },
+    )
+    for ((group, membersInGroup) in groupsByCompetition) {
+        if (group in usedGroups) continue
+        val eligible = membersInGroup.filterNot { it in excluded }
+        if (eligible.isEmpty()) continue
+        val maxScore = eligible.maxOf(LoreMatch::score)
+        val scored = eligible.filter { !it.entry.inclusion.scoreKeys || it.score == maxScore }
+        val winner = scored.filter { it.entry.inclusion.priority }.maxByOrNull { it.entry.order }
+            ?: weightedLoreWinner(group, scored, context)
+        winners.add(winner)
+        for (reserved in winner.entry.inclusion.groups) {
+            usedGroups.add(reserved)
+            excluded.addAll(members[reserved].orEmpty())
+        }
+    }
+    return matches.filter { it in winners }
+}
+
+private fun weightedLoreWinner(group: String, matches: List<LoreMatch>, context: LoreScan): LoreMatch {
+    if (matches.size == 1) return matches.single()
+    val totalWeight = matches.sumOf { it.entry.inclusion.weight.toLong() }
+    if (totalWeight == 0L) return matches[context.groupRoll(group, matches.size.toLong()).toInt()]
+    var offset = context.groupRoll(group, totalWeight)
+    return matches.first { match ->
+        offset -= match.entry.inclusion.weight
+        offset < 0
+    }
 }
 
 private const val LORE_SCAN_CHARACTER_LIMIT = 24_000
@@ -581,9 +689,7 @@ fun chatContext(
     val scan = LoreScan(
         recent, eligibleMessageCount, card, macros, generation, authorNoteActive = noteText != null,
     )
-    val attached = worldInfo?.let { it.entries.activeLore(scan, it.scanDepth, it.recursive, fromCard = false) }.orEmpty()
-    val embedded = card?.lore?.activeLore(scan, card.scanDepth, card.recursiveLore, fromCard = true).orEmpty()
-    val activeLore = (embedded + attached).sortedBy { it.entry.order }
+    val activeLore = activeLore(scan, worldInfo, card)
     val recordLore: (LoreMatch) -> Unit = { onLoreIncluded?.invoke(it.included()) }
 
     fun lore(position: LorePosition) = activeLore.filter { it.entry.position == position }

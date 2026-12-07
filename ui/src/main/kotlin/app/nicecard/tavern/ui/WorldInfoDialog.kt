@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +57,7 @@ import app.nicecard.tavern.WorldInfoEntryRules
 import app.nicecard.tavern.WorldInfoSettings
 import app.nicecard.tavern.WorldInfoSource
 import app.nicecard.tavern.hasUnsupportedRegex
+import app.nicecard.tavern.parseLoreGroups
 
 internal data class WorldInfoLabels(
     val title: String,
@@ -160,6 +162,16 @@ internal data class WorldInfoRuleLabels(
     val recursionDelayExcluded: String,
     val activationDelay: String,
     val activationDelayHint: String,
+    val inclusionGroups: String,
+    val inclusionHint: String,
+    val invalidInclusionGroups: String,
+    val inclusionPriority: String,
+    val scoreKeys: String,
+    val groupWeight: String,
+    val groupWeightHint: String,
+    val insertionOrder: String,
+    val insertionOrderHint: String,
+    val invalidOrder: String,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -471,6 +483,7 @@ internal fun WorldInfoEntryDialog(
     var activationDelay by rememberSaveable(entry?.id) {
         mutableStateOf(rules.activationDelay.takeIf { it > 0 }?.toString().orEmpty())
     }
+    val inclusion = rememberLoreInclusionForm(entry?.id, rules)
     val initialDepth = rules.position as? LorePosition.InChat
     var placement by rememberSaveable(entry?.id) {
         mutableStateOf(when (rules.position) {
@@ -540,14 +553,19 @@ internal fun WorldInfoEntryDialog(
         preventRecursion = preventsRecursion,
         recursionDelayLevel = recursionDelayLevel ?: 0,
         activationDelay = activationDelayValue ?: 0,
+        inclusion = inclusion.value,
+        insertionOrder = inclusion.order,
     )
     val updated = WorldInfoEntryDetails(requestedTitle, keys, content, enabled, alwaysOn, currentRules, keyFormat)
     val invalidKeywords = keys.exceedsKeywordLimit(initial?.keywords)
     val invalidPrimaryRegex = remember(keys, caseSensitive, keyFormat) {
         !invalidKeywords && keys != initial?.keywords && keyFormat.hasUnsupportedRegex(keys, caseSensitive)
     }
-    val valid = updated != initial && updated.validFor(initial) && !invalidActions && !invalidScanDepth &&
-        !invalidRecursionDelay && !invalidActivationDelay && !invalidPrimaryRegex && !invalidSecondaryRegex
+    val hasFieldErrors = listOf(
+        invalidActions, invalidScanDepth, invalidRecursionDelay, invalidActivationDelay,
+        invalidPrimaryRegex, invalidSecondaryRegex, inclusion.hasErrors,
+    ).any { it }
+    val valid = updated != initial && !hasFieldErrors && updated.validFor(initial)
     val missingKeywords = enabled && !alwaysOn && keys.none(keyFormat::hasText)
     val keywordHint = when (keyFormat) {
         LoreKeyFormat.Literal -> labels.keywordHint
@@ -673,6 +691,7 @@ internal fun WorldInfoEntryDialog(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         isError = invalidActivationDelay,
                     )
+                    LoreInclusionFields(inclusion, ruleLabels, saving)
                     Text(ruleLabels.matchSources, style = MaterialTheme.typography.titleSmall)
                     OptionChips(LoreSource.entries, !saving, ruleLabels.source, { it in sources }) {
                         sources = if (it in sources) sources - it else sources + it
@@ -748,6 +767,70 @@ internal fun <T> OptionChips(
             )
         }
     }
+}
+
+private class LoreInclusionForm(
+    private val initial: WorldInfoEntryRules,
+    val names: MutableState<String>,
+    val prioritized: MutableState<Boolean>,
+    val scoring: MutableState<Boolean>,
+    val weightText: MutableState<String>,
+    val orderText: MutableState<String>,
+) {
+    private val groups = parseLoreGroups(names.value)
+    private val weight = weightText.value.trim().toIntOrNull()
+    private val typedOrder = orderText.value.trim().toIntOrNull()
+
+    val hasGroups = groups.isNotEmpty()
+    val invalidGroups = groups != initial.inclusion.groups && groups.joinToString(", ").length > WorldInfo.MAX_GROUP_TEXT
+    val invalidWeight = hasGroups && !prioritized.value && (weight == null || weight < 0)
+    val invalidOrder = hasGroups && orderText.value.isNotBlank() && typedOrder == null
+    val hasErrors = invalidGroups || invalidWeight || invalidOrder
+    val value = initial.inclusion.copy(
+        groups = groups,
+        priority = prioritized.value,
+        weight = weight?.takeIf { it >= 0 } ?: initial.inclusion.weight,
+        scoreKeys = scoring.value,
+    )
+    val order = typedOrder ?: initial.insertionOrder
+}
+
+@Composable
+private fun rememberLoreInclusionForm(entryId: String?, rules: WorldInfoEntryRules) = LoreInclusionForm(
+    initial = rules,
+    names = rememberSaveable(entryId) { mutableStateOf(rules.inclusion.groups.joinToString(", ")) },
+    prioritized = rememberSaveable(entryId) { mutableStateOf(rules.inclusion.priority) },
+    scoring = rememberSaveable(entryId) { mutableStateOf(rules.inclusion.scoreKeys) },
+    weightText = rememberSaveable(entryId) { mutableStateOf(rules.inclusion.weight.toString()) },
+    orderText = rememberSaveable(entryId) { mutableStateOf(rules.insertionOrder?.toString().orEmpty()) },
+)
+
+@Composable
+private fun LoreInclusionFields(form: LoreInclusionForm, labels: WorldInfoRuleLabels, saving: Boolean) {
+    OutlinedTextField(
+        form.names.value, { form.names.value = it }, Modifier.fillMaxWidth(),
+        enabled = !saving, singleLine = true, label = { Text(labels.inclusionGroups) },
+        supportingText = { Text(if (form.invalidGroups) labels.invalidInclusionGroups else labels.inclusionHint) },
+        isError = form.invalidGroups,
+    )
+    if (!form.hasGroups) return
+    WorldInfoToggle(labels.inclusionPriority, form.prioritized.value, !saving) { form.prioritized.value = it }
+    WorldInfoToggle(labels.scoreKeys, form.scoring.value, !saving) { form.scoring.value = it }
+    if (!form.prioritized.value) {
+        OutlinedTextField(
+            form.weightText.value, { form.weightText.value = it }, Modifier.fillMaxWidth(),
+            enabled = !saving, singleLine = true, label = { Text(labels.groupWeight) },
+            supportingText = { Text(if (form.invalidWeight) labels.invalidDelay else labels.groupWeightHint) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            isError = form.invalidWeight,
+        )
+    }
+    OutlinedTextField(
+        form.orderText.value, { form.orderText.value = it }, Modifier.fillMaxWidth(),
+        enabled = !saving, singleLine = true, label = { Text(labels.insertionOrder) },
+        supportingText = { Text(if (form.invalidOrder) labels.invalidOrder else labels.insertionOrderHint) },
+        isError = form.invalidOrder,
+    )
 }
 
 @Composable
