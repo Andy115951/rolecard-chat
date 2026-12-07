@@ -208,6 +208,8 @@ In **Chat groups → Move chats to group**, select multiple conversations by tit
 
 In a conversation, choose **More → Find in chat** to search message text. While a reply is streaming, you can use the same action to search messages already saved in the chat. Results show the speaker and a short preview, with newer messages first. Select a result to jump to the original message. Use the up and down arrows under the chat title to move between matches, or the down arrow with a bar to return to the newest message. Select the keyword to edit it, or close the search bar when finished. When reading older messages, select **Jump to latest** to return to the end of the conversation.
 
+While a reply is generating, open another conversation to read, search or write a draft. Use **Replying in …** to return to the original chat. Only one reply generates at a time, and the reply is saved in the chat that requested it.
+
 Each chat remembers where you stopped reading on this device. Reopen the chat to continue there, or choose **Jump to latest** to reopen at the end next time. Opening a message match from the chat list takes you straight to that message.
 
 Use **More → Archive chat** to move a conversation out of the main list. Open **Archived** to find and continue it, or choose **More → Move to chats** to bring it back. A pinned chat stays pinned when you archive it or move it back. An imported ZIP opens as a regular chat.

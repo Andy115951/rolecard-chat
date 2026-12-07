@@ -148,6 +148,8 @@ internal data class PendingLibraryRestore(
     val migration: PreparedSillyTavernBackup? = null,
 )
 
+internal data class DesktopReplyFeedback(val message: String, val canRepairConnection: Boolean)
+
 internal data class DesktopState(
     val sessions: List<SessionSummary> = emptyList(),
     val draftChats: Set<UUID> = emptySet(),
@@ -166,6 +168,8 @@ internal data class DesktopState(
     val pending: ReplyAction? = null,
     val nextReplyCharacter: NextReplyCharacter<UUID>? = null,
     val replyingSpeaker: String? = null,
+    val replyChat: DesktopSession? = null,
+    val backgroundReplyFeedback: Map<UUID, DesktopReplyFeedback> = emptyMap(),
     val draft: String = "",
     val draftImages: List<ChatImage> = emptyList(),
     val imageSaving: Boolean = false,
@@ -184,6 +188,8 @@ internal data class DesktopState(
 ) {
     val savedUserRoles: List<UserRole> get() = userRoleLibrary.roles
 
+    val replyingHere: Boolean get() = replyChat?.summary?.id?.let { it == active?.summary?.id } == true
+    val canSwitchChats: Boolean get() = !busy && !committingMessage
     val hasDraft: Boolean get() = draft.isNotBlank() || draftImages.isNotEmpty()
     fun withDraft(id: UUID, draft: ChatDraft?): DesktopState {
         val present = draft?.hasContent == true
@@ -194,6 +200,16 @@ internal data class DesktopState(
         }
         return if (active?.summary?.id == id) copy(draft = draft?.text.orEmpty(), draftImages = draft?.images.orEmpty(), draftChats = revised)
         else copy(draftChats = revised)
+    }
+
+    fun withReplyChat(updated: DesktopSession): DesktopState {
+        val opened = active?.takeIf { it.summary.id == updated.summary.id }
+        val view = opened ?: replyChat ?: updated
+        val chat = updated.copy(readingPosition = view.readingPosition, openingMessageIndex = null)
+        return copy(
+            active = if (opened == null) active else chat.copy(openingMessageIndex = opened.openingMessageIndex),
+            replyChat = chat.takeIf { partial != null },
+        )
     }
 
     val temporaryReplySnapshot: ReplyCharacterCard? get() =
@@ -327,20 +343,34 @@ internal class DesktopTavern(
         storage.findConversationMessages(ids, term)
     }
 
-    fun open(id: UUID, revealMessageIndex: Int? = null) = work(tr("Couldn’t open this chat.", "无法打开此会话。")) {
-        readingPositionWrite?.join()
-        val (session, draft, recovered) = withContext(Dispatchers.IO) {
-            val restored = storage.recoverReply(id)
-            val chat = restored ?: storage.open(id)
-            val opening = revealMessageIndex ?: restored?.backup?.turns?.lastIndex
-            Triple(chat.copy(openingMessageIndex = opening), drafts.load(id, chat.lastUserIndex), restored != null)
+    fun open(id: UUID, revealMessageIndex: Int? = null) =
+        work(tr("Couldn’t open this chat.", "无法打开此会话。"), allowWhileReplying = true) {
+            readingPositionWrite?.join()
+            val live = state.value.replyChat?.takeIf { it.summary.id == id }
+            suspend fun loadSavedChat() = withContext(Dispatchers.IO) {
+                val restored = storage.recoverReply(id)
+                val chat = restored ?: storage.open(id)
+                Triple(chat, drafts.load(id, chat.lastUserIndex), restored != null)
+            }
+            // The running request owns its checkpoint, so opening that chat must not recover it.
+            val inProgress = live?.let { chat ->
+                val draft = withContext(Dispatchers.IO) { drafts.load(id, chat.lastUserIndex) }
+                Triple(chat, draft, false).takeIf { state.value.replyChat != null }
+            }
+            val (savedChat, draft, recovered) = inProgress ?: loadSavedChat()
+            state.update { current ->
+                val chat = current.replyChat?.takeIf { it.summary.id == id } ?: savedChat
+                val opening = revealMessageIndex ?: chat.backup.turns.lastIndex.takeIf { recovered }
+                val result = current.backgroundReplyFeedback[id]
+                current.copy(
+                    active = chat.copy(openingMessageIndex = opening),
+                    feedback = if (recovered) recoveredReply() else result?.message,
+                    canRepairConnection = !recovered && result?.canRepairConnection == true,
+                    backgroundReplyFeedback = current.backgroundReplyFeedback - id,
+                ).withDraft(id, draft)
+            }
+            if (recovered) refresh()
         }
-        state.update { it.copy(active = session).withDraft(id, draft) }
-        if (recovered) {
-            feedback(recoveredReply())
-            refresh()
-        }
-    }
 
     fun clearOpeningMessage(chatId: UUID, messageIndex: Int) = state.update { current ->
         val chat = current.active
@@ -1290,7 +1320,14 @@ internal class DesktopTavern(
         val current = state.value
         val session = current.active?.takeIf { it.summary.id == id } ?: return
         if (current.busy || session.readingPosition == position) return
-        state.update { it.copy(active = session.copy(readingPosition = position)) }
+        state.update {
+            val revised = session.copy(readingPosition = position)
+            it.copy(active = revised, replyChat = if (it.replyingHere) revised else it.replyChat)
+        }
+        writeReadingPosition(id, position)
+    }
+
+    private fun writeReadingPosition(id: UUID, position: ChatReadingPosition?) {
         val previous = readingPositionWrite
         readingPositionWrite = scope.launch {
             previous?.join()
@@ -1500,12 +1537,18 @@ internal class DesktopTavern(
             it.copy(
                 busy = addWithoutReply, partial = if (addWithoutReply) null else "",
                 committingMessage = commitsDraft, replyingSpeaker = round?.first()?.name ?: speakerName,
+                replyChat = session.takeUnless { addWithoutReply },
                 feedback = null, canRepairConnection = false,
             )
         }
         replySaveFailed = false
         request = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val replyChatId = session.summary.id
             val result = StringBuilder()
+            var replyFeedback: DesktopReplyFeedback? = null
+            fun setReplyFeedback(message: String, canRepairConnection: Boolean = false) {
+                replyFeedback = DesktopReplyFeedback(message, canRepairConnection)
+            }
             var savedReply = false
             var replySnapshot = nextSnapshot
             var replyName = speakerName
@@ -1529,14 +1572,14 @@ internal class DesktopTavern(
             suspend fun savePartialReply(message: String) {
                 try {
                     saveReply()
-                    feedback(message)
+                    setReplyFeedback(message)
                 } catch (_: ModelError) {
                     replySaveFailed = true
                     discardCheckpoint()
-                    feedback(replySizeError())
+                    setReplyFeedback(replySizeError())
                 } catch (_: Exception) {
                     replySaveFailed = true
-                    feedback(tr("Couldn’t save the conversation.", "无法保存会话。"))
+                    setReplyFeedback(tr("Couldn’t save the conversation.", "无法保存会话。"))
                 }
             }
             try {
@@ -1558,7 +1601,7 @@ internal class DesktopTavern(
                         ))
                     }
                     drafts.update(session.summary.id, ChatDraft(-1, ""))
-                    state.update { it.copy(active = session, committingMessage = false).withDraft(session.summary.id, null) }
+                    state.update { it.withReplyChat(session).copy(committingMessage = false).withDraft(session.summary.id, null) }
                 } else if (orderedKeys != null) {
                     session = rememberRoundOrder(session, orderedKeys)
                 }
@@ -1572,7 +1615,7 @@ internal class DesktopTavern(
                         savedReply = false
                         replySnapshot = participant.snapshot ?: originalSnapshot
                         replyName = participant.name
-                        state.update { it.copy(active = session, partial = "", thinking = false, replyingSpeaker = replyName) }
+                        state.update { it.withReplyChat(session).copy(partial = "", thinking = false, replyingSpeaker = replyName) }
                     }
                     val prepared = withContext(Dispatchers.Default) {
                         session.prompt().prepareRequest(
@@ -1602,14 +1645,14 @@ internal class DesktopTavern(
                     coroutineContext.ensureActive()
                     saveReply(ReplyUsageRecord(requireNotNull(connection).model, reportedUsage))
                     if (hitOutputLimit) {
-                        feedback(outputLimitedReplySaved(roundStopped = round != null && index < round.lastIndex))
+                        setReplyFeedback(outputLimitedReplySaved(roundStopped = round != null && index < round.lastIndex))
                         break
                     }
                 }
             } catch (cancelled: CancellationException) {
                 if (cancelled is ReplyStopped && (round != null || !savedReply)) {
                     if (savedReply || result.isBlank()) {
-                        feedback(tr("Reply stopped.", "已停止生成。"))
+                        setReplyFeedback(tr("Reply stopped.", "已停止生成。"))
                     } else {
                         savePartialReply(tr("Stopped. The text received so far was saved.", "已停止，收到的回复已保存。"))
                     }
@@ -1635,7 +1678,7 @@ internal class DesktopTavern(
                     "network" -> tr("Couldn’t reach the model service.", "无法连接模型服务。")
                     else -> tr("The reply didn’t finish. You can retry.", "回复未完成，可以重试。")
                 }
-                feedback(
+                setReplyFeedback(
                     message,
                     canRepairConnection = when (problem.reason) {
                         "auth", "endpoint", "network", "image_input" -> true
@@ -1644,27 +1687,49 @@ internal class DesktopTavern(
                 )
             } catch (_: ChatImageCapacityExceeded) {
                 replySaveFailed = true
-                feedback(tr("This chat has reached its image storage limit. Remove an older image or start a new chat.", "此会话的图片已达存储上限。可删除一条旧图片消息，或新开会话。"))
+                setReplyFeedback(tr("This chat has reached its image storage limit. Remove an older image or start a new chat.", "此会话的图片已达存储上限。可删除一条旧图片消息，或新开会话。"))
             } catch (_: Exception) {
                 replySaveFailed = true
-                feedback(tr("Couldn’t save the conversation.", "无法保存会话。"))
+                setReplyFeedback(tr("Couldn’t save the conversation.", "无法保存会话。"))
             } finally {
                 withContext(NonCancellable) {
                     val persisted = withContext(Dispatchers.IO) {
                         runCatching { storage.open(session.summary.id) }.getOrDefault(session)
                     }
                     val sent = commitsDraft && persisted.backup.turns.size > turns.size
-                    state.update {
-                        val updated = it.copy(
-                            active = persisted,
-                            busy = false,
+                    val replyChat = state.value.replyChat
+                    // The existing positions still refer to the same turns after a reply is appended.
+                    if (replyChat != null) {
+                        val position = replyChat.readingPosition
+                        val count = persisted.backup.turns.size
+                        if (position != null && position.messageCount == replyChat.backup.turns.size && position.messageCount < count) {
+                            writeReadingPosition(replyChatId, position.copy(messageCount = count))
+                        }
+                    }
+                    state.update { current ->
+                        val showingReplyChat = current.active?.summary?.id == replyChatId
+                        val result = replyFeedback
+                        val switchingChats = current.busy && !addWithoutReply
+                        val backgroundFeedback = if ((!showingReplyChat || switchingChats) && result != null) {
+                            current.backgroundReplyFeedback + (replyChatId to result)
+                        } else current.backgroundReplyFeedback
+                        val updated = current.withReplyChat(persisted).copy(
+                            busy = current.busy && !addWithoutReply,
                             partial = null,
                             thinking = false,
                             committingMessage = false,
+                            replyChat = null,
                             replyingSpeaker = null,
-                            nextReplyCharacter = it.nextReplyCharacter.takeUnless { savedReply && consumesTemporarySpeaker },
+                            feedback = if (showingReplyChat && result != null) result.message else current.feedback,
+                            canRepairConnection = if (showingReplyChat && result != null) {
+                                result.canRepairConnection
+                            } else current.canRepairConnection,
+                            backgroundReplyFeedback = backgroundFeedback,
+                            nextReplyCharacter = current.nextReplyCharacter.takeUnless {
+                                savedReply && consumesTemporarySpeaker && it?.chatId == replyChatId
+                            },
                         )
-                        if (sent && it.committingMessage) updated.withDraft(persisted.summary.id, null) else updated
+                        if (sent && current.committingMessage) updated.withDraft(replyChatId, null) else updated
                     }
                     refresh()
                 }
@@ -2014,8 +2079,9 @@ internal class DesktopTavern(
         it.copy(feedback = message, canRepairConnection = canRepairConnection)
     }
 
-    private fun work(error: String, operation: suspend () -> Unit): Job? {
-        if (preparingToClose || state.value.busy || state.value.partial != null) return null
+    private fun work(error: String, allowWhileReplying: Boolean = false, operation: suspend () -> Unit): Job? {
+        val current = state.value
+        if (preparingToClose || !current.canSwitchChats || (current.partial != null && !allowWhileReplying)) return null
         state.update { it.copy(busy = true, feedback = null, canRepairConnection = false, cardImport = null) }
         return scope.launch {
             try {

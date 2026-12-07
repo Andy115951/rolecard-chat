@@ -146,6 +146,7 @@ import app.nicecard.tavern.ui.SavedReplyRoundAction
 import app.nicecard.tavern.replyRoundOptions
 import app.nicecard.tavern.ui.ChatHeaderIdentity
 import app.nicecard.tavern.ui.ChatHistory
+import app.nicecard.tavern.ui.BackgroundReplyButton
 import app.nicecard.tavern.ui.CompactChatHeight
 import app.nicecard.tavern.ui.StreamingReply
 import app.nicecard.tavern.ui.rememberChatDisplayState
@@ -302,7 +303,7 @@ fun main() = application {
         val display = rememberChatDisplayState(
             tavern.state.collectAsState(),
             screenState = { it.copy(partial = it.partial?.let { "" }) },
-            replyText = { it.partial.orEmpty() },
+            replyText = { if (it.replyingHere) it.partial.orEmpty() else "" },
         )
         val state by display.screen
         val palette = if (isSystemInDarkTheme()) darkColorScheme(
@@ -418,6 +419,12 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState, replyText: 
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(tr("NiceCard Tavern", "好人卡"), style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif))
+                    if (!wide) state.replyChat?.let { chat ->
+                        BackgroundReplyButton(
+                            backgroundReplyLabel(chat), state.canSwitchChats,
+                            { showList = false; tavern.open(chat.summary.id) },
+                        )
+                    }
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -698,7 +705,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState, replyText: 
                                         showList = false
                                         tavern.open(session.id, messageMatch?.messageIndex)
                                     },
-                                    enabled = interactive,
+                                    enabled = state.canSwitchChats,
                                     modifier = Modifier.weight(1f),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                 ) {
@@ -1211,6 +1218,11 @@ private fun EmptyChat(startChat: () -> Unit, enabled: Boolean) {
     }
 }
 
+private fun backgroundReplyLabel(chat: DesktopSession): String {
+    val title = sessionTitle(chat.summary)
+    return tr("Replying in $title", "正在「${title}」中回复")
+}
+
 @Composable
 private fun ColumnScope.ChatPane(
     tavern: DesktopTavern,
@@ -1274,6 +1286,8 @@ private fun ColumnScope.ChatPane(
     var searchQuery by remember(active.summary.id) { mutableStateOf("") }
     var activeSearch by remember(active.summary.id) { mutableStateOf("") }
     var highlightedMessage by remember(active.summary.id) { mutableStateOf<Int?>(null) }
+    val generating = state.replyingHere
+    val bottomItems = if (generating) 2 else 1
     val messageList = key(active.summary.id) {
         val initial = remember {
             val saved = active.readingPosition?.takeIf {
@@ -1281,14 +1295,14 @@ private fun ColumnScope.ChatPane(
             }
             val index = active.openingMessageIndex ?: saved?.messageKey?.toInt()
             if (index == null || index !in turns.indices) 0 to 0
-            else (turns.size - index) to (saved?.scrollOffset?.takeIf { active.openingMessageIndex == null } ?: 0)
+            else (turns.lastIndex - index + bottomItems) to (saved?.scrollOffset?.takeIf { active.openingMessageIndex == null } ?: 0)
         }
         rememberLazyListState(initial.first, initial.second)
     }
     LaunchedEffect(active.summary.id, active.openingMessageIndex) {
         val index = active.openingMessageIndex ?: return@LaunchedEffect
         if (index in turns.indices) {
-            messageList.scrollToItem(turns.lastIndex - index + 1)
+            messageList.scrollToItem(turns.lastIndex - index + bottomItems)
             activeSearch = ""
             highlightedMessage = index
         }
@@ -1325,10 +1339,8 @@ private fun ColumnScope.ChatPane(
         highlightedMessage = index
         pendingReveal = index
     }
-    val generating = state.partial != null
     LaunchedEffect(messageList, pendingReveal, turns.size, generating) {
         val index = pendingReveal ?: return@LaunchedEffect
-        val bottomItems = if (generating) 2 else 1
         if (index in turns.indices) messageList.scrollToItem(turns.lastIndex - index + bottomItems)
         pendingReveal = null
     }
@@ -1471,6 +1483,12 @@ private fun ColumnScope.ChatPane(
         }
     }
     HorizontalDivider()
+    state.replyChat?.takeUnless { generating }?.let { chat ->
+        BackgroundReplyButton(
+            backgroundReplyLabel(chat), state.canSwitchChats,
+            { focus.clearFocus(); tavern.open(chat.summary.id) },
+        )
+    }
     if (activeSearch.isNotEmpty()) {
         val selectedPosition = remember(searchMatches, highlightedMessage) {
             searchMatches?.indexOfFirst { it.messageIndex == highlightedMessage } ?: -1
@@ -1499,7 +1517,7 @@ private fun ColumnScope.ChatPane(
     ChatHistory(
         state = messageList,
         showJumpToLatest = activeSearch.isEmpty(),
-        sendingOrReplying = state.partial != null || state.committingMessage,
+        sendingOrReplying = generating || state.committingMessage,
         messageCount = turns.size,
         recordReadingPosition = !state.busy,
         saveReadingPosition = { tavern.rememberReadingPosition(active.summary.id, it) },
@@ -1507,7 +1525,7 @@ private fun ColumnScope.ChatPane(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = if (compactHeight) 4.dp else 12.dp),
     ) {
-        if (state.partial != null) {
+        if (generating) {
             item(key = "stream") {
                 StreamingReply(
                     replyText,
@@ -1686,12 +1704,13 @@ private fun ColumnScope.ChatPane(
         ChatComposer(
             state.draft,
             tavern::draft,
-            generating = state.partial != null,
+            generating = generating,
             working = state.busy,
+            actionsEnabled = state.partial == null || generating,
             fieldLabel = tr("Message", "消息"),
             lengthWarning = messageLengthWarning(),
-            actionLabel = if (state.partial != null) tr("Stop", "停止") else tr("Send", "发送"),
-            onAction = { if (state.partial != null) tavern.stop() else tavern.send() },
+            actionLabel = if (generating) tr("Stop", "停止") else tr("Send", "发送"),
+            onAction = { if (generating) tavern.stop() else tavern.send() },
             optionsLabel = tr("Send options", "发送选项"),
             addWithoutReplyLabel = tr("Add without reply", "仅记入会话"),
             addWithoutReply = { focus.clearFocus(); tavern.send(ReplyAction.AddWithoutReply) },

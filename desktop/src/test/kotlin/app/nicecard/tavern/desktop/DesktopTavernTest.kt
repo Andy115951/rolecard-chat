@@ -5439,6 +5439,92 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun switchingChatsDuringAReplyKeepsBothDraftsAndSavesTheReplyToItsSource() = runBlocking {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val source = store.create(ChatBackup(null, emptyList(), title = "Fictional archive"))
+        val other = store.create(ChatBackup(null, listOf(ChatTurn("user", "A note about a fictional garden.")), title = "Garden"))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val connection = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
+                val tavern = DesktopTavern(scope, store, TestConnections(connection))
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(source.summary.id)).join()
+                val firstPart = "The fictional archive at the end of the long passage"
+                val finished = "$firstPart is open."
+                val firstEvent = "data: {\"choices\":[{\"delta\":{\"content\":${JSONObject.quote(firstPart)}}}]}\n\n"
+                server.enqueue(stream(firstPart, " is open.").throttleBody(firstEvent.length.toLong(), 4, TimeUnit.SECONDS))
+                tavern.draft("Is the archive open?")
+                tavern.send()
+                withTimeout(5_000) { tavern.state.first { it.partial == firstPart } }
+                assertTrue(tavern.state.value.replyingHere)
+                tavern.draft("An archive follow-up.")
+                tavern.rememberReadingPosition(source.summary.id, ChatReadingPosition(0L, 22, 1))
+
+                requireNotNull(tavern.open(other.summary.id)).join()
+                assertFalse(tavern.state.value.replyingHere)
+                assertEquals(source.summary.id, tavern.state.value.replyChat?.summary?.id)
+                tavern.draft("An unsent thought about the garden.")
+                tavern.send()
+                assertEquals(1, server.requestCount)
+                assertEquals(other.backup.turns, tavern.state.value.active?.backup?.turns)
+
+                requireNotNull(tavern.open(source.summary.id)).join()
+                assertTrue(tavern.state.value.replyingHere)
+                assertEquals(listOf(ChatTurn("user", "Is the archive open?")), tavern.state.value.active?.backup?.turns)
+                assertEquals("An archive follow-up.", tavern.state.value.draft)
+                assertEquals(ChatReadingPosition(0L, 22, 1), tavern.state.value.active?.readingPosition)
+                requireNotNull(tavern.open(other.summary.id)).join()
+
+                val completed = withTimeout(7_000) { tavern.state.first { it.replyChat == null } }
+                assertEquals(other.summary.id, completed.active?.summary?.id)
+                assertEquals(other.backup.turns, completed.active?.backup?.turns)
+                assertEquals("An unsent thought about the garden.", completed.draft)
+                assertEquals(listOf(ChatTurn("user", "Is the archive open?"), ChatTurn("assistant", finished)), store.open(source.summary.id).backup.turns)
+                requireNotNull(tavern.open(source.summary.id)).join()
+                assertEquals("An archive follow-up.", tavern.state.value.draft)
+                assertEquals(ChatReadingPosition(0L, 22, 2), tavern.state.value.active?.readingPosition)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun failedBackgroundReplyShowsItsConnectionErrorOnlyInTheRequestingChat() = runBlocking {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val source = store.create(ChatBackup(null, emptyList(), title = "Archive"))
+        val other = store.create(ChatBackup(null, emptyList(), title = "Garden"))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val connection = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
+                val tavern = DesktopTavern(scope, store, TestConnections(connection))
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(source.summary.id)).join()
+                server.enqueue(MockResponse().setResponseCode(401).setHeadersDelay(2, TimeUnit.SECONDS))
+                tavern.draft("May I enter the archive?")
+                tavern.send()
+                withTimeout(5_000) { tavern.state.first { it.replyingHere && !it.committingMessage } }
+                requireNotNull(tavern.open(other.summary.id)).join()
+                tavern.draft("A fictional garden draft.")
+                val finished = withTimeout(5_000) { tavern.state.first { it.replyChat == null } }
+                assertEquals(other.summary.id, finished.active?.summary?.id)
+                assertNull(finished.feedback)
+                assertFalse(finished.canRepairConnection)
+                assertEquals("A fictional garden draft.", finished.draft)
+
+                requireNotNull(tavern.open(source.summary.id)).join()
+                assertEquals(tr("Check the API key and model access.", "请检查 API Key 和模型权限。"), tavern.state.value.feedback)
+                assertTrue(tavern.state.value.canRepairConnection)
+                assertEquals(listOf(ChatTurn("user", "May I enter the archive?")), tavern.state.value.active?.backup?.turns)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun stopsAndContinuesAReplyWithoutAddingAnotherUserTurn() = runBlocking {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

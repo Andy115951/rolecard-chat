@@ -667,6 +667,7 @@
     <string name="player_draft_error">无法起草回复，请重试。</string>
     <string name="generate_reply">生成回复</string>
     <string name="reply_to_last_message">回复上一条消息</string>
+    <string name="background_reply">正在「%1$s」中回复</string>
     <string name="waiting_reply">正在等待回复…</string>
     <string name="model_thinking">模型正在思考…</string>
     <string name="reply_stopped">已停止回复，可以重试上一条消息。</string>

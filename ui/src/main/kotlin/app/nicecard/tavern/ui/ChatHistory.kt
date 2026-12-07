@@ -13,26 +13,37 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 import app.nicecard.tavern.ChatReadingPosition
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+
+@Composable
+internal fun BackgroundReplyButton(label: String, enabled: Boolean, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    TextButton(onClick = onOpen, enabled = enabled, modifier = modifier.heightIn(min = 48.dp)) {
+        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
 
 @Composable
 private fun PendingReply(label: String) {
@@ -86,8 +97,11 @@ internal fun ChatHistory(
             key?.takeIf { count > 0 }?.let { ChatReadingPosition(it, offset, count) }
         }.distinctUntilChanged().collect { savePosition(it) }
     }
+    var wasReplying by remember(state) { mutableStateOf(sendingOrReplying) }
     LaunchedEffect(state, sendingOrReplying) {
-        if (sendingOrReplying) state.scrollToItem(0)
+        val justStarted = sendingOrReplying && !wasReplying
+        wasReplying = sendingOrReplying
+        if (justStarted) state.scrollToItem(0)
     }
     Box(modifier) {
         CompositionLocalProvider(

@@ -123,6 +123,7 @@ import app.nicecard.tavern.ui.ReplyRoundLabels
 import app.nicecard.tavern.ui.SavedReplyRoundAction
 import app.nicecard.tavern.ui.ChatHeaderIdentity
 import app.nicecard.tavern.ui.ChatHistory
+import app.nicecard.tavern.ui.BackgroundReplyButton
 import app.nicecard.tavern.ui.CompactChatHeight
 import app.nicecard.tavern.ui.StreamingReply
 import app.nicecard.tavern.ui.rememberChatDisplayState
@@ -263,7 +264,7 @@ class MainActivity : ComponentActivity() {
             val display = rememberChatDisplayState(
                 tavern.ui.collectAsStateWithLifecycle(),
                 screenState = { it.copy(partial = "") },
-                replyText = TavernState::partial,
+                replyText = { if (it.replyingHere) it.partial else "" },
             )
             val state by display.screen
             MaterialTheme(colorScheme = if (isSystemInDarkTheme()) NightPalette else DayPalette) {
@@ -547,7 +548,6 @@ private fun Tavern(
     BackHandler(enabled = state.showConnection || active != null || archivedOnly) {
         when {
             state.showConnection -> tavern.dismissConnection()
-            state.streaming -> tavern.stop()
             active != null -> tavern.home()
             else -> showArchive(false)
         }
@@ -854,10 +854,11 @@ private fun HomeScreen(
     var newGroupOpen by rememberSaveable { mutableStateOf(false) }
     var libraryExportOpen by rememberSaveable { mutableStateOf(false) }
     var batchArchiveDestination by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val interactive = !state.working && !state.streaming
     val characters: @Composable () -> Unit = {
         TextButton(
             onClick = { characterLibraryOpen = true },
-            enabled = !state.working,
+            enabled = interactive,
             modifier = Modifier.heightIn(min = 48.dp),
         ) { Text(stringResource(R.string.character_library)) }
     }
@@ -877,7 +878,7 @@ private fun HomeScreen(
                 settings = stringResource(R.string.model_settings),
                 current = stringResource(R.string.active_connection),
                 defaultLabel = stringResource(R.string.app_default_model),
-                enabled = !state.working,
+                enabled = interactive,
                 connectionName = { connectionName(it) },
                 select = tavern::selectDefaultModel,
                 openSettings = tavern::showConnection,
@@ -886,6 +887,14 @@ private fun HomeScreen(
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         if (state.working) LinearProgressIndicator(Modifier.fillMaxWidth())
+        state.replyChat?.let { chat ->
+            BackgroundReplyButton(
+                stringResource(R.string.background_reply, conversationTitle(chat.conversation)),
+                state.canSwitchChats,
+                { tavern.open(chat.conversation) },
+                Modifier.padding(horizontal = 12.dp),
+            )
+        }
         state.error?.takeUnless {
             it == R.string.error_paste_card || it == R.string.error_download_card || it == R.string.error_downloaded_card
         }?.let {
@@ -910,13 +919,13 @@ private fun HomeScreen(
                     textAlign = TextAlign.Center,
                 )
                 ChatEntryActions(
-                    tavern::startPlainChat, { newGroupOpen = true }, createCharacter, pickCard, pickHistory, enabled = !state.working,
+                    tavern::startPlainChat, { newGroupOpen = true }, createCharacter, pickCard, pickHistory, enabled = interactive,
                     characters = characters,
                 )
                 if (state.hasSavedCharacters || state.savedUserRoles.isNotEmpty() ||
                     state.hasSavedGenerationPresets || state.hasSavedWorldBooks || state.savedQuickPhrases.isNotEmpty()
                 ) {
-                    TextButton(onClick = { exportLibrary(null) }, enabled = !state.working, modifier = Modifier.heightIn(min = 48.dp)) {
+                    TextButton(onClick = { exportLibrary(null) }, enabled = interactive, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.export_library))
                     }
                 }
@@ -947,7 +956,7 @@ private fun HomeScreen(
                     createCharacter,
                     pickCard,
                     pickHistory,
-                    enabled = !state.working,
+                    enabled = interactive,
                     modifier = modifier.fillMaxWidth().padding(vertical = 12.dp),
                     characters = characters,
                 )
@@ -968,31 +977,31 @@ private fun HomeScreen(
                             style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif),
                         )
                         if (archivedOnly || state.conversations.any { it.isArchived }) {
-                            TextButton(onClick = toggleArchived, enabled = !state.working, modifier = Modifier.heightIn(min = 48.dp)) {
+                            TextButton(onClick = toggleArchived, enabled = state.canSwitchChats, modifier = Modifier.heightIn(min = 48.dp)) {
                                 Text(stringResource(if (archivedOnly) R.string.view_chats else R.string.view_archived))
                             }
                         }
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (state.conversations.isNotEmpty()) ChatGroupFilter(
-                            selectedGroup, groupLabels, !state.working,
+                            selectedGroup, groupLabels, interactive,
                         ) { groupToolsOpen = true }
                         if (draftsOnly || scopedChats.any { it.id in state.draftChats }) FilterChip(
                             selected = draftsOnly,
                             onClick = { changeDraftFilter(!draftsOnly) },
                             label = { Text(stringResource(R.string.chats_with_drafts)) },
-                            enabled = !state.working,
+                            enabled = state.canSwitchChats,
                         )
                         if (state.conversations.any { it.isArchived == archivedOnly }) TextButton(
                             onClick = { batchArchiveDestination = !archivedOnly },
-                            enabled = !state.working,
+                            enabled = interactive,
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) {
                             Text(stringResource(if (archivedOnly) R.string.restore_chats else R.string.archive_chats))
                         }
                         TextButton(
                             onClick = { libraryExportOpen = true },
-                            enabled = !state.working,
+                            enabled = interactive,
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) { Text(stringResource(R.string.export_library)) }
                     }
@@ -1036,7 +1045,7 @@ private fun HomeScreen(
                             Row(
                                 modifier = Modifier.weight(1f)
                                     .clickable(
-                                        enabled = !state.working,
+                                        enabled = state.canSwitchChats,
                                         role = Role.Button,
                                         onClick = { tavern.open(recent, messageMatch?.messageIndex) },
                                     )
@@ -1075,7 +1084,7 @@ private fun HomeScreen(
                             }
                             ConversationActionsMenu(
                                 description = stringResource(R.string.conversation_actions, title),
-                                enabled = !state.working,
+                                enabled = interactive,
                                 label = { stringResource(chatOptionLabel(it, recent)) },
                                 onRename = { renameId = recent.id },
                                 groupLabel = groupLabels.move,
@@ -1581,13 +1590,15 @@ private fun ConversationScreen(
     var searchQuery by rememberSaveable(chat.conversation.id) { mutableStateOf("") }
     var activeSearch by rememberSaveable(chat.conversation.id) { mutableStateOf("") }
     var highlightedMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
+    val generating = state.replyingHere
+    val bottomItems = if (generating) 2 else 1
     val messageList = key(chat.conversation.id) {
         val initial = remember {
             val saved = chat.readingPosition
             val messageId = chat.openingMessageId ?: saved?.messageKey
             val index = chat.messages.indexOfFirst { it.id == messageId }
             if (index < 0) 0 to 0
-            else (chat.messages.size - index) to (saved?.scrollOffset?.takeIf { chat.openingMessageId == null } ?: 0)
+            else (chat.messages.lastIndex - index + bottomItems) to (saved?.scrollOffset?.takeIf { chat.openingMessageId == null } ?: 0)
         }
         rememberLazyListState(initial.first, initial.second)
     }
@@ -1595,7 +1606,7 @@ private fun ConversationScreen(
         val messageId = chat.openingMessageId ?: return@LaunchedEffect
         val index = chat.messages.indexOfFirst { it.id == messageId }
         if (index >= 0) {
-            messageList.scrollToItem(chat.messages.lastIndex - index + 1)
+            messageList.scrollToItem(chat.messages.lastIndex - index + bottomItems)
             activeSearch = ""
             highlightedMessageId = messageId
         }
@@ -1648,10 +1659,9 @@ private fun ConversationScreen(
         highlightedMessageId = id
         pendingReveal = id
     }
-    LaunchedEffect(messageList, pendingReveal, chat.messages.size, state.streaming) {
+    LaunchedEffect(messageList, pendingReveal, chat.messages.size, generating) {
         val id = pendingReveal ?: return@LaunchedEffect
         val index = chat.messages.indexOfFirst { it.id == id }
-        val bottomItems = if (state.streaming) 2 else 1
         if (index >= 0) messageList.scrollToItem(chat.messages.lastIndex - index + bottomItems)
         pendingReveal = null
     }
@@ -1719,7 +1729,7 @@ private fun ConversationScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            TextButton(onClick = tavern::home, enabled = !state.streaming, modifier = Modifier.heightIn(min = 48.dp)) {
+            TextButton(onClick = tavern::home, enabled = state.canSwitchChats, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.back))
             }
             if (!chat.conversation.isPlain) Avatar(assistant, tavern.cardFile(chat.conversation))
@@ -1817,6 +1827,14 @@ private fun ConversationScreen(
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         if (state.working) LinearProgressIndicator(Modifier.fillMaxWidth())
+        state.replyChat?.takeUnless { generating }?.let { replyChat ->
+            BackgroundReplyButton(
+                stringResource(R.string.background_reply, conversationTitle(replyChat.conversation)),
+                state.canSwitchChats,
+                { focus.clearFocus(); tavern.open(replyChat.conversation) },
+                Modifier.padding(horizontal = 12.dp),
+            )
+        }
         if (activeSearch.isNotEmpty()) {
             val selectedPosition = remember(searchMatches, chat.messages, highlightedMessageId) {
                 searchMatches?.indexOfFirst {
@@ -1847,7 +1865,7 @@ private fun ConversationScreen(
         ChatHistory(
             state = messageList,
             showJumpToLatest = activeSearch.isEmpty(),
-            sendingOrReplying = state.streaming || state.committingMessage,
+            sendingOrReplying = generating || state.committingMessage,
             messageCount = chat.messages.size,
             recordReadingPosition = !state.working,
             saveReadingPosition = { tavern.rememberReadingPosition(chat.conversation.id, it) },
@@ -1855,7 +1873,7 @@ private fun ConversationScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),
         ) {
-            if (state.streaming) {
+            if (generating) {
                 item(key = "stream") {
                     StreamingReply(
                         replyText,
@@ -1949,7 +1967,7 @@ private fun ConversationScreen(
                             }
                         }) else null,
                     )
-                    if (chat.lastAssistantMessage?.id == message.id && !state.streaming) {
+                    if (chat.lastAssistantMessage?.id == message.id && !generating) {
                         val regenerate = if (latestReply?.id == message.id) ({ tavern.send(SendAction.Regenerate) }) else null
                         if (regenerate != null || replies.size > 1) {
                             ReplyActions(
@@ -1963,7 +1981,7 @@ private fun ConversationScreen(
                     }
                 }
             }
-            if (chat.messages.isEmpty() && !state.streaming) {
+            if (chat.messages.isEmpty() && !generating) {
                 item {
                     Text(
                         stringResource(R.string.first_message_hint),
@@ -2007,7 +2025,7 @@ private fun ConversationScreen(
                 }) else null,
             )
         }
-        if (!state.streaming && waitingForReply && state.nextSpeaker == null) {
+        if (!generating && waitingForReply && state.nextSpeaker == null) {
             TextButton(
                 onClick = { focus.clearFocus(); tavern.send(SendAction.Retry) },
                 enabled = interactive,
@@ -2073,12 +2091,13 @@ private fun ConversationScreen(
             ChatComposer(
                 state.draft,
                 tavern::setDraft,
-                generating = state.streaming,
+                generating = generating,
                 working = state.working,
+                actionsEnabled = !state.streaming || generating,
                 fieldLabel = stringResource(R.string.message_label),
                 lengthWarning = stringResource(R.string.message_too_long, MAX_CHAT_DRAFT_LENGTH),
-                actionLabel = stringResource(if (state.streaming) R.string.stop else R.string.send),
-                onAction = { if (state.streaming) tavern.stop() else tavern.send(SendAction.Send) },
+                actionLabel = stringResource(if (generating) R.string.stop else R.string.send),
+                onAction = { if (generating) tavern.stop() else tavern.send(SendAction.Send) },
                 optionsLabel = stringResource(R.string.send_options),
                 addWithoutReplyLabel = stringResource(R.string.add_without_reply),
                 addWithoutReply = { focus.clearFocus(); tavern.send(SendAction.AddWithoutReply) },

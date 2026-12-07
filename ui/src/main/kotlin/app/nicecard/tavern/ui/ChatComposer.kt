@@ -99,9 +99,10 @@ fun ChatComposer(
     quickPhrases: (() -> Unit)? = null,
     mentions: SpeakerMentionControls? = null,
     savedReplyRound: SavedReplyRoundAction? = null,
+    actionsEnabled: Boolean = true,
 ) {
     val enabled = !working && !committingMessage
-    val canSubmit = enabled && (draft.isNotBlank() || image?.selected?.isNotEmpty() == true)
+    val canSubmit = enabled && actionsEnabled && (draft.isNotBlank() || image?.selected?.isNotEmpty() == true)
     var mentionEdit by remember { mutableStateOf<SpeakerMentionEdit?>(null) }
     fun applyMention(edit: SpeakerMentionEdit) {
         mentionEdit = edit
@@ -123,7 +124,7 @@ fun ChatComposer(
                         image.preview(index, selected)
                         IconButton(
                             onClick = { image.remove(index) },
-                            enabled = enabled && !generating,
+                            enabled = enabled && !generating && actionsEnabled,
                             modifier = Modifier.size(48.dp).semantics { contentDescription = remove },
                         ) {
                             Text("×", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleLarge)
@@ -176,7 +177,7 @@ fun ChatComposer(
             SendOptions(
                 label = optionsLabel,
                 addWithoutReplyLabel = addWithoutReplyLabel,
-                enabled = enabled && !generating &&
+                enabled = enabled && !generating && actionsEnabled &&
                     (canSubmit || draftReply != null || replyRound != null || savedReplyRound != null ||
                         image != null || quickPhrases != null || startMention != null),
                 addWithoutReply = addWithoutReply.takeIf { canSubmit },

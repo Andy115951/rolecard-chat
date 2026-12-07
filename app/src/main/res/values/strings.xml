@@ -669,6 +669,7 @@
     <string name="player_draft_error">Couldn’t draft a reply. Try again.</string>
     <string name="generate_reply">Generate reply</string>
     <string name="reply_to_last_message">Reply to last message</string>
+    <string name="background_reply">Replying in %1$s</string>
     <string name="waiting_reply">Waiting for a reply…</string>
     <string name="model_thinking">Model is thinking…</string>
     <string name="reply_stopped">Reply stopped. You can retry your last message.</string>
