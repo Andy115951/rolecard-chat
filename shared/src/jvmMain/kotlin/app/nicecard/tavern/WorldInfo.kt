@@ -26,7 +26,7 @@ private fun WorldInfoEntryRules.validFor(previous: WorldInfoEntryRules?): Boolea
         (position !is LorePosition.InChat || position.depth in 0..WorldInfo.MAX_INSERTION_DEPTH) &&
         (position !is LorePosition.Outlet || position.validName) &&
         recursionDelayLevel >= 0 && activationDelay >= 0 && matching.validFor(previous?.matching) &&
-        inclusion.weight >= 0 &&
+        chance.percent in 0.0..100.0 && inclusion.weight >= 0 &&
         (inclusion.groups == previous?.inclusion?.groups || inclusion.groups.joinToString(", ").length <= WorldInfo.MAX_GROUP_TEXT)
 
 private fun WorldInfoMatching.validFor(previous: WorldInfoMatching?): Boolean =
@@ -262,6 +262,7 @@ class WorldInfo private constructor(
                     activationDelay = readLoreActivationDelay(),
                     inclusion = inclusion,
                     insertionOrder = optInt("order", 100).takeIf { inclusion.groups.isNotEmpty() && !isNull("order") },
+                    chance = readLoreActivationChance(),
                 ),
                 keyFormat = LoreKeyFormat.SillyTavern,
             )
@@ -316,6 +317,7 @@ class WorldInfo private constructor(
                         keyFormat = details.keyFormat,
                         activationDelay = details.rules.activationDelay,
                         inclusion = details.rules.inclusion,
+                        activationPercent = details.rules.chance.effectivePercent,
                     ))
                 }
             }.sortedBy { it.order }
@@ -343,8 +345,7 @@ class WorldInfo private constructor(
         private fun JSONArray.stringValues(): List<String> = (0 until length()).mapNotNull { opt(it) as? String }
 
         private fun JSONObject.requiresAdvancedMatching(): Boolean =
-            (optBoolean("useProbability", true) && optDouble("probability", 100.0) < 100) ||
-                optBoolean("vectorized") ||
+            optBoolean("vectorized") ||
                 optInt("cooldown") > 0 || optInt("sticky") > 0 ||
                 optInt("selectiveLogic") !in 0..3 ||
                 optJSONObject("characterFilter")?.let {
@@ -362,6 +363,11 @@ internal fun JSONObject.readRecursionDelay(key: String): Int = when (val value =
 
 internal fun JSONObject.readLoreActivationDelay(): Int =
     optDouble("delay", 0.0).takeIf { it > 0.0 }?.let { ceil(it).toInt() } ?: 0
+
+internal fun JSONObject.readLoreActivationChance(): LoreActivationChance = LoreActivationChance(
+    enabled = optBoolean("useProbability", true),
+    percent = optDouble("probability", 100.0).takeIf(Double::isFinite)?.coerceIn(0.0, 100.0) ?: 100.0,
+)
 
 internal fun JSONObject.readLoreInclusion(embedded: Boolean): LoreInclusion = LoreInclusion(
     groups = parseLoreGroups((opt("group") as? String).orEmpty()),
@@ -447,6 +453,14 @@ internal fun updateLoreRules(
     if (updated.inclusion.scoreKeys != previous.inclusion.scoreKeys) {
         standalone?.put("useGroupScoring", updated.inclusion.scoreKeys)
         extensions?.put("use_group_scoring", updated.inclusion.scoreKeys)
+    }
+    if (updated.chance.enabled != previous.chance.enabled) {
+        standalone?.put("useProbability", updated.chance.enabled)
+        extensions?.put("useProbability", updated.chance.enabled)
+    }
+    if (updated.chance.percent != previous.chance.percent) {
+        standalone?.put("probability", updated.chance.percent)
+        extensions?.put("probability", updated.chance.percent)
     }
     updateLoreMatching(standalone, embedded, extensions, previous.matching, updated.matching)
 }

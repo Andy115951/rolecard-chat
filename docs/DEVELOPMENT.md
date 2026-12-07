@@ -26,6 +26,8 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 
 ## Cross-platform preview acceptance
 
+- Import a fictional book containing 0%, fractional, and 100% activation chances, plus an entry with its stored chance switched off. Test keyword, always-active, and recursive entries. Check that a group winner which fails its chance check is omitted along with any lore it would have triggered. Compare successive previews and the mock request for the same context. Enter an out-of-range percentage before saving a valid one. Switch chance off and back on, and check its value in standalone JSON, a card and a restored ZIP.
+
 - Import a fictional standalone world book and a character card with overlapping inclusion groups. In **Request preview**, check the highest-priority winner, the result with keyword scoring, and the result with unequal group weights. Compare with the mock model request. Enable recursion and check that excluded candidates do not activate further entries and that an earlier winner keeps its group. Edit the groups and weights in **Advanced rules**, export both formats, and restore a chat backup to check the saved rules.
 
 - From **Chat groups**, select one regular and one archived fictional chat by searching for their different titles, then move them to a new group. Go back from the destination picker once and check the selection survived. Try renaming the group to an existing name, then save a new name and check the active filter follows it. Cancel removal once, then confirm that both conversations move to **No group**. Restart and check the drafts, pinned and archived flags, branch links, and activity dates. Export a library ZIP before removal and restore it on the other platform to check the renamed group.

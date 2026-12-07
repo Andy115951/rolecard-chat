@@ -156,6 +156,10 @@
     <string name="world_rules_triggers_entries">可触发其他条目</string>
     <string name="world_rules_activation_delay">触发所需消息数</string>
     <string name="world_rules_activation_delay_hint">开场白和可带入上下文的消息都会计数。留空或填 0 时不设延迟。</string>
+    <string name="world_rules_use_chance">启用触发概率</string>
+    <string name="world_rules_chance">触发概率（%）</string>
+    <string name="world_rules_chance_hint">填 0 时跳过条目，填 100 时只要满足其他规则就会带入。</string>
+    <string name="world_rules_chance_invalid">请输入 0 到 100 之间的数字。</string>
     <string name="world_rules_inclusion_groups">互斥分组</string>
     <string name="world_rules_inclusion_hint">用英文逗号分隔组名。每组最多带入一条匹配的条目。</string>
     <string name="world_rules_invalid_inclusion">组名合计最多 1,000 个字符。</string>

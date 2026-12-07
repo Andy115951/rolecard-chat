@@ -68,7 +68,12 @@ data class WorldInfoEntryRules(
     val activationDelay: Int = 0,
     val inclusion: LoreInclusion = LoreInclusion(),
     val insertionOrder: Int? = null,
+    val chance: LoreActivationChance = LoreActivationChance(),
 )
+
+data class LoreActivationChance(val enabled: Boolean = true, val percent: Double = 100.0) {
+    val effectivePercent: Double get() = if (enabled) percent else 100.0
+}
 
 data class LoreInclusion(
     val groups: List<String> = emptyList(),
@@ -129,6 +134,7 @@ data class LoreEntry(
     val keyFormat: LoreKeyFormat = LoreKeyFormat.Literal,
     val activationDelay: Int = 0,
     val inclusion: LoreInclusion = LoreInclusion(),
+    val activationPercent: Double = 100.0,
 )
 
 enum class LoreActivation { Always, Keyword, Recursive }
@@ -208,7 +214,12 @@ private const val LORE_POSITION_CHARACTER_LIMIT = 6_000
 private val originalPromptMacro = Regex("""\{\{[ \t]*original[ \t]*\}\}""", RegexOption.IGNORE_CASE)
 private const val DEFAULT_ROLEPLAY_PROMPT = "Roleplay as {{char}}. Stay in character and respond to the latest message."
 
-private class LoreMatch(val entry: LoreEntry, val fromCard: Boolean, private val context: LoreScan) {
+private class LoreMatch(
+    val entry: LoreEntry,
+    val fromCard: Boolean,
+    val indexInBook: Int,
+    private val context: LoreScan,
+) {
     var recursive = false
 
     fun included(): IncludedLore {
@@ -308,14 +319,24 @@ private class LoreScan(
     private val sources = mutableMapOf<LoreSource, String>()
     private val patterns = mutableMapOf<LoreRegexSource, LoreRegex?>()
     private var regexBudget = 40_000_000
-    private val groupSeed by lazy {
+    private val requestSeed by lazy {
         history.takeLast(4).fold(messageCount * 31 + generation.ordinal) { hash, turn ->
             hash * 31 + turn.content.hashCode()
         }
     }
 
     fun groupRoll(group: String, totalWeight: Long): Long =
-        Random(groupSeed xor group.hashCode()).nextLong(totalWeight)
+        Random(requestSeed xor group.hashCode()).nextLong(totalWeight)
+
+    fun passesChance(match: LoreMatch): Boolean {
+        val percent = match.entry.activationPercent
+        if (percent == 100.0) return true
+        if (percent == 0.0) return false
+
+        val entrySalt = match.indexInBook.toLong() * 2 + if (match.fromCard) 1 else 0
+        val seed = (requestSeed.toLong() shl 32) xor entrySalt
+        return Random(seed).nextDouble(100.0) < percent
+    }
 
     fun resolve(text: String): String = macros.render(text, LORE_SCAN_CHARACTER_LIMIT)
     fun compile(source: LoreRegexSource): LoreRegex? {
@@ -348,16 +369,16 @@ private class LoreScan(
 }
 
 private fun LoreBook.scan(context: LoreScan, fromCard: Boolean): LoreBookScan {
-    val matches = entries.mapNotNull { entry ->
-        if (entry.content.isBlank() || entry.activationDelay > context.messageCount) return@mapNotNull null
+    val matches = entries.mapIndexedNotNull { index, entry ->
+        if (entry.content.isBlank() || entry.activationDelay > context.messageCount) return@mapIndexedNotNull null
         if (entry.generationTriggers.isNotEmpty() && context.generation.loreTrigger !in entry.generationTriggers) {
-            return@mapNotNull null
+            return@mapIndexedNotNull null
         }
         if (!context.authorNoteActive &&
             (entry.position == LorePosition.BeforeAuthorNote || entry.position == LorePosition.AfterAuthorNote)
-        ) return@mapNotNull null
+        ) return@mapIndexedNotNull null
         val depth = entry.scanDepth ?: scanDepth
-        LoreMatch(entry, fromCard, context).apply {
+        LoreMatch(entry, fromCard, index, context).apply {
             if (depth > 0 && (!entry.alwaysOn || entry.inclusion.groups.isNotEmpty())) {
                 scan(context.messages(depth))
                 entry.matchSources.forEach { scan(context.source(it)) }
@@ -417,19 +438,19 @@ private fun activeLore(
     val embedded = card?.let { LoreBook(it.lore, it.scanDepth, it.recursiveLore).scan(context, fromCard = true) }
 
     // Keep each book's recursive text local. Group winners are shared across both books.
-    var current = selectLoreGroups(attached?.initial.orEmpty() + embedded?.initial.orEmpty(), usedGroups, context)
+    var current = activateLoreMatches(attached?.initial.orEmpty() + embedded?.initial.orEmpty(), usedGroups, context)
     activated.addAll(current)
     while (attached?.canRecurse == true || embedded?.canRecurse == true) {
         val next = attached?.recurse(current.filterNot(LoreMatch::fromCard), context).orEmpty() +
             embedded?.recurse(current.filter(LoreMatch::fromCard), context).orEmpty()
-        current = selectLoreGroups(next, usedGroups, context)
+        current = activateLoreMatches(next, usedGroups, context)
         activated.addAll(current)
     }
     return (embedded?.matches.orEmpty() + attached?.matches.orEmpty()).filter { it in activated }
         .sortedBy { it.entry.order }
 }
 
-private fun selectLoreGroups(
+private fun activateLoreMatches(
     matches: List<LoreMatch>,
     usedGroups: MutableSet<String>,
     context: LoreScan,
@@ -449,7 +470,6 @@ private fun selectLoreGroups(
         compareByDescending<Map.Entry<String, List<LoreMatch>>> { it.value.size > 1 }.thenBy { it.key },
     )
     for ((group, membersInGroup) in groupsByCompetition) {
-        if (group in usedGroups) continue
         val eligible = membersInGroup.filterNot { it in excluded }
         if (eligible.isEmpty()) continue
         val maxScore = eligible.maxOf(LoreMatch::score)
@@ -458,11 +478,13 @@ private fun selectLoreGroups(
             ?: weightedLoreWinner(group, scored, context)
         winners.add(winner)
         for (reserved in winner.entry.inclusion.groups) {
-            usedGroups.add(reserved)
             excluded.addAll(members[reserved].orEmpty())
         }
     }
-    return matches.filter { it in winners }
+    // A failed roll rules out the winner for this pass. Later recursion can still use its groups.
+    val activated = matches.filter { it in winners && context.passesChance(it) }
+    activated.forEach { usedGroups.addAll(it.entry.inclusion.groups) }
+    return activated
 }
 
 private fun weightedLoreWinner(group: String, matches: List<LoreMatch>, context: LoreScan): LoreMatch {

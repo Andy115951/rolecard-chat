@@ -126,6 +126,8 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 独立世界书的主要和次要关键词都支持正则，每行填一条。例如 `/comet\s+\d{1,2}/i` 会忽略大小写。开启正则匹配的 V3 卡片直接使用原表达式，无需斜杠。「请求预览」会列出命中的条目。好人卡使用 RE2 语法。导入的条目如果使用前瞻、后顾或反向引用等语法，会保留在原文件中，并在兼容提示中说明条目被跳过。 [SillyTavern 正则关键词](https://docs.sillytavern.app/usage/core-concepts/worldinfo/#regular-expression-regex-as-keys) · [RE2 语法](https://github.com/google/re2/wiki/Syntax)
 
+在「更多规则」可用「触发概率」控制匹配条目被带入的机会。填 0 时跳过条目，填 100 时只要满足其他规则就会带入。「始终生效」和递归命中的条目也会检查概率。关闭「启用触发概率」会保留百分比，方便下次启用。应用先选出互斥分组的候选，再检查概率。请求预览、发送和重试同一份上下文使用相同结果。设置会随独立世界书、角色卡和备份保留。 [SillyTavern 触发概率](https://docs.sillytavern.app/usage/core-concepts/worldinfo/#probability-trigger-)
+
 在「更多规则 → 互斥分组」里用英文逗号分隔组名。独立世界书和卡内世界书中的同名分组共用一个名额。可以勾选「优先选择此条目」，也可以用权重决定被选中的机会。多条优先条目同时匹配时，选择插入顺序值最高的一条。开启「优先选择命中更多关键词的条目」后，本条目会让位给命中更多关键词的条目。同一份上下文的权重选择结果固定，可以在「请求预览」里核对实际发送的条目。分组规则会随世界书和角色卡导出。 [SillyTavern 互斥分组](https://docs.sillytavern.app/usage/core-concepts/worldinfo/#inclusion-group)
 
 在「更多规则 → 触发所需消息数」可以设置会话达到多少条消息后，条目才开始匹配。开场白和本次发送的消息都会计数。应用会先统计可带入上下文的消息，再按历史长度上限裁剪发送内容。留空或填 `0` 可取消延迟。独立世界书和卡内世界书在导入、编辑、导出及备份时都会保留这项酒馆规则。 [SillyTavern 定时效果](https://docs.sillytavern.app/usage/core-concepts/worldinfo/#timed-effects)

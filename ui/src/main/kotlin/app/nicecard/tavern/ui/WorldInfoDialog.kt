@@ -172,6 +172,10 @@ internal data class WorldInfoRuleLabels(
     val insertionOrder: String,
     val insertionOrderHint: String,
     val invalidOrder: String,
+    val useActivationChance: String,
+    val activationChance: String,
+    val activationChanceHint: String,
+    val invalidActivationChance: String,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -483,7 +487,7 @@ internal fun WorldInfoEntryDialog(
     var activationDelay by rememberSaveable(entry?.id) {
         mutableStateOf(rules.activationDelay.takeIf { it > 0 }?.toString().orEmpty())
     }
-    val inclusion = rememberLoreInclusionForm(entry?.id, rules)
+    val selection = rememberLoreSelectionForm(entry?.id, rules)
     val initialDepth = rules.position as? LorePosition.InChat
     var placement by rememberSaveable(entry?.id) {
         mutableStateOf(when (rules.position) {
@@ -553,8 +557,9 @@ internal fun WorldInfoEntryDialog(
         preventRecursion = preventsRecursion,
         recursionDelayLevel = recursionDelayLevel ?: 0,
         activationDelay = activationDelayValue ?: 0,
-        inclusion = inclusion.value,
-        insertionOrder = inclusion.order,
+        inclusion = selection.inclusion,
+        insertionOrder = selection.order,
+        chance = selection.chance,
     )
     val updated = WorldInfoEntryDetails(requestedTitle, keys, content, enabled, alwaysOn, currentRules, keyFormat)
     val invalidKeywords = keys.exceedsKeywordLimit(initial?.keywords)
@@ -563,7 +568,7 @@ internal fun WorldInfoEntryDialog(
     }
     val hasFieldErrors = listOf(
         invalidActions, invalidScanDepth, invalidRecursionDelay, invalidActivationDelay,
-        invalidPrimaryRegex, invalidSecondaryRegex, inclusion.hasErrors,
+        invalidPrimaryRegex, invalidSecondaryRegex, selection.hasErrors,
     ).any { it }
     val valid = updated != initial && !hasFieldErrors && updated.validFor(initial)
     val missingKeywords = enabled && !alwaysOn && keys.none(keyFormat::hasText)
@@ -691,7 +696,7 @@ internal fun WorldInfoEntryDialog(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         isError = invalidActivationDelay,
                     )
-                    LoreInclusionFields(inclusion, ruleLabels, saving)
+                    LoreSelectionFields(selection, ruleLabels, saving)
                     Text(ruleLabels.matchSources, style = MaterialTheme.typography.titleSmall)
                     OptionChips(LoreSource.entries, !saving, ruleLabels.source, { it in sources }) {
                         sources = if (it in sources) sources - it else sources + it
@@ -769,24 +774,29 @@ internal fun <T> OptionChips(
     }
 }
 
-private class LoreInclusionForm(
+private class LoreSelectionForm(
     private val initial: WorldInfoEntryRules,
     val names: MutableState<String>,
     val prioritized: MutableState<Boolean>,
     val scoring: MutableState<Boolean>,
     val weightText: MutableState<String>,
     val orderText: MutableState<String>,
+    val chanceEnabled: MutableState<Boolean>,
+    val percentText: MutableState<String>,
 ) {
     private val groups = parseLoreGroups(names.value)
     private val weight = weightText.value.trim().toIntOrNull()
     private val typedOrder = orderText.value.trim().toIntOrNull()
+    private val percent = percentText.value.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..100.0 }
 
     val hasGroups = groups.isNotEmpty()
     val invalidGroups = groups != initial.inclusion.groups && groups.joinToString(", ").length > WorldInfo.MAX_GROUP_TEXT
     val invalidWeight = hasGroups && !prioritized.value && (weight == null || weight < 0)
     val invalidOrder = hasGroups && orderText.value.isNotBlank() && typedOrder == null
-    val hasErrors = invalidGroups || invalidWeight || invalidOrder
-    val value = initial.inclusion.copy(
+    val invalidChance = chanceEnabled.value && percent == null
+    val hasErrors = invalidGroups || invalidWeight || invalidOrder || invalidChance
+    val chance = initial.chance.copy(enabled = chanceEnabled.value, percent = percent ?: initial.chance.percent)
+    val inclusion = initial.inclusion.copy(
         groups = groups,
         priority = prioritized.value,
         weight = weight?.takeIf { it >= 0 } ?: initial.inclusion.weight,
@@ -796,17 +806,29 @@ private class LoreInclusionForm(
 }
 
 @Composable
-private fun rememberLoreInclusionForm(entryId: String?, rules: WorldInfoEntryRules) = LoreInclusionForm(
+private fun rememberLoreSelectionForm(entryId: String?, rules: WorldInfoEntryRules) = LoreSelectionForm(
     initial = rules,
     names = rememberSaveable(entryId) { mutableStateOf(rules.inclusion.groups.joinToString(", ")) },
     prioritized = rememberSaveable(entryId) { mutableStateOf(rules.inclusion.priority) },
     scoring = rememberSaveable(entryId) { mutableStateOf(rules.inclusion.scoreKeys) },
     weightText = rememberSaveable(entryId) { mutableStateOf(rules.inclusion.weight.toString()) },
     orderText = rememberSaveable(entryId) { mutableStateOf(rules.insertionOrder?.toString().orEmpty()) },
+    chanceEnabled = rememberSaveable(entryId) { mutableStateOf(rules.chance.enabled) },
+    percentText = rememberSaveable(entryId) { mutableStateOf(rules.chance.percent.toString().removeSuffix(".0")) },
 )
 
 @Composable
-private fun LoreInclusionFields(form: LoreInclusionForm, labels: WorldInfoRuleLabels, saving: Boolean) {
+private fun LoreSelectionFields(form: LoreSelectionForm, labels: WorldInfoRuleLabels, saving: Boolean) {
+    WorldInfoToggle(labels.useActivationChance, form.chanceEnabled.value, !saving) { form.chanceEnabled.value = it }
+    if (form.chanceEnabled.value) {
+        OutlinedTextField(
+            form.percentText.value, { form.percentText.value = it }, Modifier.fillMaxWidth(),
+            enabled = !saving, singleLine = true, label = { Text(labels.activationChance) },
+            supportingText = { Text(if (form.invalidChance) labels.invalidActivationChance else labels.activationChanceHint) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            isError = form.invalidChance,
+        )
+    }
     OutlinedTextField(
         form.names.value, { form.names.value = it }, Modifier.fillMaxWidth(),
         enabled = !saving, singleLine = true, label = { Text(labels.inclusionGroups) },
