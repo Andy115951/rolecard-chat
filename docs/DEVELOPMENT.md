@@ -26,6 +26,8 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 
 ## Cross-platform preview acceptance
 
+- From **Chat groups**, select one regular and one archived fictional chat by searching for their different titles, then move them to a new group. Go back from the destination picker once and check the selection survived. Try renaming the group to an existing name, then save a new name and check the active filter follows it. Cancel removal once, then confirm that both conversations move to **No group**. Restart and check the drafts, pinned and archived flags, branch links, and activity dates. Export a library ZIP before removal and restore it on the other platform to check the renamed group.
+
 - Use a loopback fixture that returns only complete chat responses for one saved model and streams for a second model at the same address. Turn off **Stream replies** for the first model, test the connection, save, then reopen the app and send a chat message. Check the two saved settings and token usage. Stop another full reply before its body arrives. Verify the user message can be retried and the interrupted request contributes no usage. Check the native Claude and Gemini full response routes in protocol fixtures.
 
 - In fictional chats, leave a text draft in one and only a picture in another. Restart and filter the list with **Has draft**. Check the labels, reopen the drafts, and combine the filter with search and the archive view. Send one draft or add it without a reply, remove the other attachment, and verify the rows leave the filtered list. With a draft whose user-message position predates a committed send, check that the list does not offer it again.

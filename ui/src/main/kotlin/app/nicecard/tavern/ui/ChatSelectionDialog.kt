@@ -37,7 +37,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import java.text.DateFormat
 
-internal data class ChatSelectionItem(val id: String, val title: String, val updatedAt: Long, val archived: Boolean)
+internal data class ChatSelectionItem(
+    val id: String,
+    val title: String,
+    val updatedAt: Long,
+    val archived: Boolean,
+    val group: String? = null,
+)
 
 internal data class ChatSelectionLabels(
     val title: String,
@@ -113,7 +119,7 @@ internal fun ChatSelectionDialog(
                                 Text(chat.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 val date = dates.format(chat.updatedAt)
                                 Text(
-                                    if (chat.archived) "$date · ${labels.archived}" else date,
+                                    listOfNotNull(date, labels.archived.takeIf { chat.archived }, chat.group).joinToString(" · "),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

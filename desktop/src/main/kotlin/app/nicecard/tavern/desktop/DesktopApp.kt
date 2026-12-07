@@ -199,6 +199,7 @@ import app.nicecard.tavern.ui.CharacterNoteLabels
 import app.nicecard.tavern.ui.ConversationActionsMenu
 import app.nicecard.tavern.ui.ChatGroupFilter
 import app.nicecard.tavern.ui.ChatGroupLabels
+import app.nicecard.tavern.ui.ChatGroupToolsDialog
 import app.nicecard.tavern.ui.MoveToChatGroupDialog
 import app.nicecard.tavern.ui.ConversationSearchField
 import app.nicecard.tavern.ui.ConfirmRemovalDialog
@@ -337,6 +338,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
     var showList by remember { mutableStateOf(true) }
     var renameId by remember { mutableStateOf<UUID?>(null) }
     var moveToGroupId by remember { mutableStateOf<UUID?>(null) }
+    var groupToolsOpen by remember { mutableStateOf(false) }
     var groupFilter by remember { mutableStateOf<String?>(null) }
     val groups = remember(state.sessions) { conversationGroupNames(state.sessions.map(SessionSummary::chatGroup)) }
     val selectedGroup = groupFilter?.takeIf { it.isEmpty() || groups.any { group -> matchesConversationGroup(group, it) } }
@@ -610,7 +612,9 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                         ).filter { matchesConversationGroup(it.chatGroup, selectedGroup) }
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ChatGroupFilter(groups, selectedGroup, groupLabels, interactive) { groupFilter = it }
+                        if (state.sessions.isNotEmpty()) ChatGroupFilter(
+                            selectedGroup, groupLabels, interactive,
+                        ) { groupToolsOpen = true }
                         if (archivedOnly || state.sessions.any { it.isArchived }) FilterChip(
                             selected = archivedOnly,
                             onClick = { archivedOnly = !archivedOnly; search = "" },
@@ -955,6 +959,22 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
             tavern::dismissChatImportResult,
         )
     }
+    if (groupToolsOpen) ChatGroupToolsDialog(
+        chats = remember(state.sessions) {
+            state.sessions.map {
+                ChatSelectionItem(it.id.toString(), sessionTitle(it), it.updatedAt, it.isArchived, it.chatGroup)
+            }
+        },
+        groups = groups,
+        selected = selectedGroup,
+        labels = groupLabels,
+        busy = state.busy,
+        error = state.feedback?.takeIf { it == chatGroupError() },
+        select = { groupFilter = it },
+        move = { ids, value, done -> tavern.moveToGroup(ids.map(UUID::fromString).toSet(), value, done) },
+        change = { source, value, done -> tavern.changeGroup(source, value, done) },
+        close = { groupToolsOpen = false },
+    )
     state.sessions.firstOrNull { it.id == moveToGroupId }?.let { session ->
         MoveToChatGroupDialog(
             initial = session.chatGroup,
@@ -963,7 +983,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
             busy = state.busy,
             error = state.feedback?.takeIf { it == chatGroupError() },
             dismiss = { moveToGroupId = null },
-            move = { value -> tavern.moveToGroup(session, value) { moveToGroupId = null } },
+            move = { value -> tavern.moveToGroup(setOf(session.id), value) { moveToGroupId = null } },
         )
     }
     state.sessions.firstOrNull { it.id == renameId }?.let { session ->
@@ -1025,6 +1045,25 @@ private fun chatGroupLabels() = ChatGroupLabels(
     entry = { tr("Group · $it", "分组 · $it") },
     save = tr("Save", "保存"),
     cancel = tr("Cancel", "取消"),
+    back = tr("Back", "返回"),
+    moveChats = tr("Move chats to group", "批量移至分组"),
+    moveSelected = { tr("Move selected ($it)", "移动所选（$it）") },
+    manage = tr("Manage groups", "管理分组"),
+    rename = tr("Rename group", "修改分组名称"),
+    remove = tr("Remove group", "移除分组"),
+    removePrompt = { name, count ->
+        val chats = if (count == 1) "1 chat" else "$count chats"
+        tr(
+            "Remove “$name” and move $chats to No group? The chats will remain in your library.",
+            "移除「$name」，将 $count 条会话移至「未分组」？聊天内容仍会保留。",
+        )
+    },
+    nameInUse = tr("That group name is already in use.", "已有同名分组。"),
+    chatCount = { count -> tr(if (count == 1) "1 chat" else "$count chats", "$count 条会话") },
+    searchChats = tr("Search chat titles", "搜索会话标题"),
+    clearSearch = tr("Clear", "清除"),
+    noMatches = tr("No matching chats.", "没有匹配的会话。"),
+    archived = tr("Archived", "已归档"),
 )
 
 private fun characterListLabels() = CharacterListLabels(

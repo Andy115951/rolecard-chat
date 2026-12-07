@@ -1001,23 +1001,39 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
-    fun moveToGroup(conversation: Conversation, value: String, onMoved: () -> Unit) {
+    fun moveToGroup(ids: Set<String>, value: String, onMoved: () -> Unit) {
         work(R.string.error_chat_group) {
             val groups = conversationGroupNames(ui.value.conversations.map(Conversation::chatGroup))
-            val group = resolveConversationGroup(value, groups)
-            check(storage.dao.setGroup(conversation.id, group) == 1)
-            mutable.update { state ->
-                val active = state.active
-                state.copy(
-                    active = if (active?.conversation?.id == conversation.id) {
-                        active.copy(conversation = active.conversation.copy(chatGroup = group))
-                    } else active,
-                    conversations = state.conversations.map {
-                        if (it.id == conversation.id) it.copy(chatGroup = group) else it
-                    },
-                )
-            }
+            saveGroupAssignments(ids, resolveConversationGroup(value, groups))
+            mutable.update { it.copy(notice = R.string.chat_groups_updated) }
             onMoved()
+        }
+    }
+
+    fun changeGroup(source: String, value: String?, onChanged: (String?) -> Unit) {
+        work(R.string.error_chat_group) {
+            val conversations = ui.value.conversations
+            val groups = conversationGroupNames(conversations.map(Conversation::chatGroup))
+            val destination = value?.let(::cleanConversationGroup)
+            check(destination == null || (destination.isNotEmpty() && !hasConversationGroupNameConflict(destination, source, groups)))
+            val ids = conversations.filter { matchesConversationGroup(it.chatGroup, source) }.mapTo(mutableSetOf(), Conversation::id)
+            saveGroupAssignments(ids, destination)
+            mutable.update { it.copy(notice = if (destination == null) R.string.chat_group_removed else R.string.chat_group_renamed) }
+            onChanged(destination)
+        }
+    }
+
+    private suspend fun saveGroupAssignments(ids: Set<String>, group: String?) {
+        check(ids.isNotEmpty())
+        storage.moveToGroup(ids, group)
+        mutable.update { state ->
+            val active = state.active
+            state.copy(
+                active = if (active != null && active.conversation.id in ids) {
+                    active.copy(conversation = active.conversation.copy(chatGroup = group))
+                } else active,
+                conversations = state.conversations.map { if (it.id in ids) it.copy(chatGroup = group) else it },
+            )
         }
     }
 

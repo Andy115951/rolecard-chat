@@ -122,6 +122,21 @@
     <string name="all_chat_groups">全部分组</string>
     <string name="ungrouped_chats">未分组</string>
     <string name="move_to_chat_group">移至分组</string>
+    <string name="move_multiple_chats_to_group">批量移至分组</string>
+    <string name="move_selected_chats_to_group">移动所选（%1$d）</string>
+    <string name="manage_chat_groups">管理分组</string>
+    <string name="rename_chat_group">修改分组名称</string>
+    <string name="remove_chat_group">移除分组</string>
+    <string name="chat_group_name_in_use">已有同名分组。</string>
+    <string name="chat_groups_updated">会话分组已更新。</string>
+    <string name="chat_group_removed">分组已移除。</string>
+    <string name="chat_group_renamed">分组已改名。</string>
+    <plurals name="chat_group_size">
+        <item quantity="other">%1$d 条会话</item>
+    </plurals>
+    <plurals name="remove_chat_group_prompt">
+        <item quantity="other">移除「%1$s」，将 %2$d 条会话移至「未分组」？聊天内容仍会保留。</item>
+    </plurals>
     <string name="chat_group_name">分组名称</string>
     <string name="chat_group_entry">分组 · %1$s</string>
     <string name="no_chats_for_group">当前分组筛选下没有会话。</string>

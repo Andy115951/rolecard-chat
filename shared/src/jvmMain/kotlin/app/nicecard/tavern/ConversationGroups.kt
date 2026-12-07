@@ -13,3 +13,6 @@ fun resolveConversationGroup(value: String, groups: List<String>): String? {
 
 fun matchesConversationGroup(group: String?, selected: String?): Boolean =
     selected == null || group.orEmpty().lowercase() == selected.lowercase()
+
+fun hasConversationGroupNameConflict(name: String, source: String, groups: List<String>): Boolean =
+    groups.any { !matchesConversationGroup(it, source) && matchesConversationGroup(it, name) }

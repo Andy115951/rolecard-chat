@@ -473,7 +473,7 @@ class DesktopTavernTest {
         store.setPinned(session.summary, true)
         store.setArchived(session.summary, true)
 
-        store.moveToGroup(id, "月下花园")
+        store.moveToGroup(setOf(id), "月下花园")
         val reloadedStore = DesktopStorage(root.resolve("source"))
         val grouped = reloadedStore.open(id)
         assertEquals("月下花园", grouped.summary.chatGroup)
@@ -489,9 +489,56 @@ class DesktopTavernTest {
         Files.newInputStream(archive).use { restoredStore.restoreLibrary(it) }
         assertEquals("月下花园", restoredStore.list().single().chatGroup)
 
-        reloadedStore.moveToGroup(id, null)
+        reloadedStore.moveToGroup(setOf(id), null)
         assertNull(store.list().single().chatGroup)
         assertEquals(draft, store.readDraft(id))
+    }
+
+    @Test
+    fun batchGroupChangesIncludeArchivedChatsAndNeverLeavePartialAssignments() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val store = DesktopStorage(root)
+        val turns = listOf(ChatTurn("user", "The fictional atlas is open."))
+        val first = store.create(ChatBackup(null, turns, title = "Atlas"), group = "Garden")
+        val archived = store.create(
+            ChatBackup(null, turns, title = "Lantern"),
+            LibraryChat(1000, archived = true, pinned = true, group = "garden"),
+            branchSourceId = first.summary.id,
+        )
+        val untouched = store.create(ChatBackup(null, turns, title = "Observatory"), group = "Sky")
+        val draft = ChatDraft(0, "An unsent fictional lantern.")
+        store.writeDraft(archived.summary.id, draft)
+        assertThrows(IllegalStateException::class.java) {
+            store.moveToGroup(setOf(first.summary.id, UUID.randomUUID()), "Rain")
+        }
+        assertEquals("Garden", store.open(first.summary.id).summary.chatGroup)
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, store, TestConnections())
+            withTimeout(5_000) { tavern.state.first { it.sessions.size == 3 && !it.busy } }
+            requireNotNull(tavern.changeGroup("Garden", "SKY") { error("A conflicting name was saved") }).join()
+            assertEquals(chatGroupError(), tavern.state.value.feedback)
+            assertEquals("Garden", store.open(first.summary.id).summary.chatGroup)
+
+            requireNotNull(tavern.changeGroup("Garden", "GARDEN") { assertEquals("GARDEN", it) }).join()
+            requireNotNull(tavern.changeGroup("GARDEN", null) { assertNull(it) }).join()
+            val reloaded = DesktopStorage(root)
+            assertNull(reloaded.open(first.summary.id).summary.chatGroup)
+            assertEquals(archived.summary.copy(chatGroup = null), reloaded.open(archived.summary.id).summary)
+
+            val both = setOf(first.summary.id, archived.summary.id)
+            requireNotNull(tavern.moveToGroup(both, "sky") {}).join()
+
+            val stored = reloaded.list().associateBy(SessionSummary::id)
+            assertEquals(first.summary.copy(chatGroup = "Sky"), stored[first.summary.id])
+            assertEquals(archived.summary.copy(chatGroup = "Sky"), stored[archived.summary.id])
+            assertEquals(untouched.summary, stored[untouched.summary.id])
+            assertEquals(turns, reloaded.open(archived.summary.id).backup.turns)
+            assertEquals(draft, reloaded.readDraft(archived.summary.id))
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test

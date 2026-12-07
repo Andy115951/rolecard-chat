@@ -111,6 +111,7 @@ internal class DesktopStorage(private val root: Path) {
     }
 
     private val newChatGenerationFile = root.resolve("new-chat-generation.json")
+    private val groupAssignmentsFile = root.resolve("chat-group-assignments.json")
 
     fun loadNewChatGeneration(): GenerationSettings = try {
         Files.newInputStream(newChatGenerationFile).use {
@@ -129,9 +130,10 @@ internal class DesktopStorage(private val root: Path) {
         if (!root.exists()) return emptyList()
         val folders = directories(root)
         val restored = folders.filter { it.isPublishedLibrary() }.flatMap(::directories)
+        val groups = readGroupAssignments()
         return (folders + restored).mapNotNull { path ->
             val id = runCatching { UUID.fromString(path.fileName.toString()) }.getOrNull()
-            id?.let { runCatching { summary(it, path) }.getOrNull() }
+            id?.let { runCatching { summary(it, path, groups) }.getOrNull() }
         }.sortedByDescending { it.updatedAt }
     }
 
@@ -214,7 +216,7 @@ internal class DesktopStorage(private val root: Path) {
             if (branchSourceId != null) {
                 writeAtomically(folder(id).resolve(BRANCH_SOURCE)) { it.write(branchSourceId.toString().encodeToByteArray()) }
             }
-            if (group != null) writeGroup(id, group)
+            if (group != null) writeInitialGroup(id, group)
             val session = save(id, backup, card, modelOverride)
             if (restored == null) return session
             if (restored.archived) setArchived(session.summary, true)
@@ -276,16 +278,26 @@ internal class DesktopStorage(private val root: Path) {
     }
 
     @Synchronized
-    fun moveToGroup(id: UUID, group: String?) {
-        check(Files.isRegularFile(archive(id), LinkOption.NOFOLLOW_LINKS))
-        writeGroup(id, group)
+    fun moveToGroup(ids: Set<UUID>, group: String?) {
+        check(ids.isNotEmpty() && ids.all { Files.isRegularFile(archive(it), LinkOption.NOFOLLOW_LINKS) })
+        require(group == null || (group.isNotEmpty() && group == cleanConversationGroup(group)))
+        val groups = readGroupAssignments()
+        ids.forEach { groups.put(it.toString(), group ?: JSONObject.NULL) }
+        writeGroupAssignments(groups)
     }
 
-    private fun writeGroup(id: UUID, group: String?) {
-        val file = folder(id).resolve(CHAT_GROUP)
-        if (group == null) Files.deleteIfExists(file)
-        else writeAtomically(file) { it.write(group.encodeToByteArray(throwOnInvalidSequence = true)) }
+    // A single atomic write commits all assignments. Explicit null clears a group from an older sidecar.
+    private fun readGroupAssignments(): JSONObject = try {
+        JSONObject(Files.readString(groupAssignmentsFile))
+    } catch (_: NoSuchFileException) {
+        JSONObject()
     }
+
+    private fun writeGroupAssignments(groups: JSONObject) =
+        writeAtomically(groupAssignmentsFile) { it.write(groups.toString().encodeToByteArray()) }
+
+    private fun writeInitialGroup(id: UUID, group: String) =
+        writeAtomically(folder(id).resolve(CHAT_GROUP)) { it.write(group.encodeToByteArray(throwOnInvalidSequence = true)) }
 
     @Synchronized
     fun setArchived(session: SessionSummary, archived: Boolean): SessionSummary {
@@ -326,6 +338,10 @@ internal class DesktopStorage(private val root: Path) {
             Files.move(session, pending, StandardCopyOption.ATOMIC_MOVE)
         } catch (_: AtomicMoveNotSupportedException) {
             Files.move(session, pending)
+        }
+        runCatching {
+            val groups = readGroupAssignments()
+            if (groups.remove(id.toString()) != null) writeGroupAssignments(groups)
         }
         return cleanDeletedConversation(pending)
     }
@@ -540,6 +556,7 @@ internal class DesktopStorage(private val root: Path) {
     private fun summary(
         id: UUID,
         directory: Path = folder(id),
+        groups: JSONObject = readGroupAssignments(),
         load: () -> ChatBackup = { ChatBackups.read(Files.newInputStream(directory.resolve("conversation.zip"))) },
     ): SessionSummary {
         val updatedAt = Files.getLastModifiedTime(directory.resolve("conversation.zip")).toMillis()
@@ -555,11 +572,11 @@ internal class DesktopStorage(private val root: Path) {
             isArchived = directory.resolve(".archived").exists(),
             isPinned = directory.resolve(".pinned").exists(),
             branchSourceId = readBranchSource(directory)?.takeUnless { it == id },
-            chatGroup = readGroup(directory),
+            chatGroup = if (groups.has(id.toString())) groups.opt(id.toString()) as? String else readInitialGroup(directory),
         )
     }
 
-    private fun readGroup(directory: Path): String? = runCatching {
+    private fun readInitialGroup(directory: Path): String? = runCatching {
         Files.newInputStream(directory.resolve(CHAT_GROUP)).use { source ->
             source.readBounded(320).decodeToString(throwOnInvalidSequence = true)
                 .takeIf { it.isNotEmpty() && it == cleanConversationGroup(it) }

@@ -30,6 +30,15 @@ class ConversationGroupsTest {
     }
 
     @Test
+    fun allowsCaseOnlyRenamesAndRejectsAnotherGroupsName() {
+        val groups = listOf("Garden", "Observatory", "月下")
+        assertFalse(hasConversationGroupNameConflict("GARDEN", "Garden", groups))
+        assertFalse(hasConversationGroupNameConflict("River", "Garden", groups))
+        assertTrue(hasConversationGroupNameConflict("observatory", "Garden", groups))
+        assertTrue(hasConversationGroupNameConflict("月下", "Garden", groups))
+    }
+
+    @Test
     fun restoresGroupAssignmentsAlongsideArchivedChatsAndBranchLinks() = runBlocking {
         val chats = listOf(
             LibraryChat(2L, archived = false, branchSourceIndex = 1, group = "月下花园"),

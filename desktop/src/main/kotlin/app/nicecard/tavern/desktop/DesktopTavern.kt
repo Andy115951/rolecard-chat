@@ -81,7 +81,10 @@ import app.nicecard.tavern.withUserRole
 import app.nicecard.tavern.withSavedReplyCharacter
 import app.nicecard.tavern.withoutSavedReplyCharacter
 import app.nicecard.tavern.cleanConversationTitle
+import app.nicecard.tavern.cleanConversationGroup
 import app.nicecard.tavern.conversationGroupNames
+import app.nicecard.tavern.hasConversationGroupNameConflict
+import app.nicecard.tavern.matchesConversationGroup
 import app.nicecard.tavern.resolveConversationGroup
 import app.nicecard.tavern.condenseMemory
 import app.nicecard.tavern.draftMemory
@@ -870,23 +873,34 @@ internal class DesktopTavern(
         }
     }
 
-    fun moveToGroup(target: SessionSummary, value: String, onMoved: () -> Unit) {
-        work(chatGroupError()) {
-            val groups = conversationGroupNames(state.value.sessions.map(SessionSummary::chatGroup))
-            val group = resolveConversationGroup(value, groups)
-            withContext(Dispatchers.IO) { storage.moveToGroup(target.id, group) }
-            state.update { current ->
-                val active = current.active
-                current.copy(
-                    active = if (active?.summary?.id == target.id) {
-                        active.copy(summary = active.summary.copy(chatGroup = group))
-                    } else active,
-                    sessions = current.sessions.map {
-                        if (it.id == target.id) it.copy(chatGroup = group) else it
-                    },
-                )
-            }
-            onMoved()
+    fun moveToGroup(ids: Set<UUID>, value: String, onMoved: () -> Unit) = work(chatGroupError()) {
+        val groups = conversationGroupNames(state.value.sessions.map(SessionSummary::chatGroup))
+        saveGroupAssignments(ids, resolveConversationGroup(value, groups))
+        feedback(tr("Chat groups updated.", "会话分组已更新。"))
+        onMoved()
+    }
+
+    fun changeGroup(source: String, value: String?, onChanged: (String?) -> Unit) = work(chatGroupError()) {
+        val sessions = state.value.sessions
+        val groups = conversationGroupNames(sessions.map(SessionSummary::chatGroup))
+        val destination = value?.let(::cleanConversationGroup)
+        check(destination == null || (destination.isNotEmpty() && !hasConversationGroupNameConflict(destination, source, groups)))
+        val ids = sessions.filter { matchesConversationGroup(it.chatGroup, source) }.mapTo(mutableSetOf(), SessionSummary::id)
+        saveGroupAssignments(ids, destination)
+        feedback(if (destination == null) tr("Group removed.", "分组已移除。") else tr("Group renamed.", "分组已改名。"))
+        onChanged(destination)
+    }
+
+    private suspend fun saveGroupAssignments(ids: Set<UUID>, group: String?) {
+        withContext(Dispatchers.IO) { storage.moveToGroup(ids, group) }
+        state.update { current ->
+            val active = current.active
+            current.copy(
+                active = if (active != null && active.summary.id in ids) {
+                    active.copy(summary = active.summary.copy(chatGroup = group))
+                } else active,
+                sessions = current.sessions.map { if (it.id in ids) it.copy(chatGroup = group) else it },
+            )
         }
     }
 

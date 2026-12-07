@@ -184,6 +184,8 @@ Open the **⋯** menu beside a chat to rename, pin, unpin, or archive it directl
 
 Choose **⋯ → Move to group** to organize a conversation by story or project. Select an existing group or type a new name and save it. To remove the assignment, choose **No group**. Once a group exists, **Chat groups** filters the list and message search, including in **Archived**. Story branches inherit their source chat's group. Full and selected-chat library ZIPs preserve groups using library format version 8.
 
+In **Chat groups → Move chats to group**, select multiple conversations by title, including archived chats, then choose an existing group, create one, or choose **No group**. Use **Manage groups** to rename a group or remove it. Removing a group moves its conversations to **No group** and keeps their history and drafts.
+
 In a conversation, choose **More → Find in chat** to search message text. Results show the speaker and a short preview, with newer messages first. Select a result to jump to the original message. Use the up and down arrows under the chat title to move between matches, or the down arrow with a bar to return to the newest message. Select the keyword to edit it, or close the search bar when finished. When reading older messages, select **Jump to latest** to return to the end of the conversation.
 
 Each chat remembers where you stopped reading on this device. Reopen the chat to continue there, or choose **Jump to latest** to reopen at the end next time. Opening a message match from the chat list takes you straight to that message.

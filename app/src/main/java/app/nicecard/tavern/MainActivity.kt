@@ -83,6 +83,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -196,6 +197,7 @@ import app.nicecard.tavern.ui.rememberChatMessageMatches
 import app.nicecard.tavern.ui.ConversationActionsMenu
 import app.nicecard.tavern.ui.ChatGroupFilter
 import app.nicecard.tavern.ui.ChatGroupLabels
+import app.nicecard.tavern.ui.ChatGroupToolsDialog
 import app.nicecard.tavern.ui.MoveToChatGroupDialog
 import app.nicecard.tavern.ui.ConversationSearchField
 import app.nicecard.tavern.ui.ConfirmRemovalDialog
@@ -815,6 +817,7 @@ private fun HomeScreen(
 ) {
     var renameId by rememberSaveable { mutableStateOf<String?>(null) }
     var moveToGroupId by rememberSaveable { mutableStateOf<String?>(null) }
+    var groupToolsOpen by rememberSaveable { mutableStateOf(false) }
     val groups = remember(state.conversations) { conversationGroupNames(state.conversations.map(Conversation::chatGroup)) }
     val selectedGroup = groupFilter?.takeIf { it.isEmpty() || groups.any { group -> matchesConversationGroup(group, it) } }
     LaunchedEffect(groupFilter, selectedGroup, state.conversations.isNotEmpty()) {
@@ -945,7 +948,9 @@ private fun HomeScreen(
                         }
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ChatGroupFilter(groups, selectedGroup, groupLabels, !state.working, changeGroupFilter)
+                        if (state.conversations.isNotEmpty()) ChatGroupFilter(
+                            selectedGroup, groupLabels, !state.working,
+                        ) { groupToolsOpen = true }
                         if (draftsOnly || scopedChats.any { it.id in state.draftChats }) FilterChip(
                             selected = draftsOnly,
                             onClick = { changeDraftFilter(!draftsOnly) },
@@ -1154,6 +1159,25 @@ private fun HomeScreen(
             characterLibraryOpen = false
         }
     }
+    if (groupToolsOpen) {
+        val fallback = stringResource(R.string.plain_chat)
+        ChatGroupToolsDialog(
+            chats = remember(state.conversations, fallback) {
+                state.conversations.map {
+                    ChatSelectionItem(it.id, it.title.ifBlank { fallback }, it.updatedAt, it.isArchived, it.chatGroup)
+                }
+            },
+            groups = groups,
+            selected = selectedGroup,
+            labels = groupLabels,
+            busy = state.working,
+            error = state.error?.takeIf { it == R.string.error_chat_group }?.let { stringResource(it) },
+            select = changeGroupFilter,
+            move = { ids, value, done -> tavern.moveToGroup(ids.toSet(), value, done) },
+            change = tavern::changeGroup,
+            close = { groupToolsOpen = false },
+        )
+    }
     state.conversations.firstOrNull { it.id == moveToGroupId }?.let { conversation ->
         MoveToChatGroupDialog(
             initial = conversation.chatGroup,
@@ -1162,7 +1186,7 @@ private fun HomeScreen(
             busy = state.working,
             error = state.error?.takeIf { it == R.string.error_chat_group }?.let { stringResource(it) },
             dismiss = { moveToGroupId = null },
-            move = { value -> tavern.moveToGroup(conversation, value) { moveToGroupId = null } },
+            move = { value -> tavern.moveToGroup(setOf(conversation.id), value) { moveToGroupId = null } },
         )
     }
     state.conversations.firstOrNull { it.id == renameId }?.let { conversation ->
@@ -1189,6 +1213,19 @@ private fun chatGroupLabels(): ChatGroupLabels {
         entry = { context.getString(R.string.chat_group_entry, it) },
         save = stringResource(R.string.save_chat_title),
         cancel = stringResource(R.string.cancel),
+        back = stringResource(R.string.back),
+        moveChats = stringResource(R.string.move_multiple_chats_to_group),
+        moveSelected = { stringResource(R.string.move_selected_chats_to_group, it) },
+        manage = stringResource(R.string.manage_chat_groups),
+        rename = stringResource(R.string.rename_chat_group),
+        remove = stringResource(R.string.remove_chat_group),
+        removePrompt = { name, count -> pluralStringResource(R.plurals.remove_chat_group_prompt, count, name, count) },
+        nameInUse = stringResource(R.string.chat_group_name_in_use),
+        chatCount = { count -> pluralStringResource(R.plurals.chat_group_size, count, count) },
+        searchChats = stringResource(R.string.search_chat_titles),
+        clearSearch = stringResource(R.string.clear_search),
+        noMatches = stringResource(R.string.no_matching_chats),
+        archived = stringResource(R.string.view_archived),
     )
 }
 
