@@ -151,7 +151,7 @@ object SillyTavernBackup {
                 ChatImports.readSillyTavernRecord(
                     it, entry.filename, preservePlayerNames = true,
                     loadImage = images?.let { source -> { url, imageOnly ->
-                        // Text makes the record importable without decoding its picture twice.
+                        // Text makes the record importable without decoding its pictures twice.
                         if (!validate || imageOnly) source.read(url) else null
                     } },
                 )
@@ -177,7 +177,7 @@ object SillyTavernBackup {
                         context.ensureActive()
                         val entry = chatFiles[index]
                         val imported = readChat(entry, validate = false)
-                        importedImages += imported.backup.turns.count { it.images.isNotEmpty() }
+                        importedImages += imported.backup.turns.sumOf { it.images.size }
                         skippedImages += imported.skippedImages
                         val group = groupsByChat[entry.stem]?.singleOrNull()
                             .takeIf { entry.name.startsWith("group chats/") }

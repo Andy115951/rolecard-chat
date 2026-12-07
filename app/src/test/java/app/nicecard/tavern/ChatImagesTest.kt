@@ -92,12 +92,15 @@ class ChatImagesTest {
     @Test
     fun preparesPicturesWhenAnAccountBackupArrivesAsAnInputStream() = runBlocking {
         val picture = image(12)
+        val earlier = image(13)
         val source = ByteArrayOutputStream().also { buffer ->
             ZipOutputStream(buffer).use { zip ->
                 val entries = mapOf(
-                    "chats/Archivist/Fictional gallery.jsonl" to
-                        """{"name":"Mira","is_user":true,"mes":"","extra":{"image":"/user/images/Blue+map.jpg"}}""".encodeToByteArray(),
+                    "group chats/Fictional gallery.jsonl" to """
+                        {"name":"Mira","is_user":true,"mes":"","extra":{"image":"/user/images/Blue+map.jpg","image_swipes":["/user/images/Red.jpg","/user/images/Blue+map.jpg"]}}
+                    """.trimIndent().encodeToByteArray(),
                     "user/images/Blue+map.jpg" to picture.jpeg(),
+                    "user/images/Red.jpg" to earlier.jpeg(),
                 )
                 for ((name, bytes) in entries) {
                     zip.putNextEntry(ZipEntry(name))
@@ -111,12 +114,12 @@ class ChatImagesTest {
             val preview = source.toByteArray().inputStream().use {
                 requireNotNull(SillyTavernBackup.prepare(it, cache, ChatImage::fromJpeg))
             }
-            assertEquals(1, preview.importedImages)
+            assertEquals(2, preview.importedImages)
             assertEquals(0, preview.skippedImages)
             assertEquals(listOf(preview.file), cache.listFiles()?.toList())
             val restored = mutableListOf<ChatBackup>()
             ChatLibrary.read(preview.file.inputStream(), expectedOverview = preview.overview) { _, _, item -> restored += item }
-            assertEquals(listOf(picture), restored.single().turns.single().images)
+            assertEquals(listOf(picture, earlier), restored.single().turns.single().images)
         } finally {
             cache.deleteRecursively()
         }

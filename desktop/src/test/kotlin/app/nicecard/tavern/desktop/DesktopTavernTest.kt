@@ -1522,10 +1522,13 @@ class DesktopTavernTest {
         }
         val selected = picture(0xff388aea.toInt())
         val legacy = picture(0xffae4aae.toInt())
+        val otherPictures = listOf(0xff549f65, 0xffe6b44b, 0xff994e43, 0xff3e3657).map { picture(it.toInt()) }
+        val media = listOf("older.png", "Missing.png", "gold.png", "red.png", "purple.png", "Blue%20map.png", "older.png")
+            .joinToString(",") { """{"type":"image","url":"/user/images/Gallery/$it"}""" }
         val files = linkedMapOf(
             "chats/Fictional archivist/Gallery.jsonl" to """
                 {"chat_metadata":{}}
-                {"name":"Mira","is_user":true,"mes":"The fictional blue map.","extra":{"media_index":1,"media":[{"type":"image","url":"/user/images/Gallery/older.png"},{"type":"image","url":"/user/images/Gallery/Blue%20map.png"}]}}
+                {"name":"Mira","is_user":true,"mes":"The fictional blue map.","extra":{"media_index":5,"media":[$media]}}
                 {"name":"Iona","is_user":false,"mes":"","extra":{"image":"/user/images/Gallery/Legacy.png"}}
                 {"name":"Mira","is_user":true,"mes":"Keep this fictional text.","extra":{"media":[{"type":"image","url":"https://example.test/remote.png"},{"type":"image","url":"/user/images/%2e%2e/Unrelated.png"},{"type":"image","url":"/user/images/Gallery/Missing.png"},{"type":"image","url":"/user/images/Gallery/Broken.png"}]}}
             """.trimIndent().encodeToByteArray(),
@@ -1539,7 +1542,10 @@ class DesktopTavernTest {
             """.trimIndent().encodeToByteArray(),
             "user/images/Gallery/Blue map.png" to selected,
             "user/images/Gallery/Legacy.png" to legacy,
-            "user/images/Gallery/older.png" to picture(0xff549f65.toInt()),
+            "user/images/Gallery/older.png" to otherPictures[0],
+            "user/images/Gallery/gold.png" to otherPictures[1],
+            "user/images/Gallery/red.png" to otherPictures[2],
+            "user/images/Gallery/purple.png" to otherPictures[3],
             "user/images/Gallery/Broken.png" to "This fixture is not an image.".encodeToByteArray(),
             "user/Unrelated.png" to picture(0xff110022.toInt()),
         )
@@ -1559,8 +1565,8 @@ class DesktopTavernTest {
             requireNotNull(tavern.importConversation(archive)).join()
             val preview = requireNotNull(tavern.state.value.libraryRestore?.migration)
             assertEquals(2, preview.overview.chatCount)
-            assertEquals(3, preview.importedImages)
-            assertEquals(5, preview.skippedImages)
+            assertEquals(6, preview.importedImages)
+            assertEquals(6, preview.skippedImages)
             assertEquals(1, preview.skippedFiles)
             assertTrue(storage.list().isEmpty())
             requireNotNull(tavern.confirmLibraryRestore()).join()
@@ -1569,7 +1575,7 @@ class DesktopTavernTest {
             val gallery = storage.open(chats.getValue("Gallery").id).backup.turns
             val blue = encodeSelectedChatImage(selected)
             assertEquals(listOf("The fictional blue map.", "", "Keep this fictional text."), gallery.map(ChatTurn::content))
-            assertEquals(listOf(blue), gallery.first().images)
+            assertEquals(listOf(blue) + otherPictures.take(3).map(::encodeSelectedChatImage), gallery.first().images)
             assertEquals("assistant", gallery[1].role)
             assertEquals(listOf(encodeSelectedChatImage(legacy)), gallery[1].images)
             assertTrue(gallery.last().images.isEmpty())

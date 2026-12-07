@@ -158,13 +158,17 @@ object ChatImports {
             require(body.length <= ChatBackups.MAX_TURN_CHARS)
             val imageOnly = body.isBlank()
             val references = if (loadImage != null) extra?.imageReferences().orEmpty() else emptyList()
-            val image = references.firstNotNullOfOrNull { url ->
-                if (imageBytes >= MAX_CONVERSATION_IMAGE_BYTES) null
-                else loadImage?.invoke(url, imageOnly)?.takeIf { imageBytes + it.size <= MAX_CONVERSATION_IMAGE_BYTES }
+            val images = buildList {
+                for (url in references) {
+                    if (size == MAX_MESSAGE_IMAGES || imageBytes >= MAX_CONVERSATION_IMAGE_BYTES) break
+                    val image = loadImage?.invoke(url, imageOnly) ?: continue
+                    if (imageBytes + image.size > MAX_CONVERSATION_IMAGE_BYTES) continue
+                    add(image)
+                    imageBytes += image.size
+                }
             }
-            imageBytes += image?.size ?: 0
-            skippedImages += references.size - if (image == null) 0 else 1
-            if (imageOnly && image == null) continue
+            skippedImages += references.size - images.size
+            if (imageOnly && images.isEmpty()) continue
             require(messages.size < ChatBackups.MAX_TURNS)
 
             val avatar = if (user) null else (entry.opt("original_avatar") as? String)?.takeIf(String::isNotBlank)
@@ -177,7 +181,7 @@ object ChatImports {
             val speaker = entry.readSpeaker()
             val turn = ChatTurn(
                 if (user) "user" else "assistant", if (imageOnly) "" else body, speaker,
-                images = listOfNotNull(image), excludedFromContext = excluded,
+                images = images, excludedFromContext = excluded,
             )
             val replies = if (user || imageOnly) emptyList() else readReplies(entry, ReplyVersion(body, speaker))
             messages += ImportedMessage(turn, name, replies, avatar)
