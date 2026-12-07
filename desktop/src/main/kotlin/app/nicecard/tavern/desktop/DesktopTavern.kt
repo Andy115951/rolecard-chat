@@ -170,6 +170,11 @@ internal data class DesktopState(
         nextReplyCharacter?.takeIf { it.chatId == active?.summary?.id }?.snapshot
     val nextReplySnapshot: ReplyCharacterCard? get() = temporaryReplySnapshot ?: active?.preferredReplySnapshot
     val nextSpeaker: CharacterCard? get() = nextReplySnapshot?.card
+    fun replySnapshotFor(action: ChatPreviewAction): ReplyCharacterCard? {
+        val chat = active ?: return null
+        val unanswered = chat.backup.turns.lastOrNull()?.takeIf { it.role == "user" && it.includedInModelHistory }?.content
+        return temporaryReplySnapshot ?: chat.speakerMentions.targetFor(action, draft, unanswered) ?: chat.preferredReplySnapshot
+    }
     val usingPreferredSpeaker: Boolean get() = temporaryReplySnapshot == null && active?.preferredReplySnapshot != null
     val modelOverride: String? get() = active?.modelOverride
     val connection: ModelConnection? get() = profiles.forChat(modelOverride)
@@ -1259,7 +1264,7 @@ internal class DesktopTavern(
     fun requestPreview(snapshot: DesktopState, action: ChatPreviewAction): ChatRequestPreview {
         val session = requireNotNull(snapshot.active)
         val turns = session.backup.turns
-        val speaker = if (action.generation == ChatGeneration.Normal) snapshot.nextSpeaker
+        val speaker = if (action.generation == ChatGeneration.Normal) snapshot.replySnapshotFor(action)?.card
         else turns.lastOrNull()?.replyCharacterId?.let { session.storedReplyCard(it) }
         return session.prompt().preview(turns, snapshot.draft, speaker, action, snapshot.connection, snapshot.draftImage)
     }
@@ -1315,9 +1320,9 @@ internal class DesktopTavern(
             return
         }
 
-        val nextSnapshot = before.nextReplySnapshot.takeIf {
-            round == null && !addWithoutReply && action.generation == ChatGeneration.Normal
-        }
+        val nextSnapshot = action.previewAction?.takeIf {
+            round == null && it.generation == ChatGeneration.Normal
+        }?.let(before::replySnapshotFor)
         val consumesTemporarySpeaker = nextSnapshot != null && before.temporaryReplySnapshot != null
         val lastReply = turns.lastOrNull().takeIf { replacesReply }
         val storedCharacterId = lastReply?.replyCharacterId

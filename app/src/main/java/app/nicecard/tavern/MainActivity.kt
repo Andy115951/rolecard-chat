@@ -77,6 +77,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
@@ -97,6 +98,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nicecard.tavern.ui.ChatComposer
+import app.nicecard.tavern.ui.SpeakerMentionControls
 import app.nicecard.tavern.ui.AuthorNoteDialog
 import app.nicecard.tavern.ui.AuthorNoteLabels
 import app.nicecard.tavern.ui.ChatImagePreview
@@ -1417,6 +1419,7 @@ private fun ConversationScreen(
     val context = LocalContext.current
     val focus = LocalFocusManager.current
     val composerFocus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
     var viewedImage by remember(chat.conversation.id) { mutableStateOf<ChatImage?>(null) }
     val openImageLabel = stringResource(R.string.open_chat_image)
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -1471,6 +1474,8 @@ private fun ConversationScreen(
     val searchMatches = rememberChatMessageMatches(searchableMessages, searchTerm)
     val turns = remember(chat.messages) { chat.messages.map(Message::toTurn) }
     val previewActions = chatPreviewActions(turns, state.draft, state.draftImage)
+    val mentions = chat.speakerMentions.takeIf { state.temporaryReplySnapshot == null }
+    val draftMention = mentions?.target(state.draft)
     val latestReply = chat.latestReply.takeIf { ChatPreviewAction.Regenerate in previewActions }
     val waitingForReply = ChatPreviewAction.Retry in previewActions
     val canGenerateNext = ChatPreviewAction.Next in previewActions
@@ -1804,7 +1809,11 @@ private fun ConversationScreen(
         if (interactive) state.nextSpeaker?.let { speaker ->
             ReplyCharacterBar(
                 selectedLabel = stringResource(
-                    if (state.usingPreferredSpeaker) R.string.preferred_reply_character else R.string.next_reply_character,
+                    when {
+                        draftMention != null -> R.string.default_mentioned_reply_character
+                        state.usingPreferredSpeaker -> R.string.preferred_reply_character
+                        else -> R.string.next_reply_character
+                    },
                     speaker.chatName,
                 ),
                 optionsLabel = stringResource(R.string.reply_character_options),
@@ -1874,6 +1883,16 @@ private fun ConversationScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (compactHeight) 4.dp else 8.dp),
                 committingMessage = state.committingMessage,
                 inputModifier = Modifier.focusRequester(composerFocus),
+                mentions = mentions?.let {
+                    val context = LocalContext.current
+                    SpeakerMentionControls(
+                        speakers = it,
+                        mentionLabel = stringResource(R.string.mention_speaker),
+                        suggestionLabel = stringResource(R.string.mention_speaker_suggestions),
+                        nextSpeakerLabel = { name -> context.getString(R.string.mentioned_reply_character, name) },
+                        focusInput = { composerFocus.requestFocus(); keyboard?.show() },
+                    )
+                },
                 maxVisibleLines = if (compactHeight) 2 else 4,
                 quickPhrasesLabel = stringResource(R.string.quick_phrases),
                 quickPhrases = { focus.clearFocus(); quickPhrasesOpen = true },

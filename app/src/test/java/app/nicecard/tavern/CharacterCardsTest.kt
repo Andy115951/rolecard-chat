@@ -4,6 +4,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -16,6 +17,38 @@ import java.util.Base64
 import java.util.zip.CRC32
 
 class CharacterCardsTest {
+    @Test
+    fun matchesOnlyUnambiguousSpeakerMentionsAndPreservesTheDraft() {
+        fun speaker(name: String, nickname: String): ReplyCharacterCard {
+            val card = JSONObject(CharacterCards.create(name, "Fictional speaker", "").decodeToString())
+                .put("spec", "chara_card_v3").put("spec_version", "3.0")
+            card.getJSONObject("data").put("nickname", nickname)
+            return ReplyCharacterCard.from(card.toString().encodeToByteArray())
+        }
+        val first = speaker("Neri Blue", "Guide")
+        val second = speaker("岚", "Guide")
+        val third = speaker("Tessa Vale", "Tess")
+        val mentions = SpeakerMentions(listOf(first, second, third))
+        assertEquals(listOf("Neri Blue", "岚", "Tess"), mentions.suggestions("@"))
+        assertEquals(listOf("Tessa Vale"), mentions.suggestions("@Tessa"))
+        assertEquals(second.id, mentions.target("  ＠岚：看地图。")?.id)
+        assertEquals(first.id, mentions.target("@neri blue: Look outside.")?.id)
+        assertNull(mentions.target("@Guide: Look outside."))
+        assertNull(mentions.target("Ask @Neri Blue: Look outside."))
+        assertNull(mentions.target("@Tessa V: Look outside."))
+        assertEquals(third.id, mentions.targetFor(ChatPreviewAction.Retry, "@岚：Draft", "@Tess: Saved question")?.id)
+        assertNull(mentions.targetFor(ChatPreviewAction.Next, "@Tess: Draft", "@Tess: Saved question"))
+
+        val draft = "  First line\r\nSecond line"
+        val started = requireNotNull(startSpeakerMention(draft))
+        assertEquals(SpeakerMentionEdit("@\n$draft", 1), started)
+        val completed = requireNotNull(completeSpeakerMention(started.text, "Neri Blue"))
+        assertEquals("@Neri Blue:\n$draft", completed.text)
+        assertEquals(draft, completed.text.substring(completed.cursor))
+        assertNull(startSpeakerMention("x".repeat(MAX_CHAT_DRAFT_LENGTH)))
+        assertNull(completeSpeakerMention("@\n" + "x".repeat(MAX_CHAT_DRAFT_LENGTH - 2), "Neri Blue"))
+    }
+
     private val fixture = requireNotNull(javaClass.getResourceAsStream("/moonlit-archive.json")).readBytes()
     private val v3Fixture = requireNotNull(javaClass.getResourceAsStream("/cobalt-observatory-v3.json")).readBytes()
 

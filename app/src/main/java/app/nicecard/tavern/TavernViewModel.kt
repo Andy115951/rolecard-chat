@@ -40,6 +40,7 @@ internal data class ActiveChat(
     val alternatives = replyVariants.mapValues { (_, replies) -> replies.map { it.content } }
     val replyRoundOrder: List<String> get() = decodeReplyRoundOrder(conversation.replyRoundOrder)
     val authorNote: AuthorNote? = decodeAuthorNote(conversation.authorNoteJson)
+    val speakerMentions = SpeakerMentions(savedReplyCharacters)
 
     val lastUserIndex: Int get() = messages.indexOfLast { it.role == "user" }
 
@@ -145,6 +146,11 @@ internal data class TavernState(
         nextReplyCharacter?.takeIf { it.chatId == active?.conversation?.id }?.snapshot
     val nextReplySnapshot: ReplyCharacterCard? get() = temporaryReplySnapshot ?: active?.preferredReplySnapshot
     val nextSpeaker: CharacterCard? get() = nextReplySnapshot?.card
+    fun replySnapshotFor(action: ChatPreviewAction): ReplyCharacterCard? {
+        val chat = active ?: return null
+        val unanswered = chat.messages.lastOrNull()?.takeIf { it.role == "user" && !it.excludedFromContext }?.content
+        return temporaryReplySnapshot ?: chat.speakerMentions.targetFor(action, draft, unanswered) ?: chat.preferredReplySnapshot
+    }
     val usingPreferredSpeaker: Boolean get() = temporaryReplySnapshot == null && active?.preferredReplySnapshot != null
     val modelOverride: String? get() = active?.conversation?.modelOverride
     val connection: ModelConnection? get() = profiles.forChat(modelOverride)
@@ -1809,7 +1815,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     suspend fun requestPreview(state: TavernState, action: ChatPreviewAction): ChatRequestPreview {
         val chat = requireNotNull(state.active)
-        val speaker = if (action.generation == ChatGeneration.Normal) state.nextSpeaker
+        val speaker = if (action.generation == ChatGeneration.Normal) state.replySnapshotFor(action)?.card
         else chat.latestReply?.replyCharacterId?.let { storedReplyCard(chat.conversation.id, it) }
         return chat.prompt().preview(chat.messages.map(Message::toTurn), state.draft, speaker, action, state.connection, state.draftImage)
     }
@@ -1871,9 +1877,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             return
         }
 
-        val nextSnapshot = state.nextReplySnapshot.takeIf {
-            round == null && !addWithoutReply && action.generation == ChatGeneration.Normal
-        }
+        val nextSnapshot = action.previewAction?.takeIf {
+            round == null && it.generation == ChatGeneration.Normal
+        }?.let(state::replySnapshotFor)
         val consumesTemporarySpeaker = nextSnapshot != null && state.temporaryReplySnapshot != null
         val storedCharacterId = replacedReply?.replyCharacterId
         val speakerName = if (action == SendAction.Continue || storedCharacterId != null) replacedReply?.speakerName

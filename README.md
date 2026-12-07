@@ -256,6 +256,8 @@ A group transcript opens as a conversation with its original speaker names and s
 
 After importing the group’s cards into **Characters**, open **More → Choose next speaker → Recover speakers from history**. The app suggests a card when the speaker name or nickname has one match. Choose a card manually or skip a speaker, then confirm to add the selected cards to this chat’s speaker list. The transcript keeps its original names and messages.
 
+In a chat with saved speakers, type `@` at the beginning of the draft or choose **Send options → Address a speaker**. Choose a name from the suggestions or type a full address such as `@Neri: Where is the map?`. **Request preview** uses that speaker for the draft. The address stays in the message, and the chat keeps its default speaker. A manually selected next speaker takes priority. If multiple speakers share a name, use a unique full name or select the speaker from the list.
+
 In a chat with at least two available characters, use **Send options → Let several characters reply**. Tap characters in the order you want them to speak. This chat’s character and saved speakers are available. Confirm to send your draft once, if you have one, and generate one reply per selected character. Each reply sees the earlier replies in the round. Tap **Stop** at any time. The conversation keeps finished replies, along with any reply text saved on interruption.
 
 The next round opens with the last confirmed order selected. A newly created group starts with the order you chose when creating it. Change the selection or tap **Clear selection** to choose a new order. A round starts when you confirm it. Removed speakers drop out of the saved order, which is included in the chat ZIP backup.

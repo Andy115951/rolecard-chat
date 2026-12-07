@@ -48,6 +48,10 @@
     <string name="reuse_reply_character">Use as next speaker</string>
     <string name="select_reply_character_hint">Choose a character to write the next reply in this chat.</string>
     <string name="next_reply_character">Next reply · %1$s</string>
+    <string name="default_mentioned_reply_character">Default speaker · %1$s</string>
+    <string name="mentioned_reply_character">%1$s will answer this message</string>
+    <string name="mention_speaker">Address a speaker</string>
+    <string name="mention_speaker_suggestions">Choose who replies</string>
     <string name="preferred_reply_character">Current speaker · %1$s</string>
     <string name="reply_character_options">Options</string>
     <string name="keep_reply_character">Keep this speaker</string>

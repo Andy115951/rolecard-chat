@@ -30,6 +30,7 @@ import app.nicecard.tavern.SpeakerListChoice
 import app.nicecard.tavern.SpeakerListEdit
 import app.nicecard.tavern.replyRoundOptions
 import app.nicecard.tavern.withSavedReplyCharacter
+import app.nicecard.tavern.withPreferredReplyCharacter
 import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.ConnectionId
 import app.nicecard.tavern.ConnectionProfiles
@@ -2834,6 +2835,61 @@ class DesktopTavernTest {
                 .contains("Maps the fictional sky."))
             assertTrue(tavern.requestPreview(tavern.state.value, ChatPreviewAction.Continue).messages.first().content
                 .contains("Runs the fictional lighthouse."))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun aMentionChoosesTheSpeakerForPreviewSendAndRetryWithoutChangingTheDefault() = runBlocking<Unit> {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val default = ReplyCharacterCard.from(CharacterCards.create("Iona", "Keeps the fictional archive.", ""))
+        val addressed = ReplyCharacterCard.from(CharacterCards.create("Neri", "Maps the fictional sky.", ""))
+        val chat = store.create(ChatBackup(null, emptyList()).withSavedReplyCharacter(default)
+            .withSavedReplyCharacter(addressed).withPreferredReplyCharacter(default))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val tavern = DesktopTavern(
+                    scope, store, TestConnections(ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")),
+                )
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                val id = chat.summary.id
+                requireNotNull(tavern.open(id)).join()
+                val question = "@Neri: What do you see?"
+                tavern.draft(question)
+                val preview = tavern.requestPreview(tavern.state.value, ChatPreviewAction.Send)
+                assertTrue(preview.messages.first().content.contains("Maps the fictional sky."))
+                assertEquals(question, preview.messages.last().content)
+                assertEquals(0, server.requestCount)
+
+                server.enqueue(MockResponse().setResponseCode(401))
+                tavern.send()
+                withTimeout(5_000) { tavern.state.first { it.partial == null && it.active?.backup?.turns?.size == 1 } }
+                val first = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8()
+                assertTrue(first.contains("Maps the fictional sky."))
+                assertEquals(question, store.open(id).backup.turns.single().content)
+
+                val unsent = "Another fictional draft"
+                tavern.draft(unsent)
+                val retry = tavern.requestPreview(tavern.state.value, ChatPreviewAction.Retry)
+                assertEquals(preview.messages, retry.messages)
+                server.enqueue(stream("The moon is blue."))
+                tavern.send(ReplyAction.Retry)
+                withTimeout(5_000) { tavern.state.first { it.partial == null && it.active?.backup?.turns?.size == 2 } }
+                val second = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8()
+                assertTrue(second.contains("Maps the fictional sky."))
+                val saved = store.open(id).backup
+                assertEquals(addressed.id, saved.turns.last().replyCharacterId)
+                assertEquals("Neri", saved.turns.last().speakerName)
+                assertEquals(default.id, saved.preferredReplyCharacterId)
+                assertEquals(unsent, tavern.state.value.draft)
+
+                tavern.draft("@Neri: Can you check again?")
+                requireNotNull(tavern.selectSavedReplyCharacter(id, default.id)).join()
+                val manual = tavern.requestPreview(tavern.state.value, ChatPreviewAction.Send)
+                assertTrue(manual.messages.first().content.contains("Keeps the fictional archive."))
+            }
         } finally {
             scope.cancel()
         }

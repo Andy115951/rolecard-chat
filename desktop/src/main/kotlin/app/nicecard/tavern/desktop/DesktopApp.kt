@@ -115,6 +115,7 @@ import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.AuthorNoteDialog
 import app.nicecard.tavern.ui.AuthorNoteLabels
 import app.nicecard.tavern.ui.ChatComposer
+import app.nicecard.tavern.ui.SpeakerMentionControls
 import app.nicecard.tavern.ui.ChatImagePreview
 import app.nicecard.tavern.ui.ChatImageViewer
 import app.nicecard.tavern.ui.ChatImageViewerLabels
@@ -1060,6 +1061,8 @@ private fun ColumnScope.ChatPane(
 ) {
     val turns = active.backup.turns
     val previewActions = chatPreviewActions(turns, state.draft, state.draftImage)
+    val mentions = active.speakerMentions.takeIf { state.temporaryReplySnapshot == null }
+    val draftMention = mentions?.target(state.draft)
     val waitingForReply = ChatPreviewAction.Retry in previewActions
     val canGenerateNext = ChatPreviewAction.Next in previewActions
     val hasModelHistory = remember(turns) { turns.any { it.includedInModelHistory } }
@@ -1436,9 +1439,11 @@ private fun ColumnScope.ChatPane(
     }
     if (interactive) state.nextSpeaker?.let { speaker ->
         ReplyCharacterBar(
-            selectedLabel = if (state.usingPreferredSpeaker) {
-                tr("Current speaker · ${speaker.chatName}", "当前发言 · ${speaker.chatName}")
-            } else tr("Next reply · ${speaker.chatName}", "下一位发言 · ${speaker.chatName}"),
+            selectedLabel = when {
+                draftMention != null -> tr("Default speaker · ${speaker.chatName}", "默认发言 · ${speaker.chatName}")
+                state.usingPreferredSpeaker -> tr("Current speaker · ${speaker.chatName}", "当前发言 · ${speaker.chatName}")
+                else -> tr("Next reply · ${speaker.chatName}", "下一位发言 · ${speaker.chatName}")
+            },
             optionsLabel = tr("Options", "发言设置"),
             keepLabel = if (state.usingPreferredSpeaker) null else tr("Keep this speaker", "保持此角色发言"),
             keep = tavern::keepReplyCharacter,
@@ -1509,6 +1514,15 @@ private fun ColumnScope.ChatPane(
             modifier = Modifier.fillMaxWidth(),
             committingMessage = state.committingMessage,
             inputModifier = Modifier.focusRequester(composerFocus),
+            mentions = mentions?.let {
+                SpeakerMentionControls(
+                    speakers = it,
+                    mentionLabel = tr("Address a speaker", "点名角色"),
+                    suggestionLabel = tr("Choose who replies", "选择回复角色"),
+                    nextSpeakerLabel = { name -> tr("$name will answer this message", "这条消息由 $name 回复") },
+                    focusInput = { composerFocus.requestFocus() },
+                )
+            },
             maxVisibleLines = if (compactHeight) 2 else 4,
             quickPhrasesLabel = tr("Quick phrases", "常用短语"),
             quickPhrases = { focus.clearFocus(); quickPhrasesOpen = true },

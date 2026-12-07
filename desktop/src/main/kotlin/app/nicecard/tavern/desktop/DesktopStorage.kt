@@ -25,6 +25,7 @@ import app.nicecard.tavern.SavedQuickPhrases
 import app.nicecard.tavern.SavedUserRoles
 import app.nicecard.tavern.UserRoleLibrary
 import app.nicecard.tavern.SavedWorldBooks
+import app.nicecard.tavern.SpeakerMentions
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.WorldInfoSource
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
@@ -77,6 +78,8 @@ internal data class DesktopSession(
     val savedReplyCharacters: List<ReplyCharacterCard> by lazy {
         backup.savedReplyCharacterIds.map { ReplyCharacterCard.from(backup.replyCharacterCards.getValue(it)) }
     }
+
+    val speakerMentions by lazy { SpeakerMentions(savedReplyCharacters) }
 
     fun prompt() = ChatPrompt(
         card = card,

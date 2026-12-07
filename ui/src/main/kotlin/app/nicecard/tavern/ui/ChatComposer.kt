@@ -7,27 +7,43 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.nicecard.tavern.ChatImage
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
+import app.nicecard.tavern.SpeakerMentionEdit
+import app.nicecard.tavern.SpeakerMentions
+import app.nicecard.tavern.completeSpeakerMention
+import app.nicecard.tavern.startSpeakerMention
 
 data class DraftImageControls(
     val selected: ChatImage?,
@@ -38,6 +54,14 @@ data class DraftImageControls(
     val paste: () -> Unit,
     val remove: () -> Unit,
     val preview: @Composable (ChatImage) -> Unit,
+)
+
+data class SpeakerMentionControls(
+    val speakers: SpeakerMentions,
+    val mentionLabel: String,
+    val suggestionLabel: String,
+    val nextSpeakerLabel: (String) -> String,
+    val focusInput: () -> Unit,
 )
 
 @Composable
@@ -64,9 +88,22 @@ fun ChatComposer(
     image: DraftImageControls? = null,
     quickPhrasesLabel: String = "",
     quickPhrases: (() -> Unit)? = null,
+    mentions: SpeakerMentionControls? = null,
 ) {
     val enabled = !working && !committingMessage
     val canSubmit = enabled && (draft.isNotBlank() || image?.selected != null)
+    var mentionEdit by remember { mutableStateOf<SpeakerMentionEdit?>(null) }
+    fun applyMention(edit: SpeakerMentionEdit) {
+        mentionEdit = edit
+        changeDraft(edit.text)
+    }
+    LaunchedEffect(draft, mentionEdit) {
+        if (mentionEdit?.text == draft) {
+            mentions?.focusInput?.invoke()
+            mentionEdit = null
+        }
+    }
+    val startMention = if (mentions?.speakers?.isAvailable == true) startSpeakerMention(draft) else null
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         image?.selected?.let { selected ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -76,6 +113,32 @@ fun ChatComposer(
                     enabled = enabled && !generating,
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) { Text(image.removeLabel) }
+            }
+        }
+        if (enabled && !generating && mentions != null) {
+            val target = mentions.speakers.target(draft)
+            val suggestions = mentions.speakers.suggestions(draft)
+            if (target != null) {
+                Text(
+                    mentions.nextSpeakerLabel(target.card.chatName),
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            } else if (suggestions.isNotEmpty()) {
+                Column {
+                    Text(mentions.suggestionLabel, style = MaterialTheme.typography.labelMedium)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(suggestions, key = { it }) { name ->
+                            val edit = completeSpeakerMention(draft, name)
+                            OutlinedButton(
+                                onClick = { edit?.let(::applyMention) },
+                                enabled = edit != null,
+                                modifier = Modifier.heightIn(min = 48.dp).widthIn(max = 220.dp),
+                            ) { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        }
+                    }
+                }
             }
         }
         Row(
@@ -91,12 +154,13 @@ fun ChatComposer(
                 modifier = Modifier.weight(1f).then(inputModifier),
                 maxLines = maxVisibleLines,
                 enabled = enabled,
+                cursor = mentionEdit?.takeIf { it.text == draft }?.cursor,
             )
             SendOptions(
                 label = optionsLabel,
                 addWithoutReplyLabel = addWithoutReplyLabel,
                 enabled = enabled && !generating &&
-                    (canSubmit || draftReply != null || replyRound != null || image != null || quickPhrases != null),
+                    (canSubmit || draftReply != null || replyRound != null || image != null || quickPhrases != null || startMention != null),
                 addWithoutReply = addWithoutReply.takeIf { canSubmit },
                 draftReplyLabel = draftReplyLabel,
                 draftReply = draftReply,
@@ -105,6 +169,8 @@ fun ChatComposer(
                 image = image,
                 quickPhrasesLabel = quickPhrasesLabel,
                 quickPhrases = quickPhrases,
+                mentionLabel = mentions?.mentionLabel.orEmpty(),
+                mention = startMention?.let { { applyMention(it) } },
             )
             Button(
                 onClick = onAction,
@@ -130,6 +196,8 @@ private fun SendOptions(
     image: DraftImageControls?,
     quickPhrasesLabel: String,
     quickPhrases: (() -> Unit)?,
+    mentionLabel: String,
+    mention: (() -> Unit)?,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
@@ -157,6 +225,7 @@ private fun SendOptions(
                 Option(image.pasteLabel, image.paste)
             }
             if (quickPhrases != null) Option(quickPhrasesLabel, quickPhrases)
+            if (mention != null) Option(mentionLabel, mention)
             if (replyRound != null) Option(replyRoundLabel, replyRound)
             if (draftReply != null) Option(draftReplyLabel, draftReply)
             if (addWithoutReply != null) Option(addWithoutReplyLabel, addWithoutReply)
@@ -176,14 +245,24 @@ fun MessageInput(
     maxLength: Int = MAX_CHAT_DRAFT_LENGTH,
     singleLine: Boolean = false,
     trailingIcon: (@Composable () -> Unit)? = null,
+    cursor: Int? = null,
 ) {
     var rejected by remember(value) { mutableStateOf(false) }
     val tooLong = rejected || value.length > maxLength
+    var editingValue by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(value)) }
+    val displayed = if (cursor == null) editingValue.copy(text = value)
+    else TextFieldValue(text = value, selection = TextRange(cursor.coerceIn(0, value.length)))
+    SideEffect {
+        if (editingValue != displayed) editingValue = displayed
+    }
     OutlinedTextField(
-        value = value,
+        value = displayed,
         onValueChange = { updated ->
-            rejected = updated.length > maxLength && updated.length >= value.length
-            if (!rejected) onValueChange(updated)
+            rejected = updated.text.length > maxLength && updated.text.length >= value.length
+            if (!rejected) {
+                editingValue = updated
+                if (updated.text != value) onValueChange(updated.text)
+            }
         },
         modifier = modifier,
         label = { Text(label) },
