@@ -71,11 +71,15 @@ data class GenerationSettings(
     val advancedSampling: AdvancedSampling = AdvancedSampling(),
 ) {
     init {
-        require(temperature == null || temperature in 0.0..2.0)
+        require(temperature == null || temperature in TEMPERATURE_RANGE)
         require(maxOutputTokens == null || maxOutputTokens > 0)
     }
 
     val usesModelDefaults: Boolean
         get() = temperature == null && maxOutputTokens == null && deepSeekThinking == DeepSeekThinking.Default
             && advancedSampling.isEmpty
+
+    companion object {
+        val TEMPERATURE_RANGE = 0.0..2.0
+    }
 }

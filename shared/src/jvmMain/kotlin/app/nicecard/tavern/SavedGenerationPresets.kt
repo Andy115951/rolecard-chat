@@ -12,9 +12,9 @@ data class GenerationPreset(val name: String, val settings: GenerationSettings) 
 }
 
 internal fun encodeGenerationPresets(snapshot: SavedListSnapshot<GenerationPreset>): ByteArray =
-    snapshot.encode("presets") { preset ->
-        JSONObject().put("name", preset.name).put("settings", preset.settings.toJson())
-    }
+    snapshot.encode("presets", toJson = GenerationPreset::toJson)
+
+internal fun GenerationPreset.toJson(): JSONObject = JSONObject().put("name", name).put("settings", settings.toJson())
 
 internal fun readGenerationPresets(source: InputStream): SavedListSnapshot<GenerationPreset> {
     val snapshot = readSavedList(source, "presets") { entry ->
@@ -42,9 +42,10 @@ class SavedGenerationPresets(file: Path, restoredFolders: () -> List<Path> = { e
     }
 
     fun stageRestore(presets: List<GenerationPreset>, staging: () -> Path): Boolean =
-        presets.isNotEmpty() && store.stageRestore(staging) {
-            mergeNamedCopies(it, presets, GenerationPreset::name, GenerationPreset::settings) { preset, name ->
-                preset.copy(name = name)
-            }
-        }
+        presets.isNotEmpty() && store.stageRestore(staging) { mergeGenerationPresets(it, presets) }
 }
+
+internal fun mergeGenerationPresets(local: List<GenerationPreset>, imported: List<GenerationPreset>): List<GenerationPreset> =
+    mergeNamedCopies(local, imported, GenerationPreset::name, GenerationPreset::settings) { preset, name ->
+        preset.copy(name = name)
+    }

@@ -768,7 +768,7 @@
     <string name="import_sillytavern_archive_action">Import</string>
     <string name="sillytavern_archive_imported">SillyTavern backup imported.</string>
     <string name="sillytavern_archive_importing">Importing backup…</string>
-    <string name="sillytavern_archive_skipped">Unreadable or oversized files</string>
+    <string name="sillytavern_archive_skipped">Skipped files</string>
     <string name="sillytavern_archive_images">Chat images</string>
     <string name="sillytavern_archive_skipped_images">Skipped chat images</string>
     <string name="sillytavern_archive_scope">Use NiceCard’s model settings to connect to a provider.</string>

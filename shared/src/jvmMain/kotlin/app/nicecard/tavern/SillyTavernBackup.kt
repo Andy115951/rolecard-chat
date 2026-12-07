@@ -4,6 +4,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
@@ -141,6 +142,21 @@ object SillyTavernBackup {
             }
             val uniquePhrases = mergeQuickPhrases(emptyList(), phrases)
 
+            val presets = mutableListOf<GenerationPreset>()
+            var presetBytes = 64
+            for (entry in byKind[Kind.GenerationPreset].orEmpty()) {
+                val preset = read(entry) { generationPreset(zip.read(it, MAX_SETTINGS_BYTES), it.stem) } ?: continue
+                // Allow room for a numbered name when the archive contains conflicting names.
+                val size = preset.toJson().toString().encodeToByteArray().size + 32
+                if (presetBytes + size > MAX_SAVED_LIST_BYTES) {
+                    skipped++
+                    continue
+                }
+                presetBytes += size
+                presets.add(preset)
+            }
+            val uniquePresets = mergeGenerationPresets(emptyList(), presets)
+
             val groupsByChat = mutableMapOf<String, MutableList<Group>>()
             for (entry in byKind[Kind.Group].orEmpty()) {
                 val group = read(entry) { group(zip.read(it, MAX_GROUP_BYTES)) } ?: continue
@@ -158,7 +174,7 @@ object SillyTavernBackup {
             }
             val chatFiles = chats.filter { entry -> read(entry) { readChat(it, validate = true) } != null }
             require(chatFiles.isNotEmpty() || cardFiles.isNotEmpty() || uniqueBooks.isNotEmpty() ||
-                uniquePhrases.isNotEmpty() || savedRoles.isNotEmpty())
+                uniquePhrases.isNotEmpty() || savedRoles.isNotEmpty() || uniquePresets.isNotEmpty())
 
             val output = if (cache == null) Files.createTempFile("silly-tavern-import-", ".zip").toFile().apply {
                 deleteOnExit()
@@ -171,6 +187,7 @@ object SillyTavernBackup {
                         savedCardCount = cardFiles.size,
                         cardAt = { index -> context.ensureActive(); cardBytes(cardFiles[index]) },
                         userRoleLibrary = userRoleLibrary,
+                        generationPresets = uniquePresets,
                         savedWorldBooks = uniqueBooks,
                         quickPhrases = uniquePhrases,
                     ) { index ->
@@ -283,7 +300,32 @@ object SillyTavernBackup {
         return path.takeIf { it.substringAfterLast('.').lowercase() in setOf("png", "jpeg", "jpg") }
     }
 
-    private enum class Kind { Card, SoloChat, GroupChat, Book, Group, QuickReplies, Settings }
+    private enum class Kind { Card, SoloChat, GroupChat, Book, Group, QuickReplies, GenerationPreset, Settings }
+
+    private fun generationPreset(bytes: ByteArray, filename: String): GenerationPreset {
+        val parser = JSONTokener(bytes.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF"))
+        val data = parser.nextValue() as? JSONObject ?: error("Invalid generation preset")
+        require(parser.nextClean() == '\u0000')
+        fun number(key: String, range: ClosedFloatingPointRange<Double>): Double? = when (val value = data.opt(key)) {
+            is Number -> value.toDouble()
+            is String -> value.trim().toDoubleOrNull()
+            else -> null
+        }?.takeIf { it in range }
+
+        val settings = GenerationSettings(
+            temperature = number("temperature", GenerationSettings.TEMPERATURE_RANGE),
+            maxOutputTokens = number("openai_max_tokens", 1.0..Int.MAX_VALUE.toDouble())
+                ?.takeIf { it % 1 == 0.0 }?.toInt(),
+            advancedSampling = AdvancedSampling(
+                topP = number("top_p", AdvancedSampling.TOP_P_RANGE),
+                frequencyPenalty = number("frequency_penalty", AdvancedSampling.PENALTY_RANGE),
+                presencePenalty = number("presence_penalty", AdvancedSampling.PENALTY_RANGE),
+            ),
+        )
+        require(!settings.usesModelDefaults)
+        return GenerationPreset(cleanConversationTitle(filename), settings)
+    }
+
     private data class Group(val name: String?, val members: List<String>, val chats: List<String>)
 
     private data class Persona(val role: UserRole, val useDescriptionInChat: Boolean)
@@ -357,6 +399,7 @@ object SillyTavernBackup {
             path.size == 2 && path[0] == "worlds" && extension == "json" -> Kind.Book
             path.size == 2 && path[0] == "groups" && extension == "json" -> Kind.Group
             path.size == 2 && path[0] == "QuickReplies" && extension == "json" -> Kind.QuickReplies
+            path.size == 2 && path[0] == "OpenAI Settings" && extension == "json" -> Kind.GenerationPreset
             else -> null
         }
     }

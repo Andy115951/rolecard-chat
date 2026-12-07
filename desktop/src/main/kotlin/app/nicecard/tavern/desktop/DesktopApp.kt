@@ -910,7 +910,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                 restoring = if (preview.migration == null) tr("Restoring backup…", "正在恢复备份…")
                 else tr("Importing backup…", "正在导入备份…"),
                 restore = if (preview.migration == null) tr("Restore", "恢复") else tr("Import", "导入"),
-                skippedFiles = tr("Unreadable or oversized files", "无法读取或超限的文件"),
+                skippedFiles = tr("Skipped files", "跳过的文件"),
                 images = tr("Chat images", "聊天图片"),
                 skippedImages = tr("Skipped chat images", "跳过的聊天图片"),
                 cancel = tr("Cancel", "取消"),

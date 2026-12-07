@@ -1519,6 +1519,74 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun importsAnAccountBackupContainingOnlyGenerationPresetsWithoutChangingTheCurrentChat() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val archive = root.resolve("fictional-generation-backup.zip")
+        val files = linkedMapOf(
+            "OpenAI Settings/Measured.json" to """
+                {"temperature":0.65,"openai_max_tokens":"640","top_p":"0.85","frequency_penalty":0,"presence_penalty":-0.25,
+                "openai_max_context":24000,"prompts":[{"content":"Synthetic prompt marker"}],
+                "custom_url":"https://example.test/fictional-route","custom_include_headers":"Synthetic header marker"}
+            """.trimIndent(),
+            "OpenAI Settings/Partly valid.json" to """
+                {"temperature":2.1,"openai_max_tokens":16.5,"top_p":0,"frequency_penalty":[],"presence_penalty":"NaN"}
+            """.trimIndent(),
+            "OpenAI Settings/Unsupported.json" to """{"top_k":40,"openai_max_tokens":2147483648}""",
+            "OpenAI Settings/Broken.json" to """{"temperature":0.5} trailing text""",
+            "TextGen Settings/Other format.json" to """{"temperature":0.3}""",
+        )
+        ZipOutputStream(Files.newOutputStream(archive)).use { zip ->
+            for ((name, data) in files) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(data.encodeToByteArray())
+                zip.closeEntry()
+            }
+        }
+
+        val base = GenerationSettings(temperature = 0.2)
+        val local = GenerationPreset("measured", base)
+        val imported = GenerationPreset("Measured (2)", GenerationSettings(
+            temperature = 0.65, maxOutputTokens = 640,
+            advancedSampling = AdvancedSampling(topP = 0.85, frequencyPenalty = 0.0, presencePenalty = -0.25),
+        ))
+        val partial = GenerationPreset("Partly valid", GenerationSettings(advancedSampling = AdvancedSampling(topP = 0.0)))
+        val storage = DesktopStorage(root.resolve("target"))
+        val existing = storage.create(ChatBackup(null, emptyList(), title = "Existing chat", generationSettings = base))
+        storage.saveNewChatGeneration(base)
+        storage.savedGenerationPresets.save(local)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, storage, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            requireNotNull(tavern.open(existing.summary.id)).join()
+            tavern.draft("Keep the fictional draft.")
+            repeat(2) { attempt ->
+                requireNotNull(tavern.importConversation(archive)).join()
+                val preview = requireNotNull(tavern.state.value.libraryRestore?.migration)
+                assertEquals(LibraryBackupOverview(0, 0, 0, false, generationPresetCount = 2), preview.overview)
+                assertEquals(2, preview.skippedFiles)
+                assertEquals(if (attempt == 0) listOf(local) else listOf(local, imported, partial), storage.savedGenerationPresets.load())
+                ZipFile(preview.file).use { prepared ->
+                    assertEquals(setOf("library.json", "generation-presets.json"), prepared.entries().asSequence().map { it.name }.toSet())
+                    val saved = prepared.getInputStream(prepared.getEntry("generation-presets.json")).use { it.readBytes() }
+                    val contents = saved.decodeToString()
+                    assertFalse(contents.contains("Synthetic prompt marker"))
+                    assertFalse(contents.contains("Synthetic header marker"))
+                    assertFalse(contents.contains("fictional-route"))
+                }
+                requireNotNull(tavern.confirmLibraryRestore()).join()
+                assertEquals(listOf(local, imported, partial), tavern.loadGenerationPresets())
+                assertEquals(listOf(existing.summary), storage.list())
+                assertEquals(base, tavern.state.value.newChatGeneration)
+                assertEquals(base, tavern.state.value.active?.backup?.generationSettings)
+                assertEquals("Keep the fictional draft.", tavern.state.value.draft)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun importsChatPicturesFromTheSelectedSillyTavernAccountBackup() = runBlocking {
         val root = temporary.newFolder().toPath()
         val archive = root.resolve("fictional-picture-backup.zip")
