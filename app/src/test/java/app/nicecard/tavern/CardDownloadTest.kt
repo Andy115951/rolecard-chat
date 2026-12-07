@@ -33,6 +33,7 @@ class CardDownloadTest {
     @Test
     fun downloadsTheOriginalCardBytesAndRejectsPagesAndOversizedFiles() {
         val original = CharacterCards.create("Iona", "A fictional keeper of maps.", "Welcome to the archive.")
+        val legacy = """{"name":"Mira","first_mes":"Welcome to the fictional tower."}""".encodeToByteArray()
         val link = "https://cards.example"
         val client = CardDownloadClient(OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
@@ -41,6 +42,7 @@ class CardDownloadTest {
             assertNull(request.header("Cookie"))
             val (status, body) = when (request.url.encodedPath) {
                 "/card" -> 200 to original.toResponseBody("application/octet-stream".toMediaType())
+                "/legacy" -> 200 to legacy.toResponseBody("application/json".toMediaType())
                 "/large" -> 200 to ByteArray(CharacterCards.MAX_FILE_BYTES + 1).toResponseBody()
                 "/page" -> 200 to "<html>Fictional card gallery</html>".toResponseBody("text/html".toMediaType())
                 else -> 404 to "Missing card".toResponseBody()
@@ -52,6 +54,10 @@ class CardDownloadTest {
         val (bytes, card) = runBlocking { client.fetch(requireNotNull(parseCardLink("$link/card"))) }
         assertArrayEquals(original, bytes)
         assertEquals("Iona", card.name)
+        val (legacyBytes, legacyCard) = runBlocking { client.fetch(requireNotNull(parseCardLink("$link/legacy"))) }
+        assertArrayEquals(legacy, legacyBytes)
+        assertEquals("Mira", legacyCard.name)
+        assertEquals("Welcome to the fictional tower.", legacyCard.opening)
         for (path in listOf("large", "page")) {
             assertThrows(InvalidDownloadedCard::class.java) {
                 runBlocking { client.fetch(requireNotNull(parseCardLink("$link/$path"))) }

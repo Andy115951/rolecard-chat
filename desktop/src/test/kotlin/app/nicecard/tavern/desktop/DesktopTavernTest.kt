@@ -956,6 +956,15 @@ class DesktopTavernTest {
             assertArrayEquals(original, store.savedCharacters.read(id))
             assertNull(tavern.state.value.cardSelection)
             assertTrue(store.list().isEmpty())
+
+            val legacy = """{"char_name":"Arden","char_persona":"Makes fictional maps.","char_greeting":"Welcome, {{user}}."}"""
+            requireNotNull(tavern.pasteCard(legacy) {}).join()
+            val selected = requireNotNull(tavern.state.value.cardSelection)
+            assertEquals("Arden", selected.card.name)
+            assertEquals("Welcome, Mira.", selected.card.renderOpening(selected.card.opening, "Mira"))
+            requireNotNull(tavern.saveImportedCard()).join()
+            val legacyEntry = tavern.listCharacters().single { it.name == "Arden" }
+            assertArrayEquals(legacy.encodeToByteArray(), store.savedCharacters.read(legacyEntry.id))
         } finally {
             scope.cancel()
         }
@@ -1235,8 +1244,8 @@ class DesktopTavernTest {
     fun importsAnAccountBackupWithChatLinksAndGroupSpeakerSettings() = runBlocking {
         val root = temporary.newFolder().toPath()
         val archive = root.resolve("fictional-account.zip")
-        val iona = CharacterCards.create("Iona", "Keeps the fictional archive.", "")
-        val arden = CharacterCards.create("Arden", "Draws fictional maps.", "")
+        val iona = """{"name":"Iona","description":"Keeps the fictional archive.","first_mes":""}""".encodeToByteArray()
+        val arden = """{"char_name":"Arden","char_persona":"Draws fictional maps.","char_greeting":""}""".encodeToByteArray()
         val cartographer = UserRole("Mira", "Charts the fictional coastline.")
         val watcher = UserRole("Rowan", "Watches the fictional gate.")
         val files = linkedMapOf(

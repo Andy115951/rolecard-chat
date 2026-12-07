@@ -74,6 +74,85 @@ class CharacterCardsTest {
     }
 
     @Test
+    fun readsAndEditsLegacyTavernJsonAndPngWithoutLosingCardMetadata() {
+        val legacy = """
+            {"name":"Iona","description":"Guards the fictional archive.","personality":"Curious.",
+             "scenario":"A fictional courtyard.","first_mes":"Welcome, <USER>. I am <BOT>.",
+             "mes_example":"{{char}}: Follow the lantern.","creatorcomment":"Fictional author’s note.",
+             "tags":" Archive, Moonlight ","alternate_greetings":"The back door is open.",
+             "depth_prompt_prompt":"Keep the lantern lit.","depth_prompt_depth":2,"depth_prompt_role":"assistant",
+             "fixture":{"color":"blue"}}
+        """.trimIndent().encodeToByteArray()
+        val png = pngWithCards("note" to "Fictional portrait note.".encodeToByteArray(), "chara" to legacy)
+        val restored = CharacterCards.read(png)
+        assertEquals(restored, CharacterCards.read(legacy))
+        assertEquals("Welcome, Mira. I am Iona.", restored.renderOpening(restored.greetings.first(), "Mira"))
+        assertEquals(listOf("Welcome, <USER>. I am <BOT>.", "The back door is open."), restored.greetings)
+        assertEquals(listOf("Archive", "Moonlight"), restored.tags)
+        assertEquals("Fictional author’s note.", restored.creatorNotes)
+        assertEquals(CharacterNote("Keep the lantern lit.", depth = 2, role = LoreRole.Assistant), restored.note)
+        val request = chatContext(restored, listOf(ChatTurn("user", "Which door?")), userName = "Mira")
+        assertTrue(request.first().content.contains("Scenario: A fictional courtyard."))
+        assertTrue(request.first().content.contains("Example dialogue:\nIona: Follow the lantern."))
+        assertArrayEquals(legacy, ReplyCharacterCard.from(png).metadata)
+        for (file in listOf(legacy, png)) {
+            assertSame(file, CharacterCards.edit(file, restored.details))
+            val output = ByteArrayOutputStream()
+            ChatBackups.write(output, ChatBackup(file, listOf(ChatTurn("user", "Which door?"))))
+            assertArrayEquals(file, ChatBackups.read(output.toByteArray().inputStream()).originalCard)
+        }
+
+        val revised = CharacterCards.edit(png, restored.details.copy(name = "Archivist Iona"), listOf("Check the blue map."))
+        val revisedCard = CharacterCards.read(revised)
+        assertEquals("Archivist Iona", revisedCard.name)
+        assertEquals(listOf("Check the blue map."), revisedCard.alternateGreetings)
+        assertEquals(restored.note, revisedCard.note)
+        val upgraded = ReplyCharacterCard.from(revised).metadata
+        val metadata = JSONObject(upgraded.decodeToString())
+        assertEquals("chara_card_v2", metadata.getString("spec"))
+        assertEquals("blue", metadata.getJSONObject("fixture").getString("color"))
+        assertArrayEquals(pngWithCards("note" to "Fictional portrait note.".encodeToByteArray(), "chara" to upgraded), revised)
+
+        val world = WorldInfoEntryDetails("Blue lamp", listOf("lantern"), "A fictional key.", true, false)
+        val withLore = CharacterCards.read(CharacterCards.addEmbeddedLore(png, world))
+        assertEquals(world, withLore.embeddedLore.single().editableDetails())
+        assertEquals(restored.greetings, withLore.greetings)
+    }
+
+    @Test
+    fun acceptsLegacyPygmalionPastesAndRejectsNonCardsAndMislabeledVersions() {
+        val json = """
+            {"char_name":"Arden","char_persona":"Makes fictional maps.","char_greeting":"Ready, {{user}}?",
+             "world_scenario":"A fictional passage.","example_dialogue":"{{char}}: Here is the map.",
+             "creator_notes":"Fictional creator notes.","fixture":"legacy"}
+        """.trimIndent()
+        val (bytes, card) = CharacterCards.readPastedJson("```json\n$json\n```")
+        assertEquals(json, bytes.decodeToString())
+        assertEquals("Arden", card.name)
+        assertEquals("Makes fictional maps.", card.description)
+        assertEquals("Ready, Mira?", card.renderOpening(card.opening, "Mira"))
+        assertEquals("A fictional passage.", card.scenario)
+        assertEquals("{{char}}: Here is the map.", card.examples)
+        assertEquals("Fictional creator notes.", card.creatorNotes)
+        val edited = CharacterCards.edit(bytes, card.details.copy(systemPrompt = "Speak softly."))
+        assertEquals("Speak softly.", CharacterCards.read(edited).systemPrompt)
+        assertEquals(card.greetings, CharacterCards.read(edited).greetings)
+        assertEquals("legacy", JSONObject(edited.decodeToString()).getString("fixture"))
+
+        for (invalid in listOf(
+            """{"name":"Fictional label"}""",
+            """{"name":"Fictional label","description":42}""",
+            """{"name":45,"description":"Fictional description"}""",
+            """{"spec":"unknown","name":"Iona","description":"Fictional description."}""",
+            """{"spec_version":"1.0","name":"Iona","description":"Fictional description."}""",
+            json + "{}",
+        )) {
+            assertThrows(IllegalArgumentException::class.java) { CharacterCards.read(invalid.encodeToByteArray()) }
+        }
+        assertThrows(IllegalArgumentException::class.java) { CharacterCards.read(pngWithCards("ccv3" to bytes)) }
+    }
+
+    @Test
     fun readsPastedV2AndV3JsonWithOrWithoutCodeFences() {
         for (fixtureBytes in listOf(fixture, v3Fixture)) {
             val json = fixtureBytes.decodeToString().trim()

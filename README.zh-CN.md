@@ -14,7 +14,7 @@
 
 ## 第一个里程碑
 
-- 导入 PNG 或 JSON 格式的 V2、V3 角色卡，以及 V3 的 CHARX 文件，支持单聊开场白和关键词触发的世界书。SillyTavern 内嵌世界书支持条目自己的扫描深度、整词匹配、区分大小写、次关键词条件，以及递归触发限制。
+- 导入 PNG 或 JSON 格式的 V1、V2、V3 角色卡、旧版 Pygmalion JSON 角色卡，以及 V3 的 CHARX 文件，支持单聊开场白和关键词触发的世界书。SillyTavern 内嵌世界书支持条目自己的扫描深度、整词匹配、区分大小写、次关键词条件，以及递归触发限制。
 - 使用用户自备的 API Key 连接 OpenAI 兼容的聊天接口。
 - 流式接收回复，在本机保存会话，并在应用重启后继续聊天。
 
@@ -142,7 +142,9 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 在「角色库」点「创建角色」，可以先写好角色卡并保存，等想聊天时再选用。点「导入卡片 → 从文件导入」可以一次选择多个 PNG、JSON 或 CHARX 文件。导入后可查看新增、重复和失败的数量。从角色旁的菜单可以导出卡片，也可以选「查看角色卡」，先阅读角色设定和作者备注再开始聊天。聊天中可以从「更多 → 查看角色卡」再次打开。
 
-复制 V2 或 V3 角色卡 JSON 后，在「角色库 → 导入卡片」选择「粘贴角色卡 JSON」。带 Markdown 代码围栏的 JSON 也可以导入。如果拿到 PNG、JSON 或 CHARX 文件的 HTTPS 直链，选择「从链接导入」，然后点「下载并预览」。可先查看设定和开场白，再保存到角色库或开始聊天。
+复制角色卡 JSON 后，在「角色库 → 导入卡片」选择「粘贴角色卡 JSON」。带 Markdown 代码围栏的 JSON 也可以导入。如果拿到 PNG、JSON 或 CHARX 文件的 HTTPS 直链，选择「从链接导入」，然后点「下载并预览」。可先查看设定和开场白，再保存到角色库或开始聊天。
+
+早期 Tavern V1 卡和旧版 Pygmalion JSON 也可以沿用文件、粘贴或直链入口。导入后可用卡内的角色设定和开场白开聊。未编辑的角色卡按原文件导出，会话备份也保留原文件。保存角色设定或卡内世界书的改动后，副本使用 V2 元数据，PNG 卡保留图片。 [Tavern V1 角色卡格式](https://github.com/malfoyslastname/character-card-spec-v2/blob/main/spec_v1.md) · [SillyTavern JSON 导入](https://github.com/SillyTavern/SillyTavern/blob/release/src/endpoints/characters.js#L819)
 
 可以直接打开 `.charx` 文件，并查看设备支持的包内主头像。保存、编辑、导出和备份时会保留包内资源。含 CHARX 角色卡的备份需要用支持该格式的版本恢复。 [V3 角色卡规范](https://github.com/kwaroran/character-card-spec-v3/blob/main/SPEC_V3.md#charx)
 

@@ -115,7 +115,7 @@ object CharacterCards {
         val changedTags = after.tags?.takeUnless { it == card.tags }
         if (changes.isEmpty() && alternatives == null && changedNote == null && changedTags == null) return bytes
         fun update(metadata: String): ByteArray {
-            val root = JSONObject(metadata)
+            val root = readCardDocument(metadata).upgradeLegacyCard()
             val data = root.getJSONObject("data")
             changes.forEach { (key, value) ->
                 if (root.has(key) && root.opt(key) == data.opt(key)) root.put(key, value)
@@ -308,12 +308,12 @@ object CharacterCards {
             CardFormat.Charx -> decodeMetadata(Charx.metadata(bytes, MAX_METADATA_BYTES))
             CardFormat.Json -> decodeMetadata(bytes.also { require(it.size <= MAX_METADATA_BYTES) })
         }
-        val root = JSONObject(metadata)
+        val root = readCardDocument(metadata).upgradeLegacyCard()
         val card = png?.card ?: parseJson(root, requireV3 = format == CardFormat.Charx)
         val alternate = png?.let {
             findPngCards(bytes).firstOrNull { chunk -> chunk != png.chunk }?.let { chunk ->
                 try {
-                    JSONObject(chunkMetadata(bytes, chunk)).also { parseJson(it, chunk.requireV3) }
+                    readCardDocument(chunkMetadata(bytes, chunk)).also { parseJson(it, chunk.requireV3) }
                 } catch (_: Exception) {
                     null
                 }
@@ -470,11 +470,8 @@ object CharacterCards {
             copied.substring(firstLineEnd + 1, copied.length - 3).trim()
         } else copied
         val bytes = json.encodeToByteArray(throwOnInvalidSequence = true)
-        require(bytes.size <= MAX_METADATA_BYTES && '\u0000' !in json)
-        val parser = JSONTokener(json)
-        val root = parser.nextValue() as JSONObject
-        require(parser.nextClean() == '\u0000')
-        return bytes to parseJson(root, requireV3 = false)
+        require(bytes.size <= MAX_METADATA_BYTES)
+        return bytes to parseJson(json, requireV3 = false)
     }
 
     private fun readPngCard(bytes: ByteArray): CharacterCard = readPrimaryPngCard(bytes).card
@@ -592,9 +589,19 @@ object CharacterCards {
 
     fun fromJson(metadata: String): CharacterCard = parseJson(metadata, requireV3 = false)
 
-    private fun parseJson(metadata: String, requireV3: Boolean): CharacterCard = parseJson(JSONObject(metadata), requireV3)
+    private fun parseJson(metadata: String, requireV3: Boolean): CharacterCard =
+        parseJson(readCardDocument(metadata), requireV3)
 
-    private fun parseJson(root: JSONObject, requireV3: Boolean): CharacterCard {
+    private fun readCardDocument(metadata: String): JSONObject {
+        require('\u0000' !in metadata)
+        val parser = JSONTokener(metadata)
+        val document = parser.nextValue() as? JSONObject ?: throw IllegalArgumentException("Character card must be an object")
+        require(parser.nextClean() == '\u0000')
+        return document
+    }
+
+    private fun parseJson(document: JSONObject, requireV3: Boolean): CharacterCard {
+        val root = if (requireV3) document else document.upgradeLegacyCard()
         val spec = root.optString("spec")
         val version = root.optString("spec_version")
         val isV3 = spec == "chara_card_v3"

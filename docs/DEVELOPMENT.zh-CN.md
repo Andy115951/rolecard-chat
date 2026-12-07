@@ -8,7 +8,7 @@
 
 - 在首页直接开始自由聊天，也可以打开最近会话或通过 Android 文件选择器导入角色卡。
 - 填写角色名字、设定和可选的开场白。多条开场白可先选一条，再打开会话。本机保存可导出的 V2 JSON 角色卡。
-- 读取 JSON 格式和标准 PNG 元数据中的 V2、V3 角色卡，并保留原文件。聊天采用卡内的人设、场景、示例对话、单聊开场白和按关键词触发的基础世界书。V3 卡的昵称可用于开场白和提示词。[V3 角色卡规范](https://github.com/kwaroran/character-card-spec-v3/blob/main/SPEC_V3.md)
+- 读取 JSON 格式和标准 PNG 元数据中的 V1、V2、V3 角色卡，以及旧版 Pygmalion JSON，并保留原文件。聊天采用卡内的人设、场景、示例对话、单聊开场白和按关键词触发的基础世界书。V3 卡的昵称可用于开场白和提示词。[V3 角色卡规范](https://github.com/kwaroran/character-card-spec-v3/blob/main/SPEC_V3.md)
 - 用户需要连接时，可以选供应商、调整预填的模型 ID，并填入自己的 API Key。选择「自定义」时可以填写兼容 OpenAI 的 HTTPS 地址。请求直接发送到配置的接口。
 - 流式显示回复，支持停止和重试。会话保存在本机，重启后可以继续聊。
 
@@ -81,6 +81,8 @@ UI 使用 Kotlin 和 Jetpack Compose，会话用 Room 存储，连接配置用 A
 - 选择「Gemini (Google)」，检查预设、密钥提示和输出设置。用本地模拟服务核对认证请求头、分页查找模型、流式正文和无效密钥提示。比对角色开场及续写在请求预览和实际请求中的系统指令及聊天历史。收到正文后中断流，确认应用保留已收到的文字。核对已有 Gemini OpenAI 兼容地址沿用原请求格式。[Gemini 生成内容](https://aistudio.google.com/api-reference/generate-content/stream-generate-content) · [模型列表接口](https://aistudio.google.com/api-reference/models/list-models)
 
 - 选择「Claude (Anthropic)」，核对预填地址和模型。使用本地模拟服务验证原生认证请求头、分页模型列表、测试连接和流式正文。比较角色开场、指定位置的系统指令和续写在请求预览与原生请求中的内容，核对输出上限和 Claude 的采样设置。收到正文后中断流，确认应用会保存已收到的文字并可续写。用同一份设置检查现有 OpenAI 兼容连接。[Claude API 版本](https://platform.claude.com/docs/en/api/versioning) · [流式响应](https://platform.claude.com/docs/en/build-with-claude/streaming)
+
+- 打开虚构的 Tavern V1 PNG、V1 JSON 和旧版 Pygmalion JSON。核对开场白、占位符替换和请求预览中的场景。复测带代码围栏的粘贴，以及模拟 HTTPS 下载。将未编辑导出的文件和 ZIP 中的卡片与输入逐字节对比。编辑角色或添加卡内世界书后，核对 V2 元数据、头像和其他原有字段。检查无效 JSON 和错误标为 V3 的旧卡。
 
 - 复制虚构的 V2 或 V3 角色卡，在角色库选择「导入卡片 → 粘贴角色卡 JSON」。再试一次带 Markdown 代码围栏的 JSON。预览后取消，核对角色库和聊天列表。重新粘贴并保存，从角色库重新打开卡片并开始聊天。粘贴普通文字时，核对导入提示。
 - 选择「导入卡片 → 从链接导入」，使用本机 HTTPS 测试服务验证预览、取消、保存和开始聊天。分别尝试网页、超大响应和跳转到 HTTP 的链接，确认错误后仍能使用角色库和聊天列表。取消一次较慢的下载，确认稍后两个列表都没有因此改变。

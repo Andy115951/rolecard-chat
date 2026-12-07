@@ -1895,8 +1895,8 @@ internal fun speakerListCapacityError() =
 
 internal fun libraryCardImportError() = tr("Couldn’t import this card. Choose a PNG, JSON, or CHARX card.", "无法导入此角色卡。请选择 PNG、JSON 或 CHARX 角色卡。")
 internal fun pasteCardError() = tr(
-    "Copy a valid V2 or V3 character card as JSON, then try again.",
-    "请先复制有效的 V2 或 V3 角色卡 JSON，再试一次。",
+    "Copy character card JSON, then try again.",
+    "请先复制角色卡 JSON，再试一次。",
 )
 internal fun cardDownloadError() = tr(
     "Couldn’t download the card. Check the link and try again.",

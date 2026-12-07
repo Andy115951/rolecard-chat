@@ -14,7 +14,7 @@ Sign in to GitHub, open a successful main-branch or manually triggered **Verify 
 
 ## First milestone
 
-- Import V2 and V3 character cards in PNG or JSON, and V3 CHARX files, with solo greetings and keyword-triggered lore. Embedded SillyTavern lore can use per-entry scan depth, whole-word and case-sensitive matches, secondary keyword rules, and recursion filters.
+- Import V1, V2, and V3 character cards in PNG or JSON, older Pygmalion JSON cards, and V3 CHARX files, with solo greetings and keyword-triggered lore. Embedded SillyTavern lore can use per-entry scan depth, whole-word and case-sensitive matches, secondary keyword rules, and recursion filters.
 - Connect to an OpenAI-compatible chat endpoint with a user-provided API key.
 - Stream a reply, save the conversation locally, and reopen it after restarting the app.
 
@@ -142,7 +142,9 @@ Open the menu beside a card and choose **Chat history** to see the conversations
 
 In **Characters**, choose **Create character** to write and save a card for later, or **Import cards → Import from files** to add PNG, JSON, or CHARX files. Select several files at once to import a batch. The library reports how many cards were added, skipped as duplicates, or failed to import. The menu beside each character lets you export its card or open **Card details** to read the character settings and creator notes before starting a chat. In a character chat, open **More → Card details** to read them again.
 
-To import copied V2 or V3 character card JSON, open **Characters → Import cards → Paste card JSON**. JSON copied with a Markdown code fence also works. For a direct HTTPS link to a PNG, JSON, or CHARX card, choose **Import from link**, then **Download and preview**. In the preview, choose an opening and start chatting, or save the card to the library for later.
+To import copied character card JSON, open **Characters → Import cards → Paste card JSON**. JSON copied with a Markdown code fence also works. For a direct HTTPS link to a PNG, JSON, or CHARX card, choose **Import from link**, then **Download and preview**. In the preview, choose an opening and start chatting, or save the card to the library for later.
+
+Older Tavern V1 cards and Pygmalion JSON files can use the same file, paste, or direct link import. Use the original character profile and greeting to start a chat. Exports and chat backups preserve the imported bytes until you edit the card. Saving changes to the character settings or embedded world book writes V2 metadata to the edited copy. PNG cards retain their image. [Tavern V1 card format](https://github.com/malfoyslastname/character-card-spec-v2/blob/main/spec_v1.md) · [SillyTavern JSON import](https://github.com/SillyTavern/SillyTavern/blob/release/src/endpoints/characters.js#L819)
 
 Open a `.charx` file directly to use its character and see its embedded main portrait if supported by your device. Saving, editing, exporting, and backing up the card preserve the packaged assets. Backups with CHARX cards require an app version that supports the format. [Character Card V3 specification](https://github.com/kwaroran/character-card-spec-v3/blob/main/SPEC_V3.md#charx)
 

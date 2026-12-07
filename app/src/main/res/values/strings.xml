@@ -15,7 +15,7 @@
     <string name="error_download_card">Couldn’t download the card. Check the link and try again.</string>
     <string name="error_downloaded_card">Use a direct link to a PNG, JSON, or CHARX character card.</string>
     <string name="paste_card">Paste card JSON</string>
-    <string name="error_paste_card">Copy a valid V2 or V3 character card as JSON, then try again.</string>
+    <string name="error_paste_card">Copy character card JSON, then try again.</string>
     <string name="importing_library_cards">Importing cards…</string>
     <string name="library_card_import_result">Added %1$d · Duplicates %2$d · Failed %3$d</string>
     <string name="library_card_actions">Card actions for %1$s</string>
@@ -595,7 +595,7 @@
     <string name="save_send">Save and send</string>
     <string name="error_shared_document">Couldn’t import the shared file. Choose a PNG, JSON, or CHARX character card, a NiceCard ZIP backup, or a SillyTavern JSONL chat.</string>
     <string name="error_shared_card_link">Share one HTTPS link to a PNG, JSON, or CHARX character card.</string>
-    <string name="error_import">Couldn’t read this card. Choose a V2 or V3 card. PNG and CHARX files can be up to 12 MB and JSON files up to 512 KB.</string>
+    <string name="error_import">Couldn’t read this card. Choose a PNG, JSON, or CHARX character card. PNG and CHARX files can be up to 12 MB and JSON files up to 512 KB.</string>
     <string name="error_storage">Couldn’t read or save the conversation on this device.</string>
     <string name="error_secure_storage">Couldn’t save your connection securely.</string>
     <string name="error_load_connection">Couldn’t read the saved model connections.</string>
