@@ -1318,11 +1318,18 @@ private fun ColumnScope.ChatPane(
     LaunchedEffect(speech, turns) {
         speech.stopIfChanged { index -> turns.getOrNull(index)?.content }
     }
+    var pendingReveal by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     fun revealMessage(index: Int) {
         if (index !in turns.indices) return
         highlightedMessage = index
-        val bottomItems = if (state.partial != null) 2 else 1
-        scope.launch { messageList.scrollToItem(turns.lastIndex - index + bottomItems) }
+        pendingReveal = index
+    }
+    val generating = state.partial != null
+    LaunchedEffect(messageList, pendingReveal, turns.size, generating) {
+        val index = pendingReveal ?: return@LaunchedEffect
+        val bottomItems = if (generating) 2 else 1
+        if (index in turns.indices) messageList.scrollToItem(turns.lastIndex - index + bottomItems)
+        pendingReveal = null
     }
     fun openChatSearch() {
         if (activeSearch.isNotEmpty()) searchQuery = activeSearch
@@ -1407,6 +1414,7 @@ private fun ColumnScope.ChatPane(
                 filesTitle = tr("Import and export", "导入与导出"),
                 close = tr("Close", "关闭"),
                 enabled = interactive,
+                canFindMessages = turns.isNotEmpty() && !state.busy && !state.committingMessage,
                 hasCharacter = active.card != null,
                 hasMessages = turns.isNotEmpty(),
                 hasBranches = branches.isNotEmpty(),

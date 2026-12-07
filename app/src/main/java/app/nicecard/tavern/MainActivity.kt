@@ -1641,10 +1641,18 @@ private fun ConversationScreen(
     LaunchedEffect(speech, chat.messages) {
         speech.stopIfChanged { id -> chat.messages.firstOrNull { it.id == id }?.content }
     }
+    var pendingReveal by remember(chat.conversation.id) { mutableStateOf<Long?>(null) }
     fun revealMessage(index: Int) {
-        highlightedMessageId = chat.messages.getOrNull(index)?.id ?: return
+        val id = chat.messages.getOrNull(index)?.id ?: return
+        highlightedMessageId = id
+        pendingReveal = id
+    }
+    LaunchedEffect(messageList, pendingReveal, chat.messages.size, state.streaming) {
+        val id = pendingReveal ?: return@LaunchedEffect
+        val index = chat.messages.indexOfFirst { it.id == id }
         val bottomItems = if (state.streaming) 2 else 1
-        scope.launch { messageList.scrollToItem(chat.messages.lastIndex - index + bottomItems) }
+        if (index >= 0) messageList.scrollToItem(chat.messages.lastIndex - index + bottomItems)
+        pendingReveal = null
     }
     fun openChatSearch() {
         if (activeSearch.isNotEmpty()) searchQuery = activeSearch
@@ -1747,6 +1755,7 @@ private fun ConversationScreen(
                     filesTitle = stringResource(R.string.chat_import_export),
                     close = stringResource(R.string.close_models),
                     enabled = interactive,
+                    canFindMessages = chat.messages.isNotEmpty() && !state.working && !state.committingMessage,
                     hasCharacter = chat.card != null,
                     hasMessages = chat.messages.isNotEmpty(),
                     hasBranches = branches.isNotEmpty(),

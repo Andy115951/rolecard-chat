@@ -106,6 +106,7 @@ internal fun ChatOptionsMenu(
     filesTitle: String,
     close: String,
     enabled: Boolean,
+    canFindMessages: Boolean,
     hasCharacter: Boolean,
     hasMessages: Boolean,
     hasBranches: Boolean,
@@ -135,12 +136,12 @@ internal fun ChatOptionsMenu(
     }
 
     @Composable
-    fun OptionItem(option: ChatOption, available: Boolean = true) {
+    fun OptionItem(option: ChatOption, available: Boolean = true, isEnabled: Boolean = enabled) {
         DropdownMenuItem(
             text = {
                 Text(label(option), color = if (option == ChatOption.Delete) MaterialTheme.colorScheme.error else Color.Unspecified)
             },
-            enabled = enabled && available,
+            enabled = isEnabled && available,
             modifier = Modifier.heightIn(min = 48.dp),
             onClick = {
                 expanded = false
@@ -160,35 +161,37 @@ internal fun ChatOptionsMenu(
     Box {
         TextButton(
             onClick = { expanded = true },
-            enabled = enabled,
+            enabled = enabled || canFindMessages,
             modifier = Modifier.heightIn(min = 48.dp),
         ) { Text(title) }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            OptionItem(ChatOption.FindMessages, available = hasMessages)
-            if (hasMessages) {
-                OptionItem(ChatOption.BookmarkedMessages)
-                OptionItem(ChatOption.DeleteMessages)
+            OptionItem(ChatOption.FindMessages, isEnabled = canFindMessages)
+            if (enabled) {
+                if (hasMessages) {
+                    OptionItem(ChatOption.BookmarkedMessages)
+                    OptionItem(ChatOption.DeleteMessages)
+                }
+                if (hasBranches) OptionItem(ChatOption.StoryBranches)
+                OptionItem(ChatOption.SelectReplyCharacter)
+                if (hasMessages) OptionItem(ChatOption.ContinueCharacter)
+                if (hasCharacter) {
+                    OptionItem(ChatOption.NewCharacterChat)
+                    OptionItem(ChatOption.CardDetails)
+                    OptionItem(ChatOption.EditCharacter)
+                }
+                DropdownMenuItem(
+                    text = { Text(settingsTitle) },
+                    enabled = enabled,
+                    onClick = { openGroup(ChatOptionGroup.Settings) },
+                )
+                DropdownMenuItem(
+                    text = { Text(filesTitle) },
+                    enabled = enabled,
+                    onClick = { openGroup(ChatOptionGroup.Files) },
+                )
+                OptionItem(ChatOption.ToggleArchive)
+                if (archived) OptionItem(ChatOption.Delete)
             }
-            if (hasBranches) OptionItem(ChatOption.StoryBranches)
-            OptionItem(ChatOption.SelectReplyCharacter)
-            if (hasMessages) OptionItem(ChatOption.ContinueCharacter)
-            if (hasCharacter) {
-                OptionItem(ChatOption.NewCharacterChat)
-                OptionItem(ChatOption.CardDetails)
-                OptionItem(ChatOption.EditCharacter)
-            }
-            DropdownMenuItem(
-                text = { Text(settingsTitle) },
-                enabled = enabled,
-                onClick = { openGroup(ChatOptionGroup.Settings) },
-            )
-            DropdownMenuItem(
-                text = { Text(filesTitle) },
-                enabled = enabled,
-                onClick = { openGroup(ChatOptionGroup.Files) },
-            )
-            OptionItem(ChatOption.ToggleArchive)
-            if (archived) OptionItem(ChatOption.Delete)
         }
     }
 
