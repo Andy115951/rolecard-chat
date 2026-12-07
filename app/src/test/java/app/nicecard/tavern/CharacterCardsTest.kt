@@ -478,6 +478,52 @@ class CharacterCardsTest {
     }
 
     @Test
+    fun readsAndEditsExampleNoteAndOutletPositionsInCharacterBooks() {
+        val source = """
+            {"spec":"chara_card_v3","spec_version":"3.0","data":{"name":"Mira","system_prompt":"Use {{outlet::map}}.",
+              "mes_example":"Card example.","character_book":{"entries":[
+              {"keys":[],"constant":true,"content":"Note prefix.","position":"after_char","extensions":{"position":2}},
+              {"keys":[],"constant":true,"content":"Note suffix.","position":"after_char","extensions":{"position":3}},
+              {"keys":[],"constant":true,"content":"Sample prefix.","position":"after_char","extensions":{"position":5}},
+              {"keys":[],"constant":true,"content":"Sample suffix.","position":"after_char","extensions":{"position":6}},
+              {"keys":[],"constant":true,"content":"The fictional map.","position":"after_char","extensions":{"position":7,"outlet_name":"map"}}
+            ]}}}
+        """.trimIndent().encodeToByteArray()
+        val card = CharacterCards.read(source)
+        assertFalse(card.hasUnsupportedFeatures)
+        assertEquals(
+            listOf(LorePosition.BeforeAuthorNote, LorePosition.AfterAuthorNote, LorePosition.BeforeExamples,
+                LorePosition.AfterExamples, LorePosition.Outlet("map")),
+            card.embeddedLore.map { it.rules.position },
+        )
+        val history = listOf(ChatTurn("user", "Where is the gate?"))
+        val context = chatContext(
+            card, history, authorNote = AuthorNote("This is a note.", position = AuthorNotePosition.AfterScenario),
+        ).first().content
+        assertTrue(context.startsWith("Use The fictional map.."))
+        assertTrue(context.contains("Example dialogue:\nSample prefix.\nCard example.\nSample suffix."))
+        assertTrue(context.contains("Note prefix.\nThis is a note.\nNote suffix."))
+
+        val entry = card.embeddedLore.last().editableDetails()
+        val updated = entry.copy(rules = entry.rules.copy(position = LorePosition.Outlet("atlas")))
+        val edited = CharacterCards.editEmbeddedLore(source, 4, updated)
+        assertEquals(updated, CharacterCards.read(edited).embeddedLore.last().editableDetails())
+        val entryJson = JSONObject(edited.decodeToString()).getJSONObject("data").getJSONObject("character_book")
+            .getJSONArray("entries").getJSONObject(4).getJSONObject("extensions")
+        assertEquals(7, entryJson.getInt("position"))
+        assertEquals("atlas", entryJson.getString("outlet_name"))
+
+        val invalid = source.decodeToString().replace("\"outlet_name\":\"map\"", "\"outlet_name\":\"\"")
+        val invalidCard = CharacterCards.fromJson(invalid)
+        assertTrue(invalidCard.hasUnsupportedFeatures)
+        assertTrue(invalidCard.embeddedLore.last().skipped)
+        assertFalse(chatContext(invalidCard, history).first().content.contains("fictional map"))
+        assertThrows(IllegalArgumentException::class.java) {
+            CharacterCards.editEmbeddedLore(source, 4, entry.copy(rules = entry.rules.copy(position = LorePosition.Outlet("{map}"))))
+        }
+    }
+
+    @Test
     fun authorsAdvancedEmbeddedRulesAndBookSettingsAcrossCardFormats() {
         val v2 = CharacterCards.create("Iona", "A fictional archivist.", "")
         val v3 = JSONObject(v2.decodeToString()).put("spec", "chara_card_v3").put("spec_version", "3.0")

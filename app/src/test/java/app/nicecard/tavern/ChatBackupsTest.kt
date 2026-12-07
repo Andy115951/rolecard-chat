@@ -430,7 +430,7 @@ class ChatBackupsTest {
               "extensions":{"position":7,"outlet_name":"fixture","triggers":["quiet"]}}]}}
         """.trimIndent().encodeToByteArray(), "Archive")
         val details = source.entries.single().details
-        assertNull(details.rules.position)
+        assertEquals(LorePosition.Outlet("fixture"), details.rules.position)
         val renamed = source.withEntry("0", details.copy(title = "Atlas"))
         val imported = JSONObject(renamed.original.decodeToString()).getJSONObject("entries").getJSONObject("0")
         assertEquals(7, imported.getInt("position"))
@@ -469,6 +469,63 @@ class ChatBackupsTest {
         assertFalse(chatContext(null, history, worldInfo = lore, userPersona = restored.userPersona).any { it.content == details.content })
         val invalid = details.copy(rules = rules.copy(position = LorePosition.InChat(-1, LoreRole.User)))
         assertThrows(IllegalArgumentException::class.java) { source.withEntry("0", invalid) }
+    }
+
+    @Test
+    fun placesWorldInfoAroundExamplesAndTheActiveAuthorsNoteAndExpandsOnlyReferencedOutlets() {
+        val world = WorldInfo.read("""
+            {"entries":{
+              "0":{"key":[],"constant":true,"comment":"Note start","position":2,"content":"The fictional garden opens."},
+              "1":{"key":[],"constant":true,"comment":"Note end","position":3,"content":"The gate shuts at sunset."},
+              "2":{"key":[],"constant":true,"comment":"Example start","position":5,"content":"Before the map."},
+              "3":{"key":[],"constant":true,"comment":"Example end","position":6,"content":"After the map."},
+              "4":{"key":[],"constant":true,"comment":"First map","position":7,"outletName":"Map","order":1,"content":"{{char}} holds the lantern."},
+              "5":{"key":[],"constant":true,"comment":"Second map","position":7,"outletName":"Map","order":2,"content":"{{user}} reads the sign."},
+              "6":{"key":[],"constant":true,"comment":"Unreferenced","position":7,"outletName":"Missing","content":"A private fictional map."}
+            }}
+        """.trimIndent().encodeToByteArray(), "Garden")
+        assertFalse(world.limited)
+        val archiveCard = CharacterCards.fromJson("""
+            {"spec":"chara_card_v2","spec_version":"2.0","data":{"name":"Iona","mes_example":"Card example.","system_prompt":"Before the atlas. {{outlet:: Map }} After the atlas."}}
+        """.trimIndent())
+        val note = AuthorNote("Remember the garden rules.", depth = 1, role = LoreRole.User, interval = 2)
+        val history = listOf(ChatTurn("user", "Which gate?"), ChatTurn("assistant", "The green one."))
+        val draft = "Where does it lead?"
+        val overrides = ChatPromptOverrides(examples = "Chat example.")
+        val prompt = ChatPrompt(
+            archiveCard, "Mira", world.lore, "", "", HistoryLength.Standard,
+            "Use the map. {{outlet::Map}} {{outlet::map}}", authorNote = note, promptOverrides = overrides,
+        )
+
+        val preview = prompt.preview(history, draft)
+        val system = preview.messages.first().content
+        assertTrue(system.startsWith("Before the atlas. Iona holds the lantern.\nMira reads the sign. After the atlas."))
+        assertTrue(system.contains("Example dialogue:\nBefore the map.\nChat example.\nAfter the map."))
+        val expectedNote = ChatTurn("user", "The fictional garden opens.\nRemember the garden rules.\nThe gate shuts at sunset.")
+        assertEquals(expectedNote, preview.messages[preview.messages.lastIndex - 1])
+        assertEquals(listOf("First map", "Second map", "Example start", "Example end", "Note start", "Note end").sorted(),
+            requireNotNull(preview.worldInfo).map(IncludedLore::title).sorted())
+        assertTrue(preview.messages.last().content.contains("Use the map. Iona holds the lantern.\nMira reads the sign."))
+        assertFalse(preview.messages.any { "{{outlet::" in it.content || "private fictional map" in it.content })
+        assertEquals(prompt.request(history + ChatTurn("user", draft)), preview.messages)
+
+        val paused = chatContext(null, history, worldInfo = world.lore, authorNote = note.copy(interval = 0))
+        assertEquals("Example dialogue:\nBefore the map.\nAfter the map.", paused.first().content)
+        assertFalse(paused.any { "garden opens" in it.content || "sunset" in it.content || "holds the lantern" in it.content })
+        val inSystem = chatContext(
+            null, history, worldInfo = world.lore, authorNote = note.copy(interval = 1, position = AuthorNotePosition.BeforePrompt),
+        )
+        assertTrue(inSystem.first().content.startsWith(expectedNote.content))
+
+        val restored = roundTrip(ChatBackup(null, history, worldInfo = world, authorNote = note, promptOverrides = overrides))
+        assertEquals(world.entries, restored.worldInfo?.entries)
+        val revised = world.withEntry("4", world.entries.first { it.id == "4" }.details.let {
+            it.copy(rules = it.rules.copy(position = LorePosition.Outlet("Atlas")))
+        })
+        val json = JSONObject(revised.original.decodeToString()).getJSONObject("entries").getJSONObject("4")
+        assertEquals(7, json.getInt("position"))
+        assertEquals("Atlas", json.getString("outletName"))
+        assertEquals(LorePosition.Outlet("Atlas"), WorldInfo.read(revised.original, "Garden").entries.first { it.id == "4" }.details.rules.position)
     }
 
     @Test

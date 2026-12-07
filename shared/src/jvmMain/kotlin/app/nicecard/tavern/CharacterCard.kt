@@ -28,7 +28,7 @@ object CharacterCards {
     private val pngSignature = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10)
     private val supportedLoreExtensions = setOf(
         "case_sensitive", "match_whole_words", "scan_depth", "selectiveLogic",
-        "exclude_recursion", "prevent_recursion", "delay_until_recursion", "position", "depth", "role", "triggers",
+        "exclude_recursion", "prevent_recursion", "delay_until_recursion", "position", "depth", "role", "outlet_name", "triggers",
     ) + embeddedLoreSources.keys
     private data class TextChunk(val start: Int, val payload: Int, val end: Int, val requireV3: Boolean)
     private data class PngLayout(val cards: List<TextChunk>, val assets: List<IntRange>, val endOffset: Int)
@@ -627,7 +627,7 @@ object CharacterCards {
                     secondaryRule = secondaryLoreRule(selectiveLogic),
                 )
                 val content = item.text("content")
-                val skipped = isV3 && (
+                val unsupportedText = isV3 && (
                     keyFormat.hasUnsupportedRegex(keywords, matching.caseSensitive) ||
                         content.lineSequence().any { it.trimStart().startsWith("@@") }
                 )
@@ -637,7 +637,7 @@ object CharacterCards {
                 val knownPosition = position.isEmpty() || position == "before_char" || position == "after_char"
                 val fallback = if (position == "after_char") LorePosition.AfterCharacter else LorePosition.BeforeCharacter
                 val placement = if (extensions != null && !extensions.isNull("position")) {
-                    extensions.sillyTavernLorePosition(fallback)
+                    extensions.sillyTavernLorePosition(fallback, outletKey = "outlet_name")
                 } else fallback.takeIf { knownPosition }
                 val rules = WorldInfoEntryRules(
                     position = placement,
@@ -648,6 +648,7 @@ object CharacterCards {
                     preventRecursion = extensions?.optBoolean("prevent_recursion") == true,
                     recursionDelayLevel = extensions?.readRecursionDelay("delay_until_recursion") ?: 0,
                 )
+                val skipped = unsupportedText || placement == null && extensions?.optInt("position") == 7
                 embeddedLore += EmbeddedLoreEntry(
                     index, title,
                     keywords, content, enabled, alwaysOn, skipped, rules, keyFormat,

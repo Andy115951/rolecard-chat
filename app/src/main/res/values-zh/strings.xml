@@ -313,6 +313,15 @@
     <string name="world_rules_position">插入位置</string>
     <string name="world_rules_before">角色设定之前</string>
     <string name="world_rules_after">角色设定之后</string>
+    <string name="world_rules_before_examples">示例对话之前</string>
+    <string name="world_rules_after_examples">示例对话之后</string>
+    <string name="world_rules_before_author_note">作者备注之前</string>
+    <string name="world_rules_after_author_note">作者备注之后</string>
+    <string name="world_rules_outlet">命名插槽</string>
+    <string name="world_rules_author_note_hint">当前会话的作者备注生效时带入。</string>
+    <string name="world_rules_outlet_name">插槽名称</string>
+    <string name="world_rules_outlet_hint">在主提示词或回复要求中写入 {{outlet::名称}}。</string>
+    <string name="world_rules_outlet_invalid">请输入不超过 80 个字符的名称，避免使用花括号或换行。</string>
     <string name="world_rules_in_chat">聊天记录中</string>
     <string name="world_rules_imported_position">保留导入的位置</string>
     <string name="world_rules_depth">插入深度</string>

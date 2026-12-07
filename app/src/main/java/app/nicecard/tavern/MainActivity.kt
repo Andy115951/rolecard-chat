@@ -2850,9 +2850,18 @@ private fun worldInfoLabels(): WorldInfoLabels {
                 placement = { context.getString(when (it) {
                     WorldInfoPlacement.Before -> R.string.world_rules_before
                     WorldInfoPlacement.After -> R.string.world_rules_after
+                    WorldInfoPlacement.BeforeExamples -> R.string.world_rules_before_examples
+                    WorldInfoPlacement.AfterExamples -> R.string.world_rules_after_examples
+                    WorldInfoPlacement.BeforeAuthorNote -> R.string.world_rules_before_author_note
+                    WorldInfoPlacement.AfterAuthorNote -> R.string.world_rules_after_author_note
+                    WorldInfoPlacement.Outlet -> R.string.world_rules_outlet
                     WorldInfoPlacement.InChat -> R.string.world_rules_in_chat
                     WorldInfoPlacement.Imported -> R.string.world_rules_imported_position
                 }) },
+                authorNoteHint = stringResource(R.string.world_rules_author_note_hint),
+                outletName = stringResource(R.string.world_rules_outlet_name),
+                outletHint = stringResource(R.string.world_rules_outlet_hint),
+                invalidOutlet = stringResource(R.string.world_rules_outlet_invalid),
                 depth = stringResource(R.string.world_rules_depth),
                 depthHint = stringResource(R.string.world_rules_depth_hint),
                 invalidDepth = stringResource(R.string.world_rules_invalid_depth, WorldInfo.MAX_INSERTION_DEPTH),

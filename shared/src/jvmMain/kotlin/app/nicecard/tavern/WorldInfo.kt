@@ -23,6 +23,7 @@ data class WorldInfoEntryDetails(
 private fun WorldInfoEntryRules.validFor(previous: WorldInfoEntryRules?): Boolean =
     (position != null || previous != null && previous.position == null) &&
         (position !is LorePosition.InChat || position.depth in 0..WorldInfo.MAX_INSERTION_DEPTH) &&
+        (position !is LorePosition.Outlet || position.validName) &&
         recursionDelayLevel >= 0 && matching.validFor(previous?.matching)
 
 private fun WorldInfoMatching.validFor(previous: WorldInfoMatching?): Boolean =
@@ -361,7 +362,12 @@ internal fun updateLoreRules(
         val position = when (updated.position) {
             LorePosition.BeforeCharacter -> 0
             LorePosition.AfterCharacter -> 1
+            LorePosition.BeforeAuthorNote -> 2
+            LorePosition.AfterAuthorNote -> 3
             is LorePosition.InChat -> 4
+            LorePosition.BeforeExamples -> 5
+            LorePosition.AfterExamples -> 6
+            is LorePosition.Outlet -> 7
             null -> error("A new placement must be supported")
         }
         standalone?.put("position", position)
@@ -371,6 +377,11 @@ internal fun updateLoreRules(
         if (atDepth != null) {
             standalone?.put("depth", atDepth.depth)?.put("role", atDepth.role.ordinal)
             extensions?.put("depth", atDepth.depth)?.put("role", atDepth.role.ordinal)
+        }
+        val outlet = updated.position as? LorePosition.Outlet
+        if (outlet != null) {
+            standalone?.put("outletName", outlet.name)
+            extensions?.put("outlet_name", outlet.name)
         }
     }
     standalone?.updateLoreSources(standaloneLoreSources, previous.matchSources, updated.matchSources)
@@ -468,19 +479,30 @@ internal fun JSONObject.sillyTavernTriggers(): Set<String> {
     return buildSet { repeat(triggers.length()) { add(triggers.optString(it)) } }
 }
 
-internal fun JSONObject.sillyTavernLorePosition(fallback: LorePosition): LorePosition? {
+internal fun JSONObject.sillyTavernLorePosition(
+    fallback: LorePosition,
+    outletKey: String = "outletName",
+): LorePosition? {
     if (isNull("position")) return fallback
     return when (optInt("position", -1)) {
         0 -> LorePosition.BeforeCharacter
         1 -> LorePosition.AfterCharacter
+        2 -> LorePosition.BeforeAuthorNote
+        3 -> LorePosition.AfterAuthorNote
         4 -> {
             val depth = if (isNull("depth")) 4 else optInt("depth", -1)
             val role = if (isNull("role")) LoreRole.System else LoreRole.entries.getOrNull(optInt("role", -1))
             if (depth in 0..WorldInfo.MAX_INSERTION_DEPTH && role != null) LorePosition.InChat(depth, role) else null
         }
+        5 -> LorePosition.BeforeExamples
+        6 -> LorePosition.AfterExamples
+        7 -> readLoreOutletName(outletKey)
         else -> null
     }
 }
+
+private fun JSONObject.readLoreOutletName(key: String): LorePosition.Outlet? =
+    (opt(key) as? String)?.trim()?.let { LorePosition.Outlet(it) }?.takeIf { it.validName }
 
 internal fun secondaryLoreRule(value: Int): LoreSecondaryRule = when (value) {
     1 -> LoreSecondaryRule.NotAll

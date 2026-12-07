@@ -3037,10 +3037,19 @@ private fun worldInfoLabels() = WorldInfoLabels(
                 when (it) {
                     WorldInfoPlacement.Before -> tr("Before character", "角色设定之前")
                     WorldInfoPlacement.After -> tr("After character", "角色设定之后")
+                    WorldInfoPlacement.BeforeExamples -> tr("Before examples", "示例对话之前")
+                    WorldInfoPlacement.AfterExamples -> tr("After examples", "示例对话之后")
+                    WorldInfoPlacement.BeforeAuthorNote -> tr("Before author’s note", "作者备注之前")
+                    WorldInfoPlacement.AfterAuthorNote -> tr("After author’s note", "作者备注之后")
+                    WorldInfoPlacement.Outlet -> tr("Named outlet", "命名插槽")
                     WorldInfoPlacement.InChat -> tr("In chat", "聊天记录中")
                     WorldInfoPlacement.Imported -> tr("Keep imported position", "保留导入的位置")
                 }
             },
+            authorNoteHint = tr("Included when this chat’s author’s note is active.", "当前会话的作者备注生效时带入。"),
+            outletName = tr("Outlet name", "插槽名称"),
+            outletHint = tr("Use {{outlet::Name}} in the main prompt or reply instructions.", "在主提示词或回复要求中写入 {{outlet::名称}}。"),
+            invalidOutlet = tr("Use up to 80 characters. Avoid braces and line breaks.", "请输入不超过 80 个字符的名称，避免使用花括号或换行。"),
             depth = tr("Insertion depth", "插入深度"),
             depthHint = tr("0 goes after the latest message. 1 goes before it.", "0 在最新消息之后，1 在它之前。"),
             invalidDepth = tr("Enter a whole number from 0 to ${WorldInfo.MAX_INSERTION_DEPTH}.", "请输入 0 到 ${WorldInfo.MAX_INSERTION_DEPTH} 之间的整数。"),

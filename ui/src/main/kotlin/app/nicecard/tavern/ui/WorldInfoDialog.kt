@@ -18,6 +18,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -123,13 +127,19 @@ internal data class WorldInfoMatchingLabels(
     val condition: (LoreSecondaryRule) -> String,
 )
 
-internal enum class WorldInfoPlacement { Before, After, InChat, Imported }
+internal enum class WorldInfoPlacement {
+    Before, After, InChat, BeforeExamples, AfterExamples, BeforeAuthorNote, AfterAuthorNote, Outlet, Imported,
+}
 
 internal data class WorldInfoRuleLabels(
     val show: String,
     val hide: String,
     val position: String,
     val placement: (WorldInfoPlacement) -> String,
+    val authorNoteHint: String,
+    val outletName: String,
+    val outletHint: String,
+    val invalidOutlet: String,
     val depth: String,
     val depthHint: String,
     val invalidDepth: String,
@@ -149,6 +159,49 @@ internal data class WorldInfoRuleLabels(
     val invalidRecursionDelay: String,
     val recursionDelayExcluded: String,
 )
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LorePlacementMenu(
+    selected: WorldInfoPlacement,
+    includeImported: Boolean,
+    labels: WorldInfoRuleLabels,
+    enabled: Boolean,
+    modifier: Modifier,
+    onSelect: (WorldInfoPlacement) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val attachesToNote = selected == WorldInfoPlacement.BeforeAuthorNote || selected == WorldInfoPlacement.AfterAuthorNote
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = enabled && it },
+        modifier = modifier,
+    ) {
+        OutlinedTextField(
+            value = labels.placement(selected),
+            onValueChange = {},
+            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled).fillMaxWidth(),
+            enabled = enabled,
+            readOnly = true,
+            singleLine = true,
+            label = { Text(labels.position) },
+            supportingText = if (attachesToNote) ({ Text(labels.authorNoteHint) }) else null,
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+        )
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            for (choice in WorldInfoPlacement.entries) {
+                if (choice == WorldInfoPlacement.Imported && !includeImported) continue
+                DropdownMenuItem(
+                    text = { Text(labels.placement(choice)) },
+                    onClick = {
+                        expanded = false
+                        onSelect(choice)
+                    },
+                )
+            }
+        }
+    }
+}
 
 @Composable
 internal fun WorldInfoDialog(
@@ -419,8 +472,16 @@ internal fun WorldInfoEntryDialog(
             LorePosition.BeforeCharacter -> WorldInfoPlacement.Before
             LorePosition.AfterCharacter -> WorldInfoPlacement.After
             is LorePosition.InChat -> WorldInfoPlacement.InChat
+            LorePosition.BeforeExamples -> WorldInfoPlacement.BeforeExamples
+            LorePosition.AfterExamples -> WorldInfoPlacement.AfterExamples
+            LorePosition.BeforeAuthorNote -> WorldInfoPlacement.BeforeAuthorNote
+            LorePosition.AfterAuthorNote -> WorldInfoPlacement.AfterAuthorNote
+            is LorePosition.Outlet -> WorldInfoPlacement.Outlet
             null -> WorldInfoPlacement.Imported
         })
+    }
+    var outletName by rememberSaveable(entry?.id) {
+        mutableStateOf((rules.position as? LorePosition.Outlet)?.name.orEmpty())
     }
     var depth by rememberSaveable(entry?.id) { mutableStateOf(initialDepth?.depth?.toString() ?: "4") }
     var role by rememberSaveable(entry?.id) { mutableStateOf(initialDepth?.role ?: LoreRole.System) }
@@ -449,8 +510,14 @@ internal fun WorldInfoEntryDialog(
         WorldInfoPlacement.Before -> LorePosition.BeforeCharacter
         WorldInfoPlacement.After -> LorePosition.AfterCharacter
         WorldInfoPlacement.InChat -> LorePosition.InChat(depthValue ?: -1, role)
+        WorldInfoPlacement.BeforeExamples -> LorePosition.BeforeExamples
+        WorldInfoPlacement.AfterExamples -> LorePosition.AfterExamples
+        WorldInfoPlacement.BeforeAuthorNote -> LorePosition.BeforeAuthorNote
+        WorldInfoPlacement.AfterAuthorNote -> LorePosition.AfterAuthorNote
+        WorldInfoPlacement.Outlet -> LorePosition.Outlet(outletName.trim())
         WorldInfoPlacement.Imported -> null
     }
+    val invalidOutlet = position is LorePosition.Outlet && !position.validName
     val currentRules = WorldInfoEntryRules(
         position,
         sources.toSet(),
@@ -562,12 +629,23 @@ internal fun WorldInfoEntryDialog(
                 if (showRules) {
                     val ruleLabels = labels.rules
                     val anchor = remember { BringIntoViewRequester() }
-                    Text(ruleLabels.position, Modifier.bringIntoViewRequester(anchor), style = MaterialTheme.typography.titleSmall)
-                    LaunchedEffect(Unit) { anchor.bringIntoView() }
-                    OptionChips(
-                        WorldInfoPlacement.entries.filter { it != WorldInfoPlacement.Imported || rules.position == null },
-                        !saving, ruleLabels.placement, { it == placement }, { placement = it },
+                    LorePlacementMenu(
+                        selected = placement,
+                        includeImported = rules.position == null,
+                        labels = ruleLabels,
+                        enabled = !saving,
+                        modifier = Modifier.bringIntoViewRequester(anchor),
+                        onSelect = { placement = it },
                     )
+                    LaunchedEffect(Unit) { anchor.bringIntoView() }
+                    if (placement == WorldInfoPlacement.Outlet) {
+                        OutlinedTextField(
+                            outletName, { outletName = it }, Modifier.fillMaxWidth(), enabled = !saving, singleLine = true,
+                            label = { Text(ruleLabels.outletName) },
+                            supportingText = { Text(if (invalidOutlet && outletName.isNotEmpty()) ruleLabels.invalidOutlet else ruleLabels.outletHint) },
+                            isError = invalidOutlet && outletName.isNotEmpty(),
+                        )
+                    }
                     if (placement == WorldInfoPlacement.InChat) {
                         OutlinedTextField(
                             depth, { depth = it }, Modifier.fillMaxWidth(), enabled = !saving, singleLine = true,

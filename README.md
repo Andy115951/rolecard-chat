@@ -120,6 +120,10 @@ Standalone world books support regular expressions in primary and secondary keyw
 
 In an entry’s **Advanced rules**, use **Recursion delay level** to start checking it during recursive scanning. Lower levels are checked first. Leave the field blank or enter `0` for normal matching. Enable recursive scanning in the book and allow the entry to be triggered by other entries. Standalone and card world info preserve this rule when imported, edited, or exported. [SillyTavern recursive scanning](https://docs.sillytavern.app/usage/core-concepts/worldinfo/#recursive-scanning)
 
+Under **Advanced rules → Insert entry**, you can put an entry before or after example dialogue or the chat’s author’s note. Note placements follow the note’s own frequency, insertion depth, and message role.
+
+Choose **Named outlet** to give an entry a name, then use `{{outlet::Name}}` in the main system prompt or reply instructions. Matching entries for that name appear in insertion order. Outlet names are case-sensitive. Use **Request preview** to see the resulting text. Standalone and card world books preserve these placements when imported and exported. [SillyTavern world info placement](https://docs.sillytavern.app/usage/core-concepts/worldinfo/#insertion-position)
+
 In a character chat, open **World info → Card world info** to add, search, or read entries embedded in its character card. Choose an entry to edit its title, main keywords, text, or activation settings. Open **Matching rules** when adding or editing an entry to set the scan count, whole-word and case-sensitive matching, or a secondary keyword condition. Use **Edit entry → Remove entry** to remove it after confirmation. The changes apply to this chat’s card copy and are included in card exports, conversation branches, and ZIP backups.
 
 In **Card world info**, use **Book settings** to set the card book’s default scan count and recursive scanning. Open an entry’s **Advanced rules** to set its insertion position and message role, additional keyword sources, chat actions, and recursion rules. The same controls are available when you open a saved card’s world info from **Characters**.

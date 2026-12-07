@@ -313,6 +313,15 @@
     <string name="world_rules_position">Insert entry</string>
     <string name="world_rules_before">Before character</string>
     <string name="world_rules_after">After character</string>
+    <string name="world_rules_before_examples">Before examples</string>
+    <string name="world_rules_after_examples">After examples</string>
+    <string name="world_rules_before_author_note">Before author’s note</string>
+    <string name="world_rules_after_author_note">After author’s note</string>
+    <string name="world_rules_outlet">Named outlet</string>
+    <string name="world_rules_author_note_hint">Included when this chat’s author’s note is active.</string>
+    <string name="world_rules_outlet_name">Outlet name</string>
+    <string name="world_rules_outlet_hint">Use {{outlet::Name}} in the main prompt or reply instructions.</string>
+    <string name="world_rules_outlet_invalid">Use up to 80 characters. Avoid braces and line breaks.</string>
     <string name="world_rules_in_chat">In chat</string>
     <string name="world_rules_imported_position">Keep imported position</string>
     <string name="world_rules_depth">Insertion depth</string>
