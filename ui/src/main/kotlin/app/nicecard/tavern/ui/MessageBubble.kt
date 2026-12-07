@@ -20,9 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,10 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import app.nicecard.tavern.MessageBlock
-import app.nicecard.tavern.MessageMarkdown
 import app.nicecard.tavern.MessageStyle
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 data class MessageSpeechAction(val label: String, val perform: () -> Unit)
 
@@ -280,17 +275,7 @@ internal fun FormattedReply(
     copyLabel: String = "",
     chooseLink: ((String) -> Unit)? = null,
 ) {
-    val blocks by key(content) {
-        produceState(listOf<MessageBlock>(MessageBlock.Text(content))) {
-            value = withContext(Dispatchers.Default) {
-                try {
-                    MessageMarkdown.render(content)
-                } catch (_: RuntimeException) {
-                    listOf(MessageBlock.Text(content))
-                }
-            }
-        }
-    }
+    val blocks = rememberMessageBlocks(content)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (block in blocks) when (block) {
             is MessageBlock.Text -> StyledMessageText(block, chooseLink)

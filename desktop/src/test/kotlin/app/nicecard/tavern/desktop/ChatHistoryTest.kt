@@ -21,16 +21,23 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.nicecard.tavern.ChatReadingPosition
 import app.nicecard.tavern.ConnectionProfiles
+import app.nicecard.tavern.MessageBlock
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ChatHeaderIdentity
 import app.nicecard.tavern.ui.ChatHistory
+import app.nicecard.tavern.ui.ChatMarkdownCache
 import app.nicecard.tavern.ui.ChatModelLabels
 import app.nicecard.tavern.ui.ChatModelPicker
 import app.nicecard.tavern.ui.rememberChatDisplayState
+import app.nicecard.tavern.ui.rememberMessageBlocks
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -84,6 +91,76 @@ class ChatHistoryTest {
         } finally {
             scene.close()
         }
+    }
+
+    @Test
+    fun returningToARenderedReplyUsesItsFormattingImmediately() = runBlocking {
+        val list = LazyListState()
+        var reply by mutableStateOf("# The fictional atlas")
+        val seen = mutableListOf<List<MessageBlock>>()
+        val scene = ImageComposeScene(400, 600, coroutineContext = Dispatchers.Unconfined) {
+            MaterialTheme {
+                ChatHistory(
+                    state = list, sendingOrReplying = false, messageCount = 90, recordReadingPosition = false,
+                    saveReadingPosition = {}, jumpLabel = "Jump to latest", verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(90, key = { 89 - it }) { index ->
+                        if (index == 2) {
+                            val blocks = rememberMessageBlocks(reply)
+                            Text((blocks.single() as MessageBlock.Text).content)
+                            SideEffect { seen.add(blocks) }
+                        } else Text("Fictional message $index", Modifier.height(48.dp))
+                    }
+                }
+            }
+        }
+        fun draw() = repeat(3) { scene.render().close() }
+        suspend fun awaitHeading(text: String): List<MessageBlock> = withTimeout(3_000) {
+            val expected = listOf(MessageBlock.Text(text, heading = true))
+            draw()
+            while (seen.lastOrNull() != expected) {
+                delay(10)
+                draw()
+            }
+            seen.last()
+        }
+
+        try {
+            val fullFormatting = awaitHeading("The fictional atlas")
+            list.requestScrollToItem(55)
+            draw()
+            assertTrue(list.layoutInfo.visibleItemsInfo.none { it.key == 87 })
+            seen.clear()
+
+            list.requestScrollToItem(0)
+            draw()
+            assertSame(fullFormatting, seen.first())
+
+            seen.clear()
+            reply = "# An updated fictional atlas"
+            awaitHeading("An updated fictional atlas")
+            assertTrue(seen.none { it === fullFormatting })
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test
+    fun markdownCacheEvictsTheLeastRecentlySeenRepliesWhenTheTextBudgetIsFull() {
+        val cache = ChatMarkdownCache()
+        val source = (0..8).map { "Fictional message $it".padEnd(32 * 1024, 'a') }
+        val blocks = listOf(MessageBlock.Text("Fictional formatted reply."))
+        source.take(8).forEach { cache.put(it, blocks) }
+        assertSame(blocks, cache[source[0]])
+
+        cache.put(source[8], blocks)
+        assertNull(cache[source[1]])
+        assertSame(blocks, cache[source[0]])
+        assertSame(blocks, cache[source[8]])
+
+        val oversized = source[8] + "a"
+        cache.put(oversized, blocks)
+        assertNull(cache[oversized])
     }
 
     @Test

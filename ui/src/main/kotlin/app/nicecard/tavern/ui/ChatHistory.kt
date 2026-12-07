@@ -14,9 +14,11 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
@@ -67,6 +69,7 @@ internal fun ChatHistory(
     content: LazyListScope.() -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val markdown = remember(state) { ChatMarkdownCache() }
     val currentMessageCount by rememberUpdatedState(messageCount)
     val savePosition by rememberUpdatedState(saveReadingPosition)
     LaunchedEffect(state, recordReadingPosition) {
@@ -86,15 +89,17 @@ internal fun ChatHistory(
         if (sendingOrReplying) state.scrollToItem(0)
     }
     Box(modifier) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            state = state,
-            reverseLayout = true,
-            verticalArrangement = verticalArrangement,
-        ) {
-            // Keep the newest edge anchored as the streaming row is replaced by a saved reply.
-            item(key = "latest-edge") { Spacer(Modifier.height(4.dp)) }
-            content()
+        CompositionLocalProvider(LocalChatMarkdownCache provides markdown) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                state = state,
+                reverseLayout = true,
+                verticalArrangement = verticalArrangement,
+            ) {
+                // Keep the newest edge anchored as the streaming row is replaced by a saved reply.
+                item(key = "latest-edge") { Spacer(Modifier.height(4.dp)) }
+                content()
+            }
         }
         if (showJumpToLatest && state.canScrollBackward) {
             FilledTonalButton(
