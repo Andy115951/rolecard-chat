@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -205,6 +206,8 @@ import app.nicecard.tavern.ui.ModelCatalogPicker
 import app.nicecard.tavern.ui.rememberConnectionFormValidation
 import app.nicecard.tavern.ui.rememberChatMessageMatches
 import app.nicecard.tavern.ui.ConversationActionsMenu
+import app.nicecard.tavern.ui.ConversationMenuAction
+import app.nicecard.tavern.ui.ConversationOverflowMenu
 import app.nicecard.tavern.ui.ChatGroupFilter
 import app.nicecard.tavern.ui.ChatGroupLabels
 import app.nicecard.tavern.ui.ChatGroupToolsDialog
@@ -948,69 +951,71 @@ private fun HomeScreen(
             val matching = conversations.filter {
                 it.id in messageMatches || it.title.ifBlank { fallback }.contains(term, ignoreCase = true)
             }
-            val compactHeight = LocalConfiguration.current.screenHeightDp < 480
+            val groupChat = stringResource(R.string.new_group_chat)
+            val create = stringResource(R.string.create_character)
+            val importCharacter = stringResource(R.string.import_card)
+            val importChat = stringResource(R.string.import_history)
+            val export = stringResource(R.string.export_library)
+            val batchArchive = stringResource(if (archivedOnly) R.string.restore_chats else R.string.archive_chats)
+            val canBatchArchive = state.conversations.any { it.isArchived == archivedOnly }
+            val compactHeight = LocalConfiguration.current.screenHeightDp.dp < CompactChatHeight
             val actions: @Composable (Modifier) -> Unit = { modifier ->
-                ChatEntryActions(
-                    tavern::startPlainChat,
-                    { newGroupOpen = true },
-                    createCharacter,
-                    pickCard,
-                    pickHistory,
-                    enabled = interactive,
-                    modifier = modifier.fillMaxWidth().padding(vertical = 12.dp),
-                    characters = characters,
-                )
+                Row(
+                    modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Button(
+                        onClick = tavern::startPlainChat,
+                        enabled = interactive,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                    ) { Text(stringResource(R.string.new_chat)) }
+                    characters()
+                    ConversationOverflowMenu(
+                        description = stringResource(R.string.conversation_list_actions),
+                        enabled = interactive,
+                        actions = buildList {
+                            add(ConversationMenuAction(groupChat) { newGroupOpen = true })
+                            add(ConversationMenuAction(create, createCharacter))
+                            add(ConversationMenuAction(importCharacter, pickCard))
+                            add(ConversationMenuAction(importChat, pickHistory))
+                            add(ConversationMenuAction(export) { libraryExportOpen = true })
+                            if (canBatchArchive) add(ConversationMenuAction(batchArchive) {
+                                batchArchiveDestination = !archivedOnly
+                            })
+                        },
+                    )
+                }
             }
+            if (!compactHeight) actions(Modifier.padding(horizontal = 24.dp).padding(top = 8.dp))
             LazyColumn(
                 Modifier.weight(1f).padding(horizontal = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
             ) {
+                if (compactHeight) item { actions(Modifier) }
                 item {
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            stringResource(if (archivedOnly) R.string.archived_chats else R.string.home_title),
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif),
-                        )
-                        if (archivedOnly || state.conversations.any { it.isArchived }) {
-                            TextButton(onClick = toggleArchived, enabled = state.canSwitchChats, modifier = Modifier.heightIn(min = 48.dp)) {
-                                Text(stringResource(if (archivedOnly) R.string.view_chats else R.string.view_archived))
-                            }
-                        }
-                    }
+                    ConversationSearchField(
+                        search, changeSearch, stringResource(R.string.search_chats), stringResource(R.string.clear_search),
+                    )
+                }
+                item {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (state.conversations.isNotEmpty()) ChatGroupFilter(
-                            selectedGroup, groupLabels, interactive,
-                        ) { groupToolsOpen = true }
+                        ChatGroupFilter(selectedGroup, groupLabels, interactive) { groupToolsOpen = true }
+                        if (archivedOnly || state.conversations.any { it.isArchived }) FilterChip(
+                            selected = archivedOnly,
+                            onClick = toggleArchived,
+                            label = { Text(stringResource(R.string.view_archived)) },
+                            enabled = state.canSwitchChats,
+                        )
                         if (draftsOnly || scopedChats.any { it.id in state.draftChats }) FilterChip(
                             selected = draftsOnly,
                             onClick = { changeDraftFilter(!draftsOnly) },
                             label = { Text(stringResource(R.string.chats_with_drafts)) },
                             enabled = state.canSwitchChats,
                         )
-                        if (state.conversations.any { it.isArchived == archivedOnly }) TextButton(
-                            onClick = { batchArchiveDestination = !archivedOnly },
-                            enabled = interactive,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Text(stringResource(if (archivedOnly) R.string.restore_chats else R.string.archive_chats))
-                        }
-                        TextButton(
-                            onClick = { libraryExportOpen = true },
-                            enabled = interactive,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) { Text(stringResource(R.string.export_library)) }
                     }
-                }
-                if (!archivedOnly && compactHeight) item { actions(Modifier) }
-                if (!archivedOnly || state.conversations.any { it.isArchived }) item {
-                    ConversationSearchField(
-                        search, changeSearch, stringResource(R.string.search_chats), stringResource(R.string.clear_search),
-                    )
                 }
                 if (results == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 if (results?.isFailure == true) item {
@@ -1096,7 +1101,6 @@ private fun HomeScreen(
                     }
                 }
             }
-            if (!archivedOnly && !compactHeight) actions(Modifier.padding(horizontal = 24.dp))
         }
     }
     batchArchiveDestination?.let { archived ->

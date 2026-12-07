@@ -198,6 +198,8 @@ Finished replies display headings, emphasis, lists, quotes, and code. Select a p
 
 Choose **Message actions → Translate message**, pick a language, and select **Translate**. This sends only that message’s text to the model configured for the chat. Switch between the original and the translation, or choose **Copy translation**. The original stays in your conversation.
 
+When the conversation list has chats, **New chat** and **Characters** sit above the list. Open **⋯ (More chat actions)** beside them to start a group, create a character, or import, export, and move chats in bulk. The home screen shows the starting options directly before you save your first chat.
+
 Search the conversation list by title or message text. A matching conversation shows its newest matching message and opens at that message. Search from the main list to include archived chats. They are marked and grouped after regular results. Open **Archived** to limit the search to archived chats. Free chats use a short excerpt of the first message you send as their default title.
 
 Open the **⋯** menu beside a chat to rename, pin, unpin, or archive it directly from the list. Pinning keeps the conversation above your other chats. The menu also works in search results and offers **Move to chats** for archived conversations.
@@ -214,7 +216,7 @@ Each chat remembers where you stopped reading on this device. Reopen the chat to
 
 Use **More → Archive chat** to move a conversation out of the main list. Open **Archived** to find and continue it, or choose **More → Move to chats** to bring it back. A pinned chat stays pinned when you archive it or move it back. An imported ZIP opens as a regular chat.
 
-To move several conversations, choose **Archive chats** in the regular list or **Move chats to list** under **Archived**. Search by title and select the conversations to move. Changing the search keeps your selections. The move preserves each chat’s messages, draft, pin, and activity time.
+To move several conversations, open **⋯ (More chat actions)** and choose **Archive chats** in the regular list or **Move chats to list** under **Archived**. Search by title and select the conversations to move. Changing the search keeps your selections. The move preserves each chat’s messages, draft, pin, and activity time.
 
 To remove a chat from this device, open it under **Archived**, choose **More → Delete permanently**, and confirm. This deletes that conversation and its draft. You can still open a ZIP you exported earlier.
 

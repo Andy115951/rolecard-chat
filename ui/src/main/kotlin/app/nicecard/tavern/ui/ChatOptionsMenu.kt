@@ -52,21 +52,27 @@ internal fun ConversationActionsMenu(
     onTogglePin: () -> Unit,
     onToggleArchive: () -> Unit,
 ) {
+    ConversationOverflowMenu(
+        description,
+        enabled,
+        listOf(
+            ConversationMenuAction(label(ChatOption.Rename), onRename),
+            ConversationMenuAction(groupLabel, onMoveToGroup),
+            ConversationMenuAction(label(ChatOption.TogglePin), onTogglePin),
+            ConversationMenuAction(label(ChatOption.ToggleArchive), onToggleArchive),
+        ),
+    )
+}
+
+internal data class ConversationMenuAction(val title: String, val select: () -> Unit)
+
+@Composable
+internal fun ConversationOverflowMenu(
+    description: String,
+    enabled: Boolean,
+    actions: List<ConversationMenuAction>,
+) {
     var expanded by remember { mutableStateOf(false) }
-
-    @Composable
-    fun Item(title: String, action: () -> Unit) {
-        DropdownMenuItem(
-            text = { Text(title) },
-            enabled = enabled,
-            modifier = Modifier.heightIn(min = 48.dp),
-            onClick = {
-                expanded = false
-                action()
-            },
-        )
-    }
-
     Box {
         IconButton(
             onClick = { expanded = true },
@@ -76,10 +82,17 @@ internal fun ConversationActionsMenu(
             Text("⋯", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.headlineSmall)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            Item(label(ChatOption.Rename), onRename)
-            Item(groupLabel, onMoveToGroup)
-            Item(label(ChatOption.TogglePin), onTogglePin)
-            Item(label(ChatOption.ToggleArchive), onToggleArchive)
+            actions.forEach { action ->
+                DropdownMenuItem(
+                    text = { Text(action.title) },
+                    enabled = enabled,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    onClick = {
+                        expanded = false
+                        action.select()
+                    },
+                )
+            }
         }
     }
 }

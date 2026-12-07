@@ -1,6 +1,5 @@
 <resources>
     <string name="app_name">NiceCard Tavern</string>
-    <string name="home_title">Your conversations</string>
     <string name="empty_title">What’s on your mind?</string>
     <string name="empty_hint">Start a free chat, create a character, or import a card.</string>
     <string name="new_chat">New chat</string>
@@ -117,6 +116,7 @@
     <string name="clear_search">Clear</string>
     <string name="no_matching_chats">No matching chats. Try another word or phrase.</string>
     <string name="error_search_chats">Couldn’t search messages.</string>
+    <string name="conversation_list_actions">More chat actions</string>
     <string name="conversation_actions">Chat actions for %1$s</string>
     <string name="chat_groups">Chat groups</string>
     <string name="all_chat_groups">All groups</string>

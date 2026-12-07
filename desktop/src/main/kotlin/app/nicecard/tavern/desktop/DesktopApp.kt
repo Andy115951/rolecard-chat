@@ -206,6 +206,8 @@ import app.nicecard.tavern.ui.CharacterCardInfoLabels
 import app.nicecard.tavern.ui.CharacterLabels
 import app.nicecard.tavern.ui.CharacterNoteLabels
 import app.nicecard.tavern.ui.ConversationActionsMenu
+import app.nicecard.tavern.ui.ConversationMenuAction
+import app.nicecard.tavern.ui.ConversationOverflowMenu
 import app.nicecard.tavern.ui.ChatGroupFilter
 import app.nicecard.tavern.ui.ChatGroupLabels
 import app.nicecard.tavern.ui.ChatGroupToolsDialog
@@ -408,6 +410,41 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState, replyText: 
         archivedOnly = false
     }
     val startChat: () -> Unit = { showNewChat(); tavern.newChat() }
+    val listActions = buildList {
+        add(ConversationMenuAction(tr("New group chat", "新建群聊")) { newGroupOpen = true })
+        add(ConversationMenuAction(tr("Create character", "创建角色")) { showCreateCharacter = true })
+        add(ConversationMenuAction(tr("Import character card", "导入角色卡")) {
+            chooseFile(tr("Import character card", "导入角色卡"), characterCardFilter())?.let {
+                showNewChat()
+                tavern.importCard(it)
+            }
+        })
+        add(ConversationMenuAction(tr("Import chat or backup", "导入聊天或备份")) {
+            val files = choosePaths(
+                tr("Import chat or backup", "导入聊天或备份"),
+                FileNameExtensionFilter(tr("Chat files (ZIP, JSONL)", "聊天文件（ZIP、JSONL）"), "zip", "jsonl"),
+                multiple = true,
+            )
+            tavern.importConversations(files) {
+                search = ""
+                showNewChat()
+            }
+        })
+        if (state.sessions.isNotEmpty() || state.hasSavedCharacters || state.savedUserRoles.isNotEmpty() ||
+            state.hasSavedGenerationPresets || state.hasSavedWorldBooks || state.savedQuickPhrases.isNotEmpty()
+        ) {
+            add(ConversationMenuAction(tr("Export library backup", "导出资料库备份")) {
+                if (state.sessions.isEmpty()) exportLibrary(null) else libraryExportOpen = true
+            })
+        }
+        if (state.sessions.any { it.isArchived == archivedOnly }) {
+            val title = if (archivedOnly) tr("Move chats to list", "批量移回") else tr("Archive chats", "批量归档")
+            add(ConversationMenuAction(title) {
+                batchArchiveError = null
+                batchArchiveDestination = !archivedOnly
+            })
+        }
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 720.dp
         val compactChatHeight = maxHeight < CompactChatHeight
@@ -430,14 +467,22 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState, replyText: 
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Button(onClick = startChat, enabled = interactive, modifier = Modifier.weight(1f)) {
-                            Text(tr("New chat", "开始聊天"))
-                        }
+                        Button(
+                            onClick = startChat,
+                            enabled = interactive,
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp),
+                        ) { Text(tr("New chat", "开始聊天")) }
                         TextButton(
                             onClick = { characterLibraryOpen = true },
                             enabled = interactive,
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) { Text(tr("Characters", "角色库")) }
+                        if (state.sessions.isNotEmpty()) ConversationOverflowMenu(
+                            description = tr("More chat actions", "更多会话操作"),
+                            enabled = interactive,
+                            actions = listActions,
+                        )
                         if (characterLibraryOpen) CharacterLibraryPicker(
                             labels = CharacterLibraryLabels(
                                 title = tr("Characters", "角色库"),
@@ -582,49 +627,14 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState, replyText: 
                             close = { characterLibraryOpen = false },
                         )
                     }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(onClick = { newGroupOpen = true }, enabled = interactive) {
-                            Text(tr("New group chat", "新建群聊"))
+                    if (state.sessions.isEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listActions.forEach { action ->
+                            TextButton(
+                                onClick = action.select,
+                                enabled = interactive,
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) { Text(action.title) }
                         }
-                        TextButton(onClick = { showCreateCharacter = true }, enabled = interactive) {
-                            Text(tr("Create character", "创建角色"))
-                        }
-                    }
-                    TextButton(
-                        onClick = {
-                            chooseFile(
-                                tr("Import character card", "导入角色卡"),
-                                characterCardFilter(),
-                            )?.let {
-                                showNewChat()
-                                tavern.importCard(it)
-                            }
-                        },
-                        enabled = interactive,
-                    ) { Text(tr("Import character card", "导入角色卡")) }
-                    TextButton(
-                        onClick = {
-                            val files = choosePaths(
-                                tr("Import chat or backup", "导入聊天或备份"),
-                                FileNameExtensionFilter(tr("Chat files (ZIP, JSONL)", "聊天文件（ZIP、JSONL）"), "zip", "jsonl"),
-                                multiple = true,
-                            )
-                            tavern.importConversations(files) {
-                                search = ""
-                                showNewChat()
-                            }
-                        },
-                        enabled = interactive,
-                    ) { Text(tr("Import chat or backup", "导入聊天或备份")) }
-                    if (state.sessions.isNotEmpty() || state.hasSavedCharacters || state.savedUserRoles.isNotEmpty() ||
-                        state.hasSavedGenerationPresets || state.hasSavedWorldBooks || state.savedQuickPhrases.isNotEmpty()
-                    ) {
-                        TextButton(
-                            onClick = {
-                                if (state.sessions.isEmpty()) exportLibrary(null) else libraryExportOpen = true
-                            },
-                            enabled = interactive,
-                        ) { Text(tr("Export library backup", "导出资料库备份")) }
                     }
                     if (!wide && state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     HorizontalDivider()
@@ -635,6 +645,9 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState, replyText: 
                             state.sessions, archivedOnly, searching, SessionSummary::isArchived, SessionSummary::isPinned,
                         ).filter { matchesConversationGroup(it.chatGroup, selectedGroup) }
                     }
+                    if (state.sessions.isNotEmpty() && (!archivedOnly || state.sessions.any { it.isArchived })) {
+                        ConversationSearchField(search, { search = it }, tr("Search chats and messages", "搜索会话和消息"), tr("Clear", "清除"))
+                    }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (state.sessions.isNotEmpty()) ChatGroupFilter(
                             selectedGroup, groupLabels, interactive,
@@ -643,23 +656,14 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState, replyText: 
                             selected = archivedOnly,
                             onClick = { archivedOnly = !archivedOnly; search = "" },
                             label = { Text(tr("Archived", "已归档")) },
+                            enabled = state.canSwitchChats,
                         )
                         if (draftsOnly || scopedChats.any { it.id in state.draftChats }) FilterChip(
                             selected = draftsOnly,
                             onClick = { draftsOnly = !draftsOnly },
                             label = { Text(tr("Has draft", "有草稿")) },
-                            enabled = interactive,
+                            enabled = state.canSwitchChats,
                         )
-                        if (state.sessions.any { it.isArchived == archivedOnly }) TextButton(
-                            onClick = {
-                                batchArchiveError = null
-                                batchArchiveDestination = !archivedOnly
-                            },
-                            enabled = interactive,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Text(if (archivedOnly) tr("Move chats to list", "批量移回") else tr("Archive chats", "批量归档"))
-                        }
                     }
                     val conversations = remember(scopedChats, draftsOnly, state.draftChats) {
                         if (draftsOnly) scopedChats.filter { it.id in state.draftChats } else scopedChats
@@ -669,9 +673,6 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState, replyText: 
                     val messageMatches = results?.getOrNull().orEmpty()
                     val matching = conversations.filter {
                         it.id in messageMatches || sessionTitle(it).contains(term, ignoreCase = true)
-                    }
-                    if (state.sessions.isNotEmpty() && (!archivedOnly || state.sessions.any { it.isArchived })) {
-                        ConversationSearchField(search, { search = it }, tr("Search chats and messages", "搜索会话和消息"), tr("Clear", "清除"))
                     }
                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (results == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
