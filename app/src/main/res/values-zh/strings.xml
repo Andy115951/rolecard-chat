@@ -814,6 +814,12 @@
     <string name="remove_message_bookmark">取消收藏</string>
     <string name="exclude_from_model_context">不发给模型</string>
     <string name="include_in_model_context">重新纳入上下文</string>
+    <string name="manage_message_context">管理消息上下文</string>
+    <string name="message_context_hint">调整发给模型的内容。消息仍保留在会话中。</string>
+    <string name="only_excluded_messages">仅看已排除</string>
+    <string name="exclude_selected_from_context">不发给模型（%1$d）</string>
+    <string name="include_selected_in_context">重新纳入（%1$d）</string>
+    <string name="error_message_context">无法更新消息上下文。</string>
     <string name="excluded_from_model_context">模型不可见</string>
     <string name="message_bookmarked">已收藏</string>
     <string name="bookmarks_memory_title">从收藏加入记忆</string>

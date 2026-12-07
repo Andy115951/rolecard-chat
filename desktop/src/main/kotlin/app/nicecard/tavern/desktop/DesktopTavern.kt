@@ -1669,14 +1669,24 @@ internal class DesktopTavern(
     }
 
     fun setMessageExcluded(index: Int, excluded: Boolean): Job? {
-        val session = state.value.active ?: return null
-        val turn = session.backup.turns.getOrNull(index) ?: return null
-        if (turn.excludedFromContext == excluded) return null
-        return work(tr("Couldn’t save the conversation.", "无法保存会话。")) {
-            val turns = session.backup.turns.toMutableList()
-            turns[index] = turn.copy(excludedFromContext = excluded)
-            val saved = withContext(Dispatchers.IO) { storage.save(session, session.backup.copy(turns = turns)) }
+        val chatId = state.value.active?.summary?.id ?: return null
+        return setMessagesExcluded(chatId, setOf(index), excluded)
+    }
+
+    fun setMessagesExcluded(chatId: UUID, indices: Set<Int>, excluded: Boolean, onSaved: () -> Unit = {}): Job? {
+        val session = state.value.active?.takeIf { it.summary.id == chatId } ?: return null
+        val turns = session.backup.turns
+        if (indices.isEmpty() || indices.any { it !in turns.indices }) return null
+        val changed = indices.filterTo(mutableSetOf()) { turns[it].excludedFromContext != excluded }
+        if (changed.isEmpty()) return null
+
+        return work(messageContextError()) {
+            val adjusted = turns.mapIndexed { index, turn ->
+                if (index in changed) turn.copy(excludedFromContext = excluded) else turn
+            }
+            val saved = withContext(Dispatchers.IO) { storage.save(session, session.backup.copy(turns = adjusted)) }
             state.update { it.copy(active = saved) }
+            onSaved()
             refresh()
         }
     }
@@ -1986,6 +1996,7 @@ internal fun groupSpeakerCapacityError() =
 private fun replySizeError() =
     tr("The continuation is too long to save. Your original reply is still here.", "续写太长，无法保存。原回复仍保留。")
 
+internal fun messageContextError() = tr("Couldn’t update message context.", "无法更新消息上下文。")
 internal fun deleteMessagesError() = tr("Couldn’t delete the selected messages.", "无法删除所选消息。")
 
 internal fun recoveredReply() = tr("Recovered the reply that was in progress.", "已找回中断前保存的回复。")

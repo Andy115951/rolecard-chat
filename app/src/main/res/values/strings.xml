@@ -816,6 +816,12 @@
     <string name="remove_message_bookmark">Remove bookmark</string>
     <string name="exclude_from_model_context">Exclude from model context</string>
     <string name="include_in_model_context">Include in model context</string>
+    <string name="manage_message_context">Manage message context</string>
+    <string name="message_context_hint">Adjust what the model sees. Messages stay in this chat.</string>
+    <string name="only_excluded_messages">Only excluded</string>
+    <string name="exclude_selected_from_context">Exclude (%1$d)</string>
+    <string name="include_selected_in_context">Include (%1$d)</string>
+    <string name="error_message_context">Couldn’t update message context.</string>
     <string name="excluded_from_model_context">Excluded from model context</string>
     <string name="message_bookmarked">Bookmarked</string>
     <string name="bookmarks_memory_title">Add bookmarks to memory</string>

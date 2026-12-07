@@ -328,8 +328,8 @@ internal interface TavernDao {
     @Query("UPDATE Message SET bookmarked = :bookmarked WHERE conversationId = :id AND id = :messageId")
     suspend fun setMessageBookmark(id: String, messageId: Long, bookmarked: Boolean): Int
 
-    @Query("UPDATE Message SET excludedFromContext = :excluded WHERE conversationId = :id AND id = :messageId")
-    suspend fun setMessageExcluded(id: String, messageId: Long, excluded: Boolean): Int
+    @Query("UPDATE Message SET excludedFromContext = :excluded WHERE conversationId = :id AND id IN (:messageIds)")
+    suspend fun setMessagesExcluded(id: String, messageIds: List<Long>, excluded: Boolean): Int
 
     @Query("DELETE FROM Message WHERE conversationId = :id AND id IN (:messageIds)")
     suspend fun deleteMessages(id: String, messageIds: List<Long>): Int
@@ -926,8 +926,11 @@ internal class ChatStorage(private val context: Context) {
         dao.touch(id, updatedAt)
     }
 
-    suspend fun setMessageExcluded(id: String, messageId: Long, excluded: Boolean, updatedAt: Long) = db.withTransaction {
-        check(dao.setMessageExcluded(id, messageId, excluded) == 1)
+    suspend fun setMessagesExcluded(id: String, messageIds: Set<Long>, excluded: Boolean, updatedAt: Long) = db.withTransaction {
+        require(messageIds.isNotEmpty())
+        for (batch in messageIds.chunked(500)) {
+            check(dao.setMessagesExcluded(id, batch, excluded) == batch.size)
+        }
         dao.touch(id, updatedAt)
     }
 

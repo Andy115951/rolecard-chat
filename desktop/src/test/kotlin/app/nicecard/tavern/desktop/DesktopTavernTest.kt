@@ -4539,11 +4539,14 @@ class DesktopTavernTest {
     }
 
     @Test
-    fun excludingAMessageSurvivesReopenAndKeepsItOutOfModelRequests() = runBlocking {
+    fun excludingSeveralMessagesSurvivesReopenAndKeepsThemOutOfModelRequests() = runBlocking {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val included = ChatTurn("user", "May I see the atlas?")
-        val excluded = ChatTurn("assistant", "A fictional sidebar aside.")
-        val source = store.create(ChatBackup(null, listOf(included, excluded)))
+        val excludedNote = ChatTurn("user", "A fictional private annotation.", bookmarked = true)
+        val excludedReply = ChatTurn("assistant", "A fictional sidebar aside.")
+        val turns = listOf(excludedNote, included, excludedReply)
+        val alternatives = mapOf(2 to listOf(excludedReply.content, "An alternate fictional aside."))
+        val source = store.create(ChatBackup(null, turns, alternatives))
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             MockWebServer().use { server ->
@@ -4554,22 +4557,30 @@ class DesktopTavernTest {
                 val draft = "I can return it tomorrow."
                 tavern.draft(draft)
                 assertTrue(tavern.flushLocalChanges())
-                requireNotNull(tavern.setMessageExcluded(1, true)).join()
+                requireNotNull(tavern.setMessagesExcluded(source.summary.id, setOf(0, 2), true)).join()
+                assertNull(tavern.setMessagesExcluded(source.summary.id, setOf(1, 99), true))
+                assertNull(tavern.setMessagesExcluded(source.summary.id, setOf(0, 2), true))
                 assertEquals(0, server.requestCount)
                 requireNotNull(tavern.open(source.summary.id)).join()
                 val reopened = requireNotNull(tavern.state.value.active)
-                assertEquals(listOf(included, excluded.copy(excludedFromContext = true)), reopened.backup.turns)
+                assertEquals(
+                    listOf(excludedNote.copy(excludedFromContext = true), included, excludedReply.copy(excludedFromContext = true)),
+                    reopened.backup.turns,
+                )
+                assertEquals(alternatives, reopened.backup.alternatives)
                 assertEquals(draft, tavern.state.value.draft)
 
                 val preview = tavern.requestPreview(tavern.state.value, ChatPreviewAction.Send)
                 assertEquals(listOf(included.content, draft), preview.messages.map(ChatTurn::content))
+                assertEquals(2, preview.history.excludedByUser)
                 tavern.send(ReplyAction.Continue)
                 assertEquals(0, server.requestCount)
 
                 fun checkRequest() {
                     val payload = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8()
                     assertTrue(payload.contains(included.content))
-                    assertFalse(payload.contains(excluded.content))
+                    assertFalse(payload.contains(excludedNote.content))
+                    assertFalse(payload.contains(excludedReply.content))
                 }
                 server.enqueue(stream("The visitor wants the atlas."))
                 tavern.draftMemory(source.summary.id, "")
@@ -4581,13 +4592,13 @@ class DesktopTavernTest {
                 server.enqueue(stream("The atlas is ready."))
                 tavern.send()
                 checkRequest()
-                withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.turns?.size == 4 } }
-                requireNotNull(tavern.setMessageExcluded(1, false)).join()
+                withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.turns?.size == 5 } }
+                requireNotNull(tavern.setMessagesExcluded(source.summary.id, setOf(0, 1, 2), false)).join()
                 val restored = requireNotNull(tavern.state.value.active)
-                assertEquals(excluded, restored.backup.turns[1])
-                assertTrue(tavern.requestPreview(tavern.state.value, ChatPreviewAction.Next).messages.any {
-                    it.content == excluded.content
-                })
+                assertEquals(turns, restored.backup.turns.take(3))
+                val visible = tavern.requestPreview(tavern.state.value, ChatPreviewAction.Next).messages.map(ChatTurn::content)
+                assertTrue(excludedNote.content in visible)
+                assertTrue(excludedReply.content in visible)
                 assertEquals(3, server.requestCount)
             }
         } finally {

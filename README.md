@@ -220,6 +220,8 @@ Choose **Message actions → Exclude from model context** to keep a message in t
 
 Choose **Message actions → Bookmark message** to save your place. Open **More → Bookmarked messages** and select an item to jump to it. Picture messages can also be bookmarked. Their thumbnails appear in the list. Use **Remove bookmark** in the same message menu to clear it. Bookmarks follow the message as you switch reply versions and are included in ZIP backups.
 
+Open **More → Chat settings → Manage message context**, or use the same action in **Request preview**. Search by speaker or text, then select several messages to exclude or include together. **Only excluded** shows messages you can restore. The action buttons show how many selected messages will change. Closing the panel from the request preview refreshes that preview. The changes carry over when reopening the chat, in NiceCard ZIP backups, and in SillyTavern JSONL.
+
 New messages and edits to user messages support up to 24,000 characters. Any shortened history is marked in the request. The original messages stay in your conversation and exports.
 
 In **More → Chat settings → Generation settings**, choose Short, Standard, or Extended for 12,000, 24,000, or 48,000 characters of recent chat history. Choose **Custom** to set a limit from 1,000 to 256,000 characters. Standard is the default. The latest eligible message is sent in full, even when it exceeds the limit. The choice carries over to branches, ZIP backups, and saved generation presets. Longer history can use more input tokens.

@@ -126,9 +126,10 @@ import app.nicecard.tavern.ui.PendingReply
 import app.nicecard.tavern.ui.ChatImportResultDialog
 import app.nicecard.tavern.ui.ChatImportResultLabels
 import app.nicecard.tavern.ui.ChatSelectionDialog
-import app.nicecard.tavern.ui.DeletableMessage
-import app.nicecard.tavern.ui.MessageDeletionDialog
-import app.nicecard.tavern.ui.MessageDeletionLabels
+import app.nicecard.tavern.ui.MessageSelectionAction
+import app.nicecard.tavern.ui.MessageSelectionDialog
+import app.nicecard.tavern.ui.MessageSelectionLabels
+import app.nicecard.tavern.ui.SelectableMessage
 import app.nicecard.tavern.ui.ChatSelectionItem
 import app.nicecard.tavern.ui.ChatSelectionLabels
 import app.nicecard.tavern.ui.LibraryExportDialog
@@ -1517,6 +1518,7 @@ private fun ConversationScreen(
 ) {
     var editingId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var deletingMessages by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var managingMessageContext by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var deletingMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var branchingMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var showBranches by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
@@ -1631,6 +1633,9 @@ private fun ConversationScreen(
     val searchMatches = rememberChatMessageMatches(searchableMessages, searchTerm)
     val turns = remember(chat.messages) { chat.messages.map(Message::toTurn) }
     val previewActions = chatPreviewActions(turns, state.draft, state.draftImage)
+    LaunchedEffect(previewActions.isEmpty()) {
+        if (previewActions.isEmpty()) requestPreviewOpen = false
+    }
     val savedRound = remember(roundSpeakers, chat.conversation.replyRoundOrder) {
         chooseReplyRound(roundSpeakers, chat.replyRoundOrder)
     }
@@ -1741,6 +1746,7 @@ private fun ConversationScreen(
                             ChatOption.StoryBranches -> { focus.clearFocus(); showBranches = true }
                             ChatOption.BookmarkedMessages -> { focus.clearFocus(); bookmarksOpen = true }
                             ChatOption.DeleteMessages -> { focus.clearFocus(); deletingMessages = true }
+                            ChatOption.MessageContext -> { focus.clearFocus(); managingMessageContext = true }
                             ChatOption.SelectReplyCharacter -> { focus.clearFocus(); selectReplyCharacter = true }
                             ChatOption.ManageSpeakers -> { focus.clearFocus(); speakerListOpen = true }
                             ChatOption.ContinueCharacter -> { focus.clearFocus(); continueCharacter = true }
@@ -2495,16 +2501,19 @@ private fun ConversationScreen(
             shortenedHistory = stringResource(R.string.preview_history_shortened),
             oversizedLatest = stringResource(R.string.preview_history_latest),
             adjustHistory = stringResource(R.string.generation_settings),
+            manageContext = stringResource(R.string.manage_message_context),
             unavailable = stringResource(R.string.preview_unavailable),
             close = stringResource(R.string.preview_close),
         ),
         actions = previewActions,
+        visible = !managingMessageContext,
         load = { tavern.requestPreview(state, it) },
         close = { requestPreviewOpen = false },
         adjustHistory = {
             requestPreviewOpen = false
             generationOpen = true
         },
+        manageContext = if (turns.isEmpty()) null else ({ managingMessageContext = true }),
         imagePreview = { image ->
             ChatImagePreview(image, stringResource(R.string.chat_image), ::decodeChatImage, Modifier.size(88.dp),
                 openLabel = openImageLabel, onOpen = { viewedImage = image })
@@ -2730,37 +2739,50 @@ private fun ConversationScreen(
             onSave = { role -> tavern.changeUserRole(role.name, role.description) { editingRole = false } },
         )
     }
-    if (deletingMessages) MessageDeletionDialog(
+    if (deletingMessages || managingMessageContext) MessageSelectionDialog(
         messages = remember(chat.messages, user, assistant) {
             chat.messages.map { message ->
-                DeletableMessage(
+                SelectableMessage(
                     message.id,
                     message.speakerName ?: if (message.role == "user") user else assistant,
                     message.content,
                     hasImage = message.image != null,
+                    excludedFromContext = message.excludedFromContext,
                 )
             }
         },
-        labels = MessageDeletionLabels(
-            title = stringResource(R.string.delete_selected_messages),
+        labels = MessageSelectionLabels(
             search = stringResource(R.string.search_messages),
             clearSearch = stringResource(R.string.clear_search),
             noMatches = stringResource(R.string.no_matching_messages),
             selectResults = stringResource(R.string.select_message_search_results),
             clearSelection = stringResource(R.string.clear_message_selection),
             image = stringResource(R.string.chat_image),
-            review = { count -> stringResource(R.string.review_message_deletion, count) },
-            confirm = stringResource(R.string.confirm_delete_selected_messages),
-            consequence = { count -> stringResource(R.string.delete_selected_messages_explanation, count) },
-            delete = stringResource(R.string.delete_chat),
             back = stringResource(R.string.back),
             close = stringResource(R.string.preview_close),
         ),
+        action = if (managingMessageContext) MessageSelectionAction.Context(
+            title = stringResource(R.string.manage_message_context),
+            hint = stringResource(R.string.message_context_hint),
+            onlyExcluded = stringResource(R.string.only_excluded_messages),
+            excluded = stringResource(R.string.excluded_from_model_context),
+            excludeSelected = { count -> stringResource(R.string.exclude_selected_from_context, count) },
+            includeSelected = { count -> stringResource(R.string.include_selected_in_context, count) },
+            update = { ids, excluded, done -> tavern.setMessagesExcluded(chat.conversation.id, ids, excluded, done) },
+        ) else MessageSelectionAction.Delete(
+            title = stringResource(R.string.delete_selected_messages),
+            review = { count -> stringResource(R.string.review_message_deletion, count) },
+            confirm = stringResource(R.string.confirm_delete_selected_messages),
+            consequence = { count -> stringResource(R.string.delete_selected_messages_explanation, count) },
+            deleteLabel = stringResource(R.string.delete_chat),
+            delete = { ids -> tavern.deleteMessages(ids) { deletingMessages = false } },
+        ),
         busy = !interactive,
-        error = state.error?.takeIf { it == R.string.error_delete_message || it == R.string.error_delete_selected_messages }
-            ?.let { stringResource(it) },
-        delete = { ids -> tavern.deleteMessages(ids) { deletingMessages = false } },
-        close = { deletingMessages = false },
+        error = state.error?.takeIf {
+            if (managingMessageContext) it == R.string.error_message_context
+            else it == R.string.error_delete_message || it == R.string.error_delete_selected_messages
+        }?.let { stringResource(it) },
+        close = { deletingMessages = false; managingMessageContext = false },
     )
     deletingMessageId?.let { id -> chat.messages.firstOrNull { it.id == id } }?.let { message ->
         ConfirmRemovalDialog(
@@ -2915,6 +2937,7 @@ private fun chatOptionLabel(option: ChatOption, conversation: Conversation): Int
     ChatOption.FindMessages -> R.string.find_in_chat
     ChatOption.BookmarkedMessages -> R.string.bookmarked_messages
     ChatOption.DeleteMessages -> R.string.delete_selected_messages
+    ChatOption.MessageContext -> R.string.manage_message_context
     ChatOption.SelectReplyCharacter -> R.string.select_reply_character
     ChatOption.ManageSpeakers -> R.string.manage_speakers
     ChatOption.ContinueCharacter -> R.string.continue_character

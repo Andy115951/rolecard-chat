@@ -35,15 +35,17 @@ fun ConversationSearchField(
     label: String,
     clearLabel: String,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     OutlinedTextField(
         value = query,
         onValueChange = onQueryChange,
+        enabled = enabled,
         label = { Text(label) },
         singleLine = true,
         modifier = modifier.fillMaxWidth(),
         trailingIcon = if (query.isEmpty()) null else {
-            { TextButton(onClick = { onQueryChange("") }) { Text(clearLabel) } }
+            { TextButton(onClick = { onQueryChange("") }, enabled = enabled) { Text(clearLabel) } }
         },
     )
 }

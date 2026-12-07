@@ -148,9 +148,10 @@ import app.nicecard.tavern.ChatImportIssue
 import app.nicecard.tavern.ui.ChatImportResultDialog
 import app.nicecard.tavern.ui.ChatImportResultLabels
 import app.nicecard.tavern.ui.ChatSelectionDialog
-import app.nicecard.tavern.ui.DeletableMessage
-import app.nicecard.tavern.ui.MessageDeletionDialog
-import app.nicecard.tavern.ui.MessageDeletionLabels
+import app.nicecard.tavern.ui.MessageSelectionAction
+import app.nicecard.tavern.ui.MessageSelectionDialog
+import app.nicecard.tavern.ui.MessageSelectionLabels
+import app.nicecard.tavern.ui.SelectableMessage
 import app.nicecard.tavern.ui.ChatSelectionItem
 import app.nicecard.tavern.ui.ChatSelectionLabels
 import app.nicecard.tavern.ui.LibraryExportDialog
@@ -1212,6 +1213,7 @@ private fun ColumnScope.ChatPane(
     val interactive = !state.busy && state.partial == null
     var edit by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var deletingMessages by remember(active.summary.id) { mutableStateOf(false) }
+    var managingMessageContext by remember(active.summary.id) { mutableStateOf(false) }
     var deletingMessage by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var showBranches by remember(active.summary.id) { mutableStateOf(false) }
     val branches = remember(active.summary, state.sessions) {
@@ -1244,6 +1246,9 @@ private fun ColumnScope.ChatPane(
     var generationOpen by remember(active.summary.id) { mutableStateOf(false) }
     var tokenUsageOpen by remember(active.summary.id) { mutableStateOf(false) }
     var requestPreviewOpen by remember(active.summary.id) { mutableStateOf(false) }
+    LaunchedEffect(previewActions.isEmpty()) {
+        if (previewActions.isEmpty()) requestPreviewOpen = false
+    }
     var quickPhrasesOpen by remember(active.summary.id) { mutableStateOf(false) }
     var confirmingDeletion by remember(active.summary.id) { mutableStateOf(false) }
     var bookmarksOpen by remember(active.summary.id) { mutableStateOf(false) }
@@ -1409,6 +1414,7 @@ private fun ColumnScope.ChatPane(
                         ChatOption.StoryBranches -> { focus.clearFocus(); showBranches = true }
                         ChatOption.BookmarkedMessages -> { focus.clearFocus(); bookmarksOpen = true }
                         ChatOption.DeleteMessages -> { focus.clearFocus(); deletingMessages = true }
+                        ChatOption.MessageContext -> { focus.clearFocus(); managingMessageContext = true }
                         ChatOption.SelectReplyCharacter -> { focus.clearFocus(); selectReplyCharacter = true }
                         ChatOption.ManageSpeakers -> { focus.clearFocus(); speakerListOpen = true }
                         ChatOption.ContinueCharacter -> { focus.clearFocus(); continueCharacter = true }
@@ -2184,16 +2190,19 @@ private fun ColumnScope.ChatPane(
             shortenedHistory = tr("The earliest included message was shortened.", "最早保留的消息已截去开头。"),
             oversizedLatest = tr("The latest message exceeds the limit and is kept in full.", "最近一条消息超出上限，仍完整保留。"),
             adjustHistory = tr("Generation settings", "生成设置"),
+            manageContext = tr("Manage message context", "管理消息上下文"),
             unavailable = tr("Couldn’t prepare this request preview.", "无法准备此请求预览。"),
             close = tr("Close", "关闭"),
         ),
         actions = previewActions,
+        visible = !managingMessageContext,
         load = { tavern.requestPreview(state, it) },
         close = { requestPreviewOpen = false },
         adjustHistory = {
             requestPreviewOpen = false
             generationOpen = true
         },
+        manageContext = if (turns.isEmpty()) null else ({ managingMessageContext = true }),
         imagePreview = { image ->
             ChatImagePreview(image, tr("Attached image", "已添加的图片"), ::decodeChatImage, Modifier.size(88.dp),
                 openLabel = openImageLabel, onOpen = { viewedImage = image })
@@ -2509,25 +2518,40 @@ private fun ColumnScope.ChatPane(
         val offset = if (first in removedRows) 0 else messageList.firstVisibleItemScrollOffset
         messageList.requestScrollToItem(nextFirst.coerceIn(0, turns.size - indices.size), offset)
     }
-    if (deletingMessages) MessageDeletionDialog(
+    if (deletingMessages || managingMessageContext) MessageSelectionDialog(
         messages = remember(turns, user, assistant) {
             turns.mapIndexed { index, turn ->
-                DeletableMessage(
+                SelectableMessage(
                     index.toLong(),
                     turn.speakerName ?: if (turn.role == "user") user else assistant,
                     turn.content,
                     hasImage = turn.images.isNotEmpty(),
+                    excludedFromContext = turn.excludedFromContext,
                 )
             }
         },
-        labels = MessageDeletionLabels(
-            title = tr("Delete multiple messages", "批量删除消息"),
+        labels = MessageSelectionLabels(
             search = tr("Search messages", "搜索消息"),
             clearSearch = tr("Clear", "清空"),
             noMatches = tr("No messages match. Try another word or phrase.", "没有匹配的消息，请换个词试试。"),
             selectResults = tr("Select all results", "全选当前结果"),
             clearSelection = tr("Clear selection", "清空选择"),
             image = tr("Attached image", "已添加的图片"),
+            back = tr("Back", "返回"),
+            close = tr("Close", "关闭"),
+        ),
+        action = if (managingMessageContext) MessageSelectionAction.Context(
+            title = tr("Manage message context", "管理消息上下文"),
+            hint = tr("Adjust what the model sees. Messages stay in this chat.", "调整发给模型的内容。消息仍保留在会话中。"),
+            onlyExcluded = tr("Only excluded", "仅看已排除"),
+            excluded = tr("Excluded from model context", "模型不可见"),
+            excludeSelected = { count -> tr("Exclude ($count)", "不发给模型（$count）") },
+            includeSelected = { count -> tr("Include ($count)", "重新纳入（$count）") },
+            update = { keys, excluded, done ->
+                tavern.setMessagesExcluded(active.summary.id, keys.mapTo(mutableSetOf(), Long::toInt), excluded, done)
+            },
+        ) else MessageSelectionAction.Delete(
+            title = tr("Delete multiple messages", "批量删除消息"),
             review = { count -> tr("Delete selected ($count)", "删除所选（$count）") },
             confirm = tr("Delete the selected messages?", "删除所选消息？"),
             consequence = { count ->
@@ -2536,20 +2560,18 @@ private fun ColumnScope.ChatPane(
                     "将永久删除 $count 条已选消息及其所有候选回复。",
                 )
             },
-            delete = tr("Delete permanently", "永久删除"),
-            back = tr("Back", "返回"),
-            close = tr("Close", "关闭"),
+            deleteLabel = tr("Delete permanently", "永久删除"),
+            delete = { keys ->
+                val indices = keys.mapTo(mutableSetOf(), Long::toInt)
+                tavern.deleteMessages(active.summary.id, indices) {
+                    deletingMessages = false
+                    moveAfterDeletion(indices)
+                }
+            },
         ),
         busy = !interactive,
-        error = state.feedback?.takeIf { it == deleteMessagesError() },
-        delete = { keys ->
-            val indices = keys.mapTo(mutableSetOf(), Long::toInt)
-            tavern.deleteMessages(active.summary.id, indices) {
-                deletingMessages = false
-                moveAfterDeletion(indices)
-            }
-        },
-        close = { deletingMessages = false },
+        error = state.feedback?.takeIf { it == if (managingMessageContext) messageContextError() else deleteMessagesError() },
+        close = { deletingMessages = false; managingMessageContext = false },
     )
     deletingMessage?.let { index ->
         turns.getOrNull(index)?.let { turn ->
@@ -3092,6 +3114,7 @@ private fun chatOptionLabel(option: ChatOption, session: SessionSummary): String
     ChatOption.FindMessages -> tr("Find in chat", "查找消息")
     ChatOption.BookmarkedMessages -> tr("Bookmarked messages", "已收藏的消息")
     ChatOption.DeleteMessages -> tr("Delete multiple messages", "批量删除消息")
+    ChatOption.MessageContext -> tr("Manage message context", "管理消息上下文")
     ChatOption.SelectReplyCharacter -> tr("Choose next speaker", "选择下一位发言角色")
     ChatOption.ManageSpeakers -> tr("Manage speakers", "管理发言名单")
     ChatOption.ContinueCharacter -> tr("Continue with a character card", "用角色卡续聊")

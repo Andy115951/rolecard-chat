@@ -1328,18 +1328,28 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     }
 
     fun setMessageExcluded(messageId: Long, excluded: Boolean) {
-        val chat = ui.value.active ?: return
-        val index = chat.messages.indexOfFirst { it.id == messageId }
-        val message = chat.messages.getOrNull(index) ?: return
-        if (message.excludedFromContext == excluded) return
-        work(R.string.error_storage) {
+        val chatId = ui.value.active?.conversation?.id ?: return
+        setMessagesExcluded(chatId, setOf(messageId), excluded)
+    }
+
+    fun setMessagesExcluded(chatId: String, messageIds: Set<Long>, excluded: Boolean, onSaved: () -> Unit = {}) {
+        val chat = ui.value.active?.takeIf { it.conversation.id == chatId } ?: return
+        if (messageIds.isEmpty()) return
+        val selected = chat.messages.filter { it.id in messageIds }
+        if (selected.size != messageIds.size) return
+        val changed = selected.filter { it.excludedFromContext != excluded }.mapTo(mutableSetOf(), Message::id)
+        if (changed.isEmpty()) return
+
+        work(R.string.error_message_context) {
             val updatedAt = System.currentTimeMillis()
-            storage.setMessageExcluded(chat.conversation.id, messageId, excluded, updatedAt)
-            val messages = chat.messages.toMutableList()
-            messages[index] = message.copy(excludedFromContext = excluded)
+            storage.setMessagesExcluded(chatId, changed, excluded, updatedAt)
+            val messages = chat.messages.map { message ->
+                if (message.id in changed) message.copy(excludedFromContext = excluded) else message
+            }
             mutable.update {
                 it.copy(active = chat.copy(conversation = chat.conversation.copy(updatedAt = updatedAt), messages = messages))
             }
+            onSaved()
             refreshConversations()
         }
     }

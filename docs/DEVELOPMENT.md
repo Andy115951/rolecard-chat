@@ -26,6 +26,8 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 
 ## Cross-platform preview acceptance
 
+- Open **Manage message context** from a fictional chat’s request preview. Select nonadjacent messages across two searches and exclude them in one operation. Confirm the updated preview and mock request skip the same messages while the draft, bookmarks, and reply versions are retained. Reopen the chat, filter to excluded messages, then include them again. Recheck the existing bulk deletion confirmation and its cancel action.
+
 - Set a fictional saved world book as the default from the world info dialog. Restart, create a free chat, a character chat, and a group chat, then check for the book in request preview. Choose no book in the character opening settings and use **Start fresh with current settings** from that chat. Clear the default and verify that the earlier chat copies can still be opened. Restore the full library ZIP into a library with a different book of the same name. Check that an existing local default wins and, after clearing it and restoring again, the restored default points to the renamed copy.
 
 - Import a fictional standalone book and a character card with distinct token budgets. Compare the request preview with the mock model payload after a keyword matches both books. Verify that an oversized match is skipped, a smaller match can still fit, and a skipped entry cannot start recursion or a sticky timer. Try an exempt entry, invalid input, and a blank budget in **Book settings**. Export the book and card and restore a conversation ZIP to confirm the settings round-trip.

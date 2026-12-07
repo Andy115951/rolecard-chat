@@ -56,6 +56,7 @@ internal data class ChatRequestPreviewLabels(
     val shortenedHistory: String,
     val oversizedLatest: String,
     val adjustHistory: String,
+    val manageContext: String,
     val unavailable: String,
     val close: String,
 )
@@ -64,13 +65,16 @@ internal data class ChatRequestPreviewLabels(
 internal fun ChatRequestPreviewDialog(
     labels: ChatRequestPreviewLabels,
     actions: List<ChatPreviewAction>,
+    visible: Boolean,
     load: suspend (ChatPreviewAction) -> ChatRequestPreview,
     close: () -> Unit,
     adjustHistory: () -> Unit,
+    manageContext: (() -> Unit)?,
     imagePreview: @Composable (ChatImage) -> Unit,
 ) {
     if (actions.isEmpty()) return
     var selection by rememberSaveable { mutableStateOf(actions.first()) }
+    if (!visible) return
     val selected = selection.takeIf { it in actions } ?: actions.first()
     AlertDialog(
         onDismissRequest = close,
@@ -110,6 +114,11 @@ internal fun ChatRequestPreviewDialog(
                             if (history.omittedByLimit > 0 || history.shortenedOldest || history.latestExceedsLimit) {
                                 TextButton(onClick = adjustHistory, modifier = Modifier.heightIn(min = 48.dp)) {
                                     Text(labels.adjustHistory)
+                                }
+                            }
+                            if (manageContext != null) {
+                                TextButton(onClick = manageContext, modifier = Modifier.heightIn(min = 48.dp)) {
+                                    Text(labels.manageContext)
                                 }
                             }
                         }
