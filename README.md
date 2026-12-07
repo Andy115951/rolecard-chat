@@ -194,6 +194,8 @@ To remove a chat from this device, open it under **Archived**, choose **More →
 
 Unsent text is saved on this device for each conversation, including when you switch chats or reopen the app. If a reply fails after you send a message, use **Generate reply** to retry it. Unsent drafts stay on the device when you export a backup.
 
+In the conversation list, choose **Has draft** to find chats with unsent text or pictures. The row shows a draft label, and the content stays in the composer. You can combine it with chat groups, search, or the archive view.
+
 Use **Send options → Add without reply** to save your message locally without contacting a model. You can add several messages and then choose **Generate reply** or select a character and choose **Reply now**. If there is a new draft, **Reply to last message** keeps it in the composer.
 
 In a chat with messages, choose **Send options → Draft my reply** and **Generate draft**. The model uses your role, recent messages, memory and any text in the draft editor to propose your next message. Edit it or cancel, then choose **Use draft** to put it in the composer for review and sending.

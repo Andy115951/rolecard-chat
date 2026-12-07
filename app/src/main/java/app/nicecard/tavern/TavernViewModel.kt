@@ -110,6 +110,7 @@ internal data class PendingLibraryRestore(
 
 internal data class TavernState(
     val conversations: List<Conversation> = emptyList(),
+    val draftChats: Set<String> = emptySet(),
     val active: ActiveChat? = null,
     val imported: CardImport? = null,
     val libraryRestore: PendingLibraryRestore? = null,
@@ -144,6 +145,17 @@ internal data class TavernState(
     val savedUserRoles: List<UserRole> get() = userRoleLibrary.roles
 
     val hasDraft: Boolean get() = draft.isNotBlank() || draftImage != null
+    fun withDraft(id: String, draft: ChatDraft?): TavernState {
+        val present = draft?.hasContent == true
+        val revised = when {
+            present == (id in draftChats) -> draftChats
+            present -> draftChats + id
+            else -> draftChats - id
+        }
+        return if (active?.conversation?.id == id) copy(draft = draft?.text.orEmpty(), draftImage = draft?.image, draftChats = revised)
+        else copy(draftChats = revised)
+    }
+
     val temporaryReplySnapshot: ReplyCharacterCard? get() =
         nextReplyCharacter?.takeIf { it.chatId == active?.conversation?.id }?.snapshot
     val nextReplySnapshot: ReplyCharacterCard? get() = temporaryReplySnapshot ?: active?.preferredReplySnapshot
@@ -176,14 +188,15 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     init {
         viewModelScope.launch {
             try {
-                val (conversations, hasSavedCharacters) = withContext(Dispatchers.IO) {
+                val (conversations, hasSavedCharacters, draftChats) = withContext(Dispatchers.IO) {
                     migrationCache.listFiles()?.forEach { it.delete() }
                     storage.finishPendingDeletions()
                     storage.loadRestoredCardBatches()
                     storage.fillMissingTitles()
-                    storage.dao.conversations() to savedCharacters.ids().isNotEmpty()
+                    val conversations = storage.dao.conversations()
+                    Triple(conversations, savedCharacters.ids().isNotEmpty(), storage.chatsWithDrafts(conversations))
                 }
-                mutable.update { it.copy(conversations = conversations, hasSavedCharacters = hasSavedCharacters) }
+                mutable.update { it.copy(conversations = conversations, hasSavedCharacters = hasSavedCharacters, draftChats = draftChats) }
                 try {
                     val roles = withContext(Dispatchers.IO) { savedUserRoles.load() }
                     mutable.update { it.copy(userRoleLibrary = roles) }
@@ -944,10 +957,8 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         mutable.update {
             it.copy(
                 active = active,
-                draft = draft?.text.orEmpty(),
-                draftImage = draft?.image,
                 error = if (recovered) R.string.recovered_reply else null,
-            )
+            ).withDraft(active.conversation.id, draft)
         }
         if (recovered) refreshConversations()
     }
@@ -1249,6 +1260,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             mutable.update { current ->
                 current.copy(
                     conversations = current.conversations.filterNot { it.id == id },
+                    draftChats = current.draftChats - id,
                     active = null,
                     draft = "",
                     draftImage = null,
@@ -1651,8 +1663,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val current = ui.value
         val chat = current.active ?: return
         if (current.working || current.committingMessage || value.length > MAX_CHAT_DRAFT_LENGTH) return
-        storage.saveDraft(chat.conversation.id, ChatDraft(chat.lastUserIndex, value, image = current.draftImage))
-        mutable.update { it.copy(draft = value) }
+        val draft = ChatDraft(chat.lastUserIndex, value, image = current.draftImage)
+        storage.saveDraft(chat.conversation.id, draft)
+        mutable.update { it.withDraft(chat.conversation.id, draft) }
     }
 
     private suspend fun loadQuickPhrases() {
@@ -1750,8 +1763,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     private fun setDraftImage(chatId: String, image: ChatImage?) {
         val current = ui.value
         val chat = current.active?.takeIf { it.conversation.id == chatId } ?: return
-        storage.saveDraft(chatId, ChatDraft(chat.lastUserIndex, current.draft, image = image))
-        mutable.update { it.copy(draftImage = image) }
+        val draft = ChatDraft(chat.lastUserIndex, current.draft, image = image)
+        storage.saveDraft(chatId, draft)
+        mutable.update { it.withDraft(chatId, draft) }
     }
 
     fun showConnection() = openConnection(null)
@@ -2027,12 +2041,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         storage.dao.messages(id)
                     }
                     mutable.update {
-                        it.copy(
-                            draft = "",
-                            draftImage = null,
-                            committingMessage = false,
-                            active = roundChat.copy(messages = messages),
-                        )
+                        it.copy(committingMessage = false, active = roundChat.copy(messages = messages)).withDraft(id, null)
                     }
                 }
                 if (addWithoutReply) return@launch
@@ -2127,8 +2136,8 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                             readChat(requireNotNull(storage.dao.conversation(id)), active.card)
                         }
                         mutable.update {
-                            if (sent && it.committingMessage) it.copy(active = updated, draft = "", draftImage = null)
-                            else it.copy(active = updated)
+                            val persisted = it.copy(active = updated)
+                            if (sent && it.committingMessage) persisted.withDraft(id, null) else persisted
                         }
                         refreshConversations()
                     } catch (failure: Exception) {

@@ -1232,6 +1232,44 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun indexesOnlyDraftsThatCanStillBeOpened() = runBlocking<Unit> {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val turns = listOf(
+            ChatTurn("assistant", "The fictional archive is open."),
+            ChatTurn("user", "A committed fictional message."),
+            ChatTurn("assistant", "A fictional reply."),
+        )
+        val ready = store.create(ChatBackup(null, turns, title = "Fictional archive")).summary
+        val recycled = store.create(ChatBackup(null, turns, title = "Fictional tower")).summary
+        val whitespace = store.create(ChatBackup(null, emptyList(), title = "Fictional grove")).summary
+        val archived = store.create(ChatBackup(null, emptyList(), title = "Fictional harbor")).summary
+        store.setArchived(archived, true)
+        store.writeDraft(ready.id, ChatDraft(0, "A fictional pending outline.", beforeDeletion = 1))
+        store.writeDraft(recycled.id, ChatDraft(-1, "An already committed fictional draft."))
+        store.writeDraft(whitespace.id, ChatDraft(-1, "   "))
+        store.writeDraft(archived.id, ChatDraft(-1, "A fictional older outline."))
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, store, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            assertEquals(setOf(ready.id, archived.id), tavern.state.value.draftChats)
+            requireNotNull(tavern.open(ready.id)).join()
+            assertEquals("A fictional pending outline.", tavern.state.value.draft)
+            tavern.draft("")
+            assertEquals(setOf(archived.id), tavern.state.value.draftChats)
+            requireNotNull(tavern.open(whitespace.id)).join()
+            tavern.draft("A new fictional note.")
+            assertEquals(setOf(archived.id, whitespace.id), tavern.state.value.draftChats)
+            tavern.send(ReplyAction.AddWithoutReply)
+            withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.turns?.size == 1 } }
+            assertEquals(setOf(archived.id), tavern.state.value.draftChats)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun persistsAndSavesAnImageOnlyDesktopDraft() = runBlocking {
         val root = temporary.newFolder().toPath()
         val storage = DesktopStorage(root.resolve("chats"))
@@ -1248,6 +1286,7 @@ class DesktopTavernTest {
             requireNotNull(tavern.open(original.summary.id)).join()
             requireNotNull(tavern.attachDraftImage(original.summary.id, file)).join()
             val attached = requireNotNull(tavern.state.value.draftImage)
+            assertEquals(setOf(original.summary.id), tavern.state.value.draftChats)
             val exported = root.resolve("fictional-copy.jpg")
             Files.writeString(exported, "Previous fictional contents")
             requireNotNull(tavern.exportChatImage(exported, attached)).join()
@@ -1270,6 +1309,7 @@ class DesktopTavernTest {
             assertEquals("", turn.content)
             assertEquals(listOf(attached), turn.images)
             assertNull(tavern.state.value.draftImage)
+            assertTrue(tavern.state.value.draftChats.isEmpty())
             assertTrue(tavern.flushLocalChanges())
             assertNull(storage.readDraft(original.summary.id))
         } finally {

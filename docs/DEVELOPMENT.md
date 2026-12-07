@@ -26,6 +26,8 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 
 ## Cross-platform preview acceptance
 
+- In fictional chats, leave a text draft in one and only a picture in another. Restart and filter the list with **Has draft**. Check the labels, reopen the drafts, and combine the filter with search and the archive view. Send one draft or add it without a reply, remove the other attachment, and verify the rows leave the filtered list. With a draft whose user-message position predates a committed send, check that the list does not offer it again.
+
 - In an empty fictional group chat, move a speaker up and save the order. Confirm the model received zero requests. Reopen the chat, type a draft and choose **Send and reply in saved order**. Compare the names in the menu with the mock requests, and verify the draft is sent once. Clear the saved order, reopen the chat and verify that the shortcut is gone.
 
 - Import a fictional standalone book and a character card containing an entry that requires two messages before it can activate. Compare Request preview before and after reaching the threshold, with a long draft that leaves older messages out of the prompt. Toggle message exclusion, regenerate the latest reply, and check both keyword and always-on entries. Edit the threshold under Advanced rules, then reimport the exported book or card and restore a chat backup.

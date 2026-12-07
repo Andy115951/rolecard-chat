@@ -20,6 +20,7 @@ data class ChatDraft(
     val image: ChatImage? = null,
 ) {
     val isEmpty: Boolean get() = text.isEmpty() && image == null
+    val hasContent: Boolean get() = text.isNotBlank() || image != null
     fun matches(position: Int): Boolean = position == afterUserTurn || position == beforeDeletion
 
     fun encode(): String {

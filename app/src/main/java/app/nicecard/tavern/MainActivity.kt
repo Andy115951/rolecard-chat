@@ -57,6 +57,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -414,6 +415,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
     var exportPromptOverrides by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
     var archivedOnly by rememberSaveable { mutableStateOf(false) }
+    var draftsOnly by rememberSaveable { mutableStateOf(false) }
     var groupFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var showCreateCharacter by rememberSaveable { mutableStateOf(false) }
     val readyForShare = !state.working && !state.streaming && !state.showConnection &&
@@ -562,6 +564,8 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
                 { search = it },
                 groupFilter,
                 { groupFilter = it },
+                draftsOnly,
+                { draftsOnly = it },
                 { showCreateCharacter = true },
                 pickCard = { picker.launch(cardTypes) },
                 pickHistory = { pickHistory() },
@@ -797,6 +801,8 @@ private fun HomeScreen(
     changeSearch: (String) -> Unit,
     groupFilter: String?,
     changeGroupFilter: (String?) -> Unit,
+    draftsOnly: Boolean,
+    changeDraftFilter: (Boolean) -> Unit,
     createCharacter: () -> Unit,
     pickCard: () -> Unit,
     pickHistory: () -> Unit,
@@ -889,10 +895,13 @@ private fun HomeScreen(
             val fallback = stringResource(R.string.plain_chat)
             val term = search.trim()
             val searching = term.isNotEmpty()
-            val conversations = remember(state.conversations, archivedOnly, searching, selectedGroup) {
+            val scopedChats = remember(state.conversations, archivedOnly, searching, selectedGroup) {
                 conversationSearchCandidates(
                     state.conversations, archivedOnly, searching, Conversation::isArchived, Conversation::isPinned,
                 ).filter { matchesConversationGroup(it.chatGroup, selectedGroup) }
+            }
+            val conversations = remember(scopedChats, draftsOnly, state.draftChats) {
+                if (draftsOnly) scopedChats.filter { it.id in state.draftChats } else scopedChats
             }
             val ids = remember(conversations) { conversations.map { it.id } }
             val results = conversationMessageMatches(term, ids, search = tavern::findConversationMessages)
@@ -936,6 +945,12 @@ private fun HomeScreen(
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ChatGroupFilter(groups, selectedGroup, groupLabels, !state.working, changeGroupFilter)
+                        if (draftsOnly || scopedChats.any { it.id in state.draftChats }) FilterChip(
+                            selected = draftsOnly,
+                            onClick = { changeDraftFilter(!draftsOnly) },
+                            label = { Text(stringResource(R.string.chats_with_drafts)) },
+                            enabled = !state.working,
+                        )
                         if (state.conversations.any { it.isArchived == archivedOnly }) TextButton(
                             onClick = { batchArchiveDestination = !archivedOnly },
                             enabled = !state.working,
@@ -962,6 +977,7 @@ private fun HomeScreen(
                 }
                 if (matching.isEmpty() && results?.isSuccess == true) item {
                     val emptyText = when {
+                        draftsOnly && conversations.isEmpty() -> R.string.no_chats_with_drafts
                         selectedGroup != null && !searching -> R.string.no_chats_for_group
                         conversations.isNotEmpty() || selectedGroup != null -> R.string.no_matching_chats
                         archivedOnly -> R.string.no_archived_chats
@@ -999,6 +1015,11 @@ private fun HomeScreen(
                                 Avatar(title, tavern.cardFile(recent))
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    if (recent.id in state.draftChats) Text(
+                                        stringResource(R.string.chats_with_drafts),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
                                     messageMatch?.let { MessageSearchExcerpt(it) }
                                     if (selectedGroup == null) recent.chatGroup?.let { group ->
                                         Text(

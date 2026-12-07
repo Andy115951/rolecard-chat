@@ -345,6 +345,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
     val groupLabels = chatGroupLabels()
     var search by remember { mutableStateOf("") }
     var archivedOnly by remember { mutableStateOf(false) }
+    var draftsOnly by remember { mutableStateOf(false) }
     var showCreateCharacter by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val libraryInputError = state.feedback in listOf(pasteCardError(), cardDownloadError(), downloadedCardError())
@@ -600,12 +601,25 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                     }
                     if (!wide && state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     HorizontalDivider()
+                    val term = search.trim()
+                    val searching = term.isNotEmpty()
+                    val scopedChats = remember(state.sessions, archivedOnly, searching, selectedGroup) {
+                        conversationSearchCandidates(
+                            state.sessions, archivedOnly, searching, SessionSummary::isArchived, SessionSummary::isPinned,
+                        ).filter { matchesConversationGroup(it.chatGroup, selectedGroup) }
+                    }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ChatGroupFilter(groups, selectedGroup, groupLabels, interactive) { groupFilter = it }
                         if (archivedOnly || state.sessions.any { it.isArchived }) FilterChip(
                             selected = archivedOnly,
                             onClick = { archivedOnly = !archivedOnly; search = "" },
                             label = { Text(tr("Archived", "已归档")) },
+                        )
+                        if (draftsOnly || scopedChats.any { it.id in state.draftChats }) FilterChip(
+                            selected = draftsOnly,
+                            onClick = { draftsOnly = !draftsOnly },
+                            label = { Text(tr("Has draft", "有草稿")) },
+                            enabled = interactive,
                         )
                         if (state.sessions.any { it.isArchived == archivedOnly }) TextButton(
                             onClick = {
@@ -618,12 +632,8 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                             Text(if (archivedOnly) tr("Move chats to list", "批量移回") else tr("Archive chats", "批量归档"))
                         }
                     }
-                    val term = search.trim()
-                    val searching = term.isNotEmpty()
-                    val conversations = remember(state.sessions, archivedOnly, searching, selectedGroup) {
-                        conversationSearchCandidates(
-                            state.sessions, archivedOnly, searching, SessionSummary::isArchived, SessionSummary::isPinned,
-                        ).filter { matchesConversationGroup(it.chatGroup, selectedGroup) }
+                    val conversations = remember(scopedChats, draftsOnly, state.draftChats) {
+                        if (draftsOnly) scopedChats.filter { it.id in state.draftChats } else scopedChats
                     }
                     val ids = remember(conversations) { conversations.map { it.id } }
                     val results = conversationMessageMatches(term, ids, conversations, tavern::findConversationMessages)
@@ -641,6 +651,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                         }
                         if (state.sessions.isNotEmpty() && matching.isEmpty() && results?.isSuccess == true) item {
                             val message = when {
+                                draftsOnly && conversations.isEmpty() -> tr("No chats with drafts in this view.", "当前没有带草稿的会话。")
                                 selectedGroup != null && !searching -> tr("No chats for this filter.", "当前分组筛选下没有会话。")
                                 conversations.isNotEmpty() || selectedGroup != null ->
                                     tr("No matching chats. Try another word or phrase.", "没有匹配的会话，试试其他关键词。")
@@ -679,6 +690,11 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState) {
                                         }
                                         Column(Modifier.weight(1f)) {
                                             Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            if (session.id in state.draftChats) Text(
+                                                tr("Has draft", "有草稿"),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
                                             messageMatch?.let { MessageSearchExcerpt(it) }
                                             if (selectedGroup == null) session.chatGroup?.let { group ->
                                                 Text(

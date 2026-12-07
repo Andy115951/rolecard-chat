@@ -504,6 +504,21 @@ internal class DesktopStorage(private val root: Path) {
         null
     }
 
+    suspend fun chatsWithDrafts(sessions: List<SessionSummary>): Set<UUID> {
+        val context = currentCoroutineContext()
+        return buildSet {
+            for (session in sessions) {
+                context.ensureActive()
+                val id = session.id
+                val hasDraft = runCatching {
+                    val draft = readDraft(id)
+                    draft != null && draft.hasContent && draft.matches(ChatBackups.lastUserTurnIndex(archive(id).toFile()))
+                }.getOrDefault(false)
+                if (hasDraft) add(id)
+            }
+        }
+    }
+
     fun writeDraft(id: UUID, draft: ChatDraft) {
         val file = draftFile(id)
         if (draft.isEmpty) Files.deleteIfExists(file)

@@ -235,6 +235,14 @@ internal interface TavernDao {
     suspend fun messages(id: String): List<Message>
 
     @Query("""
+        SELECT COUNT(*) - 1 FROM Message
+        WHERE conversationId = :id AND id <= (
+            SELECT MAX(id) FROM Message WHERE conversationId = :id AND role = 'user'
+        )
+    """)
+    suspend fun lastUserTurnIndex(id: String): Int
+
+    @Query("""
         SELECT * FROM Message
         WHERE conversationId = :id AND id <= :atOrBefore
         ORDER BY id DESC LIMIT :count
@@ -640,6 +648,19 @@ internal class ChatStorage(private val context: Context) {
 
     fun loadDraft(id: String, afterUserTurn: Int): ChatDraft? =
         drafts.getString(id, null)?.let(ChatDraft::decode)?.takeIf { it.matches(afterUserTurn) }
+
+    suspend fun chatsWithDrafts(conversations: List<Conversation>): Set<String> {
+        val context = currentCoroutineContext()
+        val saved = drafts.all
+        return buildSet {
+            for (conversation in conversations) {
+                context.ensureActive()
+                val id = conversation.id
+                val draft = (saved[id] as? String)?.let(ChatDraft::decode) ?: continue
+                if (draft.hasContent && draft.matches(dao.lastUserTurnIndex(id))) add(id)
+            }
+        }
+    }
 
     fun saveDraft(id: String, draft: ChatDraft, durable: Boolean = false) {
         val edit = drafts.edit()

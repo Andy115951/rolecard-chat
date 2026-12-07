@@ -142,6 +142,7 @@ internal data class PendingLibraryRestore(
 
 internal data class DesktopState(
     val sessions: List<SessionSummary> = emptyList(),
+    val draftChats: Set<UUID> = emptySet(),
     val active: DesktopSession? = null,
     val profiles: ConnectionProfiles = ConnectionProfiles(),
     val newChatGeneration: GenerationSettings = GenerationSettings(),
@@ -175,6 +176,17 @@ internal data class DesktopState(
     val savedUserRoles: List<UserRole> get() = userRoleLibrary.roles
 
     val hasDraft: Boolean get() = draft.isNotBlank() || draftImage != null
+    fun withDraft(id: UUID, draft: ChatDraft?): DesktopState {
+        val present = draft?.hasContent == true
+        val revised = when {
+            present == (id in draftChats) -> draftChats
+            present -> draftChats + id
+            else -> draftChats - id
+        }
+        return if (active?.summary?.id == id) copy(draft = draft?.text.orEmpty(), draftImage = draft?.image, draftChats = revised)
+        else copy(draftChats = revised)
+    }
+
     val temporaryReplySnapshot: ReplyCharacterCard? get() =
         nextReplyCharacter?.takeIf { it.chatId == active?.summary?.id }?.snapshot
     val nextReplySnapshot: ReplyCharacterCard? get() = temporaryReplySnapshot ?: active?.preferredReplySnapshot
@@ -210,11 +222,12 @@ internal class DesktopTavern(
     init {
         scope.launch {
             try {
-                val (sessions, saved) = withContext(Dispatchers.IO) {
+                val (sessions, saved, draftChats) = withContext(Dispatchers.IO) {
                     storage.finishPendingDeletions()
-                    storage.list() to storage.savedCharacters.ids().isNotEmpty()
+                    val sessions = storage.list()
+                    Triple(sessions, storage.savedCharacters.ids().isNotEmpty(), storage.chatsWithDrafts(sessions))
                 }
-                state.update { it.copy(sessions = sessions, hasSavedCharacters = saved) }
+                state.update { it.copy(sessions = sessions, hasSavedCharacters = saved, draftChats = draftChats) }
                 try {
                     val roles = withContext(Dispatchers.IO) { storage.savedUserRoles.load() }
                     state.update { it.copy(userRoleLibrary = roles) }
@@ -310,7 +323,7 @@ internal class DesktopTavern(
             val opening = revealMessageIndex ?: restored?.backup?.turns?.lastIndex
             Triple(chat.copy(openingMessageIndex = opening), drafts.load(id, chat.lastUserIndex), restored != null)
         }
-        state.update { it.copy(active = session, draft = draft?.text.orEmpty(), draftImage = draft?.image) }
+        state.update { it.copy(active = session).withDraft(id, draft) }
         if (recovered) {
             feedback(recoveredReply())
             refresh()
@@ -1094,6 +1107,7 @@ internal class DesktopTavern(
             state.update { current ->
                 current.copy(
                     sessions = current.sessions.filterNot { it.id == id },
+                    draftChats = current.draftChats - id,
                     active = null,
                     draft = "",
                     draftImage = null,
@@ -1129,8 +1143,9 @@ internal class DesktopTavern(
         val current = state.value
         val session = current.active ?: return
         if (current.busy || current.committingMessage || value.length > MAX_CHAT_DRAFT_LENGTH) return
-        drafts.update(session.summary.id, ChatDraft(session.lastUserIndex, value, image = current.draftImage))
-        state.update { it.copy(draft = value) }
+        val draft = ChatDraft(session.lastUserIndex, value, image = current.draftImage)
+        drafts.update(session.summary.id, draft)
+        state.update { it.withDraft(session.summary.id, draft) }
     }
 
     private suspend fun loadQuickPhrases() {
@@ -1173,8 +1188,9 @@ internal class DesktopTavern(
     private fun setDraftImage(id: UUID, image: ChatImage?) {
         val current = state.value
         val chat = current.active?.takeIf { it.summary.id == id } ?: return
-        drafts.update(id, ChatDraft(chat.lastUserIndex, current.draft, image = image))
-        state.update { it.copy(draftImage = image) }
+        val draft = ChatDraft(chat.lastUserIndex, current.draft, image = image)
+        drafts.update(id, draft)
+        state.update { it.withDraft(id, draft) }
     }
 
     fun rememberReadingPosition(id: UUID, position: ChatReadingPosition?) {
@@ -1448,7 +1464,7 @@ internal class DesktopTavern(
                         ))
                     }
                     drafts.update(session.summary.id, ChatDraft(-1, ""))
-                    state.update { it.copy(active = session, draft = "", draftImage = null, committingMessage = false) }
+                    state.update { it.copy(active = session, committingMessage = false).withDraft(session.summary.id, null) }
                 } else if (orderedKeys != null) {
                     session = rememberRoundOrder(session, orderedKeys)
                 }
@@ -1547,17 +1563,16 @@ internal class DesktopTavern(
                     }
                     val sent = commitsDraft && persisted.backup.turns.size > turns.size
                     state.update {
-                        it.copy(
+                        val updated = it.copy(
                             active = persisted,
                             busy = false,
                             partial = null,
                             thinking = false,
-                            draft = if (sent && it.committingMessage) "" else it.draft,
-                            draftImage = if (sent && it.committingMessage) null else it.draftImage,
                             committingMessage = false,
                             replyingSpeaker = null,
                             nextReplyCharacter = it.nextReplyCharacter.takeUnless { savedReply && consumesTemporarySpeaker },
                         )
+                        if (sent && it.committingMessage) updated.withDraft(persisted.summary.id, null) else updated
                     }
                     refresh()
                 }

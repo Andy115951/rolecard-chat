@@ -281,6 +281,12 @@ object ChatBackups {
         return null
     }
 
+    /** Reads the draft anchor without loading card bytes or attachments. */
+    fun lastUserTurnIndex(file: File): Int = ZipFile(file).use { zip ->
+        val messages = readMessages(zip.manifest())
+        (messages.length() - 1 downTo 0).firstOrNull { messages.getJSONObject(it).getString("role") == "user" } ?: -1
+    }
+
     fun worldInfoName(file: File): String? = ZipFile(file).use { zip ->
         if (zip.getEntry(WORLD_INFO) == null) null else zip.manifest().get("worldInfoName") as String
     }
