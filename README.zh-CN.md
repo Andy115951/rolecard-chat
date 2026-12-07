@@ -226,6 +226,10 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 ## 迁移会话
 
+打开「更多 → 会话设置 → 作者备注」可为当前会话写一段备注。可以放在主提示词之前、场景之后，或按指定深度和消息角色放进聊天记录。频率填 0 暂停，填 1 每次请求回复都带入，填更大的数则在玩家消息数达到该数的整倍数时带入。可在「请求预览」核对本次是否生效。 [SillyTavern 作者备注](https://docs.sillytavern.app/usage/core-concepts/authors-note/)
+
+从 SillyTavern 的 JSONL 或账户 ZIP 导入时，会恢复单个会话保存的作者备注。暂停中的备注也会随好人卡的会话和整库备份保留。会话分支继承备注，新会话从空白开始。要将备注导回酒馆，导出 JSONL 时勾选「包含作者备注」。
+
 想一次迁移多条酒馆会话，可以在 SillyTavern 打开「用户设置 → 账户 → 下载备份」，再在好人卡的「导入聊天或备份」中单独选择这个 ZIP。核对数量后确认导入。角色卡和独立世界书会进入资料库，单聊和群聊会作为新会话加入。同一 ZIP 中有对应文件时，会话会带入原角色卡、该会话关联的世界书或群聊发言名单，并保留文字与回复版本。模型连接需要单独配置。 [SillyTavern 账户备份](https://docs.sillytavern.app/usage/user-settings/#account-management)
 
 账户 ZIP 里的 PNG 和 JPEG 聊天图片也可以迁移。每条消息恢复一张图，优先取备份中选中的那张。预览会列出可恢复和跳过的图片数量，导入后点图即可放大或保存。角色回复里的图片可以在会话中查看。玩家发的图片可以随请求发送给支持图像的模型。 [SillyTavern 消息附件](https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/chats.js#L186)

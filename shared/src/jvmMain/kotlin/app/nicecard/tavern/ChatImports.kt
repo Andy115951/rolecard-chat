@@ -110,6 +110,7 @@ object ChatImports {
         var groupTranscript = false
         var bookName: String? = null
         var personaId: String? = null
+        var authorNote: AuthorNote? = null
         var userName = ""
         var previousRecordSummary: String? = null
         var summary: String? = null
@@ -129,6 +130,7 @@ object ChatImports {
                     val metadata = entry.optJSONObject("chat_metadata")
                     bookName = metadata?.opt("world_info") as? String
                     personaId = metadata?.opt("persona") as? String
+                    authorNote = metadata?.readSillyTavernAuthorNote()
                     userName = normalizedSpeaker(entry.opt("user_name"))?.takeUnless { it == "unused" }.orEmpty()
                     continue
                 }
@@ -197,8 +199,10 @@ object ChatImports {
         val title = stem?.let(::cleanConversationTitle)?.ifBlank { null }
         val memory = (if (recordCount == 1) previousRecordSummary else summary).orEmpty()
             .take(MAX_CONVERSATION_MEMORY_LENGTH).dropLastWhile(Char::isHighSurrogate).trimEnd()
-        val backup = ChatBackup(originalCard, turns, alternatives, title, memory = memory, alternativeSpeakers = alternativeSpeakers)
-            .also(ChatBackups::validateImportedMessages)
+        val backup = ChatBackup(
+            originalCard, turns, alternatives, title, memory = memory, alternativeSpeakers = alternativeSpeakers,
+            authorNote = authorNote,
+        ).also(ChatBackups::validateImportedMessages)
         val player = userName.ifEmpty { messages.firstOrNull { it.turn.role == "user" }?.sourceName.orEmpty() }
         ImportedSillyTavernChat(backup, bookName, personaId, player, messages.map(ImportedMessage::avatar), skippedImages)
     }

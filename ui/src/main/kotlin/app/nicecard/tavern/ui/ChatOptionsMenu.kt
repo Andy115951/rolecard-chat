@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
+import app.nicecard.tavern.SillyTavernExportOptions
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -36,7 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 
 internal enum class ChatOption {
-    FindMessages, BookmarkedMessages, DeleteMessages, SelectReplyCharacter, ManageSpeakers, ContinueCharacter, NewCharacterChat, CardDetails, EditCharacter, Rename, TogglePin, SaveCharacter, MyRole, ReplyInstructions, Memory, WorldInfo, Generation, StartFresh, RequestPreview,
+    FindMessages, BookmarkedMessages, DeleteMessages, SelectReplyCharacter, ManageSpeakers, ContinueCharacter, NewCharacterChat, CardDetails, EditCharacter, Rename, TogglePin, SaveCharacter, MyRole, ReplyInstructions, AuthorNote, Memory, WorldInfo, Generation, StartFresh, RequestPreview,
     ExportBackup, ExportMarkdown, ExportHtml, ExportSillyTavern, ExportSillyTavernGroup, ExportCard, ImportSillyTavern, ToggleArchive, Delete,
 }
 
@@ -83,6 +84,19 @@ internal fun ConversationActionsMenu(
 private enum class ChatOptionGroup { Settings, Files }
 
 @Composable
+private fun ExportCheckbox(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null)
+        Text(label)
+    }
+}
+
+@Composable
 internal fun ChatOptionsMenu(
     title: String,
     settingsTitle: String,
@@ -93,13 +107,15 @@ internal fun ChatOptionsMenu(
     hasMessages: Boolean,
     hasNamedSpeakers: Boolean,
     hasMemory: Boolean,
+    hasAuthorNote: Boolean,
     includeMemoryLabel: String,
+    includeAuthorNoteLabel: String,
     exportLabel: String,
     cancelLabel: String,
     canPreviewRequest: Boolean,
     archived: Boolean,
     label: @Composable (ChatOption) -> String,
-    onSelect: (ChatOption, includeMemory: Boolean) -> Unit,
+    onSelect: (ChatOption, SillyTavernExportOptions) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     var group by rememberSaveable { mutableStateOf<ChatOptionGroup?>(null) }
@@ -123,11 +139,13 @@ internal fun ChatOptionsMenu(
             onClick = {
                 expanded = false
                 group = null
-                if (hasMemory && (option == ChatOption.ExportSillyTavern || option == ChatOption.ExportSillyTavernGroup)) {
+                if ((hasMemory || hasAuthorNote) &&
+                    (option == ChatOption.ExportSillyTavern || option == ChatOption.ExportSillyTavernGroup)
+                ) {
                     focus.clearFocus()
                     pendingExport = option
                 } else {
-                    onSelect(option, false)
+                    onSelect(option, SillyTavernExportOptions())
                 }
             },
         )
@@ -169,24 +187,20 @@ internal fun ChatOptionsMenu(
 
     pendingExport?.let { option ->
         var includeMemory by rememberSaveable { mutableStateOf(false) }
+        var includeNote by rememberSaveable { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { pendingExport = null },
             title = { Text(label(option)) },
             text = {
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .toggleable(value = includeMemory, role = Role.Checkbox, onValueChange = { includeMemory = it }),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Checkbox(checked = includeMemory, onCheckedChange = null)
-                    Text(includeMemoryLabel)
+                Column {
+                    if (hasMemory) ExportCheckbox(includeMemoryLabel, includeMemory) { includeMemory = it }
+                    if (hasAuthorNote) ExportCheckbox(includeAuthorNoteLabel, includeNote) { includeNote = it }
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
                     pendingExport = null
-                    onSelect(option, includeMemory)
+                    onSelect(option, SillyTavernExportOptions(includeMemory && hasMemory, includeNote && hasAuthorNote))
                 }, modifier = Modifier.heightIn(min = 48.dp)) { Text(exportLabel) }
             },
             dismissButton = {
@@ -216,6 +230,7 @@ internal fun ChatOptionsMenu(
                         if (hasCharacter) OptionItem(ChatOption.SaveCharacter)
                         OptionItem(ChatOption.MyRole)
                         OptionItem(ChatOption.ReplyInstructions)
+                        OptionItem(ChatOption.AuthorNote)
                         OptionItem(ChatOption.Memory)
                         OptionItem(ChatOption.WorldInfo)
                     }

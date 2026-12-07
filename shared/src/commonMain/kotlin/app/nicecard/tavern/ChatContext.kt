@@ -515,6 +515,7 @@ fun chatContext(
     replyInstructions: String = "",
     replyAction: ChatTurn? = null,
     onLoreIncluded: ((IncludedLore) -> Unit)? = null,
+    authorNote: AuthorNote? = null,
 ): List<ChatTurn> {
     val (recent, shortenedFirst) = recentHistory(history, historyLength.characters)
     var hasHistoricalSpeaker = false
@@ -531,12 +532,21 @@ fun chatContext(
     val attached = worldInfo?.let { it.entries.activeLore(scan, it.scanDepth, it.recursive, fromCard = false) }.orEmpty()
     val embedded = card?.lore?.activeLore(scan, card.scanDepth, card.recursiveLore, fromCard = true).orEmpty()
     val activeLore = (embedded + attached).sortedBy { it.entry.order }
-    val note = card?.note?.let { savedNote ->
+    val characterNote = card?.note?.let { savedNote ->
         val rendered = macros.render(savedNote.content.trim(), CHARACTER_NOTE_LIMIT).trim()
         rendered.takeIf(String::isNotEmpty)?.let { savedNote.copy(content = it) }
     }
+    val authorText = authorNote?.takeIf { it.appliesTo(history) }?.let {
+        macros.render(it.content.trim(), AuthorNote.MAX_CONTENT).trim().takeIf(String::isNotEmpty)
+    }
+    val notes = buildList {
+        characterNote?.let(::add)
+        if (authorText != null && authorNote?.position == AuthorNotePosition.InChat) {
+            add(CharacterNote(authorText, authorNote.depth, authorNote.role))
+        }
+    }
     val historyWithInsertions = requestHistory.withInChatContext(
-        activeLore, note, macros, continuingReply = generation == ChatGeneration.Continue, onLoreIncluded,
+        activeLore, notes, macros, continuingReply = generation == ChatGeneration.Continue, onLoreIncluded,
     )
     val memoryBlock = memory.take(MAX_CONVERSATION_MEMORY_LENGTH).takeIf(String::isNotBlank)
         ?.let { "Conversation memory\n$it" }
@@ -549,17 +559,20 @@ fun chatContext(
         replyInstructions.take(MAX_REPLY_INSTRUCTIONS_LENGTH).takeIf(String::isNotBlank)?.let { "Reply instructions\n$it" },
     ).joinToString("\n\n")
     val hasUserRole = userName.isNotBlank() || personaBlock != null
+    val noteBefore = authorText.takeIf { authorNote?.position == AuthorNotePosition.BeforePrompt }
+    val noteAfter = authorText.takeIf { authorNote?.position == AuthorNotePosition.AfterScenario }
     val system = if (card == null) {
         val setting = activeLore.filterNot { it.entry.position is LorePosition.InChat }
             .renderLore(macros, 12_000, onLoreIncluded)
         val name = if (hasUserRole) "User name: ${macros.playerName}" else null
-        listOfNotNull(setting.takeIf(String::isNotBlank), name, personaBlock, memoryBlock, speakerGuidance)
+        listOfNotNull(noteBefore, setting.takeIf(String::isNotBlank), noteAfter, name, personaBlock, memoryBlock, speakerGuidance)
             .joinToString("\n\n")
     } else {
         fun lore(position: LorePosition) = activeLore.filter { it.entry.position == position }
             .renderLore(macros, 6_000, onLoreIncluded)
 
         buildList {
+            noteBefore?.let(::add)
             val mainPrompt = card.systemPrompt.ifBlank { DEFAULT_ROLEPLAY_PROMPT }
                 .replace(originalPromptMacro) { DEFAULT_ROLEPLAY_PROMPT }
             add(macros.render(mainPrompt))
@@ -569,6 +582,7 @@ fun chatContext(
             add(macros.field("description"))
             macros.field("personality").takeIf(String::isNotBlank)?.let { add("Personality: $it") }
             macros.field("scenario").takeIf(String::isNotBlank)?.let { add("Scenario: $it") }
+            noteAfter?.let(::add)
             add(lore(LorePosition.AfterCharacter))
             macros.render(card.examples).takeIf(String::isNotBlank)?.let { add("Example dialogue:\n$it") }
             personaBlock?.let(::add)
@@ -579,7 +593,7 @@ fun chatContext(
 
     val context = if (system.isEmpty()) historyWithInsertions else listOf(ChatTurn("system", system)) + historyWithInsertions
     // Keep a user generation boundary after a depth-zero note with a trailing system or assistant role.
-    val followUp = if (replyAction == null && instructions.isEmpty() && note?.depth == 0 &&
+    val followUp = if (replyAction == null && instructions.isEmpty() && notes.any { it.depth == 0 } &&
         generation != ChatGeneration.Continue && recent.lastOrNull()?.role == "user" && context.last().role != "user"
     ) ChatTurn("user", "Respond to the latest user message.") else replyAction
     return context.withReplyInstructions(instructions, followUp)
@@ -614,7 +628,7 @@ private fun List<LoreMatch>.renderLore(
 
 private fun List<ChatTurn>.withInChatContext(
     lore: List<LoreMatch>,
-    note: CharacterNote?,
+    notes: List<CharacterNote>,
     macros: CardMacros,
     continuingReply: Boolean,
     onLoreIncluded: ((IncludedLore) -> Unit)?,
@@ -633,7 +647,7 @@ private fun List<ChatTurn>.withInChatContext(
         remaining -= content.length + separatorLength
         onLoreIncluded?.invoke(match.included())
     }
-    if (note != null) {
+    for (note in notes) {
         contents.getOrPut(LorePosition.InChat(note.depth, note.role), ::mutableListOf).add(note.content)
     }
     if (contents.isEmpty()) return this

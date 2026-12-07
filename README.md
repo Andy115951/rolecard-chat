@@ -226,6 +226,10 @@ Tap an image in a conversation, the draft, or **Request preview** to enlarge it.
 
 ## Move a conversation
 
+Open **More → Chat settings → Author’s note** to set a note for the current chat. Choose before the main prompt, after the scenario, or a depth and message role in chat history. Use frequency 0 to pause it, 1 to include it with every reply request, or a higher number to include it on each multiple of that many player messages. Check the effective note in **Request preview**. [SillyTavern Author’s Note](https://docs.sillytavern.app/usage/core-concepts/authors-note/)
+
+Notes saved to individual SillyTavern chats carry over from JSONL files and account ZIPs. NiceCard Tavern chat and library backups preserve the note, including when paused. A conversation branch inherits its note. A new chat starts without one. To carry the note back to SillyTavern, turn on **Include author’s note** when exporting JSONL.
+
 To move several chats at once, use **User Settings → Account → Download Backup** in SillyTavern. In NiceCard Tavern, open **Import chat or backup** and select that ZIP by itself. Review the counts before importing. NiceCard adds character cards and reusable world books to the library, and adds solo and group transcripts as new conversations. When the same backup contains the matching files, imported chats include the original card, the chat’s linked world book, or the group’s speaker list. Chat text and reply versions are imported. Configure model connections separately. [SillyTavern account backup](https://docs.sillytavern.app/usage/user-settings/#account-management)
 
 An account ZIP can also carry PNG and JPEG chat pictures. NiceCard restores one picture per message, preferring the selected picture when the backup contains it. The preview counts restored and skipped pictures. Open an imported picture to zoom or save it. Character reply pictures are available in the transcript. Player pictures can be included in requests to models that support them. [SillyTavern message attachments](https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/chats.js#L186)

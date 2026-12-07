@@ -1,6 +1,8 @@
 package app.nicecard.tavern.desktop
 
 import app.nicecard.tavern.CardFormat
+import app.nicecard.tavern.AuthorNote
+import app.nicecard.tavern.AuthorNotePosition
 import app.nicecard.tavern.QuickPhrase
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 import app.nicecard.tavern.MAX_MEMORY_SOURCE_LENGTH
@@ -1204,7 +1206,7 @@ class DesktopTavernTest {
             "characters/Archive keeper.json" to iona,
             "characters/Map curator.json" to arden,
             "chats/Archive keeper/Night watch.jsonl" to """
-                {"user_name":"Quill","character_name":"Iona","chat_metadata":{"world_info":"Moon archive","persona":"mapper.png"}}
+                {"user_name":"Quill","character_name":"Iona","chat_metadata":{"world_info":"Moon archive","persona":"mapper.png","note_prompt":"Speak softly in the fictional archive.","note_position":0,"note_interval":2}}
                 {"name":"Quill","is_user":true,"mes":"May I enter the archive?","extra":{"memory":"Quill promised to return the fictional key."}}
                 {"name":"Iona","is_user":false,"mes":"Take the key.","swipes":["Wait here.","Take the key."],"swipe_id":1}
             """.trimIndent().encodeToByteArray(),
@@ -1217,7 +1219,7 @@ class DesktopTavernTest {
                 {"name":"Night team","members":["Archive keeper.json","Map curator.json"],"chats":["Evening round"]}
             """.trimIndent().encodeToByteArray(),
             "group chats/Evening round.jsonl" to """
-                {"user_name":"unused","character_name":"unused","chat_metadata":{"persona":"keeper.png"}}
+                {"user_name":"unused","character_name":"unused","chat_metadata":{"persona":"keeper.png","note_prompt":"Keep attention on the fictional map.","note_depth":0}}
                 {"name":"Mira","is_user":true,"mes":"Can you find the route?"}
                 {"name":"Arden","is_user":false,"original_avatar":"Map curator.json","mes":"Check the blue map."}
             """.trimIndent().encodeToByteArray(),
@@ -1269,6 +1271,10 @@ class DesktopTavernTest {
             assertEquals("Mira", solo.userName)
             assertEquals(cartographer.description, solo.userPersona)
             assertEquals("Quill promised to return the fictional key.", solo.memory)
+            assertEquals(
+                AuthorNote("Speak softly in the fictional archive.", position = AuthorNotePosition.AfterScenario, interval = 2),
+                solo.authorNote,
+            )
             assertEquals("Quill", solo.turns.first().speakerName)
             assertEquals("Moon archive", solo.worldInfo?.name)
             assertEquals("Take the key.", solo.turns.last().content)
@@ -1279,6 +1285,9 @@ class DesktopTavernTest {
             assertEquals("", unlinked.userPersona)
             val group = storage.open(byTitle.getValue("Night team · Evening round").id)
             assertEquals("Rowan", group.backup.userName)
+            assertEquals(AuthorNote("Keep attention on the fictional map.", depth = 0), group.backup.authorNote)
+            val previewNote = group.prompt().preview(group.backup.turns, "We check the map again.")
+            assertTrue(previewNote.messages.any { it.content.contains("Keep attention on the fictional map.") })
             assertEquals("", group.backup.userPersona)
             assertEquals("Mira", group.backup.turns.first().speakerName)
             assertEquals("Arden", group.backup.turns.last().speakerName)

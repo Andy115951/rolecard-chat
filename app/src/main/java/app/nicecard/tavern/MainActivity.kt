@@ -97,6 +97,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nicecard.tavern.ui.ChatComposer
+import app.nicecard.tavern.ui.AuthorNoteDialog
+import app.nicecard.tavern.ui.AuthorNoteLabels
 import app.nicecard.tavern.ui.ChatImagePreview
 import app.nicecard.tavern.ui.ChatImageViewer
 import app.nicecard.tavern.ui.ChatImageViewerLabels
@@ -395,6 +397,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
     var exportId by rememberSaveable { mutableStateOf<String?>(null) }
     var exportFormat by rememberSaveable { mutableStateOf(ChatExportFormat.Backup) }
     var exportMemory by rememberSaveable { mutableStateOf(false) }
+    var exportAuthorNote by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
     var archivedOnly by rememberSaveable { mutableStateOf(false) }
     var showCreateCharacter by rememberSaveable { mutableStateOf(false) }
@@ -414,11 +417,12 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
     val createDocument = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val id = exportId
         exportId = null
-        val includeMemory = exportMemory
+        val options = SillyTavernExportOptions(exportMemory, exportAuthorNote)
         exportMemory = false
+        exportAuthorNote = false
         val uri = result.data?.data
         if (result.resultCode == Activity.RESULT_OK && id != null && uri != null) {
-            tavern.exportChat(uri, id, exportFormat, includeMemory)
+            tavern.exportChat(uri, id, exportFormat, options)
         }
     }
     var libraryCardId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -447,10 +451,11 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
             tavern.exportLibrary(uri, chatIds.takeIf { it.isNotEmpty() }?.toSet())
         }
     }
-    fun export(conversation: Conversation, format: ChatExportFormat, includeMemory: Boolean) {
+    fun export(conversation: Conversation, format: ChatExportFormat, options: SillyTavernExportOptions) {
         exportId = conversation.id
         exportFormat = format
-        exportMemory = includeMemory
+        exportMemory = options.includeMemory
+        exportAuthorNote = options.includeAuthorNote
         val (mime, filename) = when (format) {
             ChatExportFormat.Backup -> "application/zip" to "nicecard-conversation.zip"
             ChatExportFormat.SillyTavern -> "application/octet-stream" to "nicecard-conversation.jsonl"
@@ -530,7 +535,7 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
                 saveImage = { image ->
                     tavern.prepareChatImageExport(image) { imageExporter.launch("nicecard-image.jpg") } != null
                 },
-                export = { format, includeMemory -> export(active.conversation, format, includeMemory) },
+                export = { format, options -> export(active.conversation, format, options) },
             )
             else -> HomeScreen(
                 state,
@@ -1355,7 +1360,7 @@ private fun ConversationScreen(
     selectWorldInfo: (Boolean) -> Unit,
     exportWorldInfo: () -> Unit,
     saveImage: (ChatImage) -> Boolean,
-    export: (ChatExportFormat, includeMemory: Boolean) -> Unit,
+    export: (ChatExportFormat, SillyTavernExportOptions) -> Unit,
 ) {
     var editingId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var deletingMessages by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
@@ -1379,6 +1384,7 @@ private fun ConversationScreen(
     var messageToTranslate by remember(chat.conversation.id) { mutableStateOf<String?>(null) }
     var quoteMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var replyInstructionsOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var authorNoteOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var generationOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var requestPreviewOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var quickPhrasesOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
@@ -1553,13 +1559,15 @@ private fun ConversationScreen(
                             chat.replyVariants.values.any { replies -> replies.any { it.speakerName != null } }
                     },
                     hasMemory = chat.conversation.memory.isNotBlank(),
+                    hasAuthorNote = chat.authorNote != null,
                     includeMemoryLabel = stringResource(R.string.sillytavern_export_memory),
+                    includeAuthorNoteLabel = stringResource(R.string.sillytavern_export_author_note),
                     exportLabel = stringResource(R.string.sillytavern_export_continue),
                     cancelLabel = stringResource(R.string.cancel),
                     canPreviewRequest = previewActions.isNotEmpty(),
                     archived = chat.conversation.isArchived,
                     label = { option -> stringResource(chatOptionLabel(option, chat.conversation)) },
-                    onSelect = { option, includeMemory ->
+                    onSelect = { option, options ->
                         when (option) {
                             ChatOption.FindMessages -> openChatSearch()
                             ChatOption.BookmarkedMessages -> { focus.clearFocus(); bookmarksOpen = true }
@@ -1576,16 +1584,17 @@ private fun ConversationScreen(
                             ChatOption.MyRole -> editingRole = true
                             ChatOption.Memory -> memoryOpen = true
                             ChatOption.ReplyInstructions -> replyInstructionsOpen = true
+                            ChatOption.AuthorNote -> { focus.clearFocus(); authorNoteOpen = true }
                             ChatOption.Generation -> { focus.clearFocus(); generationOpen = true }
                             ChatOption.StartFresh -> { focus.clearFocus(); tavern.startFreshWithSettings() }
                             ChatOption.RequestPreview -> { focus.clearFocus(); requestPreviewOpen = true }
                             ChatOption.WorldInfo -> { focus.clearFocus(); worldInfoOpen = true }
-                            ChatOption.ExportBackup -> export(ChatExportFormat.Backup, false)
-                            ChatOption.ExportSillyTavern -> export(ChatExportFormat.SillyTavern, includeMemory)
-                            ChatOption.ExportSillyTavernGroup -> export(ChatExportFormat.SillyTavernGroup, includeMemory)
-                            ChatOption.ExportMarkdown -> export(ChatExportFormat.Markdown, false)
-                            ChatOption.ExportHtml -> export(ChatExportFormat.Html, false)
-                            ChatOption.ExportCard -> export(ChatExportFormat.OriginalCard, false)
+                            ChatOption.ExportBackup -> export(ChatExportFormat.Backup, options)
+                            ChatOption.ExportSillyTavern -> export(ChatExportFormat.SillyTavern, options)
+                            ChatOption.ExportSillyTavernGroup -> export(ChatExportFormat.SillyTavernGroup, options)
+                            ChatOption.ExportMarkdown -> export(ChatExportFormat.Markdown, options)
+                            ChatOption.ExportHtml -> export(ChatExportFormat.Html, options)
+                            ChatOption.ExportCard -> export(ChatExportFormat.OriginalCard, options)
                             ChatOption.ImportSillyTavern -> importHistory()
                             ChatOption.ToggleArchive -> tavern.setArchived(!chat.conversation.isArchived)
                             ChatOption.Delete -> confirmingDeletion = true
@@ -2295,6 +2304,14 @@ private fun ConversationScreen(
         onDismiss = { generationOpen = false },
         onSave = { settings -> tavern.changeGenerationSettings(settings) { generationOpen = false } },
     )
+    if (authorNoteOpen) AuthorNoteDialog(
+        initial = chat.authorNote,
+        labels = authorNoteLabels(),
+        saving = state.working,
+        error = state.error?.takeIf { it == R.string.error_author_note_save }?.let { stringResource(it) },
+        onDismiss = { authorNoteOpen = false },
+        onSave = { note -> tavern.changeAuthorNote(note) { authorNoteOpen = false } },
+    )
     if (replyInstructionsOpen) EditMessageDialog(
         before = chat.conversation.replyInstructions,
         maxLength = MAX_REPLY_INSTRUCTIONS_LENGTH,
@@ -2631,6 +2648,7 @@ private fun chatOptionLabel(option: ChatOption, conversation: Conversation): Int
     ChatOption.MyRole -> R.string.my_role
     ChatOption.Memory -> R.string.conversation_memory
     ChatOption.ReplyInstructions -> R.string.reply_instructions
+    ChatOption.AuthorNote -> R.string.author_note
     ChatOption.Generation -> R.string.generation_settings
     ChatOption.StartFresh -> R.string.start_fresh_with_settings
     ChatOption.RequestPreview -> R.string.request_preview
@@ -2644,6 +2662,35 @@ private fun chatOptionLabel(option: ChatOption, conversation: Conversation): Int
     ChatOption.ImportSillyTavern -> R.string.import_sillytavern_history
     ChatOption.ToggleArchive -> if (conversation.isArchived) R.string.unarchive_chat else R.string.archive_chat
     ChatOption.Delete -> R.string.delete_chat
+}
+
+@Composable
+private fun authorNoteLabels(): AuthorNoteLabels {
+    val context = LocalContext.current
+    return AuthorNoteLabels(
+        title = stringResource(R.string.author_note),
+        hint = stringResource(R.string.author_note_hint),
+        content = stringResource(R.string.author_note_content),
+        contentLimit = stringResource(R.string.reply_instructions_limit, AuthorNote.MAX_CONTENT),
+        position = stringResource(R.string.author_note_position),
+        positionName = { position ->
+            context.getString(when (position) {
+                AuthorNotePosition.BeforePrompt -> R.string.author_note_before
+                AuthorNotePosition.AfterScenario -> R.string.author_note_after
+                AuthorNotePosition.InChat -> R.string.author_note_in_chat
+            })
+        },
+        interval = stringResource(R.string.author_note_interval),
+        intervalHint = stringResource(R.string.author_note_interval_hint),
+        intervalError = stringResource(R.string.author_note_number_error, AuthorNote.MAX_INTERVAL),
+        depth = stringResource(R.string.author_note_depth),
+        depthHint = stringResource(R.string.author_note_depth_hint),
+        depthError = stringResource(R.string.author_note_number_error, CharacterNote.MAX_DEPTH),
+        role = stringResource(R.string.author_note_role),
+        roleName = { context.getString(it.labelResource()) },
+        save = stringResource(R.string.save_chat_title),
+        cancel = stringResource(R.string.cancel),
+    )
 }
 
 @Composable

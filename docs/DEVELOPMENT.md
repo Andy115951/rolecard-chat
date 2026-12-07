@@ -26,6 +26,8 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 
 ## Cross-platform preview acceptance
 
+- Upgrade Android from Room schema 24 to 25 with a fictional chat and draft. Import a SillyTavern solo JSONL or group chat in an account ZIP with an Author’s Note. Verify its text, placement, role, and frequency in **Chat settings**, then compare **Request preview** before and after the next matching player message. Pause it with frequency 0, reopen the chat, and verify it remains editable. Branch the chat and restore a version 14 ZIP with the note and an assistant picture. Check JSONL export with and without opting in to the note.
+
 - Import a fictional standalone world book with a case-insensitive primary expression, a secondary expression, and an unsupported lookaround. Draft text with and without both conditions, then compare **Request preview** with the mock request. Edit the pattern with a comma in a repetition range, export the book, and reimport it. For a V3 card with **use_regex**, verify raw patterns, case sensitivity, and player name substitution. Check that unsupported entries stay visible in the book and out of the model context.
 
 - Set a fictional saved role as the default. Start a free chat, a group chat, and a character chat, and check their player settings and the character greeting preview. Override it in character setup, then change and clear the library default. Check that existing chats keep their saved roles. Restore a full library backup into both empty data and data with a local default.

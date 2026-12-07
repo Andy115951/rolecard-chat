@@ -57,6 +57,7 @@ class ChatPrompt(
     private val historyLength: HistoryLength,
     private val replyInstructions: String,
     private val worldInfoName: String? = null,
+    private val authorNote: AuthorNote? = null,
 ) {
     fun request(
         history: List<ChatTurn>,
@@ -96,6 +97,7 @@ class ChatPrompt(
             replyInstructions = replyInstructions,
             replyAction = replyAction,
             onLoreIncluded = onLoreIncluded,
+            authorNote = authorNote,
         ).withRecentRequestImages()
     }
 

@@ -17,6 +17,7 @@ import app.nicecard.tavern.GenerationSettings
 import app.nicecard.tavern.LibraryBackupOverview
 import app.nicecard.tavern.LibraryChat
 import app.nicecard.tavern.TranscriptExportLabels
+import app.nicecard.tavern.SillyTavernExportOptions
 import app.nicecard.tavern.MessageSearchMatch
 import app.nicecard.tavern.SavedCharacterCards
 import app.nicecard.tavern.SavedGenerationPresets
@@ -86,6 +87,7 @@ internal data class DesktopSession(
         userPersona = backup.userPersona,
         historyLength = backup.generationSettings.historyLength,
         replyInstructions = backup.replyInstructions,
+        authorNote = backup.authorNote,
     )
 }
 
@@ -288,7 +290,7 @@ internal class DesktopStorage(private val root: Path) {
         entries.forEach { Files.deleteIfExists(it) }
     }.isSuccess
 
-    fun export(file: Path, backup: ChatBackup, format: ChatExportFormat, includeMemory: Boolean = false) {
+    fun export(file: Path, backup: ChatBackup, format: ChatExportFormat, options: SillyTavernExportOptions = SillyTavernExportOptions()) {
         val labels = TranscriptExportLabels(
             title = tr("Free chat", "自由聊天"),
             user = tr("You", "你"),
@@ -296,7 +298,13 @@ internal class DesktopStorage(private val root: Path) {
             image = tr("Image attached", "已添加的图片"),
             language = java.util.Locale.getDefault().toLanguageTag(),
         )
-        writeAtomically(file) { ChatExports.write(it, backup, format, labels, includeSillyTavernMemory = includeMemory) }
+        writeAtomically(file) {
+            ChatExports.write(
+                it, backup, format, labels,
+                includeSillyTavernMemory = options.includeMemory,
+                includeSillyTavernAuthorNote = options.includeAuthorNote,
+            )
+        }
     }
 
     suspend fun worldInfoSources(excluding: UUID): List<WorldInfoSource> {

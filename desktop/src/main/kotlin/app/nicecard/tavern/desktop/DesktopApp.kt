@@ -67,6 +67,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import app.nicecard.tavern.CardFormat
+import app.nicecard.tavern.AuthorNote
+import app.nicecard.tavern.AuthorNotePosition
 import app.nicecard.tavern.CLAUDE_DEFAULT_MAX_OUTPUT_TOKENS
 import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.renderDescription
@@ -101,6 +103,7 @@ import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.OpeningChatSettings
 import app.nicecard.tavern.ModelEndpoint
 import app.nicecard.tavern.UserRole
+import app.nicecard.tavern.SillyTavernExportOptions
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.cleanConversationTitle
 import app.nicecard.tavern.conversationSearchCandidates
@@ -109,6 +112,8 @@ import app.nicecard.tavern.memoryDraftWithMessages
 import app.nicecard.tavern.recentReplySpeakers
 import app.nicecard.tavern.historicalSpeakerNames
 import app.nicecard.tavern.ui.CharacterOpenings
+import app.nicecard.tavern.ui.AuthorNoteDialog
+import app.nicecard.tavern.ui.AuthorNoteLabels
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ChatImagePreview
 import app.nicecard.tavern.ui.ChatImageViewer
@@ -1081,6 +1086,7 @@ private fun ColumnScope.ChatPane(
     var messageToTranslate by remember(active.summary.id) { mutableStateOf<String?>(null) }
     var quoteMessageIndex by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var replyInstructionsOpen by remember(active.summary.id) { mutableStateOf(false) }
+    var authorNoteOpen by remember(active.summary.id) { mutableStateOf(false) }
     var generationOpen by remember(active.summary.id) { mutableStateOf(false) }
     var requestPreviewOpen by remember(active.summary.id) { mutableStateOf(false) }
     var quickPhrasesOpen by remember(active.summary.id) { mutableStateOf(false) }
@@ -1232,12 +1238,14 @@ private fun ColumnScope.ChatPane(
                 },
                 hasMemory = active.backup.memory.isNotBlank(),
                 includeMemoryLabel = tr("Include conversation memory", "包含会话记忆"),
+                hasAuthorNote = active.backup.authorNote != null,
+                includeAuthorNoteLabel = tr("Include author’s note", "包含作者备注"),
                 exportLabel = tr("Continue to save", "继续保存"),
                 cancelLabel = tr("Cancel", "取消"),
                 canPreviewRequest = previewActions.isNotEmpty(),
                 archived = active.summary.isArchived,
                 label = { chatOptionLabel(it, active.summary) },
-                onSelect = { option, includeMemory ->
+                onSelect = { option, options ->
                     when (option) {
                         ChatOption.FindMessages -> openChatSearch()
                         ChatOption.BookmarkedMessages -> { focus.clearFocus(); bookmarksOpen = true }
@@ -1254,6 +1262,7 @@ private fun ColumnScope.ChatPane(
                         ChatOption.MyRole -> editingRole = true
                         ChatOption.Memory -> memoryOpen = true
                         ChatOption.ReplyInstructions -> replyInstructionsOpen = true
+                        ChatOption.AuthorNote -> { focus.clearFocus(); authorNoteOpen = true }
                         ChatOption.Generation -> { focus.clearFocus(); generationOpen = true }
                         ChatOption.StartFresh -> { focus.clearFocus(); tavern.startFreshWithSettings() }
                         ChatOption.RequestPreview -> { focus.clearFocus(); requestPreviewOpen = true }
@@ -1262,7 +1271,7 @@ private fun ColumnScope.ChatPane(
                         ChatOption.Delete -> confirmingDeletion = true
                         ChatOption.ExportBackup, ChatOption.ExportMarkdown, ChatOption.ExportHtml, ChatOption.ExportSillyTavern,
                         ChatOption.ExportSillyTavernGroup,
-                        ChatOption.ExportCard, ChatOption.ImportSillyTavern -> transferChat(option, tavern, active, includeMemory)
+                        ChatOption.ExportCard, ChatOption.ImportSillyTavern -> transferChat(option, tavern, active, options)
                     }
                 },
             )
@@ -1997,6 +2006,14 @@ private fun ColumnScope.ChatPane(
         error = state.feedback?.takeIf { it == generationSaveError() },
         onDismiss = { generationOpen = false },
         onSave = { settings -> tavern.changeGenerationSettings(settings) { generationOpen = false } },
+    )
+    if (authorNoteOpen) AuthorNoteDialog(
+        initial = active.backup.authorNote,
+        labels = authorNoteLabels(),
+        saving = state.busy,
+        error = state.feedback?.takeIf { it == authorNoteSaveError() },
+        onDismiss = { authorNoteOpen = false },
+        onSave = { note -> tavern.changeAuthorNote(note) { authorNoteOpen = false } },
     )
     if (replyInstructionsOpen) EditMessageDialog(
         before = active.backup.replyInstructions,
@@ -2792,6 +2809,7 @@ private fun chatOptionLabel(option: ChatOption, session: SessionSummary): String
     ChatOption.MyRole -> tr("My role", "我的角色")
     ChatOption.Memory -> tr("Conversation memory", "会话记忆")
     ChatOption.ReplyInstructions -> tr("Reply instructions", "回复要求")
+    ChatOption.AuthorNote -> tr("Author’s note", "作者备注")
     ChatOption.Generation -> tr("Generation settings", "生成设置")
     ChatOption.StartFresh -> tr("New chat with these settings", "按当前设置新聊")
     ChatOption.RequestPreview -> tr("Request preview", "请求预览")
@@ -2806,6 +2824,43 @@ private fun chatOptionLabel(option: ChatOption, session: SessionSummary): String
     ChatOption.ToggleArchive -> if (session.isArchived) tr("Move to chats", "移回会话列表") else tr("Archive chat", "归档会话")
     ChatOption.Delete -> tr("Delete permanently", "永久删除")
 }
+
+private fun authorNoteLabels() = AuthorNoteLabels(
+    title = tr("Author’s note", "作者备注"),
+    hint = tr("This note applies to this chat. Clear the field and save to remove it.", "备注只用于此会话。清空正文并保存即可移除。"),
+    content = tr("Note for this chat", "本会话的备注"),
+    contentLimit = tr("Use up to ${AuthorNote.MAX_CONTENT} characters.", "请输入不超过 ${AuthorNote.MAX_CONTENT} 个字符。"),
+    position = tr("Where to include the note", "插入位置"),
+    positionName = {
+        when (it) {
+            AuthorNotePosition.BeforePrompt -> tr("Before main prompt", "主提示词之前")
+            AuthorNotePosition.AfterScenario -> tr("After scenario", "场景之后")
+            AuthorNotePosition.InChat -> tr("In chat history", "聊天记录内")
+        }
+    },
+    interval = tr("Frequency in player messages", "触发间隔（玩家消息数）"),
+    intervalHint = tr(
+        "0 pauses the note. 1 includes it in every reply request.",
+        "填 0 暂停备注，填 1 则每次请求回复都带入。",
+    ),
+    intervalError = tr(
+        "Enter a whole number from 0 to ${AuthorNote.MAX_INTERVAL}.",
+        "请输入 0 到 ${AuthorNote.MAX_INTERVAL} 之间的整数。",
+    ),
+    depth = tr("Depth", "插入深度"),
+    depthHint = tr(
+        "0 places the note after the latest message. 1 places it before that message.",
+        "深度 0 放在最新消息之后，深度 1 放在它之前。",
+    ),
+    depthError = tr(
+        "Enter a whole number from 0 to ${CharacterNote.MAX_DEPTH}.",
+        "请输入 0 到 ${CharacterNote.MAX_DEPTH} 之间的整数。",
+    ),
+    role = tr("Message role", "消息角色"),
+    roleName = ::loreRoleLabel,
+    save = tr("Save", "保存"),
+    cancel = tr("Cancel", "取消"),
+)
 
 private fun worldInfoLabels() = WorldInfoLabels(
     savedBooks = SavedWorldBookLabels(
@@ -2986,15 +3041,15 @@ private fun worldInfoLabels() = WorldInfoLabels(
     ),
 )
 
-private fun transferChat(option: ChatOption, tavern: DesktopTavern, active: DesktopSession, includeMemory: Boolean) {
+private fun transferChat(option: ChatOption, tavern: DesktopTavern, active: DesktopSession, options: SillyTavernExportOptions) {
     val title = chatOptionLabel(option, active.summary)
     when (option) {
         ChatOption.ExportBackup -> chooseFile(title, backupFileFilter(), "nicecard-conversation.zip")
             ?.let { tavern.export(it, ChatExportFormat.Backup) }
         ChatOption.ExportSillyTavern -> chooseFile(title, sillyTavernHistoryFilter(), "nicecard-conversation.jsonl")
-            ?.let { tavern.export(it, ChatExportFormat.SillyTavern, includeMemory) }
+            ?.let { tavern.export(it, ChatExportFormat.SillyTavern, options) }
         ChatOption.ExportSillyTavernGroup -> chooseFile(title, sillyTavernHistoryFilter(), "nicecard-group-chat.jsonl")
-            ?.let { tavern.export(it, ChatExportFormat.SillyTavernGroup, includeMemory) }
+            ?.let { tavern.export(it, ChatExportFormat.SillyTavernGroup, options) }
         ChatOption.ExportMarkdown -> chooseFile(
             title, FileNameExtensionFilter("Markdown", "md", "markdown"),
             ChatExports.markdownFilename(active.summary.title),

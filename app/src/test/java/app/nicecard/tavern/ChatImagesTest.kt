@@ -131,6 +131,11 @@ class ChatImagesTest {
         val backup = ChatBackup(null, history)
         val output = ByteArrayOutputStream().also { ChatBackups.write(it, backup) }
         assertEquals(history, ChatBackups.read(output.toByteArray().inputStream()).turns)
+        val note = AuthorNote("Keep the fictional map dry.")
+        val withNote = ByteArrayOutputStream().also { ChatBackups.write(it, backup.copy(authorNote = note)) }
+        val restored = ChatBackups.read(withNote.toByteArray().inputStream())
+        assertEquals(history, restored.turns)
+        assertEquals(note, restored.authorNote)
 
         val prompt = ChatPrompt(null, "", null, "", "", HistoryLength.Standard, "")
         assertEquals(emptyList<ChatPreviewAction>(), chatPreviewActions(listOf(pictureOnly), ""))

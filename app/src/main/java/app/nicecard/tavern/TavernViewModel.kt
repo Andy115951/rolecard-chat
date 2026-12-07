@@ -39,6 +39,7 @@ internal data class ActiveChat(
 ) {
     val alternatives = replyVariants.mapValues { (_, replies) -> replies.map { it.content } }
     val replyRoundOrder: List<String> get() = decodeReplyRoundOrder(conversation.replyRoundOrder)
+    val authorNote: AuthorNote? = decodeAuthorNote(conversation.authorNoteJson)
 
     val lastUserIndex: Int get() = messages.indexOfLast { it.role == "user" }
 
@@ -56,6 +57,7 @@ internal data class ActiveChat(
         userPersona = conversation.userPersona,
         historyLength = HistoryLength.fromId(conversation.historyLength),
         replyInstructions = conversation.replyInstructions,
+        authorNote = authorNote,
     )
 
     fun backupAlternatives(upTo: List<Message> = messages): Map<Int, List<String>> =
@@ -778,7 +780,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
-    fun exportChat(uri: Uri, id: String, format: ChatExportFormat, includeMemory: Boolean) = work(R.string.error_export) {
+    fun exportChat(uri: Uri, id: String, format: ChatExportFormat, options: SillyTavernExportOptions) = work(R.string.error_export) {
         withContext(Dispatchers.IO) {
             val conversation = requireNotNull(storage.dao.conversation(id))
             val backup = if (format == ChatExportFormat.OriginalCard) {
@@ -794,7 +796,11 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     image = app.getString(R.string.chat_image),
                     language = app.resources.configuration.locales[0]?.toLanguageTag() ?: "en",
                 )
-                ChatExports.write(it, backup, format, labels, includeSillyTavernMemory = includeMemory)
+                ChatExports.write(
+                    it, backup, format, labels,
+                    includeSillyTavernMemory = options.includeMemory,
+                    includeSillyTavernAuthorNote = options.includeAuthorNote,
+                )
             }
         }
         val notice = when (format) {
@@ -866,6 +872,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             preferredReplyCharacterId = conversation.preferredReplyCharacterId,
             savedReplyCharacterIds = savedCards.keys,
             replyRoundOrder = validReplyRoundOrder(replyRoundOrder, savedCards.keys, originalCard != null),
+            authorNote = authorNote,
         )
         val cards = backup.usedReplyCharacterIds().associateWith { id ->
             savedCards[id] ?: requireNotNull(storage.dao.replyCharacter(conversation.id, id))
@@ -1035,6 +1042,20 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             val updatedAt = System.currentTimeMillis()
             check(storage.dao.setReplyInstructions(chat.conversation.id, instructions, updatedAt) == 1)
             val conversation = chat.conversation.copy(replyInstructions = instructions, updatedAt = updatedAt)
+            mutable.update { it.copy(active = chat.copy(conversation = conversation)) }
+            refreshConversations()
+            onSaved()
+        }
+    }
+
+    fun changeAuthorNote(note: AuthorNote?, onSaved: () -> Unit) {
+        val chat = ui.value.active ?: return
+        if (note == chat.authorNote) return
+        work(R.string.error_author_note_save) {
+            val saved = encodeAuthorNote(note)
+            val updatedAt = System.currentTimeMillis()
+            check(storage.dao.setAuthorNote(chat.conversation.id, saved, updatedAt) == 1)
+            val conversation = chat.conversation.copy(authorNoteJson = saved, updatedAt = updatedAt)
             mutable.update { it.copy(active = chat.copy(conversation = conversation)) }
             refreshConversations()
             onSaved()

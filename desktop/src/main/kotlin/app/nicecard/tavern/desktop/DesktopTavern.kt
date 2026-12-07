@@ -9,8 +9,10 @@ import app.nicecard.tavern.InvalidDownloadedCard
 import app.nicecard.tavern.characterCardId
 import app.nicecard.tavern.CharacterDetails
 import app.nicecard.tavern.ChatBackup
+import app.nicecard.tavern.AuthorNote
 import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatExportFormat
+import app.nicecard.tavern.SillyTavernExportOptions
 import app.nicecard.tavern.ChatGeneration
 import app.nicecard.tavern.ChatPreviewAction
 import app.nicecard.tavern.chatPreviewActions
@@ -807,11 +809,11 @@ internal class DesktopTavern(
         feedback(tr("Chat backup saved.", "聊天备份已保存。"))
     }
 
-    fun export(path: Path, format: ChatExportFormat, includeMemory: Boolean = false) {
+    fun export(path: Path, format: ChatExportFormat, options: SillyTavernExportOptions = SillyTavernExportOptions()) {
         val session = state.value.active ?: return
         val backup = session.backup.copy(title = session.summary.title)
         work(tr("Couldn’t save the complete export.", "未能完整保存导出文件。")) {
-            withContext(Dispatchers.IO) { storage.export(path, backup, format, includeMemory) }
+            withContext(Dispatchers.IO) { storage.export(path, backup, format, options) }
             feedback(tr("Export saved.", "导出已保存。"))
         }
     }
@@ -916,6 +918,17 @@ internal class DesktopTavern(
         if (instructions.length > MAX_REPLY_INSTRUCTIONS_LENGTH || instructions == session.backup.replyInstructions) return
         work(replyInstructionsSaveError()) {
             val saved = withContext(Dispatchers.IO) { storage.save(session, session.backup.copy(replyInstructions = instructions)) }
+            state.update { it.copy(active = saved) }
+            refresh()
+            onSaved()
+        }
+    }
+
+    fun changeAuthorNote(note: AuthorNote?, onSaved: () -> Unit) {
+        val session = state.value.active ?: return
+        if (note == session.backup.authorNote) return
+        work(authorNoteSaveError()) {
+            val saved = withContext(Dispatchers.IO) { storage.save(session, session.backup.copy(authorNote = note)) }
             state.update { it.copy(active = saved) }
             refresh()
             onSaved()
@@ -1883,6 +1896,7 @@ internal fun embeddedWorldInfoSaveError() = tr("Couldn’t update the card’s w
 internal fun memorySaveError() = tr("Couldn’t save the conversation memory.", "无法保存会话记忆。")
 
 internal fun replyInstructionsSaveError() = tr("Couldn’t save reply instructions.", "无法保存回复要求。")
+internal fun authorNoteSaveError() = tr("Couldn’t save the author’s note.", "无法保存作者备注。")
 
 internal fun memoryDraftConnectionHint() = tr("Connect a model for this chat to draft memory.", "为此会话连接模型后即可起草。")
 

@@ -30,6 +30,7 @@ data class ChatBackup(
     val preferredReplyCharacterId: String? = null,
     val savedReplyCharacterIds: Set<String> = emptySet(),
     val replyRoundOrder: List<String> = emptyList(),
+    val authorNote: AuthorNote? = null,
 )
 
 fun ChatBackup.freshSetup(): ChatBackup = ChatBackup(
@@ -223,6 +224,7 @@ object ChatBackups {
     private const val MESSAGE_IMAGES_VERSION = 11
     private const val EXCLUDED_MESSAGES_VERSION = 12
     private const val ASSISTANT_IMAGES_VERSION = 13
+    private const val AUTHOR_NOTE_VERSION = 14
     private const val IMAGES_PREFIX = "images/"
     private const val REPLY_CARDS_PREFIX = "reply-cards/"
     private const val MANIFEST = "conversation.json"
@@ -345,6 +347,7 @@ object ChatBackups {
         val memory = backup.memory.takeIf(String::isNotBlank)
         val userPersona = backup.userPersona.takeIf(String::isNotBlank)
         val version = when {
+            backup.authorNote != null -> AUTHOR_NOTE_VERSION
             backup.turns.any { it.role == "assistant" && it.images.isNotEmpty() } -> ASSISTANT_IMAGES_VERSION
             backup.turns.any(ChatTurn::excludedFromContext) -> EXCLUDED_MESSAGES_VERSION
             imageBytes > 0 -> MESSAGE_IMAGES_VERSION
@@ -378,6 +381,7 @@ object ChatBackups {
                 memory?.let { put("memory", it) }
                 userPersona?.let { put("userPersona", it) }
                 backup.replyInstructions.takeIf(String::isNotBlank)?.let { put("replyInstructions", it) }
+                backup.authorNote?.let { put("authorNote", it.toJson()) }
                 val generation = backup.generationSettings
                 if (generation != GenerationSettings()) {
                     put("generationSettings", generation.toJson())
@@ -507,7 +511,7 @@ object ChatBackups {
             val image = images.remove(index)
             require((message.opt("image") == true) == (image != null))
             if (image == null) turn else {
-                require(turn.role == "user" || version == ASSISTANT_IMAGES_VERSION)
+                require(turn.role == "user" || version >= ASSISTANT_IMAGES_VERSION)
                 turn.copy(images = listOf(image))
             }
         }
@@ -515,7 +519,9 @@ object ChatBackups {
         if (version < ASSISTANT_IMAGES_VERSION) {
             require(turns.any(ChatTurn::excludedFromContext) == (version == EXCLUDED_MESSAGES_VERSION))
         }
-        require(turns.any { it.role == "assistant" && it.images.isNotEmpty() } == (version == ASSISTANT_IMAGES_VERSION))
+        if (version <= ASSISTANT_IMAGES_VERSION) {
+            require(turns.any { it.role == "assistant" && it.images.isNotEmpty() } == (version == ASSISTANT_IMAGES_VERSION))
+        }
         val title = (manifest.opt("title") as? String)?.let(::cleanConversationTitle)?.ifBlank { null }
         val userName = (manifest.opt("userName") as? String)?.let(::cleanConversationTitle).orEmpty()
         val generation = if (manifest.has("generationSettings")) {
@@ -524,11 +530,16 @@ object ChatBackups {
         val replyInstructions = if (manifest.has("replyInstructions")) {
             (manifest.get("replyInstructions") as String).also { require(it.length <= MAX_REPLY_INSTRUCTIONS_LENGTH) }
         } else ""
+        val authorNote = if (version == AUTHOR_NOTE_VERSION) {
+            readAuthorNote(manifest.getJSONObject("authorNote"))
+        } else {
+            require(!manifest.has("authorNote"))
+            null
+        }
         val preferredReplyCharacterId = when (version) {
             PREFERRED_REPLY_CHARACTER_VERSION -> manifest.get("preferredReplyCharacterId") as String
-            SAVED_REPLY_CHARACTERS_VERSION, MESSAGE_IMAGES_VERSION, EXCLUDED_MESSAGES_VERSION, ASSISTANT_IMAGES_VERSION -> if (manifest.has("preferredReplyCharacterId")) {
-                manifest.get("preferredReplyCharacterId") as String
-            } else null
+            in SAVED_REPLY_CHARACTERS_VERSION..AUTHOR_NOTE_VERSION ->
+                if (manifest.has("preferredReplyCharacterId")) manifest.get("preferredReplyCharacterId") as String else null
             else -> {
                 require(!manifest.has("preferredReplyCharacterId"))
                 null
@@ -557,6 +568,7 @@ object ChatBackups {
         val backup = ChatBackup(
             card, turns, alternatives, title, userName, worldInfo, memory, userPersona, generation, alternativeSpeakers,
             replyInstructions, replyCards, alternativeCharacterIds, preferredReplyCharacterId, savedReplyCharacterIds, replyRoundOrder,
+            authorNote = authorNote,
         )
         if (version < MESSAGE_IMAGES_VERSION) {
             require((version >= REPLY_CHARACTER_VERSION) == replyCards.isNotEmpty())
@@ -574,7 +586,7 @@ object ChatBackups {
     private fun decodeManifest(bytes: ByteArray): JSONObject {
         val manifest = JSONObject(bytes.decodeToString(throwOnInvalidSequence = true))
         val version = manifest.get("version")
-        require(manifest.get("format") == FORMAT && version is Int && version in 1..ASSISTANT_IMAGES_VERSION)
+        require(manifest.get("format") == FORMAT && version is Int && version in 1..AUTHOR_NOTE_VERSION)
         return manifest
     }
 

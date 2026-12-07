@@ -890,6 +890,73 @@ class ChatBackupsTest {
     }
 
     @Test
+    fun authorNoteUsesPlayerMessageFrequencyAndAppearsInPreviewAtItsDepth() {
+        val note = AuthorNote("Keep {{user}}’s fictional lantern lit.", interval = 2, depth = 1)
+        val prompt = ChatPrompt(null, "Mira", null, "", "", HistoryLength.Standard, "", authorNote = note)
+        val first = ChatTurn("user", "May I enter?")
+        val reply = ChatTurn("assistant", "The fictional archive is open.")
+        val draft = "Where is the map?"
+        val expected = ChatTurn("system", "Keep Mira’s fictional lantern lit.")
+        assertFalse(prompt.preview(emptyList(), first.content).messages.contains(expected))
+        val next = prompt.preview(listOf(first, reply), draft)
+        val second = ChatTurn("user", draft)
+        assertEquals(prompt.request(listOf(first, reply, second)), next.messages)
+        assertEquals(listOf("assistant", "system", "user"), next.messages.takeLast(3).map(ChatTurn::role))
+        assertEquals(expected, next.messages[next.messages.lastIndex - 1])
+
+        val anotherReply = ChatTurn("assistant", "It is on the shelf.")
+        val full = listOf(first, reply, second, anotherReply)
+        val continued = prompt.request(full, ChatGeneration.Continue)
+        assertTrue(continued.indexOf(expected) in 1 until continued.indexOf(anotherReply))
+        assertFalse(prompt.preview(full, "I will take the lantern.").messages.contains(expected))
+        val paused = chatContext(null, full, userName = "Mira", authorNote = note.copy(interval = 0))
+        assertFalse(paused.contains(expected))
+
+        val card = CharacterCards.fromJson("""
+            {"spec":"chara_card_v2","spec_version":"2.0","data":{"name":"Iona","scenario":"The fictional hall is silent."}}
+        """.trimIndent())
+        val before = chatContext(card, emptyList(), authorNote = note.copy(
+            content = "The lamps are out.", position = AuthorNotePosition.BeforePrompt, interval = 1,
+        )).first().content
+        assertTrue(before.startsWith("The lamps are out.\n\n"))
+        val after = chatContext(card, full, authorNote = note.copy(
+            content = "Speak in whispers.", position = AuthorNotePosition.AfterScenario,
+        )).first().content
+        assertTrue(after.contains("Scenario: The fictional hall is silent.\n\nSpeak in whispers."))
+    }
+
+    @Test
+    fun roundTripsAuthorNotesInNativeBackupsAndOnlyExportsThemToSillyTavernWhenSelected() {
+        val content = "Keep the fictional door closed."
+        val source = """
+            {"chat_metadata":{"note_prompt":"$content","note_interval":0,"note_depth":2,"note_position":1,"note_role":2}}
+            {"name":"Mira","is_user":true,"mes":"Is the door open?"}
+        """.trimIndent()
+        val note = AuthorNote(content, interval = 0, depth = 2, role = LoreRole.Assistant)
+        val imported = ChatImports.read(source.byteInputStream(), "Archive.jsonl")
+        assertEquals(note, imported.authorNote)
+        assertEquals(note, roundTrip(imported).authorNote)
+        assertEquals(imported.turns, roundTrip(imported).turns)
+        assertNull(imported.freshSetup().authorNote)
+        val chosenCard = ChatBackup(
+            CharacterCards.create("Iona", "Keeps the fictional archive.", ""), emptyList(),
+            authorNote = AuthorNote("A different chat’s note."),
+        )
+        assertEquals(note, ChatImports.readForCharacter(source.byteInputStream(), "Archive.jsonl", chosenCard).authorNote)
+
+        for (format in listOf(ChatExportFormat.SillyTavern, ChatExportFormat.SillyTavernGroup)) {
+            val omitted = ByteArrayOutputStream()
+            ChatExports.write(omitted, imported, format)
+            assertFalse(omitted.toString(Charsets.UTF_8.name()).contains(content))
+            assertNull(ChatImports.read(omitted.toByteArray().inputStream(), "Archive.jsonl").authorNote)
+
+            val included = ByteArrayOutputStream()
+            ChatExports.write(included, imported, format, includeSillyTavernAuthorNote = true)
+            assertEquals(note, ChatImports.read(included.toByteArray().inputStream(), "Archive.jsonl").authorNote)
+        }
+    }
+
+    @Test
     fun exportsConversationMemoryOnlyWhenSelectedAndOnTheCurrentSwipe() {
         val turns = listOf(ChatTurn("assistant", "Take the blue map.", "Iona"), ChatTurn("user", "I will.", "Mira"))
         val backup = ChatBackup(
