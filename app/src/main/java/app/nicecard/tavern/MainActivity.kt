@@ -3217,6 +3217,10 @@ private fun generationPresetControls(tavern: TavernViewModel) = GenerationPreset
     labels = GenerationPresetLabels(
         title = stringResource(R.string.generation_presets),
         add = stringResource(R.string.save_generation_preset),
+        importFile = stringResource(R.string.import_generation_preset),
+        invalidImport = stringResource(R.string.invalid_generation_preset_import),
+        imported = { stringResource(R.string.generation_preset_imported, it) },
+        alreadySaved = { stringResource(R.string.generation_preset_already_saved, it) },
         name = stringResource(R.string.generation_preset_name),
         nameLimit = stringResource(R.string.character_length_warning, MAX_CONVERSATION_TITLE_LENGTH),
         empty = stringResource(R.string.generation_presets_empty),
@@ -3233,6 +3237,13 @@ private fun generationPresetControls(tavern: TavernViewModel) = GenerationPreset
     load = tavern::loadGenerationPresets,
     save = tavern::saveGenerationPreset,
     remove = tavern::removeGenerationPreset,
+    importPicker = { selected ->
+        val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) selected { tavern.importGenerationPreset(uri) }
+        }
+        val launch: () -> Unit = { picker.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }
+        launch
+    },
 )
 
 @Composable

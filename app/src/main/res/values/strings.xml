@@ -302,6 +302,10 @@
     <string name="generation_output_default">Leave the output limit blank to use the model default.</string>
     <string name="generation_presets">Generation presets</string>
     <string name="save_generation_preset">Save as preset</string>
+    <string name="import_generation_preset">Import SillyTavern preset</string>
+    <string name="invalid_generation_preset_import">Choose a SillyTavern Chat Completion JSON with supported generation settings, up to 8 MB.</string>
+    <string name="generation_preset_imported">Imported %1$s</string>
+    <string name="generation_preset_already_saved">%1$s is already saved</string>
     <string name="generation_preset_name">Preset name</string>
     <string name="generation_presets_empty">No saved generation presets.</string>
     <string name="replace_generation_preset">Replace preset</string>

@@ -2636,6 +2636,13 @@ private fun generationPresetControls(tavern: DesktopTavern) = GenerationPresetCo
     labels = GenerationPresetLabels(
         title = tr("Generation presets", "生成预设"),
         add = tr("Save as preset", "保存为预设"),
+        importFile = tr("Import SillyTavern preset", "导入酒馆预设"),
+        invalidImport = tr(
+            "Choose a SillyTavern Chat Completion JSON with supported generation settings, up to 8 MB.",
+            "请选择不超过 8 MB、含受支持生成参数的 SillyTavern 聊天补全 JSON。",
+        ),
+        imported = { tr("Imported $it", "已导入 $it") },
+        alreadySaved = { tr("$it is already saved", "已保存过 $it") },
         name = tr("Preset name", "预设名称"),
         nameLimit = tr("Use up to $MAX_CONVERSATION_TITLE_LENGTH characters.", "最多输入 $MAX_CONVERSATION_TITLE_LENGTH 个字符。"),
         empty = tr("No saved generation presets.", "还没有保存的生成预设。"),
@@ -2652,6 +2659,14 @@ private fun generationPresetControls(tavern: DesktopTavern) = GenerationPresetCo
     load = tavern::loadGenerationPresets,
     save = tavern::saveGenerationPreset,
     remove = tavern::removeGenerationPreset,
+    importPicker = { selected ->
+        val title = tr("Import SillyTavern preset", "导入酒馆预设")
+        val filter = FileNameExtensionFilter(tr("Generation preset (JSON)", "生成预设（JSON）"), "json")
+        val launch: () -> Unit = {
+            chooseFile(title, filter)?.let { path -> selected { tavern.importGenerationPreset(path) } }
+        }
+        launch
+    },
 )
 
 private fun generationSettingsLabels(forNewChats: Boolean, connection: ModelConnection? = null) = GenerationSettingsLabels(

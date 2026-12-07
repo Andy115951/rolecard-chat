@@ -11,6 +11,8 @@ data class GenerationPreset(val name: String, val settings: GenerationSettings) 
     }
 }
 
+data class ImportedGenerationPreset(val preset: GenerationPreset, val added: Boolean, val presets: List<GenerationPreset>)
+
 internal fun encodeGenerationPresets(snapshot: SavedListSnapshot<GenerationPreset>): ByteArray =
     snapshot.encode("presets", toJson = GenerationPreset::toJson)
 
@@ -41,11 +43,27 @@ class SavedGenerationPresets(file: Path, restoredFolders: () -> List<Path> = { e
         presets - preset
     }
 
+    fun importSillyTavern(source: InputStream, filename: String?): ImportedGenerationPreset {
+        val imported = readSillyTavernGenerationPreset(source, filename)
+        var resolved = imported
+        var added = false
+        val presets = store.update { current ->
+            val merged = mergeGenerationPresets(current, listOf(imported)) { _, saved -> resolved = saved }
+            added = merged.size > current.size
+            if (added) listOf(resolved) + current else current
+        }
+        return ImportedGenerationPreset(resolved, added, presets)
+    }
+
     fun stageRestore(presets: List<GenerationPreset>, staging: () -> Path): Boolean =
         presets.isNotEmpty() && store.stageRestore(staging) { mergeGenerationPresets(it, presets) }
 }
 
-internal fun mergeGenerationPresets(local: List<GenerationPreset>, imported: List<GenerationPreset>): List<GenerationPreset> =
-    mergeNamedCopies(local, imported, GenerationPreset::name, GenerationPreset::settings) { preset, name ->
+internal fun mergeGenerationPresets(
+    local: List<GenerationPreset>,
+    imported: List<GenerationPreset>,
+    onResolved: (GenerationPreset, GenerationPreset) -> Unit = { _, _ -> },
+): List<GenerationPreset> =
+    mergeNamedCopies(local, imported, GenerationPreset::name, GenerationPreset::settings, onResolved) { preset, name ->
         preset.copy(name = name)
     }

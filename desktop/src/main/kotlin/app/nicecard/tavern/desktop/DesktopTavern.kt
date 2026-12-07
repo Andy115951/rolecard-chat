@@ -1050,6 +1050,10 @@ internal class DesktopTavern(
         storage.savedGenerationPresets.save(preset, replacing)
     }.also(::updatePresetAvailability)
 
+    suspend fun importGenerationPreset(path: Path) = withContext(Dispatchers.IO) {
+        Files.newInputStream(path).use { storage.savedGenerationPresets.importSillyTavern(it, path.fileName?.toString()) }
+    }.also { updatePresetAvailability(it.presets) }
+
     suspend fun removeGenerationPreset(preset: GenerationPreset) = withContext(Dispatchers.IO) {
         storage.savedGenerationPresets.remove(preset)
     }.also(::updatePresetAvailability)

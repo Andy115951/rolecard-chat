@@ -25,13 +25,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.GenerationPreset
 import app.nicecard.tavern.GenerationSettings
+import app.nicecard.tavern.ImportedGenerationPreset
+import app.nicecard.tavern.InvalidSillyTavernGenerationPreset
 import app.nicecard.tavern.MAX_CONVERSATION_TITLE_LENGTH
 import app.nicecard.tavern.cleanConversationTitle
 import kotlinx.coroutines.CancellationException
@@ -40,6 +44,10 @@ import kotlinx.coroutines.launch
 internal data class GenerationPresetLabels(
     val title: String,
     val add: String,
+    val importFile: String,
+    val invalidImport: String,
+    val imported: @Composable (String) -> String,
+    val alreadySaved: @Composable (String) -> String,
     val name: String,
     val nameLimit: String,
     val empty: String,
@@ -54,11 +62,14 @@ internal data class GenerationPresetLabels(
     val cancel: String,
 )
 
+internal typealias ImportPreset = suspend () -> ImportedGenerationPreset
+
 internal data class GenerationPresetControls(
     val labels: GenerationPresetLabels,
     val load: suspend () -> List<GenerationPreset>,
     val save: suspend (GenerationPreset, GenerationPreset?) -> List<GenerationPreset>,
     val remove: suspend (GenerationPreset) -> List<GenerationPreset>,
+    val importPicker: @Composable ((ImportPreset) -> Unit) -> (() -> Unit),
 )
 
 @Composable
@@ -80,7 +91,9 @@ internal fun GenerationPresetsDialog(
     }
     var latest by remember { mutableStateOf<List<GenerationPreset>?>(null) }
     var saving by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var importedName by rememberSaveable { mutableStateOf<String?>(null) }
+    var importedNew by rememberSaveable { mutableStateOf(false) }
     var adding by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf("") }
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
@@ -89,17 +102,27 @@ internal fun GenerationPresetsDialog(
     fun update(onSaved: () -> Unit = {}, change: suspend () -> List<GenerationPreset>) {
         if (saving) return
         saving = true
-        failed = false
+        error = null
+        importedName = null
         scope.launch {
             try {
                 latest = change()
                 onSaved()
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
-                failed = true
+                error = if (failure is InvalidSillyTavernGenerationPreset) labels.invalidImport else labels.error
             } finally {
                 saving = false
             }
+        }
+    }
+
+    val pickImport = controls.importPicker { importSelected ->
+        update {
+            val imported = importSelected()
+            importedName = imported.preset.name
+            importedNew = imported.added
+            imported.presets
         }
     }
 
@@ -117,7 +140,7 @@ internal fun GenerationPresetsDialog(
                         name, { name = it }, labels.name, labels.nameLimit, Modifier.fillMaxWidth(),
                         maxLines = 1, enabled = !saving, maxLength = MAX_CONVERSATION_TITLE_LENGTH, singleLine = true,
                     )
-                    if (failed) Text(labels.error, color = MaterialTheme.colorScheme.error)
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
             },
             confirmButton = {
@@ -161,8 +184,23 @@ internal fun GenerationPresetsDialog(
         text = {
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
                 if (result == null || saving) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-                if (result?.isFailure == true || failed) item {
-                    Text(labels.error, color = MaterialTheme.colorScheme.error)
+                item {
+                    TextButton(onClick = pickImport, enabled = !saving && presets != null, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(labels.importFile)
+                    }
+                }
+                val failure = error ?: labels.error.takeIf { result?.isFailure == true }
+                if (failure != null) item {
+                    Text(failure, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
+                }
+                importedName?.let { imported ->
+                    item {
+                        Text(
+                            if (importedNew) labels.imported(imported) else labels.alreadySaved(imported),
+                            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 if (presets?.isEmpty() == true) item { Text(labels.empty) }
                 items(presets.orEmpty(), key = GenerationPreset::name) { preset ->
@@ -175,7 +213,7 @@ internal fun GenerationPresetsDialog(
                         )
                         val description = labels.deleteNamed(preset.name)
                         IconButton(
-                            onClick = { failed = false; removing = preset.name },
+                            onClick = { error = null; removing = preset.name },
                             enabled = !saving,
                             modifier = Modifier.semantics { contentDescription = description },
                         ) {
@@ -187,7 +225,7 @@ internal fun GenerationPresetsDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { name = ""; failed = false; adding = true },
+                onClick = { name = ""; error = null; adding = true },
                 enabled = !saving && settings != null && presets != null,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) { Text(labels.add) }

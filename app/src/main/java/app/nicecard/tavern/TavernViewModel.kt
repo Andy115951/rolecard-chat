@@ -1190,6 +1190,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         storage.savedGenerationPresets.save(preset, replacing)
     }.also(::updatePresetAvailability)
 
+    suspend fun importGenerationPreset(uri: Uri) = withContext(Dispatchers.IO) {
+        openHistory(uri).use { storage.savedGenerationPresets.importSillyTavern(it, documentName(uri)) }
+    }.also { updatePresetAvailability(it.presets) }
+
     suspend fun removeGenerationPreset(preset: GenerationPreset) = withContext(Dispatchers.IO) {
         storage.savedGenerationPresets.remove(preset)
     }.also(::updatePresetAvailability)

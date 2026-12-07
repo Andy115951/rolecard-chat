@@ -43,6 +43,7 @@ import app.nicecard.tavern.ConnectionId
 import app.nicecard.tavern.ConnectionProfiles
 import app.nicecard.tavern.GenerationPreset
 import app.nicecard.tavern.GenerationSettings
+import app.nicecard.tavern.InvalidSillyTavernGenerationPreset
 import app.nicecard.tavern.DeepSeekThinking
 import app.nicecard.tavern.EmbeddedLoreEdit
 import app.nicecard.tavern.editableDetails
@@ -1513,6 +1514,37 @@ class DesktopTavernTest {
             assertEquals(listOf("Moon archive"), storage.savedWorldBooks.load().map { it.name })
             assertEquals(listOf(QuickPhrase("Look again", "Check the fictional blue shelf.")), tavern.state.value.savedQuickPhrases)
             assertEquals(setOf(characterCardId(iona), characterCardId(arden)), storage.savedCharacters.ids().toSet())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun importsAStandaloneSillyTavernPresetAndReusesANumberedCopy() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val store = DesktopStorage(root.resolve("target"))
+        val local = GenerationPreset("Tide study", GenerationSettings(temperature = 0.3))
+        store.savedGenerationPresets.save(local)
+        val source = root.resolve("Tide study.JSON")
+        Files.writeString(source, """{"temperature":0.75,"openai_max_tokens":320,"frequency_penalty":0,"top_p":"0.85"}""")
+        val invalid = root.resolve("Prompt only.json")
+        Files.writeString(invalid, """{"prompts":[{"content":"A fictional prompt"}]}""")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, store, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            val first = tavern.importGenerationPreset(source)
+            val expected = GenerationPreset("Tide study (2)", GenerationSettings(
+                temperature = 0.75, maxOutputTokens = 320,
+                advancedSampling = AdvancedSampling(topP = 0.85, frequencyPenalty = 0.0),
+            ))
+            assertTrue(first.added)
+            assertEquals(expected, first.preset)
+            assertEquals(listOf(expected, local), first.presets)
+            assertEquals(first.copy(added = false), tavern.importGenerationPreset(source))
+            assertTrue(runCatching { tavern.importGenerationPreset(invalid) }.exceptionOrNull() is InvalidSillyTavernGenerationPreset)
+            assertEquals(first.presets, DesktopStorage(root.resolve("target")).savedGenerationPresets.load())
+            assertEquals(GenerationSettings(), tavern.state.value.newChatGeneration)
         } finally {
             scope.cancel()
         }

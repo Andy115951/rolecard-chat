@@ -54,6 +54,8 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 在「生成设置」或「新会话默认设置」中打开「生成预设」，可给表单里的参数起名并保存。选用预设后可以检查或修改参数，再点「保存」应用。生成预设可以随整库备份迁移。
 
+用「生成预设 → 导入酒馆预设」打开别人分享的聊天补全 JSON，文件上限为 8 MB。好人卡以文件名命名预设，保存有效的温度、输出 Token 上限、Top P、词频惩罚和存在惩罚。同名但参数不同的预设会编号保留。选中导入的预设，再点「保存」即可应用。 [SillyTavern 预设格式](https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/openai.js#L4231)
+
 展开「高级采样」，可为支持这些参数的 OpenAI 兼容模型设置 Top P、词频惩罚和存在惩罚。较低的 Top P 会缩小候选词元范围。词频惩罚为正时会抑制反复出现的措辞，存在惩罚为正时会鼓励使用尚未出现的词元。留空的参数使用模型默认值。这些设置随预设、分支和会话备份保留。各模型的支持情况以服务商为准。 [OpenAI 采样参数](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) · [DeepSeek 思考模式](https://api-docs.deepseek.com/zh-cn/guides/thinking_mode/)
 
 直连 DeepSeek 并使用 `deepseek-flash` 或 `deepseek-v4-pro` 时，可在「生成设置」为当前会话开启或关闭推理，也可以跟随模型默认设置。会话分支和 ZIP 备份会保留这个选择。[DeepSeek 思考模式](https://api-docs.deepseek.com/zh-cn/guides/thinking_mode/)

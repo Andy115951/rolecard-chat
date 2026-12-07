@@ -4,7 +4,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import org.json.JSONArray
 import org.json.JSONObject
-import org.json.JSONTokener
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
@@ -145,7 +144,10 @@ object SillyTavernBackup {
             val presets = mutableListOf<GenerationPreset>()
             var presetBytes = 64
             for (entry in byKind[Kind.GenerationPreset].orEmpty()) {
-                val preset = read(entry) { generationPreset(zip.read(it, MAX_SETTINGS_BYTES), it.stem) } ?: continue
+                val preset = read(entry) {
+                    require(it.size in 1L..MAX_SILLY_TAVERN_PRESET_BYTES.toLong())
+                    zip.getInputStream(it).use { source -> readSillyTavernGenerationPreset(source, it.filename) }
+                } ?: continue
                 // Allow room for a numbered name when the archive contains conflicting names.
                 val size = preset.toJson().toString().encodeToByteArray().size + 32
                 if (presetBytes + size > MAX_SAVED_LIST_BYTES) {
@@ -301,30 +303,6 @@ object SillyTavernBackup {
     }
 
     private enum class Kind { Card, SoloChat, GroupChat, Book, Group, QuickReplies, GenerationPreset, Settings }
-
-    private fun generationPreset(bytes: ByteArray, filename: String): GenerationPreset {
-        val parser = JSONTokener(bytes.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF"))
-        val data = parser.nextValue() as? JSONObject ?: error("Invalid generation preset")
-        require(parser.nextClean() == '\u0000')
-        fun number(key: String, range: ClosedFloatingPointRange<Double>): Double? = when (val value = data.opt(key)) {
-            is Number -> value.toDouble()
-            is String -> value.trim().toDoubleOrNull()
-            else -> null
-        }?.takeIf { it in range }
-
-        val settings = GenerationSettings(
-            temperature = number("temperature", GenerationSettings.TEMPERATURE_RANGE),
-            maxOutputTokens = number("openai_max_tokens", 1.0..Int.MAX_VALUE.toDouble())
-                ?.takeIf { it % 1 == 0.0 }?.toInt(),
-            advancedSampling = AdvancedSampling(
-                topP = number("top_p", AdvancedSampling.TOP_P_RANGE),
-                frequencyPenalty = number("frequency_penalty", AdvancedSampling.PENALTY_RANGE),
-                presencePenalty = number("presence_penalty", AdvancedSampling.PENALTY_RANGE),
-            ),
-        )
-        require(!settings.usesModelDefaults)
-        return GenerationPreset(cleanConversationTitle(filename), settings)
-    }
 
     private data class Group(val name: String?, val members: List<String>, val chats: List<String>)
 

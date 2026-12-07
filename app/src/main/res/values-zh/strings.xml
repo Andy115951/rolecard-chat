@@ -300,6 +300,10 @@
     <string name="generation_output_default">输出上限留空时使用模型默认值。</string>
     <string name="generation_presets">生成预设</string>
     <string name="save_generation_preset">保存为预设</string>
+    <string name="import_generation_preset">导入酒馆预设</string>
+    <string name="invalid_generation_preset_import">请选择不超过 8 MB、含受支持生成参数的 SillyTavern 聊天补全 JSON。</string>
+    <string name="generation_preset_imported">已导入 %1$s</string>
+    <string name="generation_preset_already_saved">已保存过 %1$s</string>
     <string name="generation_preset_name">预设名称</string>
     <string name="generation_presets_empty">还没有保存的生成预设。</string>
     <string name="replace_generation_preset">替换预设</string>
