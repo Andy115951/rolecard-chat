@@ -205,10 +205,15 @@
     <string name="saved_world_book_save_hint">保存一份副本，供其他会话使用。</string>
     <string name="world_book_attach">作为另一本添加</string>
     <string name="world_book_refresh_attachment">更新此会话的副本</string>
+    <string name="world_book_confirm_refresh_attachment">替换此会话的副本？</string>
+    <string name="world_book_refresh_attachment_message">已保存的世界书会替换此会话的副本及对它的修改。</string>
     <string name="world_book_attachment_limit">此会话已附加八本世界书。</string>
     <string name="world_books_attached">此会话附加的世界书</string>
     <string name="world_book_detach">取消附加</string>
-    <string name="world_book_detach_named">从此会话取消附加 %1$s</string>
+    <string name="world_book_confirm_detach">取消附加这本世界书？</string>
+    <string name="world_book_detach_message">此会话的世界书副本及对它的修改都会移除。</string>
+    <string name="world_book_attachment_scope">改动仅应用于此会话的副本。</string>
+    <string name="world_book_back_to_list">返回世界书</string>
     <string name="saved_world_book_apply">用于此会话</string>
     <string name="saved_world_book_default">新会话默认</string>
     <string name="saved_world_book_set_default">设为新会话默认</string>

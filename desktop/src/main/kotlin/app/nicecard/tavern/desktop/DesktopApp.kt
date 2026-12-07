@@ -2430,7 +2430,7 @@ private fun ColumnScope.ChatPane(
         ),
     )
     if (worldInfoOpen) WorldInfoDialog(
-        world = active.backup.worldInfo,
+        primaryWorld = active.backup.worldInfo,
         labels = worldInfoLabels(),
         saving = state.busy,
         error = state.feedback?.takeIf { it == worldInfoSaveError() },
@@ -2441,13 +2441,13 @@ private fun ColumnScope.ChatPane(
                 FileNameExtensionFilter(tr("World info (JSON)", "世界书（JSON）"), "json"),
             )?.let { tavern.importWorldInfo(active.summary.id, it, merge) }
         },
-        exportFile = {
+        exportFile = { attachedName ->
             worldInfoOpen = false
             chooseFile(
                 tr("Export world info", "导出世界书"),
                 FileNameExtensionFilter(tr("World info (JSON)", "世界书（JSON）"), "json"),
                 "nicecard-world-info.json",
-            )?.let { tavern.exportWorldInfo(it, active.summary.id) }
+            )?.let { tavern.exportWorldInfo(it, active.summary.id, attachedName) }
         },
         saveEntry = tavern::saveWorldInfoEntry,
         saveSettings = tavern::saveWorldInfoSettings,
@@ -2464,8 +2464,8 @@ private fun ColumnScope.ChatPane(
             attach = tavern::attachWorldBook,
             error = state.feedback?.takeIf { it == savedWorldBooksError() || it == worldInfoMergeError() },
         ),
-        attachedNames = active.backup.additionalWorldBooks.map { it.name },
-        detachBook = { tavern.detachWorldBook(it) },
+        attachedBooks = active.backup.additionalWorldBooks,
+        detachBook = tavern::detachWorldBook,
         remove = { worldInfoOpen = false; tavern.removeWorldInfo() },
         close = { worldInfoOpen = false },
         embedded = active.card?.let { card ->
@@ -3262,6 +3262,11 @@ private fun worldInfoLabels() = WorldInfoLabels(
         apply = tr("Use in this chat", "用于此会话"),
         attach = tr("Add as another book", "作为另一本添加"),
         refreshAttachment = tr("Update this chat’s copy", "更新此会话的副本"),
+        confirmRefreshAttachment = tr("Replace this chat’s copy?", "替换此会话的副本？"),
+        refreshAttachmentMessage = tr(
+            "The saved book will replace this chat’s copy, including any edits made here.",
+            "已保存的世界书会替换此会话的副本及对它的修改。",
+        ),
         attachmentLimit = tr("This chat already has eight additional books.", "此会话已附加八本世界书。"),
         defaultBook = tr("Default for new chats", "新会话默认"),
         setDefault = tr("Set as default for new chats", "设为新会话默认"),
@@ -3275,7 +3280,10 @@ private fun worldInfoLabels() = WorldInfoLabels(
     title = tr("World info", "世界书"),
     attachedBooks = tr("Additional books in this chat", "此会话附加的世界书"),
     detachBook = tr("Detach", "取消附加"),
-    detachBookDescription = { tr("Detach $it from this chat", "从此会话取消附加 $it") },
+    confirmDetachBook = tr("Detach this world book?", "取消附加这本世界书？"),
+    detachBookMessage = tr("This removes this chat’s copy and any edits made here.", "此会话的世界书副本及对它的修改都会移除。"),
+    attachedBookScope = tr("Changes apply to this chat’s copy.", "改动仅应用于此会话的副本。"),
+    backToBooks = tr("Back to world info", "返回世界书"),
     embedded = EmbeddedWorldInfoLabels(
         title = tr("Card world info", "卡内世界书"),
         scope = tr("Changes apply to this chat’s copy of the character card.", "改动应用于当前会话的角色卡副本。"),

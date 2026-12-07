@@ -4554,12 +4554,38 @@ class DesktopTavernTest {
                 assertEquals(0, server.requestCount)
                 assertEquals(question, tavern.state.value.draft)
 
+                val note = coast.entries.first()
+                val edit = note.details.copy(title = "Local coast note", content = "Grey dock.")
+                tavern.saveWorldInfoEntry(note.id, edit, coast.name) {}
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                val localSettings = coast.settings.copy(scanDepth = 3)
+                tavern.saveWorldInfoSettings(localSettings, coast.name) {}
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+
+                val temporaryNote = WorldInfoEntryDetails("Temporary note", emptyList(), "Fictional note.", true, true)
+                tavern.saveWorldInfoEntry(null, temporaryNote, coast.name) {}
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                val added = requireNotNull(store.readWorldInfo(start.summary.id, coast.name)).entries.single {
+                    it.details.title == temporaryNote.title
+                }
+                tavern.removeWorldInfoEntry(added.id, coast.name) {}
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+
                 val reopened = DesktopStorage(root.resolve("chats")).open(start.summary.id)
                 assertEquals(listOf("Coast", "Hills"), reopened.backup.additionalWorldBooks.map { it.name })
-                assertEquals(coast.settings, reopened.backup.additionalWorldBooks.first().settings)
+                val localCoast = reopened.backup.additionalWorldBooks.first()
+                assertEquals(localSettings, localCoast.settings)
+                assertEquals(coast.entries.size, localCoast.entries.size)
+                assertEquals(edit, localCoast.entries.first().details)
+                assertArrayEquals(primary.original, requireNotNull(reopened.backup.worldInfo).original)
+                assertArrayEquals(coast.original, store.savedWorldBooks.load().single { it.name == coast.name }.open().original)
+                val exportedBook = root.resolve("coast-copy.json")
+                requireNotNull(tavern.exportWorldInfo(exportedBook, start.summary.id, coast.name)).join()
+                assertArrayEquals(localCoast.original, Files.readAllBytes(exportedBook))
+                assertEquals(question, tavern.state.value.draft)
                 val preview = reopened.prompt().preview(emptyList(), question)
                 assertEquals(
-                    setOf("Atlas note" to null, "Coast note" to "Coast", "Hill note" to "Hills"),
+                    setOf("Atlas note" to null, "Local coast note" to "Coast", "Hill note" to "Hills"),
                     preview.worldInfo.orEmpty().map { it.title to it.bookName }.toSet(),
                 )
                 assertEquals(1, preview.skippedByLoreBudget)
@@ -4580,6 +4606,7 @@ class DesktopTavernTest {
                 withTimeout(5_000) { tavern.state.first { !it.busy && Files.isRegularFile(archive) } }
                 val restored = Files.newInputStream(archive).use(ChatBackups::read)
                 assertEquals(listOf("Coast", "Hills"), restored.additionalWorldBooks.map { it.name })
+                assertArrayEquals(localCoast.original, restored.additionalWorldBooks.first().original)
                 assertArrayEquals(hills.original, restored.additionalWorldBooks.last().original)
                 assertArrayEquals(primary.original, requireNotNull(restored.worldInfo).original)
 

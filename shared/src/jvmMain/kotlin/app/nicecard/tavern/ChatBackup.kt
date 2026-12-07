@@ -60,6 +60,12 @@ fun List<WorldInfo>.withAdditionalWorldBook(book: WorldInfo): List<WorldInfo> {
     return this + book
 }
 
+fun List<WorldInfo>.editAdditionalWorldBook(name: String, edit: (WorldInfo) -> WorldInfo): List<WorldInfo> {
+    val index = indexOfFirst { it.name == name }
+    require(index >= 0)
+    return toMutableList().apply { set(index, edit(get(index))) }
+}
+
 fun List<WorldInfo>.forPromptAlongside(primary: WorldInfo?): List<NamedLoreBook> =
     filterNot { primary != null && primary.original.contentEquals(it.original) }.map { NamedLoreBook(it.name, it.lore) }
 
@@ -337,10 +343,15 @@ object ChatBackups {
         if (zip.getEntry(WORLD_INFO) == null) null else zip.manifest().get("worldInfoName") as String
     }
 
-    fun readWorldInfo(file: File): WorldInfo? = ZipFile(file).use { zip ->
-        val entry = zip.getEntry(WORLD_INFO) ?: return null
+    fun readWorldInfo(file: File, attachedName: String? = null): WorldInfo? = ZipFile(file).use { zip ->
+        val entryName = if (attachedName == null) WORLD_INFO else {
+            val index = zip.manifest().additionalWorldBookNames().indexOf(attachedName)
+            if (index < 0) return null
+            additionalWorldBookEntry(index)
+        }
+        val entry = zip.getEntry(entryName) ?: return null
         require(!entry.isDirectory && entry.size in 1L..WorldInfo.MAX_FILE_BYTES.toLong())
-        val name = zip.manifest().get("worldInfoName") as String
+        val name = attachedName ?: zip.manifest().get("worldInfoName") as String
         val bytes = zip.getInputStream(entry).use { it.readBounded(WorldInfo.MAX_FILE_BYTES) }
         WorldInfo.read(bytes, name)
     }
@@ -525,18 +536,9 @@ object ChatBackups {
         val worldInfo = if (version == WORLD_INFO_VERSION || (version >= MEMORY_VERSION && manifest.has("worldInfoName"))) {
             WorldInfo.read(entries.remove(WORLD_INFO) ?: error("Missing world info"), manifest.get("worldInfoName") as String)
         } else null
-        val additionalWorldBooks = if (version == ADDITIONAL_WORLD_BOOKS_VERSION) {
-            val names = manifest.getJSONArray("additionalWorldBookNames")
-            require(names.length() in 1..MAX_ADDITIONAL_WORLD_BOOKS)
-            val seen = mutableSetOf<String>()
-            List(names.length()) { index ->
-                val name = names.get(index) as String
-                val bytes = entries.remove(additionalWorldBookEntry(index)) ?: error("Missing world book")
-                WorldInfo.read(bytes, name).also { require(it.name == name && seen.add(name.lowercase())) }
-            }
-        } else {
-            require(!manifest.has("additionalWorldBookNames"))
-            emptyList()
+        val additionalWorldBooks = manifest.additionalWorldBookNames().mapIndexed { index, name ->
+            val bytes = entries.remove(additionalWorldBookEntry(index)) ?: error("Missing world book")
+            WorldInfo.read(bytes, name)
         }
         val memory = if (version == MEMORY_VERSION || (version >= USER_PERSONA_VERSION && manifest.has("memory"))) {
             (manifest.get("memory") as String).also {
@@ -682,6 +684,21 @@ object ChatBackups {
         }
         require(replyCards.keys == backup.usedReplyCharacterIds())
         return backup
+    }
+
+    private fun JSONObject.additionalWorldBookNames(): List<String> {
+        if (getInt("version") != ADDITIONAL_WORLD_BOOKS_VERSION) {
+            require(!has("additionalWorldBookNames"))
+            return emptyList()
+        }
+        val names = getJSONArray("additionalWorldBookNames")
+        require(names.length() in 1..MAX_ADDITIONAL_WORLD_BOOKS)
+        val seen = mutableSetOf<String>()
+        return List(names.length()) { index ->
+            (names.get(index) as String).also { name ->
+                require(name.isNotEmpty() && name == cleanConversationTitle(name) && seen.add(name.lowercase()))
+            }
+        }
     }
 
     private fun ZipFile.manifest(): JSONObject {

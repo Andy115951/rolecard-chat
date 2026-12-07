@@ -26,7 +26,7 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 
 ## Cross-platform preview acceptance
 
-- Upgrade an Android chat from Room schema 32 with a standalone world book. Attach a saved book with its own scan depth and token budget. Compare the named sources in **Request preview** with the mock model request. Update the attached copy from the saved book, then branch and restore a version 18 chat ZIP. Detach the book from the branch and check that the source conversation and saved book still open.
+- Upgrade an Android chat from Room schema 32 with a standalone world book. Attach a saved book with its own scan depth and token budget. Compare the named sources in **Request preview** with the mock model request. Open the attached book, edit an entry and its scan settings, and export its JSON. Confirm the model uses the edit and the saved library book keeps its original text. Cancel replacing the copy with the saved version once, then branch and restore a version 18 chat ZIP. Detach the book from the branch and check that the source conversation and saved book still open.
 
 - Upgrade Android Room from version 30 with a saved single image and an image draft. Add two images to the draft at once, remove one by position, then reopen the chat. Compare the remaining images and their order in request preview and in a mock provider request. Save the message, replace one attachment, and restore a version 17 conversation ZIP. Check that the older message and single image are preserved.
 

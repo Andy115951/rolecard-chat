@@ -440,13 +440,17 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     fun attachWorldBook(book: SavedWorldBook, onSaved: () -> Unit) =
         changeAdditionalWorldBooks(onSaved) { it.withAdditionalWorldBook(book.open()) }
 
-    fun detachWorldBook(name: String) = changeAdditionalWorldBooks(onSaved = {}) { books ->
+    fun detachWorldBook(name: String, onSaved: () -> Unit = {}) = changeAdditionalWorldBooks(onSaved) { books ->
         books.filterNot { it.name == name }
     }
 
-    private fun changeAdditionalWorldBooks(onSaved: () -> Unit, change: (List<WorldInfo>) -> List<WorldInfo>) {
+    private fun changeAdditionalWorldBooks(
+        onSaved: () -> Unit,
+        @StringRes error: Int = R.string.error_saved_world_books,
+        change: (List<WorldInfo>) -> List<WorldInfo>,
+    ) {
         val chat = ui.value.active ?: return
-        work(R.string.error_saved_world_books) {
+        work(error) {
             val books = withContext(Dispatchers.IO) {
                 change(chat.additionalWorldBooks).also { storage.setAdditionalWorldBooks(chat.conversation.id, it) }
             }
@@ -463,16 +467,24 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
-    fun saveWorldInfoSettings(settings: WorldInfoSettings, onSaved: () -> Unit) =
-        changeWorldInfo(onSaved) { requireNotNull(it).withSettings(settings) }
+    fun saveWorldInfoSettings(settings: WorldInfoSettings, attachedName: String? = null, onSaved: () -> Unit) =
+        editWorldInfo(attachedName, onSaved) { requireNotNull(it).withSettings(settings) }
 
-    fun saveWorldInfoEntry(id: String?, details: WorldInfoEntryDetails, onSaved: () -> Unit) =
-        changeWorldInfo(onSaved) { current ->
-            (current ?: WorldInfo.create(app.getString(R.string.world_info))).withEntry(id, details)
+    fun saveWorldInfoEntry(
+        id: String?, details: WorldInfoEntryDetails, attachedName: String? = null, onSaved: () -> Unit,
+    ) = editWorldInfo(attachedName, onSaved) { current ->
+        (current ?: WorldInfo.create(app.getString(R.string.world_info))).withEntry(id, details)
+    }
+
+    fun removeWorldInfoEntry(id: String, attachedName: String? = null, onSaved: () -> Unit) =
+        editWorldInfo(attachedName, onSaved) { requireNotNull(it).withoutEntry(id) }
+
+    private fun editWorldInfo(attachedName: String?, onSaved: () -> Unit, edit: (WorldInfo?) -> WorldInfo) {
+        if (attachedName == null) changeWorldInfo(onSaved, change = edit)
+        else changeAdditionalWorldBooks(onSaved, error = R.string.error_world_info_save) { books ->
+            books.editAdditionalWorldBook(attachedName, edit)
         }
-
-    fun removeWorldInfoEntry(id: String, onSaved: () -> Unit) =
-        changeWorldInfo(onSaved) { requireNotNull(it).withoutEntry(id) }
+    }
 
     private fun changeWorldInfo(
         onSaved: () -> Unit,
@@ -489,9 +501,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
-    fun exportWorldInfo(uri: Uri, id: String) = work(R.string.error_world_info_export) {
+    fun exportWorldInfo(uri: Uri, id: String, attachedName: String? = null) = work(R.string.error_world_info_export) {
         withContext(Dispatchers.IO) {
-            val world = requireNotNull(storage.worldInfo(id))
+            val world = requireNotNull(storage.worldInfo(id, attachedName))
             requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).use { it.write(world.original) }
         }
         mutable.update { it.copy(notice = R.string.world_info_exported) }

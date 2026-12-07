@@ -40,8 +40,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -87,7 +85,10 @@ internal data class WorldInfoLabels(
     val savedBooks: SavedWorldBookLabels,
     val attachedBooks: String,
     val detachBook: String,
-    val detachBookDescription: (String) -> String,
+    val confirmDetachBook: String,
+    val detachBookMessage: String,
+    val attachedBookScope: String,
+    val backToBooks: String,
     val embedded: EmbeddedWorldInfoLabels,
 )
 
@@ -251,26 +252,31 @@ private fun LorePlacementMenu(
 
 @Composable
 internal fun WorldInfoDialog(
-    world: WorldInfo?,
+    primaryWorld: WorldInfo?,
     labels: WorldInfoLabels,
     saving: Boolean,
     error: String?,
     selectFile: (Boolean) -> Unit,
-    exportFile: () -> Unit,
-    saveEntry: (String?, WorldInfoEntryDetails, () -> Unit) -> Unit,
-    saveSettings: (WorldInfoSettings, () -> Unit) -> Unit,
-    removeEntry: (String, () -> Unit) -> Unit,
+    exportFile: (String?) -> Unit,
+    saveEntry: (String?, WorldInfoEntryDetails, String?, () -> Unit) -> Unit,
+    saveSettings: (WorldInfoSettings, String?, () -> Unit) -> Unit,
+    removeEntry: (String, String?, () -> Unit) -> Unit,
     loadSources: suspend () -> List<WorldInfoSource>,
     copyWorldInfo: (String, Boolean, () -> Unit) -> Unit,
     copyError: String?,
     savedBooks: SavedWorldBookControls,
-    attachedNames: List<String>,
-    detachBook: (String) -> Unit,
+    attachedBooks: List<WorldInfo>,
+    detachBook: (String, () -> Unit) -> Unit,
     remove: () -> Unit,
     close: () -> Unit,
     embedded: EmbeddedWorldInfoControls? = null,
 ) {
-    var search by rememberSaveable { mutableStateOf("") }
+    var selectedAttachment by rememberSaveable { mutableStateOf<String?>(null) }
+    val attached = attachedBooks.firstOrNull { it.name == selectedAttachment }
+    val attachedName = attached?.name
+    val world = attached ?: primaryWorld
+    val back = { if (attached != null) selectedAttachment = null else close() }
+    var search by rememberSaveable(selectedAttachment) { mutableStateOf("") }
     var editing by rememberSaveable { mutableStateOf(false) }
     var editingSettings by rememberSaveable { mutableStateOf(false) }
     var entryId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -298,7 +304,7 @@ internal fun WorldInfoDialog(
     }
     if (choosingSavedBook) {
         SavedWorldBookDialog(
-            world, attachedNames, labels, savedBooks, saving,
+            primaryWorld, attachedBooks.map(WorldInfo::name), labels, savedBooks, saving,
             done = { choosingSavedBook = false; search = "" },
             close = { choosingSavedBook = false },
         )
@@ -308,7 +314,7 @@ internal fun WorldInfoDialog(
         WorldInfoSettingsDialog(
             world.settings, labels, saving, error,
             close = { editingSettings = false },
-            save = { settings -> saveSettings(settings) { editingSettings = false } },
+            save = { settings -> saveSettings(settings, attachedName) { editingSettings = false } },
         )
         return
     }
@@ -318,16 +324,23 @@ internal fun WorldInfoDialog(
         WorldInfoEntryDialog(
             entry, labels.entry, saving, error,
             onDismiss = { editing = false },
-            onSave = { details -> saveEntry(entryId, details, finish) },
-            onRemove = { id -> removeEntry(id, finish) },
+            onSave = { details -> saveEntry(entryId, details, attachedName, finish) },
+            onRemove = { id -> removeEntry(id, attachedName, finish) },
         )
         return
     }
     if (removing && world != null) {
         ConfirmRemovalDialog(
-            itemName = world.name, heading = labels.confirmRemove, message = labels.removeMessage,
-            removeLabel = labels.remove, dismissLabel = labels.entry.cancel,
-            onDismiss = { removing = false }, onRemove = remove,
+            itemName = world.name,
+            heading = if (attached == null) labels.confirmRemove else labels.confirmDetachBook,
+            message = if (attached == null) labels.removeMessage else labels.detachBookMessage,
+            removeLabel = if (attached == null) labels.remove else labels.detachBook,
+            dismissLabel = labels.entry.cancel,
+            onDismiss = { removing = false },
+            onRemove = {
+                removing = false
+                if (attachedName == null) remove() else detachBook(attachedName) { selectedAttachment = null }
+            },
         )
         return
     }
@@ -340,17 +353,18 @@ internal fun WorldInfoDialog(
             details.rules.matching.secondaryKeywords.any { it.contains(query, ignoreCase = true) }
     }
     AlertDialog(
-        onDismissRequest = { if (!saving) close() },
-        title = { Text(labels.title) },
+        onDismissRequest = { if (!saving) back() },
+        title = { Text(attachedName ?: labels.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
             LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
-                    if (embedded != null) TextButton(
+                    if (attached == null && embedded != null) TextButton(
                         onClick = { viewingEmbedded = true },
                         enabled = !saving,
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(labels.embedded.title) }
-                    Text(world?.name ?: labels.prompt)
+                    Text(if (attached == null) world?.name ?: labels.prompt else labels.attachedBookScope)
+                    if (attached != null) savedBooks.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     if (world?.limited == true) Text(labels.limited, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (world?.canAddEntry == false) Text(labels.atLimit, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -359,47 +373,50 @@ internal fun WorldInfoDialog(
                             enabled = !saving && world?.canAddEntry != false,
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) { Text(labels.entry.add) }
-                        TextButton(
-                            onClick = { choosingSource = true },
-                            enabled = !saving,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) { Text(labels.source.copy) }
-                        TextButton(
-                            onClick = { choosingSavedBook = true },
-                            enabled = !saving,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) { Text(labels.savedBooks.title) }
+                        if (attached == null) {
+                            TextButton(
+                                onClick = { choosingSource = true },
+                                enabled = !saving,
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) { Text(labels.source.copy) }
+                            TextButton(
+                                onClick = { choosingSavedBook = true },
+                                enabled = !saving,
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) { Text(labels.savedBooks.title) }
+                        }
                         if (world != null) TextButton(
                             onClick = { editingSettings = true },
                             enabled = !saving,
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) { Text(labels.book.title) }
-                        if (world != null) TextButton(
+                        if (attached != null) {
+                            TextButton(
+                                onClick = { exportFile(attached.name) },
+                                enabled = !saving,
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) { Text(labels.exportFile) }
+                            TextButton(
+                                onClick = { removing = true },
+                                enabled = !saving,
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) { Text(labels.detachBook) }
+                        } else if (world != null) TextButton(
                             onClick = { selectFile(true) },
                             enabled = !saving,
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) { Text(labels.mergeFile) }
                     }
                 }
-                if (attachedNames.isNotEmpty()) {
-                    item {
-                        Text(labels.attachedBooks, style = MaterialTheme.typography.titleSmall)
-                        savedBooks.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    }
-                    items(attachedNames, key = { "attached:$it" }) { name ->
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(name, Modifier.weight(1f))
-                            TextButton(
-                                onClick = { detachBook(name) },
-                                enabled = !saving,
-                                modifier = Modifier.heightIn(min = 48.dp)
-                                    .semantics { contentDescription = labels.detachBookDescription(name) },
-                            ) { Text(labels.detachBook) }
-                        }
+                if (attached == null && attachedBooks.isNotEmpty()) {
+                    item { Text(labels.attachedBooks, style = MaterialTheme.typography.titleSmall) }
+                    items(attachedBooks, key = { "attached:${it.name}" }) { book ->
+                        DropdownMenuItem(
+                            text = { Text(book.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                            onClick = { selectedAttachment = book.name },
+                            enabled = !saving,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        )
                     }
                 }
                 if (entries.size > 1 || search.isNotEmpty()) item {
@@ -429,9 +446,9 @@ internal fun WorldInfoDialog(
                         onClick = { entryId = entry.id; editing = true },
                     )
                 }
-                if (world != null) item {
+                if (attached == null && world != null) item {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = exportFile, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
+                        TextButton(onClick = { exportFile(null) }, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text(labels.exportFile)
                         }
                         TextButton(onClick = { removing = true }, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -442,12 +459,14 @@ internal fun WorldInfoDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { selectFile(false) }, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(if (world == null) labels.importFile else labels.replaceFile)
-            }
+            if (attached == null) TextButton(
+                onClick = { selectFile(false) }, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(if (world == null) labels.importFile else labels.replaceFile) }
         },
         dismissButton = {
-            TextButton(onClick = close, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.close) }
+            TextButton(onClick = back, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(if (attached == null) labels.close else labels.backToBooks)
+            }
         },
     )
 }

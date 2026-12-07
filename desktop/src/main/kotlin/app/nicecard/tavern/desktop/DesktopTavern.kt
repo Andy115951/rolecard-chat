@@ -79,6 +79,7 @@ import app.nicecard.tavern.EmbeddedLoreEdit
 import app.nicecard.tavern.WorldInfoSettings
 import app.nicecard.tavern.freshSetup
 import app.nicecard.tavern.withOpening
+import app.nicecard.tavern.editAdditionalWorldBook
 import app.nicecard.tavern.withAdditionalWorldBook
 import app.nicecard.tavern.withUserRole
 import app.nicecard.tavern.withSavedReplyCharacter
@@ -495,13 +496,17 @@ internal class DesktopTavern(
     fun attachWorldBook(book: SavedWorldBook, onSaved: () -> Unit) =
         changeAdditionalWorldBooks(onSaved) { it.withAdditionalWorldBook(book.open()) }
 
-    fun detachWorldBook(name: String) = changeAdditionalWorldBooks(onSaved = {}) { books ->
+    fun detachWorldBook(name: String, onSaved: () -> Unit = {}) = changeAdditionalWorldBooks(onSaved) { books ->
         books.filterNot { it.name == name }
     }
 
-    private fun changeAdditionalWorldBooks(onSaved: () -> Unit, change: (List<WorldInfo>) -> List<WorldInfo>) {
+    private fun changeAdditionalWorldBooks(
+        onSaved: () -> Unit,
+        error: String = savedWorldBooksError(),
+        change: (List<WorldInfo>) -> List<WorldInfo>,
+    ) {
         val session = state.value.active ?: return
-        work(savedWorldBooksError()) {
+        work(error) {
             val updated = withContext(Dispatchers.IO) {
                 storage.save(session, session.backup.copy(additionalWorldBooks = change(session.backup.additionalWorldBooks)))
             }
@@ -521,16 +526,24 @@ internal class DesktopTavern(
         }
     }
 
-    fun saveWorldInfoSettings(settings: WorldInfoSettings, onSaved: () -> Unit) =
-        changeWorldInfo(onSaved) { requireNotNull(it).withSettings(settings) }
+    fun saveWorldInfoSettings(settings: WorldInfoSettings, attachedName: String? = null, onSaved: () -> Unit) =
+        editWorldInfo(attachedName, onSaved) { requireNotNull(it).withSettings(settings) }
 
-    fun saveWorldInfoEntry(id: String?, details: WorldInfoEntryDetails, onSaved: () -> Unit) =
-        changeWorldInfo(onSaved) { current ->
-            (current ?: WorldInfo.create(tr("World info", "世界书"))).withEntry(id, details)
+    fun saveWorldInfoEntry(
+        id: String?, details: WorldInfoEntryDetails, attachedName: String? = null, onSaved: () -> Unit,
+    ) = editWorldInfo(attachedName, onSaved) { current ->
+        (current ?: WorldInfo.create(tr("World info", "世界书"))).withEntry(id, details)
+    }
+
+    fun removeWorldInfoEntry(id: String, attachedName: String? = null, onSaved: () -> Unit) =
+        editWorldInfo(attachedName, onSaved) { requireNotNull(it).withoutEntry(id) }
+
+    private fun editWorldInfo(attachedName: String?, onSaved: () -> Unit, edit: (WorldInfo?) -> WorldInfo) {
+        if (attachedName == null) changeWorldInfo(onSaved, change = edit)
+        else changeAdditionalWorldBooks(onSaved, error = worldInfoSaveError()) { books ->
+            books.editAdditionalWorldBook(attachedName, edit)
         }
-
-    fun removeWorldInfoEntry(id: String, onSaved: () -> Unit) =
-        changeWorldInfo(onSaved) { requireNotNull(it).withoutEntry(id) }
+    }
 
     private fun changeWorldInfo(
         onSaved: () -> Unit,
@@ -564,10 +577,11 @@ internal class DesktopTavern(
         }
     }
 
-    fun exportWorldInfo(path: Path, id: UUID) = work(tr("Couldn’t export world info.", "无法导出世界书。")) {
-        withContext(Dispatchers.IO) { storage.exportWorldInfo(path, requireNotNull(storage.readWorldInfo(id))) }
-        feedback(tr("World info exported.", "世界书已导出。"))
-    }
+    fun exportWorldInfo(path: Path, id: UUID, attachedName: String? = null) =
+        work(tr("Couldn’t export world info.", "无法导出世界书。")) {
+            withContext(Dispatchers.IO) { storage.exportWorldInfo(path, requireNotNull(storage.readWorldInfo(id, attachedName))) }
+            feedback(tr("World info exported.", "世界书已导出。"))
+        }
 
     fun newChatWithCharacter() {
         val session = state.value.active ?: return

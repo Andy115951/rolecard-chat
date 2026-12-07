@@ -410,6 +410,9 @@ internal interface TavernDao {
     @Query("SELECT * FROM AttachedWorldBook WHERE conversationId = :id ORDER BY position")
     suspend fun additionalWorldBooks(id: String): List<AttachedWorldBook>
 
+    @Query("SELECT * FROM AttachedWorldBook WHERE conversationId = :id AND name = :name LIMIT 1")
+    suspend fun additionalWorldBook(id: String, name: String): AttachedWorldBook?
+
     @Insert
     suspend fun insertAdditionalWorldBooks(books: List<AttachedWorldBook>)
 
@@ -1083,7 +1086,9 @@ internal class ChatStorage(private val context: Context) {
     suspend fun variants(id: String): Map<Long, List<ReplyVersion>> =
         dao.variants(id).groupBy({ it.messageId }, ReplyVariant::toVersion)
 
-    suspend fun worldInfo(id: String): WorldInfo? = dao.worldInfo(id)?.let { WorldInfo.read(it.bytes, it.name) }
+    suspend fun worldInfo(id: String, attachedName: String? = null): WorldInfo? =
+        if (attachedName == null) dao.worldInfo(id)?.let { WorldInfo.read(it.bytes, it.name) }
+        else dao.additionalWorldBook(id, attachedName)?.let { WorldInfo.read(it.bytes, it.name) }
 
     suspend fun setWorldInfo(id: String, world: WorldInfo?) {
         if (world == null) dao.removeWorldInfo(id)

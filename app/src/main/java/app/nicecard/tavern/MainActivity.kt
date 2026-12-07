@@ -409,10 +409,13 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
         if (uri != null && id != null) tavern.importWorldInfo(id, uri, merge)
     }
     var worldExportId by rememberSaveable { mutableStateOf<String?>(null) }
+    var worldExportAttachment by rememberSaveable { mutableStateOf<String?>(null) }
     val worldExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         val id = worldExportId
+        val attachedName = worldExportAttachment
         worldExportId = null
-        if (uri != null && id != null) tavern.exportWorldInfo(uri, id)
+        worldExportAttachment = null
+        if (uri != null && id != null) tavern.exportWorldInfo(uri, id, attachedName)
     }
     val imageExporter = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument(ChatImage.MIME_TYPE),
@@ -557,8 +560,9 @@ private fun Tavern(state: TavernState, tavern: TavernViewModel, pendingShared: S
                     mergeWorldFile = merge
                     worldPicker.launch(arrayOf("*/*"))
                 },
-                exportWorldInfo = {
+                exportWorldInfo = { attachedName ->
                     worldExportId = active.conversation.id
+                    worldExportAttachment = attachedName
                     worldExporter.launch("nicecard-world-info.json")
                 },
                 saveImage = { image ->
@@ -1518,7 +1522,7 @@ private fun ConversationScreen(
     chooseContinuationCard: () -> Unit,
     chooseReplyCharacter: () -> Unit,
     selectWorldInfo: (Boolean) -> Unit,
-    exportWorldInfo: () -> Unit,
+    exportWorldInfo: (String?) -> Unit,
     saveImage: (ChatImage) -> Boolean,
     export: (ChatExportFormat, SillyTavernExportOptions) -> Unit,
 ) {
@@ -2696,12 +2700,12 @@ private fun ConversationScreen(
         ),
     )
     if (worldInfoOpen) WorldInfoDialog(
-        world = chat.worldInfo,
+        primaryWorld = chat.worldInfo,
         labels = worldInfoLabels(),
         saving = state.working,
         error = state.error?.takeIf { it == R.string.error_world_info_save }?.let { stringResource(it) },
         selectFile = { merge -> worldInfoOpen = false; selectWorldInfo(merge) },
-        exportFile = { worldInfoOpen = false; exportWorldInfo() },
+        exportFile = { attachedName -> worldInfoOpen = false; exportWorldInfo(attachedName) },
         saveEntry = tavern::saveWorldInfoEntry,
         saveSettings = tavern::saveWorldInfoSettings,
         removeEntry = tavern::removeWorldInfoEntry,
@@ -2719,8 +2723,8 @@ private fun ConversationScreen(
             error = state.error?.takeIf { it == R.string.error_saved_world_books || it == R.string.error_world_info_merge }
                 ?.let { stringResource(it) },
         ),
-        attachedNames = chat.additionalWorldBooks.map(WorldInfo::name),
-        detachBook = { tavern.detachWorldBook(it) },
+        attachedBooks = chat.additionalWorldBooks,
+        detachBook = tavern::detachWorldBook,
         remove = { worldInfoOpen = false; tavern.removeWorldInfo() },
         close = { worldInfoOpen = false },
         embedded = chat.card?.let { card ->
@@ -3048,6 +3052,8 @@ private fun worldInfoLabels(): WorldInfoLabels {
             apply = stringResource(R.string.saved_world_book_apply),
             attach = stringResource(R.string.world_book_attach),
             refreshAttachment = stringResource(R.string.world_book_refresh_attachment),
+            confirmRefreshAttachment = stringResource(R.string.world_book_confirm_refresh_attachment),
+            refreshAttachmentMessage = stringResource(R.string.world_book_refresh_attachment_message),
             attachmentLimit = stringResource(R.string.world_book_attachment_limit),
             defaultBook = stringResource(R.string.saved_world_book_default),
             setDefault = stringResource(R.string.saved_world_book_set_default),
@@ -3061,7 +3067,10 @@ private fun worldInfoLabels(): WorldInfoLabels {
         title = stringResource(R.string.world_info),
         attachedBooks = stringResource(R.string.world_books_attached),
         detachBook = stringResource(R.string.world_book_detach),
-        detachBookDescription = { context.getString(R.string.world_book_detach_named, it) },
+        confirmDetachBook = stringResource(R.string.world_book_confirm_detach),
+        detachBookMessage = stringResource(R.string.world_book_detach_message),
+        attachedBookScope = stringResource(R.string.world_book_attachment_scope),
+        backToBooks = stringResource(R.string.world_book_back_to_list),
         embedded = EmbeddedWorldInfoLabels(
             title = stringResource(R.string.embedded_world_info),
             scope = stringResource(R.string.embedded_world_info_scope),

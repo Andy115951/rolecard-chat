@@ -397,7 +397,8 @@ internal class DesktopStorage(private val root: Path) {
         }
     }
 
-    fun readWorldInfo(id: UUID): WorldInfo? = ChatBackups.readWorldInfo(archive(id).toFile())
+    fun readWorldInfo(id: UUID, attachedName: String? = null): WorldInfo? =
+        ChatBackups.readWorldInfo(archive(id).toFile(), attachedName)
 
     fun exportChatImage(file: Path, image: ChatImage) {
         writeAtomically(file) { it.write(image.jpeg()) }

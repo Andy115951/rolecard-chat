@@ -52,6 +52,8 @@ internal data class SavedWorldBookLabels(
     val apply: String,
     val attach: String,
     val refreshAttachment: String,
+    val confirmRefreshAttachment: String,
+    val refreshAttachmentMessage: String,
     val attachmentLimit: String,
     val defaultBook: String,
     val setDefault: String,
@@ -90,6 +92,7 @@ internal fun SavedWorldBookDialog(
     var naming by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf("") }
     var removing by rememberSaveable { mutableStateOf(false) }
+    var refreshingAttachment by rememberSaveable { mutableStateOf(false) }
     var saved by rememberSaveable { mutableStateOf(false) }
     val result by produceState<Result<List<SavedWorldBook>>?>(null, revision) {
         value = null
@@ -110,6 +113,18 @@ internal fun SavedWorldBookDialog(
             onRemove = {
                 removing = false
                 controls.remove(selected) { selectedName = null; revision++ }
+            },
+        )
+        return
+    }
+    if (refreshingAttachment && selected != null) {
+        ConfirmRemovalDialog(
+            itemName = selected.name, heading = text.confirmRefreshAttachment, message = text.refreshAttachmentMessage,
+            removeLabel = text.refreshAttachment, dismissLabel = labels.entry.cancel,
+            onDismiss = { refreshingAttachment = false },
+            onRemove = {
+                refreshingAttachment = false
+                controls.attach(selected, done)
             },
         )
         return
@@ -151,7 +166,9 @@ internal fun SavedWorldBookDialog(
                             val attached = attachedNames.any { it.equals(selected.name, ignoreCase = true) }
                             val hasRoom = attached || attachedNames.size < MAX_ADDITIONAL_WORLD_BOOKS
                             TextButton(
-                                onClick = { controls.attach(selected, done) },
+                                onClick = {
+                                    if (attached) refreshingAttachment = true else controls.attach(selected, done)
+                                },
                                 enabled = !busy && hasRoom,
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) { Text(if (attached) text.refreshAttachment else text.attach) }
