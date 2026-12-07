@@ -26,6 +26,8 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 
 ## Cross-platform preview acceptance
 
+- Set a fictional saved role as the default. Start a free chat, a group chat, and a character chat, and check their player settings and the character greeting preview. Override it in character setup, then change and clear the library default. Check that existing chats keep their saved roles. Restore a full library backup into both empty data and data with a local default.
+
 - Point **Local server** to a fixture OpenAI-compatible server on the same device. Find a model, test it, save the connection without a key, then reopen the app and chat. Verify the requests reach the local server directly without an Authorization header. Confirm a remote HTTP address is rejected and HTTPS providers still require their existing credentials.
 
 - Export a fictional chat with an attached picture, a picture-only reply, Markdown, and an unselected reply version using **Export HTML (with images)**. Open the file offline and check the selected messages and embedded pictures. Check that raw HTML in a message displays as text and that Markdown images load no external resources.

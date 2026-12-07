@@ -110,7 +110,7 @@ internal data class TavernState(
     val libraryRestore: PendingLibraryRestore? = null,
     val chatImportResult: ChatImportResult? = null,
     val sharedCardLink: HttpUrl? = null,
-    val savedUserRoles: List<UserRole> = emptyList(),
+    val userRoleLibrary: UserRoleLibrary = UserRoleLibrary(),
     val savedQuickPhrases: List<QuickPhrase> = emptyList(),
     val showConnection: Boolean = false,
     val connectionChatId: String? = null,
@@ -136,6 +136,8 @@ internal data class TavernState(
     @param:StringRes val error: Int? = null,
     @param:StringRes val notice: Int? = null,
 ) {
+    val savedUserRoles: List<UserRole> get() = userRoleLibrary.roles
+
     val hasDraft: Boolean get() = draft.isNotBlank() || draftImage != null
     val temporaryReplySnapshot: ReplyCharacterCard? get() =
         nextReplyCharacter?.takeIf { it.chatId == active?.conversation?.id }?.snapshot
@@ -174,7 +176,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 mutable.update { it.copy(conversations = conversations, hasSavedCharacters = hasSavedCharacters) }
                 try {
                     val roles = withContext(Dispatchers.IO) { savedUserRoles.load() }
-                    mutable.update { it.copy(savedUserRoles = roles) }
+                    mutable.update { it.copy(userRoleLibrary = roles) }
                 } catch (failure: Exception) {
                     if (failure is CancellationException) throw failure
                     setError(R.string.error_saved_roles)
@@ -445,7 +447,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             val bytes = withContext(Dispatchers.IO) { requireNotNull(readCardBytes(chat.conversation)) }
             prepareCharacterChat(
                 CardImport(bytes, card, UserRole(chat.conversation.userName, chat.conversation.userPersona)),
-                showPreview = false,
+                showPreview = false, inheritRole = true,
             )
         }
     }
@@ -468,7 +470,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         requireNotNull(backup.originalCard), card, UserRole(backup.userName, backup.userPersona),
                         setup = backup, modelOverride = model,
                     ),
-                    showPreview = false,
+                    showPreview = false, inheritRole = true,
                 )
             }
         }
@@ -602,10 +604,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         prepareCharacterChat(imported, showPreview = showSetup)
     }
 
-    private suspend fun prepareCharacterChat(imported: CardImport, showPreview: Boolean) {
-        if (imported.card.greetings.size > 1 || showPreview || ui.value.savedUserRoles.isNotEmpty()) {
-            mutable.update { it.copy(imported = imported) }
-        } else createChat(imported, 0)
+    private suspend fun prepareCharacterChat(imported: CardImport, showPreview: Boolean, inheritRole: Boolean = false) {
+        val preset = ui.value.userRoleLibrary.defaultRole.takeUnless { inheritRole }
+        val selection = imported.copy(openingRole = preset ?: imported.openingRole)
+        if (selection.card.greetings.size > 1 || showPreview || ui.value.savedUserRoles.isNotEmpty()) {
+            mutable.update { it.copy(imported = selection) }
+        } else createChat(selection, 0)
     }
 
     fun chooseOpeningRole(role: UserRole) = mutable.update {
@@ -631,14 +635,21 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     fun startPlainChat() {
         work(R.string.error_storage) {
-            openCreatedChat(ChatBackup(null, emptyList(), generationSettings = ui.value.newChatGeneration), null)
+            val current = ui.value
+            val backup = ChatBackup(null, emptyList(), generationSettings = current.newChatGeneration)
+                .withUserRole(current.userRoleLibrary.defaultRole)
+            openCreatedChat(backup, null)
         }
     }
 
     fun startGroupChat(characters: List<LibraryCharacter<Conversation>>, onOpened: () -> Unit) =
         work(R.string.error_group_chat) {
             val backup = try {
-                withContext(Dispatchers.IO) { prepareGroupChat(characters, ui.value.newChatGeneration, ::readLibraryCardBytes) }
+                val current = ui.value
+                withContext(Dispatchers.IO) {
+                    prepareGroupChat(characters, current.newChatGeneration, ::readLibraryCardBytes)
+                        .withUserRole(current.userRoleLibrary.defaultRole)
+                }
             } catch (failure: GroupChatSetupError) {
                 setError(when (failure.reason) {
                     GroupChatSetupError.Reason.DuplicateSpeakers -> R.string.error_group_duplicate_speakers
@@ -760,7 +771,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             mutable.update {
                 it.copy(
                     hasSavedCharacters = hasSavedCharacters,
-                    savedUserRoles = roles,
+                    userRoleLibrary = roles,
                     characterLibraryRevision = it.characterLibraryRevision + 1,
                 )
             }
@@ -806,7 +817,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             val cards = if (chatIds == null) savedCharacters.ids() else emptyList()
             val staged = File.createTempFile("nicecard-library-", ".zip", app.cacheDir)
             try {
-                val roles = if (chatIds == null) savedUserRoles.load() else emptyList()
+                val roles = if (chatIds == null) savedUserRoles.load() else UserRoleLibrary()
                 val presets = if (chatIds == null) storage.savedGenerationPresets.load() else emptyList()
                 val books = if (chatIds == null) storage.savedWorldBooks.load() else emptyList()
                 val phrases = if (chatIds == null) storage.savedQuickPhrases.load() else emptyList()
@@ -814,7 +825,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     staged.outputStream(), index,
                     savedCardCount = cards.size,
                     cardAt = { savedCharacters.read(cards[it]) },
-                    savedRoles = roles,
+                    userRoleLibrary = roles,
                     generationPresets = presets,
                     savedWorldBooks = books,
                     quickPhrases = phrases,
@@ -938,7 +949,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     fun saveUserRole(role: UserRole, replacing: UserRole? = null, onSaved: () -> Unit = {}) {
         work(R.string.error_saved_roles) {
             val roles = withContext(Dispatchers.IO) { savedUserRoles.save(role, replacing) }
-            mutable.update { it.copy(savedUserRoles = roles) }
+            mutable.update { it.copy(userRoleLibrary = roles) }
             onSaved()
         }
     }
@@ -946,8 +957,16 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     fun removeUserRole(role: UserRole, onRemoved: () -> Unit = {}) {
         work(R.string.error_saved_roles) {
             val roles = withContext(Dispatchers.IO) { savedUserRoles.remove(role) }
-            mutable.update { it.copy(savedUserRoles = roles) }
+            mutable.update { it.copy(userRoleLibrary = roles) }
             onRemoved()
+        }
+    }
+
+    fun setDefaultUserRole(role: UserRole?, onSaved: () -> Unit) {
+        work(R.string.error_saved_roles) {
+            val library = withContext(Dispatchers.IO) { savedUserRoles.setDefault(role) }
+            mutable.update { it.copy(userRoleLibrary = library) }
+            onSaved()
         }
     }
 

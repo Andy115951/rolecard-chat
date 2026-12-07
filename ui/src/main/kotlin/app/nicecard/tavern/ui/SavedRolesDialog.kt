@@ -22,12 +22,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.UserRole
+import app.nicecard.tavern.UserRoleLibrary
 
 internal data class SavedRolesLabels(
     val create: String,
     val edit: String,
     val empty: String,
     val close: String,
+    val defaultRole: String,
+    val setDefault: String,
+    val clearDefault: String,
 )
 
 private val roleSaver = listSaver<UserRole?, String>(
@@ -39,13 +43,15 @@ private val roleSaver = listSaver<UserRole?, String>(
 internal fun SavedRolesDialog(
     labels: SavedRolesLabels,
     editorLabels: UserRoleLabels,
-    roles: List<UserRole>,
+    library: UserRoleLibrary,
     saving: Boolean,
     error: String?,
     close: () -> Unit,
     save: (UserRole, UserRole?, () -> Unit) -> Unit,
     remove: (UserRole, () -> Unit) -> Unit,
+    setDefault: (UserRole?, () -> Unit) -> Unit,
 ) {
+    val roles = library.roles
     var editing by rememberSaveable(stateSaver = roleSaver) { mutableStateOf<UserRole?>(null) }
     val original = editing
     if (original != null) {
@@ -60,6 +66,10 @@ internal fun SavedRolesDialog(
             onDismiss = closeEditor,
             onSave = { save(it, original.takeUnless(UserRole::isBlank), closeEditor) },
             onRemoveRole = { remove(it, closeEditor) },
+            defaultAction = original.takeIf { it in roles }?.let { role ->
+                if (role == library.defaultRole) labels.clearDefault to { setDefault(null, closeEditor) }
+                else labels.setDefault to { setDefault(role, closeEditor) }
+            },
         )
         return
     }
@@ -76,7 +86,14 @@ internal fun SavedRolesDialog(
                     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp)) {
                         items(roles) { role ->
                             DropdownMenuItem(
-                                text = { UserRoleSummary(role) },
+                                text = {
+                                    Column {
+                                        UserRoleSummary(role)
+                                        if (role == library.defaultRole) {
+                                            Text(labels.defaultRole, style = MaterialTheme.typography.labelMedium)
+                                        }
+                                    }
+                                },
                                 onClick = { editing = role },
                                 enabled = !saving,
                                 modifier = Modifier.heightIn(min = 48.dp),

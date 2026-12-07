@@ -36,6 +36,7 @@ import app.nicecard.tavern.GenerationSettings
 import app.nicecard.tavern.DeepSeekThinking
 import app.nicecard.tavern.EmbeddedLoreEdit
 import app.nicecard.tavern.editableDetails
+import app.nicecard.tavern.renderOpening
 import app.nicecard.tavern.HistoryLength
 import app.nicecard.tavern.versionsAt
 import app.nicecard.tavern.historicalSpeakerNames
@@ -534,7 +535,7 @@ class DesktopTavernTest {
             assertEquals(role.name, playerStarts.backup.userName)
             assertEquals(role.description, playerStarts.backup.userPersona)
             assertArrayEquals(card, playerStarts.backup.originalCard)
-            assertTrue(store.savedUserRoles.load().isEmpty())
+            assertTrue(store.savedUserRoles.load().roles.isEmpty())
 
             requireNotNull(tavern.newChatWithCharacter(character, showSetup = true)).join()
             assertEquals(UserRole(), tavern.state.value.cardSelection?.openingRole)
@@ -633,39 +634,63 @@ class DesktopTavernTest {
             first.saveUserRole(role)
             val saved = withTimeout(5_000) { first.state.first { !it.busy } }
             assertEquals(listOf(role), saved.savedUserRoles)
+            assertNull(saved.userRoleLibrary.defaultRole)
             assertNull(saved.active)
+            first.setDefaultUserRole(role) {}
+            withTimeout(5_000) { first.state.first { !it.busy && it.userRoleLibrary.defaultRole == role } }
             assertEquals("", store.open(source.summary.id).backup.userName)
 
             val app = DesktopTavern(scope, DesktopStorage(directory), TestConnections())
             val loaded = withTimeout(5_000) { app.state.first { !it.busy } }
             assertEquals(listOf(role), loaded.savedUserRoles)
+            assertEquals(role, loaded.userRoleLibrary.defaultRole)
 
             val card = CharacterDetails("Iona", "Looks after the archive.", "Welcome, {{user}}.")
-            app.createCharacter(card, emptyList())?.join()
-            assertEquals(UserRole(), app.state.value.cardSelection?.openingRole)
+            requireNotNull(app.createCharacter(card, emptyList())).join()
+            val selection = requireNotNull(app.state.value.cardSelection)
+            assertEquals(role, selection.openingRole)
+            assertEquals("Welcome, Mira.", selection.card.renderOpening(
+                selection.card.greetings.single(), role.name, role.description,
+            ))
             assertNull(app.state.value.active)
-            app.chooseOpeningRole(role)
+            val overrideRole = UserRole("Quill", "Draws fictional city maps.")
+            app.chooseOpeningRole(overrideRole)
             app.confirmCard(0)
             val opened = withTimeout(5_000) { app.state.first { !it.busy && it.active != null } }
             val session = requireNotNull(opened.active)
-            assertEquals("Welcome, Mira.", session.backup.turns.single().content)
-            assertEquals(role.name, session.backup.userName)
-            assertEquals(role.description, session.backup.userPersona)
+            assertEquals("Welcome, Quill.", session.backup.turns.single().content)
+            assertEquals(overrideRole.name, session.backup.userName)
+            assertEquals(overrideRole.description, session.backup.userPersona)
+            requireNotNull(app.newChat()).join()
+            val free = requireNotNull(app.state.value.active)
+            assertEquals(role.name, free.backup.userName)
+            assertEquals(role.description, free.backup.userPersona)
+            requireNotNull(app.open(session.summary.id)).join()
 
             val updated = UserRole("Rowan", "Collects fictional star charts.")
             app.saveUserRole(updated, replacing = role)
             val edited = withTimeout(5_000) { app.state.first { !it.busy } }
             assertEquals(listOf(updated), edited.savedUserRoles)
-            assertEquals(listOf(updated), DesktopStorage(directory).savedUserRoles.load())
-            assertEquals(role.name, edited.active?.backup?.userName)
-            assertEquals(role.description, edited.active?.backup?.userPersona)
+            val persisted = DesktopStorage(directory).savedUserRoles.load()
+            assertEquals(listOf(updated), persisted.roles)
+            assertEquals(updated, persisted.defaultRole)
+            assertEquals(overrideRole.name, edited.active?.backup?.userName)
+            assertEquals(overrideRole.description, edited.active?.backup?.userPersona)
+            app.newChatWithCharacter()
+            withTimeout(5_000) { app.state.first { !it.busy && it.cardSelection != null } }
+            assertEquals(overrideRole, app.state.value.cardSelection?.openingRole)
+            app.dismissCardSelection()
 
             app.removeUserRole(updated)
             val removed = withTimeout(5_000) { app.state.first { !it.busy } }
             assertTrue(removed.savedUserRoles.isEmpty())
-            assertTrue(DesktopStorage(directory).savedUserRoles.load().isEmpty())
-            assertEquals(role.name, store.open(session.summary.id).backup.userName)
-            assertEquals(role.description, store.open(session.summary.id).backup.userPersona)
+            assertNull(removed.userRoleLibrary.defaultRole)
+            assertTrue(DesktopStorage(directory).savedUserRoles.load().roles.isEmpty())
+            assertEquals(overrideRole.name, store.open(session.summary.id).backup.userName)
+            assertEquals(overrideRole.description, store.open(session.summary.id).backup.userPersona)
+            assertEquals(role.name, store.open(free.summary.id).backup.userName)
+            requireNotNull(app.newChat()).join()
+            assertEquals("", app.state.value.active?.backup?.userName)
         } finally {
             scope.cancel()
         }
@@ -1066,7 +1091,7 @@ class DesktopTavernTest {
         assertEquals(archivedChat.turns, restored.open(restoredArchived.id).backup.turns)
         assertEquals(currentChat.turns, restored.open(chats.getValue("Routes").id).backup.turns)
         assertTrue(restored.savedCharacters.ids().isEmpty())
-        assertTrue(restored.savedUserRoles.load().isEmpty())
+        assertTrue(restored.savedUserRoles.load().roles.isEmpty())
         assertTrue(restored.savedGenerationPresets.load().isEmpty())
 
         val originalBytes = Files.readAllBytes(archive)
@@ -1228,7 +1253,7 @@ class DesktopTavernTest {
             assertTrue(storage.savedCharacters.ids().isEmpty())
             assertTrue(storage.savedWorldBooks.load().isEmpty())
             assertTrue(storage.savedQuickPhrases.load().isEmpty())
-            assertEquals(listOf(watcher), storage.savedUserRoles.load())
+            assertEquals(listOf(watcher), storage.savedUserRoles.load().roles)
             assertEquals("Unsent fictional draft", tavern.state.value.draft)
 
             requireNotNull(tavern.importConversation(archive)).join()
@@ -1261,7 +1286,9 @@ class DesktopTavernTest {
                 CharacterCards.read(group.backup.replyCharacterCards.getValue(id)).name
             })
             assertEquals(group.backup.replyRoundOrder[1], group.backup.turns.last().replyCharacterId)
-            assertEquals(listOf(watcher, cartographer), storage.savedUserRoles.load())
+            val importedRoles = storage.savedUserRoles.load()
+            assertEquals(listOf(watcher, cartographer), importedRoles.roles)
+            assertNull(importedRoles.defaultRole)
             assertEquals(listOf("Moon archive"), storage.savedWorldBooks.load().map { it.name })
             assertEquals(listOf(QuickPhrase("Look again", "Check the fictional blue shelf.")), tavern.state.value.savedQuickPhrases)
             assertEquals(setOf(characterCardId(iona), characterCardId(arden)), storage.savedCharacters.ids().toSet())
@@ -1380,7 +1407,7 @@ class DesktopTavernTest {
             assertEquals(LibraryBackupOverview(2, 1, 1, true), tavern.state.value.libraryRestore?.overview)
             assertEquals(listOf(original.summary), target.list())
             assertTrue(target.savedCharacters.ids().isEmpty())
-            assertTrue(target.savedUserRoles.load().isEmpty())
+            assertTrue(target.savedUserRoles.load().roles.isEmpty())
             tavern.dismissLibraryRestore()
             assertNull(tavern.state.value.libraryRestore)
             assertEquals("Keep this fictional draft.", tavern.state.value.draft)
@@ -1512,7 +1539,7 @@ class DesktopTavernTest {
             Files.newInputStream(merged).use { restored.restoreLibrary(it) }
             assertEquals(listOf("Existing chat"), restored.list().map { it.title })
             assertEquals(reopened.savedCharacters.ids().toSet(), restored.savedCharacters.ids().toSet())
-            assertEquals(listOf(savedRole), restored.savedUserRoles.load())
+            assertEquals(listOf(savedRole), restored.savedUserRoles.load().roles)
             val favoriteId = characterCardId(otherCard)
             assertTrue(restored.savedCharacters.isFavorite(favoriteId))
             assertFalse(restored.savedCharacters.isFavorite(characterCardId(card)))
@@ -1541,6 +1568,7 @@ class DesktopTavernTest {
         val local = UserRole("Rowan", "Collects fictional star charts.")
         source.savedUserRoles.save(imported)
         source.savedUserRoles.save(shared)
+        source.savedUserRoles.setDefault(imported)
         val archive = root.resolve("roles-only.zip")
         source.exportLibrary(archive)
         assertEquals(LibraryBackupOverview(0, 0, 0, true), Files.newInputStream(archive).use(ChatLibrary::readOverview))
@@ -1549,15 +1577,24 @@ class DesktopTavernTest {
         val target = DesktopStorage(targetRoot)
         target.savedUserRoles.save(local)
         target.savedUserRoles.save(shared)
+        target.savedUserRoles.setDefault(local)
         // Restore twice before loading, as if an app quit right after publication.
         repeat(2) { Files.newInputStream(archive).use { target.restoreLibrary(it) } }
 
         val reopened = DesktopStorage(targetRoot)
-        assertEquals(listOf(shared, local, imported), reopened.savedUserRoles.load())
+        val restored = reopened.savedUserRoles.load()
+        assertEquals(listOf(shared, local, imported), restored.roles)
+        assertEquals(local, restored.defaultRole)
+        val emptyTarget = DesktopStorage(root.resolve("empty-target"))
+        Files.newInputStream(archive).use { emptyTarget.restoreLibrary(it) }
+        assertEquals(imported, emptyTarget.savedUserRoles.load().defaultRole)
+        emptyTarget.savedUserRoles.setDefault(null)
+        assertNull(emptyTarget.savedUserRoles.load().defaultRole)
+        assertEquals(listOf(shared, imported), emptyTarget.savedUserRoles.load().roles)
         assertTrue(reopened.savedCharacters.ids().isEmpty())
         assertTrue(reopened.list().isEmpty())
         reopened.savedUserRoles.remove(imported)
-        assertEquals(listOf(shared, local), DesktopStorage(targetRoot).savedUserRoles.load())
+        assertEquals(listOf(shared, local), DesktopStorage(targetRoot).savedUserRoles.load().roles)
     }
 
     @Test
@@ -1601,7 +1638,7 @@ class DesktopTavernTest {
         assertEquals(LibraryBackupOverview(1, 0, 1, true, 2), mixedOverview)
         Files.newInputStream(mixed).use { restored.restoreLibrary(it, mixedOverview) }
         assertEquals(listOf(imported, reserved), restored.savedGenerationPresets.load())
-        assertEquals(listOf(role), restored.savedUserRoles.load())
+        assertEquals(listOf(role), restored.savedUserRoles.load().roles)
         assertEquals(1, restored.savedCharacters.ids().size)
         assertEquals("Fictional scene", restored.list().single().title)
     }
@@ -1722,7 +1759,7 @@ class DesktopTavernTest {
         assertTrue(runCatching { target.restoreLibrary(archive.toByteArray().inputStream()) }.isFailure)
         assertTrue(target.list().isEmpty())
         assertTrue(target.savedCharacters.ids().isEmpty())
-        assertEquals(listOf(local), target.savedUserRoles.load())
+        assertEquals(listOf(local), target.savedUserRoles.load().roles)
     }
 
     @Test
@@ -2675,6 +2712,9 @@ class DesktopTavernTest {
         guest.getJSONObject("data").put("nickname", "Night Guide")
         val guestBytes = guest.toString().encodeToByteArray()
         store.savedCharacters.save(guestBytes)
+        val player = UserRole("Mira", "Draws fictional star charts.")
+        store.savedUserRoles.save(player)
+        store.savedUserRoles.setDefault(player)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             MockWebServer().use { server ->
@@ -2704,6 +2744,8 @@ class DesktopTavernTest {
                 assertTrue(group.backup.turns.isEmpty())
                 assertNull(group.backup.originalCard)
                 assertEquals(defaults, group.backup.generationSettings)
+                assertEquals(player.name, group.backup.userName)
+                assertEquals(player.description, group.backup.userPersona)
                 assertEquals("", tavern.state.value.draft)
                 assertEquals("Night Guide", tavern.state.value.nextSpeaker?.chatName)
                 assertEquals(0, server.requestCount)

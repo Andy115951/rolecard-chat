@@ -22,6 +22,7 @@ import app.nicecard.tavern.SavedCharacterCards
 import app.nicecard.tavern.SavedGenerationPresets
 import app.nicecard.tavern.SavedQuickPhrases
 import app.nicecard.tavern.SavedUserRoles
+import app.nicecard.tavern.UserRoleLibrary
 import app.nicecard.tavern.SavedWorldBooks
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.WorldInfoSource
@@ -325,7 +326,7 @@ internal class DesktopStorage(private val root: Path) {
         }
         val index = sessions.map { LibraryChat(it.updatedAt, it.isArchived, it.isPinned) }
         val cards = if (chatIds == null) savedCharacters.ids() else emptyList()
-        val roles = if (chatIds == null) savedUserRoles.load() else emptyList()
+        val roles = if (chatIds == null) savedUserRoles.load() else UserRoleLibrary()
         val presets = if (chatIds == null) savedGenerationPresets.load() else emptyList()
         val books = if (chatIds == null) savedWorldBooks.load() else emptyList()
         val phrases = if (chatIds == null) savedQuickPhrases.load() else emptyList()
@@ -334,7 +335,7 @@ internal class DesktopStorage(private val root: Path) {
                 output, index,
                 savedCardCount = cards.size,
                 cardAt = { savedCharacters.read(cards[it]) },
-                savedRoles = roles,
+                userRoleLibrary = roles,
                 generationPresets = presets,
                 savedWorldBooks = books,
                 quickPhrases = phrases,
@@ -365,7 +366,7 @@ internal class DesktopStorage(private val root: Path) {
                 stagedStorage.create(backup, record)
             }
             currentCoroutineContext().ensureActive()
-            val rolesAdded = savedUserRoles.stageRestore(imported.savedRoles) { staging }
+            val rolesAdded = savedUserRoles.stageRestore(imported.userRoleLibrary) { staging }
             val presetsAdded = savedGenerationPresets.stageRestore(imported.generationPresets) { staging }
             val booksAdded = savedWorldBooks.stageRestore(imported.savedWorldBooks) { staging }
             val phrasesAdded = savedQuickPhrases.stageRestore(imported.quickPhrases) { staging }

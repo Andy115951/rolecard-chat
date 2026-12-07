@@ -59,6 +59,7 @@ internal fun UserRoleDialog(
     onSave: (UserRole) -> Unit,
     editingPreset: Boolean = false,
     onSaveRole: ((UserRole) -> Unit)? = null,
+    defaultAction: Pair<String, () -> Unit>? = null,
 ) {
     var name by rememberSaveable(currentRole.name) { mutableStateOf(currentRole.name) }
     var description by rememberSaveable(currentRole.description) { mutableStateOf(currentRole.description) }
@@ -116,6 +117,13 @@ internal fun UserRoleDialog(
                     description, { description = it }, labels.description, labels.lengthWarning(MAX_USER_PERSONA_LENGTH),
                     modifier = Modifier.fillMaxWidth(), maxLines = 5, enabled = !saving, maxLength = MAX_USER_PERSONA_LENGTH,
                 )
+                defaultAction?.let { (label, action) ->
+                    TextButton(
+                        onClick = action,
+                        enabled = !saving && !changed,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(label) }
+                }
                 if (removable != null || (!editingPreset && !role.isBlank && onSaveRole != null)) {
                     TextButton(
                         onClick = { if (removable != null) confirmingRemoval = true else onSaveRole?.invoke(role) },

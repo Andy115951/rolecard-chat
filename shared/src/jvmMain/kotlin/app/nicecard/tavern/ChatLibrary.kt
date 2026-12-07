@@ -25,7 +25,7 @@ data class LibraryBackupOverview(
 
 data class RestoredLibrary(
     val chatCount: Int,
-    val savedRoles: List<UserRole>,
+    val userRoleLibrary: UserRoleLibrary,
     val generationPresets: List<GenerationPreset>,
     val savedWorldBooks: List<SavedWorldBook>,
     val quickPhrases: List<QuickPhrase>,
@@ -79,7 +79,7 @@ object ChatLibrary {
         chats: List<LibraryChat>,
         savedCardCount: Int = 0,
         cardAt: suspend (Int) -> ByteArray = { error("Missing saved card") },
-        savedRoles: List<UserRole> = emptyList(),
+        userRoleLibrary: UserRoleLibrary = UserRoleLibrary(),
         generationPresets: List<GenerationPreset> = emptyList(),
         savedWorldBooks: List<SavedWorldBook> = emptyList(),
         quickPhrases: List<QuickPhrase> = emptyList(),
@@ -89,9 +89,10 @@ object ChatLibrary {
         ZipOutputStream(destination).use { zip ->
             require(chats.size <= MAX_CHATS && savedCardCount in 0..MAX_SAVED_CARDS)
             require(favoriteCardPositions.all { it in 0 until savedCardCount })
-            require(chats.isNotEmpty() || savedCardCount > 0 || savedRoles.isNotEmpty() ||
+            require(chats.isNotEmpty() || savedCardCount > 0 || userRoleLibrary.roles.isNotEmpty() ||
                 generationPresets.isNotEmpty() || savedWorldBooks.isNotEmpty() || quickPhrases.isNotEmpty())
-            val roleData = if (savedRoles.isEmpty()) null else encodeUserRoles(SavedListSnapshot(savedRoles))
+            val roleData = if (userRoleLibrary.roles.isEmpty()) null
+            else encodeUserRoles(SavedListSnapshot(userRoleLibrary.entries()))
             val presetData = if (generationPresets.isEmpty()) null else encodeGenerationPresets(SavedListSnapshot(generationPresets))
             val bookData = if (savedWorldBooks.isEmpty()) null else encodeSavedWorldBooks(SavedListSnapshot(savedWorldBooks))
             val phraseData = if (quickPhrases.isEmpty()) null else encodeQuickPhrases(SavedListSnapshot(quickPhrases))
@@ -200,8 +201,8 @@ object ChatLibrary {
             val roles = if (index.hasSavedRoles) {
                 val entry = requireNotNull(zip.nextEntry)
                 require(entry.name == SAVED_ROLES && entry.size in -1L..MAX_SAVED_LIST_BYTES.toLong())
-                readUserRoles(zip).entries.also { require(it.isNotEmpty()) }
-            } else emptyList()
+                readUserRoles(zip).entries.roleLibrary().also { require(it.roles.isNotEmpty()) }
+            } else UserRoleLibrary()
             val presets = if (index.generationPresetCount > 0) {
                 val entry = requireNotNull(zip.nextEntry)
                 require(entry.name == GENERATION_PRESETS && entry.size in -1L..MAX_SAVED_LIST_BYTES.toLong())

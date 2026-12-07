@@ -88,6 +88,7 @@ object SillyTavernBackup {
             }
             if (personas?.incomplete == true) skipped++
             val savedRoles = personas?.byId?.values.orEmpty().map(Persona::role).distinct()
+            val userRoleLibrary = UserRoleLibrary(savedRoles, personas?.defaultRole)
 
             val cardFiles = byKind[Kind.Card].orEmpty().filter { entry ->
                 read(entry) { CharacterCards.read(cardBytes(it)) } != null
@@ -169,7 +170,7 @@ object SillyTavernBackup {
                         destination, chatFiles.map { LibraryChat(it.time.coerceAtLeast(0), archived = false) },
                         savedCardCount = cardFiles.size,
                         cardAt = { index -> context.ensureActive(); cardBytes(cardFiles[index]) },
-                        savedRoles = savedRoles,
+                        userRoleLibrary = userRoleLibrary,
                         savedWorldBooks = uniqueBooks,
                         quickPhrases = uniquePhrases,
                     ) { index ->
@@ -286,7 +287,7 @@ object SillyTavernBackup {
     private data class Group(val name: String?, val members: List<String>, val chats: List<String>)
 
     private data class Persona(val role: UserRole, val useDescriptionInChat: Boolean)
-    private data class Personas(val byId: Map<String, Persona>, val incomplete: Boolean)
+    private data class Personas(val byId: Map<String, Persona>, val incomplete: Boolean, val defaultRole: UserRole? = null)
 
     private fun readPersonas(bytes: ByteArray): Personas {
         val settings = JSONObject(bytes.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF"))
@@ -314,7 +315,9 @@ object SillyTavernBackup {
             val position = descriptor?.optInt("position", if (descriptor.has("position")) -1 else 0) ?: 0
             byId[id] = Persona(role, useDescriptionInChat = position == 0 || position == 1)
         }
-        return Personas(byId, incomplete)
+        val defaultRole = (powerUser.opt("default_persona") as? String)?.let(byId::get)
+            ?.takeIf { it.useDescriptionInChat || it.role.description.isBlank() }?.role
+        return Personas(byId, incomplete, defaultRole)
     }
 
     private fun quickPhrases(bytes: ByteArray): List<QuickPhrase> {

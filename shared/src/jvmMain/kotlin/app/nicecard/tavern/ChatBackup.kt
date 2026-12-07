@@ -46,15 +46,14 @@ fun ChatBackup.freshSetup(): ChatBackup = ChatBackup(
     replyCharacterCards = replyCharacterCards.filterKeys { it == preferredReplyCharacterId || it in savedReplyCharacterIds },
 )
 
+fun ChatBackup.withUserRole(role: UserRole?): ChatBackup =
+    if (role == null) this else copy(userName = role.name, userPersona = role.description)
+
 fun ChatBackup.withOpening(card: CharacterCard, greeting: Int?, role: UserRole): ChatBackup {
     val opening = greeting?.let(card.greetings::getOrNull)
         ?.let { card.renderOpening(it, role.name, role.description) }
         ?.takeIf(String::isNotBlank)
-    return copy(
-        turns = opening?.let { listOf(ChatTurn("assistant", it)) }.orEmpty(),
-        userName = role.name,
-        userPersona = role.description,
-    )
+    return withUserRole(role).copy(turns = opening?.let { listOf(ChatTurn("assistant", it)) }.orEmpty())
 }
 
 data class OpeningChatSettings(

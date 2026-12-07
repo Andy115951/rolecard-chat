@@ -311,6 +311,9 @@
     <string name="saved_roles">Saved roles</string>
     <string name="new_user_role">New role</string>
     <string name="edit_user_role">Edit role</string>
+    <string name="default_user_role">Default for new chats</string>
+    <string name="set_default_user_role">Set as default for new chats</string>
+    <string name="clear_default_user_role">Clear default</string>
     <string name="saved_roles_empty">Save a name and description to reuse in character chats.</string>
     <string name="saved_role_hint">Leave the name blank to use User.</string>
     <string name="role_already_saved">This role is already saved.</string>

@@ -60,6 +60,7 @@ import app.nicecard.tavern.ModelError
 import app.nicecard.tavern.ReplyUpdate
 import app.nicecard.tavern.ReplyStopped
 import app.nicecard.tavern.UserRole
+import app.nicecard.tavern.UserRoleLibrary
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.SavedWorldBook
 import app.nicecard.tavern.WorldInfoEntryDetails
@@ -67,6 +68,7 @@ import app.nicecard.tavern.EmbeddedLoreEdit
 import app.nicecard.tavern.WorldInfoSettings
 import app.nicecard.tavern.freshSetup
 import app.nicecard.tavern.withOpening
+import app.nicecard.tavern.withUserRole
 import app.nicecard.tavern.withSavedReplyCharacter
 import app.nicecard.tavern.withoutSavedReplyCharacter
 import app.nicecard.tavern.cleanConversationTitle
@@ -139,7 +141,7 @@ internal data class DesktopState(
     val cardSelection: CardSelection? = null,
     val libraryRestore: PendingLibraryRestore? = null,
     val chatImportResult: ChatImportResult? = null,
-    val savedUserRoles: List<UserRole> = emptyList(),
+    val userRoleLibrary: UserRoleLibrary = UserRoleLibrary(),
     val savedQuickPhrases: List<QuickPhrase> = emptyList(),
     val pending: ReplyAction? = null,
     val nextReplyCharacter: NextReplyCharacter<UUID>? = null,
@@ -159,6 +161,8 @@ internal data class DesktopState(
     val feedback: String? = null,
     val canRepairConnection: Boolean = false,
 ) {
+    val savedUserRoles: List<UserRole> get() = userRoleLibrary.roles
+
     val hasDraft: Boolean get() = draft.isNotBlank() || draftImage != null
     val temporaryReplySnapshot: ReplyCharacterCard? get() =
         nextReplyCharacter?.takeIf { it.chatId == active?.summary?.id }?.snapshot
@@ -197,7 +201,7 @@ internal class DesktopTavern(
                 state.update { it.copy(sessions = sessions, hasSavedCharacters = saved) }
                 try {
                     val roles = withContext(Dispatchers.IO) { storage.savedUserRoles.load() }
-                    state.update { it.copy(savedUserRoles = roles) }
+                    state.update { it.copy(userRoleLibrary = roles) }
                 } catch (failure: Exception) {
                     if (failure is CancellationException) throw failure
                     feedback(savedRolesError())
@@ -239,7 +243,9 @@ internal class DesktopTavern(
     }
 
     fun newChat() = work(tr("Couldn’t start a chat.", "无法新建会话。")) {
-        val backup = ChatBackup(null, emptyList(), generationSettings = state.value.newChatGeneration)
+        val current = state.value
+        val backup = ChatBackup(null, emptyList(), generationSettings = current.newChatGeneration)
+            .withUserRole(current.userRoleLibrary.defaultRole)
         openNew(withContext(Dispatchers.IO) { storage.create(backup) })
     }
 
@@ -251,7 +257,9 @@ internal class DesktopTavern(
             }
             val session = try {
                 withContext(Dispatchers.IO) {
-                    val backup = prepareGroupChat(characters, state.value.newChatGeneration, ::readLibraryCardBytes)
+                    val current = state.value
+                    val backup = prepareGroupChat(characters, current.newChatGeneration, ::readLibraryCardBytes)
+                        .withUserRole(current.userRoleLibrary.defaultRole)
                     storage.create(backup)
                 }
             } catch (failure: GroupChatSetupError) {
@@ -488,7 +496,7 @@ internal class DesktopTavern(
             if (!drafts.flush()) return@work
             prepareCharacterChat(
                 CardSelection(bytes, card, UserRole(session.backup.userName, session.backup.userPersona)),
-                showCompatibility = false,
+                showCompatibility = false, inheritRole = true,
             )
         }
     }
@@ -507,7 +515,7 @@ internal class DesktopTavern(
                         requireNotNull(backup.originalCard), card, UserRole(backup.userName, backup.userPersona),
                         setup = backup, modelOverride = source.modelOverride,
                     ),
-                    showCompatibility = false,
+                    showCompatibility = false, inheritRole = true,
                 )
             }
         }
@@ -644,10 +652,12 @@ internal class DesktopTavern(
         prepareCharacterChat(selection, showCompatibility = showSetup)
     }
 
-    private suspend fun prepareCharacterChat(selection: CardSelection, showCompatibility: Boolean) {
-        if (selection.card.greetings.size > 1 || showCompatibility || state.value.savedUserRoles.isNotEmpty()) {
-            state.update { it.copy(cardSelection = selection) }
-        } else createCharacterChat(selection, 0)
+    private suspend fun prepareCharacterChat(selection: CardSelection, showCompatibility: Boolean, inheritRole: Boolean = false) {
+        val preset = state.value.userRoleLibrary.defaultRole.takeUnless { inheritRole }
+        val prepared = selection.copy(openingRole = preset ?: selection.openingRole)
+        if (prepared.card.greetings.size > 1 || showCompatibility || state.value.savedUserRoles.isNotEmpty()) {
+            state.update { it.copy(cardSelection = prepared) }
+        } else createCharacterChat(prepared, 0)
     }
 
     fun dismissCardSelection() = state.update { it.copy(cardSelection = null) }
@@ -782,7 +792,7 @@ internal class DesktopTavern(
             state.update {
                 it.copy(
                     hasSavedCharacters = hasSavedCharacters,
-                    savedUserRoles = roles,
+                    userRoleLibrary = roles,
                     characterLibraryRevision = it.characterLibraryRevision + 1,
                     feedback = if (preview.migration == null) tr("Backup restored.", "备份已恢复。")
                     else tr("SillyTavern backup imported.", "已导入酒馆备份。"),
@@ -825,7 +835,7 @@ internal class DesktopTavern(
     fun saveUserRole(role: UserRole, replacing: UserRole? = null, onSaved: () -> Unit = {}) {
         work(savedRolesError()) {
             val roles = withContext(Dispatchers.IO) { storage.savedUserRoles.save(role, replacing) }
-            state.update { it.copy(savedUserRoles = roles) }
+            state.update { it.copy(userRoleLibrary = roles) }
             onSaved()
         }
     }
@@ -833,8 +843,16 @@ internal class DesktopTavern(
     fun removeUserRole(role: UserRole, onRemoved: () -> Unit = {}) {
         work(savedRolesError()) {
             val roles = withContext(Dispatchers.IO) { storage.savedUserRoles.remove(role) }
-            state.update { it.copy(savedUserRoles = roles) }
+            state.update { it.copy(userRoleLibrary = roles) }
             onRemoved()
+        }
+    }
+
+    fun setDefaultUserRole(role: UserRole?, onSaved: () -> Unit) {
+        work(savedRolesError()) {
+            val library = withContext(Dispatchers.IO) { storage.savedUserRoles.setDefault(role) }
+            state.update { it.copy(userRoleLibrary = library) }
+            onSaved()
         }
     }
 

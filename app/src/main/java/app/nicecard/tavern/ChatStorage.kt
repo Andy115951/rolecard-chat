@@ -764,7 +764,7 @@ internal class ChatStorage(private val context: Context) {
                     )
                     if (card != null) importedCards.add(originalCard(conversation))
                 }
-                savedUserRoles.stageRestore(imported.savedRoles) { staging.value }
+                savedUserRoles.stageRestore(imported.userRoleLibrary) { staging.value }
                 savedGenerationPresets.stageRestore(imported.generationPresets) { staging.value }
                 savedWorldBooks.stageRestore(imported.savedWorldBooks) { staging.value }
                 savedQuickPhrases.stageRestore(imported.quickPhrases) { staging.value }
