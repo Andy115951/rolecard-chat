@@ -60,6 +60,7 @@ internal fun <T : Any> NewGroupChatDialog(
     close: () -> Unit,
 ) {
     var search by rememberSaveable { mutableStateOf("") }
+    var filters by rememberCharacterFilters()
     var selectedIds by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var submitted by rememberSaveable { mutableStateOf(false) }
     val cards by produceState<Result<List<LibraryCharacter<T>>>?>(null, revision) {
@@ -98,6 +99,8 @@ internal fun <T : Any> NewGroupChatDialog(
                     labels = labels.list,
                     search = search,
                     onSearch = { search = it },
+                    filters = filters,
+                    onFilters = { filters = it },
                     enabled = !busy,
                     loadPortrait = loadPortrait,
                     sourceLabel = sourceLabel,

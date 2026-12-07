@@ -198,6 +198,7 @@ import app.nicecard.tavern.ui.ChatPickerDialog
 import app.nicecard.tavern.ui.ChatPickerRow
 import app.nicecard.tavern.ui.CharacterLibraryPicker
 import app.nicecard.tavern.ui.CharacterListLabels
+import app.nicecard.tavern.ui.CharacterFilterLabels
 import app.nicecard.tavern.ui.ChatCharacterPicker
 import app.nicecard.tavern.ui.ReplyCharacterBar
 import app.nicecard.tavern.ui.SavedReplyCharacterControls
@@ -949,6 +950,17 @@ private fun characterListLabels() = CharacterListLabels(
     saved = tr("Saved to library", "已保存到角色库"),
     favorited = tr("Favorited character", "已收藏的角色"),
     error = tr("Couldn’t update the character library.", "无法更新角色库。"),
+    filters = CharacterFilterLabels(
+        button = { count -> if (count == 0) tr("Filter cards", "筛选卡片") else tr("Filter cards ($count)", "筛选卡片（$count）") },
+        title = tr("Filter library cards", "筛选角色库"),
+        favoritesOnly = tr("Favorites only", "仅收藏"),
+        searchTags = tr("Search tags", "搜索标签"),
+        allTags = tr("Cards must have all the selected tags.", "卡片需包含所有选中的标签。"),
+        noTagsFound = tr("No matching tags.", "没有匹配的标签。"),
+        clearFilters = tr("Clear filters", "清除筛选"),
+        apply = tr("Apply", "应用"),
+        cancel = tr("Cancel", "取消"),
+    ),
 )
 
 private fun libraryChatSummary(recent: SessionSummary): ChatPickerRow {

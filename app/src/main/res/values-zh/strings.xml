@@ -42,6 +42,14 @@
     <string name="character_saved">角色已保存到角色库。</string>
     <string name="error_save_character">无法保存角色。</string>
     <string name="search_characters">搜索名字和标签</string>
+    <string name="filter_characters">筛选卡片</string>
+    <string name="filter_character_count">筛选卡片（%1$d）</string>
+    <string name="filter_character_library">筛选角色库</string>
+    <string name="filter_character_favorites">仅收藏</string>
+    <string name="filter_character_search_tags">搜索标签</string>
+    <string name="filter_character_all_tags">卡片需包含所有选中的标签。</string>
+    <string name="filter_character_no_tags">没有匹配的标签。</string>
+    <string name="clear_character_filters">清除筛选</string>
     <string name="no_matching_characters">没有匹配的角色。</string>
     <string name="select_reply_character">选择下一位发言角色</string>
     <string name="recent_reply_characters">本会话发言过的角色</string>

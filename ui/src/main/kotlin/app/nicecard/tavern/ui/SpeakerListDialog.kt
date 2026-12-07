@@ -88,6 +88,7 @@ internal fun <T : Any> SpeakerListDialog(
     var defaultKey by rememberSaveable { mutableStateOf(initialDefault?.key) }
     var showLibrary by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
+    var filters by rememberCharacterFilters()
     var submitted by rememberSaveable { mutableStateOf(false) }
     val kept = savedSpeakers.filterNot { it.id in removedIds }
     val keptIds = kept.mapTo(linkedSetOf(), ReplyCharacterCard::id)
@@ -157,6 +158,8 @@ internal fun <T : Any> SpeakerListDialog(
                         labels = labels.list,
                         search = search,
                         onSearch = { search = it },
+                        filters = filters,
+                        onFilters = { filters = it },
                         enabled = !busy,
                         loadPortrait = loadPortrait,
                         sourceLabel = sourceLabel,

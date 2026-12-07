@@ -199,6 +199,7 @@ import app.nicecard.tavern.ui.ChatPickerDialog
 import app.nicecard.tavern.ui.ChatPickerRow
 import app.nicecard.tavern.ui.CharacterLibraryPicker
 import app.nicecard.tavern.ui.CharacterListLabels
+import app.nicecard.tavern.ui.CharacterFilterLabels
 import app.nicecard.tavern.ui.ChatCharacterPicker
 import app.nicecard.tavern.ui.ReplyCharacterBar
 import app.nicecard.tavern.ui.SavedReplyCharacterControls
@@ -1164,6 +1165,20 @@ private fun characterListLabels() = CharacterListLabels(
     saved = stringResource(R.string.saved_character),
     favorited = stringResource(R.string.character_favorited),
     error = stringResource(R.string.error_character_library),
+    filters = CharacterFilterLabels(
+        button = { count ->
+            if (count == 0) stringResource(R.string.filter_characters)
+            else stringResource(R.string.filter_character_count, count)
+        },
+        title = stringResource(R.string.filter_character_library),
+        favoritesOnly = stringResource(R.string.filter_character_favorites),
+        searchTags = stringResource(R.string.filter_character_search_tags),
+        allTags = stringResource(R.string.filter_character_all_tags),
+        noTagsFound = stringResource(R.string.filter_character_no_tags),
+        clearFilters = stringResource(R.string.clear_character_filters),
+        apply = stringResource(R.string.apply_opening_role),
+        cancel = stringResource(R.string.cancel),
+    ),
 )
 
 @Composable

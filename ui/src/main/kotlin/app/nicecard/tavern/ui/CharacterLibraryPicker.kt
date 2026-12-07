@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -48,6 +49,9 @@ import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.CardFormat
 import app.nicecard.tavern.CharacterCard
 import app.nicecard.tavern.CharacterDetails
+import app.nicecard.tavern.CharacterFilters
+import app.nicecard.tavern.characterFilterTags
+import app.nicecard.tavern.filterCharacters
 import app.nicecard.tavern.EmbeddedLoreEdit
 import app.nicecard.tavern.LibraryCharacter
 import app.nicecard.tavern.SavedCharacterEditor
@@ -66,6 +70,7 @@ internal data class CharacterListLabels(
     val saved: String,
     val favorited: String,
     val error: String,
+    val filters: CharacterFilterLabels,
 )
 
 internal data class CharacterLibraryLabels(
@@ -140,6 +145,7 @@ internal fun <T : Any> CharacterLibraryPicker(
 ) {
 
     var search by rememberSaveable { mutableStateOf("") }
+    var filters by rememberCharacterFilters()
     var importMenuOpen by remember { mutableStateOf(false) }
     var linkingCard by remember { mutableStateOf(false) }
     if (linkingCard) {
@@ -317,6 +323,8 @@ internal fun <T : Any> CharacterLibraryPicker(
                     labels = labels.list,
                     search = search,
                     onSearch = { search = it },
+                    filters = filters,
+                    onFilters = { filters = it },
                     enabled = enabled && !removing,
                     loadPortrait = loadPortrait,
                     sourceLabel = sourceLabel,
@@ -448,6 +456,8 @@ internal fun <T : Any> CharacterCardList(
     labels: CharacterListLabels,
     search: String,
     onSearch: (String) -> Unit,
+    filters: CharacterFilters,
+    onFilters: (CharacterFilters) -> Unit,
     enabled: Boolean,
     loadPortrait: (LibraryCharacter<T>) -> ImageBitmap?,
     sourceLabel: @Composable (T) -> String,
@@ -463,21 +473,53 @@ internal fun <T : Any> CharacterCardList(
     val query = search.trim()
     val showSearch = additionalItems != null || search.isNotBlank() ||
         loaded != null && (loaded.size > 1 || loaded.any { it.tags.isNotEmpty() })
-    val matching = loaded.orEmpty().filter { character ->
-        character.name.contains(query, ignoreCase = true) ||
-            (selectedContentIds != null && character.speakerName.contains(query, ignoreCase = true)) ||
-            character.tags.any { it.contains(query, ignoreCase = true) }
+    val matching = remember(loaded, query, filters) { filterCharacters(loaded.orEmpty(), query, filters) }
+    val tags = remember(loaded, filters.tags) {
+        characterFilterTags(loaded.orEmpty().asSequence().flatMap { it.tags.asSequence() } + filters.tags)
+    }
+    val hasFavorites = remember(loaded) { loaded.orEmpty().any { it.favorite } }
+    val hasFilters = filters.count > 0
+    val showFilterButton = hasFilters || hasFavorites || tags.isNotEmpty()
+    var selectingFilters by rememberSaveable { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    if (selectingFilters) {
+        CharacterFilterDialog(
+            initial = filters,
+            tags = tags,
+            favoritesAvailable = hasFavorites,
+            labels = labels.filters,
+            clearSearchLabel = labels.clear,
+            close = { selectingFilters = false },
+            apply = { updated ->
+                onFilters(updated)
+                selectingFilters = false
+            },
+        )
     }
     val listHeight = if (additionalItems == null && header == null) 256.dp else 336.dp
     LazyColumn(modifier.fillMaxWidth().heightIn(max = listHeight)) {
         if (header != null) item { header() }
-        if (showSearch) item {
+        if (showSearch || showFilterButton) item {
             Column(Modifier.padding(bottom = 8.dp)) {
-                ConversationSearchField(search, onSearch, labels.search, labels.clear)
+                if (showSearch) ConversationSearchField(search, onSearch, labels.search, labels.clear)
+                if (showFilterButton) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            onClick = { focus.clearFocus(); selectingFilters = true },
+                            enabled = enabled && loaded != null,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(labels.filters.button(filters.count)) }
+                        if (hasFilters) TextButton(
+                            onClick = { onFilters(CharacterFilters()) },
+                            enabled = enabled,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(labels.filters.clearFilters) }
+                    }
+                }
             }
         }
         val hasAdditionalMatches = additionalItems?.invoke(this, query) == true
-        if (libraryHeading != null && (matching.isNotEmpty() || loaded == null)) {
+        if (libraryHeading != null && (matching.isNotEmpty() || loaded == null || hasFilters)) {
             item { CharacterListHeading(libraryHeading) }
         }
         when {
@@ -486,9 +528,11 @@ internal fun <T : Any> CharacterCardList(
                 Text(labels.loading, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
             loaded == null -> item { Text(labels.error, color = MaterialTheme.colorScheme.error) }
-            hasAdditionalMatches -> Unit
-            loaded.isEmpty() && query.isBlank() -> item { Text(labels.empty) }
-            matching.isEmpty() -> item { Text(labels.noMatches) }
+            hasAdditionalMatches && !hasFilters -> Unit
+            loaded.isEmpty() && query.isBlank() && !hasFilters -> item { Text(labels.empty) }
+            matching.isEmpty() -> item {
+                Text(labels.noMatches, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            }
         }
         items(matching, key = { it.libraryKey }) { character ->
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -503,7 +547,9 @@ internal fun <T : Any> CharacterCardList(
                     },
                     text = {
                         Column {
-                            val name = if (checked != null && character.speakerName != character.name) {
+                            val distinctNickname = character.speakerName != character.name
+                            val nicknameMatches = query.isNotEmpty() && character.speakerName.contains(query, ignoreCase = true)
+                            val name = if (distinctNickname && (checked != null || nicknameMatches)) {
                                 "${character.speakerName} · ${character.name}"
                             } else character.name
                             Row(
@@ -525,9 +571,11 @@ internal fun <T : Any> CharacterCardList(
                             Text(subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 2,
                                 overflow = TextOverflow.Ellipsis)
                             if (character.tags.isNotEmpty()) {
-                                val tags = character.tags.sortedByDescending { it.contains(query, ignoreCase = true) }
+                                val shownTags = character.tags.sortedByDescending {
+                                    filters.includesTag(it) || query.isNotEmpty() && it.contains(query, ignoreCase = true)
+                                }
                                 Text(
-                                    tags.take(3).joinToString(" · ") { cleanConversationTitle(it) },
+                                    shownTags.take(3).joinToString(" · ") { cleanConversationTitle(it) },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,

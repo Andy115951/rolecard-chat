@@ -71,6 +71,7 @@ internal fun <T : Any> ChatCharacterPicker(
     restoreSpeakers: HistoricalSpeakerControls<T>? = null,
 ) {
     var search by rememberSaveable { mutableStateOf("") }
+    var filters by rememberCharacterFilters()
     var removingSpeakerId by rememberSaveable { mutableStateOf<String?>(null) }
     var recovering by rememberSaveable { mutableStateOf(false) }
     val saved = remember(savedSpeakers?.speakers) { savedSpeakers?.speakers.orEmpty().sortedBy { it.card.chatName.lowercase() } }
@@ -126,6 +127,8 @@ internal fun <T : Any> ChatCharacterPicker(
                     labels = listLabels,
                     search = search,
                     onSearch = { search = it },
+                    filters = filters,
+                    onFilters = { filters = it },
                     enabled = enabled,
                     loadPortrait = loadPortrait,
                     sourceLabel = sourceLabel,

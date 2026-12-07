@@ -160,6 +160,8 @@ Open a saved card’s menu in **Characters** and choose **Edit character**. The 
 
 Open **More character settings → Tags** when creating or editing a character. Enter one tag per line. Search for these tags in **Characters** and review them in **Card details**. Clearing the field removes all tags from that copy of the card. Tags travel with card exports and backups.
 
+Open **Filter cards** to show favorites or select one or more tags. Each result must have every selected tag and match any search text you enter. **Clear filters** keeps that text. The same filters are available when choosing library cards for a group or speaker list. Changing the filters keeps the characters you've already selected.
+
 Choose **Card world info** in the same menu to add, edit, disable, or remove embedded entries before starting a chat. New chats and card exports use the saved rules.
 
 Choose **Set portrait** in the menu of a saved character and select a PNG or JPEG up to 12 MB. The portrait appears in the library and in new chats started with that card. JSON cards with a portrait export as PNG, while PNG and CHARX cards keep their format. The portrait also travels in conversation and library backups.

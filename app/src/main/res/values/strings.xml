@@ -42,6 +42,14 @@
     <string name="character_saved">Character saved to the library.</string>
     <string name="error_save_character">Couldn’t save the character.</string>
     <string name="search_characters">Search names and tags</string>
+    <string name="filter_characters">Filter cards</string>
+    <string name="filter_character_count">Filter cards (%1$d)</string>
+    <string name="filter_character_library">Filter library cards</string>
+    <string name="filter_character_favorites">Favorites only</string>
+    <string name="filter_character_search_tags">Search tags</string>
+    <string name="filter_character_all_tags">Cards must have all the selected tags.</string>
+    <string name="filter_character_no_tags">No matching tags.</string>
+    <string name="clear_character_filters">Clear filters</string>
     <string name="no_matching_characters">No characters match your search.</string>
     <string name="select_reply_character">Choose next speaker</string>
     <string name="recent_reply_characters">Spoke in this chat</string>
