@@ -1704,7 +1704,7 @@ private fun ConversationScreen(
                             tavern.setMessageExcluded(message.id, !message.excludedFromContext)
                         }) else null,
                         bookmarked = message.bookmarked,
-                        toggleBookmark = if (interactive && (message.bookmarked || message.content.isNotBlank())) ({
+                        toggleBookmark = if (interactive && (message.bookmarked || message.content.isNotBlank() || message.image != null)) ({
                             tavern.setMessageBookmark(message.id, !message.bookmarked)
                         }) else null,
                         quote = if (interactive && !state.committingMessage && message.content.isNotBlank()) ({
@@ -2060,6 +2060,9 @@ private fun ConversationScreen(
             message.speakerName ?: if (message.role == "user") user else assistant
         },
         content = { chat.messages[it].content },
+        image = { chat.messages[it].image },
+        imageLabel = stringResource(R.string.chat_image),
+        decodeImage = ::decodeChatImage,
         close = { bookmarksOpen = false },
         select = { index ->
             bookmarksOpen = false

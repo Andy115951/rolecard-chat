@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -31,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -43,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import app.nicecard.tavern.ChatImage
 import app.nicecard.tavern.ChatMessageMatch
 import app.nicecard.tavern.MessageSearchMatch
 import app.nicecard.tavern.findChatMessages
@@ -188,6 +191,9 @@ internal fun BookmarkedMessagesDialog(
     indices: List<Int>,
     speaker: (Int) -> String,
     content: (Int) -> String,
+    image: (Int) -> ChatImage?,
+    imageLabel: String,
+    decodeImage: (ChatImage) -> ImageBitmap?,
     close: () -> Unit,
     select: (Int) -> Unit,
     memoryLabels: BookmarkMemoryLabels,
@@ -235,7 +241,21 @@ internal fun BookmarkedMessagesDialog(
                             }
                         }
                     } else {
-                        MessageLocationItem(name, { select(index) }) { BookmarkExcerpt(message) }
+                        MessageLocationItem(name, { select(index) }) {
+                            val picture = image(index)
+                            if (picture == null) {
+                                BookmarkExcerpt(message)
+                            } else {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    // The bookmark row navigates to the message, including when its image is tapped.
+                                    ChatImagePreview(picture, imageLabel, decodeImage, Modifier.size(64.dp))
+                                    if (message.isNotBlank()) BookmarkExcerpt(message)
+                                }
+                            }
+                        }
                     }
                 }
             }

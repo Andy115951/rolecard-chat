@@ -26,6 +26,8 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 
 ## Cross-platform preview acceptance
 
+- Bookmark a fictional picture-only message and a picture with a caption. Reopen the chat and its bookmarks, check the thumbnails, then select one and open the original image viewer. Check that only bookmarks with text can be added to memory. Export and restore a NiceCard ZIP and verify the image bookmarks survive.
+
 - Import a fictional SillyTavern account ZIP containing a selected gallery picture, a legacy reply picture, an image-only message, and missing or remote references. Check the preview counts, saved messages, and picture viewer. Export a NiceCard ZIP and reopen it. A backup with pictures on character replies uses chat format version 13. Compare the next request with **Request preview** and check that only player pictures are included.
 
 - In a fictional chat, select several non-adjacent messages under **Delete multiple messages**. Filter by message text and speaker, select the current results, then change the search and verify previous selections count toward the total. Back out of confirmation once. Confirm the deletion with an unsent draft image and check that the draft, other messages, bookmarks, and reply versions survive reopening. Check that deletion sends no model requests and that the next request and backup use only the surviving messages.

@@ -1374,7 +1374,7 @@ private fun ColumnScope.ChatPane(
                     tavern.setMessageExcluded(index, !turn.excludedFromContext)
                 }) else null,
                 bookmarked = turn.bookmarked,
-                toggleBookmark = if (interactive && (turn.bookmarked || turn.content.isNotBlank())) ({
+                toggleBookmark = if (interactive && (turn.bookmarked || turn.content.isNotBlank() || turn.images.isNotEmpty())) ({
                     tavern.setMessageBookmark(index, !turn.bookmarked)
                 }) else null,
                 quote = if (interactive && !state.committingMessage && turn.content.isNotBlank()) ({
@@ -1759,6 +1759,9 @@ private fun ColumnScope.ChatPane(
             turn.speakerName ?: if (turn.role == "user") user else assistant
         },
         content = { turns[it].content },
+        image = { turns[it].images.singleOrNull() },
+        imageLabel = tr("Attached image", "已添加的图片"),
+        decodeImage = ::decodeChatImage,
         close = { bookmarksOpen = false },
         select = { index ->
             bookmarksOpen = false

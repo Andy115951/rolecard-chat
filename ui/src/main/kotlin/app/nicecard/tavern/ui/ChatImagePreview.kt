@@ -29,13 +29,14 @@ internal fun ChatImagePreview(
     label: String,
     decode: (ChatImage) -> ImageBitmap?,
     modifier: Modifier,
-    openLabel: String,
-    onOpen: () -> Unit,
+    openLabel: String? = null,
+    onOpen: (() -> Unit)? = null,
 ) {
     val preview = loadChatImage(image, decode)
+    val interaction = if (onOpen == null) Modifier
+    else Modifier.clickable(role = Role.Button, onClickLabel = openLabel, onClick = onOpen)
     Box(
-        modifier.clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceVariant)
-            .clickable(role = Role.Button, onClickLabel = openLabel, onClick = onOpen),
+        modifier.clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceVariant).then(interaction),
         contentAlignment = Alignment.Center,
     ) {
         val picture = preview.bitmap

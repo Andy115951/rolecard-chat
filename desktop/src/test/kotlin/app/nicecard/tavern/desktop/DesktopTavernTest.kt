@@ -1335,6 +1335,17 @@ class DesktopTavernTest {
             val onlyPicture = storage.open(chats.getValue("Picture only").id).backup.turns.single()
             assertEquals("", onlyPicture.content)
             assertEquals(listOf(blue), onlyPicture.images)
+
+            val id = chats.getValue("Gallery").id
+            requireNotNull(tavern.open(id)).join()
+            tavern.setMessageBookmark(1, true)
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            requireNotNull(tavern.open(id)).join()
+            val bookmarked = requireNotNull(tavern.state.value.active).backup.turns[1]
+            assertEquals(gallery[1].copy(bookmarked = true), bookmarked)
+            tavern.setMessageBookmark(1, false)
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            assertEquals(gallery[1], storage.open(id).backup.turns[1])
         } finally {
             scope.cancel()
         }
