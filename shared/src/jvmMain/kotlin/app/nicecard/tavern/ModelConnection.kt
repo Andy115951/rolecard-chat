@@ -235,6 +235,7 @@ class ModelClient(
         val effective = generation.copy(
             temperature = generation.temperature.takeIf { protocol == ModelProtocol.OpenAI },
             deepSeekThinking = generation.deepSeekThinking.takeIf { config.supportsDeepSeekThinking } ?: DeepSeekThinking.Default,
+            advancedSampling = generation.advancedSampling.takeIf { protocol == ModelProtocol.OpenAI } ?: AdvancedSampling(),
         )
         val data = when (protocol) {
             ModelProtocol.Claude -> claudeRequest(config, turns, effective.maxOutputTokens)
@@ -251,6 +252,10 @@ class ModelClient(
                     }
                     effective.deepSeekThinking.storedId?.let { put("thinking", JSONObject().put("type", it)) }
                     effective.temperature?.let { put("temperature", it) }
+                    val sampling = effective.advancedSampling
+                    put("top_p", sampling.topP)
+                    put("frequency_penalty", sampling.frequencyPenalty)
+                    put("presence_penalty", sampling.presencePenalty)
                     effective.maxOutputTokens?.let { limit ->
                         val key = if (config.address.host == "api.openai.com") "max_completion_tokens" else "max_tokens"
                         put(key, limit)

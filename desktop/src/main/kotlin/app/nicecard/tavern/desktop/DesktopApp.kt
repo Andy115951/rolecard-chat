@@ -168,6 +168,7 @@ import app.nicecard.tavern.ui.GenerationPresetControls
 import app.nicecard.tavern.ui.GenerationPresetLabels
 import app.nicecard.tavern.ui.ChatTokenUsageDialog
 import app.nicecard.tavern.ui.ChatTokenUsageLabels
+import app.nicecard.tavern.ui.AdvancedSamplingLabels
 import app.nicecard.tavern.ui.GenerationSettingsDialog
 import app.nicecard.tavern.ui.GenerationSettingsLabels
 import app.nicecard.tavern.ui.UserRoleDialog
@@ -2708,6 +2709,25 @@ private fun generationSettingsLabels(forNewChats: Boolean, connection: ModelConn
     },
     save = tr("Save", "保存"),
     cancel = tr("Cancel", "取消"),
+    advancedSampling = AdvancedSamplingLabels(
+        show = tr("Advanced sampling", "高级采样"),
+        hide = tr("Hide advanced sampling", "收起高级采样"),
+        hint = if (connection?.supportsDeepSeekThinking == true) tr(
+            "Support depends on the DeepSeek model and thinking mode. Leave fields blank for model defaults.",
+            "是否生效取决于 DeepSeek 型号和推理模式。留空时使用模型默认值。",
+        ) else tr(
+            "Support varies by model. Leave fields blank for model defaults.",
+            "各模型的支持情况不同。留空时使用模型默认值。",
+        ),
+        topP = tr("Top P", "Top P"),
+        topPHint = tr("Lower values narrow the choices of words or tokens.", "值越低，可选词元的范围越窄。"),
+        topPRange = tr("Enter a number from 0 to 1.", "请输入 0 到 1 之间的数字。"),
+        frequencyPenalty = tr("Frequency penalty", "词频惩罚"),
+        frequencyHint = tr("Positive values discourage frequent repetition.", "正值会抑制反复出现的词元。"),
+        presencePenalty = tr("Presence penalty", "存在惩罚"),
+        presenceHint = tr("Positive values favor words or tokens the model hasn’t used yet.", "正值会鼓励模型使用尚未出现的词元。"),
+        penaltyRange = tr("Enter a number from −2 to 2.", "请输入 −2 到 2 之间的数字。"),
+    ),
     deepSeekThinking = if (connection?.supportsDeepSeekThinking == true) DeepSeekThinkingLabels(
         title = tr("DeepSeek thinking", "DeepSeek 推理模式"),
         hint = tr(

@@ -13,6 +13,7 @@ import app.nicecard.tavern.characterCardId
 import app.nicecard.tavern.conversationSearchCandidates
 import app.nicecard.tavern.CharacterDetails
 import app.nicecard.tavern.ChatBackup
+import app.nicecard.tavern.AdvancedSampling
 import app.nicecard.tavern.ChatGeneration
 import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatDraft
@@ -702,7 +703,9 @@ class DesktopTavernTest {
         val atlas = WorldInfo.create("Quay atlas").withEntry(null, WorldInfoEntryDetails(
             "Green lamp", listOf("quay"), "The fictional quay has a green lamp.", true, false,
         ))
-        val preset = GenerationPreset("Measured", GenerationSettings(temperature = 0.45, maxOutputTokens = 750))
+        val preset = GenerationPreset("Measured", GenerationSettings(
+            temperature = 0.45, maxOutputTokens = 750, advancedSampling = AdvancedSampling(topP = 0.9),
+        ))
         store.savedWorldBooks.save("Atlas", atlas)
         store.savedGenerationPresets.save(preset)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -717,7 +720,8 @@ class DesktopTavernTest {
                 tavern.draft("Keep the source draft.")
                 val character = tavern.listCharacters().single()
                 val book = tavern.loadSavedWorldBooks().single()
-                val selected = OpeningChatSettings(model.storageKey, preset.settings, null, preset.name, book)
+                val savedPreset = tavern.loadGenerationPresets().single()
+                val selected = OpeningChatSettings(model.storageKey, savedPreset.settings, null, savedPreset.name, book)
 
                 requireNotNull(tavern.newChatWithCharacter(character, showSetup = true)).join()
                 tavern.chooseOpeningSettings(selected)
@@ -750,6 +754,9 @@ class DesktopTavernTest {
                 val request = JSONObject(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
                 assertEquals(model.model, request.getString("model"))
                 assertEquals(0.45, request.getDouble("temperature"), 0.001)
+                assertEquals(0.9, request.getDouble("top_p"), 0.001)
+                assertFalse(request.has("frequency_penalty"))
+                assertFalse(request.has("presence_penalty"))
                 assertEquals(750, request.getInt("max_tokens"))
                 assertTrue(request.getJSONArray("messages").getJSONObject(0).getString("content").contains(
                     "The fictional quay has a green lamp.",
@@ -4315,7 +4322,10 @@ class DesktopTavernTest {
         val store = DesktopStorage(folder.resolve("chats"))
         val savedGeneration = GenerationSettings(maxOutputTokens = 256, historyLength = HistoryLength.Short)
         val saved = store.create(ChatBackup(null, listOf(ChatTurn("user", "Where is the atlas?")), generationSettings = savedGeneration))
-        val defaults = GenerationSettings(temperature = 0.25, maxOutputTokens = 900, historyLength = HistoryLength.Extended)
+        val defaults = GenerationSettings(
+            temperature = 0.25, maxOutputTokens = 900, historyLength = HistoryLength.Extended,
+            advancedSampling = AdvancedSampling(frequencyPenalty = 0.35),
+        )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             val first = DesktopTavern(scope, store, TestConnections())
@@ -4509,6 +4519,7 @@ class DesktopTavernTest {
                 val generation = GenerationSettings(
                     temperature = 0.0, maxOutputTokens = 768, historyLength = HistoryLength.Extended,
                     deepSeekThinking = DeepSeekThinking.Disabled,
+                    advancedSampling = AdvancedSampling(topP = 0.82, frequencyPenalty = 0.35, presencePenalty = -0.2),
                 )
                 tavern.changeGenerationSettings(generation) {}
                 withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.generationSettings == generation } }
@@ -4554,6 +4565,9 @@ class DesktopTavernTest {
                 val payload = JSONObject(request)
                 assertEquals(generation.temperature, payload.getDouble("temperature"))
                 assertEquals(generation.maxOutputTokens, payload.getInt("max_tokens"))
+                assertEquals(generation.advancedSampling.topP, payload.getDouble("top_p"))
+                assertEquals(generation.advancedSampling.frequencyPenalty, payload.getDouble("frequency_penalty"))
+                assertEquals(generation.advancedSampling.presencePenalty, payload.getDouble("presence_penalty"))
                 val messages = payload.getJSONArray("messages")
                 val sent = List(messages.length()) { index ->
                     messages.getJSONObject(index).let { ChatTurn(it.getString("role"), it.getString("content")) }

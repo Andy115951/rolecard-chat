@@ -54,6 +54,8 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 在「生成设置」或「新会话默认设置」中打开「生成预设」，可给表单里的参数起名并保存。选用预设后可以检查或修改参数，再点「保存」应用。生成预设可以随整库备份迁移。
 
+展开「高级采样」，可为支持这些参数的 OpenAI 兼容模型设置 Top P、词频惩罚和存在惩罚。较低的 Top P 会缩小候选词元范围。词频惩罚为正时会抑制反复出现的措辞，存在惩罚为正时会鼓励使用尚未出现的词元。留空的参数使用模型默认值。这些设置随预设、分支和会话备份保留。各模型的支持情况以服务商为准。 [OpenAI 采样参数](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) · [DeepSeek 思考模式](https://api-docs.deepseek.com/zh-cn/guides/thinking_mode/)
+
 直连 DeepSeek 并使用 `deepseek-flash` 或 `deepseek-v4-pro` 时，可在「生成设置」为当前会话开启或关闭推理，也可以跟随模型默认设置。会话分支和 ZIP 备份会保留这个选择。[DeepSeek 思考模式](https://api-docs.deepseek.com/zh-cn/guides/thinking_mode/)
 
 要移除一组配置，在「模型连接」的「已保存的模型」中选择它，再点「移除已保存的模型」。只有移除该地址下最后一个模型时才会移除 API Key。移除默认模型时，确认框会显示接替的模型。

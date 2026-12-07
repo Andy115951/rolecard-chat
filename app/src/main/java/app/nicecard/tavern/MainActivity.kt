@@ -146,6 +146,7 @@ import app.nicecard.tavern.ui.GenerationPresetControls
 import app.nicecard.tavern.ui.GenerationPresetLabels
 import app.nicecard.tavern.ui.ChatTokenUsageDialog
 import app.nicecard.tavern.ui.ChatTokenUsageLabels
+import app.nicecard.tavern.ui.AdvancedSamplingLabels
 import app.nicecard.tavern.ui.GenerationSettingsDialog
 import app.nicecard.tavern.ui.GenerationSettingsLabels
 import app.nicecard.tavern.ui.UserRoleDialog
@@ -3273,6 +3274,20 @@ private fun generationSettingsLabels(forNewChats: Boolean, connection: ModelConn
     ),
     save = stringResource(R.string.save_chat_title),
     cancel = stringResource(R.string.cancel),
+    advancedSampling = AdvancedSamplingLabels(
+        show = stringResource(R.string.generation_sampling_show),
+        hide = stringResource(R.string.generation_sampling_hide),
+        hint = stringResource(if (connection?.supportsDeepSeekThinking == true) R.string.generation_sampling_deepseek
+            else R.string.generation_sampling_hint),
+        topP = stringResource(R.string.generation_top_p),
+        topPHint = stringResource(R.string.generation_top_p_hint),
+        topPRange = stringResource(R.string.generation_top_p_range),
+        frequencyPenalty = stringResource(R.string.generation_frequency_penalty),
+        frequencyHint = stringResource(R.string.generation_frequency_hint),
+        presencePenalty = stringResource(R.string.generation_presence_penalty),
+        presenceHint = stringResource(R.string.generation_presence_hint),
+        penaltyRange = stringResource(R.string.generation_penalty_range),
+    ),
     deepSeekThinking = if (connection?.supportsDeepSeekThinking == true) DeepSeekThinkingLabels(
         title = stringResource(R.string.generation_deepseek_thinking),
         hint = stringResource(R.string.generation_deepseek_thinking_hint),

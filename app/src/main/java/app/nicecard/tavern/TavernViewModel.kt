@@ -1212,15 +1212,17 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         if (chat.conversation.generationSettings() == settings) return
         work(R.string.error_generation_save) {
             val updatedAt = System.currentTimeMillis()
+            val advancedSampling = settings.advancedSampling.toJson()?.toString()
             check(storage.dao.setGenerationSettings(
                 chat.conversation.id, settings.temperature, settings.maxOutputTokens, settings.historyLength.storedId,
-                settings.deepSeekThinking.storedId, updatedAt,
+                settings.deepSeekThinking.storedId, advancedSampling, updatedAt,
             ) == 1)
             val conversation = chat.conversation.copy(
                 generationTemperature = settings.temperature,
                 maxOutputTokens = settings.maxOutputTokens,
                 historyLength = settings.historyLength.storedId,
                 deepSeekThinking = settings.deepSeekThinking.storedId,
+                advancedSamplingJson = advancedSampling,
                 updatedAt = updatedAt,
             )
             mutable.update { it.copy(active = chat.copy(conversation = conversation)) }

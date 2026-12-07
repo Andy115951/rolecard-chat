@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import app.nicecard.tavern.AdvancedSampling
 import app.nicecard.tavern.DeepSeekThinking
 import app.nicecard.tavern.GenerationSettings
 import app.nicecard.tavern.HistoryLength
@@ -58,8 +59,23 @@ internal data class GenerationSettingsLabels(
     val historyCharactersRange: String,
     val save: String,
     val cancel: String,
+    val advancedSampling: AdvancedSamplingLabels,
     val deepSeekThinking: DeepSeekThinkingLabels? = null,
     val fixedTemperatureHint: String? = null,
+)
+
+internal data class AdvancedSamplingLabels(
+    val show: String,
+    val hide: String,
+    val hint: String,
+    val topP: String,
+    val topPHint: String,
+    val topPRange: String,
+    val frequencyPenalty: String,
+    val frequencyHint: String,
+    val presencePenalty: String,
+    val presenceHint: String,
+    val penaltyRange: String,
 )
 
 internal data class DeepSeekThinkingLabels(
@@ -86,7 +102,18 @@ internal fun GenerationSettingsDialog(
         mutableStateOf((initial.historyLength as? HistoryLength.Custom)?.characters?.toString().orEmpty())
     }
     var deepSeekThinking by rememberSaveable(initial) { mutableStateOf(initial.deepSeekThinking) }
+    var topP by rememberSaveable(initial) { mutableStateOf(initial.advancedSampling.topP?.toString().orEmpty()) }
+    var frequency by rememberSaveable(initial) { mutableStateOf(initial.advancedSampling.frequencyPenalty?.toString().orEmpty()) }
+    var presence by rememberSaveable(initial) { mutableStateOf(initial.advancedSampling.presencePenalty?.toString().orEmpty()) }
+    var samplingOpen by rememberSaveable(initial) { mutableStateOf(!initial.advancedSampling.isEmpty) }
     val sampling = temperature.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..2.0 }
+    val topPValue = topP.decimalIn(AdvancedSampling.TOP_P_RANGE)
+    val frequencyValue = frequency.decimalIn(AdvancedSampling.PENALTY_RANGE)
+    val presenceValue = presence.decimalIn(AdvancedSampling.PENALTY_RANGE)
+    val invalidTopP = topP.isNotBlank() && topPValue == null
+    val invalidFrequency = frequency.isNotBlank() && frequencyValue == null
+    val invalidPresence = presence.isNotBlank() && presenceValue == null
+    val invalidSampling = invalidTopP || invalidFrequency || invalidPresence
     val tokenLimit = maxOutputTokens.trim().toIntOrNull()?.takeIf { it > 0 }
     val invalidTemperature = temperature.isNotBlank() && sampling == null
     val editTemperature = labels.fixedTemperatureHint == null
@@ -94,8 +121,8 @@ internal fun GenerationSettingsDialog(
     val length = if (customHistory) {
         historyCharacters.trim().toIntOrNull()?.let { HistoryLength.customOrNull(it) }
     } else HistoryLength.fromId(historyPresetId)
-    val updated = if (invalidTemperature || invalidTokenLimit || length == null) null
-    else GenerationSettings(sampling, tokenLimit, length, deepSeekThinking)
+    val updated = if (invalidTemperature || invalidTokenLimit || invalidSampling || length == null) null
+    else GenerationSettings(sampling, tokenLimit, length, deepSeekThinking, AdvancedSampling(topPValue, frequencyValue, presenceValue))
     var presetsOpen by rememberSaveable { mutableStateOf(false) }
     if (presetsOpen) {
         GenerationPresetsDialog(
@@ -109,6 +136,10 @@ internal fun GenerationSettingsDialog(
                 historyPresetId = selectedLength.storedId
                 historyCharacters = if (customHistory) selectedLength.characters.toString() else ""
                 deepSeekThinking = selected.deepSeekThinking
+                topP = selected.advancedSampling.topP?.toString().orEmpty()
+                frequency = selected.advancedSampling.frequencyPenalty?.toString().orEmpty()
+                presence = selected.advancedSampling.presencePenalty?.toString().orEmpty()
+                samplingOpen = !selected.advancedSampling.isEmpty
                 presetsOpen = false
             },
             close = { presetsOpen = false },
@@ -147,12 +178,36 @@ internal fun GenerationSettingsDialog(
                     isError = invalidTokenLimit, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
+                if (editTemperature) {
+                    val advanced = labels.advancedSampling
+                    TextButton(
+                        onClick = { focus.clearFocus(); samplingOpen = !samplingOpen },
+                        enabled = !saving && !invalidSampling,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(if (samplingOpen) advanced.hide else advanced.show) }
+                    if (samplingOpen) {
+                        Text(advanced.hint, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        SamplingField(topP, { topP = it }, advanced.topP, advanced.topPHint, advanced.topPRange,
+                            invalidTopP, !saving, KeyboardType.Decimal)
+                        // A text keyboard makes the minus sign available on Android.
+                        SamplingField(frequency, { frequency = it }, advanced.frequencyPenalty, advanced.frequencyHint,
+                            advanced.penaltyRange, invalidFrequency, !saving, KeyboardType.Text)
+                        SamplingField(presence, { presence = it }, advanced.presencePenalty, advanced.presenceHint,
+                            advanced.penaltyRange, invalidPresence, !saving, KeyboardType.Text)
+                    }
+                }
                 val canResetThinking = labels.deepSeekThinking != null && deepSeekThinking != DeepSeekThinking.Default
-                if ((editTemperature && temperature.isNotEmpty()) || maxOutputTokens.isNotEmpty() || canResetThinking) TextButton(
+                val canResetSampling = editTemperature && (topP.isNotEmpty() || frequency.isNotEmpty() || presence.isNotEmpty())
+                if ((editTemperature && temperature.isNotEmpty()) || maxOutputTokens.isNotEmpty() || canResetThinking || canResetSampling) TextButton(
                     onClick = {
                         if (editTemperature) temperature = ""
                         maxOutputTokens = ""
                         if (canResetThinking) deepSeekThinking = DeepSeekThinking.Default
+                        if (canResetSampling) {
+                            topP = ""
+                            frequency = ""
+                            presence = ""
+                        }
                     },
                     enabled = !saving,
                     modifier = Modifier.heightIn(min = 48.dp),
@@ -194,6 +249,28 @@ internal fun GenerationSettingsDialog(
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.cancel) }
         },
+    )
+}
+
+private fun String.decimalIn(range: ClosedFloatingPointRange<Double>): Double? =
+    trim().replace(',', '.').replace('−', '-').toDoubleOrNull()?.takeIf { it in range }
+
+@Composable
+private fun SamplingField(
+    value: String,
+    onChange: (String) -> Unit,
+    label: String,
+    hint: String,
+    range: String,
+    invalid: Boolean,
+    enabled: Boolean,
+    keyboard: KeyboardType,
+) {
+    OutlinedTextField(
+        value, onChange, Modifier.fillMaxWidth(), enabled = enabled,
+        label = { Text(label) }, supportingText = { Text(if (invalid) range else hint) },
+        isError = invalid, singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboard, autoCorrectEnabled = false),
     )
 }
 

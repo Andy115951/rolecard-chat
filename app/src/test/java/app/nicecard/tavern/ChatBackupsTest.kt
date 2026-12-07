@@ -145,6 +145,7 @@ class ChatBackupsTest {
         val generation = GenerationSettings(
             temperature = 0.65, maxOutputTokens = 768, historyLength = HistoryLength.Extended,
             deepSeekThinking = DeepSeekThinking.Disabled,
+            advancedSampling = AdvancedSampling(topP = 0.85, frequencyPenalty = 0.0, presencePenalty = -0.5),
         )
         val source = ChatBackup(
             card, turns, userName = "Mira", worldInfo = world, memory = "The gate is open.", userPersona = persona,

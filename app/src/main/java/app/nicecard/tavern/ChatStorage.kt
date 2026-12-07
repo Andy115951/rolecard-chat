@@ -58,9 +58,14 @@ internal data class Conversation(
     val branchSourceId: String? = null,
     val chatGroup: String? = null,
     val tokenUsageJson: String? = null,
+    val advancedSamplingJson: String? = null,
 ) {
     fun generationSettings() = GenerationSettings(
-        generationTemperature, maxOutputTokens, HistoryLength.fromId(historyLength), DeepSeekThinking.fromId(deepSeekThinking),
+        temperature = generationTemperature,
+        maxOutputTokens = maxOutputTokens,
+        historyLength = HistoryLength.fromId(historyLength),
+        deepSeekThinking = DeepSeekThinking.fromId(deepSeekThinking),
+        advancedSampling = readAdvancedSampling(advancedSamplingJson?.let(::JSONObject)),
     )
 }
 
@@ -225,10 +230,12 @@ internal interface TavernDao {
 
     @Query(
         "UPDATE Conversation SET generationTemperature = :temperature, maxOutputTokens = :maxOutputTokens, " +
-            "historyLength = :historyLength, deepSeekThinking = :deepSeekThinking, updatedAt = :time WHERE id = :id",
+            "historyLength = :historyLength, deepSeekThinking = :deepSeekThinking, " +
+            "advancedSamplingJson = :advancedSampling, updatedAt = :time WHERE id = :id",
     )
     suspend fun setGenerationSettings(
-        id: String, temperature: Double?, maxOutputTokens: Int?, historyLength: String?, deepSeekThinking: String?, time: Long,
+        id: String, temperature: Double?, maxOutputTokens: Int?, historyLength: String?, deepSeekThinking: String?,
+        advancedSampling: String?, time: Long,
     ): Int
 
     @Query("UPDATE Conversation SET isArchived = :archived WHERE id = :id")
@@ -399,7 +406,7 @@ internal interface TavernDao {
         Conversation::class, Message::class, ReplyVariant::class, ChatWorldInfo::class,
         RestoredCardBatch::class, StoredReplyCharacter::class, ReplyCheckpoint::class,
     ],
-    version = 31,
+    version = 32,
 )
 @TypeConverters(MessageImageConverter::class)
 internal abstract class TavernDatabase : RoomDatabase() {
@@ -614,6 +621,12 @@ internal abstract class TavernDatabase : RoomDatabase() {
             }
         }
 
+        private val addAdvancedSampling = object : Migration(31, 32) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE Conversation ADD COLUMN advancedSamplingJson TEXT")
+            }
+        }
+
         fun get(context: Context): TavernDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, TavernDatabase::class.java, "nicecard.db")
                 .addMigrations(
@@ -622,7 +635,8 @@ internal abstract class TavernDatabase : RoomDatabase() {
                     addGenerationSettings, addHistoryLength, addReplySpeakers, addReplyInstructions, addDeepSeekThinking,
                     addMessageBookmarks, addReplyCharacters, addPreferredReplyCharacter,
                     addSavedReplyCharacters, addReplyRoundOrder, addMessageImages, addReplyCheckpoints, addMessageExclusion,
-                    addAuthorNote, addPromptOverrides, addBranchSource, addChatGroup, addTokenUsage, addLoreActivations, addExtraImages,
+                    addAuthorNote, addPromptOverrides, addBranchSource, addChatGroup, addTokenUsage, addLoreActivations,
+                    addExtraImages, addAdvancedSampling,
                 )
                 .build().also { instance = it }
         }
@@ -795,6 +809,7 @@ internal class ChatStorage(private val context: Context) {
             promptOverridesJson = encodeChatPromptOverrides(backup.promptOverrides),
             branchSourceId = branchSourceId,
             chatGroup = group,
+            advancedSamplingJson = backup.generationSettings.advancedSampling.toJson()?.toString(),
         )
         require(conversation.isPlain == (bytes == null))
         val file = bytes?.let { originalCard(conversation) }

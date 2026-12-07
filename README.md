@@ -54,6 +54,8 @@ From the chat list, open **Model connection → New chat defaults** to choose th
 
 Open **Generation presets** from either generation settings or new chat defaults to save the values in the form under a name. Selecting a preset fills the form for review, and **Save** applies it. Saved presets are included in library backups.
 
+Expand **Advanced sampling** to set Top P, Frequency penalty, or Presence penalty for compatible OpenAI-style models. Lower Top P narrows the set of eligible tokens. A positive Frequency penalty discourages repeated wording, and a positive Presence penalty favors tokens the model has yet to use. Leave a field blank to use the model default. The values carry over through presets, branches and chat backups. Each model decides which sampling options it supports. [OpenAI sampling parameters](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) · [DeepSeek thinking mode](https://api-docs.deepseek.com/guides/thinking_mode/)
+
 With a direct DeepSeek connection using `deepseek-flash` or `deepseek-v4-pro`, **Generation settings** also lets you follow the model default, turn thinking on, or turn it off for this chat. Branches and ZIP backups keep the choice. [DeepSeek thinking mode](https://api-docs.deepseek.com/guides/thinking_mode/)
 
 To remove a configuration, choose it from **Saved models** in **Model connection**, then select **Remove saved model**. The API key is removed when you remove the final model at that address. If you remove the default, the confirmation shows which saved model will take its place.

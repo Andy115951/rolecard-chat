@@ -116,6 +116,8 @@ class ModelClientTest {
     @Test
     fun requestsCompleteRepliesAcrossProvidersAndReadsTheirTokenUsage() = runBlocking {
         val turns = listOf(ChatTurn("user", "Describe the fictional atlas."))
+        val sampling = AdvancedSampling(topP = 0.7, frequencyPenalty = 0.0, presencePenalty = -0.3)
+        val settings = GenerationSettings(advancedSampling = sampling)
         val expected = listOf(
             ReplyUpdate.Text("The atlas is open."),
             ReplyUpdate.OutputLimitReached,
@@ -138,15 +140,25 @@ class ModelClientTest {
                         """{"choices":[{"message":{"content":"The atlas is open."},"finish_reason":"length"}],"usage":{"prompt_tokens":37,"completion_tokens":13,"total_tokens":50}}"""
                 }
                 server.enqueue(MockResponse().addHeader("Content-Type", "application/json").setBody(response))
-                assertEquals(preset.name, expected, model.replyUpdates(profile, turns).toList())
+                assertEquals(preset.name, expected, model.replyUpdates(profile, turns, settings).toList())
                 val request = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS))
                 val payload = JSONObject(request.body.readUtf8())
                 assertEquals("application/json", request.getHeader("Accept"))
                 assertFalse(payload.has("stream_options"))
+                if (preset == ModelPreset.OpenAI) {
+                    assertEquals(sampling.topP, payload.getDouble("top_p"))
+                    assertEquals(sampling.frequencyPenalty, payload.getDouble("frequency_penalty"))
+                    assertEquals(sampling.presencePenalty, payload.getDouble("presence_penalty"))
+                } else {
+                    assertFalse(payload.has("top_p"))
+                    assertFalse(payload.has("frequency_penalty"))
+                    assertFalse(payload.has("presence_penalty"))
+                }
                 if (preset == ModelPreset.Gemini) {
                     assertEquals("/v1beta/models/${preset.model}:generateContent", request.path)
                     assertNull(request.requestUrl?.queryParameter("alt"))
                     assertFalse(payload.has("stream"))
+                    assertFalse(payload.has("generationConfig"))
                 } else {
                     assertFalse(payload.getBoolean("stream"))
                 }
@@ -512,6 +524,9 @@ class ModelClientTest {
             val payload = JSONObject(request.body.readUtf8())
             assertEquals("fixture-model", payload.getString("model"))
             assertFalse(payload.has("temperature"))
+            assertFalse(payload.has("top_p"))
+            assertFalse(payload.has("frequency_penalty"))
+            assertFalse(payload.has("presence_penalty"))
             assertFalse(payload.has("max_tokens"))
             assertFalse(payload.has("max_completion_tokens"))
             assertEquals("You are a fictional archivist.", payload.getJSONArray("messages").getJSONObject(0).getString("content"))

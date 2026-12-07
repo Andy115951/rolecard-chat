@@ -44,11 +44,31 @@ enum class DeepSeekThinking(val storedId: String?) {
     }
 }
 
+data class AdvancedSampling(
+    val topP: Double? = null,
+    val frequencyPenalty: Double? = null,
+    val presencePenalty: Double? = null,
+) {
+    init {
+        require(topP == null || topP in TOP_P_RANGE)
+        require(frequencyPenalty == null || frequencyPenalty in PENALTY_RANGE)
+        require(presencePenalty == null || presencePenalty in PENALTY_RANGE)
+    }
+
+    val isEmpty: Boolean get() = topP == null && frequencyPenalty == null && presencePenalty == null
+
+    companion object {
+        val TOP_P_RANGE = 0.0..1.0
+        val PENALTY_RANGE = -2.0..2.0
+    }
+}
+
 data class GenerationSettings(
     val temperature: Double? = null,
     val maxOutputTokens: Int? = null,
     val historyLength: HistoryLength = HistoryLength.Standard,
     val deepSeekThinking: DeepSeekThinking = DeepSeekThinking.Default,
+    val advancedSampling: AdvancedSampling = AdvancedSampling(),
 ) {
     init {
         require(temperature == null || temperature in 0.0..2.0)
@@ -57,4 +77,5 @@ data class GenerationSettings(
 
     val usesModelDefaults: Boolean
         get() = temperature == null && maxOutputTokens == null && deepSeekThinking == DeepSeekThinking.Default
+            && advancedSampling.isEmpty
 }
