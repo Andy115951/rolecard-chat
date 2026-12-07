@@ -2608,7 +2608,7 @@ private fun ReplyActions(
 private fun connectionName(profile: ModelConnection): String {
     val address = profile.address.toString()
     val preset = ModelPreset.forAddress(address)
-    return if (preset == ModelPreset.Custom) address else stringResource(preset.label())
+    return if (preset.hasEditableAddress) address else stringResource(preset.label())
 }
 
 private fun chatOptionLabel(option: ChatOption, conversation: Conversation): Int = when (option) {
@@ -2869,7 +2869,8 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
     var menuOpen by remember { mutableStateOf(false) }
     var defaultsOpen by rememberSaveable { mutableStateOf(false) }
     val validation = rememberConnectionFormValidation()
-    val existingKey = state.profiles.forAddress(address)
+    val existingKey = state.profiles.forAddress(address)?.takeIf { it.apiKey.isNotEmpty() }
+    val localAddress = ModelEndpoint.isLocalAddress(address)
     fun resetValidation() {
         validation.show(null)
         tavern.resetConnectionTest()
@@ -2914,7 +2915,7 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                     label = { Text(stringResource(R.string.model_provider)) },
                     singleLine = true,
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = menuOpen) },
-                    supportingText = if (provider == ModelPreset.Custom) null else {
+                    supportingText = if (provider.hasEditableAddress) null else {
                         { Text(address, style = MaterialTheme.typography.bodySmall, maxLines = 2) }
                     },
                 )
@@ -2955,12 +2956,13 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                 address = address,
                 model = model,
                 apiKey = apiKey,
-                customAddress = provider == ModelPreset.Custom,
+                customAddress = provider.hasEditableAddress,
                 enabled = !state.working,
                 validation = validation,
                 addressLabel = stringResource(R.string.api_url),
+                addressPlaceholder = if (provider == ModelPreset.Local) ModelPreset.Local.address else "https://api.example.com/v1",
                 modelLabel = stringResource(R.string.model_id),
-                keyLabel = stringResource(R.string.api_key),
+                keyLabel = stringResource(if (localAddress) R.string.local_api_key else R.string.api_key),
                 keyHint = existingKey?.let {
                     stringResource(if (apiKey.isBlank()) R.string.saved_api_key else R.string.replace_api_key)
                 } ?: when (provider) {
@@ -2969,7 +2971,11 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                     else -> null
                 },
                 errorText = { stringResource(it.message()) },
-                changeAddress = { address = it; resetValidation() },
+                changeAddress = {
+                    if (localAddress != ModelEndpoint.isLocalAddress(it)) apiKey = ""
+                    address = it
+                    resetValidation()
+                },
                 changeModel = { model = it; resetValidation() },
                 changeKey = { apiKey = it; resetValidation() },
             )
@@ -2982,6 +2988,7 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                     action = stringResource(R.string.remove_connection),
                     heading = stringResource(R.string.confirm_remove_connection),
                     lastModelMessage = stringResource(R.string.remove_connection_message),
+                    noKeyMessage = stringResource(R.string.remove_model_no_key),
                     sharedKeyMessage = stringResource(R.string.remove_model_shared_key),
                     remove = stringResource(R.string.remove),
                     cancel = stringResource(R.string.cancel),

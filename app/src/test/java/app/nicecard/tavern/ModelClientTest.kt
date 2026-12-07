@@ -18,6 +18,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.InetSocketAddress
+import java.net.Proxy
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -160,6 +162,55 @@ class ModelClientTest {
         assertNull(ModelEndpoint.parse("https://api.example.com/team/v1", "", saved))
         assertNull(ModelEndpoint.parse("http://api.example.com/v1", "fake-key"))
         assertNull(ModelEndpoint.parse("https://api.example.com/v1?mode=private", "fake-key"))
+    }
+
+    @Test
+    fun acceptsUnauthenticatedLoopbackAddressesAndKeepsOtherHttpAddressesOut() {
+        for (address in listOf("http://127.0.0.1:11434/v1", "http://localhost:1234/v1", "http://[::1]:1234/v1")) {
+            val profile = requireNotNull(ModelConnection.parse(address, "fixture-model", ""))
+            assertEquals(ModelPreset.Local, ModelPreset.forAddress(address))
+            assertTrue(ModelEndpoint.isLocalAddress(address))
+            assertEquals("$address/chat/completions", profile.chatUrl.toString())
+            val decoded = ConnectionProfiles.decode(ConnectionProfiles(listOf(profile)).encode())
+            assertEquals(profile.id, decoded.active?.id)
+            assertEquals("", decoded.active?.apiKey)
+        }
+        for (address in listOf(
+            "http://localhost.example.test/v1", "http://192.168.0.1/v1", "http://example.test/v1",
+            "http://127.0.0.1/v1?option=1", "http://localhost/v1#example", "http://demo@localhost/v1",
+        )) {
+            assertFalse(ModelEndpoint.isLocalAddress(address))
+            assertNull(ModelConnection.parse(address, "fixture-model", "fake-key"))
+        }
+        assertEquals(ConnectionInputError.KeyRequired, ModelEndpoint.inputError("https://example.test/v1", ""))
+    }
+
+    @Test
+    fun discoversAndChatsWithAKeylessLocalServerDespiteConfiguredProxy() = runBlocking {
+        MockWebServer().use { server ->
+            MockWebServer().use { proxy ->
+                val transport = OkHttpClient.Builder()
+                    .proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", proxy.port)))
+                    .build()
+                val client = ModelClient(transport)
+                val address = server.url("/v1").toString()
+                server.enqueue(MockResponse().setBody("""{"data":[{"id":"fixture-local"}]}"""))
+                server.enqueue(MockResponse().addHeader("Content-Type", "text/event-stream").setBody(
+                    """data: {"choices":[{"delta":{"content":"Fictional local reply."}}]}""" + "\n\ndata: [DONE]\n\n",
+                ))
+                val endpoint = requireNotNull(ModelEndpoint.parse(address, ""))
+                val config = requireNotNull(ModelConnection.parse(address, "fixture-local", ""))
+                assertEquals(ModelCatalog.Listed(listOf("fixture-local")), client.listModels(endpoint))
+                assertEquals(ConnectionTest.Passed, client.testConnection(config))
+                val list = server.takeRequest()
+                val chat = server.takeRequest()
+                assertEquals("/v1/models", list.path)
+                assertEquals("/v1/chat/completions", chat.path)
+                assertNull(list.getHeader("Authorization"))
+                assertNull(chat.getHeader("Authorization"))
+                assertEquals(0, proxy.requestCount)
+            }
+        }
     }
 
     @Test

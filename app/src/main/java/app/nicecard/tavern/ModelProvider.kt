@@ -10,5 +10,6 @@ internal fun ModelPreset.label(): Int = when (this) {
     ModelPreset.Gemini -> R.string.provider_gemini
     ModelPreset.OpenRouter -> R.string.provider_openrouter
     ModelPreset.SiliconFlow -> R.string.provider_siliconflow
+    ModelPreset.Local -> R.string.provider_local
     ModelPreset.Custom -> R.string.provider_custom
 }

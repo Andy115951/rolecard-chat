@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.Dns
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -22,6 +23,9 @@ import okhttp3.ResponseBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.net.InetAddress
+import java.net.Proxy
+import java.net.UnknownHostException
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.concurrent.TimeUnit
@@ -114,6 +118,18 @@ class ModelClient(
         .readTimeout(60, TimeUnit.SECONDS)
         .build(),
 ) {
+    // Local HTTP must connect directly to this device, even with a system proxy configured.
+    private val localClient by lazy {
+        client.newBuilder().proxy(Proxy.NO_PROXY)
+            .followRedirects(false).followSslRedirects(false)
+            .dns(object : Dns {
+                override fun lookup(hostname: String): List<InetAddress> =
+                    client.dns.lookup(hostname).filter(InetAddress::isLoopbackAddress)
+                        .ifEmpty { throw UnknownHostException("Local model address is not on this device.") }
+            })
+            .build()
+    }
+
     suspend fun testConnection(config: ModelConnection): ConnectionTest = try {
         withTimeoutOrNull(25_000) {
             val generation = if (config.protocol == ModelProtocol.OpenAI) GenerationSettings()
@@ -259,7 +275,17 @@ class ModelClient(
     }
 
     private fun <T> execute(request: Request, read: (Response, (T) -> Unit) -> Unit) = callbackFlow<T> {
-        val call = client.newCall(request)
+        val call = when {
+            request.url.isHttps -> client.newCall(request)
+            request.url.isLocalModelAddress -> {
+                // Some local servers close after one response without advertising it.
+                localClient.newCall(request.newBuilder().header("Connection", "close").build())
+            }
+            else -> {
+                close(ModelError("network"))
+                return@callbackFlow
+            }
+        }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 close(ModelError("network"))

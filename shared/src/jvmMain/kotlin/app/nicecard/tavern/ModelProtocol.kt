@@ -20,5 +20,5 @@ internal fun Request.Builder.authenticateModel(protocol: ModelProtocol, key: Str
     when (protocol) {
         ModelProtocol.Claude -> header("x-api-key", key).header("anthropic-version", CLAUDE_API_VERSION)
         ModelProtocol.Gemini -> header("x-goog-api-key", key)
-        ModelProtocol.OpenAI -> header("Authorization", "Bearer $key")
+        ModelProtocol.OpenAI -> if (key.isEmpty()) this else header("Authorization", "Bearer $key")
     }

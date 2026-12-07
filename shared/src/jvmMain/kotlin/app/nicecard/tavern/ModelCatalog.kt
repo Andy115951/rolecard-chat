@@ -5,6 +5,11 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 internal const val MAX_MODEL_ID_LENGTH = 160
 
+private val localModelHosts = setOf("127.0.0.1", "::1", "localhost")
+
+internal val HttpUrl.isLocalModelAddress: Boolean
+    get() = scheme == "http" && host in localModelHosts
+
 enum class ConnectionField { Address, Model, ApiKey }
 
 enum class ConnectionInputError(val field: ConnectionField) {
@@ -33,27 +38,30 @@ class ModelEndpoint(val address: HttpUrl, val apiKey: String) {
         }
 
     companion object {
+        fun isLocalAddress(address: String): Boolean = validatedAddress(address)?.isLocalModelAddress == true
+
         fun inputError(address: String, apiKey: String, saved: ModelConnection? = null): ConnectionInputError? {
             val url = validatedAddress(address) ?: return ConnectionInputError.Address
-            return keyError(effectiveKey(url, apiKey, saved))
+            return keyError(url, effectiveKey(url, apiKey, saved))
         }
 
         fun parse(address: String, apiKey: String, saved: ModelConnection? = null): ModelEndpoint? {
             val url = validatedAddress(address) ?: return null
             val key = effectiveKey(url, apiKey, saved)
-            if (keyError(key) != null) return null
+            if (keyError(url, key) != null) return null
             return ModelEndpoint(url, key)
         }
 
         private fun validatedAddress(address: String): HttpUrl? = address.trim().toHttpUrlOrNull()?.takeIf {
-            it.isHttps && it.username.isEmpty() && it.password.isEmpty() && it.query == null && it.fragment == null
+            (it.isHttps || it.isLocalModelAddress) && it.username.isEmpty() && it.password.isEmpty() &&
+                it.query == null && it.fragment == null
         }
 
         private fun effectiveKey(url: HttpUrl, apiKey: String, saved: ModelConnection?): String =
             apiKey.trim().ifEmpty { saved?.takeIf { it.address == url }?.apiKey.orEmpty() }
 
-        private fun keyError(key: String): ConnectionInputError? = when {
-            key.isEmpty() -> ConnectionInputError.KeyRequired
+        private fun keyError(url: HttpUrl, key: String): ConnectionInputError? = when {
+            key.isEmpty() && !url.isLocalModelAddress -> ConnectionInputError.KeyRequired
             key.length > 2048 || key.any { it.code !in 33..126 } -> ConnectionInputError.KeyFormat
             else -> null
         }

@@ -24,6 +24,8 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 在首页点「新建群聊」，从角色库或近期角色会话中选至少两张卡。最先选中的角色默认发言。开始群聊时会保存发言名单，并打开一条空白会话。准备好后，可以发送第一条消息，也可以用「发送选项 → 让多位角色回复」。
 
+想用同一台设备上的模型，先启动兼容服务，再打开「模型连接 → 本机服务」。默认地址是 Ollama 的 `http://127.0.0.1:11434/v1`。使用 LM Studio 时，可填 `http://127.0.0.1:1234/v1` 或 LM Studio 显示的地址。点「查找模型」或手填模型 ID，再测试并保存。服务开启认证时填写 API Key。连接另一台设备上的服务，请使用它的 HTTPS 地址。 [Ollama 兼容接口](https://docs.ollama.com/api/openai-compatibility#local-server-usage) · [LM Studio 兼容接口](https://lmstudio.ai/docs/developer/openai-compat)
+
 在「模型连接」中选择「测试连接」，可以确认模型是否能返回有效回复并正常结束响应。测试会发送一条短消息，可能消耗供应商额度。测试结果独立于已保存的连接和聊天记录。
 
 选择「Claude (Anthropic)」，填入 Claude Console 工作区的 API Key，即可直连 Claude。预设是 Claude Haiku 5.5。可以点「查找模型」选择该密钥可用的模型，也可以手动输入模型 ID。直连时使用 Claude 的采样设置，输出上限留空时由应用设为 4,096 Token。[Claude Messages API](https://platform.claude.com/docs/en/api/messages/create) · [Claude 模型 ID](https://platform.claude.com/docs/en/models/overview)

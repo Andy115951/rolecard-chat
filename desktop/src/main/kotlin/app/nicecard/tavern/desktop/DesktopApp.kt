@@ -2388,7 +2388,8 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
     var defaultsOpen by remember { mutableStateOf(false) }
     val checking = state.connectionTest == ConnectionTest.Checking
     val validation = rememberConnectionFormValidation()
-    val existingKey = state.profiles.forAddress(address)
+    val existingKey = state.profiles.forAddress(address)?.takeIf { it.apiKey.isNotEmpty() }
+    val localAddress = ModelEndpoint.isLocalAddress(address)
     fun resetValidation() {
         validation.show(null)
         tavern.resetConnectionTest()
@@ -2446,17 +2447,18 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                         key = ""
                     },
                 )
-                if (preset != ModelPreset.Custom) Text(address, style = MaterialTheme.typography.bodySmall)
+                if (!preset.hasEditableAddress) Text(address, style = MaterialTheme.typography.bodySmall)
                 ConnectionFormFields(
                     address = address,
                     model = model,
                     apiKey = key,
-                    customAddress = preset == ModelPreset.Custom,
+                    customAddress = preset.hasEditableAddress,
                     enabled = !state.busy,
                     validation = validation,
-                    addressLabel = tr("HTTPS address", "HTTPS 地址"),
+                    addressLabel = tr("Server address", "服务地址"),
+                    addressPlaceholder = if (preset == ModelPreset.Local) ModelPreset.Local.address else "https://api.example.com/v1",
                     modelLabel = tr("Model ID", "模型 ID"),
-                    keyLabel = "API Key",
+                    keyLabel = if (localAddress) tr("API Key (optional)", "API Key（可选）") else "API Key",
                     keyHint = existingKey?.let {
                         if (key.isBlank()) tr(
                             "Models at this address share a key. Leave blank to keep it.",
@@ -2471,7 +2473,11 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                         else -> null
                     },
                     errorText = { it.message() },
-                    changeAddress = { address = it; resetValidation() },
+                    changeAddress = {
+                        if (localAddress != ModelEndpoint.isLocalAddress(it)) key = ""
+                        address = it
+                        resetValidation()
+                    },
                     changeModel = { model = it; resetValidation() },
                     changeKey = { key = it; resetValidation() },
                 )
@@ -2487,6 +2493,7 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                             "This is the last saved model at this address. Its API key will also be removed.",
                             "这是该地址下最后一个已保存的模型，API Key 也会随之移除。",
                         ),
+                        noKeyMessage = tr("This model will be removed from saved connections.", "此模型将从已保存的连接中移除。"),
                         sharedKeyMessage = tr(
                             "Other models at this address will keep using the saved API key.",
                             "同一地址下的其他模型仍会使用已保存的 API Key。",
@@ -2555,8 +2562,8 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
 
 private fun ConnectionInputError.message(): String = when (this) {
     ConnectionInputError.Address -> tr(
-        "Enter an HTTPS address without credentials, a query, or a fragment.",
-        "请输入 HTTPS 地址，移除地址里的凭据、查询参数或片段。",
+        "Use HTTPS or a local HTTP address on this device. Remove credentials, queries and fragments from the address.",
+        "请输入 HTTPS 地址，或此设备上的本机 HTTP 地址。请移除地址里的凭据、查询参数和片段。",
     )
     ConnectionInputError.ModelRequired -> tr("Enter a model ID or choose one with Find models.", "请填写模型 ID，或点「查找模型」选择。")
     ConnectionInputError.ModelTooLong -> tr("The model ID is too long.", "模型 ID 太长了。")
@@ -2566,7 +2573,7 @@ private fun ConnectionInputError.message(): String = when (this) {
 }
 
 private fun ModelCatalog.Failure.message(): String = when (this) {
-    ModelCatalog.Failure.Invalid -> tr("Enter a valid HTTPS address and API key first.", "请先填写有效的 HTTPS 地址和 API Key。")
+    ModelCatalog.Failure.Invalid -> tr("Check the server address and its authentication settings.", "请检查服务地址及其认证设置。")
     ModelCatalog.Failure.AccessDenied -> ConnectionTest.AccessDenied.message()
     ModelCatalog.Failure.Unavailable -> tr(
         "This address doesn’t offer a model list. You can enter the model ID manually.",
@@ -2591,7 +2598,7 @@ private fun ModelCatalog.Failure.message(): String = when (this) {
 private fun ConnectionTest.message(): String = when (this) {
     ConnectionTest.Checking -> tr("Testing…", "正在测试…")
     ConnectionTest.Passed -> tr("The model returned a reply.", "模型已返回回复。")
-    ConnectionTest.Invalid -> tr("Check the HTTPS address, model ID and API key.", "请检查 HTTPS 地址、模型 ID 和 API Key。")
+    ConnectionTest.Invalid -> tr("Check the server address, model ID and authentication.", "请检查服务地址、模型 ID 和认证设置。")
     ConnectionTest.AccessDenied -> tr("Check the API key and model access.", "请检查 API Key 和模型权限。")
     ConnectionTest.Quota -> tr("Check your provider balance or quota.", "请检查供应商余额或额度。")
     ConnectionTest.Endpoint -> tr("Check the service address and model ID.", "请检查服务地址和模型 ID。")
@@ -2748,12 +2755,13 @@ private fun messageLengthWarning() = tr(
 private fun connectionName(profile: ModelConnection): String {
     val address = profile.address.toString()
     val provider = ModelPreset.forAddress(address)
-    return if (provider == ModelPreset.Custom) address else providerName(provider)
+    return if (provider.hasEditableAddress) address else providerName(provider)
 }
 
 private fun providerName(provider: ModelPreset): String = when (provider) {
     ModelPreset.Anthropic -> "Claude (Anthropic)"
     ModelPreset.Gemini -> "Gemini (Google)"
+    ModelPreset.Local -> tr("Local server", "本机服务")
     ModelPreset.Custom -> tr("Custom", "自定义")
     ModelPreset.SiliconFlow -> tr("SiliconFlow", "硅基流动")
     else -> provider.name

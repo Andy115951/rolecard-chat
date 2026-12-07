@@ -250,6 +250,7 @@ data class ConnectionRemovalLabels(
     val action: String,
     val heading: String,
     val lastModelMessage: String,
+    val noKeyMessage: String,
     val sharedKeyMessage: String,
     val remove: String,
     val cancel: String,
@@ -277,7 +278,11 @@ fun RemoveSavedConnection(
 
     if (confirming) {
         val sharesKey = profiles.entries.any { it.address == profile.address && it.id != profile.id }
-        val explanation = if (sharesKey) labels.sharedKeyMessage else labels.lastModelMessage
+        val explanation = when {
+            profile.apiKey.isEmpty() -> labels.noKeyMessage
+            sharesKey -> labels.sharedKeyMessage
+            else -> labels.lastModelMessage
+        }
         val fallback = if (profiles.active?.id == profile.id) profiles.entries.getOrNull(1) else null
         val message = if (fallback == null) explanation else {
             val next = "${connectionName(fallback)} · ${fallback.model}"

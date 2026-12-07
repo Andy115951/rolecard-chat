@@ -1164,7 +1164,7 @@ internal class DesktopTavern(
         val saved = current.profiles.forAddress(address)
         val profile = ModelConnection.parse(address, modelId, key, saved)
         if (profile == null) {
-            feedback(tr("Check the HTTPS address, model ID and API key.", "请检查 HTTPS 地址、模型 ID 和 API Key。"))
+            feedback(tr("Check the server address, model ID and authentication.", "请检查服务地址、模型 ID 和认证设置。"))
             return
         }
         val next = current.pending
