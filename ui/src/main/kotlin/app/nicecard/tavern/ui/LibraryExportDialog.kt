@@ -89,7 +89,7 @@ internal fun LibraryExportDialog(
 }
 
 @Composable
-internal fun BackgroundExportProgress(label: String, modifier: Modifier = Modifier) {
+internal fun FileProgressLabel(label: String, modifier: Modifier = Modifier) {
     Row(
         modifier,
         horizontalArrangement = Arrangement.spacedBy(10.dp),

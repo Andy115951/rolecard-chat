@@ -47,6 +47,7 @@ internal data class LibraryRestoreLabels(
     val saving: String,
     val cancelled: String,
     val restore: String,
+    val runInBackground: String,
     val cancel: String,
     val skippedFiles: String,
     val images: String,
@@ -59,9 +60,11 @@ internal fun LibraryRestoreDialog(
     overview: LibraryBackupOverview,
     labels: LibraryRestoreLabels,
     restoring: Boolean,
+    canConfirm: Boolean,
     task: LibraryRestoreTask?,
     error: String?,
     cancel: () -> Unit,
+    background: () -> Unit,
     confirm: () -> Unit,
     skippedFiles: Int = 0,
     importedImages: Int = 0,
@@ -71,9 +74,9 @@ internal fun LibraryRestoreDialog(
     val progress = task?.progress?.collectAsState()?.value
     val phase = progress?.phase
     AlertDialog(
-        onDismissRequest = { if (!restoring) cancel() },
+        onDismissRequest = { if (restoring) background() else cancel() },
         modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f),
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = !restoring),
         title = { Text(labels.title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -129,7 +132,11 @@ internal fun LibraryRestoreDialog(
             }
         },
         confirmButton = {
-            Button(onClick = confirm, enabled = !restoring, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.restore) }
+            Button(
+                onClick = if (restoring) background else confirm,
+                enabled = restoring || canConfirm,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(if (restoring) labels.runInBackground else labels.restore) }
         },
         dismissButton = {
             TextButton(
@@ -146,5 +153,18 @@ private fun RestoreCount(label: String, count: Int) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(label, Modifier.weight(1f))
         Text(NumberFormat.getIntegerInstance().format(count))
+    }
+}
+
+@Composable
+internal fun BackgroundLibraryRestore(
+    label: String,
+    restoring: Boolean,
+    open: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    TextButton(onClick = open, modifier = modifier.heightIn(min = 48.dp)) {
+        if (restoring) FileProgressLabel(label)
+        else Text(label, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     }
 }

@@ -161,7 +161,8 @@ import app.nicecard.tavern.ui.SelectableMessage
 import app.nicecard.tavern.ui.ChatSelectionItem
 import app.nicecard.tavern.ui.ChatSelectionLabels
 import app.nicecard.tavern.ui.LibraryExportDialog
-import app.nicecard.tavern.ui.BackgroundExportProgress
+import app.nicecard.tavern.ui.BackgroundLibraryRestore
+import app.nicecard.tavern.ui.FileProgressLabel
 import app.nicecard.tavern.ui.LibraryExportLabels
 import app.nicecard.tavern.ui.LibraryRestoreDialog
 import app.nicecard.tavern.ui.LibraryRestoreLabels
@@ -350,6 +351,22 @@ private fun RenameChatDialog(title: String, dismiss: () -> Unit, save: (String) 
 }
 
 @Composable
+private fun LibraryRestoreStatus(state: DesktopState, tavern: DesktopTavern) {
+    val preview = state.libraryRestore ?: return
+    if (!state.libraryRestoreHidden) return
+    BackgroundLibraryRestore(
+        label = when {
+            state.libraryRestoreFailed -> tr("Review failed restore", "查看恢复失败原因")
+            !state.restoringLibrary -> tr("Retry backup restore", "重试备份恢复")
+            preview.migration == null -> tr("Restoring backup…", "正在恢复备份…")
+            else -> tr("Importing backup…", "正在导入备份…")
+        },
+        restoring = state.restoringLibrary,
+        open = { tavern.showLibraryRestore(true) },
+    )
+}
+
+@Composable
 private fun TavernWindow(tavern: DesktopTavern, state: DesktopState, replyText: State<String>) {
     var characterLibraryOpen by remember { mutableStateOf(false) }
     var newGroupOpen by remember { mutableStateOf(false) }
@@ -389,10 +406,10 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState, replyText: 
     val conversationList = key(term, archivedOnly, selectedGroup, draftsOnly) { rememberLazyListState() }
     var showCreateCharacter by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
-    LaunchedEffect(state.exportNotice) {
-        state.exportNotice?.let {
+    LaunchedEffect(state.fileNotice) {
+        state.fileNotice?.let {
             snackbar.showSnackbar(it)
-            tavern.dismissExportNotice()
+            tavern.dismissFileNotice()
         }
     }
     val libraryInputError = state.feedback in listOf(pasteCardError(), cardDownloadError(), downloadedCardError())
@@ -660,7 +677,8 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState, replyText: 
                             ) { Text(action.title) }
                         }
                     }
-                    if (state.exporting) BackgroundExportProgress(tr("Exporting…", "正在导出…"))
+                    LibraryRestoreStatus(state, tavern)
+                    if (state.exporting) FileProgressLabel(tr("Exporting…", "正在导出…"))
                     if (!wide && state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     HorizontalDivider()
                     if (state.sessions.isNotEmpty() && (!archivedOnly || state.sessions.any { it.isArchived })) {
@@ -801,7 +819,8 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState, replyText: 
                             compactHeight = compactChatHeight,
                         )
                     }
-                    if (state.exporting && !wide) BackgroundExportProgress(tr("Exporting…", "正在导出…"))
+                    if (!wide) LibraryRestoreStatus(state, tavern)
+                    if (state.exporting && !wide) FileProgressLabel(tr("Exporting…", "正在导出…"))
                     if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     state.feedback?.takeUnless { state.configuring || libraryInputError }?.let {
                         Text(
@@ -924,7 +943,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState, replyText: 
             close = { libraryExportOpen = false },
         )
     }
-    state.libraryRestore?.let { preview ->
+    state.libraryRestore?.takeUnless { state.libraryRestoreHidden }?.let { preview ->
         LibraryRestoreDialog(
             filename = preview.path.fileName.toString(),
             overview = preview.overview,
@@ -951,11 +970,14 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState, replyText: 
                 skippedFiles = tr("Skipped files", "跳过的文件"),
                 images = tr("Chat images", "聊天图片"),
                 skippedImages = tr("Skipped chat images", "跳过的聊天图片"),
+                runInBackground = tr("Run in background", "在后台恢复"),
                 cancel = tr("Cancel", "取消"),
             ),
-            restoring = state.busy,
+            restoring = state.restoringLibrary,
+            canConfirm = state.canModifyChats,
             task = state.libraryRestoreTask,
-            error = state.feedback,
+            background = { tavern.showLibraryRestore(false) },
+            error = if (state.libraryRestoreFailed) libraryRestoreError() else null,
             cancel = tavern::dismissLibraryRestore,
             skippedFiles = preview.migration?.skippedFiles ?: 0,
             importedImages = preview.migration?.importedImages ?: 0,
@@ -964,12 +986,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState, replyText: 
                 "Use NiceCard’s model settings to connect to a provider.",
                 "请在好人卡的模型连接中配置供应商。",
             ),
-            confirm = {
-                tavern.confirmLibraryRestore {
-                    search = ""
-                    archivedOnly = false
-                }
-            },
+            confirm = { tavern.confirmLibraryRestore() },
         )
     }
     state.chatImportResult?.let { result ->
@@ -1726,7 +1743,7 @@ private fun ColumnScope.ChatPane(
             tavern::draft,
             generating = generating,
             working = state.busy,
-            actionsEnabled = !state.exporting && (state.partial == null || generating),
+            actionsEnabled = !state.writingBackup && (state.partial == null || generating),
             fieldLabel = tr("Message", "消息"),
             lengthWarning = messageLengthWarning(),
             actionLabel = if (generating) tr("Stop", "停止") else tr("Send", "发送"),

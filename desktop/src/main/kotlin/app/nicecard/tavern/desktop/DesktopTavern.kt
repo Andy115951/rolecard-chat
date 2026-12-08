@@ -165,6 +165,9 @@ internal data class DesktopState(
     val cardSelection: CardSelection? = null,
     val libraryRestore: PendingLibraryRestore? = null,
     val libraryRestoreTask: LibraryRestoreTask? = null,
+    val restoringLibrary: Boolean = false,
+    val libraryRestoreHidden: Boolean = false,
+    val libraryRestoreFailed: Boolean = false,
     val chatImportResult: ChatImportResult? = null,
     val userRoleLibrary: UserRoleLibrary = UserRoleLibrary(),
     val savedQuickPhrases: List<QuickPhrase> = emptyList(),
@@ -181,7 +184,7 @@ internal data class DesktopState(
     val thinking: Boolean = false,
     val busy: Boolean = true,
     val exporting: Boolean = false,
-    val exportNotice: String? = null,
+    val fileNotice: String? = null,
     val characterLibraryRevision: Int = 0,
     val cardImport: CardImportStatus? = null,
     val hasSavedCharacters: Boolean = false,
@@ -195,7 +198,8 @@ internal data class DesktopState(
 
     val replyingHere: Boolean get() = replyChat?.summary?.id?.let { it == active?.summary?.id } == true
     val canSwitchChats: Boolean get() = !busy && !committingMessage
-    val canModifyChats: Boolean get() = canSwitchChats && partial == null && !exporting
+    val writingBackup: Boolean get() = exporting || restoringLibrary
+    val canModifyChats: Boolean get() = canSwitchChats && partial == null && !writingBackup
     val hasDraft: Boolean get() = draft.isNotBlank() || draftImages.isNotEmpty()
     fun withDraft(id: UUID, draft: ChatDraft?): DesktopState {
         val present = draft?.hasContent == true
@@ -245,7 +249,7 @@ internal class DesktopTavern(
         feedback(tr("Couldn’t save or read the draft.", "无法保存或读取草稿。"))
     }
     private var request: Job? = null
-    private var exportJob: Job? = null
+    private var backupJob: Job? = null
     private var replySaveFailed = false
     private var preparingToClose = false
     private var testingConnection: Job? = null
@@ -353,15 +357,15 @@ internal class DesktopTavern(
     fun open(id: UUID, revealMessageIndex: Int? = null) =
         work(tr("Couldn’t open this chat.", "无法打开此会话。"), navigation = true) {
             readingPositionWrite?.join()
-            if (state.value.exporting && withContext(Dispatchers.IO) { storage.hasReplyCheckpoint(id) } &&
-                state.value.exporting
+            if (state.value.writingBackup && withContext(Dispatchers.IO) { storage.hasReplyCheckpoint(id) } &&
+                state.value.writingBackup
             ) {
-                feedback(tr("Open this chat after the export to recover its interrupted reply.", "导出完成后打开此会话，即可找回中断的回复。"))
+                feedback(tr("Open this chat after the backup finishes to recover its interrupted reply.", "备份处理完成后打开此会话，即可找回中断的回复。"))
                 return@work
             }
             val live = state.value.replyChat?.takeIf { it.summary.id == id }
             suspend fun loadSavedChat() = withContext(Dispatchers.IO) {
-                val restored = if (state.value.exporting) null else storage.recoverReply(id)
+                val restored = if (state.value.writingBackup) null else storage.recoverReply(id)
                 val chat = restored ?: storage.open(id)
                 Triple(chat, drafts.load(id, chat.lastUserIndex), restored != null)
             }
@@ -910,32 +914,46 @@ internal class DesktopTavern(
 
     private fun setLibraryRestore(preview: PendingLibraryRestore?) {
         state.value.libraryRestore?.migration?.file?.delete()
-        state.update { it.copy(libraryRestore = preview, libraryRestoreTask = null, feedback = null) }
+        state.update {
+            it.copy(libraryRestore = preview, libraryRestoreTask = null, libraryRestoreHidden = false, libraryRestoreFailed = false)
+        }
     }
+
+    fun showLibraryRestore(show: Boolean) = state.update { it.copy(libraryRestoreHidden = !show) }
 
     fun dismissLibraryRestore() {
-        if (!state.value.busy) setLibraryRestore(null)
+        if (!state.value.restoringLibrary) setLibraryRestore(null)
     }
 
-    fun confirmLibraryRestore(onRestored: () -> Unit = {}): Job? {
+    fun confirmLibraryRestore(): Job? {
+        if (preparingToClose || !state.value.canModifyChats) return null
         val preview = state.value.libraryRestore ?: return null
-        return work(libraryRestoreError()) {
-            if (!drafts.flush()) return@work
-            val task = LibraryRestoreTask(preview.overview)
-            state.update { it.copy(libraryRestoreTask = task) }
+        val task = LibraryRestoreTask(preview.overview)
+        state.update { it.copy(restoringLibrary = true, libraryRestoreTask = task, libraryRestoreFailed = false, fileNotice = null) }
+        return scope.launch {
             try {
                 withContext(Dispatchers.IO) {
                     val source = preview.migration?.file?.toPath() ?: preview.path
                     Files.newInputStream(source).use { storage.restoreLibrary(it, preview.overview, task) }
                 }
+                finishLibraryRestore(preview)
             } catch (_: LibraryRestoreCancelled) {
                 task.markCancelled()
-                return@work
             } catch (failure: Exception) {
-                state.update { it.copy(libraryRestoreTask = null) }
-                throw failure
+                if (failure is CancellationException) throw failure
+                if (state.value.libraryRestore != null) {
+                    state.update { it.copy(libraryRestoreFailed = true) }
+                } else {
+                    feedback(tr("Couldn’t refresh the library.", "无法刷新资料库。"))
+                }
+            } finally {
+                state.update { it.copy(restoringLibrary = false) }
             }
-            setLibraryRestore(null)
+        }.also { backupJob = it }
+    }
+
+    private suspend fun finishLibraryRestore(preview: PendingLibraryRestore) {
+        try {
             refresh()
             if (preview.overview.generationPresetCount > 0) loadGenerationPresets()
             if (preview.overview.savedWorldBookCount > 0) loadSavedWorldBooks()
@@ -948,11 +966,13 @@ internal class DesktopTavern(
                     hasSavedCharacters = hasSavedCharacters,
                     userRoleLibrary = roles,
                     characterLibraryRevision = it.characterLibraryRevision + 1,
-                    feedback = if (preview.migration == null) tr("Backup restored.", "备份已恢复。")
-                    else tr("SillyTavern backup imported.", "已导入酒馆备份。"),
                 )
             }
-            onRestored()
+        } finally {
+            setLibraryRestore(null)
+            val notice = if (preview.migration == null) tr("Backup restored.", "备份已恢复。")
+            else tr("SillyTavern backup imported.", "已导入酒馆备份。")
+            state.update { it.copy(fileNotice = notice) }
         }
     }
 
@@ -1367,7 +1387,7 @@ internal class DesktopTavern(
                 running.join()
                 if (replySaveFailed) return false
             }
-            exportJob?.join()
+            backupJob?.join()
             flushLocalChanges()
         } finally {
             preparingToClose = false
@@ -2102,11 +2122,11 @@ internal class DesktopTavern(
         it.copy(feedback = message, canRepairConnection = canRepairConnection)
     }
 
-    fun dismissExportNotice() = state.update { it.copy(exportNotice = null) }
+    fun dismissFileNotice() = state.update { it.copy(fileNotice = null) }
 
     private fun exportWork(success: String, operation: suspend () -> Unit): Job? {
         if (preparingToClose || !state.value.canModifyChats) return null
-        state.update { it.copy(exporting = true, exportNotice = null) }
+        state.update { it.copy(exporting = true, fileNotice = null) }
         val job = scope.launch {
             var notice: String? = null
             try {
@@ -2116,10 +2136,10 @@ internal class DesktopTavern(
                 if (failure is CancellationException) throw failure
                 notice = tr("Couldn’t save the complete export.", "未能完整保存导出文件。")
             } finally {
-                state.update { it.copy(exporting = false, exportNotice = notice) }
+                state.update { it.copy(exporting = false, fileNotice = notice) }
             }
         }
-        exportJob = job
+        backupJob = job
         return job
     }
 

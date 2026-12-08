@@ -310,7 +310,7 @@ Choose **Export library backup → Export entire library** to save chats, indepe
 
 You can switch chats, search saved messages, and write text drafts while NiceCard exports a chat or a library backup. Send messages and edit saved content after the export finishes.
 
-After you confirm a NiceCard library restore or a SillyTavern account backup import, the app shows how many chats and character cards it has processed. You can cancel before it saves to the library and retry with the same backup.
+After you confirm a NiceCard library restore or a SillyTavern account backup import, the app shows how many chats and character cards it has processed. Choose **Run in background** to browse chats, find messages, and write drafts. Tap the status button to reopen the progress dialog. You can cancel before it saves to the library and retry with the same backup. Sending and editing saved content resume once the restore ends.
 
 Whole-library exports also include saved world books. On restore, books with the same name and different contents get numbered names. Restoring saved world books requires library format version 5 support.
 

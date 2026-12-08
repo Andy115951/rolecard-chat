@@ -674,7 +674,7 @@
     <string name="model_thinking">Model is thinking…</string>
     <string name="reply_stopped">Reply stopped. You can retry your last message.</string>
     <string name="partial_reply_saved">Stopped. The text received so far was saved.</string>
-    <string name="recover_after_export">Open this chat after the export to recover its interrupted reply.</string>
+    <string name="recover_after_backup">Open this chat after the backup finishes to recover its interrupted reply.</string>
     <string name="recovered_reply">Recovered the reply that was in progress.</string>
     <string name="output_limited_reply_saved">The reply reached the output limit. Text saved.</string>
     <string name="output_limited_round_stopped">The reply reached the output limit. Text saved. This round ended here.</string>
@@ -805,6 +805,9 @@
     <string name="restore_library_roles">Includes reusable roles</string>
     <string name="restore_library_preset_merge">Presets with the same name and different settings get numbered names.</string>
     <string name="restore_library_chat_copies">Chats will be added as new copies.</string>
+    <string name="library_restore_background">Run in background</string>
+    <string name="library_restore_review">Review failed restore</string>
+    <string name="library_restore_retry">Retry backup restore</string>
     <string name="library_restore_progress">Processed %1$d of %2$d chats and cards</string>
     <string name="library_restore_cancelling">Cancelling…</string>
     <string name="library_restore_saving">Saving to your library…</string>

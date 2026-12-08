@@ -139,7 +139,8 @@ import app.nicecard.tavern.ui.SelectableMessage
 import app.nicecard.tavern.ui.ChatSelectionItem
 import app.nicecard.tavern.ui.ChatSelectionLabels
 import app.nicecard.tavern.ui.LibraryExportDialog
-import app.nicecard.tavern.ui.BackgroundExportProgress
+import app.nicecard.tavern.ui.BackgroundLibraryRestore
+import app.nicecard.tavern.ui.FileProgressLabel
 import app.nicecard.tavern.ui.LibraryExportLabels
 import app.nicecard.tavern.ui.LibraryRestoreDialog
 import app.nicecard.tavern.ui.LibraryRestoreLabels
@@ -555,17 +556,16 @@ private fun Tavern(
             snackbar.showSnackbar(if (success) copied else copyFailed)
         }
     }
-    val exportNotice = state.exportNotice?.let { stringResource(it) }
-    LaunchedEffect(exportNotice) {
-        if (exportNotice != null) {
-            snackbar.showSnackbar(exportNotice)
-            tavern.dismissExportNotice()
+    val fileNotice = state.fileNotice?.let { stringResource(it) }
+    LaunchedEffect(fileNotice) {
+        if (fileNotice != null) {
+            snackbar.showSnackbar(fileNotice)
+            tavern.dismissFileNotice()
         }
     }
     val notice = state.notice?.let { stringResource(it) }
     LaunchedEffect(notice) {
         if (notice != null) {
-            if (state.notice == R.string.library_restored) showArchive(false)
             snackbar.showSnackbar(notice)
             tavern.dismissNotice()
         }
@@ -684,7 +684,7 @@ private fun Tavern(
             ) { CharacterOpeningSettings(tavern, state, selection) }
         }
     }
-    state.libraryRestore?.let { preview ->
+    state.libraryRestore?.takeUnless { state.libraryRestoreHidden }?.let { preview ->
         LibraryRestoreDialog(
             filename = preview.filename,
             overview = preview.overview,
@@ -709,11 +709,14 @@ private fun Tavern(
                 saving = stringResource(R.string.library_restore_saving),
                 cancelled = stringResource(R.string.library_restore_cancelled),
                 restore = stringResource(if (preview.migration == null) R.string.restore_library_action else R.string.import_sillytavern_archive_action),
+                runInBackground = stringResource(R.string.library_restore_background),
                 cancel = stringResource(R.string.cancel),
             ),
-            restoring = state.working,
+            restoring = state.restoringLibrary,
+            canConfirm = state.canModifyChats,
             task = state.libraryRestoreTask,
-            error = state.error?.takeIf { it == R.string.error_library_restore }?.let { stringResource(it) },
+            background = { tavern.showLibraryRestore(false) },
+            error = if (state.libraryRestoreFailed) stringResource(R.string.error_library_restore) else null,
             cancel = tavern::dismissLibraryRestore,
             confirm = tavern::confirmLibraryRestore,
             skippedFiles = preview.migration?.skippedFiles ?: 0,
@@ -862,6 +865,23 @@ private fun characterLabels(editing: Boolean): CharacterLabels {
 }
 
 @Composable
+private fun LibraryRestoreStatus(state: TavernState, tavern: TavernViewModel) {
+    val preview = state.libraryRestore ?: return
+    if (!state.libraryRestoreHidden) return
+    BackgroundLibraryRestore(
+        label = stringResource(when {
+            state.libraryRestoreFailed -> R.string.library_restore_review
+            !state.restoringLibrary -> R.string.library_restore_retry
+            preview.migration == null -> R.string.restoring_library
+            else -> R.string.sillytavern_archive_importing
+        }),
+        restoring = state.restoringLibrary,
+        open = { tavern.showLibraryRestore(true) },
+        modifier = Modifier.padding(horizontal = 8.dp),
+    )
+}
+
+@Composable
 private fun HomeScreen(
     state: TavernState,
     archivedOnly: Boolean,
@@ -926,7 +946,8 @@ private fun HomeScreen(
             )
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        if (state.exporting) BackgroundExportProgress(
+        LibraryRestoreStatus(state, tavern)
+        if (state.exporting) FileProgressLabel(
             stringResource(R.string.export_in_progress), Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
         )
         if (state.working) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -1861,7 +1882,8 @@ private fun ConversationScreen(
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        if (state.exporting) BackgroundExportProgress(
+        LibraryRestoreStatus(state, tavern)
+        if (state.exporting) FileProgressLabel(
             stringResource(R.string.export_in_progress), Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
         )
         if (state.working) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -2131,7 +2153,7 @@ private fun ConversationScreen(
                 tavern::setDraft,
                 generating = generating,
                 working = state.working,
-                actionsEnabled = !state.exporting && (!state.streaming || generating),
+                actionsEnabled = !state.writingBackup && (!state.streaming || generating),
                 fieldLabel = stringResource(R.string.message_label),
                 lengthWarning = stringResource(R.string.message_too_long, MAX_CHAT_DRAFT_LENGTH),
                 actionLabel = stringResource(if (generating) R.string.stop else R.string.send),

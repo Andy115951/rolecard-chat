@@ -119,6 +119,9 @@ internal data class TavernState(
     val imported: CardImport? = null,
     val libraryRestore: PendingLibraryRestore? = null,
     val libraryRestoreTask: LibraryRestoreTask? = null,
+    val restoringLibrary: Boolean = false,
+    val libraryRestoreHidden: Boolean = false,
+    val libraryRestoreFailed: Boolean = false,
     val chatImportResult: ChatImportResult? = null,
     val sharedCardLink: HttpUrl? = null,
     val userRoleLibrary: UserRoleLibrary = UserRoleLibrary(),
@@ -142,7 +145,7 @@ internal data class TavernState(
     val partial: String = "",
     val working: Boolean = true,
     val exporting: Boolean = false,
-    @param:StringRes val exportNotice: Int? = null,
+    @param:StringRes val fileNotice: Int? = null,
     val characterLibraryRevision: Int = 0,
     val cardImport: CardImportStatus? = null,
     val hasSavedCharacters: Boolean = false,
@@ -156,7 +159,8 @@ internal data class TavernState(
 
     val replyingHere: Boolean get() = replyChat?.conversation?.id?.let { it == active?.conversation?.id } == true
     val canSwitchChats: Boolean get() = !working && !committingMessage
-    val canModifyChats: Boolean get() = canSwitchChats && !streaming && !exporting
+    val writingBackup: Boolean get() = exporting || restoringLibrary
+    val canModifyChats: Boolean get() = canSwitchChats && !streaming && !writingBackup
     val hasDraft: Boolean get() = draft.isNotBlank() || draftImages.isNotEmpty()
     fun withDraft(id: String, draft: ChatDraft?): TavernState {
         val present = draft?.hasContent == true
@@ -847,11 +851,15 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     private fun setLibraryRestore(preview: PendingLibraryRestore?) {
         ui.value.libraryRestore?.migration?.file?.delete()
-        mutable.update { it.copy(libraryRestore = preview, libraryRestoreTask = null, error = null) }
+        mutable.update {
+            it.copy(libraryRestore = preview, libraryRestoreTask = null, libraryRestoreHidden = false, libraryRestoreFailed = false)
+        }
     }
 
+    fun showLibraryRestore(show: Boolean) = mutable.update { it.copy(libraryRestoreHidden = !show) }
+
     fun dismissLibraryRestore() {
-        if (!ui.value.working) setLibraryRestore(null)
+        if (!ui.value.restoringLibrary) setLibraryRestore(null)
     }
 
     override fun onCleared() {
@@ -860,24 +868,34 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     }
 
     fun confirmLibraryRestore() {
+        if (!ui.value.canModifyChats) return
         val preview = ui.value.libraryRestore ?: return
-        work(R.string.error_library_restore) {
-            val task = LibraryRestoreTask(preview.overview)
-            mutable.update { it.copy(libraryRestoreTask = task) }
+        val task = LibraryRestoreTask(preview.overview)
+        mutable.update { it.copy(restoringLibrary = true, libraryRestoreTask = task, libraryRestoreFailed = false, fileNotice = null) }
+        viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) {
                     val source = preview.migration?.file?.inputStream() ?: openHistory(preview.uri)
                     source.use { storage.restoreLibrary(it, preview.overview, task) }
                 }
+                finishLibraryRestore(preview)
             } catch (_: LibraryRestoreCancelled) {
                 task.markCancelled()
-                return@work
             } catch (failure: Exception) {
-                mutable.update { it.copy(libraryRestoreTask = null) }
-                throw failure
+                if (failure is CancellationException) throw failure
+                if (ui.value.libraryRestore != null) {
+                    mutable.update { it.copy(libraryRestoreFailed = true) }
+                } else {
+                    setError(R.string.error_storage)
+                }
+            } finally {
+                mutable.update { it.copy(restoringLibrary = false) }
             }
-            setLibraryRestore(null)
-            mutable.update { it.copy(notice = if (preview.migration == null) R.string.library_restored else R.string.sillytavern_archive_imported) }
+        }
+    }
+
+    private suspend fun finishLibraryRestore(preview: PendingLibraryRestore) {
+        try {
             refreshConversations()
             if (preview.overview.generationPresetCount > 0) loadGenerationPresets()
             if (preview.overview.savedWorldBookCount > 0) loadSavedWorldBooks()
@@ -892,6 +910,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     characterLibraryRevision = it.characterLibraryRevision + 1,
                 )
             }
+        } finally {
+            setLibraryRestore(null)
+            val notice = if (preview.migration == null) R.string.library_restored else R.string.sillytavern_archive_imported
+            mutable.update { it.copy(fileNotice = notice) }
         }
     }
 
@@ -1030,15 +1052,15 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     fun open(conversation: Conversation, revealMessageId: Long? = null) =
         work(R.string.error_storage, navigation = true) {
             val id = conversation.id
-            if (ui.value.exporting && withContext(Dispatchers.IO) { storage.dao.replyCheckpoint(id) != null } &&
-                ui.value.exporting
+            if (ui.value.writingBackup && withContext(Dispatchers.IO) { storage.dao.replyCheckpoint(id) != null } &&
+                ui.value.writingBackup
             ) {
-                setError(R.string.recover_after_export)
+                setError(R.string.recover_after_backup)
                 return@work
             }
             val live = ui.value.replyChat?.takeIf { it.conversation.id == id }
             suspend fun loadSavedChat() = withContext(Dispatchers.IO) {
-                val restored = !ui.value.exporting && storage.recoverReply(id)
+                val restored = !ui.value.writingBackup && storage.recoverReply(id)
                 val updated = requireNotNull(storage.dao.conversation(id))
                 val card = if (updated.isPlain) null else CharacterCards.read(storage.originalCard(updated).readBytes())
                 val chat = readChat(updated, card)
@@ -2335,11 +2357,11 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     private fun setError(@StringRes message: Int) = mutable.update { it.copy(error = message) }
 
-    fun dismissExportNotice() = mutable.update { it.copy(exportNotice = null) }
+    fun dismissFileNotice() = mutable.update { it.copy(fileNotice = null) }
 
     private fun exportWork(@StringRes success: Int, action: suspend () -> Unit): Job? {
         if (!ui.value.canModifyChats) return null
-        mutable.update { it.copy(exporting = true, exportNotice = null) }
+        mutable.update { it.copy(exporting = true, fileNotice = null) }
         return viewModelScope.launch {
             var notice: Int? = null
             try {
@@ -2349,7 +2371,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 if (failure is CancellationException) throw failure
                 notice = R.string.error_export
             } finally {
-                mutable.update { it.copy(exporting = false, exportNotice = notice) }
+                mutable.update { it.copy(exporting = false, fileNotice = notice) }
             }
         }
     }

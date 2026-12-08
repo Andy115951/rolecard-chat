@@ -672,7 +672,7 @@
     <string name="model_thinking">模型正在思考…</string>
     <string name="reply_stopped">已停止回复，可以重试上一条消息。</string>
     <string name="partial_reply_saved">已停止，收到的回复已保存。</string>
-    <string name="recover_after_export">导出完成后打开此会话，即可找回中断的回复。</string>
+    <string name="recover_after_backup">备份处理完成后打开此会话，即可找回中断的回复。</string>
     <string name="recovered_reply">已找回中断前保存的回复。</string>
     <string name="output_limited_reply_saved">回复达到输出上限，已保存收到的内容。</string>
     <string name="output_limited_round_stopped">回复达到输出上限。已保存收到的内容，本轮发言到此结束。</string>
@@ -803,6 +803,9 @@
     <string name="restore_library_roles">包含常用身份</string>
     <string name="restore_library_preset_merge">同名不同参数会编号保留。</string>
     <string name="restore_library_chat_copies">会话会作为新副本添加。</string>
+    <string name="library_restore_background">在后台恢复</string>
+    <string name="library_restore_review">查看恢复失败原因</string>
+    <string name="library_restore_retry">重试备份恢复</string>
     <string name="library_restore_progress">已处理 %1$d / %2$d 项会话和角色卡</string>
     <string name="library_restore_cancelling">正在取消…</string>
     <string name="library_restore_saving">正在写入资料库…</string>

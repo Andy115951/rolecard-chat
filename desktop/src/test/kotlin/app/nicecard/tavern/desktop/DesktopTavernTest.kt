@@ -1836,7 +1836,7 @@ class DesktopTavernTest {
             requireNotNull(tavern.importConversation(archive)).join()
             Files.newOutputStream(archive).use { ChatLibrary.write(it, listOf(LibraryChat(9000, false))) { freeChat } }
             requireNotNull(tavern.confirmLibraryRestore()).join()
-            assertEquals(libraryRestoreError(), tavern.state.value.feedback)
+            assertTrue(tavern.state.value.libraryRestoreFailed)
             assertEquals(listOf(original.summary), target.list())
             Files.write(archive, originalArchive)
             requireNotNull(tavern.confirmLibraryRestore()).join()
