@@ -3665,6 +3665,51 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun savesAnOversizedContinuationUpToTheTurnLimitAndCanStartAnotherReply() = runBlocking<Unit> {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val question = ChatTurn("user", "Describe the fictional atlas.")
+        val original = "Fictional atlas. ".padEnd(ChatBackups.MAX_TURN_CHARS - 4, 'a')
+        val session = store.create(ChatBackup(null, listOf(question, ChatTurn("assistant", original))))
+        val id = session.summary.id
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val tavern = DesktopTavern(
+                    scope, store, TestConnections(ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")),
+                )
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(id)).join()
+                val draft = "A separate fictional draft."
+                tavern.draft(draft)
+                server.enqueue(stream(" End", " This would exceed the turn limit."))
+                tavern.send(ReplyAction.Continue)
+                val limited = withTimeout(5_000) {
+                    tavern.state.first { it.partial == null && it.feedback == localReplyLimitSaved() }
+                }
+                val saved = store.open(id).backup
+                val extended = original + " End"
+                assertEquals(listOf(question, ChatTurn("assistant", extended)), saved.turns)
+                assertEquals(listOf(original, extended), saved.alternatives[1])
+                assertEquals(draft, limited.draft)
+                assertFalse(ChatPreviewAction.Continue in chatPreviewActions(saved.turns, ""))
+                assertTrue(ChatPreviewAction.Next in chatPreviewActions(saved.turns, ""))
+                requireNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+
+                server.enqueue(stream("The fictional atlas is closed."))
+                tavern.send(ReplyAction.Next)
+                val next = withTimeout(5_000) {
+                    tavern.state.first { it.partial == null && it.active?.backup?.turns?.size == 3 }
+                }
+                assertEquals(saved.turns + ChatTurn("assistant", "The fictional atlas is closed."), next.active?.backup?.turns)
+                assertEquals(draft, next.draft)
+                assertFalse(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8().contains(draft))
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun firstGroupSendResumesInTheChosenOrderOnlyAfterSavingTheConnection() = runBlocking<Unit> {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val host = CharacterCards.create("Pip", "Guards a fictional garden.", "")

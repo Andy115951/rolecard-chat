@@ -2373,7 +2373,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         val pending = checkpoint(fragment)
                         withContext(Dispatchers.IO) { storage.dao.saveReplyCheckpoint(pending) }
                     }) { append ->
-                        modelClient.replyUpdates(requireNotNull(connection), prepared.messages, generation).collect { update ->
+                        modelClient.replyUpdates(
+                            requireNotNull(connection), prepared.messages, generation,
+                            remainingReplyChars = ChatBackups.MAX_TURN_CHARS - previousText.orEmpty().length,
+                        ).collect { update ->
                             when (update) {
                                 ReplyUpdate.Thinking -> mutable.update { it.copy(thinking = true) }
                                 ReplyUpdate.OutputLimitReached -> hitOutputLimit = true
@@ -2409,6 +2412,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     savePartialReply {
                         setReplyError(when (failure.reason) {
                             "context_length" -> R.string.error_context_length
+                            "reply_text_limit" -> R.string.local_reply_limit_saved
                             "quota" -> R.string.partial_reply_quota
                             "rate" -> R.string.partial_reply_rate
                             else -> R.string.interrupted_reply_saved

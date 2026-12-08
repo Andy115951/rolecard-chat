@@ -2157,6 +2157,12 @@ private fun ConversationScreen(
                     if (ChatPreviewAction.Continue in previewActions) R.string.continue_reply else R.string.generation_settings
                 R.string.interrupted_reply_saved, R.string.recovered_reply, R.string.partial_reply_rate ->
                     R.string.continue_reply.takeIf { ChatPreviewAction.Continue in previewActions }
+                R.string.local_reply_limit_saved -> when {
+                    canResumeRound -> null
+                    ChatPreviewAction.Continue in previewActions -> R.string.continue_reply
+                    ChatPreviewAction.Next in previewActions -> R.string.generate_next_reply
+                    else -> null
+                }
                 else -> null
             }
             InlineError(
@@ -2169,6 +2175,7 @@ private fun ConversationScreen(
                             focus.clearFocus()
                             when (actionLabel) {
                                 R.string.continue_reply -> tavern.send(SendAction.Continue)
+                                R.string.generate_next_reply -> tavern.send(SendAction.Next)
                                 R.string.adjust_chat_history -> generationHistoryFirst = true
                                 R.string.generation_settings -> generationHistoryFirst = false
                                 else -> tavern.showChatConnection()

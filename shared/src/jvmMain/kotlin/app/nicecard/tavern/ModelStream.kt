@@ -9,6 +9,28 @@ internal const val MAX_MODEL_REPLY_CHARS = 128_000
 private const val MAX_MODEL_DOCUMENT_SIZE = 2L * 1024 * 1024
 private const val MAX_MODEL_ERROR_SIZE = 256L * 1024
 
+internal fun limitReplyText(keepChars: Int?, emit: (ReplyUpdate) -> Unit): (ReplyUpdate) -> Unit {
+    var remaining = keepChars ?: MAX_MODEL_REPLY_CHARS
+    return publish@{ update ->
+        if (update !is ReplyUpdate.Text) {
+            emit(update)
+            return@publish
+        }
+        val delta = update.delta
+        val overflow = delta.length > remaining
+        if (overflow && keepChars == null) throw ModelError("stream")
+
+        // The next UTF-16 unit might be in the next event. Never retain half a pair at the cutoff.
+        val length = minOf(delta.length, remaining)
+        val clippedAtPair = keepChars != null && length == remaining &&
+            delta.getOrNull(length - 1)?.isHighSurrogate() == true
+        val end = if (clippedAtPair) length - 1 else length
+        if (end > 0) emit(if (end == delta.length) update else ReplyUpdate.Text(delta.substring(0, end)))
+        if (overflow) throw ModelError("reply_text_limit", canSavePartialReply = true)
+        remaining -= delta.length
+    }
+}
+
 internal fun Response.readModelError(): JSONObject? = runCatching {
     val source = body?.source() ?: return@runCatching null
     if (source.request(MAX_MODEL_ERROR_SIZE + 1)) return@runCatching null

@@ -114,7 +114,6 @@ internal fun readGeminiReply(
     collectUsage: Boolean,
     emit: (ReplyUpdate) -> Unit,
 ) {
-    var textLength = 0
     var hasText = false
     var thinking = false
     var finish: String? = null
@@ -150,8 +149,6 @@ internal fun readGeminiReply(
             }
             val delta = part.opt("text") as? String ?: return@repeat
             if (delta.isEmpty()) return@repeat
-            textLength += delta.length
-            if (textLength > MAX_MODEL_REPLY_CHARS) throw ModelError("stream")
             hasText = hasText || delta.isNotBlank()
             emit(ReplyUpdate.Text(delta))
         }

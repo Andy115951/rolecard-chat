@@ -686,6 +686,7 @@
     <string name="recover_after_backup">备份处理完成后打开此会话，即可找回中断的回复。</string>
     <string name="recovered_reply">已找回中断前保存的回复。</string>
     <string name="output_limited_reply_saved">回复达到输出上限，已保存收到的内容。</string>
+    <string name="local_reply_limit_saved">回复达到应用的长度上限，已保存上限以内的正文。</string>
     <string name="output_limited_round_stopped">回复达到输出上限。已保存收到的内容，本轮发言已暂停。</string>
     <string name="partial_reply_quota">供应商报告余额或额度问题，已保存收到的回复。</string>
     <string name="partial_reply_rate">服务限制了请求频率，已保存收到的回复。请稍后重试。</string>

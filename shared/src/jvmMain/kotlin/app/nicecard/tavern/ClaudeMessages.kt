@@ -75,7 +75,6 @@ internal fun readClaudeReply(
     collectUsage: Boolean,
     emit: (ReplyUpdate) -> Unit,
 ) {
-    var textSize = 0
     var hasOutput = false
     var reportedThinking = false
     val usage = mutableMapOf<String, Long>()
@@ -87,8 +86,6 @@ internal fun readClaudeReply(
     fun showText(value: Any?) {
         val text = value as? String ?: return
         if (text.isEmpty()) return
-        textSize += text.length
-        if (textSize > MAX_MODEL_REPLY_CHARS) throw ModelError("stream")
         hasOutput = hasOutput || text.isNotBlank()
         emit(ReplyUpdate.Text(text))
     }

@@ -223,7 +223,14 @@ class ModelClient(
         config: ModelConnection,
         turns: List<ChatTurn>,
         generation: GenerationSettings = GenerationSettings(),
-    ): Flow<ReplyUpdate> = requestReplyUpdates(config, turns, generation, rejectTruncation = false, collectUsage = true)
+        remainingReplyChars: Int = MAX_MODEL_REPLY_CHARS,
+    ): Flow<ReplyUpdate> {
+        require(remainingReplyChars > 0)
+        return requestReplyUpdates(
+            config, turns, generation, rejectTruncation = false, collectUsage = true,
+            keepReplyChars = minOf(remainingReplyChars, MAX_MODEL_REPLY_CHARS),
+        )
+    }
 
     private fun requestReplyUpdates(
         config: ModelConnection,
@@ -231,6 +238,7 @@ class ModelClient(
         generation: GenerationSettings,
         rejectTruncation: Boolean,
         collectUsage: Boolean,
+        keepReplyChars: Int? = null,
     ): Flow<ReplyUpdate> {
         val protocol = config.protocol
         val effective = generation.copy(
@@ -287,10 +295,11 @@ class ModelClient(
             val json = subtype == "json" || subtype?.endsWith("+json") == true ||
                 (!config.streamReplies && subtype != "event-stream")
             val source = body.source()
+            val publish = limitReplyText(keepReplyChars, emit)
             when (protocol) {
-                ModelProtocol.Claude -> readClaudeReply(source, json, rejectTruncation, collectUsage, emit)
-                ModelProtocol.Gemini -> readGeminiReply(source, json, rejectTruncation, collectUsage, emit)
-                ModelProtocol.OpenAI -> readReply(source, json, rejectTruncation, collectUsage, emit)
+                ModelProtocol.Claude -> readClaudeReply(source, json, rejectTruncation, collectUsage, publish)
+                ModelProtocol.Gemini -> readGeminiReply(source, json, rejectTruncation, collectUsage, publish)
+                ModelProtocol.OpenAI -> readReply(source, json, rejectTruncation, collectUsage, publish)
             }
         }.buffer(Channel.UNLIMITED)
     }
@@ -405,7 +414,6 @@ class ModelClient(
             val hitOutputLimit = choice?.opt("finish_reason") == "length"
             if (hitOutputLimit && rejectTruncation) throw ModelError("output_limit")
             if (text.isNullOrBlank()) throw ModelError(if (hitOutputLimit) "output_limit" else "empty")
-            if (text.length > MAX_MODEL_REPLY_CHARS) throw ModelError("stream")
             emit(ReplyUpdate.Text(text))
             if (hitOutputLimit) emit(ReplyUpdate.OutputLimitReached)
             if (collectUsage) readOpenAiUsage(data)?.let { emit(ReplyUpdate.Usage(it)) }
@@ -415,7 +423,6 @@ class ModelClient(
         var reportedThinking = false
         var finished = false
         var hitOutputLimit = false
-        var characters = 0
         var usage: TokenUsage? = null
         fun handleEvent(payload: String): Boolean {
             if (payload == "[DONE]") {
@@ -434,8 +441,6 @@ class ModelClient(
                 reportedThinking = true
             }
             if (!content.isNullOrEmpty()) {
-                characters += content.length
-                if (characters > MAX_MODEL_REPLY_CHARS) throw ModelError("stream")
                 emit(ReplyUpdate.Text(content))
                 hasOutput = hasOutput || content.isNotBlank()
             }

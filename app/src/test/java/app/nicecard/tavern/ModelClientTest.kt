@@ -60,11 +60,22 @@ class ModelClientTest {
                         "[DONE]",
                     ) to """{"choices":[{"message":{"content":$encoded},"finish_reason":"length"}]}"""
                 }
-                server.enqueue(MockResponse().addHeader("Content-Type", "text/event-stream")
-                    .setBody(events.joinToString(separator = "") { "data: $it\n\n" }))
-                assertEquals(preset.name, expected, client.replyUpdates(connection, turns).toList())
-                server.enqueue(MockResponse().addHeader("Content-Type", "application/json").setBody(fallback))
-                assertEquals(preset.name, expected, client.replyUpdates(connection, turns).toList())
+                for ((contentType, body) in listOf(
+                    "text/event-stream" to events.joinToString(separator = "") { "data: $it\n\n" },
+                    "application/json" to fallback,
+                )) {
+                    server.enqueue(MockResponse().addHeader("Content-Type", contentType).setBody(body))
+                    assertEquals(preset.name, expected, client.replyUpdates(connection, turns).toList())
+
+                    server.enqueue(MockResponse().addHeader("Content-Type", contentType).setBody(body))
+                    val kept = mutableListOf<ReplyUpdate>()
+                    val limit = runCatching {
+                        client.replyUpdates(connection, turns, remainingReplyChars = 12).toList(kept)
+                    }.exceptionOrNull() as ModelError
+                    assertEquals(preset.name, "reply_text_limit", limit.reason)
+                    assertTrue(preset.name, limit.canSavePartialReply)
+                    assertEquals(preset.name, listOf(ReplyUpdate.Text(text.take(12))), kept)
+                }
             }
         }
     }
@@ -229,6 +240,40 @@ class ModelClientTest {
             val profile = requireNotNull(ModelConnection.parse(server.url("/v1").toString(), "fixture-model", "", streamReplies = false))
             val turns = listOf(ChatTurn("user", "Describe the fictional library."))
             assertEquals(listOf(ReplyUpdate.Text(reply)), ModelClient().replyUpdates(profile, turns).toList())
+        }
+    }
+
+    @Test
+    fun chatKeepsACompleteCharacterAtTheCutoffWhileDraftingStillRejectsOversizedText() = runBlocking<Unit> {
+        MockWebServer().use { server ->
+            val config = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
+            val turns = listOf(ChatTurn("user", "Describe the fictional moon."))
+            val client = ModelClient()
+            for ((first, second) in listOf("A " to "🌙 shines.", """A \ud83c""" to """\udf19 shines.""")) {
+                val events = listOf(first, second).joinToString("") {
+                    """data: {"choices":[{"delta":{"content":"$it"}}]}""" + "\n\n"
+                }
+                server.enqueue(MockResponse().addHeader("Content-Type", "text/event-stream").setBody(events))
+                val updates = mutableListOf<ReplyUpdate>()
+                val localLimit = runCatching {
+                    client.replyUpdates(config, turns, remainingReplyChars = 3).toList(updates)
+                }.exceptionOrNull() as ModelError
+                assertEquals("reply_text_limit", localLimit.reason)
+                assertEquals(listOf(ReplyUpdate.Text("A ")), updates)
+            }
+
+            val text = "x".repeat(128_001)
+            val document = """{"choices":[{"message":{"content":"$text"},"finish_reason":"stop"}]}"""
+            server.enqueue(MockResponse().addHeader("Content-Type", "application/json").setBody(document))
+            val strict = runCatching { client.reply(config, turns).toList() }.exceptionOrNull() as ModelError
+            assertEquals("stream", strict.reason)
+            assertFalse(strict.canSavePartialReply)
+
+            server.enqueue(MockResponse().addHeader("Content-Type", "application/json").setBody(document))
+            val kept = mutableListOf<ReplyUpdate>()
+            val defaultChatLimit = runCatching { client.replyUpdates(config, turns).toList(kept) }.exceptionOrNull() as ModelError
+            assertEquals("reply_text_limit", defaultChatLimit.reason)
+            assertEquals(listOf(ReplyUpdate.Text(text.dropLast(1))), kept)
         }
     }
 

@@ -1790,7 +1790,10 @@ internal class DesktopTavern(
                         val checkpoint = replyFragment(fragment)
                         withContext(Dispatchers.IO) { storage.saveReplyCheckpoint(id, archiveHash.value, checkpoint) }
                     }) { append ->
-                        model.replyUpdates(requireNotNull(connection), prepared.messages, session.backup.generationSettings).collect { update ->
+                        model.replyUpdates(
+                            requireNotNull(connection), prepared.messages, session.backup.generationSettings,
+                            remainingReplyChars = ChatBackups.MAX_TURN_CHARS - previousText.orEmpty().length,
+                        ).collect { update ->
                             when (update) {
                                 ReplyUpdate.Thinking -> state.update { it.copy(thinking = true) }
                                 ReplyUpdate.OutputLimitReached -> hitOutputLimit = true
@@ -1823,6 +1826,7 @@ internal class DesktopTavern(
                 if (problem.canSavePartialReply && !savedReply && result.isNotBlank()) {
                     val notice = when (problem.reason) {
                         "context_length" -> contextLengthError()
+                        "reply_text_limit" -> localReplyLimitSaved()
                         "quota" -> quotaError(replySaved = true)
                         "rate" -> rateLimitError(replySaved = true)
                         else -> interruptedReplySaved()
@@ -2329,6 +2333,9 @@ internal fun outputLimitedReplySaved(roundStopped: Boolean = false) =
         "The reply reached the output limit. Text saved. This round is paused.",
         "回复达到输出上限。已保存收到的内容，本轮发言已暂停。",
     ) else tr("The reply reached the output limit. Text saved.", "回复达到输出上限，已保存收到的内容。")
+
+internal fun localReplyLimitSaved() =
+    tr("The reply reached the app’s length limit. Text saved up to the limit.", "回复达到应用的长度上限，已保存上限以内的正文。")
 
 internal fun quotaError(replySaved: Boolean = false) = if (replySaved) tr(
     "The service reported a balance or quota issue. Text saved.",

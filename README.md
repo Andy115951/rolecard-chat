@@ -86,6 +86,8 @@ Open **More → Chat settings → Token usage** to see the latest completed repl
 
 If the connection drops while a reply is streaming, the app saves the text received so far. Choose **Continue reply** in the interruption message to resume. If the connection drops before the reply starts, use **Generate reply**.
 
+If a reply reaches the app’s length limit, the chat keeps the text that fits. Use the action beside the notice to continue the reply or generate the next one. In a paused group round, use **Resume round** to move on to the remaining speakers.
+
 If Android closes the app during generation, reopen the conversation to recover the reply through its latest local save. The recovered reply can be continued in the chat.
 
 On macOS, closing the window or quitting during generation stops the request and saves the text received so far. After a force quit, reopen the conversation to recover the last locally saved text and choose **Continue reply**.

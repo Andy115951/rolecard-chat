@@ -1917,6 +1917,15 @@ private fun ColumnScope.ChatPane(
         )
     }
     val reachedOutputLimit = state.feedback == outputLimitedReplySaved() || state.feedback == outputLimitedReplySaved(roundStopped = true)
+    if (interactive && !canResumeRound && state.feedback == localReplyLimitSaved() && ChatPreviewAction.Next in previewActions) {
+        val canContinue = ChatPreviewAction.Continue in previewActions
+        TextButton(
+            onClick = { focus.clearFocus(); tavern.send(if (canContinue) ReplyAction.Continue else ReplyAction.Next) },
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) {
+            Text(if (canContinue) tr("Continue reply", "继续写") else tr("Generate next reply", "生成下一条回复"))
+        }
+    }
     val requestTooLarge = state.feedback == requestSizeError() || state.feedback == contextLengthError()
     if (interactive && (requestTooLarge || state.feedback in listOf(generationRejectedError(), outputLimitError()) ||
             reachedOutputLimit && ChatPreviewAction.Continue !in previewActions)
