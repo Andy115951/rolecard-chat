@@ -211,6 +211,7 @@ import app.nicecard.tavern.ui.conversationMessageMatches
 import app.nicecard.tavern.ui.ChatMessageSearchLabels
 import app.nicecard.tavern.ui.ChatModelLabels
 import app.nicecard.tavern.ui.ChatModelPicker
+import app.nicecard.tavern.ui.ModelRecoveryDialog
 import app.nicecard.tavern.ui.DefaultModelPicker
 import app.nicecard.tavern.ui.ConnectionFormFields
 import app.nicecard.tavern.ui.ConnectionModelOptions
@@ -1162,6 +1163,25 @@ private fun TavernWindow(
         )
     }
     if (state.configuring) ConnectionDialog(tavern, state)
+    state.modelRecovery?.takeIf { it.chatId == state.active?.summary?.id }?.let { pending ->
+        key(pending.chatId) {
+            ModelRecoveryDialog(
+                profiles = state.profiles,
+                title = tr("Choose another model", "选择其他模型"),
+                message = tr(
+                    "This chat’s model was removed. Pick a saved model to use for this chat.",
+                    "此会话的模型已被移除。请选择一个已保存的模型供当前会话使用。",
+                ),
+                confirm = tr("Use and continue", "使用并继续"),
+                cancel = tr("Cancel", "取消"),
+                enabled = state.canModifyChats,
+                error = state.feedback?.takeIf { it == chatModelSaveError() },
+                connectionName = { connectionName(it) },
+                dismiss = tavern::cancelModelRecovery,
+                sendWithModel = tavern::sendWithModel,
+            )
+        }
+    }
     if (showCreateCharacter) {
         CharacterDialog(
             labels = characterLabels(editing = false),
@@ -3172,8 +3192,8 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
             ) {
                 Text(when {
                     state.pending?.round != null -> tr("Save and start replies", "保存并开始回复")
-                    forChat -> tr("Save for this chat", "保存到此会话")
                     state.pending != null -> tr("Save and send", "保存并发送")
+                    forChat -> tr("Save for this chat", "保存到此会话")
                     else -> tr("Save connection", "保存连接")
                 })
             }

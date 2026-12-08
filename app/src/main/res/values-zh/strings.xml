@@ -721,7 +721,9 @@
     <string name="app_default_model">默认模型</string>
     <string name="error_default_model_save">无法切换默认模型。</string>
     <string name="chat_model_unavailable">模型不可用</string>
-    <string name="error_chat_model_unavailable">此会话的模型已不可用，请选择其他模型或更新连接。</string>
+    <string name="choose_replacement_model">选择其他模型</string>
+    <string name="choose_replacement_model_message">此会话的模型已被移除。请选择一个已保存的模型供当前会话使用。</string>
+    <string name="use_model_and_continue">使用并继续</string>
     <string name="error_chat_model_save">无法保存此会话的模型。</string>
     <string name="provider_deepseek">DeepSeek</string>
     <string name="provider_openai">OpenAI</string>

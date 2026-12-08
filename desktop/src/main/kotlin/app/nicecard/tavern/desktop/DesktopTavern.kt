@@ -191,6 +191,7 @@ internal data class DesktopState(
     val userRoleLibrary: UserRoleLibrary = UserRoleLibrary(),
     val savedQuickPhrases: List<QuickPhrase> = emptyList(),
     val pending: PendingReply? = null,
+    val modelRecovery: PendingReply? = null,
     val archiveMove: ChatArchiveMove<UUID>? = null,
     val nextReplyCharacter: NextReplyCharacter<UUID>? = null,
     val replyingSpeaker: String? = null,
@@ -416,6 +417,7 @@ internal class DesktopTavern(
                 val result = current.backgroundReplyFeedback[id]
                 current.copy(
                     active = chat.copy(openingMessageIndex = opening),
+                    modelRecovery = null,
                     feedback = if (recovered) recoveredReply() else result?.message,
                     canRepairConnection = !recovered && result?.canRepairConnection == true,
                     replyRetryAction = result?.retryAction.takeUnless { recovered },
@@ -1344,7 +1346,7 @@ internal class DesktopTavern(
 
     private fun openConfiguration(chatId: UUID?, pending: PendingReply? = null) = state.update {
         it.copy(
-            configuring = true, configurationChatId = chatId, pending = pending, feedback = null,
+            configuring = true, configurationChatId = chatId, pending = pending, modelRecovery = null, feedback = null,
             canRepairConnection = false, replyRetryAction = null, connectionTest = null, connectionNotice = null,
         )
     }
@@ -1578,6 +1580,29 @@ internal class DesktopTavern(
         work(chatModelSaveError()) { applyChatModel(session, modelOverride) }
     }
 
+    fun cancelModelRecovery() {
+        if (state.value.busy) return
+        state.update { it.copy(modelRecovery = null, feedback = null) }
+    }
+
+    fun sendWithModel(id: ConnectionId) {
+        val current = state.value
+        val pending = current.modelRecovery ?: return
+        val session = current.active?.takeIf { it.summary.id == pending.chatId } ?: return
+        val model = current.profiles.find(id) ?: return
+        work(chatModelSaveError()) {
+            applyChatModel(session, model.storageKey)
+            state.update { it.copy(modelRecovery = null) }
+        }?.invokeOnCompletion { cause ->
+            val updated = state.value
+            if (cause == null && updated.modelRecovery == null &&
+                updated.active?.summary?.id == pending.chatId && updated.connection?.id == id
+            ) {
+                send(pending.action, pending.round, resumingRound = pending.resumingRound)
+            }
+        }
+    }
+
     private suspend fun applyChatModel(session: DesktopSession, modelOverride: String?) {
         if (session.modelOverride == modelOverride) return
         withContext(Dispatchers.IO) { storage.writeModelOverride(session.summary.id, modelOverride) }
@@ -1654,7 +1679,7 @@ internal class DesktopTavern(
     private fun send(action: ReplyAction, round: List<ReplyRoundSpeaker>?, resumingRound: Boolean = false) {
         val before = state.value
         var session = before.active ?: return
-        if (preparingToClose || !before.canModifyChats) return
+        if (preparingToClose || !before.canModifyChats || before.modelRecovery != null) return
         val turns = session.backup.turns
         val message = before.draft.trim()
         val addWithoutReply = action == ReplyAction.AddWithoutReply
@@ -1668,11 +1693,10 @@ internal class DesktopTavern(
         if (connection == null && !addWithoutReply) {
             val pending = PendingReply(session.summary.id, action, round, resumingRound)
             when {
-                round != null -> openConfiguration(session.summary.id, pending)
-                before.modelOverride != null -> feedback(
-                    tr("This chat’s model is unavailable. Choose a different model or update the connection.", "此会话的模型已不可用，请选择其他模型或更新连接。"),
-                    canRepairConnection = true,
-                )
+                before.modelOverride != null && before.profiles.entries.isNotEmpty() -> state.update {
+                    it.copy(modelRecovery = pending, feedback = null, canRepairConnection = false, replyRetryAction = null)
+                }
+                before.modelOverride != null || round != null -> openConfiguration(session.summary.id, pending)
                 else -> openConfiguration(null, pending)
             }
             return
@@ -2454,7 +2478,7 @@ internal fun outputLimitError() = tr(
     "模型达到输出上限时还未返回正文。请提高上限，或使用模型默认值。",
 )
 
-private fun chatModelSaveError() = tr("Couldn’t save this chat’s model.", "无法保存此会话的模型。")
+internal fun chatModelSaveError() = tr("Couldn’t save this chat’s model.", "无法保存此会话的模型。")
 
 internal fun newChatGenerationSaveError() = tr("Couldn’t save new chat defaults.", "无法保存新会话默认设置。")
 

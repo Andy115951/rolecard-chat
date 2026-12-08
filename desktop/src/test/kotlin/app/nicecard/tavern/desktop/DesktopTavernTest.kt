@@ -2850,24 +2850,37 @@ class DesktopTavernTest {
                     tavern.draft("Send after choosing a model")
                     tavern.send()
                     assertNull(tavern.state.value.connection)
+                    assertEquals(ReplyAction.Send, tavern.state.value.modelRecovery?.action)
+                    tavern.sendWithModel(second.id)
+                    assertEquals(ReplyAction.Send, tavern.state.value.modelRecovery?.action)
+                    tavern.cancelModelRecovery()
+                    assertNull(tavern.state.value.modelRecovery)
                     assertEquals("Send after choosing a model", tavern.state.value.draft)
+                    assertEquals(second.storageKey, store.open(session.summary.id).modelOverride)
                     assertEquals(0, firstServer.requestCount)
                     assertEquals(1, secondServer.requestCount)
                     assertEquals(2, store.open(session.summary.id).backup.turns.size)
 
-                    tavern.selectChatModel(null)
-                    withTimeout(5_000) { tavern.state.first { !it.busy && it.connection?.id == sibling.id } }
-                    assertNull(store.open(session.summary.id).modelOverride)
-                    firstServer.enqueue(stream("From the default model."))
+                    firstServer.enqueue(stream("From the replacement model."))
                     tavern.send()
-                    withTimeout(5_000) {
+                    tavern.sendWithModel(first.id)
+                    tavern.sendWithModel(first.id)
+                    val recovered = withTimeout(5_000) {
                         tavern.state.first {
-                            it.partial == null && it.active?.backup?.turns?.lastOrNull()?.content == "From the default model."
+                            it.partial == null && it.active?.backup?.turns?.lastOrNull()?.content == "From the replacement model."
                         }
                     }
-                    val defaultRequest = requireNotNull(firstServer.takeRequest(2, TimeUnit.SECONDS))
-                    assertEquals("Bearer fake-key-one", defaultRequest.getHeader("Authorization"))
-                    assertEquals(sibling.model, JSONObject(defaultRequest.body.readUtf8()).getString("model"))
+                    val replacement = store.open(session.summary.id)
+                    assertEquals(first.storageKey, replacement.modelOverride)
+                    assertEquals(sibling.id, recovered.profiles.active?.id)
+                    assertEquals("", recovered.draft)
+                    assertEquals(4, replacement.backup.turns.size)
+                    assertEquals("Send after choosing a model", replacement.backup.turns[2].content)
+                    assertEquals(1, firstServer.requestCount)
+                    assertEquals(1, secondServer.requestCount)
+                    val replacementRequest = requireNotNull(firstServer.takeRequest(2, TimeUnit.SECONDS))
+                    assertEquals("Bearer fake-key-one", replacementRequest.getHeader("Authorization"))
+                    assertEquals(first.model, JSONObject(replacementRequest.body.readUtf8()).getString("model"))
                 }
             }
         } finally {

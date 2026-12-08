@@ -143,6 +143,7 @@ internal data class TavernState(
     val newChatGeneration: GenerationSettings = GenerationSettings(),
     val connectionTest: ConnectionTest? = null,
     val pendingSend: PendingSend? = null,
+    val modelRecovery: PendingSend? = null,
     val archiveMove: ChatArchiveMove<String>? = null,
     val nextReplyCharacter: NextReplyCharacter<String>? = null,
     val replyingSpeaker: String? = null,
@@ -1115,6 +1116,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 val feedback = current.backgroundReplyFeedback[id]
                 current.copy(
                     active = chat.copy(openingMessageId = opening),
+                    modelRecovery = null,
                     error = if (recovered) R.string.recovered_reply else feedback?.error,
                     notice = feedback?.notice,
                     replyRetryAction = feedback?.retryAction.takeUnless { recovered },
@@ -1861,7 +1863,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     fun home() {
         if (ui.value.canSwitchChats) {
-            mutable.update { it.copy(active = null, error = null, replyRetryAction = null, draft = "", draftImages = emptyList()) }
+            mutable.update {
+                it.copy(
+                    active = null, modelRecovery = null, error = null, replyRetryAction = null,
+                    draft = "", draftImages = emptyList(),
+                )
+            }
         }
     }
 
@@ -2053,7 +2060,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     private fun openConnection(chatId: String?, pending: PendingSend? = null) = mutable.update {
         it.copy(
             showConnection = true, connectionChatId = chatId, error = null, replyRetryAction = null,
-            pendingSend = pending, connectionTest = null,
+            pendingSend = pending, modelRecovery = null, connectionTest = null,
         )
     }
 
@@ -2138,6 +2145,29 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val modelOverride = if (id == null) null else current.profiles.find(id)?.storageKey ?: return
         if (chat.conversation.modelOverride == modelOverride) return
         work(R.string.error_chat_model_save) { applyChatModel(chat, modelOverride) }
+    }
+
+    fun cancelModelRecovery() {
+        if (ui.value.working) return
+        mutable.update { it.copy(modelRecovery = null, error = null) }
+    }
+
+    fun sendWithModel(id: ConnectionId) {
+        val current = ui.value
+        val pending = current.modelRecovery ?: return
+        val chat = current.active?.takeIf { it.conversation.id == pending.chatId } ?: return
+        val model = current.profiles.find(id) ?: return
+        work(R.string.error_chat_model_save) {
+            applyChatModel(chat, model.storageKey)
+            mutable.update { it.copy(modelRecovery = null) }
+        }?.invokeOnCompletion { cause ->
+            val updated = ui.value
+            if (cause == null && updated.modelRecovery == null &&
+                updated.active?.conversation?.id == pending.chatId && updated.connection?.id == id
+            ) {
+                send(pending.action, pending.round, resumingRound = pending.resumingRound)
+            }
+        }
     }
 
     private suspend fun applyChatModel(chat: ActiveChat, modelOverride: String?) {
@@ -2234,7 +2264,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     private fun send(action: SendAction, round: List<ReplyRoundSpeaker>?, resumingRound: Boolean = false) {
         val state = ui.value
         val active = state.active ?: return
-        if (!state.canModifyChats) return
+        if (!state.canModifyChats || state.modelRecovery != null) return
         val draft = state.draft.trim()
         val addWithoutReply = action == SendAction.AddWithoutReply
         val commitsDraft = action == SendAction.Send || addWithoutReply
@@ -2250,8 +2280,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         if (connection == null && !addWithoutReply) {
             val pending = PendingSend(active.conversation.id, action, round, resumingRound)
             when {
-                round != null -> openConnection(active.conversation.id, pending)
-                state.modelOverride != null -> setError(R.string.error_chat_model_unavailable)
+                state.modelOverride != null && state.profiles.entries.isNotEmpty() -> mutable.update {
+                    it.copy(modelRecovery = pending, error = null, replyRetryAction = null)
+                }
+                state.modelOverride != null || round != null -> openConnection(active.conversation.id, pending)
                 else -> openConnection(null, pending)
             }
             return

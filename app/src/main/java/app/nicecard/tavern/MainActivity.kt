@@ -183,6 +183,7 @@ import app.nicecard.tavern.ui.ChatMessageSearchLabels
 import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.ChatModelLabels
 import app.nicecard.tavern.ui.ChatModelPicker
+import app.nicecard.tavern.ui.ModelRecoveryDialog
 import app.nicecard.tavern.ui.DefaultModelPicker
 import app.nicecard.tavern.ui.ConnectionFormFields
 import app.nicecard.tavern.ui.ConnectionModelOptions
@@ -497,7 +498,7 @@ private fun Tavern(
     val restoredChats = remember(state.conversations, state.lastRestoredChatIds) {
         state.conversations.filter { it.id in state.lastRestoredChatIds }
     }
-    val readyForShare = state.canModifyChats && !state.showConnection &&
+    val readyForShare = state.canModifyChats && !state.showConnection && state.modelRecovery == null &&
         state.imported == null && state.libraryRestore == null && state.chatImportResult == null &&
         !showCreateCharacter && !restoredChatsOpen
     LaunchedEffect(pendingShared, readyForShare, state.sharedCardLink) {
@@ -705,6 +706,22 @@ private fun Tavern(
             )
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+    }
+    state.modelRecovery?.takeIf { it.chatId == active?.conversation?.id }?.let { pending ->
+        key(pending.chatId) {
+            ModelRecoveryDialog(
+                profiles = state.profiles,
+                title = stringResource(R.string.choose_replacement_model),
+                message = stringResource(R.string.choose_replacement_model_message),
+                confirm = stringResource(R.string.use_model_and_continue),
+                cancel = stringResource(R.string.cancel),
+                enabled = state.canModifyChats,
+                error = state.error?.takeIf { it == R.string.error_chat_model_save }?.let { stringResource(it) },
+                connectionName = { connectionName(it) },
+                dismiss = tavern::cancelModelRecovery,
+                sendWithModel = tavern::sendWithModel,
+            )
+        }
     }
     val creatingCharacter = showCreateCharacter && active == null
     if (creatingCharacter) {
@@ -2160,8 +2177,8 @@ private fun ConversationScreen(
         state.error?.let { error ->
             val canRetry = state.replyRetryAction?.previewAction in previewActions
             val actionLabel = when (error) {
-                R.string.error_auth, R.string.error_endpoint, R.string.error_network, R.string.error_image_input,
-                R.string.error_chat_model_unavailable -> R.string.fix_model_connection
+                R.string.error_auth, R.string.error_endpoint, R.string.error_network,
+                R.string.error_image_input -> R.string.fix_model_connection
                 R.string.error_quota, R.string.partial_reply_quota -> R.string.change_model_connection
                 R.string.error_request_size, R.string.error_context_length -> R.string.adjust_chat_history
                 R.string.error_generation_rejected, R.string.error_output_limit -> R.string.generation_settings
@@ -3801,8 +3818,8 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
         ) {
             val label = when {
                 state.pendingSend?.round != null -> R.string.save_start_replies
-                forChat -> R.string.save_chat_connection
                 state.pendingSend != null -> R.string.save_send
+                forChat -> R.string.save_chat_connection
                 else -> R.string.save
             }
             Text(stringResource(label))

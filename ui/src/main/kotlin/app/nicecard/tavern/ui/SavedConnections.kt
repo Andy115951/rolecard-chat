@@ -5,7 +5,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -13,6 +21,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -23,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -215,6 +225,62 @@ internal fun ChatModelPicker(
             )
         }
     }
+}
+
+@Composable
+internal fun ModelRecoveryDialog(
+    profiles: ConnectionProfiles,
+    title: String,
+    message: String,
+    confirm: String,
+    cancel: String,
+    enabled: Boolean,
+    error: String?,
+    connectionName: @Composable (ModelConnection) -> String,
+    dismiss: () -> Unit,
+    sendWithModel: (ConnectionId) -> Unit,
+) {
+    var selectedKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val selection = selectedKey?.let(profiles::forChat)
+    AlertDialog(
+        onDismissRequest = { if (enabled) dismiss() },
+        title = { Text(title) },
+        text = {
+            LazyColumn(
+                Modifier.fillMaxWidth().heightIn(max = 280.dp).selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                item { Text(message, modifier = Modifier.padding(bottom = 8.dp)) }
+                if (error != null) item { Text(error, color = MaterialTheme.colorScheme.error) }
+                items(profiles.entries, key = { it.storageKey }) { profile ->
+                    val selected = profile.id == selection?.id
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .selectable(selected, enabled = enabled, role = Role.RadioButton) {
+                                selectedKey = profile.storageKey
+                            }.padding(horizontal = 4.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = selected, enabled = enabled, onClick = null)
+                        ModelMenuText(profile.model, connectionName(profile))
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = dismiss, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(cancel)
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { selection?.let { sendWithModel(it.id) } },
+                enabled = enabled && selection != null,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(confirm) }
+        },
+    )
 }
 
 @Composable

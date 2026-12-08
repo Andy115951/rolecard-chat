@@ -723,7 +723,9 @@
     <string name="app_default_model">Default model</string>
     <string name="error_default_model_save">Couldn’t switch the default model.</string>
     <string name="chat_model_unavailable">Model unavailable</string>
-    <string name="error_chat_model_unavailable">This chat’s model is unavailable. Choose a different model or update the connection.</string>
+    <string name="choose_replacement_model">Choose another model</string>
+    <string name="choose_replacement_model_message">This chat’s model was removed. Pick a saved model to use for this chat.</string>
+    <string name="use_model_and_continue">Use and continue</string>
     <string name="error_chat_model_save">Couldn’t save this chat’s model.</string>
     <string name="provider_deepseek">DeepSeek</string>
     <string name="provider_openai">OpenAI</string>
