@@ -22,6 +22,7 @@ import app.nicecard.tavern.ChatPreviewAction
 import app.nicecard.tavern.chatPreviewActions
 import app.nicecard.tavern.ChatRequestPreview
 import app.nicecard.tavern.ChatDraft
+import app.nicecard.tavern.DraftAutosave
 import app.nicecard.tavern.PendingDraftImages
 import app.nicecard.tavern.QuickPhrase
 import app.nicecard.tavern.ChatImage
@@ -256,7 +257,7 @@ internal class DesktopTavern(
 ) {
     val state = MutableStateFlow(DesktopState())
     private val cardDownloads = CardDownloadClient()
-    private val drafts = DraftAutosave(scope, storage) {
+    private val drafts = DraftAutosave(scope, storage::readDraft, storage::writeDraft) {
         feedback(tr("Couldn’t save or read the draft.", "无法保存或读取草稿。"))
     }
     private var request: Job? = null
@@ -1264,9 +1265,7 @@ internal class DesktopTavern(
         if (session.summary.id != id || !session.summary.isArchived) return
         work(tr("Couldn’t delete this chat.", "无法删除此会话。")) {
             val cleaned = withContext(NonCancellable + Dispatchers.IO) {
-                val removed = storage.deleteArchived(id)
-                drafts.forget(id)
-                removed
+                drafts.discard(id) { storage.deleteArchived(id) }
             }
             state.update { current ->
                 current.copy(

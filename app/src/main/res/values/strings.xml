@@ -527,6 +527,7 @@
     <string name="archived_chats">Archived chats</string>
     <string name="no_archived_chats">No archived chats.</string>
     <string name="no_recent_chats">No chats in this list.</string>
+    <string name="error_chat_draft">Couldn’t read or save the chat draft.</string>
     <string name="chats_with_drafts">Has draft</string>
     <string name="no_chats_with_drafts">No chats with drafts in this view.</string>
     <string name="chat_archived">Chat archived.</string>

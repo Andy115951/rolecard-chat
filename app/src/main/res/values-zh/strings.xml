@@ -525,6 +525,7 @@
     <string name="archived_chats">已归档会话</string>
     <string name="no_archived_chats">还没有归档的会话。</string>
     <string name="no_recent_chats">会话列表为空。</string>
+    <string name="error_chat_draft">无法读取或保存会话草稿。</string>
     <string name="chats_with_drafts">有草稿</string>
     <string name="no_chats_with_drafts">当前没有带草稿的会话。</string>
     <string name="chat_archived">会话已归档。</string>

@@ -1,6 +1,7 @@
 package app.nicecard.tavern
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
@@ -18,7 +19,13 @@ import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
@@ -682,6 +689,8 @@ internal class ChatStorage(private val context: Context) {
     private val db = TavernDatabase.get(context)
     private val settings = context.getSharedPreferences("nicecard-settings", Context.MODE_PRIVATE)
     private val drafts = context.getSharedPreferences("nicecard-drafts", Context.MODE_PRIVATE)
+    private val draftWriter = draftWriter(drafts)
+    val draftWriteFailures: SharedFlow<Unit> get() = draftErrors
     private val readingPositions = context.getSharedPreferences("nicecard-reading-positions", Context.MODE_PRIVATE)
     private val cards = File(context.filesDir, "cards")
     private val restoredCardRoot = context.filesDir.toPath().resolve("restored-character-cards")
@@ -729,26 +738,28 @@ internal class ChatStorage(private val context: Context) {
         readingPositions.edit().putString(id, position?.encode()).apply()
     }
 
-    fun loadDraft(id: String, afterUserTurn: Int): ChatDraft? =
-        drafts.getString(id, null)?.let(ChatDraft::decode)?.takeIf { it.matches(afterUserTurn) }
+    fun loadDraft(id: String, afterUserTurn: Int): ChatDraft? = draftWriter.load(id, afterUserTurn)
 
     suspend fun chatsWithDrafts(conversations: List<Conversation>): Set<String> {
         val context = currentCoroutineContext()
-        val saved = drafts.all
+        val idsWithDrafts = draftWriter.pendingIds() + drafts.all.keys
         return buildSet {
             for (conversation in conversations) {
                 context.ensureActive()
                 val id = conversation.id
-                val draft = (saved[id] as? String)?.let(ChatDraft::decode) ?: continue
+                if (id !in idsWithDrafts) continue
+                val draft = draftWriter.readCurrent(id) ?: continue
                 if (draft.hasContent && draft.matches(dao.lastUserTurnIndex(id))) add(id)
             }
         }
     }
 
-    fun saveDraft(id: String, draft: ChatDraft, durable: Boolean = false) {
-        val edit = drafts.edit()
-        if (draft.isEmpty) edit.remove(id) else edit.putString(id, draft.encode())
-        if (durable) check(edit.commit()) else edit.apply()
+    fun queueDraft(id: String, draft: ChatDraft) = draftWriter.update(id, draft)
+
+    suspend fun commitDraft(id: String, draft: ChatDraft) = draftWriter.commit(id, draft)
+
+    fun flushDrafts() {
+        draftScope.launch { draftWriter.flush() }
     }
 
     // Non-PNG cards share the legacy storage suffix. Their bytes determine the export format.
@@ -772,9 +783,11 @@ internal class ChatStorage(private val context: Context) {
     suspend fun deleteArchived(id: String): Boolean = deletionLock.withLock {
         require(isConversationId(id))
         // Record cleanup before committing the database deletion so it can resume after a restart.
-        check(updatePendingDeletion(id, pending = true))
-        check(dao.deleteArchived(id) == 1)
-        cleanDeletedConversation(id)
+        draftWriter.discard(id) {
+            check(updatePendingDeletion(id, pending = true))
+            check(dao.deleteArchived(id) == 1)
+            cleanDeletedConversation(id)
+        }
     }
 
     suspend fun finishPendingDeletions() = deletionLock.withLock {
@@ -805,6 +818,23 @@ internal class ChatStorage(private val context: Context) {
     private companion object {
         const val PENDING_DELETIONS = "pending-deletions"
         val deletionLock = Mutex()
+        val draftScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val draftErrors = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        var processDraftWriter: DraftAutosave<String>? = null
+
+        @Synchronized
+        fun draftWriter(prefs: SharedPreferences): DraftAutosave<String> =
+            processDraftWriter ?: DraftAutosave<String>(
+                scope = draftScope,
+                read = { id -> prefs.getString(id, null)?.let(ChatDraft::decode) },
+                write = { id, draft ->
+                    val edit = prefs.edit()
+                    if (draft.isEmpty) edit.remove(id) else edit.putString(id, draft.encode())
+                    check(edit.commit())
+                },
+                intervalMs = 100,
+                onError = { draftErrors.tryEmit(Unit) },
+            ).also { processDraftWriter = it }
     }
 
     suspend fun create(

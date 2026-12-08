@@ -292,6 +292,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStop() {
+        tavern.flushDrafts()
+        super.onStop()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         receiveShare(intent)
