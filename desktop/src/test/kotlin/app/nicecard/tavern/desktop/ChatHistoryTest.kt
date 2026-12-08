@@ -80,7 +80,9 @@ class ChatHistoryTest {
                         optionsLabel = "Send options", addWithoutReplyLabel = "Add without reply", addWithoutReply = {},
                         draftEditorLabels = DraftEditorLabels(
                             expand = "Expand draft", title = "Edit draft", field = "Message",
-                            lengthWarning = "Draft too long", save = "Save draft", cancel = "Cancel",
+                            lengthWarning = "Draft too long", save = "Save draft", send = "Send", cancel = "Cancel",
+                            discardTitle = "Discard draft changes?", discardMessage = "Your earlier draft will be kept.",
+                            discard = "Discard changes", keepEditing = "Keep editing",
                         ),
                         draftReplyLabel = "Draft my reply", draftReply = null,
                         maxVisibleLines = if (compact) 2 else 4,

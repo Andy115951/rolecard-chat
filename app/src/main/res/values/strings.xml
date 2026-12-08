@@ -641,6 +641,14 @@
     <string name="expand_chat_draft">Expand draft</string>
     <string name="edit_chat_draft">Edit draft</string>
     <string name="save_chat_draft">Save draft</string>
+    <string name="discard_chat_draft_title">Discard draft changes?</string>
+    <string name="discard_chat_draft_message">The draft you had before opening the editor will be kept.</string>
+    <string name="discard_chat_draft">Discard changes</string>
+    <string name="keep_editing_chat_draft">Keep editing</string>
+    <plurals name="chat_draft_attachment_count">
+        <item quantity="one">%d attachment</item>
+        <item quantity="other">%d attachments</item>
+    </plurals>
     <string name="draft_my_reply">Draft my reply</string>
     <string name="reply_round">Let several characters reply</string>
     <string name="new_group_chat">New group chat</string>

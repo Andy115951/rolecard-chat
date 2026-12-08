@@ -137,31 +137,11 @@ fun ChatComposer(
     }
     val startMention = if (mentions?.speakers?.isAvailable == true) startSpeakerMention(draft) else null
     Column(
-        modifier.onPreviewKeyEvent { event ->
-            val key = event.key
-            val enter = key == Key.Enter || key == Key.NumPadEnter
-            val commandModifier = event.isCtrlPressed.xor(event.isMetaPressed)
-            val isCommand = commandModifier && !event.isAltPressed && !event.isShiftPressed
-            if (event.type == KeyEventType.KeyUp) {
-                return@onPreviewKeyEvent handledShortcuts.remove(key) || (enter && isCommand)
-            }
-            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-            if (key in handledShortcuts) return@onPreviewKeyEvent true
-            if (!isCommand) return@onPreviewKeyEvent false
-            when {
-                enter -> {
-                    handledShortcuts.add(key)
-                    if (inputFocused && canSubmit && !generating) onAction()
-                    true
-                }
-                key == Key.V && inputFocused -> {
-                    val pasted = enabled && image?.pasteFromKeyboard?.invoke() == true
-                    if (pasted) handledShortcuts.add(key)
-                    pasted
-                }
-                else -> false
-            }
-        },
+        modifier.chatComposerShortcuts(
+            handledShortcuts,
+            submit = { if (inputFocused && canSubmit && !generating) onAction() },
+            pasteImage = { inputFocused && enabled && image?.pasteFromKeyboard?.invoke() == true },
+        ),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         image?.progressLabel?.let { FileProgressLabel(it) }
@@ -260,12 +240,49 @@ fun ChatComposer(
         viewport = draftEditorViewport,
         properties = draftEditorProperties,
         enabled = enabled,
+        hasAttachments = image?.selected?.isNotEmpty() == true,
         dismiss = { editingDraft = false },
         save = {
             changeDraft(it)
             editingDraft = false
         },
+        send = if (sendActionsEnabled) ({ text ->
+            if (editingDraft) {
+                editingDraft = false
+                if (text != draft) changeDraft(text)
+                onAction()
+            }
+        }) else null,
     )
+}
+
+internal fun Modifier.chatComposerShortcuts(
+    handledShortcuts: MutableSet<Key>,
+    submit: () -> Unit,
+    pasteImage: (() -> Boolean)? = null,
+): Modifier = onPreviewKeyEvent { event ->
+    val key = event.key
+    val enter = key == Key.Enter || key == Key.NumPadEnter
+    val commandModifier = event.isCtrlPressed.xor(event.isMetaPressed)
+    val isCommand = commandModifier && !event.isAltPressed && !event.isShiftPressed
+    if (event.type == KeyEventType.KeyUp) {
+        return@onPreviewKeyEvent handledShortcuts.remove(key) || (enter && isCommand)
+    }
+    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+    if (key in handledShortcuts) return@onPreviewKeyEvent true
+    if (!isCommand) return@onPreviewKeyEvent false
+    when {
+        enter -> {
+            handledShortcuts.add(key)
+            submit()
+            true
+        }
+        key == Key.V && pasteImage?.invoke() == true -> {
+            handledShortcuts.add(key)
+            true
+        }
+        else -> false
+    }
 }
 
 @Composable

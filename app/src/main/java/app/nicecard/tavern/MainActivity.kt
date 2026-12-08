@@ -2312,7 +2312,15 @@ private fun ConversationScreen(
                     field = stringResource(R.string.message_label),
                     lengthWarning = stringResource(R.string.message_too_long, MAX_CHAT_DRAFT_LENGTH),
                     save = stringResource(R.string.save_chat_draft),
+                    send = stringResource(R.string.send),
                     cancel = stringResource(R.string.cancel),
+                    discardTitle = stringResource(R.string.discard_chat_draft_title),
+                    discardMessage = stringResource(R.string.discard_chat_draft_message),
+                    discard = stringResource(R.string.discard_chat_draft),
+                    keepEditing = stringResource(R.string.keep_editing_chat_draft),
+                    attachmentCount = state.draftImages.size.takeIf { it > 0 }?.let {
+                        pluralStringResource(R.plurals.chat_draft_attachment_count, it, it)
+                    },
                 ),
                 draftReplyLabel = stringResource(R.string.draft_my_reply),
                 draftReply = if (!hasModelHistory) null else {

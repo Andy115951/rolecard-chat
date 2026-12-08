@@ -639,6 +639,13 @@
     <string name="expand_chat_draft">展开草稿</string>
     <string name="edit_chat_draft">编辑草稿</string>
     <string name="save_chat_draft">保存草稿</string>
+    <string name="discard_chat_draft_title">放弃草稿改动？</string>
+    <string name="discard_chat_draft_message">展开编辑器之前的草稿会保留。</string>
+    <string name="discard_chat_draft">放弃改动</string>
+    <string name="keep_editing_chat_draft">继续编辑</string>
+    <plurals name="chat_draft_attachment_count">
+        <item quantity="other">%d 个附件</item>
+    </plurals>
     <string name="draft_my_reply">帮我起草回复</string>
     <string name="reply_round">让多位角色回复</string>
     <string name="new_group_chat">新建群聊</string>

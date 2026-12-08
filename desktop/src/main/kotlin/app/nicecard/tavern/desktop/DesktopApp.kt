@@ -1900,7 +1900,15 @@ private fun ColumnScope.ChatPane(
                 field = tr("Message", "消息"),
                 lengthWarning = messageLengthWarning(),
                 save = tr("Save draft", "保存草稿"),
+                send = tr("Send", "发送"),
                 cancel = tr("Cancel", "取消"),
+                discardTitle = tr("Discard draft changes?", "放弃草稿改动？"),
+                discardMessage = tr("The draft you had before opening the editor will be kept.", "展开编辑器之前的草稿会保留。"),
+                discard = tr("Discard changes", "放弃改动"),
+                keepEditing = tr("Keep editing", "继续编辑"),
+                attachmentCount = state.draftImages.size.takeIf { it > 0 }?.let {
+                    tr(if (it == 1) "1 attachment" else "$it attachments", "$it 个附件")
+                },
             ),
             draftReplyLabel = tr("Draft my reply", "帮我起草回复"),
             draftReply = if (!hasModelHistory) null else {
