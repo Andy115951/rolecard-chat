@@ -327,8 +327,9 @@ internal fun <I, M> conversationMessageMatches(
     search: suspend (List<I>, String) -> Map<I, MessageSearchMatch<M>>,
 ): Result<Map<I, MessageSearchMatch<M>>>? {
     if (term.isEmpty() || ids.isEmpty()) return Result.success(emptyMap())
-    return key(term, ids, revision) {
-        val result by produceState<Result<Map<I, MessageSearchMatch<M>>>?>(null) {
+    val candidates = remember(ids) { ids.toSet() }
+    return key(term, candidates) {
+        val result by produceState<Result<Map<I, MessageSearchMatch<M>>>?>(null, revision) {
             delay(200)
             value = try {
                 Result.success(search(ids, term))

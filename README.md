@@ -202,6 +202,8 @@ When the conversation list has chats, **New chat** and **Characters** sit above 
 
 Search the conversation list by title or message text. A matching conversation shows its newest matching message and opens at that message. Search from the main list to include archived chats. They are marked and grouped after regular results. Open **Archived** to limit the search to archived chats. Free chats use a short excerpt of the first message you send as their default title.
 
+Open a conversation and use **Back** on Android or **Chats** in a narrow Mac window to return to the same place in the list. If you opened it from search, the query and matches stay available. Changing the query or a filter takes you to the start of the new list.
+
 Open the **⋯** menu beside a chat to rename, pin, unpin, or archive it directly from the list. Pinning keeps the conversation above your other chats. The menu also works in search results and offers **Move to chats** for archived conversations.
 
 Choose **⋯ → Move to group** to organize a conversation by story or project. Select an existing group or type a new name and save it. To remove the assignment, choose **No group**. Once a group exists, **Chat groups** filters the list and message search, including in **Archived**. Story branches inherit their source chat's group. Full and selected-chat library ZIPs preserve groups using library format version 8.

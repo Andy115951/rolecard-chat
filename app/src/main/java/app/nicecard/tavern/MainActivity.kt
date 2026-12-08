@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -448,6 +449,24 @@ private fun Tavern(
     var archivedOnly by rememberSaveable { mutableStateOf(false) }
     var draftsOnly by rememberSaveable { mutableStateOf(false) }
     var groupFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    val groups = remember(state.conversations) { conversationGroupNames(state.conversations.map(Conversation::chatGroup)) }
+    val selectedGroup = groupFilter?.takeIf { it.isEmpty() || groups.any { group -> matchesConversationGroup(group, it) } }
+    LaunchedEffect(groupFilter, selectedGroup, state.conversations.isNotEmpty()) {
+        if (state.conversations.isNotEmpty() && groupFilter != selectedGroup) groupFilter = selectedGroup
+    }
+    val term = search.trim()
+    val searching = term.isNotEmpty()
+    val scopedChats = remember(state.conversations, archivedOnly, searching, selectedGroup) {
+        conversationSearchCandidates(
+            state.conversations, archivedOnly, searching, Conversation::isArchived, Conversation::isPinned,
+        ).filter { matchesConversationGroup(it.chatGroup, selectedGroup) }
+    }
+    val conversations = remember(scopedChats, draftsOnly, state.draftChats) {
+        if (draftsOnly) scopedChats.filter { it.id in state.draftChats } else scopedChats
+    }
+    val ids = remember(conversations) { conversations.map { it.id } }
+    val results = conversationMessageMatches(term, ids, conversations, tavern::findConversationMessages)
+    val conversationList = key(term, archivedOnly, selectedGroup, draftsOnly) { rememberLazyListState() }
     var showCreateCharacter by rememberSaveable { mutableStateOf(false) }
     val readyForShare = !state.working && !state.streaming && !state.showConnection &&
         state.imported == null && state.libraryRestore == null && state.chatImportResult == null && !showCreateCharacter
@@ -594,7 +613,7 @@ private fun Tavern(
                 { showArchive(!archivedOnly) },
                 search,
                 { search = it },
-                groupFilter,
+                selectedGroup,
                 { groupFilter = it },
                 draftsOnly,
                 { draftsOnly = it },
@@ -609,6 +628,11 @@ private fun Tavern(
                 pickLibraryHistory = { character -> pickHistory(character.source?.id, character.id) },
                 exportLibraryCard = ::exportLibraryCard,
                 tavern = tavern,
+                groups = groups,
+                listState = conversationList,
+                scopedChats = scopedChats,
+                conversations = conversations,
+                results = results,
             )
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
@@ -831,7 +855,7 @@ private fun HomeScreen(
     toggleArchived: () -> Unit,
     search: String,
     changeSearch: (String) -> Unit,
-    groupFilter: String?,
+    selectedGroup: String?,
     changeGroupFilter: (String?) -> Unit,
     draftsOnly: Boolean,
     changeDraftFilter: (Boolean) -> Unit,
@@ -843,15 +867,15 @@ private fun HomeScreen(
     pickLibraryHistory: (LibraryCharacter<Conversation>) -> Unit,
     exportLibraryCard: (LibraryCharacter<Conversation>) -> Unit,
     tavern: TavernViewModel,
+    groups: List<String>,
+    listState: LazyListState,
+    scopedChats: List<Conversation>,
+    conversations: List<Conversation>,
+    results: Result<Map<String, MessageSearchMatch<Long>>>?,
 ) {
     var renameId by rememberSaveable { mutableStateOf<String?>(null) }
     var moveToGroupId by rememberSaveable { mutableStateOf<String?>(null) }
     var groupToolsOpen by rememberSaveable { mutableStateOf(false) }
-    val groups = remember(state.conversations) { conversationGroupNames(state.conversations.map(Conversation::chatGroup)) }
-    val selectedGroup = groupFilter?.takeIf { it.isEmpty() || groups.any { group -> matchesConversationGroup(group, it) } }
-    LaunchedEffect(groupFilter, selectedGroup, state.conversations.isNotEmpty()) {
-        if (state.conversations.isNotEmpty() && groupFilter != selectedGroup) changeGroupFilter(selectedGroup)
-    }
     val groupLabels = chatGroupLabels()
     var characterLibraryOpen by rememberSaveable { mutableStateOf(false) }
     var newGroupOpen by rememberSaveable { mutableStateOf(false) }
@@ -937,19 +961,9 @@ private fun HomeScreen(
             val fallback = stringResource(R.string.plain_chat)
             val term = search.trim()
             val searching = term.isNotEmpty()
-            val scopedChats = remember(state.conversations, archivedOnly, searching, selectedGroup) {
-                conversationSearchCandidates(
-                    state.conversations, archivedOnly, searching, Conversation::isArchived, Conversation::isPinned,
-                ).filter { matchesConversationGroup(it.chatGroup, selectedGroup) }
-            }
-            val conversations = remember(scopedChats, draftsOnly, state.draftChats) {
-                if (draftsOnly) scopedChats.filter { it.id in state.draftChats } else scopedChats
-            }
-            val ids = remember(conversations) { conversations.map { it.id } }
-            val results = conversationMessageMatches(term, ids, search = tavern::findConversationMessages)
             val messageMatches = results?.getOrNull().orEmpty()
-            val matching = conversations.filter {
-                it.id in messageMatches || it.title.ifBlank { fallback }.contains(term, ignoreCase = true)
+            val matching = remember(conversations, messageMatches, term, fallback) {
+                conversations.filter { it.id in messageMatches || it.title.ifBlank { fallback }.contains(term, ignoreCase = true) }
             }
             val groupChat = stringResource(R.string.new_group_chat)
             val create = stringResource(R.string.create_character)
@@ -993,6 +1007,7 @@ private fun HomeScreen(
                 Modifier.weight(1f).padding(horizontal = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
+                state = listState,
             ) {
                 if (compactHeight) item { actions(Modifier) }
                 item {

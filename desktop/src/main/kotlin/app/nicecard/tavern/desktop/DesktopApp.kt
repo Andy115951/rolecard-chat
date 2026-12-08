@@ -369,6 +369,23 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState, replyText: 
     var search by remember { mutableStateOf("") }
     var archivedOnly by remember { mutableStateOf(false) }
     var draftsOnly by remember { mutableStateOf(false) }
+    val term = search.trim()
+    val searching = term.isNotEmpty()
+    val scopedChats = remember(state.sessions, archivedOnly, searching, selectedGroup) {
+        conversationSearchCandidates(
+            state.sessions, archivedOnly, searching, SessionSummary::isArchived, SessionSummary::isPinned,
+        ).filter { matchesConversationGroup(it.chatGroup, selectedGroup) }
+    }
+    val conversations = remember(scopedChats, draftsOnly, state.draftChats) {
+        if (draftsOnly) scopedChats.filter { it.id in state.draftChats } else scopedChats
+    }
+    val ids = remember(conversations) { conversations.map { it.id } }
+    val results = conversationMessageMatches(term, ids, conversations, tavern::findConversationMessages)
+    val messageMatches = results?.getOrNull().orEmpty()
+    val matching = remember(conversations, messageMatches, term) {
+        conversations.filter { it.id in messageMatches || sessionTitle(it).contains(term, ignoreCase = true) }
+    }
+    val conversationList = key(term, archivedOnly, selectedGroup, draftsOnly) { rememberLazyListState() }
     var showCreateCharacter by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val libraryInputError = state.feedback in listOf(pasteCardError(), cardDownloadError(), downloadedCardError())
@@ -638,13 +655,6 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState, replyText: 
                     }
                     if (!wide && state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     HorizontalDivider()
-                    val term = search.trim()
-                    val searching = term.isNotEmpty()
-                    val scopedChats = remember(state.sessions, archivedOnly, searching, selectedGroup) {
-                        conversationSearchCandidates(
-                            state.sessions, archivedOnly, searching, SessionSummary::isArchived, SessionSummary::isPinned,
-                        ).filter { matchesConversationGroup(it.chatGroup, selectedGroup) }
-                    }
                     if (state.sessions.isNotEmpty() && (!archivedOnly || state.sessions.any { it.isArchived })) {
                         ConversationSearchField(search, { search = it }, tr("Search chats and messages", "搜索会话和消息"), tr("Clear", "清除"))
                     }
@@ -665,16 +675,11 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState, replyText: 
                             enabled = state.canSwitchChats,
                         )
                     }
-                    val conversations = remember(scopedChats, draftsOnly, state.draftChats) {
-                        if (draftsOnly) scopedChats.filter { it.id in state.draftChats } else scopedChats
-                    }
-                    val ids = remember(conversations) { conversations.map { it.id } }
-                    val results = conversationMessageMatches(term, ids, conversations, tavern::findConversationMessages)
-                    val messageMatches = results?.getOrNull().orEmpty()
-                    val matching = conversations.filter {
-                        it.id in messageMatches || sessionTitle(it).contains(term, ignoreCase = true)
-                    }
-                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyColumn(
+                        Modifier.weight(1f),
+                        state = conversationList,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         if (results == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                         if (results?.isFailure == true) item {
                             Text(tr("Couldn’t search messages.", "无法搜索消息。"), color = MaterialTheme.colorScheme.error)
