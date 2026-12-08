@@ -151,6 +151,7 @@ import app.nicecard.tavern.ui.ChatHistory
 import app.nicecard.tavern.ui.BackgroundReplyButton
 import app.nicecard.tavern.ui.CompactChatHeight
 import app.nicecard.tavern.ui.StreamingReply
+import app.nicecard.tavern.ui.StreamingReplyKey
 import app.nicecard.tavern.ui.rememberChatDisplayState
 import app.nicecard.tavern.ChatImportIssue
 import app.nicecard.tavern.ui.ChatImportResultDialog
@@ -1595,6 +1596,7 @@ private fun ColumnScope.ChatPane(
     ChatHistory(
         state = messageList,
         showJumpToLatest = activeSearch.isEmpty(),
+        latestReplyKey = turns.lastIndex.takeIf { turns.lastOrNull()?.role == "assistant" },
         sendingOrReplying = generating || state.committingMessage,
         messageCount = turns.size,
         recordReadingPosition = !state.busy,
@@ -1604,7 +1606,7 @@ private fun ColumnScope.ChatPane(
         modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = if (compactHeight) 4.dp else 12.dp),
     ) {
         if (generating) {
-            item(key = "stream") {
+            item(key = StreamingReplyKey) {
                 StreamingReply(
                     replyText,
                     speaker = state.replyingSpeaker ?: assistant,

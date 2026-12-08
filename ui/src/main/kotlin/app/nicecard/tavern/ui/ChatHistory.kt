@@ -77,12 +77,14 @@ internal fun ChatHistory(
     verticalArrangement: Arrangement.Vertical,
     modifier: Modifier = Modifier,
     showJumpToLatest: Boolean = true,
+    latestReplyKey: Number? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val markdown = remember(state) { ChatMarkdownCache() }
     val thumbnails = remember(state) { ChatThumbnailCache() }
     val currentMessageCount by rememberUpdatedState(messageCount)
+    val currentReplyKey by rememberUpdatedState(latestReplyKey)
     val savePosition by rememberUpdatedState(saveReadingPosition)
     LaunchedEffect(state, recordReadingPosition) {
         if (!recordReadingPosition) return@LaunchedEffect
@@ -96,6 +98,32 @@ internal fun ChatHistory(
             // The newest edge and the temporary streaming row use string keys.
             key?.takeIf { count > 0 }?.let { ChatReadingPosition(it, offset, count) }
         }.distinctUntilChanged().collect { savePosition(it) }
+    }
+    LaunchedEffect(state) {
+        var previous: ReplyReadingFrame? = null
+        snapshotFlow {
+            if (state.isScrollInProgress || !state.canScrollBackward) return@snapshotFlow null
+            val layout = state.layoutInfo
+            val row = layout.visibleItemsInfo.firstOrNull { it.index == state.firstVisibleItemIndex }
+                ?: return@snapshotFlow null
+            val savedKey = currentReplyKey
+            if (row.key != StreamingReplyKey && row.key != savedKey) return@snapshotFlow null
+            ReplyReadingFrame(row.key, row.index, row.size, state.firstVisibleItemScrollOffset, layout.viewportSize.width, savedKey)
+        }.collect { frame ->
+            val before = previous
+            previous = frame
+            if (before == null || frame == null || state.isScrollInProgress) return@collect
+            val sameReply = before.key == frame.key || before.key == StreamingReplyKey && frame.key == frame.savedKey
+            if (!sameReply || before.width != frame.width || before.offset != frame.offset || before.height == frame.height) {
+                return@collect
+            }
+            // Reverse layout measures from the bottom. Keep the same point relative to the top of the reply.
+            val adjusted = (frame.offset + frame.height - before.height).coerceAtLeast(0)
+            if (adjusted != frame.offset) {
+                previous = frame.copy(offset = adjusted)
+                state.requestScrollToItem(frame.index, adjusted)
+            }
+        }
     }
     var wasReplying by remember(state) { mutableStateOf(sendingOrReplying) }
     LaunchedEffect(state, sendingOrReplying) {
@@ -129,3 +157,14 @@ internal fun ChatHistory(
         }
     }
 }
+
+internal const val StreamingReplyKey = "stream"
+
+private data class ReplyReadingFrame(
+    val key: Any,
+    val index: Int,
+    val height: Int,
+    val offset: Int,
+    val width: Int,
+    val savedKey: Number?,
+)

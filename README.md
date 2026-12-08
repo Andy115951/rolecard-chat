@@ -216,6 +216,8 @@ In a conversation, choose **More → Find in chat** to search message text. Whil
 
 While a reply is generating, open another conversation to read, search or write a draft. Use **Replying in …** to return to the original chat. Only one reply generates at a time, and the reply is saved in the chat that requested it.
 
+When you scroll up within a long reply that is still generating, the chat holds your reading position as more text arrives. At the bottom, it follows the ongoing reply.
+
 Each chat remembers where you stopped reading on this device. Reopen the chat to continue there, or choose **Jump to latest** to reopen at the end next time. Opening a message match from the chat list takes you straight to that message.
 
 Use **More → Archive chat** to move a conversation out of the main list. Open **Archived** to find and continue it, or choose **More → Move to chats** to bring it back. A pinned chat stays pinned when you archive it or move it back. An imported ZIP opens as a regular chat.

@@ -28,6 +28,7 @@ import app.nicecard.tavern.ui.ChatHistory
 import app.nicecard.tavern.ui.ChatMarkdownCache
 import app.nicecard.tavern.ui.ChatModelLabels
 import app.nicecard.tavern.ui.ChatModelPicker
+import app.nicecard.tavern.ui.StreamingReplyKey
 import app.nicecard.tavern.ui.rememberChatDisplayState
 import app.nicecard.tavern.ui.rememberMessageBlocks
 import kotlinx.coroutines.Dispatchers
@@ -189,7 +190,7 @@ class ChatHistoryTest {
                     jumpLabel = "Jump to latest",
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    if (screen.reply != null) item(key = "stream") {
+                    if (screen.reply != null) item(key = StreamingReplyKey) {
                         val current = display.replyText.value
                         Text(current)
                         SideEffect { renderedReply = current }
@@ -218,8 +219,59 @@ class ChatHistoryTest {
 
             frame.value = frame.value.copy(reply = null)
             draw()
-            assertTrue(list.layoutInfo.visibleItemsInfo.none { it.key == "stream" })
+            assertTrue(list.layoutInfo.visibleItemsInfo.none { it.key == StreamingReplyKey })
             assertEquals("Fictional unsent draft", drafts.last())
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test
+    fun textAppendingBelowTheViewportKeepsTheCurrentPartOfAStreamedReplyInPlace() {
+        val list = LazyListState(firstVisibleItemIndex = 1, firstVisibleItemScrollOffset = 650)
+        var replyHeight by mutableStateOf(2_400)
+        var streaming by mutableStateOf(true)
+        val scene = ImageComposeScene(400, 600, coroutineContext = Dispatchers.Unconfined) {
+            MaterialTheme {
+                ChatHistory(
+                    state = list, sendingOrReplying = streaming, messageCount = if (streaming) 1 else 2, recordReadingPosition = false,
+                    saveReadingPosition = {}, jumpLabel = "Jump to latest", verticalArrangement = Arrangement.spacedBy(12.dp),
+                    latestReplyKey = 1.takeUnless { streaming },
+                ) {
+                    item(key = if (streaming) StreamingReplyKey else 1) { Box(Modifier.height(replyHeight.dp)) }
+                    item(key = 0) { Text("Fictional question", Modifier.height(48.dp)) }
+                }
+            }
+        }
+        fun draw() = repeat(5) { scene.render().close() }
+        fun distanceFromTop(): Int {
+            val row = list.layoutInfo.visibleItemsInfo.single { it.index == list.firstVisibleItemIndex }
+            assertEquals(if (streaming) StreamingReplyKey else 1, row.key)
+            return row.size - list.firstVisibleItemScrollOffset
+        }
+
+        try {
+            draw()
+            val readingPoint = distanceFromTop()
+            replyHeight += 180
+            draw()
+            assertEquals(readingPoint, distanceFromTop())
+
+            streaming = false
+            replyHeight -= 96
+            draw()
+            assertEquals(readingPoint, distanceFromTop())
+            replyHeight += 36
+            draw()
+            assertEquals(readingPoint, distanceFromTop())
+
+            list.requestScrollToItem(0)
+            streaming = true
+            draw()
+            replyHeight += 320
+            draw()
+            assertEquals(0, list.firstVisibleItemIndex)
+            assertFalse(list.canScrollBackward)
         } finally {
             scene.close()
         }
@@ -245,7 +297,7 @@ class ChatHistoryTest {
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     partial?.let { reply ->
-                        item(key = "stream") { Text(reply) }
+                        item(key = StreamingReplyKey) { Text(reply) }
                     }
                     items(count, key = { count - it - 1 }) { reversedIndex ->
                         Text("Message ${count - reversedIndex}", Modifier.height(48.dp))
