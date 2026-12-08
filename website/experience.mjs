@@ -1,4 +1,4 @@
-export const roadmapAssets = [
+export const experienceAssets = [
   'assets/preview-reading.webp',
   'assets/preview-template.webp',
   'assets/preview-chapter.webp',
@@ -6,12 +6,12 @@ export const roadmapAssets = [
   'assets/preview-backup.webp',
 ]
 
-const roadmap = {
+const experience = {
   'zh-CN': {
-    title: '开发路线图',
-    intro: '从读完一段长回复，到把一个世界留在身边。先看看这些规划中的界面会是什么样。',
-    concept: '概念效果图 · 规划中',
-    plans: {
+    title: '罗卡体验',
+    intro: '从一张开局卡到一段长故事。调调阅读字号，或用一句台词看看世界书如何回应。',
+    concept: '网页概念演示',
+    concepts: {
       reading: {
         title: '阅读设置',
         detail: '字号和行距由你调。长段回复也可以按自己的节奏慢慢读。',
@@ -24,7 +24,7 @@ const roadmap = {
       },
       template: {
         title: '一键开局模板',
-        detail: '角色阵容、玩家身份、世界书和模型一起保存，下一次开场从这里开始。',
+        detail: '一张开局卡，把角色阵容、玩家身份、世界书和模型摆在一起。',
         preview: '开局模板',
         name: '雾港灯塔',
         subtitle: '退潮之后，旧港露出了一条新路。',
@@ -32,7 +32,7 @@ const roadmap = {
       },
       chapter: {
         title: '章节与剧情回顾',
-        detail: '给长聊标记章节，续写前回顾发生过的事、人物关系和还没解开的线索。',
+        detail: '翻看故事章节，把发生过的事、人物关系和待解线索接起来。',
         preview: '故事章节',
         chapters: ['雨夜相遇', '退潮后的门', '灯塔来信'],
         recap: '续写前回顾',
@@ -54,7 +54,7 @@ const roadmap = {
       },
       backup: {
         title: '加密自动备份',
-        detail: '定期保留多个加密版本，恢复前先看看里面有哪些聊天、角色卡和世界书。',
+        detail: '看看一份加密备份的历史版本，以及收藏在里面的聊天、角色卡和世界书。',
         preview: '备份历史',
         encrypted: '已加密',
         versions: [['今天 · 20:30', '包含最近的会话'], ['昨天 · 20:30', '上一个版本']],
@@ -63,10 +63,10 @@ const roadmap = {
     },
   },
   en: {
-    title: 'Development roadmap',
-    intro: 'From settling into a long read to keeping a whole story world close. Preview what these planned features could look like.',
-    concept: 'Planned concept',
-    plans: {
+    title: 'Explore the Tavern',
+    intro: 'From the first scene to a story worth keeping. Try the reading controls or see how a sample line triggers a world book.',
+    concept: 'Website concept demos',
+    concepts: {
       reading: {
         title: 'Reading settings',
         detail: 'Read long replies at your own pace with adjustable message text size and line spacing.',
@@ -79,7 +79,7 @@ const roadmap = {
       },
       template: {
         title: 'Reusable opening templates',
-        detail: 'Save the cast, player role, lorebooks, and model together to reuse them in your next opening.',
+        detail: 'See the whole setup on one opening card, from the cast and player role to the lorebooks and model.',
         preview: 'Opening template',
         name: 'The Fog Harbor Lighthouse',
         subtitle: 'At low tide, a new path appears in the old harbor.',
@@ -87,7 +87,7 @@ const roadmap = {
       },
       chapter: {
         title: 'Chapters & story recaps',
-        detail: 'Mark chapters and revisit events, relationships, and loose ends before continuing a long conversation.',
+        detail: 'Revisit story chapters and pick up the events, relationships, and loose ends that matter.',
         preview: 'Story chapters',
         chapters: ['A rainy meeting', 'The door at low tide', 'A letter from the lighthouse'],
         recap: 'Before we continue',
@@ -109,7 +109,7 @@ const roadmap = {
       },
       backup: {
         title: 'Encrypted automatic backups',
-        detail: 'Keep several encrypted versions on a schedule. Preview the chats, cards, and lorebooks before restoring.',
+        detail: 'Explore the version history of an encrypted backup and see the chats, cards, and lorebooks it contains.',
         preview: 'Backup history',
         encrypted: 'Encrypted',
         versions: [['Today · 8:30 pm', 'Includes recent chats'], ['Yesterday · 8:30 pm', 'Previous version']],
@@ -174,17 +174,18 @@ const previews = {
   backup: previewBackup,
 }
 
-export function renderRoadmap(language, asset, e) {
-  const content = roadmap[language]
-  return `<section class="roadmap section" id="roadmap" aria-labelledby="roadmap-title">
+export function renderExperience(language, asset, e) {
+  const content = experience[language]
+  return `<section class="experience section" id="experience" aria-labelledby="experience-title">
+    <span id="roadmap" class="experience-anchor" aria-hidden="true"></span>
     <div class="shell">
-      <div class="roadmap-heading">
-        <h2 id="roadmap-title">${e(content.title)}</h2>
+      <div class="experience-heading">
+        <div><p class="experience-caption">${e(content.concept)}</p><h2 id="experience-title">${e(content.title)}</h2></div>
         <p>${e(content.intro)}</p>
       </div>
-      <div class="roadmap-gallery">
-        ${Object.entries(content.plans).map(([type, plan]) => `<article class="roadmap-card concept-${type}" aria-labelledby="concept-${type}-title">
-          <header class="roadmap-card-copy">
+      <div class="experience-gallery">
+        ${Object.entries(content.concepts).map(([type, plan]) => `<article class="experience-card concept-${type}" aria-labelledby="concept-${type}-title">
+          <header class="experience-card-copy">
             <h3 id="concept-${type}-title">${e(plan.title)}</h3>
             <p>${e(plan.detail)}</p>
           </header>
@@ -194,7 +195,6 @@ export function renderRoadmap(language, asset, e) {
               <div class="concept-title"><span aria-hidden="true"></span><strong>${e(plan.preview)}</strong></div>
               ${previews[type](plan, e)}
             </div>
-            <figcaption>${e(content.concept)}</figcaption>
           </figure>
         </article>`).join('\n        ')}
       </div>

@@ -333,20 +333,32 @@ h1 em { color: var(--amber); font-style: normal; }
 .scene-fields { display: grid; gap: 7px; }
 .scene-fields div { grid-template-columns: minmax(94px, .42fr) minmax(0, 1fr); }
 
-.roadmap {
+.experience {
+  position: relative;
   padding-block: clamp(55px, 7vw, 105px);
   background: radial-gradient(ellipse at 92% 4%, #f4ddd1 0%, transparent 56%), var(--paper);
 }
-.roadmap-heading {
+.experience-anchor { position: absolute; inset: 0 auto auto 0; scroll-margin-top: 20px; }
+.experience-heading {
   display: grid;
   grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr);
   align-items: end;
   gap: 12px 32px;
   margin-bottom: 32px;
 }
-.roadmap-heading p { max-width: 42ch; color: var(--muted); line-height: 1.75; }
-.roadmap-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.roadmap-card {
+.experience-heading > p { max-width: 42ch; color: var(--muted); line-height: 1.75; }
+.experience-caption {
+  width: fit-content;
+  margin-bottom: 9px;
+  padding: 3px 8px;
+  border: 1px solid #d8b5ae;
+  border-radius: 5px;
+  color: var(--wine);
+  font-size: .74rem;
+  font-weight: 650;
+}
+.experience-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.experience-card {
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -355,10 +367,10 @@ h1 em { color: var(--amber); font-style: normal; }
   border-radius: 15px;
   background: #fbf3ec;
 }
-.roadmap-card-copy { padding: 19px 21px 17px; }
-.roadmap-card h3 { font-family: var(--serif); font-size: clamp(1.25rem, 2.1vw, 1.65rem); line-height: 1.28; }
-.roadmap-card-copy p { max-width: 55ch; margin-top: 6px; color: var(--muted); font-size: .93rem; line-height: 1.65; }
-.roadmap-card.concept-reading {
+.experience-card-copy { padding: 19px 21px 17px; }
+.experience-card h3 { font-family: var(--serif); font-size: clamp(1.25rem, 2.1vw, 1.65rem); line-height: 1.28; }
+.experience-card-copy p { max-width: 55ch; margin-top: 6px; color: var(--muted); font-size: .93rem; line-height: 1.65; }
+.experience-card.concept-reading {
   grid-column: 1 / -1;
   display: grid;
   grid-template-columns: minmax(0, .65fr) minmax(0, 1.35fr);
@@ -367,9 +379,9 @@ h1 em { color: var(--amber); font-style: normal; }
   border-color: #68424d;
   color: var(--night-ink);
 }
-.concept-reading .roadmap-card-copy { padding: clamp(22px, 4.3vw, 58px); }
-.concept-reading .roadmap-card-copy h3 { color: var(--amber); font-size: clamp(1.85rem, 4vw, 3.4rem); }
-.concept-reading .roadmap-card-copy p { color: var(--night-muted); margin-top: 13px; }
+.concept-reading .experience-card-copy { padding: clamp(22px, 4.3vw, 58px); }
+.concept-reading .experience-card-copy h3 { color: var(--amber); font-size: clamp(1.85rem, 4vw, 3.4rem); }
+.concept-reading .experience-card-copy p { color: var(--night-muted); margin-top: 13px; }
 .concept-art {
   --concept-accent: #f4c0a3;
   position: relative;
@@ -381,7 +393,7 @@ h1 em { color: var(--amber); font-style: normal; }
   min-width: 0;
   min-height: 310px;
   margin: 0;
-  padding: 27px 19px 48px;
+  padding: 27px 19px;
   background: #21191f;
   color: var(--night-ink);
 }
@@ -393,24 +405,12 @@ h1 em { color: var(--amber); font-style: normal; }
 .concept-art img, .concept-art::after { position: absolute; inset: 0; width: 100%; height: 100%; }
 .concept-art img { z-index: -2; object-fit: cover; object-position: right center; transition: transform .38s ease-out; }
 @media (hover: hover) {
-  .roadmap-card:hover .concept-art img { transform: scale(1.035); }
+  .experience-card:hover .concept-art img { transform: scale(1.035); }
 }
 .concept-art::after {
   content: "";
   z-index: -1;
   background: linear-gradient(90deg, #21181ece, #21181e1a 87%), linear-gradient(0deg, #1f171dc0, transparent 44%);
-}
-.concept-art figcaption {
-  position: absolute;
-  right: 13px;
-  bottom: 11px;
-  padding: 4px 9px;
-  border: 1px solid #cb9f9173;
-  border-radius: 5px;
-  background: #2a1d24e8;
-  color: #f9e0cf;
-  font-size: .69rem;
-  line-height: 1.4;
 }
 .concept-window {
   width: min(81%, 380px);
@@ -569,12 +569,12 @@ footer p { font-size: .85rem; margin-top: 4px; }
   .hero-grid { grid-template-columns: minmax(0, 1fr); gap: 32px; padding-block: 45px 39px; }
   h1 { font-size: clamp(3.15rem, 8.5vw, 4.8rem); }
   .hero-intro { margin-top: 19px; }
-  .journey-heading, .roadmap-heading, .roadmap-card.concept-reading { grid-template-columns: minmax(0, 1fr); }
+  .journey-heading, .experience-heading, .experience-card.concept-reading { grid-template-columns: minmax(0, 1fr); }
   .journey-panel { grid-template-columns: minmax(0, 1fr); min-height: 0; }
   .journey-copy p { max-width: 50ch; }
-  .roadmap-gallery { grid-template-columns: minmax(0, 1fr); }
+  .experience-gallery { grid-template-columns: minmax(0, 1fr); }
   .concept-art, .concept-reading .concept-art { min-height: 316px; }
-  .concept-reading .roadmap-card-copy { padding: 20px 22px; }
+  .concept-reading .experience-card-copy { padding: 20px 22px; }
   .hero-actions { margin-top: 22px; }
   .stage { min-height: 408px; }
   .features { padding-block: 56px 53px; }
@@ -599,7 +599,7 @@ footer p { font-size: .85rem; margin-top: 4px; }
   .scene-fields div { grid-template-columns: minmax(0, 1fr); gap: 3px; }
   .scene-transfer { grid-template-columns: minmax(0, 1fr); }
   .scene-arrow { justify-self: center; transform: rotate(90deg); }
-  .concept-art, .concept-reading .concept-art { padding: 96px 12px 44px; }
+  .concept-art, .concept-reading .concept-art { padding: 96px 12px 24px; }
   .concept-window, .concept-reading .concept-window { width: min(100%, 360px); }
   .concept-options button, .concept-input button { min-height: 44px; }
   .concept-art img { object-position: 88% center; }
@@ -621,7 +621,7 @@ footer p { font-size: .85rem; margin-top: 4px; }
   .faq-grid { gap: 16px; }
 }
 @media (max-width: 365px) {
-  .nav-roadmap { display: none; }
+  .nav-experience { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

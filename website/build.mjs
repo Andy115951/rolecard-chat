@@ -3,12 +3,12 @@ import { cp, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { journeyFor, renderShowcase } from './journey.mjs'
-import { renderRoadmap, roadmapAssets } from './roadmap.mjs'
+import { renderExperience, experienceAssets } from './experience.mjs'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 const output = resolve(process.argv[2] ?? resolve(root, 'dist'))
 const project = 'https://github.com/Andy115951/rolecard-chat'
-const assetNames = ['styles.css', 'demo.js', 'assets/icon.png', 'assets/tavern-night.webp', ...roadmapAssets]
+const assetNames = ['styles.css', 'demo.js', 'assets/icon.png', 'assets/tavern-night.webp', ...experienceAssets]
 const assetVersions = new Map(await Promise.all(assetNames.map(async name => {
   const contents = await readFile(resolve(root, 'public', name))
   if (!contents.length) throw new Error(`Empty site asset: ${name}`)
@@ -120,7 +120,7 @@ function render(t) {
       </a>
       <nav aria-label="${e(t.navLabel)}">
         <a class="nav-features" href="#features">${e(t.features)}</a>
-        <a class="nav-roadmap" href="#roadmap">${e(story.nav)}</a>
+        <a class="nav-experience" href="#experience">${e(story.nav)}</a>
         <a class="nav-releases" href="#get">${e(t.get)}</a>
         <a class="language" href="${t.otherPath}" lang="${t.lang === 'en' ? 'zh-CN' : 'en'}">${e(t.otherLabel)}</a>
       </nav>
@@ -175,7 +175,7 @@ function render(t) {
       </div>
     </section>
     ${renderShowcase(story, e)}
-    ${renderRoadmap(t.lang, asset, e)}
+    ${renderExperience(t.lang, asset, e)}
     <section class="download section" id="get" aria-labelledby="get-title">
       <div class="shell download-panel">
         <div>

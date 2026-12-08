@@ -1,6 +1,6 @@
 const journey = {
   'zh-CN': {
-    nav: '路线图',
+    nav: '体验预览',
     jump: '查看功能演示',
     title: '从开场到续写。',
     lead: '同一个灯塔故事，看看罗卡怎样安排角色、保留不同走向，再把线索接起来。',
@@ -75,7 +75,7 @@ const journey = {
     ],
   },
   en: {
-    nav: 'Roadmap',
+    nav: 'Experience',
     jump: 'Explore the demos',
     title: 'From the opening scene onward.',
     lead: 'Follow one fictional lighthouse story to see how RoleCard Tavern handles its cast, branching paths, and clues.',
