@@ -10,6 +10,7 @@ import app.nicecard.tavern.ChatTokenUsage
 import app.nicecard.tavern.ReplyUsageRecord
 import app.nicecard.tavern.ChatReadingPosition
 import app.nicecard.tavern.ChatBackups
+import app.nicecard.tavern.UnfinishedReplyRound
 import app.nicecard.tavern.ReplyCharacterCard
 import app.nicecard.tavern.withReferencedReplyCards
 import app.nicecard.tavern.ChatDraft
@@ -170,6 +171,23 @@ internal class DesktopStorage(private val root: Path) {
         val digest = MessageDigest.getInstance("SHA-256")
         DigestInputStream(Files.newInputStream(archive(id)), digest).use { it.transferTo(OutputStream.nullOutputStream()) }
         return HexFormat.of().formatHex(digest.digest())
+    }
+
+    fun loadUnfinishedRound(session: DesktopSession): UnfinishedReplyRound? = runCatching {
+        val file = unfinishedRoundFile(session.summary.id)
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) return null
+        val record = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS).use {
+            it.readBounded(UnfinishedReplyRound.MAX_RECORD_BYTES).decodeToString()
+        }
+        val turns = session.backup.turns
+        UnfinishedReplyRound.decode(record, turns.size, turns::lastOrNull)
+    }.getOrNull()
+
+    fun saveUnfinishedRound(id: UUID, round: UnfinishedReplyRound?) {
+        val file = unfinishedRoundFile(id)
+        if (round == null) Files.deleteIfExists(file) else {
+            writeAtomically(file) { it.write(round.encode().encodeToByteArray()) }
+        }
     }
 
     fun saveReplyCheckpoint(id: UUID, archiveHash: String, fragment: DesktopReplyFragment) {
@@ -616,6 +634,7 @@ internal class DesktopStorage(private val root: Path) {
     private fun archive(id: UUID) = folder(id).resolve("conversation.zip")
     private fun tokenUsageFile(id: UUID) = folder(id).resolve("token-usage.json")
     private fun replyCheckpointFile(id: UUID) = folder(id).resolve("reply-recovery.json")
+    private fun unfinishedRoundFile(id: UUID) = folder(id).resolve("unfinished-round.json")
     private fun folder(id: UUID): Path {
         val direct = root.resolve(id.toString())
         if (direct.exists() || !root.exists()) return direct

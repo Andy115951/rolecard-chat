@@ -399,6 +399,9 @@ internal class DesktopTavern(
                 Triple(chat, draft, false).takeIf { state.value.replyChat != null }
             }
             val (savedChat, draft, recovered) = inProgress ?: loadSavedChat()
+            val savedRound = if (inProgress == null && id !in state.value.unfinishedReplyRounds) {
+                withContext(Dispatchers.IO) { storage.loadUnfinishedRound(savedChat) }
+            } else null
             state.update { current ->
                 val chat = current.replyChat?.takeIf { it.summary.id == id } ?: savedChat
                 val opening = revealMessageIndex ?: chat.backup.turns.lastIndex.takeIf { recovered }
@@ -408,6 +411,9 @@ internal class DesktopTavern(
                     feedback = if (recovered) recoveredReply() else result?.message,
                     canRepairConnection = !recovered && result?.canRepairConnection == true,
                     backgroundReplyFeedback = current.backgroundReplyFeedback - id,
+                    unfinishedReplyRounds = if (savedRound != null && id !in current.unfinishedReplyRounds) {
+                        current.unfinishedReplyRounds + (id to savedRound)
+                    } else current.unfinishedReplyRounds,
                 ).withDraft(id, draft)
             }
             if (recovered) refresh()
@@ -1664,7 +1670,8 @@ internal class DesktopTavern(
         val speakerName = if (action == ReplyAction.Continue || storedCharacterId != null) lastReply?.speakerName
         else nextSnapshot?.card?.chatName?.let(::cleanConversationTitle)
         val replyChatId = session.summary.id
-        val continuedRound = before.unfinishedReplyRounds[replyChatId]?.takeIf {
+        val previousRound = before.unfinishedReplyRounds[replyChatId]
+        val continuedRound = previousRound?.takeIf {
             action == ReplyAction.Continue && it.matches(turns.size, turns.lastOrNull())
         }
         val firstReplyIndex = turns.size + if (commitsDraft) 1 else 0
@@ -1679,6 +1686,7 @@ internal class DesktopTavern(
         }
         replySaveFailed = false
         request = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            var supersededRound = previousRound == null || continuedRound != null
             var interrupted = false
             val result = StringBuilder()
             var replyFeedback: DesktopReplyFeedback? = null
@@ -1719,6 +1727,10 @@ internal class DesktopTavern(
                 }
             }
             try {
+                if (!supersededRound) withContext(NonCancellable + Dispatchers.IO) {
+                    storage.saveUnfinishedRound(replyChatId, null)
+                    supersededRound = true
+                }
                 val originalSnapshot = if (round?.any { it.snapshot == null } == true) {
                     withContext(Dispatchers.Default) {
                         val snapshot = ReplyCharacterCard.from(requireNotNull(session.backup.originalCard))
@@ -1841,11 +1853,22 @@ internal class DesktopTavern(
                 withContext(NonCancellable) {
                     val loaded = withContext(Dispatchers.IO) { runCatching { storage.open(replyChatId) } }
                     val persisted = loaded.getOrDefault(session)
-                    val unfinished = loaded.getOrNull()?.backup?.turns?.let { messages ->
-                        val last = messages.lastOrNull()
-                        if (interrupted && round != null) {
-                            UnfinishedReplyRound.fromSavedHistory(round, firstReplyIndex, messages.size, last)
-                        } else continuedRound?.afterContinuing(messages.size, last)
+                    val unfinished = when {
+                        !supersededRound -> previousRound
+                        loaded.isFailure -> null
+                        interrupted && round != null -> UnfinishedReplyRound.fromSavedHistory(
+                            round, firstReplyIndex, persisted.backup.turns.size, persisted.backup.turns.lastOrNull(),
+                        )
+                        else -> continuedRound?.afterContinuing(persisted.backup.turns.size, persisted.backup.turns.lastOrNull())
+                    }
+                    if (loaded.isSuccess && supersededRound && (unfinished != null || continuedRound != null)) {
+                        val written = withContext(Dispatchers.IO) {
+                            runCatching { storage.saveUnfinishedRound(replyChatId, unfinished) }
+                        }
+                        if (written.isFailure) {
+                            replySaveFailed = true
+                            setReplyFeedback(tr("Couldn’t save the conversation.", "无法保存会话。"))
+                        }
                     }
                     val sent = commitsDraft && persisted.backup.turns.size > turns.size
                     val replyChat = state.value.replyChat

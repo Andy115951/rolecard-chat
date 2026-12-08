@@ -1098,6 +1098,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 Triple(chat, draft, false).takeIf { ui.value.replyChat != null }
             }
             val (savedChat, draft, recovered) = inProgress ?: loadSavedChat()
+            val savedRound = if (inProgress == null && id !in ui.value.unfinishedReplyRounds) {
+                withContext(Dispatchers.IO) { storage.loadUnfinishedRound(id, savedChat.messages) }
+            } else null
             mutable.update { current ->
                 val chat = current.replyChat?.takeIf { it.conversation.id == id } ?: savedChat
                 val opening = revealMessageId ?: chat.lastAssistantMessage?.id.takeIf { recovered }
@@ -1107,6 +1110,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     error = if (recovered) R.string.recovered_reply else feedback?.error,
                     notice = feedback?.notice,
                     backgroundReplyFeedback = current.backgroundReplyFeedback - id,
+                    unfinishedReplyRounds = if (savedRound != null && id !in current.unfinishedReplyRounds) {
+                        current.unfinishedReplyRounds + (id to savedRound)
+                    } else current.unfinishedReplyRounds,
                 ).withDraft(id, draft)
             }
             if (recovered) refreshConversations()
@@ -2243,7 +2249,8 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val speakerName = if (action == SendAction.Continue || storedCharacterId != null) replacedReply?.speakerName
         else nextSnapshot?.card?.chatName?.let(::cleanConversationTitle)
         val id = active.conversation.id
-        val continuedRound = state.unfinishedReplyRounds[id]?.takeIf {
+        val previousRound = state.unfinishedReplyRounds[id]
+        val continuedRound = previousRound?.takeIf {
             action == SendAction.Continue && it.matches(active.messages.size, active.messages.lastOrNull()?.toTurn())
         }
         val firstReplyIndex = active.messages.size + if (commitsDraft) 1 else 0
@@ -2256,6 +2263,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             )
         }
         reply = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            var supersededRound = previousRound == null || continuedRound != null
             var interrupted = false
             var sent = false
             var savedReply = false
@@ -2299,6 +2307,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 }
             }
             try {
+                if (!supersededRound) withContext(NonCancellable + Dispatchers.IO) {
+                    storage.saveUnfinishedRound(id, null)
+                    supersededRound = true
+                }
                 val roundChat = if (orderedKeys == null) active else rememberRoundOrder(active, orderedKeys)
                 val originalSnapshot = if (round?.any { it.snapshot == null } == true) {
                     withContext(Dispatchers.IO) {
@@ -2419,19 +2431,20 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 withContext(NonCancellable) {
                     var updated: ActiveChat? = null
                     var conversations: List<Conversation>? = null
-                    var unfinished: UnfinishedReplyRound? = null
+                    var unfinished = previousRound.takeUnless { supersededRound }
                     try {
                         val saved = withContext(Dispatchers.IO) {
                             readChat(requireNotNull(storage.dao.conversation(id)), active.card)
                         }
                         updated = saved
-                        if ((interrupted && round != null) || continuedRound != null) {
-                            unfinished = withContext(Dispatchers.Default) {
+                        if (supersededRound && ((interrupted && round != null) || continuedRound != null)) {
+                            withContext(Dispatchers.IO) {
                                 val messages = saved.messages
                                 val last = messages.lastOrNull()?.toTurn()
-                                if (interrupted && round != null) {
+                                unfinished = if (interrupted && round != null) {
                                     UnfinishedReplyRound.fromSavedHistory(round, firstReplyIndex, messages.size, last)
                                 } else continuedRound?.afterContinuing(messages.size, last)
+                                storage.saveUnfinishedRound(id, unfinished)
                             }
                         }
                         conversations = withContext(Dispatchers.IO) { storage.dao.conversations() }

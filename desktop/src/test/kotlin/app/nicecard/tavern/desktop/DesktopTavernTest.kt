@@ -3557,7 +3557,8 @@ class DesktopTavernTest {
 
     @Test
     fun aSpeakerRoundSendsTheDraftOnceAndStopsAtAnInterruptedReply() = runBlocking<Unit> {
-        val store = DesktopStorage(temporary.newFolder().toPath())
+        val root = temporary.newFolder().toPath()
+        val store = DesktopStorage(root)
         val original = CharacterCards.create("Pip", "Guards the observatory.", "")
         val guest = ReplyCharacterCard.from(CharacterCards.create("Neri", "Maps the fictional sky.", ""))
         val third = ReplyCharacterCard.from(CharacterCards.create("Tessa", "Carries a fictional compass.", ""))
@@ -3571,9 +3572,8 @@ class DesktopTavernTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             MockWebServer().use { server ->
-                val tavern = DesktopTavern(
-                    scope, store, TestConnections(ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")),
-                )
+                val connections = TestConnections(ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key"))
+                val tavern = DesktopTavern(scope, store, connections)
                 withTimeout(5_000) { tavern.state.first { !it.busy } }
                 val id = start.summary.id
                 requireNotNull(tavern.open(id)).join()
@@ -3628,11 +3628,16 @@ class DesktopTavernTest {
 
                 val draft = "A separate fictional question."
                 tavern.draft(draft)
-                requireNotNull(tavern.open(id)).join()
+                assertTrue(tavern.prepareToClose())
+                val restarted = DesktopTavern(scope, DesktopStorage(root), connections)
+                withTimeout(5_000) { restarted.state.first { !it.busy } }
+                assertEquals(4, server.requestCount)
+                requireNotNull(restarted.open(id)).join()
+                assertEquals(draft, restarted.state.value.draft)
                 server.enqueue(stream("I can find it with the compass."))
-                tavern.resumeReplyRound(id)
+                restarted.resumeReplyRound(id)
                 val resumed = withTimeout(5_000) {
-                    tavern.state.first { it.partial == null && it.active?.backup?.turns?.size == interrupted.size + 1 }
+                    restarted.state.first { it.partial == null && it.active?.backup?.turns?.size == interrupted.size + 1 }
                 }
                 val finished = store.open(id).backup
                 assertEquals(interrupted, finished.turns.dropLast(1))
@@ -3640,6 +3645,7 @@ class DesktopTavernTest {
                 assertEquals(savedOrder, finished.replyRoundOrder)
                 assertEquals(draft, resumed.draft)
                 assertNull(resumed.unfinishedReplyRounds[id])
+                assertNull(store.loadUnfinishedRound(reopened))
                 assertEquals(5, server.requestCount)
                 repeat(2) { requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)) }
                 val resumedRequest = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8()
@@ -3647,8 +3653,8 @@ class DesktopTavernTest {
                 assertTrue(resumedRequest.contains("It is near"))
                 assertFalse(resumedRequest.contains(draft))
 
-                tavern.removeSavedReplyCharacter(guest.id)
-                withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.replyRoundOrder == listOf(originalKey, third.id) } }
+                restarted.removeSavedReplyCharacter(guest.id)
+                withTimeout(5_000) { restarted.state.first { !it.busy && it.active?.backup?.replyRoundOrder == listOf(originalKey, third.id) } }
                 assertEquals(listOf(originalKey, third.id), store.open(id).backup.replyRoundOrder)
                 assertEquals(finished.turns, store.open(id).backup.turns)
             }
@@ -3831,6 +3837,8 @@ class DesktopTavernTest {
                 assertEquals(usage, after.active?.tokenUsage)
                 assertEquals(usage, store.open(session.summary.id).tokenUsage)
                 assertEquals(ChatTokenUsage(), store.create(saved).tokenUsage)
+                assertNull(store.loadUnfinishedRound(session.copy(backup = before)))
+                assertTrue(store.loadUnfinishedRound(store.open(session.summary.id)) != null)
 
                 server.enqueue(stream("Follow me through the gate."))
                 tavern.resumeReplyRound(session.summary.id)
