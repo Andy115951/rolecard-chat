@@ -32,6 +32,7 @@ import app.nicecard.tavern.ui.ChatModelPicker
 import app.nicecard.tavern.ui.DraftEditorLabels
 import app.nicecard.tavern.ui.StreamingMessageText
 import app.nicecard.tavern.ui.StreamingReplyKey
+import app.nicecard.tavern.ui.captureReadingPosition
 import app.nicecard.tavern.ui.rememberChatDisplayState
 import app.nicecard.tavern.ui.rememberMessageBlocks
 import app.nicecard.tavern.ui.streamingTextSections
@@ -385,6 +386,20 @@ class ChatHistoryTest {
             draw()
             assertFalse(list.canScrollBackward)
             assertNull(savedPosition)
+            assertNull(list.captureReadingPosition(messageCount))
+
+            list.requestScrollToItem(18, 12)
+            draw()
+            val beforeSearch = requireNotNull(list.captureReadingPosition(messageCount))
+            list.requestScrollToItem(32)
+            draw()
+            assertTrue((firstVisibleMessage() as Int).toLong() != beforeSearch.messageKey)
+            messageCount++
+            draw()
+            list.requestScrollToItem(messageCount - beforeSearch.messageKey.toInt(), beforeSearch.scrollOffset)
+            draw()
+            assertEquals(beforeSearch.messageKey, (firstVisibleMessage() as Int).toLong())
+            assertEquals(beforeSearch.scrollOffset, list.firstVisibleItemScrollOffset)
         } finally {
             scene.close()
         }

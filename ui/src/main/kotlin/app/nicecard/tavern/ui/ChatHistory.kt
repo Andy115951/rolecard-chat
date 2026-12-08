@@ -66,6 +66,15 @@ internal fun StreamingReply(
     else MessageBubble(speaker, text, own = false, labels = labels, streaming = true)
 }
 
+internal fun LazyListState.captureReadingPosition(messageCount: Int): ChatReadingPosition? {
+    if (!canScrollBackward || messageCount == 0) return null
+    val key = (firstVisibleItem()?.key as? Number)?.toLong() ?: return null
+    return ChatReadingPosition(key, firstVisibleItemScrollOffset, messageCount)
+}
+
+private fun LazyListState.firstVisibleItem() =
+    layoutInfo.visibleItemsInfo.firstOrNull { it.index == firstVisibleItemIndex }
+
 @Composable
 internal fun ChatHistory(
     state: LazyListState,
@@ -90,8 +99,7 @@ internal fun ChatHistory(
         if (!recordReadingPosition) return@LaunchedEffect
         snapshotFlow {
             if (state.isScrollInProgress) return@snapshotFlow null
-            val first = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == state.firstVisibleItemIndex }
-                ?: return@snapshotFlow null
+            val first = state.firstVisibleItem() ?: return@snapshotFlow null
             val messageKey = (first.key as? Number)?.toLong()?.takeIf { state.canScrollBackward }
             Triple(messageKey, state.firstVisibleItemScrollOffset, currentMessageCount)
         }.filterNotNull().map { (key, offset, count) ->
@@ -104,8 +112,7 @@ internal fun ChatHistory(
         snapshotFlow {
             if (state.isScrollInProgress || !state.canScrollBackward) return@snapshotFlow null
             val layout = state.layoutInfo
-            val row = layout.visibleItemsInfo.firstOrNull { it.index == state.firstVisibleItemIndex }
-                ?: return@snapshotFlow null
+            val row = state.firstVisibleItem() ?: return@snapshotFlow null
             val savedKey = currentReplyKey
             if (row.key != StreamingReplyKey && row.key != savedKey) return@snapshotFlow null
             ReplyReadingFrame(row.key, row.index, row.size, state.firstVisibleItemScrollOffset, layout.viewportSize.width, savedKey)

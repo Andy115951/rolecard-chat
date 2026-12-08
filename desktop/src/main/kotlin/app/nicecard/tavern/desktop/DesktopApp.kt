@@ -95,6 +95,8 @@ import app.nicecard.tavern.ChatImage
 import app.nicecard.tavern.ReplySpeech
 import app.nicecard.tavern.SpeechIssue
 import app.nicecard.tavern.ChatPreviewAction
+import app.nicecard.tavern.ChatReadingPosition
+import app.nicecard.tavern.ChatTurn
 import app.nicecard.tavern.versionsAt
 import app.nicecard.tavern.chatPreviewActions
 import app.nicecard.tavern.LoreActivation
@@ -205,6 +207,8 @@ import app.nicecard.tavern.ui.ChatMessageSearchDialog
 import app.nicecard.tavern.ui.ChatFindShortcut
 import app.nicecard.tavern.ui.ChatSearchNavigation
 import app.nicecard.tavern.ui.ChatSearchNavigationLabels
+import app.nicecard.tavern.ui.ReadingPositionAction
+import app.nicecard.tavern.ui.captureReadingPosition
 import app.nicecard.tavern.ui.RegisterChatFindShortcut
 import app.nicecard.tavern.ui.MessageSearchExcerpt
 import app.nicecard.tavern.ui.conversationMessageMatches
@@ -1456,6 +1460,7 @@ private fun ColumnScope.ChatPane(
     var searching by remember(active.summary.id) { mutableStateOf(false) }
     var searchQuery by remember(active.summary.id) { mutableStateOf("") }
     var activeSearch by remember(active.summary.id) { mutableStateOf("") }
+    var readingBeforeSearch by remember(active.summary.id) { mutableStateOf<Pair<ChatReadingPosition, ChatTurn>?>(null) }
     var highlightedMessage by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     val generating = state.replyingHere
     val bottomItems = if (generating) 2 else 1
@@ -1474,6 +1479,7 @@ private fun ColumnScope.ChatPane(
         val index = active.openingMessageIndex ?: return@LaunchedEffect
         if (index in turns.indices) {
             messageList.scrollToItem(turns.lastIndex - index + bottomItems)
+            readingBeforeSearch = null
             activeSearch = ""
             highlightedMessage = index
         }
@@ -1515,8 +1521,34 @@ private fun ColumnScope.ChatPane(
         if (index in turns.indices) messageList.scrollToItem(turns.lastIndex - index + bottomItems)
         pendingReveal = null
     }
+    fun closeChatSearch() {
+        activeSearch = ""
+        highlightedMessage = null
+        readingBeforeSearch = null
+    }
+    val returnPosition = remember(readingBeforeSearch, turns) {
+        readingBeforeSearch?.let { (position, turn) ->
+            position.takeIf {
+                turns.size >= position.messageCount && turns.getOrNull(position.messageKey.toInt()) == turn
+            }
+        }
+    }
+    val returnToReading = if (activeSearch.isNotEmpty() && returnPosition != null) {
+        ReadingPositionAction(tr("Back to reading position", "回到原阅读位置")) {
+            closeChatSearch()
+            pendingReveal = null
+            val index = turns.lastIndex - returnPosition.messageKey.toInt() + bottomItems
+            messageList.requestScrollToItem(index, returnPosition.scrollOffset)
+        }
+    } else null
     fun openChatSearch() {
-        if (activeSearch.isNotEmpty()) searchQuery = activeSearch
+        if (activeSearch.isEmpty()) {
+            readingBeforeSearch = messageList.captureReadingPosition(turns.size)?.let { position ->
+                turns.getOrNull(position.messageKey.toInt())?.let { position to it }
+            }
+        } else {
+            searchQuery = activeSearch
+        }
         focus.clearFocus()
         searching = true
     }
@@ -1671,6 +1703,7 @@ private fun ColumnScope.ChatPane(
             matches = searchMatches.takeUnless { searching },
             selectedPosition = selectedPosition,
             canJumpToLatest = messageList.canScrollBackward,
+            readingPositionAction = returnToReading,
             labels = ChatSearchNavigationLabels(
                 edit = tr("Edit chat search", "修改搜索"),
                 older = tr("Older match", "较早的匹配"),
@@ -1680,10 +1713,7 @@ private fun ColumnScope.ChatPane(
             ),
             edit = ::openChatSearch,
             jumpToLatest = { scope.launch { messageList.scrollToItem(0) } },
-            close = {
-                activeSearch = ""
-                highlightedMessage = null
-            },
+            close = ::closeChatSearch,
             select = ::revealMessage,
         )
     }
@@ -2286,7 +2316,7 @@ private fun ColumnScope.ChatPane(
         close = { bookmarksOpen = false },
         select = { index ->
             bookmarksOpen = false
-            activeSearch = ""
+            closeChatSearch()
             revealMessage(index)
         },
         memoryLabels = BookmarkMemoryLabels(

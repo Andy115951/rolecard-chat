@@ -176,6 +176,8 @@ import app.nicecard.tavern.ui.ChatMessageSearchDialog
 import app.nicecard.tavern.ui.ChatFindShortcut
 import app.nicecard.tavern.ui.ChatSearchNavigation
 import app.nicecard.tavern.ui.ChatSearchNavigationLabels
+import app.nicecard.tavern.ui.ReadingPositionAction
+import app.nicecard.tavern.ui.captureReadingPosition
 import app.nicecard.tavern.ui.RegisterChatFindShortcut
 import app.nicecard.tavern.ui.MessageSearchExcerpt
 import app.nicecard.tavern.ui.conversationMessageMatches
@@ -1763,6 +1765,7 @@ private fun ConversationScreen(
     var searching by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var searchQuery by rememberSaveable(chat.conversation.id) { mutableStateOf("") }
     var activeSearch by rememberSaveable(chat.conversation.id) { mutableStateOf("") }
+    var readingBeforeSearch by rememberSaveable(chat.conversation.id) { mutableStateOf<String?>(null) }
     var highlightedMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     val generating = state.replyingHere
     val bottomItems = if (generating) 2 else 1
@@ -1781,6 +1784,7 @@ private fun ConversationScreen(
         val index = chat.messages.indexOfFirst { it.id == messageId }
         if (index >= 0) {
             messageList.scrollToItem(chat.messages.lastIndex - index + bottomItems)
+            readingBeforeSearch = null
             activeSearch = ""
             highlightedMessageId = messageId
         }
@@ -1839,8 +1843,28 @@ private fun ConversationScreen(
         if (index >= 0) messageList.scrollToItem(chat.messages.lastIndex - index + bottomItems)
         pendingReveal = null
     }
+    fun closeChatSearch() {
+        activeSearch = ""
+        highlightedMessageId = null
+        readingBeforeSearch = null
+    }
+    val returnPosition = remember(readingBeforeSearch) { readingBeforeSearch?.let(ChatReadingPosition::decode) }
+    val returnMessageIndex = remember(returnPosition, chat.messages) {
+        returnPosition?.let { position -> chat.messages.indexOfFirst { it.id == position.messageKey } } ?: -1
+    }
+    val returnToReading = if (activeSearch.isNotEmpty() && returnPosition != null && returnMessageIndex >= 0) {
+        ReadingPositionAction(stringResource(R.string.return_to_reading_position)) {
+            closeChatSearch()
+            pendingReveal = null
+            messageList.requestScrollToItem(chat.messages.lastIndex - returnMessageIndex + bottomItems, returnPosition.scrollOffset)
+        }
+    } else null
     fun openChatSearch() {
-        if (activeSearch.isNotEmpty()) searchQuery = activeSearch
+        if (activeSearch.isEmpty()) {
+            readingBeforeSearch = messageList.captureReadingPosition(chat.messages.size)?.encode()
+        } else {
+            searchQuery = activeSearch
+        }
         focus.clearFocus()
         searching = true
     }
@@ -2029,6 +2053,7 @@ private fun ConversationScreen(
                 matches = searchMatches.takeUnless { searching },
                 selectedPosition = selectedPosition,
                 canJumpToLatest = messageList.canScrollBackward,
+                readingPositionAction = returnToReading,
                 labels = ChatSearchNavigationLabels(
                     edit = stringResource(R.string.edit_chat_search),
                     older = stringResource(R.string.older_search_match),
@@ -2038,10 +2063,7 @@ private fun ConversationScreen(
                 ),
                 edit = ::openChatSearch,
                 jumpToLatest = { scope.launch { messageList.scrollToItem(0) } },
-                close = {
-                    activeSearch = ""
-                    highlightedMessageId = null
-                },
+                close = ::closeChatSearch,
                 select = ::revealMessage,
             )
         }
@@ -2612,7 +2634,7 @@ private fun ConversationScreen(
         close = { bookmarksOpen = false },
         select = { index ->
             bookmarksOpen = false
-            activeSearch = ""
+            closeChatSearch()
             revealMessage(index)
         },
         memoryLabels = BookmarkMemoryLabels(

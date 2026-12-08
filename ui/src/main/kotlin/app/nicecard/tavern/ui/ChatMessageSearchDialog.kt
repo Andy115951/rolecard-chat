@@ -170,12 +170,15 @@ internal data class ChatSearchNavigationLabels(
     val close: String,
 )
 
+internal data class ReadingPositionAction(val label: String, val restore: () -> Unit)
+
 @Composable
 internal fun ChatSearchNavigation(
     query: String,
     matches: List<ChatMessageMatch>?,
     selectedPosition: Int,
     canJumpToLatest: Boolean,
+    readingPositionAction: ReadingPositionAction?,
     labels: ChatSearchNavigationLabels,
     edit: () -> Unit,
     jumpToLatest: () -> Unit,
@@ -184,33 +187,41 @@ internal fun ChatSearchNavigation(
 ) {
     val older = matches?.getOrNull(selectedPosition + 1)
     val newer = matches?.getOrNull(selectedPosition - 1)
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TextButton(
-            onClick = edit,
-            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                .semantics { contentDescription = labels.edit },
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(query, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            TextButton(
+                onClick = edit,
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    .semantics { contentDescription = labels.edit },
+            ) {
+                Text(query, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (matches != null) {
+                Text(
+                    "${selectedPosition + 1} / ${matches.size}",
+                    Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                )
+            }
+            ChatSearchNavigationButton("↑", labels.older, enabled = older != null) {
+                older?.let { select(it.messageIndex) }
+            }
+            ChatSearchNavigationButton("↓", labels.newer, enabled = newer != null) {
+                newer?.let { select(it.messageIndex) }
+            }
+            ChatSearchNavigationButton("⤓", labels.latest, enabled = canJumpToLatest, onClick = jumpToLatest)
+            ChatSearchNavigationButton("×", labels.close, onClick = close)
         }
-        if (matches != null) {
-            Text(
-                "${selectedPosition + 1} / ${matches.size}",
-                Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-            )
+        readingPositionAction?.let { action ->
+            TextButton(
+                onClick = action.restore,
+                modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp),
+            ) { Text(action.label) }
         }
-        ChatSearchNavigationButton("↑", labels.older, enabled = older != null) {
-            older?.let { select(it.messageIndex) }
-        }
-        ChatSearchNavigationButton("↓", labels.newer, enabled = newer != null) {
-            newer?.let { select(it.messageIndex) }
-        }
-        ChatSearchNavigationButton("⤓", labels.latest, enabled = canJumpToLatest, onClick = jumpToLatest)
-        ChatSearchNavigationButton("×", labels.close, onClick = close)
     }
 }
 
