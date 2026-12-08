@@ -283,13 +283,12 @@ The release APK uses the same application ID as the debug APK. Different signing
 
 ### Apple silicon Mac
 
-Use a full ARM64 JDK 21 on an Apple silicon Mac.
+Use a full ARM64 JDK 21 such as Temurin on an Apple silicon Mac. Set `JAVA_HOME` to that JDK when running the script.
 
 ```sh
-./gradlew :desktop:test :desktop:packageDmg
-hdiutil verify desktop/build/compose/binaries/main/dmg/*.dmg
+bash scripts/package-macos-preview.sh
 ```
 
-This produces a local test disk image. Before distributing a Mac build for download, use a Developer ID certificate and notarize the distribution. Generate the SHA-256 checksum of the finalized DMG after signing and notarizing, and test installation on a Mac that has never run the app. [Compose native distributions](https://kotlinlang.org/docs/multiplatform/compose-native-distribution.html) · [Apple distribution guide](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution)
+The script runs desktop tests, builds the DMG, and mounts it read-only to check the app’s bundle ID, version, signature, and ARM64 launcher and Java runtime. It prints the paths to the verified DMG and SHA-256 checksum under `.local/builds`. Before distributing a Mac build for download, use a Developer ID certificate and notarize the distribution. Generate the SHA-256 checksum of the finalized DMG after signing and notarizing, and test installation on a Mac that has never run the app. [Compose native distributions](https://kotlinlang.org/docs/multiplatform/compose-native-distribution.html) · [Apple distribution guide](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution)
 
 Keep private examples, raw feedback, and records in the ignored `.local/` directory or outside the repository. Keep credentials and release signing material in secret storage. Results recorded here use fictional data.

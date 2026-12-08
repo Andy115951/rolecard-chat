@@ -284,13 +284,12 @@ bash scripts/package-android-preview.sh "$ANDROID_RELEASE_KEYSTORE" "$ANDROID_RE
 
 ### Apple 芯片 Mac
 
-在 Apple 芯片 Mac 上使用完整的 ARM64 JDK 21。
+在 Apple 芯片 Mac 上使用完整的 ARM64 JDK 21，如 Temurin。运行脚本时，将 `JAVA_HOME` 指向该 JDK。
 
 ```sh
-./gradlew :desktop:test :desktop:packageDmg
-hdiutil verify desktop/build/compose/binaries/main/dmg/*.dmg
+bash scripts/package-macos-preview.sh
 ```
 
-这会生成用于本地测试的磁盘映像。对外提供下载前，使用 Developer ID 证书签名并提交 Apple 公证。签名和公证完成后，为最终 DMG 生成 SHA-256 校验文件，并在从未运行过好人卡的 Mac 上验证安装。[Compose 原生安装包](https://kotlinlang.org/docs/multiplatform/compose-native-distribution.html) · [Apple 分发指南](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution)
+脚本会运行桌面测试、构建 DMG，并以只读方式挂载映像，校验应用包 ID、版本、签名，以及启动程序和内置 Java 运行时的 ARM64 架构。验证通过后，脚本会输出 DMG 与 SHA-256 校验文件在 `.local/builds` 中的路径。对外提供下载前，使用 Developer ID 证书签名并提交 Apple 公证。签名和公证完成后，为最终 DMG 生成 SHA-256 校验文件，并在从未运行过好人卡的 Mac 上验证安装。[Compose 原生安装包](https://kotlinlang.org/docs/multiplatform/compose-native-distribution.html) · [Apple 分发指南](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution)
 
 私人示例、内测反馈原文和实际记录放在 Git 忽略的 `.local/` 目录或仓库外。凭据和发布签名材料放在密钥存储。本方案中的测试结果使用虚构数据。
