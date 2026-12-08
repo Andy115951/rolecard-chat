@@ -166,6 +166,7 @@ internal data class TavernState(
     val hasSavedGenerationPresets: Boolean = false,
     val hasSavedWorldBooks: Boolean = false,
     val defaultWorldBook: SavedWorldBook? = null,
+    val groupOpeningSettings: OpeningChatSettings? = null,
     @param:StringRes val error: Int? = null,
     @param:StringRes val notice: Int? = null,
 ) {
@@ -737,6 +738,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         it.copy(imported = it.imported?.copy(openingSettings = settings))
     }
 
+    fun chooseGroupOpeningSettings(settings: OpeningChatSettings?) = mutable.update {
+        it.copy(groupOpeningSettings = settings)
+    }
+
     fun confirmImport(greeting: Int?) {
         val card = ui.value.imported ?: return
         work(R.string.error_storage) { createChat(card, greeting) }
@@ -773,16 +778,18 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     fun startGroupChat(
         characters: List<LibraryCharacter<Conversation>>,
         opening: GroupOpeningSelection?,
+        settings: OpeningChatSettings? = null,
         onOpened: () -> Unit,
     ) =
         work(R.string.error_group_chat) {
             val backup = try {
                 val current = ui.value
                 withContext(Dispatchers.IO) {
-                    prepareGroupChat(
+                    val group = prepareGroupChat(
                         characters, current.newChatGeneration, current.userRoleLibrary.defaultRole ?: UserRole(),
                         opening, ::readLibraryCardBytes,
-                    ).copy(worldInfo = current.defaultWorldBook?.open())
+                    )
+                    settings?.applyTo(group) ?: group.copy(worldInfo = current.defaultWorldBook?.open())
                 }
             } catch (failure: GroupChatSetupError) {
                 setError(when (failure.reason) {
@@ -791,7 +798,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 })
                 return@work
             }
-            openCreatedChat(backup, null)
+            openCreatedChat(backup, null, settings?.modelOverride)
             onOpened()
         }
 

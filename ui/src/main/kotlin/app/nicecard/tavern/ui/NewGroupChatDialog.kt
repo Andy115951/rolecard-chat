@@ -3,6 +3,7 @@ package app.nicecard.tavern.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -63,6 +64,7 @@ internal fun <T : Any> NewGroupChatDialog(
     loadPortrait: (LibraryCharacter<T>) -> ImageBitmap?,
     sourceLabel: @Composable (T) -> String,
     openLibrary: () -> Unit,
+    openingSettings: @Composable () -> Unit,
     create: (List<LibraryCharacter<T>>, GroupOpeningSelection?) -> Unit,
     close: () -> Unit,
 ) {
@@ -98,7 +100,18 @@ internal fun <T : Any> NewGroupChatDialog(
                 Modifier.fillMaxWidth().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(labels.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        labels.title,
+                        Modifier.weight(1f).semantics { heading() },
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    openingSettings()
+                }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (submitted && error != null) Text(
                     error,

@@ -728,7 +728,7 @@ private fun Tavern(
                         enabled = !state.working,
                         select = tavern::chooseOpeningRole,
                     )
-                    CharacterOpeningSettings(tavern, state, selection)
+                    NewChatOpeningSettings(tavern, state, selection)
                 }
             },
             onBackToEdit = tavern::dismissImport,
@@ -742,7 +742,7 @@ private fun Tavern(
             ImportDialog(
                 selection, state.working, state.error, state.savedUserRoles,
                 tavern::chooseOpeningRole, tavern::dismissImport, tavern::confirmImport, tavern::saveImportedCard,
-            ) { CharacterOpeningSettings(tavern, state, selection) }
+            ) { NewChatOpeningSettings(tavern, state, selection) }
         }
     }
     if (restoredChatsOpen) {
@@ -996,6 +996,14 @@ private fun HomeScreen(
     val groupLabels = chatGroupLabels()
     var characterLibraryOpen by rememberSaveable { mutableStateOf(false) }
     var newGroupOpen by rememberSaveable { mutableStateOf(false) }
+    val showNewGroup = {
+        tavern.chooseGroupOpeningSettings(null)
+        newGroupOpen = true
+    }
+    val closeGroup = {
+        newGroupOpen = false
+        tavern.chooseGroupOpeningSettings(null)
+    }
     var libraryExportOpen by rememberSaveable { mutableStateOf(false) }
     var batchArchiveDestination by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val interactive = state.canModifyChats
@@ -1067,7 +1075,7 @@ private fun HomeScreen(
                     textAlign = TextAlign.Center,
                 )
                 ChatEntryActions(
-                    tavern::startPlainChat, { newGroupOpen = true }, createCharacter, pickCard, pickHistory, enabled = interactive,
+                    tavern::startPlainChat, showNewGroup, createCharacter, pickCard, pickHistory, enabled = interactive,
                     characters = characters,
                 )
                 if (state.hasSavedCharacters || state.savedUserRoles.isNotEmpty() ||
@@ -1112,7 +1120,7 @@ private fun HomeScreen(
                         description = stringResource(R.string.conversation_list_actions),
                         enabled = interactive,
                         actions = buildList {
-                            add(ConversationMenuAction(groupChat) { newGroupOpen = true })
+                            add(ConversationMenuAction(groupChat, showNewGroup))
                             add(ConversationMenuAction(create, createCharacter))
                             add(ConversationMenuAction(importCharacter, pickCard))
                             add(ConversationMenuAction(importChat, pickHistory))
@@ -1324,11 +1332,14 @@ private fun HomeScreen(
             load = tavern::listCharacters,
             loadPortrait = { tavern.readLibraryPortrait(it)?.let(::decodeCardPortrait) },
             sourceLabel = { librarySourceLabel(it) },
-            openLibrary = { newGroupOpen = false; characterLibraryOpen = true },
+            openLibrary = { closeGroup(); characterLibraryOpen = true },
             userRole = state.userRoleLibrary.defaultRole ?: UserRole(),
             loadOpenings = tavern::previewGroupOpenings,
-            create = { cards, opening -> tavern.startGroupChat(cards, opening) { newGroupOpen = false } },
-            close = { newGroupOpen = false },
+            openingSettings = { NewChatOpeningSettings(tavern, state) },
+            create = { cards, opening ->
+                tavern.startGroupChat(cards, opening, state.groupOpeningSettings, onOpened = closeGroup)
+            },
+            close = closeGroup,
         )
     }
     if (characterLibraryOpen) {
@@ -3839,14 +3850,15 @@ private fun ConnectionTest.message(): Int = when (this) {
 }
 
 @Composable
-private fun CharacterOpeningSettings(tavern: TavernViewModel, state: TavernState, selection: CardImport) {
+private fun NewChatOpeningSettings(tavern: TavernViewModel, state: TavernState, selection: CardImport? = null) {
     val initial = OpeningChatSettings(
-        selection.modelOverride, selection.setup?.generationSettings ?: state.newChatGeneration, selection.setup?.worldInfo,
-        savedBook = state.defaultWorldBook.takeIf { selection.setup == null },
+        selection?.modelOverride, selection?.setup?.generationSettings ?: state.newChatGeneration, selection?.setup?.worldInfo,
+        savedBook = state.defaultWorldBook.takeIf { selection?.setup == null },
     )
+    val selected = if (selection == null) state.groupOpeningSettings else selection.openingSettings
     OpeningSettingsButton(
         initial = initial,
-        current = selection.openingSettings ?: initial,
+        current = selected ?: initial,
         profiles = state.profiles,
         labels = OpeningSettingsLabels(
             title = stringResource(R.string.chat_settings),
@@ -3872,7 +3884,7 @@ private fun CharacterOpeningSettings(tavern: TavernViewModel, state: TavernState
         connectionName = { connectionName(it) },
         loadPresets = tavern::loadGenerationPresets,
         loadBooks = tavern::loadSavedWorldBooks,
-        change = tavern::chooseOpeningSettings,
+        change = if (selection == null) tavern::chooseGroupOpeningSettings else tavern::chooseOpeningSettings,
     )
 }
 

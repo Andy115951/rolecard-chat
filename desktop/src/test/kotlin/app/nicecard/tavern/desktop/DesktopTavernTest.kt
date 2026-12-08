@@ -2174,6 +2174,9 @@ class DesktopTavernTest {
 
             requireNotNull(tavern.startGroupChat(roster)).join()
             assertArrayEquals(world.original, tavern.state.value.active?.backup?.worldInfo?.original)
+            requireNotNull(tavern.startGroupChat(roster, settings = OpeningChatSettings(null, GenerationSettings(), null))).join()
+            assertNull(tavern.state.value.active?.backup?.worldInfo)
+            assertTrue(tavern.state.value.defaultWorldBook?.defaultForNewChats == true)
             requireNotNull(tavern.setDefaultWorldBook(null) {}).join()
             requireNotNull(tavern.newChat()).join()
             assertNull(tavern.state.value.active?.backup?.worldInfo)
@@ -3370,11 +3373,19 @@ class DesktopTavernTest {
         val player = UserRole("Mira", "Draws fictional star charts.")
         store.savedUserRoles.save(player)
         store.savedUserRoles.setDefault(player)
+        val atlas = WorldInfo.create("Fictional sky atlas").withEntry(null, WorldInfoEntryDetails(
+            "Lantern", listOf("atlas"), "A fictional blue lantern marks the atlas shelf.", true, false,
+        ))
+        val book = store.savedWorldBooks.save("Sky atlas", atlas).single()
+        val preset = GenerationPreset("Fictional notes", GenerationSettings(temperature = 0.45, maxOutputTokens = 750))
+        store.savedGenerationPresets.save(preset)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             MockWebServer().use { server ->
                 val connection = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
-                val tavern = DesktopTavern(scope, store, TestConnections(connection))
+                val openingModel = ModelConnection(server.url("/v1"), "fixture-opening", "synthetic-test-key")
+                val connections = TestConnections(connection).apply { save(openingModel, makeDefault = false) }
+                val tavern = DesktopTavern(scope, store, connections)
                 withTimeout(5_000) { tavern.state.first { !it.busy } }
                 requireNotNull(tavern.open(source.summary.id)).join()
                 val draft = "Keep my fictional observatory draft."
@@ -3426,18 +3437,36 @@ class DesktopTavernTest {
                 val roster = listOf(recent, saved)
                 val opening = tavern.previewGroupOpenings(roster, player)
                     .single { it.speakerName == "Night Guide" }.openings.first()
-                requireNotNull(tavern.startGroupChat(roster, opening.selection)).join()
+                val settings = OpeningChatSettings(openingModel.storageKey, preset.settings, null, preset.name, book)
+                tavern.chooseGroupOpeningSettings(settings)
+                assertEquals(2, store.list().size)
+                requireNotNull(tavern.startGroupChat(roster, opening.selection, tavern.state.value.groupOpeningSettings)).join()
                 val openedWithGreeting = requireNotNull(tavern.state.value.active)
-                val storedOpening = store.open(openedWithGreeting.summary.id).backup
+                val reopened = store.open(openedWithGreeting.summary.id)
+                val storedOpening = reopened.backup
                 assertEquals("Night Guide shows Mira the atlas. Pip, Night Guide listen.", opening.text)
                 assertEquals(listOf(ChatTurn("assistant", opening.text, "Night Guide", replyCharacterId = guestId)),
                     storedOpening.turns)
                 assertEquals(ReplyCharacterCard.from(host).id, storedOpening.preferredReplyCharacterId)
+                assertEquals(openingModel.storageKey, reopened.modelOverride)
+                assertEquals(preset.settings, storedOpening.generationSettings)
+                assertArrayEquals(atlas.original, storedOpening.worldInfo?.original)
+                assertEquals(connection.id, tavern.state.value.profiles.active?.id)
+                assertEquals(defaults, tavern.state.value.newChatGeneration)
                 assertEquals(1, server.requestCount)
-                tavern.draft("May I look?")
+                tavern.draft("May I look at the atlas?")
                 val preview = tavern.requestPreview(tavern.state.value, ChatPreviewAction.Send)
                 assertTrue(preview.messages.first().content.contains("Guards a fictional observatory."))
                 assertTrue(preview.messages.any { it.role == "assistant" && it.content.contains(opening.text) })
+                server.enqueue(stream("Look beside the lantern."))
+                tavern.send()
+                withTimeout(5_000) { tavern.state.first { it.partial == null && it.active?.backup?.turns?.size == 3 } }
+                val firstGroupRequest = JSONObject(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
+                assertEquals(openingModel.model, firstGroupRequest.getString("model"))
+                assertEquals(750, firstGroupRequest.getInt("max_tokens"))
+                assertEquals(0.45, firstGroupRequest.getDouble("temperature"), 0.001)
+                assertTrue(firstGroupRequest.getJSONArray("messages").getJSONObject(0).getString("content")
+                    .contains("A fictional blue lantern marks the atlas shelf."))
             }
         } finally {
             scope.cancel()

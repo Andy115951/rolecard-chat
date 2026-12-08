@@ -209,6 +209,7 @@ internal data class DesktopState(
     val hasSavedGenerationPresets: Boolean = false,
     val hasSavedWorldBooks: Boolean = false,
     val defaultWorldBook: SavedWorldBook? = null,
+    val groupOpeningSettings: OpeningChatSettings? = null,
     val feedback: String? = null,
     val canRepairConnection: Boolean = false,
 ) {
@@ -347,6 +348,7 @@ internal class DesktopTavern(
     fun startGroupChat(
         characters: List<LibraryCharacter<SessionSummary>>,
         opening: GroupOpeningSelection? = null,
+        settings: OpeningChatSettings? = null,
         onOpened: () -> Unit = {},
     ) =
         work(groupChatError()) {
@@ -357,11 +359,12 @@ internal class DesktopTavern(
             val session = try {
                 withContext(Dispatchers.IO) {
                     val current = state.value
-                    val backup = prepareGroupChat(
+                    val group = prepareGroupChat(
                         characters, current.newChatGeneration, current.userRoleLibrary.defaultRole ?: UserRole(),
                         opening, ::readLibraryCardBytes,
-                    ).copy(worldInfo = current.defaultWorldBook?.open())
-                    storage.create(backup)
+                    )
+                    val backup = settings?.applyTo(group) ?: group.copy(worldInfo = current.defaultWorldBook?.open())
+                    storage.create(backup, modelOverride = settings?.modelOverride)
                 }
             } catch (failure: GroupChatSetupError) {
                 feedback(when (failure.reason) {
@@ -840,6 +843,10 @@ internal class DesktopTavern(
 
     fun chooseOpeningSettings(settings: OpeningChatSettings) = state.update {
         it.copy(cardSelection = it.cardSelection?.copy(openingSettings = settings))
+    }
+
+    fun chooseGroupOpeningSettings(settings: OpeningChatSettings?) = state.update {
+        it.copy(groupOpeningSettings = settings)
     }
 
     fun confirmCard(greeting: Int?) {
