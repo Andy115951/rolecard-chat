@@ -73,15 +73,6 @@ const journey = {
         },
       },
     ],
-    roadmapTitle: '开发路线图',
-    roadmapIntro: '这些功能还在规划中，从更舒服地读长文，到更省事地开新故事。',
-    plans: [
-      ['reading', '阅读设置', '调整消息字号和行距，先提供三档字号，方便在小屏上阅读长段回复。'],
-      ['template', '一键开局模板', '把角色阵容、玩家身份、世界书和模型存为一个有名字的模板。下次选中它就能开聊。'],
-      ['chapter', '章节与剧情回顾', '给长聊标章节。回顾已发生的事、人物关系和未解线索，确认后再写入会话记忆。'],
-      ['world', '世界书试跑', '输入一句测试台词，检查哪条会触发、哪条被条件或预算拦下，省去反复发请求试模型。'],
-      ['backup', '加密自动备份', '定期加密保存聊天和角色资料，保留多个历史版本，恢复前可预览备份内容。'],
-    ],
   },
   en: {
     nav: 'Roadmap',
@@ -157,15 +148,6 @@ const journey = {
         },
       },
     ],
-    roadmapTitle: 'Development roadmap',
-    roadmapIntro: 'Planned features for easier reading, quicker openings, and stories that hold together over time.',
-    plans: [
-      ['reading', 'Reading settings', 'Start with three message text sizes and add adjustable line spacing for long replies on small screens.'],
-      ['template', 'Reusable opening templates', 'Save a cast, player role, world books, and model as one named template. Pick it whenever you want to start a new chat.'],
-      ['chapter', 'Chapters & story recaps', 'Mark chapters and review events, relationships, and unresolved clues before adding the recap to chat memory.'],
-      ['world', 'World book test mode', 'Try a sample line to see which entries trigger and which are held back by conditions or budgets.'],
-      ['backup', 'Encrypted automatic backups', 'Back up chats and characters on a schedule, keep previous versions, and preview what each backup contains before restoring.'],
-    ],
   },
 }
 
@@ -218,24 +200,6 @@ export function renderShowcase(content, e) {
           </figure>
         </article>`).join('\n        ')}
       </div>
-    </div>
-  </section>`
-}
-
-export function renderRoadmap(content, asset, e) {
-  return `<section class="roadmap section" id="roadmap" aria-labelledby="roadmap-title">
-    <div class="shell roadmap-grid">
-      <div class="roadmap-intro">
-        <h2 id="roadmap-title">${e(content.roadmapTitle)}</h2>
-        <p>${e(content.roadmapIntro)}</p>
-        <img src="${asset('assets/tavern-chart.webp')}" width="1000" height="750" alt="" loading="lazy">
-      </div>
-      <ul class="roadmap-plans">
-        ${content.plans.map(([icon, title, text]) => `<li>
-          <span class="feature-icon roadmap-icon shape-${icon}" aria-hidden="true"><span></span></span>
-          <div><h3>${e(title)}</h3><p>${e(text)}</p></div>
-        </li>`).join('\n        ')}
-      </ul>
     </div>
   </section>`
 }

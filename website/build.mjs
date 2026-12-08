@@ -2,12 +2,13 @@ import { createHash } from 'node:crypto'
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { journeyFor, renderRoadmap, renderShowcase } from './journey.mjs'
+import { journeyFor, renderShowcase } from './journey.mjs'
+import { renderRoadmap, roadmapAssets } from './roadmap.mjs'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 const output = resolve(process.argv[2] ?? resolve(root, 'dist'))
 const project = 'https://github.com/Andy115951/rolecard-chat'
-const assetNames = ['styles.css', 'demo.js', 'assets/icon.png', 'assets/tavern-night.webp', 'assets/tavern-chart.webp']
+const assetNames = ['styles.css', 'demo.js', 'assets/icon.png', 'assets/tavern-night.webp', ...roadmapAssets]
 const assetVersions = new Map(await Promise.all(assetNames.map(async name => {
   const contents = await readFile(resolve(root, 'public', name))
   if (!contents.length) throw new Error(`Empty site asset: ${name}`)
@@ -174,7 +175,7 @@ function render(t) {
       </div>
     </section>
     ${renderShowcase(story, e)}
-    ${renderRoadmap(story, asset, e)}
+    ${renderRoadmap(t.lang, asset, e)}
     <section class="download section" id="get" aria-labelledby="get-title">
       <div class="shell download-panel">
         <div>

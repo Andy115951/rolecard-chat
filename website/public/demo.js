@@ -71,3 +71,40 @@ if (journey) {
   tablist.hidden = false
   journey.classList.add('is-interactive')
 }
+
+const readingConcept = document.querySelector('[data-concept-reading]')
+if (readingConcept) {
+  for (const option of readingConcept.querySelectorAll('button')) {
+    option.disabled = false
+  }
+
+  readingConcept.addEventListener('click', event => {
+    const option = event.target.closest('button[data-value]')
+    if (!option) return
+
+    const group = option.closest('[data-preview-setting]')
+    group.querySelector('[aria-pressed="true"]').setAttribute('aria-pressed', 'false')
+    option.setAttribute('aria-pressed', 'true')
+    readingConcept.dataset[group.dataset.previewSetting] = option.dataset.value
+  })
+}
+
+const worldConcept = document.querySelector('[data-concept-world]')
+if (worldConcept) {
+  const input = worldConcept.elements.line
+  const results = [...worldConcept.querySelectorAll('[data-trigger]')]
+  const empty = worldConcept.querySelector('.concept-no-match')
+  input.disabled = false
+  worldConcept.querySelector('button').disabled = false
+
+  worldConcept.addEventListener('submit', event => {
+    event.preventDefault()
+    const text = input.value.trim().toLowerCase()
+    let matched = false
+    for (const row of results) {
+      row.hidden = !text.includes(row.dataset.trigger)
+      matched ||= !row.hidden
+    }
+    empty.hidden = matched
+  })
+}
