@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,9 +30,11 @@ import app.nicecard.tavern.ui.ChatMarkdownCache
 import app.nicecard.tavern.ui.ChatModelLabels
 import app.nicecard.tavern.ui.ChatModelPicker
 import app.nicecard.tavern.ui.DraftEditorLabels
+import app.nicecard.tavern.ui.StreamingMessageText
 import app.nicecard.tavern.ui.StreamingReplyKey
 import app.nicecard.tavern.ui.rememberChatDisplayState
 import app.nicecard.tavern.ui.rememberMessageBlocks
+import app.nicecard.tavern.ui.streamingTextSections
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -226,6 +229,38 @@ class ChatHistoryTest {
             draw()
             assertTrue(list.layoutInfo.visibleItemsInfo.none { it.key == StreamingReplyKey })
             assertEquals("Fictional unsent draft", drafts.last())
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test
+    fun breakingUpLongStreamLayoutsKeepsLineSpacingAndCompletedSections() {
+        val body = "The fictional expedition follows the route shown beside the river. ".repeat(40)
+        val reply = "$body\r\n\r\n$body\n\nA short final line.\n"
+        val sections = streamingTextSections(reply)
+        assertTrue(sections.size > 1)
+        assertEquals(reply.replace("\r\n", "\n"), sections.joinToString("\n").replace("\r\n", "\n"))
+        assertEquals(sections.dropLast(1), streamingTextSections(reply + "More text.").dropLast(1))
+
+        val list = LazyListState()
+        var sectioned by mutableStateOf(false)
+        val scene = ImageComposeScene(375, 600, density = Density(1f, 1.5f), coroutineContext = Dispatchers.Unconfined) {
+            MaterialTheme {
+                LazyColumn(state = list) {
+                    item {
+                        if (sectioned) StreamingMessageText(reply)
+                        else Text(reply, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        }
+        try {
+            repeat(3) { scene.render().close() }
+            val originalHeight = list.layoutInfo.visibleItemsInfo.single().size
+            sectioned = true
+            repeat(3) { scene.render().close() }
+            assertEquals(originalHeight, list.layoutInfo.visibleItemsInfo.single().size)
         } finally {
             scene.close()
         }

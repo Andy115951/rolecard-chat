@@ -148,7 +148,7 @@ fun MessageBubble(
                 }
                 attachment?.invoke()
                 if (streaming) {
-                    Text(content, style = MaterialTheme.typography.bodyLarge)
+                    StreamingMessageText(content)
                 } else if (content.isNotEmpty()) {
                     SelectionContainer {
                         if (own) Text(content, style = MaterialTheme.typography.bodyLarge)
@@ -161,6 +161,29 @@ fun MessageBubble(
     destination.value?.let { url ->
         MessageLinkDialog(url, labels.link, close = { destination.value = null })
     }
+}
+
+private const val STREAMING_TEXT_SECTION_CHARS = 2_048
+
+@Composable
+internal fun StreamingMessageText(content: String, modifier: Modifier = Modifier) {
+    val sections = remember(content) { streamingTextSections(content) }
+    Column(modifier) {
+        for (section in sections) Text(section, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+// Only split at line breaks so completed sections can keep their text layouts as new tokens arrive.
+internal fun streamingTextSections(content: String): List<String> = buildList {
+    var start = 0
+    while (true) {
+        val newline = content.indexOf('\n', start + STREAMING_TEXT_SECTION_CHARS)
+        if (newline < 0) break
+        val end = if (content[newline - 1] == '\r') newline - 1 else newline
+        add(content.substring(start, end))
+        start = newline + 1
+    }
+    add(content.substring(start))
 }
 
 @Composable
