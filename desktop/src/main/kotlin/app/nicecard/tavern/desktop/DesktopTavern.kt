@@ -63,6 +63,8 @@ import app.nicecard.tavern.GroupOpeningSelection
 import app.nicecard.tavern.loadGroupOpeningPreviews
 import app.nicecard.tavern.prepareGroupChat
 import app.nicecard.tavern.LibraryBackupOverview
+import app.nicecard.tavern.LibraryRestoreCancelled
+import app.nicecard.tavern.LibraryRestoreTask
 import app.nicecard.tavern.LibraryCharacter
 import app.nicecard.tavern.ModelEndpoint
 import app.nicecard.tavern.ModelError
@@ -162,6 +164,7 @@ internal data class DesktopState(
     val configurationChatId: UUID? = null,
     val cardSelection: CardSelection? = null,
     val libraryRestore: PendingLibraryRestore? = null,
+    val libraryRestoreTask: LibraryRestoreTask? = null,
     val chatImportResult: ChatImportResult? = null,
     val userRoleLibrary: UserRoleLibrary = UserRoleLibrary(),
     val savedQuickPhrases: List<QuickPhrase> = emptyList(),
@@ -897,7 +900,7 @@ internal class DesktopTavern(
 
     private fun setLibraryRestore(preview: PendingLibraryRestore?) {
         state.value.libraryRestore?.migration?.file?.delete()
-        state.update { it.copy(libraryRestore = preview, feedback = null) }
+        state.update { it.copy(libraryRestore = preview, libraryRestoreTask = null, feedback = null) }
     }
 
     fun dismissLibraryRestore() {
@@ -908,9 +911,19 @@ internal class DesktopTavern(
         val preview = state.value.libraryRestore ?: return null
         return work(libraryRestoreError()) {
             if (!drafts.flush()) return@work
-            withContext(Dispatchers.IO) {
-                val source = preview.migration?.file?.toPath() ?: preview.path
-                Files.newInputStream(source).use { storage.restoreLibrary(it, preview.overview) }
+            val task = LibraryRestoreTask(preview.overview)
+            state.update { it.copy(libraryRestoreTask = task) }
+            try {
+                withContext(Dispatchers.IO) {
+                    val source = preview.migration?.file?.toPath() ?: preview.path
+                    Files.newInputStream(source).use { storage.restoreLibrary(it, preview.overview, task) }
+                }
+            } catch (_: LibraryRestoreCancelled) {
+                task.markCancelled()
+                return@work
+            } catch (failure: Exception) {
+                state.update { it.copy(libraryRestoreTask = null) }
+                throw failure
             }
             setLibraryRestore(null)
             refresh()

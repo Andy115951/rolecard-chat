@@ -60,6 +60,9 @@ import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.ModelError
 import app.nicecard.tavern.OpeningChatSettings
 import app.nicecard.tavern.LibraryBackupOverview
+import app.nicecard.tavern.LibraryRestoreCancelled
+import app.nicecard.tavern.LibraryRestorePhase
+import app.nicecard.tavern.LibraryRestoreTask
 import app.nicecard.tavern.LibraryChat
 import app.nicecard.tavern.UserRole
 import app.nicecard.tavern.WorldInfo
@@ -111,6 +114,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import java.io.ByteArrayOutputStream
+import java.io.FilterInputStream
 import java.awt.image.BufferedImage
 import javax.imageio.ImageIO
 
@@ -2209,6 +2213,45 @@ class DesktopTavernTest {
         val revised = target.savedWorldBooks.save(default.name, local, replacing = default).first()
         assertTrue(revised.defaultForNewChats)
         assertTrue(target.savedWorldBooks.remove(revised).none { it.defaultForNewChats })
+    }
+
+    @Test
+    fun cancellingLibraryRestoreRollsBackAndTheSameBackupCanBeRetried() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val target = DesktopStorage(root)
+        val existing = target.create(ChatBackup(null, emptyList(), title = "Existing fictional chat"))
+        val archive = ByteArrayOutputStream()
+        ChatLibrary.write(archive, List(2) { LibraryChat(0L, false) }) { position ->
+            ChatBackup(null, emptyList(), title = "Fictional import " + (position + 1))
+        }
+        val bytes = archive.toByteArray()
+        val overview = ChatLibrary.readOverview(bytes.inputStream())
+        val task = LibraryRestoreTask(overview)
+        val source = object : FilterInputStream(bytes.inputStream()) {
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                if (task.progress.value.processed == 1) task.cancel()
+                return super.read(buffer, offset, minOf(32, length))
+            }
+        }
+        val failure = runCatching { target.restoreLibrary(source, overview, task) }.exceptionOrNull()
+        assertTrue(failure is LibraryRestoreCancelled)
+        task.markCancelled()
+        assertEquals(LibraryRestorePhase.Cancelled, task.progress.value.phase)
+        assertEquals(1, task.progress.value.processed)
+        assertEquals(listOf(existing.summary.id), target.list().map { it.id })
+        Files.list(root).use { entries ->
+            assertFalse(entries.anyMatch { it.fileName.toString().startsWith(".library-restore-") })
+        }
+
+        val retry = LibraryRestoreTask(overview)
+        target.restoreLibrary(bytes.inputStream(), overview, retry)
+        retry.cancel()
+        assertEquals(LibraryRestorePhase.Saving, retry.progress.value.phase)
+        assertEquals(2, retry.progress.value.processed)
+        assertEquals(
+            setOf("Existing fictional chat", "Fictional import 1", "Fictional import 2"),
+            target.list().map { it.title }.toSet(),
+        )
     }
 
     @Test

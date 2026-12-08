@@ -802,6 +802,10 @@
     <string name="restore_library_roles">包含常用身份</string>
     <string name="restore_library_preset_merge">同名不同参数会编号保留。</string>
     <string name="restore_library_chat_copies">会话会作为新副本添加。</string>
+    <string name="library_restore_progress">已处理 %1$d / %2$d 项会话和角色卡</string>
+    <string name="library_restore_cancelling">正在取消…</string>
+    <string name="library_restore_saving">正在写入资料库…</string>
+    <string name="library_restore_cancelled">已取消，可以重试。</string>
     <string name="restoring_library">正在恢复备份…</string>
     <string name="restore_library_action">恢复</string>
     <string name="error_library_restore">无法恢复整库备份。请检查文件后重试。</string>

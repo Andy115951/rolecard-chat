@@ -18,6 +18,7 @@ import app.nicecard.tavern.ChatExports
 import app.nicecard.tavern.ChatLibrary
 import app.nicecard.tavern.GenerationSettings
 import app.nicecard.tavern.LibraryBackupOverview
+import app.nicecard.tavern.LibraryRestoreTask
 import app.nicecard.tavern.LibraryChat
 import app.nicecard.tavern.TranscriptExportLabels
 import app.nicecard.tavern.SillyTavernExportOptions
@@ -440,7 +441,11 @@ internal class DesktopStorage(private val root: Path) {
         }
     }
 
-    suspend fun restoreLibrary(source: InputStream, overview: LibraryBackupOverview? = null) {
+    suspend fun restoreLibrary(
+        source: InputStream,
+        overview: LibraryBackupOverview? = null,
+        task: LibraryRestoreTask? = null,
+    ) {
         Files.createDirectories(root)
         val staging = Files.createTempDirectory(root, ".library-restore-")
         try {
@@ -449,10 +454,11 @@ internal class DesktopStorage(private val root: Path) {
             fun restoreId(position: Int) = restoredIds.getOrPut(position, UUID::randomUUID)
             val restoreCard = savedCharacters.restoredCardWriter { stagedStorage.savedCharacters }
             val imported = ChatLibrary.read(
-                source,
+                task?.checkedInput(source) ?: source,
                 restoreCard = { bytes, favorite ->
                     currentCoroutineContext().ensureActive()
                     restoreCard(bytes, favorite)
+                    task?.entryProcessed()
                 },
                 expectedOverview = overview,
             ) { position, record, backup ->
@@ -460,12 +466,14 @@ internal class DesktopStorage(private val root: Path) {
                 stagedStorage.create(
                     backup, record, branchSourceId = record.branchSourceIndex?.let(::restoreId), id = restoreId(position),
                 )
+                task?.entryProcessed()
             }
             currentCoroutineContext().ensureActive()
             val rolesAdded = savedUserRoles.stageRestore(imported.userRoleLibrary) { staging }
             val presetsAdded = savedGenerationPresets.stageRestore(imported.generationPresets) { staging }
             val booksAdded = savedWorldBooks.stageRestore(imported.savedWorldBooks) { staging }
             val phrasesAdded = savedQuickPhrases.stageRestore(imported.quickPhrases) { staging }
+            task?.beginSaving()
             if (imported.chatCount == 0 && stagedStorage.savedCharacters.ids().isEmpty() &&
                 !rolesAdded && !presetsAdded && !booksAdded && !phrasesAdded) return
             val published = root.resolve("library-" + UUID.randomUUID())

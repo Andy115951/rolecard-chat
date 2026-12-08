@@ -934,6 +934,10 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState, replyText: 
                 chatCopies = tr("Chats will be added as new copies.", "会话会作为新副本添加。"),
                 restoring = if (preview.migration == null) tr("Restoring backup…", "正在恢复备份…")
                 else tr("Importing backup…", "正在导入备份…"),
+                restoreProgress = { processed, total -> tr("Processed $processed of $total chats and cards", "已处理 $processed / $total 项会话和角色卡") },
+                cancelling = tr("Cancelling…", "正在取消…"),
+                saving = tr("Saving to your library…", "正在写入资料库…"),
+                cancelled = tr("Cancelled. You can try again.", "已取消，可以重试。"),
                 restore = if (preview.migration == null) tr("Restore", "恢复") else tr("Import", "导入"),
                 skippedFiles = tr("Skipped files", "跳过的文件"),
                 images = tr("Chat images", "聊天图片"),
@@ -941,6 +945,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState, replyText: 
                 cancel = tr("Cancel", "取消"),
             ),
             restoring = state.busy,
+            task = state.libraryRestoreTask,
             error = state.feedback,
             cancel = tavern::dismissLibraryRestore,
             skippedFiles = preview.migration?.skippedFiles ?: 0,

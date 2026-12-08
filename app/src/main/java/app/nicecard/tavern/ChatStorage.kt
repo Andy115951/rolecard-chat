@@ -911,7 +911,11 @@ internal class ChatStorage(private val context: Context) {
         }
     }
 
-    suspend fun restoreLibrary(source: InputStream, overview: LibraryBackupOverview) = withContext(NonCancellable) {
+    suspend fun restoreLibrary(
+        source: InputStream,
+        overview: LibraryBackupOverview,
+        task: LibraryRestoreTask? = null,
+    ) = withContext(NonCancellable) {
         val importedCards = mutableListOf<File>()
         val restoredIds = mutableMapOf<Int, String>()
         fun restoreId(position: Int) = restoredIds.getOrPut(position) { UUID.randomUUID().toString() }
@@ -924,8 +928,11 @@ internal class ChatStorage(private val context: Context) {
         try {
             db.withTransaction {
                 val imported = ChatLibrary.read(
-                    source,
-                    restoreCard = { bytes, favorite -> restoreCard(bytes, favorite) },
+                    task?.checkedInput(source) ?: source,
+                    restoreCard = { bytes, favorite ->
+                        restoreCard(bytes, favorite)
+                        task?.entryProcessed()
+                    },
                     expectedOverview = overview,
                 ) { position, record, backup ->
                     val card = backup.originalCard?.let(CharacterCards::read)
@@ -935,11 +942,13 @@ internal class ChatStorage(private val context: Context) {
                         id = restoreId(position),
                     )
                     if (card != null) importedCards.add(originalCard(conversation))
+                    task?.entryProcessed()
                 }
                 savedUserRoles.stageRestore(imported.userRoleLibrary) { staging.value }
                 savedGenerationPresets.stageRestore(imported.generationPresets) { staging.value }
                 savedWorldBooks.stageRestore(imported.savedWorldBooks) { staging.value }
                 savedQuickPhrases.stageRestore(imported.quickPhrases) { staging.value }
+                task?.beginSaving()
                 // The DB transaction publishes the batch together with the imported conversations.
                 if (staging.isInitialized()) dao.insertRestoredCardBatch(RestoredCardBatch(staging.value.fileName.toString()))
             }

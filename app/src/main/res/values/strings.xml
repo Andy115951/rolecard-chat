@@ -804,6 +804,10 @@
     <string name="restore_library_roles">Includes reusable roles</string>
     <string name="restore_library_preset_merge">Presets with the same name and different settings get numbered names.</string>
     <string name="restore_library_chat_copies">Chats will be added as new copies.</string>
+    <string name="library_restore_progress">Processed %1$d of %2$d chats and cards</string>
+    <string name="library_restore_cancelling">Cancelling…</string>
+    <string name="library_restore_saving">Saving to your library…</string>
+    <string name="library_restore_cancelled">Cancelled. You can try again.</string>
     <string name="restoring_library">Restoring backup…</string>
     <string name="restore_library_action">Restore</string>
     <string name="error_library_restore">Couldn’t restore the library backup. Check the file and try again.</string>

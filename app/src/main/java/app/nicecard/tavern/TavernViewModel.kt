@@ -118,6 +118,7 @@ internal data class TavernState(
     val active: ActiveChat? = null,
     val imported: CardImport? = null,
     val libraryRestore: PendingLibraryRestore? = null,
+    val libraryRestoreTask: LibraryRestoreTask? = null,
     val chatImportResult: ChatImportResult? = null,
     val sharedCardLink: HttpUrl? = null,
     val userRoleLibrary: UserRoleLibrary = UserRoleLibrary(),
@@ -843,7 +844,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     private fun setLibraryRestore(preview: PendingLibraryRestore?) {
         ui.value.libraryRestore?.migration?.file?.delete()
-        mutable.update { it.copy(libraryRestore = preview, error = null) }
+        mutable.update { it.copy(libraryRestore = preview, libraryRestoreTask = null, error = null) }
     }
 
     fun dismissLibraryRestore() {
@@ -858,9 +859,19 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     fun confirmLibraryRestore() {
         val preview = ui.value.libraryRestore ?: return
         work(R.string.error_library_restore) {
-            withContext(Dispatchers.IO) {
-                val source = preview.migration?.file?.inputStream() ?: openHistory(preview.uri)
-                source.use { storage.restoreLibrary(it, preview.overview) }
+            val task = LibraryRestoreTask(preview.overview)
+            mutable.update { it.copy(libraryRestoreTask = task) }
+            try {
+                withContext(Dispatchers.IO) {
+                    val source = preview.migration?.file?.inputStream() ?: openHistory(preview.uri)
+                    source.use { storage.restoreLibrary(it, preview.overview, task) }
+                }
+            } catch (_: LibraryRestoreCancelled) {
+                task.markCancelled()
+                return@work
+            } catch (failure: Exception) {
+                mutable.update { it.copy(libraryRestoreTask = null) }
+                throw failure
             }
             setLibraryRestore(null)
             mutable.update { it.copy(notice = if (preview.migration == null) R.string.library_restored else R.string.sillytavern_archive_imported) }

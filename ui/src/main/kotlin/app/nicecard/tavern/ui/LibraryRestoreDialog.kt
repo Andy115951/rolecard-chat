@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -23,6 +24,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.LibraryBackupOverview
+import app.nicecard.tavern.LibraryRestorePhase
+import app.nicecard.tavern.LibraryRestoreTask
 import app.nicecard.tavern.cleanConversationTitle
 import java.text.NumberFormat
 
@@ -39,6 +42,10 @@ internal data class LibraryRestoreLabels(
     val bookMerge: String,
     val chatCopies: String,
     val restoring: String,
+    val restoreProgress: (Int, Int) -> String,
+    val cancelling: String,
+    val saving: String,
+    val cancelled: String,
     val restore: String,
     val cancel: String,
     val skippedFiles: String,
@@ -52,6 +59,7 @@ internal fun LibraryRestoreDialog(
     overview: LibraryBackupOverview,
     labels: LibraryRestoreLabels,
     restoring: Boolean,
+    task: LibraryRestoreTask?,
     error: String?,
     cancel: () -> Unit,
     confirm: () -> Unit,
@@ -60,52 +68,75 @@ internal fun LibraryRestoreDialog(
     skippedImages: Int = 0,
     sourceNote: String? = null,
 ) {
+    val progress = task?.progress?.collectAsState()?.value
+    val phase = progress?.phase
     AlertDialog(
         onDismissRequest = { if (!restoring) cancel() },
         modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f),
         properties = DialogProperties(usePlatformDefaultWidth = false),
         title = { Text(labels.title) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                filename?.let(::cleanConversationTitle)?.takeIf { it.isNotBlank() }?.let {
-                    Text(it, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-                if (overview.chatCount > 0) RestoreCount(labels.chats, overview.chatCount)
-                if (overview.archivedCount > 0) RestoreCount(labels.archived, overview.archivedCount)
-                if (overview.savedCardCount > 0) RestoreCount(labels.cards, overview.savedCardCount)
-                if (importedImages > 0) RestoreCount(labels.images, importedImages)
-                if (skippedImages > 0) RestoreCount(labels.skippedImages, skippedImages)
-                if (skippedFiles > 0) RestoreCount(labels.skippedFiles, skippedFiles)
-                if (overview.hasSavedRoles) Text(labels.rolesIncluded)
-                if (overview.generationPresetCount > 0) {
-                    RestoreCount(labels.generationPresets, overview.generationPresetCount)
-                    Text(labels.presetMerge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (overview.savedWorldBookCount > 0) {
-                    RestoreCount(labels.savedWorldBooks, overview.savedWorldBookCount)
-                    Text(labels.bookMerge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (overview.quickPhraseCount > 0) RestoreCount(labels.quickPhrases, overview.quickPhraseCount)
-                if (overview.chatCount > 0) {
-                    Text(labels.chatCopies, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (sourceNote != null) Text(sourceNote, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (restoring) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text(labels.restoring, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (restoring || phase == LibraryRestorePhase.Cancelled) {
+                    val status = when (phase) {
+                        LibraryRestorePhase.Cancelling -> labels.cancelling
+                        LibraryRestorePhase.Saving -> labels.saving
+                        LibraryRestorePhase.Cancelled -> labels.cancelled
+                        else -> labels.restoring
+                    }
+                    Text(status, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    val total = task?.total ?: 0
+                    if (phase == LibraryRestorePhase.Reading && total > 0) {
+                        LinearProgressIndicator(
+                            progress = { progress.processed.toFloat() / total },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(labels.restoreProgress(progress.processed, total))
+                    } else if (restoring && phase != LibraryRestorePhase.Cancelled) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
                 }
                 if (error != null) Text(
                     error,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     color = MaterialTheme.colorScheme.error,
                 )
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    filename?.let(::cleanConversationTitle)?.takeIf { it.isNotBlank() }?.let {
+                        Text(it, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (overview.chatCount > 0) RestoreCount(labels.chats, overview.chatCount)
+                    if (overview.archivedCount > 0) RestoreCount(labels.archived, overview.archivedCount)
+                    if (overview.savedCardCount > 0) RestoreCount(labels.cards, overview.savedCardCount)
+                    if (importedImages > 0) RestoreCount(labels.images, importedImages)
+                    if (skippedImages > 0) RestoreCount(labels.skippedImages, skippedImages)
+                    if (skippedFiles > 0) RestoreCount(labels.skippedFiles, skippedFiles)
+                    if (overview.hasSavedRoles) Text(labels.rolesIncluded)
+                    if (overview.generationPresetCount > 0) {
+                        RestoreCount(labels.generationPresets, overview.generationPresetCount)
+                        Text(labels.presetMerge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (overview.savedWorldBookCount > 0) {
+                        RestoreCount(labels.savedWorldBooks, overview.savedWorldBookCount)
+                        Text(labels.bookMerge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (overview.quickPhraseCount > 0) RestoreCount(labels.quickPhrases, overview.quickPhraseCount)
+                    if (overview.chatCount > 0) {
+                        Text(labels.chatCopies, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (sourceNote != null) Text(sourceNote, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         },
         confirmButton = {
             Button(onClick = confirm, enabled = !restoring, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.restore) }
         },
         dismissButton = {
-            TextButton(onClick = cancel, enabled = !restoring, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.cancel) }
+            TextButton(
+                onClick = { if (restoring) task?.cancel() else cancel() },
+                enabled = !restoring || phase == LibraryRestorePhase.Reading,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(labels.cancel) }
         },
     )
 }
