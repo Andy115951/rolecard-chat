@@ -100,7 +100,7 @@ internal fun ConversationOverflowMenu(
 private enum class ChatOptionGroup { Settings, Files }
 
 @Composable
-private fun ExportCheckbox(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun ExportCheckbox(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp)
             .toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange),
@@ -130,12 +130,13 @@ internal fun ChatOptionsMenu(
     includeMemoryLabel: String,
     includeAuthorNoteLabel: String,
     includePromptOverridesLabel: String,
+    includeDraftLabel: String?,
     exportLabel: String,
     cancelLabel: String,
     canPreviewRequest: Boolean,
     archived: Boolean,
     label: @Composable (ChatOption) -> String,
-    onSelect: (ChatOption, SillyTavernExportOptions) -> Unit,
+    onSelect: (ChatOption, SillyTavernExportOptions, Boolean) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     var group by rememberSaveable { mutableStateOf<ChatOptionGroup?>(null) }
@@ -159,13 +160,14 @@ internal fun ChatOptionsMenu(
             onClick = {
                 expanded = false
                 group = null
-                if ((hasMemory || hasAuthorNote || hasPromptOverrides) &&
+                val offersTavernOptions = (hasMemory || hasAuthorNote || hasPromptOverrides) &&
                     (option == ChatOption.ExportSillyTavern || option == ChatOption.ExportSillyTavernGroup)
-                ) {
+                val offersDraft = option == ChatOption.ExportBackup && includeDraftLabel != null
+                if (offersDraft || offersTavernOptions) {
                     focus.clearFocus()
                     pendingExport = option
                 } else {
-                    onSelect(option, SillyTavernExportOptions())
+                    onSelect(option, SillyTavernExportOptions(), false)
                 }
             },
         )
@@ -212,15 +214,21 @@ internal fun ChatOptionsMenu(
         var includeMemory by rememberSaveable { mutableStateOf(false) }
         var includeNote by rememberSaveable { mutableStateOf(false) }
         var includeOverrides by rememberSaveable { mutableStateOf(false) }
+        var includeDraft by rememberSaveable { mutableStateOf(false) }
+        val backup = option == ChatOption.ExportBackup
         AlertDialog(
             onDismissRequest = { pendingExport = null },
             title = { Text(label(option)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    if (hasMemory) ExportCheckbox(includeMemoryLabel, includeMemory) { includeMemory = it }
-                    if (hasAuthorNote) ExportCheckbox(includeAuthorNoteLabel, includeNote) { includeNote = it }
-                    if (hasPromptOverrides) {
-                        ExportCheckbox(includePromptOverridesLabel, includeOverrides) { includeOverrides = it }
+                    if (backup) {
+                        includeDraftLabel?.let { ExportCheckbox(it, includeDraft) { includeDraft = it } }
+                    } else {
+                        if (hasMemory) ExportCheckbox(includeMemoryLabel, includeMemory) { includeMemory = it }
+                        if (hasAuthorNote) ExportCheckbox(includeAuthorNoteLabel, includeNote) { includeNote = it }
+                        if (hasPromptOverrides) {
+                            ExportCheckbox(includePromptOverridesLabel, includeOverrides) { includeOverrides = it }
+                        }
                     }
                 }
             },
@@ -234,6 +242,7 @@ internal fun ChatOptionsMenu(
                             includeAuthorNote = includeNote && hasAuthorNote,
                             includePromptOverrides = includeOverrides && hasPromptOverrides,
                         ),
+                        backup && includeDraft && includeDraftLabel != null,
                     )
                 }, modifier = Modifier.heightIn(min = 48.dp)) { Text(exportLabel) }
             },

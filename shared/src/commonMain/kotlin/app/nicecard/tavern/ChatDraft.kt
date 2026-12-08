@@ -1,6 +1,8 @@
 package app.nicecard.tavern
 
 const val MAX_CHAT_DRAFT_LENGTH = 24_000
+const val MAX_ENCODED_CHAT_DRAFT_BYTES =
+    MAX_CHAT_DRAFT_LENGTH * 4 + MAX_MESSAGE_IMAGES * (MAX_CHAT_IMAGE_BASE64_LENGTH + 1) + 48
 
 fun chatDraftWithQuote(draft: String, speaker: String, content: String): String = buildString {
     append(draft)

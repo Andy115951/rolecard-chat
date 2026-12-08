@@ -50,7 +50,8 @@ object ChatLibrary {
     private const val MAX_CHATS = 10_000
     private const val MAX_SAVED_CARDS = 10_000
     private const val MAX_CHAT_ZIP_BYTES = 30 * 1024 * 1024 + MAX_REPLY_CHARACTER_BYTES +
-        MAX_CONVERSATION_IMAGE_BYTES + MAX_ADDITIONAL_WORLD_BOOKS * WorldInfo.MAX_FILE_BYTES
+        MAX_CONVERSATION_IMAGE_BYTES + MAX_ADDITIONAL_WORLD_BOOKS * WorldInfo.MAX_FILE_BYTES +
+        MAX_ENCODED_CHAT_DRAFT_BYTES
     // Local ZIP header, filename and extra field.
     private const val ZIP_HEADER_BYTES = 30 + 2 * 65_535
 

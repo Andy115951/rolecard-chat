@@ -35,16 +35,19 @@ internal data class LibraryExportLabels(
     val archived: String,
     val cancel: String,
     val back: String,
+    val includeDrafts: String?,
 )
 
 @Composable
 internal fun LibraryExportDialog(
     chats: List<ChatSelectionItem>,
     labels: LibraryExportLabels,
-    export: (List<String>?) -> Unit,
+    export: (List<String>?, Boolean) -> Unit,
     close: () -> Unit,
 ) {
     var choosingChats by rememberSaveable { mutableStateOf(false) }
+    var includeDrafts by rememberSaveable { mutableStateOf(false) }
+    val exportDrafts = includeDrafts && labels.includeDrafts != null
     val pickerState = rememberSaveableStateHolder()
 
     if (!choosingChats) {
@@ -53,8 +56,9 @@ internal fun LibraryExportDialog(
             title = { Text(labels.title) },
             text = {
                 Column {
+                    labels.includeDrafts?.let { ExportCheckbox(it, includeDrafts) { includeDrafts = it } }
                     TextButton(
-                        onClick = { export(null) },
+                        onClick = { export(null, exportDrafts) },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     ) { Text(labels.full) }
                     TextButton(
@@ -82,7 +86,7 @@ internal fun LibraryExportDialog(
                 action = labels.selected,
                 close = labels.back,
             ),
-            applySelection = export,
+            applySelection = { export(it, exportDrafts) },
             close = { choosingChats = false },
         )
     }

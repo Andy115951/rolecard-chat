@@ -33,7 +33,15 @@ data class ChatBackup(
     val authorNote: AuthorNote? = null,
     val promptOverrides: ChatPromptOverrides = ChatPromptOverrides(),
     val additionalWorldBooks: List<WorldInfo> = emptyList(),
+    val draft: ChatDraft? = null,
 )
+
+fun ChatBackup.withDraftForExport(current: ChatDraft?): ChatBackup {
+    val anchor = turns.indexOfLast { it.role == "user" }
+    val draft = current?.takeIf { it.hasContent && it.matches(anchor) }
+        ?.copy(afterUserTurn = anchor, beforeDeletion = null)
+    return copy(draft = draft)
+}
 
 fun ChatBackup.freshSetup(): ChatBackup = ChatBackup(
     originalCard = originalCard,
@@ -273,6 +281,8 @@ object ChatBackups {
     private const val LORE_TIMING_VERSION = 16
     private const val MULTIPLE_IMAGES_VERSION = 17
     private const val ADDITIONAL_WORLD_BOOKS_VERSION = 18
+    private const val DRAFT_VERSION = 19
+    private const val DRAFT = "draft.txt"
     private const val IMAGES_PREFIX = "images/"
     private const val REPLY_CARDS_PREFIX = "reply-cards/"
     private const val MANIFEST = "conversation.json"
@@ -300,6 +310,7 @@ object ChatBackups {
         val metadata = encodeManifest(backup, filename)
         ZipOutputStream(destination).use { zip ->
             zip.entry(MANIFEST, metadata)
+            backup.draft?.let { zip.entry(DRAFT, it.encode().encodeToByteArray(throwOnInvalidSequence = true)) }
             if (filename != null) zip.entry(filename, requireNotNull(card))
             backup.worldInfo?.let { zip.entry(WORLD_INFO, it.original) }
             backup.additionalWorldBooks.forEachIndexed { index, book ->
@@ -420,7 +431,9 @@ object ChatBackups {
         }
         val memory = backup.memory.takeIf(String::isNotBlank)
         val userPersona = backup.userPersona.takeIf(String::isNotBlank)
+        backup.draft?.let { requireDraft(it, backup.turns) }
         val version = when {
+            backup.draft != null -> DRAFT_VERSION
             backup.additionalWorldBooks.isNotEmpty() -> ADDITIONAL_WORLD_BOOKS_VERSION
             backup.turns.any { it.images.size > 1 } -> MULTIPLE_IMAGES_VERSION
             hasLoreTiming -> LORE_TIMING_VERSION
@@ -518,6 +531,7 @@ object ChatBackups {
                 }
                 val limit = when (entry.name) {
                     MANIFEST -> MAX_METADATA
+                    DRAFT -> MAX_ENCODED_CHAT_DRAFT_BYTES
                     in cardEntries -> {
                         require(cardEntries.none(entries::containsKey))
                         CharacterCards.MAX_FILE_BYTES
@@ -533,6 +547,7 @@ object ChatBackups {
 
         val manifest = decodeManifest(entries.getValue(MANIFEST))
         val version = manifest.getInt("version")
+        val draftBytes = entries.remove(DRAFT)
         val worldInfo = if (version == WORLD_INFO_VERSION || (version >= MEMORY_VERSION && manifest.has("worldInfoName"))) {
             WorldInfo.read(entries.remove(WORLD_INFO) ?: error("Missing world info"), manifest.get("worldInfoName") as String)
         } else null
@@ -645,7 +660,7 @@ object ChatBackups {
         }
         val preferredReplyCharacterId = when (version) {
             PREFERRED_REPLY_CHARACTER_VERSION -> manifest.get("preferredReplyCharacterId") as String
-            in SAVED_REPLY_CHARACTERS_VERSION..ADDITIONAL_WORLD_BOOKS_VERSION ->
+            in SAVED_REPLY_CHARACTERS_VERSION..DRAFT_VERSION ->
                 if (manifest.has("preferredReplyCharacterId")) manifest.get("preferredReplyCharacterId") as String else null
             else -> {
                 require(!manifest.has("preferredReplyCharacterId"))
@@ -672,12 +687,20 @@ object ChatBackups {
                 require(it == validReplyRoundOrder(it, savedReplyCharacterIds, card != null))
             }
         } else emptyList()
+        val draft = if (version == DRAFT_VERSION) {
+            requireNotNull(ChatDraft.decode(requireNotNull(draftBytes).decodeToString(throwOnInvalidSequence = true)))
+                .also { requireDraft(it, turns) }
+        } else {
+            require(draftBytes == null)
+            null
+        }
         val backup = ChatBackup(
             card, turns, alternatives, title, userName, worldInfo, memory, userPersona, generation, alternativeSpeakers,
             replyInstructions, replyCards, alternativeCharacterIds, preferredReplyCharacterId, savedReplyCharacterIds, replyRoundOrder,
             authorNote = authorNote,
             promptOverrides = promptOverrides,
             additionalWorldBooks = additionalWorldBooks,
+            draft = draft,
         )
         if (version < MESSAGE_IMAGES_VERSION) {
             require((version >= REPLY_CHARACTER_VERSION) == replyCards.isNotEmpty())
@@ -686,11 +709,19 @@ object ChatBackups {
         return backup
     }
 
+    private fun requireDraft(draft: ChatDraft, turns: List<ChatTurn>) {
+        require(draft.hasContent && draft.beforeDeletion == null &&
+            draft.afterUserTurn == turns.indexOfLast { it.role == "user" } &&
+            draft.text.length <= MAX_CHAT_DRAFT_LENGTH && draft.images.size <= MAX_MESSAGE_IMAGES)
+    }
+
     private fun JSONObject.additionalWorldBookNames(): List<String> {
-        if (getInt("version") != ADDITIONAL_WORLD_BOOKS_VERSION) {
+        val version = getInt("version")
+        if (version < ADDITIONAL_WORLD_BOOKS_VERSION) {
             require(!has("additionalWorldBookNames"))
             return emptyList()
         }
+        if (version == DRAFT_VERSION && !has("additionalWorldBookNames")) return emptyList()
         val names = getJSONArray("additionalWorldBookNames")
         require(names.length() in 1..MAX_ADDITIONAL_WORLD_BOOKS)
         val seen = mutableSetOf<String>()
@@ -710,7 +741,7 @@ object ChatBackups {
     private fun decodeManifest(bytes: ByteArray): JSONObject {
         val manifest = JSONObject(bytes.decodeToString(throwOnInvalidSequence = true))
         val version = manifest.get("version")
-        require(manifest.get("format") == FORMAT && version is Int && version in 1..ADDITIONAL_WORLD_BOOKS_VERSION)
+        require(manifest.get("format") == FORMAT && version is Int && version in 1..DRAFT_VERSION)
         return manifest
     }
 

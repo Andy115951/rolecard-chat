@@ -1810,12 +1810,14 @@ class DesktopTavernTest {
         val replies = mapOf(1 to listOf("At the desk.", "In the cabinet."))
         source.create(ChatBackup(card, turns, replies, "Maps"), LibraryChat(5000, archived = true, pinned = true))
         val freeChat = ChatBackup(null, listOf(ChatTurn("user", "Free chat fixture")), title = "Notes")
-        source.create(freeChat, LibraryChat(9000, false))
+        val notesSource = source.create(freeChat, LibraryChat(9000, false))
+        val notesDraft = ChatDraft(0, "A draft from the fictional notebook.")
+        source.writeDraft(notesSource.summary.id, notesDraft)
         source.savedCharacters.save(card)
         val role = UserRole("Mira", "Maps the fictional archive.")
         source.savedUserRoles.save(role)
         val archive = root.resolve("renamed-backup.zip")
-        source.exportLibrary(archive)
+        source.exportLibrary(archive, draftFor = source::readDraft)
         val originalArchive = Files.readAllBytes(archive)
 
         val target = DesktopStorage(root.resolve("target"))
@@ -1860,6 +1862,9 @@ class DesktopTavernTest {
             assertFalse(notes.isPinned)
             assertEquals(9000L, notes.updatedAt)
             assertEquals(freeChat.copy(title = null), target.open(notes.id).backup)
+            assertEquals(notesDraft, target.readDraft(notes.id))
+            assertTrue(notes.id in restored.draftChats)
+            assertEquals("Keep this fictional draft.", restored.draft)
             assertEquals(original.summary.id, restored.active?.summary?.id)
             assertEquals("Keep this fictional draft.", restored.draft)
             assertEquals(listOf(role), restored.savedUserRoles)
@@ -4529,7 +4534,7 @@ class DesktopTavernTest {
     }
 
     @Test
-    fun draftsSurviveRapidSwitchingAndRestartButStayOffTheBackup() = runBlocking {
+    fun draftsSurviveRestartAndCanBeRestoredFromAnOptInChatBackup() = runBlocking {
         val root = temporary.newFolder().toPath()
         val store = DesktopStorage(root.resolve("conversations"))
         val keys = TestConnections()
@@ -4552,6 +4557,22 @@ class DesktopTavernTest {
             val imported = store.importBackup(zip)
             assertTrue(imported.backup.turns.isEmpty())
             assertEquals(null, store.readDraft(imported.summary.id))
+
+            val picture = temporary.newFile("fictional-draft.png")
+            assertTrue(ImageIO.write(BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB), "png", picture))
+            requireNotNull(tavern.attachDraftImages(original, listOf(picture.toPath()))).join()
+            val expectedDraft = ChatDraft(-1, "Moon map 20", images = tavern.state.value.draftImages)
+            val portable = root.resolve("portable-draft.zip")
+            requireNotNull(tavern.export(portable, ChatExportFormat.Backup, includeDraft = true)).join()
+            requireNotNull(tavern.importConversation(portable)).join()
+            val copy = requireNotNull(tavern.state.value.active)
+            assertNotEquals(original, copy.summary.id)
+            assertTrue(copy.backup.turns.isEmpty())
+            assertNull(copy.backup.draft)
+            assertEquals(expectedDraft, store.readDraft(copy.summary.id))
+            assertEquals(expectedDraft.text, tavern.state.value.draft)
+            assertEquals(expectedDraft.images, tavern.state.value.draftImages)
+            assertTrue(copy.summary.id in tavern.state.value.draftChats)
             assertTrue(tavern.flushLocalChanges())
             firstScope.cancel()
             val restarted = DesktopTavern(secondScope, DesktopStorage(root.resolve("conversations")), keys)

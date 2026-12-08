@@ -751,6 +751,8 @@ internal class ChatStorage(private val context: Context) {
         check(unfinishedRounds.edit().putString(id, record).commit())
     }
 
+    fun readDraft(id: String): ChatDraft? = draftWriter.readCurrent(id)
+
     fun loadDraft(id: String, afterUserTurn: Int): ChatDraft? = draftWriter.load(id, afterUserTurn)
 
     suspend fun chatsWithDrafts(conversations: List<Conversation>): Set<String> {
@@ -928,8 +930,12 @@ internal class ChatStorage(private val context: Context) {
                         )
                     }
                 })
+                backup.draft?.let { commitDraft(conversation.id, it) }
             }
         } catch (problem: Exception) {
+            if (backup.draft != null) withContext(NonCancellable) {
+                runCatching { commitDraft(conversation.id, ChatDraft(-1, "")) }
+            }
             file?.delete()
             throw problem
         }
@@ -961,6 +967,7 @@ internal class ChatStorage(private val context: Context) {
         task: LibraryRestoreTask? = null,
     ): Set<String> = withContext(NonCancellable) {
         val importedCards = mutableListOf<File>()
+        val importedDrafts = mutableListOf<String>()
         val restoredIds = mutableMapOf<Int, String>()
         fun restoreId(position: Int) = restoredIds.getOrPut(position) { UUID.randomUUID().toString() }
         val staging = lazy {
@@ -986,6 +993,7 @@ internal class ChatStorage(private val context: Context) {
                         id = restoreId(position),
                     )
                     if (card != null) importedCards.add(originalCard(conversation))
+                    if (backup.draft != null) importedDrafts.add(conversation.id)
                     task?.entryProcessed()
                 }
                 savedUserRoles.stageRestore(imported.userRoleLibrary) { staging.value }
@@ -998,6 +1006,7 @@ internal class ChatStorage(private val context: Context) {
             }
         } catch (failure: Exception) {
             importedCards.forEach { it.delete() }
+            importedDrafts.forEach { id -> runCatching { commitDraft(id, ChatDraft(-1, "")) } }
             if (staging.isInitialized()) discardRestoredCardBatch(staging.value)
             throw failure
         }

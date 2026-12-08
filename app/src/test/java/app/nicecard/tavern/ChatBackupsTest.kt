@@ -53,6 +53,36 @@ class ChatBackupsTest {
     private val turns = listOf(ChatTurn("assistant", "欢迎"), ChatTurn("user", "Hello"))
 
     @Test
+    fun portableDraftsKeepTheCurrentAnchorTextAndOrderedPictures() {
+        val image = ChatImage.fromJpeg(byteArrayOf(0xff.toByte(), 0xd8.toByte(), 1, 0xff.toByte(), 0xd9.toByte()))
+        val other = ChatImage.fromJpeg(byteArrayOf(0xff.toByte(), 0xd8.toByte(), 2, 0xff.toByte(), 0xd9.toByte()))
+        val book = WorldInfo.create("Fictional atlas")
+        val card = CharacterCards.create("Pip", "Guards the fictional observatory.", "")
+        val backup = ChatBackup(card, turns, additionalWorldBooks = listOf(book))
+        val staged = ChatDraft(0, " First line\n第二行 ", beforeDeletion = 1, images = listOf(image, other))
+        assertNull(roundTrip(backup).draft)
+        assertNull(backup.withDraftForExport(staged.copy(beforeDeletion = null)).draft)
+        val restored = roundTrip(backup.withDraftForExport(staged))
+        assertEquals(ChatDraft(1, staged.text, images = staged.images), restored.draft)
+        assertEquals(turns, restored.turns)
+        assertEquals(book.name, restored.additionalWorldBooks.single().name)
+        assertArrayEquals(card, restored.originalCard)
+
+        val imageOnly = ChatDraft(-1, "", images = listOf(image))
+        assertEquals(imageOnly, roundTrip(ChatBackup(null, emptyList(), draft = imageOnly)).draft)
+        assertThrows(IllegalArgumentException::class.java) {
+            roundTrip(backup.copy(draft = imageOnly))
+        }
+        for (invalid in listOf(
+            zip("conversation.json" to """{"format":"nicecard-conversation","version":19,"card":null,"messages":[]}"""),
+            zip("conversation.json" to """{"format":"nicecard-conversation","version":2,"card":null,"messages":[]}""",
+                "draft.txt" to "-1\nFictional draft"),
+        )) {
+            assertThrows(IllegalArgumentException::class.java) { ChatBackups.read(invalid.inputStream()) }
+        }
+    }
+
+    @Test
     fun bookmarksFollowTheMessageThroughBackupDeletionAndReplySelection() {
         val messages = listOf(ChatTurn("user", "Where is the old map?"), ChatTurn(
             "assistant", "Under the lantern.", "Iona", bookmarked = true,

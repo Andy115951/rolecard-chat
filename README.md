@@ -232,7 +232,7 @@ To move several conversations, open **⋯ (More chat actions)** and choose **Arc
 
 To remove a chat from this device, open it under **Archived**, choose **More → Delete permanently**, and confirm. This deletes that conversation and its draft. You can still open a ZIP you exported earlier.
 
-Unsent text is saved on this device for each conversation, including when you switch chats or reopen the app. If a reply fails after you send a message, use **Generate reply** to retry it. Unsent drafts stay on the device when you export a backup.
+Unsent text is saved on this device for each conversation, including when you switch chats or reopen the app. If a reply fails after you send a message, use **Generate reply** to retry it. Unsent drafts stay on the device by default. Select **Include unsent drafts and images** in a NiceCard ZIP export to take them to another device. They reopen in the composer as unsent drafts. A ZIP containing drafts requires support for chat backup format version 19.
 
 In the conversation list, choose **Has draft** to find chats with unsent text or pictures. The row shows a draft label, and the content stays in the composer. You can combine it with chat groups, search, or the archive view.
 
@@ -322,7 +322,7 @@ Choose **More → Import and export → Export Markdown** to save a readable tra
 
 Choose **More → Import and export → Export HTML (with images)** to save one web page with the selected replies, speaker names, Markdown formatting, and embedded chat pictures. The file opens offline in a browser. Images linked from message Markdown appear as descriptions.
 
-Choose **Export library backup → Export entire library** to save chats, independently saved cards, reusable roles, and generation presets in one ZIP. On another device, open it with **Import chat or backup**, review what is included, and choose **Restore**. Chats restore as new copies with their pinned status, archive status, and activity time. Saved cards, roles, and presets merge into the existing library. Identical copies are kept once. Presets with the same name and different settings get numbered names. A backup that includes presets requires a build with library format version 4 support.
+Choose **Export library backup → Export entire library** to save chats, independently saved cards, reusable roles, and generation presets in one ZIP. On another device, open it with **Import chat or backup**, review what is included, and choose **Restore**. Chats restore as new copies with their pinned status, archive status, and activity time. Saved cards, roles, and presets merge into the existing library. Identical copies are kept once. Presets with the same name and different settings get numbered names. A backup that includes presets requires a build with library format version 4 support. **Include unsent drafts and images** also works for full-library and selected-chat ZIPs.
 
 You can switch chats, search saved messages, and write text drafts while NiceCard exports a chat or a library backup. Send messages and edit saved content after the export finishes.
 

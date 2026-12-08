@@ -822,15 +822,19 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             if (single != null) {
                 importHistory(single, cardConversationId, libraryCardId)
             } else {
+                val importedDrafts = mutableSetOf<String>()
                 val result = withContext(Dispatchers.IO) {
                     val character = if (withCharacter) readImportCharacter(cardConversationId, libraryCardId) else null
                     ChatImports.importChats(files, character, ::documentName, ::openHistory) { backup ->
                         val card = backup.originalCard?.let(CharacterCards::read)
-                        withContext(NonCancellable) { storage.create(backup, card) }
+                        withContext(NonCancellable) {
+                            val chat = storage.create(backup, card)
+                            if (backup.draft != null) importedDrafts.add(chat.id)
+                        }
                     }
                 }
                 if (result.added > 0) refreshConversations()
-                mutable.update { it.copy(chatImportResult = result) }
+                mutable.update { it.copy(chatImportResult = result, draftChats = it.draftChats + importedDrafts) }
             }
         }
     }
@@ -940,6 +944,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     private suspend fun finishLibraryRestore(preview: PendingLibraryRestore, restoredIds: Set<String>) {
         try {
             refreshConversations()
+            val restoredDrafts = withContext(Dispatchers.IO) {
+                storage.chatsWithDrafts(ui.value.conversations.filter { it.id in restoredIds })
+            }
+            mutable.update { it.copy(draftChats = it.draftChats + restoredDrafts) }
             if (preview.overview.generationPresetCount > 0) loadGenerationPresets()
             if (preview.overview.savedWorldBookCount > 0) loadSavedWorldBooks()
             if (preview.overview.quickPhraseCount > 0) loadQuickPhrases()
@@ -960,7 +968,13 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
-    fun exportChat(uri: Uri, id: String, format: ChatExportFormat, options: SillyTavernExportOptions): Job? {
+    fun exportChat(
+        uri: Uri,
+        id: String,
+        format: ChatExportFormat,
+        options: SillyTavernExportOptions,
+        includeDraft: Boolean = false,
+    ): Job? {
         val notice = when (format) {
             ChatExportFormat.Backup -> R.string.backup_exported
             ChatExportFormat.SillyTavern, ChatExportFormat.SillyTavernGroup -> R.string.sillytavern_exported
@@ -970,10 +984,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
         return exportWork(notice) {
             val conversation = requireNotNull(storage.dao.conversation(id))
-            val backup = if (format == ChatExportFormat.OriginalCard) {
-                ChatBackup(requireNotNull(readCardBytes(conversation)), emptyList())
-            } else {
-                readBackup(conversation)
+            val backup = when (format) {
+                ChatExportFormat.OriginalCard -> ChatBackup(requireNotNull(readCardBytes(conversation)), emptyList())
+                ChatExportFormat.Backup -> backupForExport(conversation, includeDraft)
+                else -> readBackup(conversation)
             }
             requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).use {
                 val labels = TranscriptExportLabels(
@@ -993,7 +1007,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
-    fun exportLibrary(uri: Uri, chatIds: Set<String>?) = exportWork(R.string.backup_exported) {
+    private suspend fun backupForExport(conversation: Conversation, includeDraft: Boolean): ChatBackup {
+        val backup = readBackup(conversation)
+        return if (includeDraft) backup.withDraftForExport(storage.readDraft(conversation.id)) else backup
+    }
+
+    fun exportLibrary(uri: Uri, chatIds: Set<String>?, includeDrafts: Boolean = false) = exportWork(R.string.backup_exported) {
         val allConversations = storage.dao.conversations()
         val conversations = if (chatIds == null) allConversations else {
             allConversations.filter { it.id in chatIds }.also { require(it.isNotEmpty() && it.size == chatIds.size) }
@@ -1019,7 +1038,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 quickPhrases = phrases,
                 favoriteCardPositions = cards.indices.filterTo(mutableSetOf()) { savedCharacters.isFavorite(cards[it]) },
             ) { position ->
-                readBackup(conversations[position])
+                backupForExport(conversations[position], includeDrafts)
             }
             requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).use { destination ->
                 staged.inputStream().use { it.copyTo(destination) }
@@ -1084,7 +1103,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             )
             readChat(conversation, card)
         }
-        mutable.update { it.copy(active = active, imported = null, draft = "", draftImages = emptyList()) }
+        mutable.update { it.copy(active = active, imported = null).withDraft(active.conversation.id, named.draft) }
         refreshConversations()
     }
 

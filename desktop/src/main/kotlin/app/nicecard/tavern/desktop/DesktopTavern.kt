@@ -22,6 +22,7 @@ import app.nicecard.tavern.ChatPreviewAction
 import app.nicecard.tavern.chatPreviewActions
 import app.nicecard.tavern.ChatRequestPreview
 import app.nicecard.tavern.ChatDraft
+import app.nicecard.tavern.withDraftForExport
 import app.nicecard.tavern.ChatArchiveMove
 import app.nicecard.tavern.DraftAutosave
 import app.nicecard.tavern.UnfinishedReplyRound
@@ -922,14 +923,16 @@ internal class DesktopTavern(
         return work(error) {
             val path = files.singleOrNull()
             if (path == null) {
+                val importedDrafts = mutableSetOf<UUID>()
                 val result = withContext(Dispatchers.IO) {
                     val source = readCharacterSource?.invoke()
-                    ChatImports.importChats(files, source, { it.fileName?.toString() }, { Files.newInputStream(it) }) {
-                        storage.create(it)
+                    ChatImports.importChats(files, source, { it.fileName?.toString() }, { Files.newInputStream(it) }) { backup ->
+                        val chat = storage.create(backup)
+                        if (backup.draft != null) importedDrafts.add(chat.summary.id)
                     }
                 }
                 if (result.added > 0) refresh()
-                state.update { it.copy(chatImportResult = result) }
+                state.update { it.copy(chatImportResult = result, draftChats = it.draftChats + importedDrafts) }
                 return@work
             }
             val backup = withContext(Dispatchers.IO) {
@@ -954,7 +957,7 @@ internal class DesktopTavern(
                 }
             } ?: return@work
             if (!drafts.flush()) return@work
-            openNew(withContext(Dispatchers.IO) { storage.create(backup) })
+            openNew(withContext(Dispatchers.IO) { storage.create(backup) }, backup.draft)
             onOpened()
             feedback(tr("Opened as a new conversation.", "已导入为新会话。"))
         }
@@ -1007,6 +1010,10 @@ internal class DesktopTavern(
     private suspend fun finishLibraryRestore(preview: PendingLibraryRestore, restoredIds: Set<UUID>) {
         try {
             refresh()
+            val restoredDrafts = withContext(Dispatchers.IO) {
+                storage.chatsWithDrafts(state.value.sessions.filter { it.id in restoredIds })
+            }
+            state.update { it.copy(draftChats = it.draftChats + restoredDrafts) }
             if (preview.overview.generationPresetCount > 0) loadGenerationPresets()
             if (preview.overview.savedWorldBookCount > 0) loadSavedWorldBooks()
             if (preview.overview.quickPhraseCount > 0) loadQuickPhrases()
@@ -1028,16 +1035,24 @@ internal class DesktopTavern(
         }
     }
 
-    fun exportLibrary(path: Path, chatIds: Set<UUID>?) =
+    fun exportLibrary(path: Path, chatIds: Set<UUID>?, includeDrafts: Boolean = false) =
         exportWork(tr("Chat backup saved.", "聊天备份已保存。")) {
-            storage.exportLibrary(path, chatIds)
+            storage.exportLibrary(path, chatIds, draftFor = if (includeDrafts) drafts::readCurrent else null)
         }
 
-    fun export(path: Path, format: ChatExportFormat, options: SillyTavernExportOptions = SillyTavernExportOptions()): Job? {
+    fun export(
+        path: Path,
+        format: ChatExportFormat,
+        options: SillyTavernExportOptions = SillyTavernExportOptions(),
+        includeDraft: Boolean = false,
+    ): Job? {
         val session = state.value.active ?: return null
-        val backup = session.backup.copy(title = session.summary.title)
         return exportWork(tr("Export saved.", "导出已保存。")) {
-            storage.export(path, backup, format, options)
+            val backup = session.backup.copy(title = session.summary.title)
+            val portable = if (format == ChatExportFormat.Backup && includeDraft) {
+                backup.withDraftForExport(drafts.readCurrent(session.summary.id))
+            } else backup
+            storage.export(path, portable, format, options)
         }
     }
 
@@ -2349,8 +2364,8 @@ internal class DesktopTavern(
         }
     }
 
-    private suspend fun openNew(session: DesktopSession) {
-        state.update { it.copy(active = session, draft = "", draftImages = emptyList(), cardSelection = null) }
+    private suspend fun openNew(session: DesktopSession, draft: ChatDraft? = null) {
+        state.update { it.copy(active = session, cardSelection = null).withDraft(session.summary.id, draft) }
         refresh()
     }
 

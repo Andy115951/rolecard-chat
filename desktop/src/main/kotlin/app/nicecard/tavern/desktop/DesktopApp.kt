@@ -496,11 +496,11 @@ private fun TavernWindow(
             )
         }
     }
-    fun exportLibrary(chatIds: List<String>?) {
+    fun exportLibrary(chatIds: List<String>?, includeDrafts: Boolean = false) {
         libraryExportOpen = false
         val filename = if (chatIds == null) "nicecard-library.zip" else "nicecard-selected-chats.zip"
         chooseFile(tr("Export library backup", "导出资料库备份"), backupFileFilter(), filename)?.let { path ->
-            tavern.exportLibrary(path, chatIds?.map(UUID::fromString)?.toSet())
+            tavern.exportLibrary(path, chatIds?.map(UUID::fromString)?.toSet(), includeDrafts)
         }
     }
     val interactive = state.canModifyChats
@@ -1031,6 +1031,8 @@ private fun TavernWindow(
                 archived = tr("Archived", "已归档"),
                 cancel = tr("Cancel", "取消"),
                 back = tr("Back", "返回"),
+                includeDrafts = tr("Include unsent drafts and images", "包含未发送的草稿和图片")
+                    .takeIf { state.draftChats.isNotEmpty() },
             ),
             export = ::exportLibrary,
             close = { libraryExportOpen = false },
@@ -1642,6 +1644,7 @@ private fun ColumnScope.ChatPane(
                 },
                 hasMemory = active.backup.memory.isNotBlank(),
                 includeMemoryLabel = tr("Include conversation memory", "包含会话记忆"),
+                includeDraftLabel = tr("Include unsent drafts and images", "包含未发送的草稿和图片").takeIf { state.hasDraft },
                 hasAuthorNote = active.backup.authorNote != null,
                 hasPromptOverrides = !active.backup.promptOverrides.isEmpty,
                 includeAuthorNoteLabel = tr("Include author’s note", "包含作者备注"),
@@ -1651,7 +1654,7 @@ private fun ColumnScope.ChatPane(
                 canPreviewRequest = previewActions.isNotEmpty(),
                 archived = active.summary.isArchived,
                 label = { chatOptionLabel(it, active.summary) },
-                onSelect = { option, options ->
+                onSelect = { option, options, includeDraft ->
                     when (option) {
                         ChatOption.FindMessages -> openChatSearch()
                         ChatOption.StoryBranches -> { focus.clearFocus(); showBranches = true }
@@ -1681,7 +1684,7 @@ private fun ColumnScope.ChatPane(
                         ChatOption.Delete -> confirmingDeletion = true
                         ChatOption.ExportBackup, ChatOption.ExportMarkdown, ChatOption.ExportHtml, ChatOption.ExportSillyTavern,
                         ChatOption.ExportSillyTavernGroup,
-                        ChatOption.ExportCard, ChatOption.ImportSillyTavern -> transferChat(option, tavern, active, options)
+                        ChatOption.ExportCard, ChatOption.ImportSillyTavern -> transferChat(option, tavern, active, options, includeDraft)
                     }
                 },
             )
@@ -3809,11 +3812,17 @@ private fun worldInfoLabels() = WorldInfoLabels(
     ),
 )
 
-private fun transferChat(option: ChatOption, tavern: DesktopTavern, active: DesktopSession, options: SillyTavernExportOptions) {
+private fun transferChat(
+    option: ChatOption,
+    tavern: DesktopTavern,
+    active: DesktopSession,
+    options: SillyTavernExportOptions,
+    includeDraft: Boolean,
+) {
     val title = chatOptionLabel(option, active.summary)
     when (option) {
         ChatOption.ExportBackup -> chooseFile(title, backupFileFilter(), "nicecard-conversation.zip")
-            ?.let { tavern.export(it, ChatExportFormat.Backup) }
+            ?.let { tavern.export(it, ChatExportFormat.Backup, includeDraft = includeDraft) }
         ChatOption.ExportSillyTavern -> chooseFile(title, sillyTavernHistoryFilter(), "nicecard-conversation.jsonl")
             ?.let { tavern.export(it, ChatExportFormat.SillyTavern, options) }
         ChatOption.ExportSillyTavernGroup -> chooseFile(title, sillyTavernHistoryFilter(), "nicecard-group-chat.jsonl")

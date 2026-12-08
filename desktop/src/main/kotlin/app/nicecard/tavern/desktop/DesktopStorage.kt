@@ -34,8 +34,8 @@ import app.nicecard.tavern.SpeakerMentions
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.WorldInfoSource
 import app.nicecard.tavern.forPromptAlongside
-import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
-import app.nicecard.tavern.MAX_CHAT_IMAGE_BASE64_LENGTH
+import app.nicecard.tavern.MAX_ENCODED_CHAT_DRAFT_BYTES
+import app.nicecard.tavern.withDraftForExport
 import app.nicecard.tavern.MAX_MESSAGE_IMAGES
 import app.nicecard.tavern.readBounded
 import app.nicecard.tavern.readGenerationSettings
@@ -243,7 +243,8 @@ internal class DesktopStorage(private val root: Path) {
                 writeAtomically(folder(id).resolve(BRANCH_SOURCE)) { it.write(branchSourceId.toString().encodeToByteArray()) }
             }
             if (group != null) writeInitialGroup(id, group)
-            val session = save(id, backup, card, modelOverride)
+            backup.draft?.let { writeDraft(id, it) }
+            val session = save(id, backup.copy(draft = null), card, modelOverride)
             if (restored == null) return session
             if (restored.archived) setArchived(session.summary, true)
             if (restored.pinned) setPinned(session.summary, true)
@@ -256,6 +257,7 @@ internal class DesktopStorage(private val root: Path) {
             Files.deleteIfExists(titleFile(id))
             Files.deleteIfExists(folder(id).resolve(BRANCH_SOURCE))
             Files.deleteIfExists(folder(id).resolve(CHAT_GROUP))
+            Files.deleteIfExists(draftFile(id))
             Files.deleteIfExists(archive(id))
             Files.deleteIfExists(folder(id))
             throw failure
@@ -431,7 +433,11 @@ internal class DesktopStorage(private val root: Path) {
         writeAtomically(file) { it.write(world.original) }
     }
 
-    suspend fun exportLibrary(file: Path, chatIds: Set<UUID>? = null) {
+    suspend fun exportLibrary(
+        file: Path,
+        chatIds: Set<UUID>? = null,
+        draftFor: ((UUID) -> ChatDraft?)? = null,
+    ) {
         val allSessions = list()
         val sessions = if (chatIds == null) allSessions else {
             allSessions.filter { it.id in chatIds }.also { require(it.isNotEmpty() && it.size == chatIds.size) }
@@ -458,7 +464,8 @@ internal class DesktopStorage(private val root: Path) {
             ) { position ->
                 currentCoroutineContext().ensureActive()
                 val session = sessions[position]
-                readArchive(session.id).copy(title = session.title)
+                val backup = readArchive(session.id).copy(title = session.title)
+                if (draftFor == null) backup else backup.withDraftForExport(draftFor(session.id))
             }
         }
     }
@@ -549,8 +556,7 @@ internal class DesktopStorage(private val root: Path) {
 
     fun readDraft(id: UUID): ChatDraft? = try {
         Files.newInputStream(draftFile(id)).use {
-            val limit = MAX_CHAT_DRAFT_LENGTH * 4 + MAX_MESSAGE_IMAGES * (MAX_CHAT_IMAGE_BASE64_LENGTH + 1) + 48
-            ChatDraft.decode(it.readBounded(limit).decodeToString())
+            ChatDraft.decode(it.readBounded(MAX_ENCODED_CHAT_DRAFT_BYTES).decodeToString())
         }
     } catch (_: NoSuchFileException) {
         null
