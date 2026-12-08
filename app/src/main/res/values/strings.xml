@@ -659,6 +659,7 @@
     <string name="reply_round_instructions">Choose at least two characters. Starting a round sends one model request per character.</string>
     <string name="reply_round_send_draft">Your draft will be sent before they reply.</string>
     <string name="reply_round_original_character">Chat’s character</string>
+    <string name="resume_reply_round">Resume round</string>
     <string name="reply_round_start">Start round (%1$d)</string>
     <string name="reply_round_clear">Clear selection</string>
     <string name="reply_in_saved_order">Reply in saved order</string>
@@ -687,7 +688,7 @@
     <string name="recover_after_backup">Open this chat after the backup finishes to recover its interrupted reply.</string>
     <string name="recovered_reply">Recovered the reply that was in progress.</string>
     <string name="output_limited_reply_saved">The reply reached the output limit. Text saved.</string>
-    <string name="output_limited_round_stopped">The reply reached the output limit. Text saved. This round ended here.</string>
+    <string name="output_limited_round_stopped">The reply reached the output limit. Text saved. This round is paused.</string>
     <string name="partial_reply_quota">The service reported a balance or quota issue. Text saved.</string>
     <string name="partial_reply_rate">The service is limiting requests. Text saved. Try again later.</string>
     <string name="interrupted_reply_saved">Connection lost. Text saved.</string>

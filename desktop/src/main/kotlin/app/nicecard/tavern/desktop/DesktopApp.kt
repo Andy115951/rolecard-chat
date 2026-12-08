@@ -1382,6 +1382,9 @@ private fun ColumnScope.ChatPane(
     val roundSpeakers = remember(active.card, active.savedReplyCharacters) {
         replyRoundOptions(active.card, active.savedReplyCharacters)
     }
+    val canResumeRound = state.unfinishedReplyRounds[active.summary.id]?.remainingSpeakers(
+        turns.size, turns.lastOrNull(), roundSpeakers,
+    ) != null
     val savedRound = remember(roundSpeakers, active.backup.replyRoundOrder) {
         chooseReplyRound(roundSpeakers, active.backup.replyRoundOrder)
     }
@@ -1764,13 +1767,19 @@ private fun ColumnScope.ChatPane(
                 }
             }
         }
-    } else if (interactive && waitingForReply && state.nextSpeaker == null) {
+    } else if (interactive && !canResumeRound && waitingForReply && state.nextSpeaker == null) {
         TextButton(
             onClick = { focus.clearFocus(); tavern.send(ReplyAction.Retry) },
             modifier = Modifier.heightIn(min = 48.dp),
         ) {
             Text(if (!state.hasDraft) tr("Generate reply", "生成回复") else tr("Reply to last message", "回复上一条消息"))
         }
+    }
+    if (interactive && canResumeRound) {
+        TextButton(
+            onClick = { focus.clearFocus(); tavern.resumeReplyRound(active.summary.id) },
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) { Text(tr("Resume round", "继续本轮发言")) }
     }
     if (interactive) state.nextSpeaker?.let { speaker ->
         ReplyCharacterBar(

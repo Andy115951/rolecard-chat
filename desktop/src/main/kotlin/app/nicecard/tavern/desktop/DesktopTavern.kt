@@ -24,6 +24,7 @@ import app.nicecard.tavern.ChatRequestPreview
 import app.nicecard.tavern.ChatDraft
 import app.nicecard.tavern.ChatArchiveMove
 import app.nicecard.tavern.DraftAutosave
+import app.nicecard.tavern.UnfinishedReplyRound
 import app.nicecard.tavern.PendingDraftImages
 import app.nicecard.tavern.QuickPhrase
 import app.nicecard.tavern.ChatImage
@@ -142,6 +143,7 @@ internal data class PendingReply(
     val chatId: UUID,
     val action: ReplyAction,
     val round: List<ReplyRoundSpeaker>?,
+    val resumingRound: Boolean,
 )
 
 internal data class CardSelection(
@@ -190,6 +192,7 @@ internal data class DesktopState(
     val replyingSpeaker: String? = null,
     val replyChat: DesktopSession? = null,
     val backgroundReplyFeedback: Map<UUID, DesktopReplyFeedback> = emptyMap(),
+    val unfinishedReplyRounds: Map<UUID, UnfinishedReplyRound> = emptyMap(),
     val draft: String = "",
     val draftImages: List<ChatImage> = emptyList(),
     val pendingDraftImages: PendingDraftImages<UUID>? = null,
@@ -1300,6 +1303,7 @@ internal class DesktopTavern(
                 current.copy(
                     sessions = current.sessions.filterNot { it.id == id },
                     draftChats = current.draftChats - id,
+                    unfinishedReplyRounds = current.unfinishedReplyRounds - id,
                     active = null,
                     draft = "",
                     draftImages = emptyList(),
@@ -1533,7 +1537,7 @@ internal class DesktopTavern(
         }?.invokeOnCompletion { cause ->
             val updated = state.value
             if (cause == null && next != null && !updated.configuring && updated.active?.summary?.id == next.chatId) {
-                send(next.action, next.round)
+                send(next.action, next.round, resumingRound = next.resumingRound)
             }
         }
     }
@@ -1596,6 +1600,17 @@ internal class DesktopTavern(
         send(action, speakers)
     }
 
+    fun resumeReplyRound(chatId: UUID) {
+        val before = state.value
+        val chat = before.active?.takeIf { it.summary.id == chatId } ?: return
+        val turns = chat.backup.turns
+        val speakers = before.unfinishedReplyRounds[chatId]?.remainingSpeakers(
+            turns.size, turns.lastOrNull(), replyRoundOptions(chat.card, chat.savedReplyCharacters),
+        ) ?: return
+        val action = if (ChatPreviewAction.Next in chatPreviewActions(turns, "")) ReplyAction.Next else ReplyAction.Retry
+        send(action, speakers, resumingRound = true)
+    }
+
     fun saveReplyRoundOrder(chatId: UUID, keys: List<String>, onSaved: () -> Unit) =
         work(replyRoundOrderError()) {
             val chat = state.value.active?.takeIf { it.summary.id == chatId } ?: return@work
@@ -1613,7 +1628,7 @@ internal class DesktopTavern(
             storage.save(chat, chat.backup.copy(replyRoundOrder = keys))
         }
 
-    private fun send(action: ReplyAction, round: List<ReplyRoundSpeaker>?) {
+    private fun send(action: ReplyAction, round: List<ReplyRoundSpeaker>?, resumingRound: Boolean = false) {
         val before = state.value
         var session = before.active ?: return
         if (preparingToClose || !before.canModifyChats) return
@@ -1626,9 +1641,9 @@ internal class DesktopTavern(
         val replacesReply = action == ReplyAction.Regenerate || action == ReplyAction.Continue
         val previousText = if (action == ReplyAction.Continue) turns.last().content else null
         val connection = before.connection
-        val orderedKeys = round?.map(ReplyRoundSpeaker::key)
+        val orderedKeys = round?.takeUnless { resumingRound }?.map(ReplyRoundSpeaker::key)
         if (connection == null && !addWithoutReply) {
-            val pending = PendingReply(session.summary.id, action, round)
+            val pending = PendingReply(session.summary.id, action, round, resumingRound)
             when {
                 round != null -> openConfiguration(session.summary.id, pending)
                 before.modelOverride != null -> feedback(
@@ -1648,8 +1663,14 @@ internal class DesktopTavern(
         val storedCharacterId = lastReply?.replyCharacterId
         val speakerName = if (action == ReplyAction.Continue || storedCharacterId != null) lastReply?.speakerName
         else nextSnapshot?.card?.chatName?.let(::cleanConversationTitle)
+        val replyChatId = session.summary.id
+        val continuedRound = before.unfinishedReplyRounds[replyChatId]?.takeIf {
+            action == ReplyAction.Continue && it.matches(turns.size, turns.lastOrNull())
+        }
+        val firstReplyIndex = turns.size + if (commitsDraft) 1 else 0
         state.update {
             it.copy(
+                unfinishedReplyRounds = it.unfinishedReplyRounds - replyChatId,
                 busy = addWithoutReply, partial = if (addWithoutReply) null else "",
                 committingMessage = commitsDraft, replyingSpeaker = round?.first()?.name ?: speakerName,
                 replyChat = session.takeUnless { addWithoutReply },
@@ -1658,7 +1679,7 @@ internal class DesktopTavern(
         }
         replySaveFailed = false
         request = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            val replyChatId = session.summary.id
+            var interrupted = false
             val result = StringBuilder()
             var replyFeedback: DesktopReplyFeedback? = null
             fun setReplyFeedback(message: String, canRepairConnection: Boolean = false) {
@@ -1760,12 +1781,14 @@ internal class DesktopTavern(
                     coroutineContext.ensureActive()
                     saveReply(ReplyUsageRecord(requireNotNull(connection).model, reportedUsage))
                     if (hitOutputLimit) {
+                        interrupted = true
                         setReplyFeedback(outputLimitedReplySaved(roundStopped = round != null && index < round.lastIndex))
                         break
                     }
                 }
             } catch (cancelled: CancellationException) {
                 if (cancelled is ReplyStopped && (round != null || !savedReply)) {
+                    interrupted = true
                     if (savedReply || result.isBlank()) {
                         setReplyFeedback(tr("Reply stopped.", "已停止生成。"))
                     } else {
@@ -1774,6 +1797,7 @@ internal class DesktopTavern(
                 }
                 throw cancelled
             } catch (problem: ModelError) {
+                interrupted = true
                 if (problem.canSavePartialReply && !savedReply && result.isNotBlank()) {
                     val notice = when (problem.reason) {
                         "context_length" -> contextLengthError()
@@ -1815,8 +1839,13 @@ internal class DesktopTavern(
                 setReplyFeedback(tr("Couldn’t save the conversation.", "无法保存会话。"))
             } finally {
                 withContext(NonCancellable) {
-                    val persisted = withContext(Dispatchers.IO) {
-                        runCatching { storage.open(session.summary.id) }.getOrDefault(session)
+                    val loaded = withContext(Dispatchers.IO) { runCatching { storage.open(replyChatId) } }
+                    val persisted = loaded.getOrDefault(session)
+                    val unfinished = loaded.getOrNull()?.backup?.turns?.let { messages ->
+                        val last = messages.lastOrNull()
+                        if (interrupted && round != null) {
+                            UnfinishedReplyRound.fromSavedHistory(round, firstReplyIndex, messages.size, last)
+                        } else continuedRound?.afterContinuing(messages.size, last)
                     }
                     val sent = commitsDraft && persisted.backup.turns.size > turns.size
                     val replyChat = state.value.replyChat
@@ -1847,6 +1876,8 @@ internal class DesktopTavern(
                                 result.canRepairConnection
                             } else current.canRepairConnection,
                             backgroundReplyFeedback = backgroundFeedback,
+                            unfinishedReplyRounds = unfinished?.let { current.unfinishedReplyRounds + (replyChatId to it) }
+                                ?: current.unfinishedReplyRounds,
                             nextReplyCharacter = current.nextReplyCharacter.takeUnless {
                                 savedReply && consumesTemporarySpeaker && it?.chatId == replyChatId
                             },
@@ -2260,8 +2291,8 @@ internal fun recoveredReply() = tr("Recovered the reply that was in progress.", 
 
 internal fun outputLimitedReplySaved(roundStopped: Boolean = false) =
     if (roundStopped) tr(
-        "The reply reached the output limit. Text saved. This round ended here.",
-        "回复达到输出上限。已保存收到的内容，本轮发言到此结束。",
+        "The reply reached the output limit. Text saved. This round is paused.",
+        "回复达到输出上限。已保存收到的内容，本轮发言已暂停。",
     ) else tr("The reply reached the output limit. Text saved.", "回复达到输出上限，已保存收到的内容。")
 
 internal fun quotaError(replySaved: Boolean = false) = if (replySaved) tr(

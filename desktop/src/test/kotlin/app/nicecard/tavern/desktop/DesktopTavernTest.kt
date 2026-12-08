@@ -3623,11 +3623,34 @@ class DesktopTavernTest {
                 assertEquals(listOf("Neri", "Pip"), interrupted.takeLast(2).map { it.speakerName })
                 assertEquals(listOf("There is also a comet.", "It is near"), interrupted.takeLast(2).map { it.content })
                 assertEquals(third.id, tavern.state.value.temporaryReplySnapshot?.id)
-                assertEquals(listOf(guest.id, originalKey, third.id), store.open(id).backup.replyRoundOrder)
+                val savedOrder = listOf(guest.id, originalKey, third.id)
+                assertEquals(savedOrder, store.open(id).backup.replyRoundOrder)
+
+                val draft = "A separate fictional question."
+                tavern.draft(draft)
+                requireNotNull(tavern.open(id)).join()
+                server.enqueue(stream("I can find it with the compass."))
+                tavern.resumeReplyRound(id)
+                val resumed = withTimeout(5_000) {
+                    tavern.state.first { it.partial == null && it.active?.backup?.turns?.size == interrupted.size + 1 }
+                }
+                val finished = store.open(id).backup
+                assertEquals(interrupted, finished.turns.dropLast(1))
+                assertEquals("Tessa", finished.turns.last().speakerName)
+                assertEquals(savedOrder, finished.replyRoundOrder)
+                assertEquals(draft, resumed.draft)
+                assertNull(resumed.unfinishedReplyRounds[id])
+                assertEquals(5, server.requestCount)
+                repeat(2) { requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)) }
+                val resumedRequest = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8()
+                assertTrue(resumedRequest.contains("Carries a fictional compass."))
+                assertTrue(resumedRequest.contains("It is near"))
+                assertFalse(resumedRequest.contains(draft))
+
                 tavern.removeSavedReplyCharacter(guest.id)
                 withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.replyRoundOrder == listOf(originalKey, third.id) } }
                 assertEquals(listOf(originalKey, third.id), store.open(id).backup.replyRoundOrder)
-                assertEquals(interrupted, store.open(id).backup.turns)
+                assertEquals(finished.turns, store.open(id).backup.turns)
             }
         } finally {
             scope.cancel()
@@ -3808,6 +3831,17 @@ class DesktopTavernTest {
                 assertEquals(usage, after.active?.tokenUsage)
                 assertEquals(usage, store.open(session.summary.id).tokenUsage)
                 assertEquals(ChatTokenUsage(), store.create(saved).tokenUsage)
+
+                server.enqueue(stream("Follow me through the gate."))
+                tavern.resumeReplyRound(session.summary.id)
+                val resumed = withTimeout(5_000) {
+                    tavern.state.first { it.partial == null && it.active?.backup?.turns?.size == 4 }
+                }
+                assertEquals(saved.turns, resumed.active?.backup?.turns?.dropLast(1))
+                assertEquals("Pip", resumed.active?.backup?.turns?.last()?.speakerName)
+                assertEquals(before.replyRoundOrder, resumed.active?.backup?.replyRoundOrder)
+                assertEquals(draft, resumed.draft)
+                assertEquals(3, server.requestCount)
             }
         } finally {
             scope.cancel()

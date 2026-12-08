@@ -109,6 +109,7 @@ internal data class PendingSend(
     val chatId: String,
     val action: SendAction,
     val round: List<ReplyRoundSpeaker>?,
+    val resumingRound: Boolean,
 )
 
 internal data class PendingLibraryRestore(
@@ -147,6 +148,7 @@ internal data class TavernState(
     val replyingSpeaker: String? = null,
     val replyChat: ActiveChat? = null,
     val backgroundReplyFeedback: Map<String, ChatReplyFeedback> = emptyMap(),
+    val unfinishedReplyRounds: Map<String, UnfinishedReplyRound> = emptyMap(),
     val draft: String = "",
     val draftImages: List<ChatImage> = emptyList(),
     val pendingDraftImages: PendingDraftImages<String>? = null,
@@ -1451,6 +1453,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 current.copy(
                     conversations = current.conversations.filterNot { it.id == id },
                     draftChats = current.draftChats - id,
+                    unfinishedReplyRounds = current.unfinishedReplyRounds - id,
                     active = null,
                     draft = "",
                     draftImages = emptyList(),
@@ -2097,7 +2100,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }?.invokeOnCompletion { cause ->
             val updated = ui.value
             if (cause == null && next != null && !updated.showConnection && updated.active?.conversation?.id == next.chatId) {
-                send(next.action, next.round)
+                send(next.action, next.round, resumingRound = next.resumingRound)
             }
         }
     }
@@ -2171,6 +2174,18 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         send(action, speakers)
     }
 
+    fun resumeReplyRound(chatId: String) {
+        val state = ui.value
+        val chat = state.active?.takeIf { it.conversation.id == chatId } ?: return
+        val speakers = state.unfinishedReplyRounds[chatId]?.remainingSpeakers(
+            chat.messages.size, chat.messages.lastOrNull()?.toTurn(), replyRoundOptions(chat.card, chat.savedReplyCharacters),
+        ) ?: return
+        val action = if (ChatPreviewAction.Next in chatPreviewActions(chat.messages.map(Message::toTurn), "")) {
+            SendAction.Next
+        } else SendAction.Retry
+        send(action, speakers, resumingRound = true)
+    }
+
     fun saveReplyRoundOrder(chatId: String, keys: List<String>, onSaved: () -> Unit) =
         work(R.string.error_reply_round_order) {
             val chat = ui.value.active?.takeIf { it.conversation.id == chatId } ?: return@work
@@ -2194,7 +2209,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         return chat.copy(conversation = chat.conversation.copy(replyRoundOrder = encoded))
     }
 
-    private fun send(action: SendAction, round: List<ReplyRoundSpeaker>?) {
+    private fun send(action: SendAction, round: List<ReplyRoundSpeaker>?, resumingRound: Boolean = false) {
         val state = ui.value
         val active = state.active ?: return
         if (!state.canModifyChats) return
@@ -2209,9 +2224,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
         val previousText = if (action == SendAction.Continue) requireNotNull(replacedReply).content else null
         val connection = state.connection
-        val orderedKeys = round?.map(ReplyRoundSpeaker::key)
+        val orderedKeys = round?.takeUnless { resumingRound }?.map(ReplyRoundSpeaker::key)
         if (connection == null && !addWithoutReply) {
-            val pending = PendingSend(active.conversation.id, action, round)
+            val pending = PendingSend(active.conversation.id, action, round, resumingRound)
             when {
                 round != null -> openConnection(active.conversation.id, pending)
                 state.modelOverride != null -> setError(R.string.error_chat_model_unavailable)
@@ -2227,15 +2242,21 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val storedCharacterId = replacedReply?.replyCharacterId
         val speakerName = if (action == SendAction.Continue || storedCharacterId != null) replacedReply?.speakerName
         else nextSnapshot?.card?.chatName?.let(::cleanConversationTitle)
+        val id = active.conversation.id
+        val continuedRound = state.unfinishedReplyRounds[id]?.takeIf {
+            action == SendAction.Continue && it.matches(active.messages.size, active.messages.lastOrNull()?.toTurn())
+        }
+        val firstReplyIndex = active.messages.size + if (commitsDraft) 1 else 0
         mutable.update {
             it.copy(
+                unfinishedReplyRounds = it.unfinishedReplyRounds - id,
                 working = addWithoutReply, streaming = !addWithoutReply, committingMessage = commitsDraft, partial = "",
                 replyingSpeaker = round?.first()?.name ?: speakerName, error = null, notice = null,
                 replyChat = active.takeUnless { addWithoutReply },
             )
         }
         reply = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            val id = active.conversation.id
+            var interrupted = false
             var sent = false
             var savedReply = false
             val response = StringBuilder()
@@ -2344,6 +2365,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     coroutineContext.ensureActive()
                     saveReply(ReplyUsageRecord(requireNotNull(connection).model, reportedUsage))
                     if (hitOutputLimit) {
+                        interrupted = true
                         setReplyError(if (round != null && index < round.lastIndex) {
                             R.string.output_limited_round_stopped
                         } else R.string.output_limited_reply_saved)
@@ -2352,6 +2374,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 }
             } catch (cancelled: CancellationException) {
                 if (cancelled is ReplyStopped && (round != null || !savedReply)) {
+                    interrupted = true
                     if (savedReply || response.isBlank()) {
                         setReplyError(if (replacedReply == null) R.string.reply_stopped else R.string.regenerate_stopped)
                     } else {
@@ -2360,6 +2383,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 }
                 throw cancelled
             } catch (failure: ModelError) {
+                interrupted = true
                 if (failure.canSavePartialReply && !savedReply && response.isNotBlank()) {
                     savePartialReply {
                         setReplyError(when (failure.reason) {
@@ -2395,9 +2419,20 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 withContext(NonCancellable) {
                     var updated: ActiveChat? = null
                     var conversations: List<Conversation>? = null
+                    var unfinished: UnfinishedReplyRound? = null
                     try {
-                        updated = withContext(Dispatchers.IO) {
+                        val saved = withContext(Dispatchers.IO) {
                             readChat(requireNotNull(storage.dao.conversation(id)), active.card)
+                        }
+                        updated = saved
+                        if ((interrupted && round != null) || continuedRound != null) {
+                            unfinished = withContext(Dispatchers.Default) {
+                                val messages = saved.messages
+                                val last = messages.lastOrNull()?.toTurn()
+                                if (interrupted && round != null) {
+                                    UnfinishedReplyRound.fromSavedHistory(round, firstReplyIndex, messages.size, last)
+                                } else continuedRound?.afterContinuing(messages.size, last)
+                            }
                         }
                         conversations = withContext(Dispatchers.IO) { storage.dao.conversations() }
                     } catch (failure: Exception) {
@@ -2420,6 +2455,8 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                                 error = if (showingReplyChat) replyError ?: current.error else current.error,
                                 notice = if (showingReplyChat) replyNotice ?: current.notice else current.notice,
                                 backgroundReplyFeedback = backgroundFeedback,
+                                unfinishedReplyRounds = unfinished?.let { current.unfinishedReplyRounds + (id to it) }
+                                    ?: current.unfinishedReplyRounds,
                                 nextReplyCharacter = current.nextReplyCharacter.takeUnless {
                                     savedReply && consumesTemporarySpeaker && it?.chatId == id
                                 },

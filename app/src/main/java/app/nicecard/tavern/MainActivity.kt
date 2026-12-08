@@ -1825,6 +1825,9 @@ private fun ConversationScreen(
     LaunchedEffect(previewActions.isEmpty()) {
         if (previewActions.isEmpty()) requestPreviewOpen = false
     }
+    val canResumeRound = state.unfinishedReplyRounds[chat.conversation.id]?.remainingSpeakers(
+        turns.size, turns.lastOrNull(), roundSpeakers,
+    ) != null
     val savedRound = remember(roundSpeakers, chat.conversation.replyRoundOrder) {
         chooseReplyRound(roundSpeakers, chat.replyRoundOrder)
     }
@@ -2178,7 +2181,12 @@ private fun ConversationScreen(
                 }) else null,
             )
         }
-        if (!generating && waitingForReply && state.nextSpeaker == null) {
+        if (interactive && canResumeRound) {
+            TextButton(
+                onClick = { focus.clearFocus(); tavern.resumeReplyRound(chat.conversation.id) },
+                modifier = Modifier.padding(horizontal = 12.dp).heightIn(min = 48.dp),
+            ) { Text(stringResource(R.string.resume_reply_round)) }
+        } else if (!generating && waitingForReply && state.nextSpeaker == null) {
             TextButton(
                 onClick = { focus.clearFocus(); tavern.send(SendAction.Retry) },
                 enabled = interactive,
