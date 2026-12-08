@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -5,6 +6,8 @@ import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('.', import.meta.url))
 const output = resolve(process.argv[2] ?? resolve(root, 'dist'))
 const project = 'https://github.com/Andy115951/rolecard-chat'
+const stylesheet = await readFile(resolve(root, 'public/styles.css'))
+const styleVersion = createHash('sha256').update(stylesheet).digest('hex').slice(0, 12)
 
 const copy = {
   zh: {
@@ -95,7 +98,7 @@ function render(t) {
   <link rel="alternate" hreflang="zh-CN" href="${relative}">
   <link rel="alternate" hreflang="en" href="${relative}en/">
   <link rel="icon" href="${relative}assets/icon.png" type="image/png">
-  <link rel="stylesheet" href="${relative}styles.css">
+  <link rel="stylesheet" href="${relative}styles.css?v=${styleVersion}">
   <script src="${relative}demo.js" defer></script>
 </head>
 <body>
