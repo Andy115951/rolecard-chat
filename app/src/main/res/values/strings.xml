@@ -741,6 +741,7 @@
     <string name="local_api_key">API Key (optional)</string>
     <string name="api_key">API key</string>
     <string name="save">Save connection</string>
+    <string name="save_start_replies">Save and start replies</string>
     <string name="save_send">Save and send</string>
     <string name="error_shared_document">Couldn’t import the shared file. Choose a PNG, JSON, or CHARX character card, a NiceCard ZIP backup, or a SillyTavern JSONL chat.</string>
     <string name="error_shared_card_link">Share one HTTPS link to a PNG, JSON, or CHARX character card.</string>

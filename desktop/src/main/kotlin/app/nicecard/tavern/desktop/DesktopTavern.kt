@@ -137,6 +137,12 @@ internal enum class ReplyAction(val previewAction: ChatPreviewAction?) {
     val generation: ChatGeneration get() = previewAction?.generation ?: ChatGeneration.Normal
 }
 
+internal data class PendingReply(
+    val chatId: UUID,
+    val action: ReplyAction,
+    val round: List<ReplyRoundSpeaker>?,
+)
+
 internal data class CardSelection(
     val bytes: ByteArray,
     val card: CharacterCard,
@@ -177,7 +183,7 @@ internal data class DesktopState(
     val chatImportResult: ChatImportResult? = null,
     val userRoleLibrary: UserRoleLibrary = UserRoleLibrary(),
     val savedQuickPhrases: List<QuickPhrase> = emptyList(),
-    val pending: ReplyAction? = null,
+    val pending: PendingReply? = null,
     val nextReplyCharacter: NextReplyCharacter<UUID>? = null,
     val replyingSpeaker: String? = null,
     val replyChat: DesktopSession? = null,
@@ -1290,9 +1296,9 @@ internal class DesktopTavern(
         openConfiguration(id)
     }
 
-    private fun openConfiguration(chatId: UUID?) = state.update {
+    private fun openConfiguration(chatId: UUID?, pending: PendingReply? = null) = state.update {
         it.copy(
-            configuring = true, configurationChatId = chatId, pending = null, feedback = null,
+            configuring = true, configurationChatId = chatId, pending = pending, feedback = null,
             canRepairConnection = false, connectionTest = null, connectionNotice = null,
         )
     }
@@ -1502,7 +1508,10 @@ internal class DesktopTavern(
             }
             state.update { it.copy(configuring = false, configurationChatId = null, pending = null) }
         }?.invokeOnCompletion { cause ->
-            if (cause == null && next != null && !state.value.configuring) send(next)
+            val updated = state.value
+            if (cause == null && next != null && !updated.configuring && updated.active?.summary?.id == next.chatId) {
+                send(next.action, next.round)
+            }
         }
     }
 
@@ -1596,19 +1605,14 @@ internal class DesktopTavern(
         val connection = before.connection
         val orderedKeys = round?.map(ReplyRoundSpeaker::key)
         if (connection == null && !addWithoutReply) {
-            if (orderedKeys != null) {
-                if (session.backup.replyRoundOrder == orderedKeys) openConfiguration(session.summary.id)
-                else work(tr("Couldn’t save the conversation.", "无法保存会话。")) {
-                    val revised = rememberRoundOrder(session, orderedKeys)
-                    state.update { it.copy(active = revised) }
-                    refresh()
-                    openConfiguration(session.summary.id)
-                }
-            } else if (before.modelOverride != null) feedback(
-                tr("This chat’s model is unavailable. Choose a different model or update the connection.", "此会话的模型已不可用，请选择其他模型或更新连接。"),
-                canRepairConnection = true,
-            ) else state.update {
-                it.copy(configuring = true, configurationChatId = null, pending = action, feedback = null, canRepairConnection = false)
+            val pending = PendingReply(session.summary.id, action, round)
+            when {
+                round != null -> openConfiguration(session.summary.id, pending)
+                before.modelOverride != null -> feedback(
+                    tr("This chat’s model is unavailable. Choose a different model or update the connection.", "此会话的模型已不可用，请选择其他模型或更新连接。"),
+                    canRepairConnection = true,
+                )
+                else -> openConfiguration(null, pending)
             }
             return
         }

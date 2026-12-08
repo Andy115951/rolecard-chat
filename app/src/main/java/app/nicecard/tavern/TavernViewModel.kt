@@ -105,6 +105,12 @@ internal enum class SendAction(val previewAction: ChatPreviewAction?) {
     val generation: ChatGeneration get() = previewAction?.generation ?: ChatGeneration.Normal
 }
 
+internal data class PendingSend(
+    val chatId: String,
+    val action: SendAction,
+    val round: List<ReplyRoundSpeaker>?,
+)
+
 internal data class PendingLibraryRestore(
     val uri: Uri,
     val filename: String?,
@@ -135,7 +141,7 @@ internal data class TavernState(
     val profiles: ConnectionProfiles = ConnectionProfiles(),
     val newChatGeneration: GenerationSettings = GenerationSettings(),
     val connectionTest: ConnectionTest? = null,
-    val pendingSend: SendAction? = null,
+    val pendingSend: PendingSend? = null,
     val nextReplyCharacter: NextReplyCharacter<String>? = null,
     val replyingSpeaker: String? = null,
     val replyChat: ActiveChat? = null,
@@ -2005,8 +2011,8 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         openConnection(id)
     }
 
-    private fun openConnection(chatId: String?) = mutable.update {
-        it.copy(showConnection = true, connectionChatId = chatId, error = null, pendingSend = null, connectionTest = null)
+    private fun openConnection(chatId: String?, pending: PendingSend? = null) = mutable.update {
+        it.copy(showConnection = true, connectionChatId = chatId, error = null, pendingSend = pending, connectionTest = null)
     }
 
     fun dismissConnection() {
@@ -2068,7 +2074,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             }
             mutable.update { it.copy(showConnection = false, connectionChatId = null, pendingSend = null) }
         }?.invokeOnCompletion { cause ->
-            if (cause == null && next != null && !ui.value.showConnection) send(next)
+            val updated = ui.value
+            if (cause == null && next != null && !updated.showConnection && updated.active?.conversation?.id == next.chatId) {
+                send(next.action, next.round)
+            }
         }
     }
 
@@ -2181,22 +2190,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val connection = state.connection
         val orderedKeys = round?.map(ReplyRoundSpeaker::key)
         if (connection == null && !addWithoutReply) {
-            if (orderedKeys != null) {
-                if (orderedKeys == active.replyRoundOrder) openConnection(active.conversation.id)
-                else work(R.string.error_storage) {
-                    val revised = rememberRoundOrder(active, orderedKeys)
-                    mutable.update {
-                        it.copy(
-                            active = revised,
-                            conversations = it.conversations.map { conversation ->
-                                if (conversation.id == revised.conversation.id) revised.conversation else conversation
-                            },
-                        )
-                    }
-                    openConnection(active.conversation.id)
-                }
-            } else if (state.modelOverride != null) setError(R.string.error_chat_model_unavailable)
-            else mutable.update { it.copy(showConnection = true, connectionChatId = null, pendingSend = action, error = null) }
+            val pending = PendingSend(active.conversation.id, action, round)
+            when {
+                round != null -> openConnection(active.conversation.id, pending)
+                state.modelOverride != null -> setError(R.string.error_chat_model_unavailable)
+                else -> openConnection(null, pending)
+            }
             return
         }
 

@@ -2906,7 +2906,7 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
     var defaultsOpen by remember { mutableStateOf(false) }
     val checking = state.connectionTest == ConnectionTest.Checking
     var modelOptionsOpen by remember { mutableStateOf(false) }
-    val showModelOptions = modelOptionsOpen || forChat || state.profiles.entries.isNotEmpty() || preset.hasEditableAddress
+    val showModelOptions = modelOptionsOpen || state.profiles.entries.isNotEmpty() || preset.hasEditableAddress
     val validation = rememberConnectionFormValidation()
     val existingKey = state.profiles.forAddress(address)?.takeIf { it.apiKey.isNotEmpty() }
     val localAddress = ModelEndpoint.isLocalAddress(address)
@@ -3080,6 +3080,7 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                 enabled = !state.busy && !checking,
             ) {
                 Text(when {
+                    state.pending?.round != null -> tr("Save and start replies", "保存并开始回复")
                     forChat -> tr("Save for this chat", "保存到此会话")
                     state.pending != null -> tr("Save and send", "保存并发送")
                     else -> tr("Save connection", "保存连接")

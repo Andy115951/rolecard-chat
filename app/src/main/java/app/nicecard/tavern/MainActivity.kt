@@ -3548,7 +3548,7 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
     fun validateModel() = validation.show(ModelConnection.inputError(address, model, apiKey, existingKey))
     val checking = state.connectionTest == ConnectionTest.Checking
     var modelOptionsOpen by rememberSaveable { mutableStateOf(false) }
-    val showModelOptions = modelOptionsOpen || forChat || state.profiles.entries.isNotEmpty() || provider.hasEditableAddress
+    val showModelOptions = modelOptionsOpen || state.profiles.entries.isNotEmpty() || provider.hasEditableAddress
     DisposableEffect(tavern) {
         onDispose(tavern::resetConnectionTest)
     }
@@ -3719,6 +3719,7 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         ) {
             val label = when {
+                state.pendingSend?.round != null -> R.string.save_start_replies
                 forChat -> R.string.save_chat_connection
                 state.pendingSend != null -> R.string.save_send
                 else -> R.string.save

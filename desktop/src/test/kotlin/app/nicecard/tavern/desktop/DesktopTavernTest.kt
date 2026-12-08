@@ -3589,6 +3589,64 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun firstGroupSendResumesInTheChosenOrderOnlyAfterSavingTheConnection() = runBlocking<Unit> {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val host = CharacterCards.create("Pip", "Guards a fictional garden.", "")
+        val guest = ReplyCharacterCard.from(CharacterCards.create("Neri", "Carries the fictional map.", ""))
+        val chat = store.create(ChatBackup(host, emptyList()).withSavedReplyCharacter(guest))
+        val id = chat.summary.id
+        val hostKey = replyRoundOptions(chat.card, chat.savedReplyCharacters).first().key
+        val round = listOf(guest.id, hostKey)
+        val connections = TestConnections()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val tavern = DesktopTavern(scope, store, connections)
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(id)).join()
+                val draft = "Where is the fictional garden?"
+                tavern.draft(draft)
+
+                tavern.replyRound(id, listOf(hostKey, guest.id))
+                assertTrue(tavern.state.value.configuring)
+                tavern.cancelConfiguration()
+                assertNull(tavern.state.value.pending)
+                assertEquals(draft, tavern.state.value.draft)
+                assertTrue(store.open(id).backup.replyRoundOrder.isEmpty())
+                assertEquals(0, connections.saves)
+                assertEquals(0, server.requestCount)
+
+                tavern.replyRound(id, round)
+                assertEquals(id, tavern.state.value.configurationChatId)
+                assertTrue(store.open(id).backup.turns.isEmpty())
+                assertEquals(0, server.requestCount)
+
+                server.enqueue(stream("Follow the map."))
+                server.enqueue(stream("The garden is open."))
+                tavern.saveConnection(server.url("/v1").toString(), "fixture-model", "synthetic-test-key")
+                withTimeout(5_000) { tavern.state.first { it.partial == null && it.active?.backup?.turns?.size == 3 } }
+
+                val completed = store.open(id).backup
+                assertEquals(listOf(draft, "Follow the map.", "The garden is open."), completed.turns.map(ChatTurn::content))
+                assertEquals(listOf(null, "Neri", "Pip"), completed.turns.map(ChatTurn::speakerName))
+                assertEquals(round, completed.replyRoundOrder)
+                assertEquals("", tavern.state.value.draft)
+                assertFalse(tavern.state.value.configuring)
+                assertEquals(1, connections.saves)
+                assertEquals(2, server.requestCount)
+                val first = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8()
+                val second = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8()
+                assertTrue(first.contains("Carries the fictional map."))
+                assertTrue(first.contains(draft))
+                assertTrue(second.contains("Guards a fictional garden."))
+                assertTrue(second.contains("Follow the map."))
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun savesAndClearsSpeakingOrderWithoutSendingTheDraft() = runBlocking<Unit> {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val host = CharacterCards.create("Pip", "Guards a fictional garden.", "")
