@@ -724,6 +724,8 @@
     <string name="choose_replacement_model">选择其他模型</string>
     <string name="choose_replacement_model_message">此会话的模型已被移除。请选择一个已保存的模型供当前会话使用。</string>
     <string name="use_model_and_continue">使用并继续</string>
+    <string name="choose_model_after_quota">供应商报告余额或额度问题。请选择一个已保存的模型继续回复。</string>
+    <string name="save_continue_reply">保存并继续</string>
     <string name="error_chat_model_save">无法保存此会话的模型。</string>
     <string name="provider_deepseek">DeepSeek</string>
     <string name="provider_openai">OpenAI</string>

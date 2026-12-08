@@ -726,6 +726,8 @@
     <string name="choose_replacement_model">Choose another model</string>
     <string name="choose_replacement_model_message">This chat’s model was removed. Pick a saved model to use for this chat.</string>
     <string name="use_model_and_continue">Use and continue</string>
+    <string name="choose_model_after_quota">The provider reported a balance or quota issue. Pick a saved model to continue this reply.</string>
+    <string name="save_continue_reply">Save and continue</string>
     <string name="error_chat_model_save">Couldn’t save this chat’s model.</string>
     <string name="provider_deepseek">DeepSeek</string>
     <string name="provider_openai">OpenAI</string>

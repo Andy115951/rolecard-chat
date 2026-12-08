@@ -906,12 +906,16 @@ private fun TavernWindow(
                                     modifier = Modifier.heightIn(min = 48.dp),
                                 ) { Text(tr("Retry reply", "重试回复")) }
                                 when {
-                                    state.canRepairConnection ->
-                                        TextButton(onClick = tavern::configureForChat, modifier = Modifier.heightIn(min = 48.dp)) {
-                                            Text(if (it == quotaError() || it == quotaError(replySaved = true)) {
-                                                tr("Change model connection", "更换模型连接")
-                                            } else tr("Fix model connection", "修复模型连接"))
+                                    state.canRepairConnection -> {
+                                        val quota = it == quotaError() || it == quotaError(replySaved = true)
+                                        TextButton(
+                                            onClick = if (quota) tavern::changeModelAfterQuota else tavern::configureForChat,
+                                            modifier = Modifier.heightIn(min = 48.dp),
+                                        ) {
+                                            Text(if (quota) tr("Change model connection", "更换模型连接")
+                                            else tr("Fix model connection", "修复模型连接"))
                                         }
+                                    }
                                     (it == interruptedReplySaved() || it == recoveredReply() || it == rateLimitError(replySaved = true) ||
                                         it == outputLimitedReplySaved() || it == outputLimitedReplySaved(roundStopped = true)) &&
                                         ChatPreviewAction.Continue in actions ->
@@ -1166,11 +1170,14 @@ private fun TavernWindow(
     state.modelRecovery?.takeIf { it.chatId == state.active?.summary?.id }?.let { pending ->
         key(pending.chatId) {
             ModelRecoveryDialog(
-                profiles = state.profiles,
+                models = state.profiles.entries.filterNot { it.id == pending.failedModel },
                 title = tr("Choose another model", "选择其他模型"),
-                message = tr(
+                message = if (pending.failedModel == null) tr(
                     "This chat’s model was removed. Pick a saved model to use for this chat.",
                     "此会话的模型已被移除。请选择一个已保存的模型供当前会话使用。",
+                ) else tr(
+                    "The provider reported a balance or quota issue. Pick a saved model to continue this reply.",
+                    "供应商报告余额或额度问题。请选择一个已保存的模型继续回复。",
                 ),
                 confirm = tr("Use and continue", "使用并继续"),
                 cancel = tr("Cancel", "取消"),
@@ -3192,6 +3199,7 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
             ) {
                 Text(when {
                     state.pending?.round != null -> tr("Save and start replies", "保存并开始回复")
+                    state.pending?.failedModel != null -> tr("Save and continue", "保存并继续")
                     state.pending != null -> tr("Save and send", "保存并发送")
                     forChat -> tr("Save for this chat", "保存到此会话")
                     else -> tr("Save connection", "保存连接")

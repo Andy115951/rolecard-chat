@@ -710,9 +710,12 @@ private fun Tavern(
     state.modelRecovery?.takeIf { it.chatId == active?.conversation?.id }?.let { pending ->
         key(pending.chatId) {
             ModelRecoveryDialog(
-                profiles = state.profiles,
+                models = state.profiles.entries.filterNot { it.id == pending.failedModel },
                 title = stringResource(R.string.choose_replacement_model),
-                message = stringResource(R.string.choose_replacement_model_message),
+                message = stringResource(
+                    if (pending.failedModel == null) R.string.choose_replacement_model_message
+                    else R.string.choose_model_after_quota,
+                ),
                 confirm = stringResource(R.string.use_model_and_continue),
                 cancel = stringResource(R.string.cancel),
                 enabled = state.canModifyChats,
@@ -2212,6 +2215,7 @@ private fun ConversationScreen(
                                     R.string.generate_next_reply -> tavern.send(SendAction.Next)
                                     R.string.adjust_chat_history -> generationHistoryFirst = true
                                     R.string.generation_settings -> generationHistoryFirst = false
+                                    R.string.change_model_connection -> tavern.changeModelAfterQuota()
                                     else -> tavern.showChatConnection()
                                 }
                             },
@@ -3818,6 +3822,7 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
         ) {
             val label = when {
                 state.pendingSend?.round != null -> R.string.save_start_replies
+                state.pendingSend?.failedModel != null -> R.string.save_continue_reply
                 state.pendingSend != null -> R.string.save_send
                 forChat -> R.string.save_chat_connection
                 else -> R.string.save

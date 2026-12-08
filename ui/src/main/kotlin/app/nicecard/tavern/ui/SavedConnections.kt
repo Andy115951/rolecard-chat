@@ -229,7 +229,7 @@ internal fun ChatModelPicker(
 
 @Composable
 internal fun ModelRecoveryDialog(
-    profiles: ConnectionProfiles,
+    models: List<ModelConnection>,
     title: String,
     message: String,
     confirm: String,
@@ -241,7 +241,7 @@ internal fun ModelRecoveryDialog(
     sendWithModel: (ConnectionId) -> Unit,
 ) {
     var selectedKey by rememberSaveable { mutableStateOf<String?>(null) }
-    val selection = selectedKey?.let(profiles::forChat)
+    val selection = models.firstOrNull { it.storageKey == selectedKey }
     AlertDialog(
         onDismissRequest = { if (enabled) dismiss() },
         title = { Text(title) },
@@ -252,7 +252,7 @@ internal fun ModelRecoveryDialog(
             ) {
                 item { Text(message, modifier = Modifier.padding(bottom = 8.dp)) }
                 if (error != null) item { Text(error, color = MaterialTheme.colorScheme.error) }
-                items(profiles.entries, key = { it.storageKey }) { profile ->
+                items(models, key = { it.storageKey }) { profile ->
                     val selected = profile.id == selection?.id
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 48.dp)
