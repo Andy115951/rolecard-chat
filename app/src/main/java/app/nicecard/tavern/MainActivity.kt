@@ -1685,7 +1685,7 @@ private fun ConversationScreen(
     var replyInstructionsOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var authorNoteOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var promptOverridesOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
-    var generationOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var generationHistoryFirst by rememberSaveable(chat.conversation.id) { mutableStateOf<Boolean?>(null) }
     var tokenUsageOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var requestPreviewOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var quickPhrasesOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
@@ -1911,7 +1911,7 @@ private fun ConversationScreen(
                             ChatOption.ReplyInstructions -> replyInstructionsOpen = true
                             ChatOption.AuthorNote -> { focus.clearFocus(); authorNoteOpen = true }
                             ChatOption.PromptOverrides -> { focus.clearFocus(); promptOverridesOpen = true }
-                            ChatOption.Generation -> { focus.clearFocus(); generationOpen = true }
+                            ChatOption.Generation -> { focus.clearFocus(); generationHistoryFirst = false }
                             ChatOption.TokenUsage -> { focus.clearFocus(); tokenUsageOpen = true }
                             ChatOption.StartFresh -> { focus.clearFocus(); tavern.startFreshWithSettings() }
                             ChatOption.RequestPreview -> { focus.clearFocus(); requestPreviewOpen = true }
@@ -2106,7 +2106,8 @@ private fun ConversationScreen(
             val actionLabel = when (error) {
                 R.string.error_auth, R.string.error_endpoint, R.string.error_network, R.string.error_image_input,
                 R.string.error_chat_model_unavailable -> R.string.fix_model_connection
-                R.string.error_generation_rejected, R.string.error_output_limit, R.string.error_request_size -> R.string.generation_settings
+                R.string.error_request_size, R.string.error_context_length -> R.string.adjust_chat_history
+                R.string.error_generation_rejected, R.string.error_output_limit -> R.string.generation_settings
                 R.string.output_limited_reply_saved, R.string.output_limited_round_stopped ->
                     if (ChatPreviewAction.Continue in previewActions) R.string.continue_reply else R.string.generation_settings
                 R.string.interrupted_reply_saved, R.string.recovered_reply ->
@@ -2123,7 +2124,8 @@ private fun ConversationScreen(
                             focus.clearFocus()
                             when (actionLabel) {
                                 R.string.continue_reply -> tavern.send(SendAction.Continue)
-                                R.string.generation_settings -> generationOpen = true
+                                R.string.adjust_chat_history -> generationHistoryFirst = true
+                                R.string.generation_settings -> generationHistoryFirst = false
                                 else -> tavern.showChatConnection()
                             }
                         },
@@ -2359,6 +2361,7 @@ private fun ConversationScreen(
                         "network" -> R.string.error_network
                         "endpoint" -> R.string.error_endpoint
                         "request_size" -> R.string.error_request_size
+                        "context_length" -> R.string.error_context_length
                         else -> R.string.player_draft_error
                     },
                 )
@@ -2394,6 +2397,7 @@ private fun ConversationScreen(
                             "network" -> R.string.error_network
                             "endpoint" -> R.string.error_endpoint
                             "request_size" -> R.string.error_request_size
+                            "context_length" -> R.string.translation_context_length
                             else -> R.string.translation_error
                         },
                     )
@@ -2676,7 +2680,7 @@ private fun ConversationScreen(
         close = { requestPreviewOpen = false },
         adjustHistory = {
             requestPreviewOpen = false
-            generationOpen = true
+            generationHistoryFirst = false
         },
         manageContext = if (turns.isEmpty()) null else ({ managingMessageContext = true }),
         imagePreview = { image ->
@@ -2707,7 +2711,7 @@ private fun ConversationScreen(
                 ?.let { stringResource(it) },
         )
     }
-    if (generationOpen) GenerationSettingsDialog(
+    if (generationHistoryFirst != null) GenerationSettingsDialog(
         initial = chat.conversation.generationSettings(),
         labels = generationSettingsLabels(
             forNewChats = false,
@@ -2716,8 +2720,9 @@ private fun ConversationScreen(
         presets = generationPresetControls(tavern),
         saving = state.working,
         error = state.error?.takeIf { it == R.string.error_generation_save }?.let { stringResource(it) },
-        onDismiss = { generationOpen = false },
-        onSave = { settings -> tavern.changeGenerationSettings(settings) { generationOpen = false } },
+        showHistoryFirst = generationHistoryFirst == true,
+        onDismiss = { generationHistoryFirst = null },
+        onSave = { settings -> tavern.changeGenerationSettings(settings) { generationHistoryFirst = null } },
     )
     if (tokenUsageOpen) {
         val usage = remember(chat.conversation.tokenUsageJson) { ChatTokenUsage.decode(chat.conversation.tokenUsageJson) }
@@ -2847,6 +2852,7 @@ private fun ConversationScreen(
                         "network" -> R.string.error_network
                         "endpoint" -> R.string.error_endpoint
                         "request_size" -> R.string.error_request_size
+                        "context_length" -> R.string.error_context_length
                         else -> R.string.memory_draft_error
                     },
                 )

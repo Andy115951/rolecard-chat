@@ -85,15 +85,10 @@ internal fun geminiCatalogId(record: JSONObject): String? {
 }
 
 internal fun geminiHttpError(response: Response, generationChanged: Boolean): ModelError {
-    val details = runCatching {
-        val source = response.body?.source() ?: return@runCatching null
-        if (source.request(MAX_MODEL_EVENT_SIZE + 1L)) return@runCatching null
-        JSONObject(source.readUtf8()).optJSONObject("error")
-    }.getOrNull()
-    return geminiError(details, response.code, generationChanged)
+    return geminiError(response.readModelError(), response.code, generationChanged)
 }
 
-private fun geminiError(error: JSONObject?, code: Int, generationChanged: Boolean): ModelError {
+private fun geminiError(error: JSONObject?, code: Int, generationChanged: Boolean, hasText: Boolean = false): ModelError {
     val details = error?.optJSONArray("details")
     val authProblem = (0 until (details?.length() ?: 0)).any { index ->
         (details?.optJSONObject(index)?.opt("reason") as? String)?.startsWith("API_KEY_") == true
@@ -105,10 +100,11 @@ private fun geminiError(error: JSONObject?, code: Int, generationChanged: Boolea
         code == 404 || code == 405 || status == "NOT_FOUND" -> "endpoint"
         code == 413 -> "request_size"
         code == 429 || status == "RESOURCE_EXHAUSTED" -> "rate"
+        error?.exceedsContextWindow(ModelProtocol.Gemini) == true -> "context_length"
         generationChanged && (code == 400 || code == 422) -> "generation_settings"
         else -> "server"
     }
-    return ModelError(reason, canSavePartialReply = code in 500..599 || reason == "rate")
+    return ModelError(reason, canSavePartialReply = code in 500..599 || reason == "rate" || (hasText && reason == "context_length"))
 }
 
 internal fun readGeminiReply(
@@ -129,7 +125,9 @@ internal fun readGeminiReply(
         if (reported != null) usage = reported
         // Once the reply is complete, any remaining events are only needed for usage.
         if (finish != null) return reported != null
-        chunk.optJSONObject("error")?.let { throw geminiError(it, it.optInt("code"), generationChanged = false) }
+        chunk.optJSONObject("error")?.let {
+            throw geminiError(it, it.optInt("code"), generationChanged = false, hasText = hasText)
+        }
         val feedback = chunk.optJSONObject("promptFeedback")?.opt("blockReason") as? String
         if (!feedback.isNullOrBlank() && feedback != "BLOCK_REASON_UNSPECIFIED") throw ModelError("gemini_blocked")
         val candidate = chunk.optJSONArray("candidates")?.optJSONObject(0) ?: return false

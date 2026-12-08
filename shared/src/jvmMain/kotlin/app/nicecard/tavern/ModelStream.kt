@@ -1,11 +1,32 @@
 package app.nicecard.tavern
 
+import okhttp3.Response
 import okio.BufferedSource
 import org.json.JSONObject
 
 internal const val MAX_MODEL_EVENT_SIZE = 256 * 1024
 internal const val MAX_MODEL_REPLY_CHARS = 128_000
 private const val MAX_MODEL_DOCUMENT_SIZE = 2L * 1024 * 1024
+private const val MAX_MODEL_ERROR_SIZE = 256L * 1024
+
+internal fun Response.readModelError(): JSONObject? = runCatching {
+    val source = body?.source() ?: return@runCatching null
+    if (source.request(MAX_MODEL_ERROR_SIZE + 1)) return@runCatching null
+    JSONObject(source.readUtf8()).optJSONObject("error")
+}.getOrNull()
+
+internal fun JSONObject.exceedsContextWindow(protocol: ModelProtocol): Boolean {
+    val message = (opt("message") as? String).orEmpty()
+    return when (protocol) {
+        ModelProtocol.OpenAI -> opt("code") == "context_length_exceeded"
+        ModelProtocol.Claude -> opt("type") == "invalid_request_error" &&
+            message.startsWith("prompt is too long", ignoreCase = true)
+        ModelProtocol.Gemini -> (opt("status") == "INVALID_ARGUMENT" || optInt("code") == 400) &&
+            message.contains("input token count", ignoreCase = true) &&
+            (message.contains("exceeds the maximum number of tokens", ignoreCase = true) ||
+                message.contains("model only supports up to", ignoreCase = true))
+    }
+}
 
 internal fun BufferedSource.readModelDocument(): JSONObject {
     if (request(MAX_MODEL_DOCUMENT_SIZE + 1)) throw ModelError("stream")

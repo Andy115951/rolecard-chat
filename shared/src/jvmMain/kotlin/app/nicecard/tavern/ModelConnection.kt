@@ -273,6 +273,9 @@ class ModelClient(
                 if (hasImages && failure.reason == "server" && response.code in imageRequestErrors) throw ModelError("image_input")
                 throw failure
             }
+            if (response.code in setOf(400, 413, 422) && response.readModelError()?.exceedsContextWindow(protocol) == true) {
+                throw ModelError("context_length")
+            }
             if (hasImages && effective.usesModelDefaults && response.code in imageRequestErrors) throw ModelError("image_input")
             if (!effective.usesModelDefaults && (response.code == 400 || response.code == 422)) {
                 throw ModelError("generation_settings")
@@ -420,7 +423,7 @@ class ModelClient(
             }
             if (payload.isBlank()) return false
             val data = JSONObject(payload)
-            val choice = checkedChoice(data)
+            val choice = checkedChoice(data, hasOutput)
             if (collectUsage) readOpenAiUsage(data)?.let { usage = it }
             if (choice == null) return false
             val delta = choice.optJSONObject("delta")
@@ -465,7 +468,10 @@ class ModelClient(
             !(opt("reasoning") as? String).isNullOrBlank() ||
             (optJSONArray("reasoning_details")?.length() ?: 0) > 0
 
-    private fun checkedChoice(json: JSONObject): JSONObject? {
+    private fun checkedChoice(json: JSONObject, hasOutput: Boolean = false): JSONObject? {
+        if (json.optJSONObject("error")?.exceedsContextWindow(ModelProtocol.OpenAI) == true) {
+            throw ModelError("context_length", canSavePartialReply = hasOutput)
+        }
         if (!json.isNull("error")) throw ModelError("server")
         val choice = json.optJSONArray("choices")?.optJSONObject(0) ?: return null
         when (choice.opt("finish_reason")) {

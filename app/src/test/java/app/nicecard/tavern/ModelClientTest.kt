@@ -70,6 +70,59 @@ class ModelClientTest {
     }
 
     @Test
+    fun distinguishesContextLimitsFromGenerationSettingsAndKeepsPartialText() = runBlocking<Unit> {
+        MockWebServer().use { server ->
+            val client = ModelClient(OkHttpClient.Builder().addInterceptor { chain ->
+                val request = chain.request()
+                val url = server.url(request.url.encodedPath).newBuilder().encodedQuery(request.url.encodedQuery).build()
+                chain.proceed(request.newBuilder().url(url).build())
+            }.build())
+            val turns = listOf(ChatTurn("user", "Describe the fictional observatory."))
+            val settings = GenerationSettings(maxOutputTokens = 512)
+            val partial = "An imaginary telescope"
+            val quoted = JSONObject.quote(partial)
+            for (preset in listOf(ModelPreset.OpenAI, ModelPreset.Anthropic, ModelPreset.Gemini)) {
+                val config = requireNotNull(ModelConnection.parse(preset.address, preset.model, "synthetic-test-key"))
+                val (body, events) = when {
+                    config.usesClaudeMessages -> {
+                        val error = """{"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long: 5000 tokens"}}"""
+                        error to listOf(
+                            """{"type":"content_block_delta","delta":{"type":"text_delta","text":$quoted}}""",
+                            """{"type":"message_delta","delta":{"stop_reason":"model_context_window_exceeded"}}""",
+                            """{"type":"message_stop"}""",
+                        )
+                    }
+                    config.usesGeminiContent -> {
+                        val error = """{"error":{"code":400,"status":"INVALID_ARGUMENT","message":"The input token count (5000) exceeds the maximum number of tokens allowed (4096)."}}"""
+                        error to listOf("""{"candidates":[{"content":{"parts":[{"text":$quoted}]}}]}""", error)
+                    }
+                    else -> {
+                        val error = """{"error":{"code":"context_length_exceeded","message":"The fictional context is full."}}"""
+                        error to listOf("""{"choices":[{"delta":{"content":$quoted}}]}""", error)
+                    }
+                }
+                server.enqueue(MockResponse().setResponseCode(400).setBody(body))
+                val rejected = runCatching { client.replyUpdates(config, turns, settings).toList() }.exceptionOrNull() as ModelError
+                assertEquals(preset.name, "context_length", rejected.reason)
+                assertFalse(rejected.canSavePartialReply)
+
+                server.enqueue(MockResponse().setResponseCode(400)
+                    .setBody("""{"error":{"message":"An unsupported generation option was provided."}}"""))
+                val invalid = runCatching { client.replyUpdates(config, turns, settings).toList() }.exceptionOrNull() as ModelError
+                assertEquals(preset.name, "generation_settings", invalid.reason)
+
+                server.enqueue(MockResponse().addHeader("Content-Type", "text/event-stream")
+                    .setBody(events.joinToString(separator = "") { "data: $it\n\n" }))
+                val received = mutableListOf<ReplyUpdate>()
+                val interrupted = runCatching { client.replyUpdates(config, turns, settings).toList(received) }.exceptionOrNull() as ModelError
+                assertEquals(preset.name, "context_length", interrupted.reason)
+                assertTrue(interrupted.canSavePartialReply)
+                assertEquals(listOf(ReplyUpdate.Text(partial)), received)
+            }
+        }
+    }
+
+    @Test
     fun readsOpenAiUsageWithoutRequiringCompatibleServersToAcceptStreamOptions() = runBlocking {
         MockWebServer().use { server ->
             val model = ModelClient(OkHttpClient.Builder().addInterceptor { chain ->

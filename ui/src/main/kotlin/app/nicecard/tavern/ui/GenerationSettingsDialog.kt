@@ -93,6 +93,7 @@ internal fun GenerationSettingsDialog(
     error: String?,
     onDismiss: () -> Unit,
     onSave: (GenerationSettings) -> Unit,
+    showHistoryFirst: Boolean = false,
 ) {
     var temperature by rememberSaveable(initial) { mutableStateOf(initial.temperature?.toString().orEmpty()) }
     var maxOutputTokens by rememberSaveable(initial) { mutableStateOf(initial.maxOutputTokens?.toString().orEmpty()) }
@@ -147,6 +148,34 @@ internal fun GenerationSettingsDialog(
         return
     }
 
+    val historyControls: @Composable () -> Unit = {
+        Column(Modifier.selectableGroup()) {
+            Text(labels.historyLength, style = MaterialTheme.typography.titleSmall)
+            Text(labels.historyLengthHint, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            for (preset in HistoryLength.presets) {
+                HistoryLengthChoice(labels.historyOption(preset), !customHistory && length == preset, enabled = !saving) {
+                    historyPresetId = preset.storedId
+                    customHistory = false
+                }
+            }
+            HistoryLengthChoice(labels.customHistory, customHistory, enabled = !saving) {
+                if (historyCharacters.isEmpty()) historyCharacters = HistoryLength.fromId(historyPresetId).characters.toString()
+                customHistory = true
+            }
+        }
+        if (customHistory) OutlinedTextField(
+            value = historyCharacters,
+            onValueChange = { historyCharacters = it },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !saving,
+            label = { Text(labels.historyCharacters) },
+            supportingText = { Text(labels.historyCharactersRange) },
+            isError = length == null,
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        )
+    }
+
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f),
@@ -155,6 +184,7 @@ internal fun GenerationSettingsDialog(
         text = {
             val focus = LocalFocusManager.current
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (showHistoryFirst) historyControls()
                 TextButton(
                     onClick = { focus.clearFocus(); presetsOpen = true },
                     enabled = !saving,
@@ -212,31 +242,7 @@ internal fun GenerationSettingsDialog(
                     enabled = !saving,
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) { Text(labels.defaults) }
-                Column(Modifier.selectableGroup()) {
-                    Text(labels.historyLength, style = MaterialTheme.typography.titleSmall)
-                    Text(labels.historyLengthHint, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    for (preset in HistoryLength.presets) {
-                        HistoryLengthChoice(labels.historyOption(preset), !customHistory && length == preset, enabled = !saving) {
-                            historyPresetId = preset.storedId
-                            customHistory = false
-                        }
-                    }
-                    HistoryLengthChoice(labels.customHistory, customHistory, enabled = !saving) {
-                        if (historyCharacters.isEmpty()) historyCharacters = HistoryLength.fromId(historyPresetId).characters.toString()
-                        customHistory = true
-                    }
-                }
-                if (customHistory) OutlinedTextField(
-                    value = historyCharacters,
-                    onValueChange = { historyCharacters = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !saving,
-                    label = { Text(labels.historyCharacters) },
-                    supportingText = { Text(labels.historyCharactersRange) },
-                    isError = length == null,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                )
+                if (!showHistoryFirst) historyControls()
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },

@@ -1351,7 +1351,7 @@ private fun ColumnScope.ChatPane(
     var replyInstructionsOpen by remember(active.summary.id) { mutableStateOf(false) }
     var authorNoteOpen by remember(active.summary.id) { mutableStateOf(false) }
     var promptOverridesOpen by remember(active.summary.id) { mutableStateOf(false) }
-    var generationOpen by remember(active.summary.id) { mutableStateOf(false) }
+    var generationHistoryFirst by remember(active.summary.id) { mutableStateOf<Boolean?>(null) }
     var tokenUsageOpen by remember(active.summary.id) { mutableStateOf(false) }
     var requestPreviewOpen by remember(active.summary.id) { mutableStateOf(false) }
     LaunchedEffect(previewActions.isEmpty()) {
@@ -1545,7 +1545,7 @@ private fun ColumnScope.ChatPane(
                         ChatOption.ReplyInstructions -> replyInstructionsOpen = true
                         ChatOption.AuthorNote -> { focus.clearFocus(); authorNoteOpen = true }
                         ChatOption.PromptOverrides -> { focus.clearFocus(); promptOverridesOpen = true }
-                        ChatOption.Generation -> { focus.clearFocus(); generationOpen = true }
+                        ChatOption.Generation -> { focus.clearFocus(); generationHistoryFirst = false }
                         ChatOption.TokenUsage -> { focus.clearFocus(); tokenUsageOpen = true }
                         ChatOption.StartFresh -> { focus.clearFocus(); tavern.startFreshWithSettings() }
                         ChatOption.RequestPreview -> { focus.clearFocus(); requestPreviewOpen = true }
@@ -1850,11 +1850,12 @@ private fun ColumnScope.ChatPane(
         )
     }
     val reachedOutputLimit = state.feedback == outputLimitedReplySaved() || state.feedback == outputLimitedReplySaved(roundStopped = true)
-    if (interactive && (state.feedback in listOf(generationRejectedError(), outputLimitError(), requestSizeError()) ||
+    val requestTooLarge = state.feedback == requestSizeError() || state.feedback == contextLengthError()
+    if (interactive && (requestTooLarge || state.feedback in listOf(generationRejectedError(), outputLimitError()) ||
             reachedOutputLimit && ChatPreviewAction.Continue !in previewActions)
     ) {
-        TextButton(onClick = { focus.clearFocus(); generationOpen = true }, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(tr("Generation settings", "生成设置"))
+        TextButton(onClick = { focus.clearFocus(); generationHistoryFirst = requestTooLarge }, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(if (requestTooLarge) tr("Adjust chat history", "调整聊天历史") else tr("Generation settings", "生成设置"))
         }
     }
     if (speakerListOpen) SpeakerListDialog(
@@ -1958,6 +1959,7 @@ private fun ColumnScope.ChatPane(
                     "network" -> tr("Couldn’t reach the model service.", "无法连接模型服务。")
                     "endpoint" -> tr("Check the service address and model ID.", "请检查服务地址和模型 ID。")
                     "request_size" -> requestSizeError()
+                    "context_length" -> contextLengthError()
                     else -> tr("Couldn’t draft a reply. Try again.", "无法起草回复，请重试。")
                 }
             },
@@ -1991,6 +1993,7 @@ private fun ColumnScope.ChatPane(
                         "network" -> tr("Couldn’t reach the model service.", "无法连接模型服务。")
                         "endpoint" -> tr("Check the service address and model ID.", "请检查服务地址和模型 ID。")
                         "request_size" -> requestSizeError()
+                        "context_length" -> tr("This message exceeds the model’s context window. Choose a model that accepts longer messages.", "这条消息超过模型的上下文上限。请选择能处理更长消息的模型。")
                         else -> tr("Couldn’t translate this message. Try again.", "无法翻译这条消息，请重试。")
                     }
                 },
@@ -2345,7 +2348,7 @@ private fun ColumnScope.ChatPane(
         close = { requestPreviewOpen = false },
         adjustHistory = {
             requestPreviewOpen = false
-            generationOpen = true
+            generationHistoryFirst = false
         },
         manageContext = if (turns.isEmpty()) null else ({ managingMessageContext = true }),
         imagePreview = { image ->
@@ -2380,7 +2383,7 @@ private fun ColumnScope.ChatPane(
             saveFeedback = state.feedback?.takeIf { it == imageSavedText() || it == imageSaveFailedText() },
         )
     }
-    if (generationOpen) GenerationSettingsDialog(
+    if (generationHistoryFirst != null) GenerationSettingsDialog(
         initial = active.backup.generationSettings,
         labels = generationSettingsLabels(
             forNewChats = false,
@@ -2389,8 +2392,9 @@ private fun ColumnScope.ChatPane(
         presets = generationPresetControls(tavern),
         saving = state.busy,
         error = state.feedback?.takeIf { it == generationSaveError() },
-        onDismiss = { generationOpen = false },
-        onSave = { settings -> tavern.changeGenerationSettings(settings) { generationOpen = false } },
+        showHistoryFirst = generationHistoryFirst == true,
+        onDismiss = { generationHistoryFirst = null },
+        onSave = { settings -> tavern.changeGenerationSettings(settings) { generationHistoryFirst = null } },
     )
     if (tokenUsageOpen) ChatTokenUsageDialog(
         usage = active.tokenUsage,
@@ -2541,6 +2545,7 @@ private fun ColumnScope.ChatPane(
                     "network" -> tr("Couldn’t reach the model service.", "无法连接模型服务。")
                     "endpoint" -> tr("Check the service address and model ID.", "请检查服务地址和模型 ID。")
                     "request_size" -> requestSizeError()
+                    "context_length" -> contextLengthError()
                     else -> tr("Couldn’t draft memory. Try again.", "无法起草会话记忆，请重试。")
                 }
             },

@@ -2291,13 +2291,16 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 throw cancelled
             } catch (failure: ModelError) {
                 if (failure.canSavePartialReply && !savedReply && response.isNotBlank()) {
-                    savePartialReply { setReplyError(R.string.interrupted_reply_saved) }
+                    savePartialReply {
+                        setReplyError(if (failure.reason == "context_length") R.string.error_context_length else R.string.interrupted_reply_saved)
+                    }
                 } else {
                     rejectReply(when (failure.reason) {
                         "auth" -> R.string.error_auth
                         "quota" -> R.string.error_quota
                         "endpoint" -> R.string.error_endpoint
                         "request_size" -> R.string.error_request_size
+                        "context_length" -> R.string.error_context_length
                         "generation_settings" -> R.string.error_generation_rejected
                         "output_limit" -> R.string.error_output_limit
                         "gemini_blocked" -> R.string.error_gemini_blocked

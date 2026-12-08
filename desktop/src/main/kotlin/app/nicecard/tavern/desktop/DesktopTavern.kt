@@ -1707,7 +1707,7 @@ internal class DesktopTavern(
                 throw cancelled
             } catch (problem: ModelError) {
                 if (problem.canSavePartialReply && !savedReply && result.isNotBlank()) {
-                    savePartialReply(interruptedReplySaved())
+                    savePartialReply(if (problem.reason == "context_length") contextLengthError() else interruptedReplySaved())
                     return@launch
                 }
                 discardCheckpoint()
@@ -1716,6 +1716,7 @@ internal class DesktopTavern(
                     "quota" -> tr("Check your provider balance or quota.", "请检查供应商余额或额度。")
                     "rate" -> tr("Request limit reached. Try again later.", "请求频率受限，请稍后重试。")
                     "request_size" -> requestSizeError()
+                    "context_length" -> contextLengthError()
                     "reply_size" -> replySizeError()
                     "generation_settings" -> generationRejectedError()
                     "output_limit" -> outputLimitError()
@@ -2252,6 +2253,11 @@ internal fun generationSaveError() = tr("Couldn’t save generation settings.", 
 internal fun continueCharacterError() = tr(
     "Couldn’t continue with this character. Choose a PNG, JSON, or CHARX card.",
     "无法用此角色卡续聊。请选择 PNG、JSON 或 CHARX 角色卡。",
+)
+
+internal fun contextLengthError() = tr(
+    "This request exceeds the model’s context window. Shorten the chat history or message, or lower the output token limit.",
+    "请求超过模型的上下文上限。可缩短聊天历史或消息，或调低输出 Token 上限。",
 )
 
 internal fun requestSizeError() = tr(

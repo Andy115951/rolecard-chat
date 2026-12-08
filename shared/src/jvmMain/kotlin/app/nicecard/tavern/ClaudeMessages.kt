@@ -148,7 +148,7 @@ internal fun readClaudeReply(
         if (!stopped) throw ModelError("stream", canSavePartialReply = hasOutput)
     }
     when (stopReason) {
-        "model_context_window_exceeded" -> throw ModelError("request_size", canSavePartialReply = hasOutput)
+        "model_context_window_exceeded" -> throw ModelError("context_length", canSavePartialReply = hasOutput)
         "pause_turn", "tool_use" -> throw ModelError("stream")
     }
     val hitOutputLimit = stopReason == "max_tokens"
@@ -161,8 +161,12 @@ internal fun readClaudeReply(
     ).withTotal().ifReported()?.let { emit(ReplyUpdate.Usage(it)) }
 }
 
-private fun claudeStreamError(data: JSONObject, hasOutput: Boolean): ModelError =
-    when (data.optJSONObject("error")?.opt("type")) {
+private fun claudeStreamError(data: JSONObject, hasOutput: Boolean): ModelError {
+    val error = data.optJSONObject("error")
+    if (error?.exceedsContextWindow(ModelProtocol.Claude) == true) {
+        return ModelError("context_length", canSavePartialReply = hasOutput)
+    }
+    return when (error?.opt("type")) {
         "authentication_error", "permission_error" -> ModelError("auth")
         "billing_error" -> ModelError("quota")
         "not_found_error" -> ModelError("endpoint")
@@ -171,3 +175,4 @@ private fun claudeStreamError(data: JSONObject, hasOutput: Boolean): ModelError 
         "api_error", "overloaded_error" -> ModelError("server", canSavePartialReply = hasOutput)
         else -> ModelError("server")
     }
+}

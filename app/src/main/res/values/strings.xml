@@ -756,6 +756,8 @@
     <string name="error_auth">Access denied. Check your API key and model permissions.</string>
     <string name="error_quota">Check your provider balance or quota.</string>
     <string name="error_endpoint">The service or model was not found. Check the API address and model ID.</string>
+    <string name="error_context_length">This request exceeds the model’s context window. Shorten the chat history or message, or lower the output token limit.</string>
+    <string name="adjust_chat_history">Adjust chat history</string>
     <string name="error_request_size">This request exceeds the service’s size limit. Choose a shorter chat history or shorten the message.</string>
     <string name="error_rate">The service is limiting requests. Try again later.</string>
     <string name="error_empty">The model returned an empty reply. Try again or change the model.</string>
@@ -861,6 +863,7 @@
     <string name="copy_translation">Copy translation</string>
     <string name="translation_connection">Connect a model for this chat to translate messages.</string>
     <string name="translation_timeout">Translation took too long. Try again.</string>
+    <string name="translation_context_length">This message exceeds the model’s context window. Choose a model that accepts longer messages.</string>
     <string name="translation_output_limit">The model cut off the translation. Try a model with a longer output limit.</string>
     <string name="translation_error">Couldn’t translate this message. Try again.</string>
     <string name="copy_message">Copy message</string>
