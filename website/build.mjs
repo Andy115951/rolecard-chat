@@ -2,12 +2,18 @@ import { createHash } from 'node:crypto'
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { journeyFor, renderRoadmap, renderShowcase } from './journey.mjs'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 const output = resolve(process.argv[2] ?? resolve(root, 'dist'))
 const project = 'https://github.com/Andy115951/rolecard-chat'
-const stylesheet = await readFile(resolve(root, 'public/styles.css'))
-const styleVersion = createHash('sha256').update(stylesheet).digest('hex').slice(0, 12)
+const assetNames = ['styles.css', 'demo.js', 'assets/icon.png', 'assets/tavern-night.webp', 'assets/tavern-chart.webp']
+const assetVersions = new Map(await Promise.all(assetNames.map(async name => {
+  const contents = await readFile(resolve(root, 'public', name))
+  if (!contents.length) throw new Error(`Empty site asset: ${name}`)
+  return [name, createHash('sha256').update(contents).digest('hex').slice(0, 12)]
+})))
+const versioned = (name) => `${name}?v=${assetVersions.get(name)}`
 
 const copy = {
   zh: {
@@ -83,7 +89,9 @@ const escape = (text) => text.replace(/[&<>"]/g, (char) => chars[char])
 function render(t) {
   const e = escape
   const relative = t.prefix
+  const asset = name => relative + versioned(name)
   const first = t.examples[0]
+  const story = journeyFor(t.lang)
   return `<!doctype html>
 <html lang="${t.lang}">
 <head>
@@ -97,20 +105,21 @@ function render(t) {
   <meta property="og:type" content="website">
   <link rel="alternate" hreflang="zh-CN" href="${relative}">
   <link rel="alternate" hreflang="en" href="${relative}en/">
-  <link rel="icon" href="${relative}assets/icon.png" type="image/png">
-  <link rel="stylesheet" href="${relative}styles.css?v=${styleVersion}">
-  <script src="${relative}demo.js" defer></script>
+  <link rel="icon" href="${asset('assets/icon.png')}" type="image/png">
+  <link rel="stylesheet" href="${asset('styles.css')}">
+  <script src="${asset('demo.js')}" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">${e(t.skip)}</a>
   <header class="site-header">
     <div class="shell bar">
       <a class="brand" href="${relative}${t.lang === 'en' ? 'en/' : ''}">
-        <img src="${relative}assets/icon.png" alt="" width="38" height="38">
+        <img src="${asset('assets/icon.png')}" alt="" width="38" height="38">
         <span>${e(t.product)}<small>${e(t.subname)}</small></span>
       </a>
       <nav aria-label="${e(t.navLabel)}">
         <a class="nav-features" href="#features">${e(t.features)}</a>
+        <a class="nav-roadmap" href="#roadmap">${e(story.nav)}</a>
         <a class="nav-releases" href="#get">${e(t.get)}</a>
         <a class="language" href="${t.otherPath}" lang="${t.lang === 'en' ? 'zh-CN' : 'en'}">${e(t.otherLabel)}</a>
       </nav>
@@ -130,7 +139,7 @@ function render(t) {
           <p class="platforms">${e(t.platforms)}</p>
         </div>
         <div class="stage">
-          <img class="hero-photo" src="${relative}assets/tavern-night.webp" alt="" width="1280" height="854" fetchpriority="high">
+          <img class="hero-photo" src="${asset('assets/tavern-night.webp')}" alt="" width="1280" height="854" fetchpriority="high">
           <section class="demo" aria-labelledby="demo-title">
             <div class="demo-header">
               <div class="avatar" aria-hidden="true">✦</div>
@@ -152,7 +161,10 @@ function render(t) {
     </section>
     <section class="features section" id="features" aria-labelledby="features-title">
       <div class="shell">
-        <h2 id="features-title">${e(t.featureTitle)}</h2>
+        <div class="feature-heading">
+          <h2 id="features-title">${e(t.featureTitle)}</h2>
+          <a href="#showcase">${e(story.jump)} <span aria-hidden="true">↓</span></a>
+        </div>
         <div class="feature-grid">
           ${t.cards.map(([icon, title, desc]) => `<article class="feature">
             <div class="feature-icon shape-${icon}" aria-hidden="true"><span></span></div>
@@ -161,6 +173,8 @@ function render(t) {
         </div>
       </div>
     </section>
+    ${renderShowcase(story, e)}
+    ${renderRoadmap(story, asset, e)}
     <section class="download section" id="get" aria-labelledby="get-title">
       <div class="shell download-panel">
         <div>
@@ -196,10 +210,8 @@ function render(t) {
 
 await mkdir(resolve(output, 'en'), { recursive: true })
 await mkdir(resolve(output, 'assets'), { recursive: true })
-for (const name of ['styles.css', 'demo.js', 'assets/icon.png', 'assets/tavern-night.webp']) {
-  const source = resolve(root, 'public', name)
-  if (!(await readFile(source)).length) throw new Error(`Empty site asset: ${name}`)
-  await cp(source, resolve(output, name))
+for (const name of assetNames) {
+  await cp(resolve(root, 'public', name), resolve(output, name))
 }
 await writeFile(resolve(output, 'index.html'), render(copy.zh))
 await writeFile(resolve(output, 'en/index.html'), render(copy.en))

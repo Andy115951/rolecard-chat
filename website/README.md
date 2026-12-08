@@ -18,3 +18,5 @@ vibedrop deploy ./dist --unlisted --title "罗卡 · RoleCard Tavern"
 ```
 
 The launcher icon is rendered from the app's Android icon. The hero illustration uses built-in ImageGen with an original timber-and-stone tavern on a rainy cobbled lane at midnight. The prompt specifies amber light from an arched window and an open door, dark plum shadows, wet cobblestones, and painterly editorial realism without lettering or recognizable designs. The optimized site asset is [tavern-night.webp](public/assets/tavern-night.webp).
+
+The feature showcase uses one fictional lighthouse story. The roadmap describes planned features. Its [tabletop illustration](public/assets/tavern-chart.webp) uses built-in ImageGen with the prompt for a worn nautical chart, bronze compass, and amber lantern in a rain-darkened tavern.

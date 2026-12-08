@@ -18,3 +18,5 @@ vibedrop deploy ./dist --unlisted --title "罗卡 · RoleCard Tavern"
 ```
 
 网站图标由应用的 Android 启动图标渲染。首屏使用内置 ImageGen 生成原创插画，描绘午夜雨巷里一座木石酒馆。提示词指定拱窗与半开的门透出琥珀色灯光、深梅色阴影、湿润石板路和写实插画风格，画面不含文字或可识别的既有设计。[优化后的网站插画](public/assets/tavern-night.webp)
+
+功能演示沿用同一段虚构灯塔故事。路线图介绍规划中的功能。[路线图插画](public/assets/tavern-chart.webp)由内置 ImageGen 生成，提示词描绘雨夜酒馆桌上的旧航海图、青铜罗盘和琥珀色灯笼。
