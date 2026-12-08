@@ -2113,11 +2113,12 @@ private fun ConversationScreen(
             val actionLabel = when (error) {
                 R.string.error_auth, R.string.error_endpoint, R.string.error_network, R.string.error_image_input,
                 R.string.error_chat_model_unavailable -> R.string.fix_model_connection
+                R.string.error_quota, R.string.partial_reply_quota -> R.string.change_model_connection
                 R.string.error_request_size, R.string.error_context_length -> R.string.adjust_chat_history
                 R.string.error_generation_rejected, R.string.error_output_limit -> R.string.generation_settings
                 R.string.output_limited_reply_saved, R.string.output_limited_round_stopped ->
                     if (ChatPreviewAction.Continue in previewActions) R.string.continue_reply else R.string.generation_settings
-                R.string.interrupted_reply_saved, R.string.recovered_reply ->
+                R.string.interrupted_reply_saved, R.string.recovered_reply, R.string.partial_reply_rate ->
                     R.string.continue_reply.takeIf { ChatPreviewAction.Continue in previewActions }
                 else -> null
             }
@@ -3752,6 +3753,7 @@ private fun ModelCatalog.Failure.message(): Int = when (this) {
     ModelCatalog.Failure.Invalid -> R.string.model_list_invalid
     ModelCatalog.Failure.AccessDenied -> R.string.error_auth
     ModelCatalog.Failure.Unavailable -> R.string.model_list_unavailable
+    ModelCatalog.Failure.Quota -> R.string.error_quota
     ModelCatalog.Failure.Rate -> R.string.error_rate
     ModelCatalog.Failure.Network -> R.string.error_network
     ModelCatalog.Failure.Timeout -> R.string.model_list_timeout

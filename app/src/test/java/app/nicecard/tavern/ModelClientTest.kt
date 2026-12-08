@@ -775,6 +775,47 @@ class ModelClientTest {
     }
 
     @Test
+    fun distinguishesBillingLimitsFromTemporaryLimitsInRepliesAndModelDiscovery() = runBlocking {
+        MockWebServer().use { server ->
+            val config = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-key")
+            val endpoint = ModelEndpoint(config.address, config.apiKey)
+            val client = ModelClient()
+            val turns = listOf(ChatTurn("user", "Where is the fictional garden?"))
+            val quotaCodes = listOf(
+                "insufficient_quota", "credit_balance_exhausted", "organization_spend_limit_exceeded",
+                "project_spend_limit_exceeded", "api_key_spend_limit_exceeded", "organization_usage_limit_exceeded",
+            )
+            fun error(status: Int, fields: JSONObject) = MockResponse().setResponseCode(status)
+                .addHeader("Content-Type", "application/json").setBody(JSONObject().put("error", fields).toString())
+
+            for (code in quotaCodes) {
+                server.enqueue(error(429, JSONObject().put("code", code)))
+                assertEquals(ConnectionTest.Quota, client.testConnection(config))
+            }
+            server.enqueue(error(429, JSONObject().put("code", 429).put("type", "insufficient_quota")))
+            assertEquals(ModelCatalog.Failure.Quota, client.listModels(endpoint))
+            val rate = JSONObject().put("code", "rate_limit_exceeded").put("message", "Fictional text says insufficient_quota")
+            server.enqueue(error(429, rate))
+            assertEquals(ModelCatalog.Failure.Rate, client.listModels(endpoint))
+            val inFlight = JSONObject().put("reason", "in_flight_budget_exhausted")
+            server.enqueue(error(402, JSONObject().put("code", 402).put("metadata", inFlight)))
+            assertEquals(ConnectionTest.Rate, client.testConnection(config))
+
+            server.enqueue(error(200, JSONObject().put("code", "insufficient_quota")))
+            assertEquals(ConnectionTest.Quota, client.testConnection(config))
+            server.enqueue(MockResponse().addHeader("Content-Type", "text/event-stream").setBody(
+                "data: {\"choices\":[{\"delta\":{\"content\":\"A fictional reply.\"}}]}\n\n" +
+                    "data: {\"error\":{\"code\":402}}\n\n",
+            ))
+            val received = mutableListOf<String>()
+            val failure = runCatching { client.reply(config, turns).toList(received) }.exceptionOrNull() as ModelError
+            assertEquals("quota", failure.reason)
+            assertTrue(failure.canSavePartialReply)
+            assertEquals(listOf("A fictional reply."), received)
+        }
+    }
+
+    @Test
     fun testConnectionDistinguishesProviderFailures() = runBlocking {
         MockWebServer().use { server ->
             val config = ModelConnection(server.url("/v1"), "fixture-model", "fake-test-key")

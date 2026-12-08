@@ -70,5 +70,5 @@ class ModelEndpoint(val address: HttpUrl, val apiKey: String) {
 
 sealed interface ModelCatalog {
     data class Listed(val ids: List<String>) : ModelCatalog
-    enum class Failure : ModelCatalog { Invalid, AccessDenied, Unavailable, Rate, Network, Timeout, Empty, Response }
+    enum class Failure : ModelCatalog { Invalid, AccessDenied, Unavailable, Quota, Rate, Network, Timeout, Empty, Response }
 }

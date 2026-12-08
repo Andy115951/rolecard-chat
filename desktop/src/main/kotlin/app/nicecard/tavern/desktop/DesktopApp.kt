@@ -855,9 +855,11 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState, replyText: 
                             when {
                                 state.canRepairConnection ->
                                     TextButton(onClick = tavern::configureForChat, modifier = Modifier.heightIn(min = 48.dp)) {
-                                        Text(tr("Fix model connection", "修复模型连接"))
+                                        Text(if (it == quotaError() || it == quotaError(replySaved = true)) {
+                                            tr("Change model connection", "更换模型连接")
+                                        } else tr("Fix model connection", "修复模型连接"))
                                     }
-                                (it == interruptedReplySaved() || it == recoveredReply() ||
+                                (it == interruptedReplySaved() || it == recoveredReply() || it == rateLimitError(replySaved = true) ||
                                     it == outputLimitedReplySaved() || it == outputLimitedReplySaved(roundStopped = true)) &&
                                     ChatPreviewAction.Continue in chatPreviewActions(turns, "") ->
                                     TextButton(
@@ -1959,8 +1961,8 @@ private fun ColumnScope.ChatPane(
                     "reply_draft_size" -> tr("The draft was too long. Try again.", "生成的草稿过长，请重试。")
                     "reply_draft_timeout" -> tr("Drafting took too long. Try again.", "起草超时，请重试。")
                     "auth" -> tr("Check the API key and model access.", "请检查 API Key 和模型权限。")
-                    "quota" -> tr("Check your provider balance or quota.", "请检查供应商余额或额度。")
-                    "rate" -> tr("Request limit reached. Try again later.", "请求频率受限，请稍后重试。")
+                    "quota" -> quotaError()
+                    "rate" -> rateLimitError()
                     "network" -> tr("Couldn’t reach the model service.", "无法连接模型服务。")
                     "endpoint" -> tr("Check the service address and model ID.", "请检查服务地址和模型 ID。")
                     "request_size" -> requestSizeError()
@@ -1993,8 +1995,8 @@ private fun ColumnScope.ChatPane(
                         "translation_timeout" -> tr("Translation took too long. Try again.", "翻译超时，请重试。")
                         "output_limit" -> tr("The model cut off the translation. Try a model with a longer output limit.", "模型截断了译文，请尝试输出上限更高的模型。")
                         "auth" -> tr("Check the API key and model access.", "请检查 API Key 和模型权限。")
-                        "quota" -> tr("Check your provider balance or quota.", "请检查供应商余额或额度。")
-                        "rate" -> tr("Request limit reached. Try again later.", "请求频率受限，请稍后重试。")
+                        "quota" -> quotaError()
+                        "rate" -> rateLimitError()
                         "network" -> tr("Couldn’t reach the model service.", "无法连接模型服务。")
                         "endpoint" -> tr("Check the service address and model ID.", "请检查服务地址和模型 ID。")
                         "request_size" -> requestSizeError()
@@ -2545,8 +2547,8 @@ private fun ColumnScope.ChatPane(
                     "memory_size" -> tr("The draft was too long. Try again.", "生成的草稿过长，请重试。")
                     "memory_timeout" -> tr("Drafting took too long. Try again.", "起草超时，请重试。")
                     "auth" -> tr("Check the API key and model access.", "请检查 API Key 和模型权限。")
-                    "quota" -> tr("Check your provider balance or quota.", "请检查供应商余额或额度。")
-                    "rate" -> tr("Request limit reached. Try again later.", "请求频率受限，请稍后重试。")
+                    "quota" -> quotaError()
+                    "rate" -> rateLimitError()
                     "network" -> tr("Couldn’t reach the model service.", "无法连接模型服务。")
                     "endpoint" -> tr("Check the service address and model ID.", "请检查服务地址和模型 ID。")
                     "request_size" -> requestSizeError()
@@ -3119,7 +3121,8 @@ private fun ModelCatalog.Failure.message(): String = when (this) {
         "This address doesn’t offer a model list. You can enter the model ID manually.",
         "这个地址没有提供模型列表，可以手动填写模型 ID。",
     )
-    ModelCatalog.Failure.Rate -> ConnectionTest.Rate.message()
+    ModelCatalog.Failure.Quota -> quotaError()
+    ModelCatalog.Failure.Rate -> rateLimitError()
     ModelCatalog.Failure.Network -> ConnectionTest.Network.message()
     ModelCatalog.Failure.Timeout -> tr(
         "The model list took too long to load. Try again or enter the model ID manually.",
@@ -3140,9 +3143,9 @@ private fun ConnectionTest.message(): String = when (this) {
     ConnectionTest.Passed -> tr("The model returned a reply.", "模型已返回回复。")
     ConnectionTest.Invalid -> tr("Check the server address, model ID and authentication.", "请检查服务地址、模型 ID 和认证设置。")
     ConnectionTest.AccessDenied -> tr("Check the API key and model access.", "请检查 API Key 和模型权限。")
-    ConnectionTest.Quota -> tr("Check your provider balance or quota.", "请检查供应商余额或额度。")
+    ConnectionTest.Quota -> quotaError()
     ConnectionTest.Endpoint -> tr("Check the service address and model ID.", "请检查服务地址和模型 ID。")
-    ConnectionTest.Rate -> tr("Request limit reached. Try again later.", "请求频率受限，请稍后重试。")
+    ConnectionTest.Rate -> rateLimitError()
     ConnectionTest.Network -> tr("Couldn’t reach the model service.", "无法连接模型服务，请检查网络和服务地址。")
     ConnectionTest.Timeout -> tr(
         "The model took too long to reply. Try again or choose another model.",

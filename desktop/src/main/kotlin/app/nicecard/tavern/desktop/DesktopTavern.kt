@@ -1661,10 +1661,10 @@ internal class DesktopTavern(
                 discardCheckpoint()
                 savedReply = true
             }
-            suspend fun savePartialReply(message: String) {
+            suspend fun savePartialReply(message: String, canRepairConnection: Boolean = false) {
                 try {
                     saveReply()
-                    setReplyFeedback(message)
+                    setReplyFeedback(message, canRepairConnection)
                 } catch (_: ModelError) {
                     replySaveFailed = true
                     discardCheckpoint()
@@ -1752,14 +1752,20 @@ internal class DesktopTavern(
                 throw cancelled
             } catch (problem: ModelError) {
                 if (problem.canSavePartialReply && !savedReply && result.isNotBlank()) {
-                    savePartialReply(if (problem.reason == "context_length") contextLengthError() else interruptedReplySaved())
+                    val notice = when (problem.reason) {
+                        "context_length" -> contextLengthError()
+                        "quota" -> quotaError(replySaved = true)
+                        "rate" -> rateLimitError(replySaved = true)
+                        else -> interruptedReplySaved()
+                    }
+                    savePartialReply(notice, canRepairConnection = problem.reason == "quota")
                     return@launch
                 }
                 discardCheckpoint()
                 val message = when (problem.reason) {
                     "auth" -> tr("Check the API key and model access.", "请检查 API Key 和模型权限。")
-                    "quota" -> tr("Check your provider balance or quota.", "请检查供应商余额或额度。")
-                    "rate" -> tr("Request limit reached. Try again later.", "请求频率受限，请稍后重试。")
+                    "quota" -> quotaError()
+                    "rate" -> rateLimitError()
                     "request_size" -> requestSizeError()
                     "context_length" -> contextLengthError()
                     "reply_size" -> replySizeError()
@@ -1774,7 +1780,7 @@ internal class DesktopTavern(
                 setReplyFeedback(
                     message,
                     canRepairConnection = when (problem.reason) {
-                        "auth", "endpoint", "network", "image_input" -> true
+                        "auth", "endpoint", "network", "image_input", "quota" -> true
                         else -> false
                     },
                 )
@@ -2234,6 +2240,16 @@ internal fun outputLimitedReplySaved(roundStopped: Boolean = false) =
         "The reply reached the output limit. Text saved. This round ended here.",
         "回复达到输出上限。已保存收到的内容，本轮发言到此结束。",
     ) else tr("The reply reached the output limit. Text saved.", "回复达到输出上限，已保存收到的内容。")
+
+internal fun quotaError(replySaved: Boolean = false) = if (replySaved) tr(
+    "The service reported a balance or quota issue. Text saved.",
+    "供应商报告余额或额度问题，已保存收到的回复。",
+) else tr("Check your provider balance or quota.", "请检查供应商余额或额度。")
+
+internal fun rateLimitError(replySaved: Boolean = false) = if (replySaved) tr(
+    "The service is limiting requests. Text saved. Try again later.",
+    "服务限制了请求频率，已保存收到的回复。请稍后重试。",
+) else tr("Request limit reached. Try again later.", "请求频率受限，请稍后重试。")
 
 internal fun interruptedReplySaved() =
     tr("Connection lost. Text saved.", "连接中断，已保存部分回复。")

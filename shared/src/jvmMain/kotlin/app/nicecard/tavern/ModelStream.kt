@@ -15,6 +15,25 @@ internal fun Response.readModelError(): JSONObject? = runCatching {
     JSONObject(source.readUtf8()).optJSONObject("error")
 }.getOrNull()
 
+internal fun JSONObject.quotaOrRateLimit(): String? {
+    if (optJSONObject("metadata")?.opt("reason") == "in_flight_budget_exhausted") return "rate"
+    val code = opt("code")?.toString()
+    return when (code) {
+        "insufficient_quota", "credit_balance_exhausted", "organization_spend_limit_exceeded",
+        "project_spend_limit_exceeded", "api_key_spend_limit_exceeded", "organization_usage_limit_exceeded" -> "quota"
+        "rate_limit_exceeded", "slow_down" -> "rate"
+        else -> when (opt("type")) {
+            "insufficient_quota", "billing_error" -> "quota"
+            "rate_limit_error" -> "rate"
+            else -> when (code) {
+                "402" -> "quota"
+                "429" -> "rate"
+                else -> null
+            }
+        }
+    }
+}
+
 internal fun JSONObject.exceedsContextWindow(protocol: ModelProtocol): Boolean {
     val message = (opt("message") as? String).orEmpty()
     return when (protocol) {

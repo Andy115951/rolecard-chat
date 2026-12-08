@@ -2341,7 +2341,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             } catch (failure: ModelError) {
                 if (failure.canSavePartialReply && !savedReply && response.isNotBlank()) {
                     savePartialReply {
-                        setReplyError(if (failure.reason == "context_length") R.string.error_context_length else R.string.interrupted_reply_saved)
+                        setReplyError(when (failure.reason) {
+                            "context_length" -> R.string.error_context_length
+                            "quota" -> R.string.partial_reply_quota
+                            "rate" -> R.string.partial_reply_rate
+                            else -> R.string.interrupted_reply_saved
+                        })
                     }
                 } else {
                     rejectReply(when (failure.reason) {

@@ -2677,6 +2677,52 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun quotaFailureKeepsTheSentTurnAndLetsTheChatUseAnotherConnection() = runBlocking<Unit> {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val chat = store.create(ChatBackup(null, emptyList()))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val original = ModelConnection(server.url("/v1"), "fictional-quota-model", "")
+                val connections = TestConnections(original)
+                val tavern = DesktopTavern(scope, store, connections)
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(chat.summary.id)).join()
+                val question = "Where is the fictional garden?"
+                tavern.draft(question)
+                server.enqueue(MockResponse().setResponseCode(429).addHeader("Content-Type", "application/json")
+                    .setBody("""{"error":{"code":"insufficient_quota"}}"""))
+                tavern.send()
+                val failed = withTimeout(5_000) { tavern.state.first { it.partial == null && it.feedback == quotaError() } }
+                assertTrue(failed.canRepairConnection)
+                assertEquals(listOf(ChatTurn("user", question)), store.open(chat.summary.id).backup.turns)
+
+                tavern.draft("A fictional follow-up.")
+                tavern.configureForChat()
+                tavern.saveConnection(original.address.toString(), "fictional-replacement", "")
+                withTimeout(5_000) {
+                    tavern.state.first { !it.configuring && !it.busy && it.connection?.model == "fictional-replacement" }
+                }
+                assertEquals(original.id, connections.load().active?.id)
+                assertEquals(1, server.requestCount)
+                server.enqueue(stream("Follow the map."))
+                tavern.send(ReplyAction.Retry)
+                val completed = withTimeout(5_000) {
+                    tavern.state.first { it.partial == null && it.active?.backup?.turns?.size == 2 }
+                }
+                assertEquals("A fictional follow-up.", completed.draft)
+                assertEquals(listOf(question, "Follow the map."), store.open(chat.summary.id).backup.turns.map(ChatTurn::content))
+                assertEquals(2, server.requestCount)
+                requireNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+                val retry = JSONObject(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
+                assertEquals("fictional-replacement", retry.getString("model"))
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun repairsTheFailedChatConnectionWithoutChangingTheDefaultOrResending() = runBlocking<Unit> {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val session = store.create(ChatBackup(null, emptyList()))

@@ -171,6 +171,7 @@ class ModelClient(
         } catch (failure: ModelError) {
             when (failure.reason) {
                 "auth" -> ModelCatalog.Failure.AccessDenied
+                "quota" -> ModelCatalog.Failure.Quota
                 "endpoint" -> ModelCatalog.Failure.Unavailable
                 "rate" -> ModelCatalog.Failure.Rate
                 "network" -> ModelCatalog.Failure.Network
@@ -381,10 +382,10 @@ class ModelClient(
         if (!response.isSuccessful) throw ModelError(
             when (response.code) {
                 401, 403 -> "auth"
-                402 -> "quota"
+                402 -> response.readModelError()?.quotaOrRateLimit() ?: "quota"
                 404 -> "endpoint"
                 413 -> "request_size"
-                429 -> "rate"
+                429 -> response.readModelError()?.quotaOrRateLimit() ?: "rate"
                 else -> "server"
             },
         )
@@ -469,8 +470,12 @@ class ModelClient(
             (optJSONArray("reasoning_details")?.length() ?: 0) > 0
 
     private fun checkedChoice(json: JSONObject, hasOutput: Boolean = false): JSONObject? {
-        if (json.optJSONObject("error")?.exceedsContextWindow(ModelProtocol.OpenAI) == true) {
-            throw ModelError("context_length", canSavePartialReply = hasOutput)
+        val error = json.optJSONObject("error")
+        if (error != null) {
+            if (error.exceedsContextWindow(ModelProtocol.OpenAI)) {
+                throw ModelError("context_length", canSavePartialReply = hasOutput)
+            }
+            error.quotaOrRateLimit()?.let { throw ModelError(it, canSavePartialReply = hasOutput) }
         }
         if (!json.isNull("error")) throw ModelError("server")
         val choice = json.optJSONArray("choices")?.optJSONObject(0) ?: return null

@@ -566,6 +566,7 @@
     <string name="error_character_create">Couldn’t save the character. Try again.</string>
     <string name="model_settings">Model connection</string>
     <string name="chat_connection_settings">Model connection for this chat</string>
+    <string name="change_model_connection">Change model connection</string>
     <string name="fix_model_connection">Fix model connection</string>
     <string name="chat_connection_hint">Choose a model for the current chat. Models at the same address share an API key.</string>
     <string name="save_chat_connection">Save for this chat</string>
@@ -680,6 +681,8 @@
     <string name="recovered_reply">Recovered the reply that was in progress.</string>
     <string name="output_limited_reply_saved">The reply reached the output limit. Text saved.</string>
     <string name="output_limited_round_stopped">The reply reached the output limit. Text saved. This round ended here.</string>
+    <string name="partial_reply_quota">The service reported a balance or quota issue. Text saved.</string>
+    <string name="partial_reply_rate">The service is limiting requests. Text saved. Try again later.</string>
     <string name="interrupted_reply_saved">Connection lost. Text saved.</string>
     <string name="continue_reply">Continue reply</string>
     <string name="generate_next_reply">Generate next reply</string>
