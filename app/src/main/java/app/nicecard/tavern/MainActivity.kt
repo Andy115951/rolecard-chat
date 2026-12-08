@@ -227,6 +227,7 @@ import app.nicecard.tavern.ui.ChatGroupLabels
 import app.nicecard.tavern.ui.ChatGroupToolsDialog
 import app.nicecard.tavern.ui.MoveToChatGroupDialog
 import app.nicecard.tavern.ui.ConversationSearchField
+import app.nicecard.tavern.ui.ConversationSearchScopePicker
 import app.nicecard.tavern.ui.ConfirmRemovalDialog
 import app.nicecard.tavern.ui.ConnectionRemovalLabels
 import app.nicecard.tavern.ui.RemoveSavedConnection
@@ -475,6 +476,7 @@ private fun Tavern(
     var exportPromptOverrides by rememberSaveable { mutableStateOf(false) }
     var exportDraft by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
+    var searchScope by rememberSaveable { mutableStateOf(ConversationSearchScope.All) }
     var archivedOnly by rememberSaveable { mutableStateOf(false) }
     var draftsOnly by rememberSaveable { mutableStateOf(false) }
     var groupFilter by rememberSaveable { mutableStateOf<String?>(null) }
@@ -494,8 +496,8 @@ private fun Tavern(
         if (draftsOnly) scopedChats.filter { it.id in state.draftChats } else scopedChats
     }
     val ids = remember(conversations) { conversations.map { it.id } }
-    val results = conversationMessageMatches(term, ids, conversations, tavern::findConversationMessages)
-    val conversationList = key(term, archivedOnly, selectedGroup, draftsOnly) { rememberLazyListState() }
+    val results = conversationMessageMatches(searchScope.messageQuery(term), ids, conversations, tavern::findConversationMessages)
+    val conversationList = key(term, searchScope, archivedOnly, selectedGroup, draftsOnly) { rememberLazyListState() }
     var showCreateCharacter by rememberSaveable { mutableStateOf(false) }
     var restoredChatsOpen by rememberSaveable { mutableStateOf(false) }
     val restoredChats = remember(state.conversations, state.lastRestoredChatIds) {
@@ -692,6 +694,8 @@ private fun Tavern(
                 { showArchive(!archivedOnly) },
                 search,
                 { search = it },
+                searchScope,
+                { searchScope = it },
                 selectedGroup,
                 { groupFilter = it },
                 draftsOnly,
@@ -1002,6 +1006,8 @@ private fun HomeScreen(
     toggleArchived: () -> Unit,
     search: String,
     changeSearch: (String) -> Unit,
+    searchScope: ConversationSearchScope,
+    changeSearchScope: (ConversationSearchScope) -> Unit,
     selectedGroup: String?,
     changeGroupFilter: (String?) -> Unit,
     draftsOnly: Boolean,
@@ -1122,8 +1128,8 @@ private fun HomeScreen(
             val term = search.trim()
             val searching = term.isNotEmpty()
             val messageMatches = results?.getOrNull().orEmpty()
-            val matching = remember(conversations, messageMatches, term, fallback) {
-                conversations.filter { it.id in messageMatches || it.title.ifBlank { fallback }.contains(term, ignoreCase = true) }
+            val matching = remember(conversations, messageMatches, term, searchScope, fallback) {
+                conversations.filter { searchScope.matches(it.title.ifBlank { fallback }, term, it.id in messageMatches) }
             }
             val groupChat = stringResource(R.string.new_group_chat)
             val create = stringResource(R.string.create_character)
@@ -1179,6 +1185,19 @@ private fun HomeScreen(
                 }
                 item {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (searching || searchScope != ConversationSearchScope.All) ConversationSearchScopePicker(
+                            scope = searchScope,
+                            label = stringResource(R.string.chat_search_scope),
+                            name = {
+                                stringResource(when (it) {
+                                    ConversationSearchScope.All -> R.string.chat_search_scope_all
+                                    ConversationSearchScope.Titles -> R.string.chat_search_scope_titles
+                                    ConversationSearchScope.Messages -> R.string.chat_search_scope_messages
+                                })
+                            },
+                            enabled = state.canSwitchChats,
+                            choose = changeSearchScope,
+                        )
                         ChatGroupFilter(selectedGroup, groupLabels, interactive) { groupToolsOpen = true }
                         if (archivedOnly || state.conversations.any { it.isArchived }) FilterChip(
                             selected = archivedOnly,

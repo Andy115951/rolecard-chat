@@ -1,6 +1,7 @@
 package app.nicecard.tavern.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -11,6 +12,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarDuration
@@ -25,11 +30,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.ChatArchiveMove
+import app.nicecard.tavern.ConversationSearchScope
 import app.nicecard.tavern.MAX_CONVERSATION_TITLE_LENGTH
 import app.nicecard.tavern.cleanConversationTitle
 
@@ -56,6 +66,40 @@ fun ConversationSearchField(
             { TextButton(onClick = { onQueryChange("") }, enabled = enabled) { Text(clearLabel) } }
         },
     )
+}
+
+@Composable
+internal fun ConversationSearchScopePicker(
+    scope: ConversationSearchScope,
+    label: String,
+    name: @Composable (ConversationSearchScope) -> String,
+    enabled: Boolean,
+    choose: (ConversationSearchScope) -> Unit,
+) {
+    val focus = LocalFocusManager.current
+    var open by remember { mutableStateOf(false) }
+    Box {
+        FilterChip(
+            selected = scope != ConversationSearchScope.All,
+            enabled = enabled,
+            onClick = { focus.clearFocus(); open = true },
+            label = { Text(if (scope == ConversationSearchScope.All) label else name(scope)) },
+            modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = label },
+        )
+        DropdownMenu(expanded = open && enabled, onDismissRequest = { open = false }) {
+            for (option in ConversationSearchScope.entries) {
+                DropdownMenuItem(
+                    text = { Text(name(option)) },
+                    leadingIcon = { RadioButton(selected = option == scope, onClick = null) },
+                    onClick = {
+                        open = false
+                        choose(option)
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp).semantics { selected = option == scope },
+                )
+            }
+        }
+    }
 }
 
 @Composable

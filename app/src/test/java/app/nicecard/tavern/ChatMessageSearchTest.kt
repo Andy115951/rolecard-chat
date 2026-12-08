@@ -7,6 +7,24 @@ import org.junit.Test
 
 class ChatMessageSearchTest {
     @Test
+    fun canSearchTitlesAndMessagesTogetherOrIndependently() {
+        val titleHits = setOf("Amber notebook", "Amber guide")
+        val messageHits = setOf("Garden notebook", "Amber guide")
+        val chats = listOf("Amber notebook", "Garden notebook", "Amber guide", "Unrelated map")
+        val term = "AMBER"
+        fun results(scope: ConversationSearchScope, query: String = term): List<String> =
+            chats.filter { scope.matches(it, query, it in messageHits) }
+
+        assertEquals(chats.dropLast(1), results(ConversationSearchScope.All))
+        assertEquals(titleHits.toList(), results(ConversationSearchScope.Titles))
+        assertEquals(messageHits.toList(), results(ConversationSearchScope.Messages))
+        assertEquals(chats, results(ConversationSearchScope.Messages, ""))
+        assertEquals("", ConversationSearchScope.Titles.messageQuery(term))
+        assertEquals(term, ConversationSearchScope.Messages.messageQuery(term))
+        assertEquals(term, ConversationSearchScope.All.messageQuery(term))
+    }
+
+    @Test
     fun returnsEachMatchingMessageOnceStartingWithTheNewest() = runBlocking {
         val messages = listOf(
             "The COBALT Lantern is in the archive.",

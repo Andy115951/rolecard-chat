@@ -208,7 +208,7 @@ Choose **Message actions → Translate message**, pick a language, and select **
 
 When the conversation list has chats, **New chat** and **Characters** sit above the list. Open **⋯ (More chat actions)** beside them to start a group, create a character, or import, export, and move chats in bulk. The home screen shows the starting options directly before you save your first chat.
 
-Search the conversation list by title or message text. A matching conversation shows its newest matching message and opens at that message. Search from the main list to include archived chats. They are marked and grouped after regular results. Open **Archived** to limit the search to archived chats. Free chats use a short excerpt of the first message you send as their default title.
+Search the conversation list by title or message text. Use **Search in** to choose **Chat titles**, **Message text**, or both. A message result opens at its newest match. A title-only result opens the chat at its saved reading position. Search from the main list to include archived chats. They are marked and grouped after regular results. Open **Archived** to limit the search to archived chats. Free chats use a short excerpt of the first message you send as their default title.
 
 Open a conversation and use **Back** on Android or **Chats** in a narrow Mac window to return to the same place in the list. If you opened it from search, the query and matches stay available. Changing the query or a filter takes you to the start of the new list.
 

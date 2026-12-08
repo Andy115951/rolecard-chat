@@ -126,6 +126,7 @@ import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.cleanConversationTitle
 import app.nicecard.tavern.conversationGroupNames
 import app.nicecard.tavern.conversationSearchCandidates
+import app.nicecard.tavern.ConversationSearchScope
 import app.nicecard.tavern.matchesConversationGroup
 import app.nicecard.tavern.chatDraftWithQuote
 import app.nicecard.tavern.memoryDraftWithMessages
@@ -235,6 +236,7 @@ import app.nicecard.tavern.ui.ChatGroupLabels
 import app.nicecard.tavern.ui.ChatGroupToolsDialog
 import app.nicecard.tavern.ui.MoveToChatGroupDialog
 import app.nicecard.tavern.ui.ConversationSearchField
+import app.nicecard.tavern.ui.ConversationSearchScopePicker
 import app.nicecard.tavern.ui.ConfirmRemovalDialog
 import app.nicecard.tavern.ui.ConnectionRemovalLabels
 import app.nicecard.tavern.ui.RemoveSavedConnection
@@ -421,6 +423,7 @@ private fun TavernWindow(
     }
     val groupLabels = chatGroupLabels()
     var search by remember { mutableStateOf("") }
+    var searchScope by remember { mutableStateOf(ConversationSearchScope.All) }
     var archivedOnly by remember { mutableStateOf(false) }
     var draftsOnly by remember { mutableStateOf(false) }
     val term = search.trim()
@@ -434,12 +437,12 @@ private fun TavernWindow(
         if (draftsOnly) scopedChats.filter { it.id in state.draftChats } else scopedChats
     }
     val ids = remember(conversations) { conversations.map { it.id } }
-    val results = conversationMessageMatches(term, ids, conversations, tavern::findConversationMessages)
+    val results = conversationMessageMatches(searchScope.messageQuery(term), ids, conversations, tavern::findConversationMessages)
     val messageMatches = results?.getOrNull().orEmpty()
-    val matching = remember(conversations, messageMatches, term) {
-        conversations.filter { it.id in messageMatches || sessionTitle(it).contains(term, ignoreCase = true) }
+    val matching = remember(conversations, messageMatches, term, searchScope) {
+        conversations.filter { searchScope.matches(sessionTitle(it), term, it.id in messageMatches) }
     }
-    val conversationList = key(term, archivedOnly, selectedGroup, draftsOnly) { rememberLazyListState() }
+    val conversationList = key(term, searchScope, archivedOnly, selectedGroup, draftsOnly) { rememberLazyListState() }
     var showCreateCharacter by remember { mutableStateOf(false) }
     var restoredChatsOpen by remember { mutableStateOf(false) }
     val restoredChats = remember(state.sessions, state.lastRestoredChatIds) {
@@ -759,6 +762,19 @@ private fun TavernWindow(
                         ConversationSearchField(search, { search = it }, tr("Search chats and messages", "搜索会话和消息"), tr("Clear", "清除"))
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (searching || searchScope != ConversationSearchScope.All) ConversationSearchScopePicker(
+                            scope = searchScope,
+                            label = tr("Search in", "搜索范围"),
+                            name = {
+                                when (it) {
+                                    ConversationSearchScope.All -> tr("Titles and messages", "标题和正文")
+                                    ConversationSearchScope.Titles -> tr("Chat titles", "会话标题")
+                                    ConversationSearchScope.Messages -> tr("Message text", "消息正文")
+                                }
+                            },
+                            enabled = state.canSwitchChats,
+                            choose = { searchScope = it },
+                        )
                         if (state.sessions.isNotEmpty()) ChatGroupFilter(
                             selectedGroup, groupLabels, interactive,
                         ) { groupToolsOpen = true }
