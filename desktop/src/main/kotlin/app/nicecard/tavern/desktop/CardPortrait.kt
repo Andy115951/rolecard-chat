@@ -74,6 +74,9 @@ internal fun encodeSelectedChatImage(bytes: ByteArray): ChatImage {
     return encodeChatImage(photo, photo.width, photo.height)
 }
 
+internal fun Transferable.hasKeyboardPasteImage(): Boolean =
+    isDataFlavorSupported(DataFlavor.imageFlavor) && !isDataFlavorSupported(DataFlavor.stringFlavor)
+
 internal fun encodeClipboardChatImage(clipboard: Transferable?): ChatImage {
     requireNotNull(clipboard)
     if (clipboard.isDataFlavorSupported(DataFlavor.imageFlavor)) {

@@ -2,6 +2,7 @@ package app.nicecard.tavern.desktop
 
 import app.nicecard.tavern.MAX_CHAT_IMAGE_EDGE
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -54,14 +55,23 @@ class ClipboardImageTest {
         }
     }
 
-    private fun transfer(flavor: DataFlavor, value: Any): Transferable = object : Transferable {
-        override fun getTransferDataFlavors() = arrayOf(flavor)
+    @Test
+    fun keyboardPasteLeavesTextAndCopiedFilesToTheirUsualActions() {
+        val image = BufferedImage(12, 8, BufferedImage.TYPE_INT_RGB)
+        assertTrue(transfer(DataFlavor.imageFlavor, image).hasKeyboardPasteImage())
+        assertFalse(StringSelection("A fictional caption.").hasKeyboardPasteImage())
+        assertFalse(transfer(DataFlavor.javaFileListFlavor, emptyList<Any>()).hasKeyboardPasteImage())
+        assertFalse(transfer(mapOf(DataFlavor.imageFlavor to image, DataFlavor.stringFlavor to "A fictional caption."))
+            .hasKeyboardPasteImage())
+    }
 
-        override fun isDataFlavorSupported(requested: DataFlavor) = requested == flavor
+    private fun transfer(flavor: DataFlavor, value: Any): Transferable = transfer(mapOf(flavor to value))
 
-        override fun getTransferData(requested: DataFlavor): Any {
-            if (!isDataFlavorSupported(requested)) throw UnsupportedFlavorException(requested)
-            return value
-        }
+    private fun transfer(data: Map<DataFlavor, Any>): Transferable = object : Transferable {
+        override fun getTransferDataFlavors() = data.keys.toTypedArray()
+
+        override fun isDataFlavorSupported(requested: DataFlavor) = requested in data
+
+        override fun getTransferData(requested: DataFlavor): Any = data[requested] ?: throw UnsupportedFlavorException(requested)
     }
 }

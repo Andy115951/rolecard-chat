@@ -2256,6 +2256,7 @@ private fun ConversationScreen(
                     limitLabel = stringResource(R.string.error_too_many_message_images),
                     choose = { focus.clearFocus(); imagePicker.launch(arrayOf("image/jpeg", "image/png")) },
                     paste = { tavern.pasteDraftImage(chat.conversation.id) },
+                    pasteFromKeyboard = { tavern.pasteDraftImageFromKeyboard(chat.conversation.id) },
                     remove = { index -> tavern.removeDraftImage(chat.conversation.id, index) },
                     preview = { index, image ->
                         ChatImagePreview(

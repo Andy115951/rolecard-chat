@@ -117,6 +117,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import java.awt.Toolkit
+import java.awt.datatransfer.Transferable
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Locale
@@ -1335,12 +1336,25 @@ internal class DesktopTavern(
 
     suspend fun loadChatImage(file: Path): ChatImage = withContext(Dispatchers.IO) { readChatImage(file) }
 
-    fun pasteDraftImage(id: UUID) = work(
+    fun pasteDraftImage(id: UUID) = pasteDraftImage(id) {
+        Toolkit.getDefaultToolkit().systemClipboard.getContents(null)
+    }
+
+    fun pasteDraftImageFromKeyboard(id: UUID): Boolean {
+        val clipboard = runCatching { Toolkit.getDefaultToolkit().systemClipboard.getContents(null) }.getOrNull()
+            ?: return false
+        if (!clipboard.hasKeyboardPasteImage()) return false
+        return pasteDraftImage(id) { clipboard } != null
+    }
+
+    private fun pasteDraftImage(id: UUID, readClipboard: () -> Transferable?) = work(
         tr("Copy a readable image or a PNG or JPEG file, then try again.", "请复制可读取的图片或 PNG、JPEG 文件，再重试。"),
     ) {
-        val image = withContext(Dispatchers.IO) {
-            encodeClipboardChatImage(Toolkit.getDefaultToolkit().systemClipboard.getContents(null))
+        if (state.value.draftImages.size >= MAX_MESSAGE_IMAGES) {
+            feedback(messageImageLimitError())
+            return@work
         }
+        val image = withContext(Dispatchers.IO) { encodeClipboardChatImage(readClipboard()) }
         setDraftImages(id, state.value.draftImages + image)
     }
 

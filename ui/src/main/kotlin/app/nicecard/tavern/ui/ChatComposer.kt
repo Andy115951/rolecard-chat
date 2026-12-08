@@ -30,6 +30,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -57,6 +67,7 @@ data class DraftImageControls(
     val paste: () -> Unit,
     val remove: (Int) -> Unit,
     val preview: @Composable (Int, ChatImage) -> Unit,
+    val pasteFromKeyboard: () -> Boolean = { false },
 )
 
 data class SpeakerMentionControls(
@@ -103,6 +114,8 @@ fun ChatComposer(
 ) {
     val enabled = !working && !committingMessage
     val canSubmit = enabled && actionsEnabled && (draft.isNotBlank() || image?.selected?.isNotEmpty() == true)
+    val handledShortcuts = remember { mutableSetOf<Key>() }
+    var inputFocused by remember { mutableStateOf(false) }
     var mentionEdit by remember { mutableStateOf<SpeakerMentionEdit?>(null) }
     fun applyMention(edit: SpeakerMentionEdit) {
         mentionEdit = edit
@@ -115,7 +128,34 @@ fun ChatComposer(
         }
     }
     val startMention = if (mentions?.speakers?.isAvailable == true) startSpeakerMention(draft) else null
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+        modifier.onPreviewKeyEvent { event ->
+            val key = event.key
+            val enter = key == Key.Enter || key == Key.NumPadEnter
+            val commandModifier = event.isCtrlPressed.xor(event.isMetaPressed)
+            val isCommand = commandModifier && !event.isAltPressed && !event.isShiftPressed
+            if (event.type == KeyEventType.KeyUp) {
+                return@onPreviewKeyEvent handledShortcuts.remove(key) || (enter && isCommand)
+            }
+            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            if (key in handledShortcuts) return@onPreviewKeyEvent true
+            if (!isCommand) return@onPreviewKeyEvent false
+            when {
+                enter -> {
+                    handledShortcuts.add(key)
+                    if (inputFocused && canSubmit && !generating) onAction()
+                    true
+                }
+                key == Key.V && inputFocused -> {
+                    val pasted = !generating && enabled && actionsEnabled && image?.pasteFromKeyboard?.invoke() == true
+                    if (pasted) handledShortcuts.add(key)
+                    pasted
+                }
+                else -> false
+            }
+        },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         if (image != null && image.selected.isNotEmpty()) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 itemsIndexed(image.selected) { index, selected ->
@@ -169,7 +209,10 @@ fun ChatComposer(
                 onValueChange = changeDraft,
                 label = fieldLabel,
                 lengthWarning = lengthWarning,
-                modifier = Modifier.weight(1f).then(inputModifier),
+                modifier = Modifier.weight(1f).then(inputModifier).onFocusChanged {
+                    inputFocused = it.hasFocus
+                    if (!inputFocused) handledShortcuts.clear()
+                },
                 maxLines = maxVisibleLines,
                 enabled = enabled,
                 cursor = mentionEdit?.takeIf { it.text == draft }?.cursor,

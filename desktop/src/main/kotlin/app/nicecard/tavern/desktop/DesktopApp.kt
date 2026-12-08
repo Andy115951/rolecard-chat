@@ -1838,6 +1838,7 @@ private fun ColumnScope.ChatPane(
                     tavern.attachDraftImages(active.summary.id, choosePaths(tr("Choose images", "选择图片"), filter, multiple = true))
                 },
                 paste = { tavern.pasteDraftImage(active.summary.id) },
+                pasteFromKeyboard = { tavern.pasteDraftImageFromKeyboard(active.summary.id) },
                 remove = { index -> tavern.removeDraftImage(active.summary.id, index) },
                 preview = { index, image ->
                     ChatImagePreview(

@@ -1,6 +1,7 @@
 package app.nicecard.tavern
 
 import android.app.Application
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -1864,8 +1865,25 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     suspend fun loadChatImage(uri: Uri): ChatImage = withContext(Dispatchers.IO) { readChatImage(uri) }
 
-    fun pasteDraftImage(chatId: String) = work(R.string.error_paste_chat_image) {
-        val clip = requireNotNull(app.getSystemService(ClipboardManager::class.java)?.primaryClip)
+    fun pasteDraftImage(chatId: String) = pasteDraftImage(chatId) {
+        app.getSystemService(ClipboardManager::class.java)?.primaryClip
+    }
+
+    fun pasteDraftImageFromKeyboard(chatId: String): Boolean {
+        val clipboard = app.getSystemService(ClipboardManager::class.java) ?: return false
+        val description = clipboard.primaryClipDescription ?: return false
+        if (!description.hasMimeType("image/*") || description.hasMimeType("text/plain") ||
+            description.hasMimeType("text/html")) return false
+        val clip = clipboard.primaryClip ?: return false
+        return pasteDraftImage(chatId) { clip } != null
+    }
+
+    private fun pasteDraftImage(chatId: String, readClipboard: () -> ClipData?) = work(R.string.error_paste_chat_image) {
+        if (ui.value.draftImages.size >= MAX_MESSAGE_IMAGES) {
+            setError(R.string.error_too_many_message_images)
+            return@work
+        }
+        val clip = requireNotNull(readClipboard())
         require(clip.itemCount == 1)
         val uri = requireNotNull(clip.getItemAt(0).uri)
         require(uri.scheme == "content")
