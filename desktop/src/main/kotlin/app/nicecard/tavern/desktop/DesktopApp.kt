@@ -161,6 +161,7 @@ import app.nicecard.tavern.ui.SelectableMessage
 import app.nicecard.tavern.ui.ChatSelectionItem
 import app.nicecard.tavern.ui.ChatSelectionLabels
 import app.nicecard.tavern.ui.LibraryExportDialog
+import app.nicecard.tavern.ui.BackgroundExportProgress
 import app.nicecard.tavern.ui.LibraryExportLabels
 import app.nicecard.tavern.ui.LibraryRestoreDialog
 import app.nicecard.tavern.ui.LibraryRestoreLabels
@@ -388,6 +389,12 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState, replyText: 
     val conversationList = key(term, archivedOnly, selectedGroup, draftsOnly) { rememberLazyListState() }
     var showCreateCharacter by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(state.exportNotice) {
+        state.exportNotice?.let {
+            snackbar.showSnackbar(it)
+            tavern.dismissExportNotice()
+        }
+    }
     val libraryInputError = state.feedback in listOf(pasteCardError(), cardDownloadError(), downloadedCardError())
     val scope = rememberCoroutineScope()
     val copy: (String) -> Unit = { text ->
@@ -409,7 +416,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState, replyText: 
             tavern.exportLibrary(path, chatIds?.map(UUID::fromString)?.toSet())
         }
     }
-    val interactive = !state.busy && state.partial == null
+    val interactive = state.canModifyChats
     val active = state.active
     LaunchedEffect(active?.summary?.id) {
         if (active != null) {
@@ -653,6 +660,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState, replyText: 
                             ) { Text(action.title) }
                         }
                     }
+                    if (state.exporting) BackgroundExportProgress(tr("Exporting…", "正在导出…"))
                     if (!wide && state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     HorizontalDivider()
                     if (state.sessions.isNotEmpty() && (!archivedOnly || state.sessions.any { it.isArchived })) {
@@ -708,7 +716,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState, replyText: 
                             ) {
                                 FilledTonalButton(
                                     onClick = {
-                                        showList = false
+                                        if (session.id == active?.summary?.id) showList = false
                                         tavern.open(session.id, messageMatch?.messageIndex)
                                     },
                                     enabled = state.canSwitchChats,
@@ -793,6 +801,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState, replyText: 
                             compactHeight = compactChatHeight,
                         )
                     }
+                    if (state.exporting && !wide) BackgroundExportProgress(tr("Exporting…", "正在导出…"))
                     if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     state.feedback?.takeUnless { state.configuring || libraryInputError }?.let {
                         Text(
@@ -1251,7 +1260,7 @@ private fun ColumnScope.ChatPane(
     val waitingForReply = ChatPreviewAction.Retry in previewActions
     val canGenerateNext = ChatPreviewAction.Next in previewActions
     val hasModelHistory = remember(turns) { turns.any { it.includedInModelHistory } }
-    val interactive = !state.busy && state.partial == null
+    val interactive = state.canModifyChats
     var edit by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var deletingMessages by remember(active.summary.id) { mutableStateOf(false) }
     var managingMessageContext by remember(active.summary.id) { mutableStateOf(false) }
@@ -1717,7 +1726,7 @@ private fun ColumnScope.ChatPane(
             tavern::draft,
             generating = generating,
             working = state.busy,
-            actionsEnabled = state.partial == null || generating,
+            actionsEnabled = !state.exporting && (state.partial == null || generating),
             fieldLabel = tr("Message", "消息"),
             lengthWarning = messageLengthWarning(),
             actionLabel = if (generating) tr("Stop", "停止") else tr("Send", "发送"),

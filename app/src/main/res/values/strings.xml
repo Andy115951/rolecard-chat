@@ -674,6 +674,7 @@
     <string name="model_thinking">Model is thinking…</string>
     <string name="reply_stopped">Reply stopped. You can retry your last message.</string>
     <string name="partial_reply_saved">Stopped. The text received so far was saved.</string>
+    <string name="recover_after_export">Open this chat after the export to recover its interrupted reply.</string>
     <string name="recovered_reply">Recovered the reply that was in progress.</string>
     <string name="output_limited_reply_saved">The reply reached the output limit. Text saved.</string>
     <string name="output_limited_round_stopped">The reply reached the output limit. Text saved. This round ended here.</string>
@@ -814,6 +815,7 @@
     <string name="card_exported">Character card saved.</string>
     <string name="error_import_history">Couldn’t import this file. Choose a NiceCard or SillyTavern backup ZIP, or a SillyTavern JSONL file up to 8 MB.</string>
     <string name="error_import_sillytavern_history">Couldn’t import this chat. Choose a SillyTavern JSONL file up to 8 MB.</string>
+    <string name="export_in_progress">Exporting…</string>
     <string name="error_export">Couldn’t save the complete export. Check the destination and available space.</string>
     <string name="regenerate">Regenerate reply</string>
     <string name="regenerate_stopped">Stopped. Your previous reply is still here.</string>

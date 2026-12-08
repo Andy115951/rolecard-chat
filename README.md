@@ -308,6 +308,8 @@ Choose **More → Import and export → Export HTML (with images)** to save one 
 
 Choose **Export library backup → Export entire library** to save chats, independently saved cards, reusable roles, and generation presets in one ZIP. On another device, open it with **Import chat or backup**, review what is included, and choose **Restore**. Chats restore as new copies with their pinned status, archive status, and activity time. Saved cards, roles, and presets merge into the existing library. Identical copies are kept once. Presets with the same name and different settings get numbered names. A backup that includes presets requires a build with library format version 4 support.
 
+You can switch chats, search saved messages, and write text drafts while NiceCard exports a chat or a library backup. Send messages and edit saved content after the export finishes.
+
 After you confirm a NiceCard library restore or a SillyTavern account backup import, the app shows how many chats and character cards it has processed. You can cancel before it saves to the library and retry with the same backup.
 
 Whole-library exports also include saved world books. On restore, books with the same name and different contents get numbered names. Restoring saved world books requires library format version 5 support.

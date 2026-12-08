@@ -157,8 +157,7 @@ class DesktopTavernTest {
                 assertEquals(0, server.requestCount)
 
                 val export = folder.resolve("edited.zip")
-                tavern.export(export, ChatExportFormat.Backup)
-                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                withTimeout(5_000) { requireNotNull(tavern.export(export, ChatExportFormat.Backup)).join() }
                 val backup = Files.newInputStream(export).use(ChatBackups::read)
                 assertEquals(edit, CharacterCards.read(requireNotNull(backup.originalCard)).details)
 
@@ -220,14 +219,12 @@ class DesktopTavernTest {
                 assertEquals(0, server.requestCount)
 
                 val cardPath = folder.resolve("arden.json")
-                tavern.export(cardPath, ChatExportFormat.OriginalCard)
-                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                withTimeout(5_000) { requireNotNull(tavern.export(cardPath, ChatExportFormat.OriginalCard)).join() }
                 val originalCard = Files.readAllBytes(cardPath)
                 assertArrayEquals(session.backup.originalCard, originalCard)
 
                 val archivePath = folder.resolve("arden.zip")
-                tavern.export(archivePath, ChatExportFormat.Backup)
-                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                withTimeout(5_000) { requireNotNull(tavern.export(archivePath, ChatExportFormat.Backup)).join() }
                 tavern.importConversation(archivePath)
                 val restored = withTimeout(5_000) { tavern.state.first { !it.busy } }.active!!
                 assertTrue(session.summary.id != restored.summary.id)
@@ -2448,8 +2445,7 @@ class DesktopTavernTest {
                 assertEquals("First reply", store.open(restored.summary.id).backup.turns.last().content)
 
                 val exported = root.resolve("desktop-backup.zip")
-                tavern.export(exported, ChatExportFormat.Backup)
-                withTimeout(5_000) { tavern.state.first { !it.busy && it.feedback != null } }
+                withTimeout(5_000) { requireNotNull(tavern.export(exported, ChatExportFormat.Backup)).join() }
                 val archive = ChatBackups.read(Files.newInputStream(exported))
                 assertArrayEquals(card, archive.originalCard)
                 assertEquals(branch.backup.turns, archive.turns)
@@ -2605,8 +2601,7 @@ class DesktopTavernTest {
             tavern.open(chat.summary.id)?.join()
             tavern.draft("An unsent fictional draft")
             val path = root.resolve("garden.jsonl")
-            tavern.export(path, ChatExportFormat.SillyTavern)
-            withTimeout(5_000) { tavern.state.first { !it.busy && Files.exists(path) } }
+            withTimeout(5_000) { requireNotNull(tavern.export(path, ChatExportFormat.SillyTavern)).join() }
 
             val imported = ChatImports.read(Files.newInputStream(path), path.fileName.toString())
             assertEquals(turns, imported.turns)
@@ -2614,16 +2609,14 @@ class DesktopTavernTest {
             assertNull(imported.originalCard)
 
             val markdownPath = root.resolve("garden.md")
-            tavern.export(markdownPath, ChatExportFormat.Markdown)
-            withTimeout(5_000) { tavern.state.first { !it.busy && Files.exists(markdownPath) } }
+            withTimeout(5_000) { requireNotNull(tavern.export(markdownPath, ChatExportFormat.Markdown)).join() }
             val markdown = Files.readString(markdownPath)
             assertTrue(markdown.contains("> Where is the garden?") && markdown.contains("> Follow the stone path."))
             assertFalse("Walk past the gate." in markdown)
             assertFalse("An unsent fictional draft" in markdown)
 
             val htmlPath = root.resolve("garden.html")
-            tavern.export(htmlPath, ChatExportFormat.Html)
-            withTimeout(5_000) { tavern.state.first { !it.busy && Files.exists(htmlPath) } }
+            withTimeout(5_000) { requireNotNull(tavern.export(htmlPath, ChatExportFormat.Html)).join() }
             val html = Files.readString(htmlPath)
             assertTrue("<p>Where is the garden?</p>" in html && "<p>Follow the stone path.</p>" in html)
             assertFalse("Walk past the gate." in html)
@@ -2793,8 +2786,7 @@ class DesktopTavernTest {
                     assertEquals(second.id, tavern.state.value.connection?.id)
 
                     val backup = temporary.newFolder().toPath().resolve("fixture.zip")
-                    tavern.export(backup, ChatExportFormat.Backup)
-                    withTimeout(5_000) { tavern.state.first { !it.busy } }
+                    withTimeout(5_000) { requireNotNull(tavern.export(backup, ChatExportFormat.Backup)).join() }
                     val restored = store.importBackup(backup)
                     assertNull(restored.modelOverride)
                     assertEquals("From the selected model.", restored.backup.turns.last().content)
@@ -4065,8 +4057,7 @@ class DesktopTavernTest {
             assertEquals("Ask about the brass key", reopened.state.value.draft)
             assertEquals(alternatives, reopened.state.value.active?.backup?.alternatives)
             val exported = root.resolve("archived-chat.zip")
-            reopened.export(exported, ChatExportFormat.Backup)
-            withTimeout(5_000) { reopened.state.first { !it.busy } }
+            withTimeout(5_000) { requireNotNull(reopened.export(exported, ChatExportFormat.Backup)).join() }
             val imported = reopenedStorage.importBackup(exported)
             assertFalse(imported.summary.isArchived)
             assertFalse(imported.summary.isPinned)
@@ -4192,8 +4183,7 @@ class DesktopTavernTest {
             tavern.open(original)?.join()
             assertEquals("Moon map 20", tavern.state.value.draft)
             val zip = root.resolve("export.zip")
-            tavern.export(zip, ChatExportFormat.Backup)
-            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            withTimeout(5_000) { requireNotNull(tavern.export(zip, ChatExportFormat.Backup)).join() }
             val imported = store.importBackup(zip)
             assertTrue(imported.backup.turns.isEmpty())
             assertEquals(null, store.readDraft(imported.summary.id))
@@ -4256,8 +4246,7 @@ class DesktopTavernTest {
                 assertEquals(ChatDraft(2, draft, beforeDeletion = 3, images = listOf(image)), store.readDraft(source.summary.id))
 
                 val export = temporary.newFolder().toPath().resolve("remaining-garden.zip")
-                tavern.export(export, ChatExportFormat.Backup)
-                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                withTimeout(5_000) { requireNotNull(tavern.export(export, ChatExportFormat.Backup)).join() }
                 val restored = Files.newInputStream(export).use(ChatBackups::read)
                 assertEquals(cleaned.backup.turns, restored.turns)
                 assertEquals(cleaned.backup.alternatives, restored.alternatives)
@@ -4535,8 +4524,7 @@ class DesktopTavernTest {
                 tavern.branchFromMessage(0)
                 val branch = withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.summary?.id != id }.active!! }
                 val archive = root.resolve("branch.zip")
-                tavern.export(archive, ChatExportFormat.Backup)
-                withTimeout(5_000) { tavern.state.first { !it.busy && Files.exists(archive) } }
+                withTimeout(5_000) { requireNotNull(tavern.export(archive, ChatExportFormat.Backup)).join() }
                 val restored = ChatBackups.read(Files.newInputStream(archive))
                 assertNull(restored.originalCard)
                 assertArrayEquals(editedBytes, requireNotNull(restored.worldInfo).original)
@@ -4645,8 +4633,7 @@ class DesktopTavernTest {
                     tavern.state.first { !it.busy && it.active?.summary?.id != start.summary.id }
                 }.active)
                 val archive = root.resolve("fictional-branch.zip")
-                tavern.export(archive, ChatExportFormat.Backup)
-                withTimeout(5_000) { tavern.state.first { !it.busy && Files.isRegularFile(archive) } }
+                withTimeout(5_000) { requireNotNull(tavern.export(archive, ChatExportFormat.Backup)).join() }
                 val restored = Files.newInputStream(archive).use(ChatBackups::read)
                 assertEquals(listOf("Coast", "Hills"), restored.additionalWorldBooks.map { it.name })
                 assertArrayEquals(localCoast.original, restored.additionalWorldBooks.first().original)

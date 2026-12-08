@@ -180,6 +180,8 @@ internal data class DesktopState(
     val partial: String? = null,
     val thinking: Boolean = false,
     val busy: Boolean = true,
+    val exporting: Boolean = false,
+    val exportNotice: String? = null,
     val characterLibraryRevision: Int = 0,
     val cardImport: CardImportStatus? = null,
     val hasSavedCharacters: Boolean = false,
@@ -193,6 +195,7 @@ internal data class DesktopState(
 
     val replyingHere: Boolean get() = replyChat?.summary?.id?.let { it == active?.summary?.id } == true
     val canSwitchChats: Boolean get() = !busy && !committingMessage
+    val canModifyChats: Boolean get() = canSwitchChats && partial == null && !exporting
     val hasDraft: Boolean get() = draft.isNotBlank() || draftImages.isNotEmpty()
     fun withDraft(id: UUID, draft: ChatDraft?): DesktopState {
         val present = draft?.hasContent == true
@@ -242,6 +245,7 @@ internal class DesktopTavern(
         feedback(tr("Couldn’t save or read the draft.", "无法保存或读取草稿。"))
     }
     private var request: Job? = null
+    private var exportJob: Job? = null
     private var replySaveFailed = false
     private var preparingToClose = false
     private var testingConnection: Job? = null
@@ -347,11 +351,17 @@ internal class DesktopTavern(
     }
 
     fun open(id: UUID, revealMessageIndex: Int? = null) =
-        work(tr("Couldn’t open this chat.", "无法打开此会话。"), allowWhileReplying = true) {
+        work(tr("Couldn’t open this chat.", "无法打开此会话。"), navigation = true) {
             readingPositionWrite?.join()
+            if (state.value.exporting && withContext(Dispatchers.IO) { storage.hasReplyCheckpoint(id) } &&
+                state.value.exporting
+            ) {
+                feedback(tr("Open this chat after the export to recover its interrupted reply.", "导出完成后打开此会话，即可找回中断的回复。"))
+                return@work
+            }
             val live = state.value.replyChat?.takeIf { it.summary.id == id }
             suspend fun loadSavedChat() = withContext(Dispatchers.IO) {
-                val restored = storage.recoverReply(id)
+                val restored = if (state.value.exporting) null else storage.recoverReply(id)
                 val chat = restored ?: storage.open(id)
                 Triple(chat, drafts.load(id, chat.lastUserIndex), restored != null)
             }
@@ -946,17 +956,16 @@ internal class DesktopTavern(
         }
     }
 
-    fun exportLibrary(path: Path, chatIds: Set<UUID>?) = work(tr("Couldn’t save the complete export.", "未能完整保存导出文件。")) {
-        withContext(Dispatchers.IO) { storage.exportLibrary(path, chatIds) }
-        feedback(tr("Chat backup saved.", "聊天备份已保存。"))
-    }
+    fun exportLibrary(path: Path, chatIds: Set<UUID>?) =
+        exportWork(tr("Chat backup saved.", "聊天备份已保存。")) {
+            storage.exportLibrary(path, chatIds)
+        }
 
-    fun export(path: Path, format: ChatExportFormat, options: SillyTavernExportOptions = SillyTavernExportOptions()) {
-        val session = state.value.active ?: return
+    fun export(path: Path, format: ChatExportFormat, options: SillyTavernExportOptions = SillyTavernExportOptions()): Job? {
+        val session = state.value.active ?: return null
         val backup = session.backup.copy(title = session.summary.title)
-        work(tr("Couldn’t save the complete export.", "未能完整保存导出文件。")) {
-            withContext(Dispatchers.IO) { storage.export(path, backup, format, options) }
-            feedback(tr("Export saved.", "导出已保存。"))
+        return exportWork(tr("Export saved.", "导出已保存。")) {
+            storage.export(path, backup, format, options)
         }
     }
 
@@ -1358,6 +1367,7 @@ internal class DesktopTavern(
                 running.join()
                 if (replySaveFailed) return false
             }
+            exportJob?.join()
             flushLocalChanges()
         } finally {
             preparingToClose = false
@@ -1509,7 +1519,7 @@ internal class DesktopTavern(
     private fun send(action: ReplyAction, round: List<ReplyRoundSpeaker>?) {
         val before = state.value
         var session = before.active ?: return
-        if (preparingToClose || before.busy || before.partial != null) return
+        if (preparingToClose || !before.canModifyChats) return
         val turns = session.backup.turns
         val message = before.draft.trim()
         val addWithoutReply = action == ReplyAction.AddWithoutReply
@@ -2092,9 +2102,31 @@ internal class DesktopTavern(
         it.copy(feedback = message, canRepairConnection = canRepairConnection)
     }
 
-    private fun work(error: String, allowWhileReplying: Boolean = false, operation: suspend () -> Unit): Job? {
+    fun dismissExportNotice() = state.update { it.copy(exportNotice = null) }
+
+    private fun exportWork(success: String, operation: suspend () -> Unit): Job? {
+        if (preparingToClose || !state.value.canModifyChats) return null
+        state.update { it.copy(exporting = true, exportNotice = null) }
+        val job = scope.launch {
+            var notice: String? = null
+            try {
+                withContext(Dispatchers.IO) { operation() }
+                notice = success
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                notice = tr("Couldn’t save the complete export.", "未能完整保存导出文件。")
+            } finally {
+                state.update { it.copy(exporting = false, exportNotice = notice) }
+            }
+        }
+        exportJob = job
+        return job
+    }
+
+    private fun work(error: String, navigation: Boolean = false, operation: suspend () -> Unit): Job? {
         val current = state.value
-        if (preparingToClose || !current.canSwitchChats || (current.partial != null && !allowWhileReplying)) return null
+        val allowed = if (navigation) current.canSwitchChats else current.canModifyChats
+        if (preparingToClose || !allowed) return null
         state.update { it.copy(busy = true, feedback = null, canRepairConnection = false, cardImport = null) }
         return scope.launch {
             try {

@@ -180,6 +180,8 @@ internal class DesktopStorage(private val root: Path) {
         Files.deleteIfExists(replyCheckpointFile(id))
     }
 
+    fun hasReplyCheckpoint(id: UUID): Boolean = Files.isRegularFile(replyCheckpointFile(id), LinkOption.NOFOLLOW_LINKS)
+
     @Synchronized
     fun recoverReply(id: UUID): DesktopSession? {
         val file = replyCheckpointFile(id)

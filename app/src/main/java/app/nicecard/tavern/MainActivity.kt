@@ -139,6 +139,7 @@ import app.nicecard.tavern.ui.SelectableMessage
 import app.nicecard.tavern.ui.ChatSelectionItem
 import app.nicecard.tavern.ui.ChatSelectionLabels
 import app.nicecard.tavern.ui.LibraryExportDialog
+import app.nicecard.tavern.ui.BackgroundExportProgress
 import app.nicecard.tavern.ui.LibraryExportLabels
 import app.nicecard.tavern.ui.LibraryRestoreDialog
 import app.nicecard.tavern.ui.LibraryRestoreLabels
@@ -468,7 +469,7 @@ private fun Tavern(
     val results = conversationMessageMatches(term, ids, conversations, tavern::findConversationMessages)
     val conversationList = key(term, archivedOnly, selectedGroup, draftsOnly) { rememberLazyListState() }
     var showCreateCharacter by rememberSaveable { mutableStateOf(false) }
-    val readyForShare = !state.working && !state.streaming && !state.showConnection &&
+    val readyForShare = state.canModifyChats && !state.showConnection &&
         state.imported == null && state.libraryRestore == null && state.chatImportResult == null && !showCreateCharacter
     LaunchedEffect(pendingShared, readyForShare, state.sharedCardLink) {
         if (pendingShared != null && readyForShare && state.sharedCardLink == null &&
@@ -552,6 +553,13 @@ private fun Tavern(
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
             snackbar.showSnackbar(if (success) copied else copyFailed)
+        }
+    }
+    val exportNotice = state.exportNotice?.let { stringResource(it) }
+    LaunchedEffect(exportNotice) {
+        if (exportNotice != null) {
+            snackbar.showSnackbar(exportNotice)
+            tavern.dismissExportNotice()
         }
     }
     val notice = state.notice?.let { stringResource(it) }
@@ -886,7 +894,7 @@ private fun HomeScreen(
     var newGroupOpen by rememberSaveable { mutableStateOf(false) }
     var libraryExportOpen by rememberSaveable { mutableStateOf(false) }
     var batchArchiveDestination by rememberSaveable { mutableStateOf<Boolean?>(null) }
-    val interactive = !state.working && !state.streaming
+    val interactive = state.canModifyChats
     val characters: @Composable () -> Unit = {
         TextButton(
             onClick = { characterLibraryOpen = true },
@@ -918,6 +926,9 @@ private fun HomeScreen(
             )
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        if (state.exporting) BackgroundExportProgress(
+            stringResource(R.string.export_in_progress), Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+        )
         if (state.working) LinearProgressIndicator(Modifier.fillMaxWidth())
         state.replyChat?.let { chat ->
             BackgroundReplyButton(
@@ -1713,7 +1724,7 @@ private fun ConversationScreen(
     val waitingForReply = ChatPreviewAction.Retry in previewActions
     val canGenerateNext = ChatPreviewAction.Next in previewActions
     val hasModelHistory = remember(turns) { turns.any { it.includedInModelHistory } }
-    val interactive = !state.working && !state.streaming
+    val interactive = state.canModifyChats
     val title = conversationTitle(chat.conversation)
     val assistant = chat.card?.name ?: stringResource(R.string.assistant)
     val user = chat.conversation.userName.ifBlank { stringResource(R.string.you) }
@@ -1850,6 +1861,9 @@ private fun ConversationScreen(
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        if (state.exporting) BackgroundExportProgress(
+            stringResource(R.string.export_in_progress), Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+        )
         if (state.working) LinearProgressIndicator(Modifier.fillMaxWidth())
         state.replyChat?.takeUnless { generating }?.let { replyChat ->
             BackgroundReplyButton(
@@ -2117,7 +2131,7 @@ private fun ConversationScreen(
                 tavern::setDraft,
                 generating = generating,
                 working = state.working,
-                actionsEnabled = !state.streaming || generating,
+                actionsEnabled = !state.exporting && (!state.streaming || generating),
                 fieldLabel = stringResource(R.string.message_label),
                 lengthWarning = stringResource(R.string.message_too_long, MAX_CHAT_DRAFT_LENGTH),
                 actionLabel = stringResource(if (generating) R.string.stop else R.string.send),

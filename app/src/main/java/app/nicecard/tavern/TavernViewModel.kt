@@ -141,6 +141,8 @@ internal data class TavernState(
     val committingMessage: Boolean = false,
     val partial: String = "",
     val working: Boolean = true,
+    val exporting: Boolean = false,
+    @param:StringRes val exportNotice: Int? = null,
     val characterLibraryRevision: Int = 0,
     val cardImport: CardImportStatus? = null,
     val hasSavedCharacters: Boolean = false,
@@ -154,6 +156,7 @@ internal data class TavernState(
 
     val replyingHere: Boolean get() = replyChat?.conversation?.id?.let { it == active?.conversation?.id } == true
     val canSwitchChats: Boolean get() = !working && !committingMessage
+    val canModifyChats: Boolean get() = canSwitchChats && !streaming && !exporting
     val hasDraft: Boolean get() = draft.isNotBlank() || draftImages.isNotEmpty()
     fun withDraft(id: String, draft: ChatDraft?): TavernState {
         val present = draft?.hasContent == true
@@ -892,8 +895,15 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
-    fun exportChat(uri: Uri, id: String, format: ChatExportFormat, options: SillyTavernExportOptions) = work(R.string.error_export) {
-        withContext(Dispatchers.IO) {
+    fun exportChat(uri: Uri, id: String, format: ChatExportFormat, options: SillyTavernExportOptions): Job? {
+        val notice = when (format) {
+            ChatExportFormat.Backup -> R.string.backup_exported
+            ChatExportFormat.SillyTavern, ChatExportFormat.SillyTavernGroup -> R.string.sillytavern_exported
+            ChatExportFormat.Markdown -> R.string.markdown_exported
+            ChatExportFormat.Html -> R.string.chat_html_exported
+            ChatExportFormat.OriginalCard -> R.string.card_exported
+        }
+        return exportWork(notice) {
             val conversation = requireNotNull(storage.dao.conversation(id))
             val backup = if (format == ChatExportFormat.OriginalCard) {
                 ChatBackup(requireNotNull(readCardBytes(conversation)), emptyList())
@@ -916,53 +926,42 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 )
             }
         }
-        val notice = when (format) {
-            ChatExportFormat.Backup -> R.string.backup_exported
-            ChatExportFormat.SillyTavern, ChatExportFormat.SillyTavernGroup -> R.string.sillytavern_exported
-            ChatExportFormat.Markdown -> R.string.markdown_exported
-            ChatExportFormat.Html -> R.string.chat_html_exported
-            ChatExportFormat.OriginalCard -> R.string.card_exported
-        }
-        mutable.update { it.copy(notice = notice) }
     }
 
-    fun exportLibrary(uri: Uri, chatIds: Set<String>?) = work(R.string.error_export) {
-        withContext(Dispatchers.IO) {
-            val allConversations = storage.dao.conversations()
-            val conversations = if (chatIds == null) allConversations else {
-                allConversations.filter { it.id in chatIds }.also { require(it.isNotEmpty() && it.size == chatIds.size) }
-            }
-            val positions = conversations.mapIndexed { index, conversation -> conversation.id to index }.toMap()
-            val index = conversations.map {
-                LibraryChat(it.updatedAt, it.isArchived, it.isPinned, it.branchSourceId?.let(positions::get), it.chatGroup)
-            }
-            val cards = if (chatIds == null) savedCharacters.ids() else emptyList()
-            val staged = File.createTempFile("nicecard-library-", ".zip", app.cacheDir)
-            try {
-                val roles = if (chatIds == null) savedUserRoles.load() else UserRoleLibrary()
-                val presets = if (chatIds == null) storage.savedGenerationPresets.load() else emptyList()
-                val books = if (chatIds == null) storage.savedWorldBooks.load() else emptyList()
-                val phrases = if (chatIds == null) storage.savedQuickPhrases.load() else emptyList()
-                ChatLibrary.write(
-                    staged.outputStream(), index,
-                    savedCardCount = cards.size,
-                    cardAt = { savedCharacters.read(cards[it]) },
-                    userRoleLibrary = roles,
-                    generationPresets = presets,
-                    savedWorldBooks = books,
-                    quickPhrases = phrases,
-                    favoriteCardPositions = cards.indices.filterTo(mutableSetOf()) { savedCharacters.isFavorite(cards[it]) },
-                ) { position ->
-                    readBackup(conversations[position])
-                }
-                requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).use { destination ->
-                    staged.inputStream().use { it.copyTo(destination) }
-                }
-            } finally {
-                staged.delete()
-            }
+    fun exportLibrary(uri: Uri, chatIds: Set<String>?) = exportWork(R.string.backup_exported) {
+        val allConversations = storage.dao.conversations()
+        val conversations = if (chatIds == null) allConversations else {
+            allConversations.filter { it.id in chatIds }.also { require(it.isNotEmpty() && it.size == chatIds.size) }
         }
-        mutable.update { it.copy(notice = R.string.backup_exported) }
+        val positions = conversations.mapIndexed { index, conversation -> conversation.id to index }.toMap()
+        val index = conversations.map {
+            LibraryChat(it.updatedAt, it.isArchived, it.isPinned, it.branchSourceId?.let(positions::get), it.chatGroup)
+        }
+        val cards = if (chatIds == null) savedCharacters.ids() else emptyList()
+        val staged = File.createTempFile("nicecard-library-", ".zip", app.cacheDir)
+        try {
+            val roles = if (chatIds == null) savedUserRoles.load() else UserRoleLibrary()
+            val presets = if (chatIds == null) storage.savedGenerationPresets.load() else emptyList()
+            val books = if (chatIds == null) storage.savedWorldBooks.load() else emptyList()
+            val phrases = if (chatIds == null) storage.savedQuickPhrases.load() else emptyList()
+            ChatLibrary.write(
+                staged.outputStream(), index,
+                savedCardCount = cards.size,
+                cardAt = { savedCharacters.read(cards[it]) },
+                userRoleLibrary = roles,
+                generationPresets = presets,
+                savedWorldBooks = books,
+                quickPhrases = phrases,
+                favoriteCardPositions = cards.indices.filterTo(mutableSetOf()) { savedCharacters.isFavorite(cards[it]) },
+            ) { position ->
+                readBackup(conversations[position])
+            }
+            requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).use { destination ->
+                staged.inputStream().use { it.copyTo(destination) }
+            }
+        } finally {
+            staged.delete()
+        }
     }
 
     private fun readCardBytes(conversation: Conversation): ByteArray? =
@@ -1029,11 +1028,17 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     }
 
     fun open(conversation: Conversation, revealMessageId: Long? = null) =
-        work(R.string.error_storage, allowWhileReplying = true) {
+        work(R.string.error_storage, navigation = true) {
             val id = conversation.id
+            if (ui.value.exporting && withContext(Dispatchers.IO) { storage.dao.replyCheckpoint(id) != null } &&
+                ui.value.exporting
+            ) {
+                setError(R.string.recover_after_export)
+                return@work
+            }
             val live = ui.value.replyChat?.takeIf { it.conversation.id == id }
             suspend fun loadSavedChat() = withContext(Dispatchers.IO) {
-                val restored = storage.recoverReply(id)
+                val restored = !ui.value.exporting && storage.recoverReply(id)
                 val updated = requireNotNull(storage.dao.conversation(id))
                 val card = if (updated.isPlain) null else CharacterCards.read(storage.originalCard(updated).readBytes())
                 val chat = readChat(updated, card)
@@ -2086,7 +2091,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     private fun send(action: SendAction, round: List<ReplyRoundSpeaker>?) {
         val state = ui.value
         val active = state.active ?: return
-        if (state.working || state.streaming) return
+        if (!state.canModifyChats) return
         val draft = state.draft.trim()
         val addWithoutReply = action == SendAction.AddWithoutReply
         val commitsDraft = action == SendAction.Send || addWithoutReply
@@ -2330,9 +2335,29 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     private fun setError(@StringRes message: Int) = mutable.update { it.copy(error = message) }
 
-    private fun work(@StringRes error: Int, allowWhileReplying: Boolean = false, action: suspend () -> Unit): Job? {
+    fun dismissExportNotice() = mutable.update { it.copy(exportNotice = null) }
+
+    private fun exportWork(@StringRes success: Int, action: suspend () -> Unit): Job? {
+        if (!ui.value.canModifyChats) return null
+        mutable.update { it.copy(exporting = true, exportNotice = null) }
+        return viewModelScope.launch {
+            var notice: Int? = null
+            try {
+                withContext(Dispatchers.IO) { action() }
+                notice = success
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                notice = R.string.error_export
+            } finally {
+                mutable.update { it.copy(exporting = false, exportNotice = notice) }
+            }
+        }
+    }
+
+    private fun work(@StringRes error: Int, navigation: Boolean = false, action: suspend () -> Unit): Job? {
         val current = ui.value
-        if (!current.canSwitchChats || (current.streaming && !allowWhileReplying)) return null
+        val allowed = if (navigation) current.canSwitchChats else current.canModifyChats
+        if (!allowed) return null
         mutable.update { it.copy(working = true, error = null, notice = null, cardImport = null) }
         return viewModelScope.launch {
             try {
