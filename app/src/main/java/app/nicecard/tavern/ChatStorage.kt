@@ -741,12 +741,14 @@ internal class ChatStorage(private val context: Context) {
 
     fun loadUnfinishedRound(id: String, messages: List<Message>): UnfinishedReplyRound? =
         unfinishedRounds.getString(id, null)?.let { record ->
-            UnfinishedReplyRound.decode(record, messages.size) { messages.lastOrNull()?.toTurn() }
+            UnfinishedReplyRound.restore(record, messages.size, { messages.getOrNull(it)?.toTurn() }) { round ->
+                runCatching { writeUnfinishedRound(id, round?.encode()) }
+            }
         }
 
-    fun saveUnfinishedRound(id: String, round: UnfinishedReplyRound?) {
-        if (round == null && !unfinishedRounds.contains(id)) return
-        check(unfinishedRounds.edit().putString(id, round?.encode()).commit())
+    fun writeUnfinishedRound(id: String, record: String?) {
+        if (record == null && !unfinishedRounds.contains(id)) return
+        check(unfinishedRounds.edit().putString(id, record).commit())
     }
 
     fun loadDraft(id: String, afterUserTurn: Int): ChatDraft? = draftWriter.load(id, afterUserTurn)
@@ -814,7 +816,7 @@ internal class ChatStorage(private val context: Context) {
         Files.deleteIfExists(File(cards, "$id.png").toPath())
         Files.deleteIfExists(File(cards, "$id.json").toPath())
         check(readingPositions.edit().remove(id).commit())
-        saveUnfinishedRound(id, null)
+        writeUnfinishedRound(id, null)
         updatePendingDeletion(id, pending = false, removeDraft = true)
     }.getOrDefault(false)
 

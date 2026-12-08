@@ -21,12 +21,7 @@ class UnfinishedReplyRound private constructor(
     fun matches(messageCount: Int, lastTurn: ChatTurn?): Boolean =
         messageCount == historySize && lastTurn?.copy(bookmarked = false) == anchor
 
-    fun encode(): String = JSONObject()
-        .put("version", 1)
-        .put("count", historySize)
-        .put("anchor", anchor.fingerprint())
-        .put("remaining", JSONArray(remainingKeys))
-        .toString()
+    fun encode(): String = record(1, historySize, anchor, remainingKeys).toString()
 
     // Continuing the last reply edits it in place without adding another participant.
     fun afterContinuing(messageCount: Int, lastTurn: ChatTurn?): UnfinishedReplyRound? =
@@ -37,16 +32,48 @@ class UnfinishedReplyRound private constructor(
     companion object {
         const val MAX_RECORD_BYTES = 4 * 1024 * 1024
 
-        fun decode(record: String, messageCount: Int, lastTurn: () -> ChatTurn?): UnfinishedReplyRound? = runCatching {
-            require(record.length <= MAX_RECORD_BYTES)
-            val json = JSONObject(record)
-            require(json.getInt("version") == 1 && messageCount > 0 && json.getInt("count") == messageCount)
-            val keys = readReplyRoundOrder(json.getJSONArray("remaining"))
-            require(keys.isNotEmpty() && keys.distinct().size == keys.size)
-            val anchor = requireNotNull(lastTurn()).copy(bookmarked = false)
-            require(json.getString("anchor") == anchor.fingerprint())
-            UnfinishedReplyRound(messageCount, anchor, keys)
-        }.getOrNull()
+        fun encodeRunning(
+            round: List<ReplyRoundSpeaker>,
+            originalSnapshot: ReplyCharacterCard?,
+            messageCount: Int,
+            lastTurn: ChatTurn,
+        ): String = record(2, messageCount, lastTurn, round.map(ReplyRoundSpeaker::key))
+            .put("speakers", JSONArray(round.map { requireNotNull(it.snapshot ?: originalSnapshot).id }))
+            .toString()
+
+        fun restore(
+            record: String,
+            messageCount: Int,
+            turnAt: (Int) -> ChatTurn?,
+            pauseRecoveredRound: (UnfinishedReplyRound?) -> Unit,
+        ): UnfinishedReplyRound? {
+            if (record.length > MAX_RECORD_BYTES) return null
+            val json = runCatching { JSONObject(record) }.getOrNull() ?: return null
+            val version = json.optInt("version")
+            if (version !in 1..2) return null
+            val restored = runCatching {
+                val count = json.getInt("count")
+                require(count in 1..messageCount)
+                val keys = readReplyRoundOrder(json.getJSONArray("remaining"))
+                require(keys.isNotEmpty() && keys.distinct().size == keys.size)
+                val anchor = requireNotNull(turnAt(count - 1))
+                require(json.getString("anchor") == anchor.fingerprint())
+                val completed = messageCount - count
+                if (version == 1) require(completed == 0) else {
+                    val speakers = readReplyRoundOrder(json.getJSONArray("speakers"))
+                    require(speakers.size == keys.size && completed <= keys.size)
+                    // A reply saved by checkpoint recovery counts once, like any saved partial reply.
+                    repeat(completed) { index ->
+                        val reply = requireNotNull(turnAt(count + index))
+                        require(reply.role == "assistant" && reply.replyCharacterId == speakers[index])
+                    }
+                }
+                val lastTurn = if (completed == 0) anchor else turnAt(messageCount - 1)
+                pending(messageCount, lastTurn, keys.drop(completed))
+            }.getOrNull()
+            if (version == 2) pauseRecoveredRound(restored)
+            return restored
+        }
 
         fun fromSavedHistory(
             round: List<ReplyRoundSpeaker>,
@@ -55,13 +82,18 @@ class UnfinishedReplyRound private constructor(
             lastTurn: ChatTurn?,
         ): UnfinishedReplyRound? {
             val completed = messageCount - firstReplyIndex
-            if (completed !in round.indices || lastTurn == null) return null
-            return UnfinishedReplyRound(
-                messageCount,
-                lastTurn.copy(bookmarked = false),
-                round.drop(completed).map(ReplyRoundSpeaker::key),
-            )
+            if (completed !in round.indices) return null
+            return pending(messageCount, lastTurn, round.drop(completed).map(ReplyRoundSpeaker::key))
         }
+
+        private fun record(version: Int, count: Int, anchor: ChatTurn, keys: List<String>): JSONObject = JSONObject()
+            .put("version", version)
+            .put("count", count)
+            .put("anchor", anchor.fingerprint())
+            .put("remaining", JSONArray(keys))
+
+        private fun pending(count: Int, lastTurn: ChatTurn?, keys: List<String>): UnfinishedReplyRound? =
+            lastTurn?.takeIf { keys.isNotEmpty() }?.let { UnfinishedReplyRound(count, it.copy(bookmarked = false), keys) }
 
         // A local marker can identify the saved turn without duplicating any message text or images.
         private fun ChatTurn.fingerprint(): String = characterCardId(

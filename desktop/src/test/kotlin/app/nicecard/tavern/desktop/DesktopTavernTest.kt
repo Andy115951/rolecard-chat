@@ -87,6 +87,7 @@ import app.nicecard.tavern.RecentReplySpeaker
 import app.nicecard.tavern.recentReplySpeakers
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.QueueDispatcher
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -5890,6 +5891,87 @@ class DesktopTavernTest {
                 assertNull(reopened.state.value.feedback)
                 assertEquals(recovered.backup.turns, reopened.state.value.active?.backup?.turns)
                 assertEquals(1, server.requestCount)
+            }
+        } finally {
+            originalScope.cancel()
+            reopenScope.cancel()
+        }
+    }
+
+    @Test
+    fun recoversASpeakerRoundAfterTheReplySessionIsLost() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val storage = DesktopStorage(root)
+        val host = CharacterCards.create("Pip", "Guards the fictional garden.", "")
+        val guest = ReplyCharacterCard.from(CharacterCards.create("Iona", "Keeps the fictional map.", ""))
+        val last = ReplyCharacterCard.from(CharacterCards.create("Neri", "Carries a fictional lantern.", ""))
+        val chat = storage.create(ChatBackup(host, emptyList()).withSavedReplyCharacter(guest).withSavedReplyCharacter(last))
+        val id = chat.summary.id
+        val speakers = replyRoundOptions(chat.card, chat.savedReplyCharacters)
+        val order = listOf(speakers.first().key, guest.id, last.id)
+        val originalScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val reopenScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                // Throttle the streamed response after dispatch, leaving request reads at full speed.
+                server.dispatcher = object : QueueDispatcher() {
+                    override fun peek() = MockResponse()
+                }
+                val connections = TestConnections(ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key"))
+                val tavern = DesktopTavern(originalScope, storage, connections)
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(id)).join()
+                val question = "Is the fictional garden open?"
+                val partial = "The fictional map shows a path."
+                val bodyPrefix = "data: {\"choices\":[{\"delta\":{\"content\":${JSONObject.quote(partial)}}}]}\n\n"
+                server.enqueue(stream("The gate is open."))
+                server.enqueue(stream(partial).addHeader("Connection", "close")
+                    .throttleBody(bodyPrefix.length.toLong(), 4, TimeUnit.SECONDS))
+                tavern.draft(question)
+                tavern.replyRound(id, order)
+                repeat(2) { index ->
+                    requireNotNull(server.takeRequest(5, TimeUnit.SECONDS)) {
+                        val state = tavern.state.value
+                        "Expected request ${index + 1}. Received: ${server.requestCount}. " +
+                            "Speaker: ${state.replyingSpeaker}. Preview: ${state.partial}. Feedback: ${state.feedback}."
+                    }
+                }
+                val checkpoint = root.resolve(id.toString()).resolve("reply-recovery.json")
+                val receiving = withTimeout(5_000) { tavern.state.first { it.partial == partial || it.partial == null } }
+                assertEquals(receiving.feedback, partial, receiving.partial)
+                withTimeout(5_000) {
+                    while (runCatching { JSONObject(Files.readString(checkpoint)).getString("content") }.getOrNull() != partial) {
+                        delay(25)
+                    }
+                }
+                requireNotNull(originalScope.coroutineContext[Job]).cancelAndJoin()
+                assertEquals(listOf(question, "The gate is open."), storage.open(id).backup.turns.map(ChatTurn::content))
+
+                val reopened = DesktopTavern(reopenScope, DesktopStorage(root), connections)
+                withTimeout(5_000) { reopened.state.first { !it.busy } }
+                requireNotNull(reopened.open(id)).join()
+                val recovered = requireNotNull(reopened.state.value.active).backup.turns
+                assertEquals(listOf(question, "The gate is open.", partial), recovered.map(ChatTurn::content))
+                assertEquals(listOf(null, "Pip", "Iona"), recovered.map(ChatTurn::speakerName))
+                assertEquals(2, server.requestCount)
+                assertFalse(Files.exists(checkpoint))
+
+                val draft = "A separate fictional draft."
+                reopened.draft(draft)
+                server.enqueue(stream("Take the lantern."))
+                reopened.resumeReplyRound(id)
+                val completed = withTimeout(5_000) {
+                    reopened.state.first { it.partial == null && it.active?.backup?.turns?.size == 4 }
+                }
+                assertEquals("Neri", completed.active?.backup?.turns?.last()?.speakerName)
+                assertEquals(recovered, completed.active?.backup?.turns?.dropLast(1))
+                assertEquals(draft, completed.draft)
+                assertEquals(3, server.requestCount)
+                assertNull(storage.loadUnfinishedRound(storage.open(id)))
+                val resumedRequest = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8()
+                assertTrue(resumedRequest.contains("Carries a fictional lantern."))
+                assertTrue(resumedRequest.contains(partial))
+                assertFalse(resumedRequest.contains(draft))
             }
         } finally {
             originalScope.cancel()

@@ -1686,8 +1686,10 @@ internal class DesktopTavern(
         }
         replySaveFailed = false
         request = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            var supersededRound = previousRound == null || continuedRound != null
+            var supersededRound = previousRound == null || continuedRound != null || resumingRound
+            var recordedRound = false
             var interrupted = false
+            var leavingCheckpointForRecovery = false
             val result = StringBuilder()
             var replyFeedback: DesktopReplyFeedback? = null
             fun setReplyFeedback(message: String, canRepairConnection: Boolean = false) {
@@ -1728,7 +1730,7 @@ internal class DesktopTavern(
             }
             try {
                 if (!supersededRound) withContext(NonCancellable + Dispatchers.IO) {
-                    storage.saveUnfinishedRound(replyChatId, null)
+                    storage.writeUnfinishedRound(replyChatId, null)
                     supersededRound = true
                 }
                 val originalSnapshot = if (round?.any { it.snapshot == null } == true) {
@@ -1755,6 +1757,13 @@ internal class DesktopTavern(
                 }
                 if (addWithoutReply) return@launch
 
+                if (round != null) withContext(NonCancellable + Dispatchers.IO) {
+                    val messages = session.backup.turns
+                    storage.writeUnfinishedRound(replyChatId, UnfinishedReplyRound.encodeRunning(
+                        round, originalSnapshot, messages.size, messages.last(),
+                    ))
+                    recordedRound = true
+                }
                 val storedCard = withContext(Dispatchers.Default) { storedCharacterId?.let { session.storedReplyCard(it) } }
                 for ((index, participant) in (round ?: listOf(null)).withIndex()) {
                     coroutineContext.ensureActive()
@@ -1799,6 +1808,7 @@ internal class DesktopTavern(
                     }
                 }
             } catch (cancelled: CancellationException) {
+                leavingCheckpointForRecovery = cancelled !is ReplyStopped
                 if (cancelled is ReplyStopped && (round != null || !savedReply)) {
                     interrupted = true
                     if (savedReply || result.isBlank()) {
@@ -1853,17 +1863,19 @@ internal class DesktopTavern(
                 withContext(NonCancellable) {
                     val loaded = withContext(Dispatchers.IO) { runCatching { storage.open(replyChatId) } }
                     val persisted = loaded.getOrDefault(session)
+                    val roundToPause = round?.takeIf { !leavingCheckpointForRecovery && (recordedRound || interrupted) }
                     val unfinished = when {
                         !supersededRound -> previousRound
                         loaded.isFailure -> null
-                        interrupted && round != null -> UnfinishedReplyRound.fromSavedHistory(
-                            round, firstReplyIndex, persisted.backup.turns.size, persisted.backup.turns.lastOrNull(),
+                        roundToPause != null -> UnfinishedReplyRound.fromSavedHistory(
+                            roundToPause, firstReplyIndex, persisted.backup.turns.size, persisted.backup.turns.lastOrNull(),
                         )
+                        resumingRound && !recordedRound -> previousRound
                         else -> continuedRound?.afterContinuing(persisted.backup.turns.size, persisted.backup.turns.lastOrNull())
                     }
-                    if (loaded.isSuccess && supersededRound && (unfinished != null || continuedRound != null)) {
+                    if (loaded.isSuccess && supersededRound && (roundToPause != null || continuedRound != null)) {
                         val written = withContext(Dispatchers.IO) {
-                            runCatching { storage.saveUnfinishedRound(replyChatId, unfinished) }
+                            runCatching { storage.writeUnfinishedRound(replyChatId, unfinished?.encode()) }
                         }
                         if (written.isFailure) {
                             replySaveFailed = true

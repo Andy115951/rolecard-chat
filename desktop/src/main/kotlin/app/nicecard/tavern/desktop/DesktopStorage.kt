@@ -180,13 +180,15 @@ internal class DesktopStorage(private val root: Path) {
             it.readBounded(UnfinishedReplyRound.MAX_RECORD_BYTES).decodeToString()
         }
         val turns = session.backup.turns
-        UnfinishedReplyRound.decode(record, turns.size, turns::lastOrNull)
+        UnfinishedReplyRound.restore(record, turns.size, turns::getOrNull) { round ->
+            runCatching { writeUnfinishedRound(session.summary.id, round?.encode()) }
+        }
     }.getOrNull()
 
-    fun saveUnfinishedRound(id: UUID, round: UnfinishedReplyRound?) {
+    fun writeUnfinishedRound(id: UUID, record: String?) {
         val file = unfinishedRoundFile(id)
-        if (round == null) Files.deleteIfExists(file) else {
-            writeAtomically(file) { it.write(round.encode().encodeToByteArray()) }
+        if (record == null) Files.deleteIfExists(file) else {
+            writeAtomically(file) { it.write(record.encodeToByteArray()) }
         }
     }
 
