@@ -54,6 +54,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -192,8 +200,10 @@ import app.nicecard.tavern.ui.displayName
 import app.nicecard.tavern.ui.BookmarkMemoryLabels
 import app.nicecard.tavern.ui.BookmarkedMessagesDialog
 import app.nicecard.tavern.ui.ChatMessageSearchDialog
+import app.nicecard.tavern.ui.ChatFindShortcut
 import app.nicecard.tavern.ui.ChatSearchNavigation
 import app.nicecard.tavern.ui.ChatSearchNavigationLabels
+import app.nicecard.tavern.ui.RegisterChatFindShortcut
 import app.nicecard.tavern.ui.MessageSearchExcerpt
 import app.nicecard.tavern.ui.conversationMessageMatches
 import app.nicecard.tavern.ui.ChatMessageSearchLabels
@@ -303,10 +313,16 @@ fun main() = application {
         }
         onDispose { quitEvents?.setQuitHandler(null) }
     }
+    val findShortcut = remember { ChatFindShortcut() }
     Window(
         onCloseRequest = { scope.launch { if (tavern.prepareToClose()) exitApplication() } },
         title = tr("NiceCard Tavern", "好人卡"),
         state = rememberWindowState(width = 1040.dp, height = 720.dp),
+        onPreviewKeyEvent = { event ->
+            event.type == KeyEventType.KeyDown && event.key == Key.F &&
+                (event.isMetaPressed xor event.isCtrlPressed) && !event.isShiftPressed && !event.isAltPressed &&
+                findShortcut.invoke()
+        },
     ) {
         val display = rememberChatDisplayState(
             tavern.state.collectAsState(),
@@ -335,7 +351,7 @@ fun main() = application {
         )
         MaterialTheme(colorScheme = palette) {
             Surface(Modifier.fillMaxSize(), color = palette.background, contentColor = palette.onSurface) {
-                TavernWindow(tavern, state, display.replyText)
+                TavernWindow(tavern, state, display.replyText, findShortcut)
             }
         }
     }
@@ -371,7 +387,12 @@ private fun LibraryRestoreStatus(state: DesktopState, tavern: DesktopTavern) {
 }
 
 @Composable
-private fun TavernWindow(tavern: DesktopTavern, state: DesktopState, replyText: State<String>) {
+private fun TavernWindow(
+    tavern: DesktopTavern,
+    state: DesktopState,
+    replyText: State<String>,
+    findShortcut: ChatFindShortcut,
+) {
     var characterLibraryOpen by remember { mutableStateOf(false) }
     var newGroupOpen by remember { mutableStateOf(false) }
     var libraryExportOpen by remember { mutableStateOf(false) }
@@ -838,6 +859,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState, replyText: 
                         ChatPane(
                             tavern, state, active, copy,
                             replyText = replyText,
+                            findShortcut = findShortcut,
                             back = if (wide) null else { { showList = true } },
                             compactHeight = compactChatHeight,
                         )
@@ -1311,6 +1333,7 @@ private fun ColumnScope.ChatPane(
     active: DesktopSession,
     copy: (String) -> Unit,
     replyText: State<String>,
+    findShortcut: ChatFindShortcut,
     back: (() -> Unit)?,
     compactHeight: Boolean,
 ) {
@@ -1430,6 +1453,8 @@ private fun ColumnScope.ChatPane(
         focus.clearFocus()
         searching = true
     }
+    val canFindMessages = turns.isNotEmpty() && !state.busy && !state.committingMessage
+    RegisterChatFindShortcut(findShortcut, enabled = canFindMessages && !state.configuring && !searching, open = ::openChatSearch)
     val searchTerm = if (searching) searchQuery else activeSearch
     val searchableMessages = if (searchTerm.isNotBlank()) {
         remember(turns) { turns.map { it.content } }
@@ -1508,7 +1533,7 @@ private fun ColumnScope.ChatPane(
                 filesTitle = tr("Import and export", "导入与导出"),
                 close = tr("Close", "关闭"),
                 enabled = interactive,
-                canFindMessages = turns.isNotEmpty() && !state.busy && !state.committingMessage,
+                canFindMessages = canFindMessages,
                 hasCharacter = active.card != null,
                 hasMessages = turns.isNotEmpty(),
                 hasBranches = branches.isNotEmpty(),
@@ -2109,6 +2134,7 @@ private fun ColumnScope.ChatPane(
             field = tr("Search messages", "关键词"),
             clear = tr("Clear", "清除"),
             noMatches = tr("No messages match. Try another word or phrase.", "没有匹配的消息。试试其他词句。"),
+            newestMatch = tr("Jump to newest match", "跳到最新匹配"),
             close = tr("Close", "关闭"),
         ),
         matches = searchMatches,

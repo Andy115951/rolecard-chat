@@ -36,6 +36,7 @@ fun ConversationSearchField(
     clearLabel: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    onSearch: (() -> Unit)? = null,
 ) {
     OutlinedTextField(
         value = query,
@@ -44,6 +45,8 @@ fun ConversationSearchField(
         label = { Text(label) },
         singleLine = true,
         modifier = modifier.fillMaxWidth(),
+        keyboardOptions = if (onSearch == null) KeyboardOptions.Default else KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = if (onSearch == null) KeyboardActions.Default else KeyboardActions(onSearch = { onSearch() }),
         trailingIcon = if (query.isEmpty()) null else {
             { TextButton(onClick = { onQueryChange("") }, enabled = enabled) { Text(clearLabel) } }
         },

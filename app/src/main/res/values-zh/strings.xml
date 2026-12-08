@@ -104,6 +104,7 @@
     <string name="new_character_chat">和此角色新聊</string>
     <string name="plain_chat">自由聊天</string>
     <string name="search_chats">搜索会话和消息</string>
+    <string name="jump_to_newest_match">跳到最新匹配</string>
     <string name="find_in_chat">查找消息</string>
     <string name="search_messages">关键词</string>
     <string name="jump_to_latest">回到最新消息</string>

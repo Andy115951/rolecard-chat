@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.BadParcelableException
 import android.os.Bundle
 import android.os.PersistableBundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -170,8 +171,10 @@ import app.nicecard.tavern.ui.displayName
 import app.nicecard.tavern.ui.BookmarkMemoryLabels
 import app.nicecard.tavern.ui.BookmarkedMessagesDialog
 import app.nicecard.tavern.ui.ChatMessageSearchDialog
+import app.nicecard.tavern.ui.ChatFindShortcut
 import app.nicecard.tavern.ui.ChatSearchNavigation
 import app.nicecard.tavern.ui.ChatSearchNavigationLabels
+import app.nicecard.tavern.ui.RegisterChatFindShortcut
 import app.nicecard.tavern.ui.MessageSearchExcerpt
 import app.nicecard.tavern.ui.conversationMessageMatches
 import app.nicecard.tavern.ui.ChatMessageSearchLabels
@@ -258,6 +261,7 @@ private data class SharedDocument(val uri: Uri, val mimeType: String?)
 
 class MainActivity : ComponentActivity() {
     private val tavern by viewModels<TavernViewModel>()
+    private val findShortcut = ChatFindShortcut()
     private var pendingSharedDocument by mutableStateOf<SharedDocument?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -284,12 +288,19 @@ class MainActivity : ComponentActivity() {
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Box(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
-                            Tavern(state, display.replyText, tavern, pendingSharedDocument) { pendingSharedDocument = null }
+                            Tavern(state, display.replyText, tavern, findShortcut, pendingSharedDocument) { pendingSharedDocument = null }
                         }
                     }
                 }
             }
         }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
+            event.keyCode == KeyEvent.KEYCODE_F && event.hasModifiers(KeyEvent.META_CTRL_ON) && findShortcut.invoke()
+        ) return true
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onStop() {
@@ -387,6 +398,7 @@ private fun Tavern(
     state: TavernState,
     replyText: State<String>,
     tavern: TavernViewModel,
+    findShortcut: ChatFindShortcut,
     pendingShared: SharedDocument?,
     consumeShared: () -> Unit,
 ) {
@@ -619,6 +631,7 @@ private fun Tavern(
                 active,
                 tavern,
                 replyText = replyText,
+                findShortcut = findShortcut,
                 copy = copyMessage,
                 importHistory = { pickHistory(active.conversation.id) },
                 chooseContinuationCard = {
@@ -1653,6 +1666,7 @@ private fun ConversationScreen(
     chat: ActiveChat,
     tavern: TavernViewModel,
     replyText: State<String>,
+    findShortcut: ChatFindShortcut,
     copy: (String) -> Unit,
     importHistory: () -> Unit,
     chooseContinuationCard: () -> Unit,
@@ -1781,6 +1795,8 @@ private fun ConversationScreen(
         focus.clearFocus()
         searching = true
     }
+    val canFindMessages = chat.messages.isNotEmpty() && !state.working && !state.committingMessage
+    RegisterChatFindShortcut(findShortcut, enabled = canFindMessages && !searching, open = ::openChatSearch)
     val searchTerm = if (searching) searchQuery else activeSearch
     val searchableMessages = if (searchTerm.isNotBlank()) {
         remember(chat.messages) { chat.messages.map { it.content } }
@@ -1877,7 +1893,7 @@ private fun ConversationScreen(
                     filesTitle = stringResource(R.string.chat_import_export),
                     close = stringResource(R.string.close_models),
                     enabled = interactive,
-                    canFindMessages = chat.messages.isNotEmpty() && !state.working && !state.committingMessage,
+                    canFindMessages = canFindMessages,
                     hasCharacter = chat.card != null,
                     hasMessages = chat.messages.isNotEmpty(),
                     hasBranches = branches.isNotEmpty(),
@@ -2448,6 +2464,7 @@ private fun ConversationScreen(
             field = stringResource(R.string.search_messages),
             clear = stringResource(R.string.clear_search),
             noMatches = stringResource(R.string.no_matching_messages),
+            newestMatch = stringResource(R.string.jump_to_newest_match),
             close = stringResource(R.string.close_models),
         ),
         matches = searchMatches,

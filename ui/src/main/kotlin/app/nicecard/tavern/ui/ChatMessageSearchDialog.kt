@@ -19,12 +19,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,8 +60,30 @@ data class ChatMessageSearchLabels(
     val field: String,
     val clear: String,
     val noMatches: String,
+    val newestMatch: String,
     val close: String,
 )
+
+internal class ChatFindShortcut {
+    var open: (() -> Unit)? = null
+
+    fun invoke(): Boolean {
+        val openChatSearch = open ?: return false
+        openChatSearch()
+        return true
+    }
+}
+
+@Composable
+internal fun RegisterChatFindShortcut(shortcut: ChatFindShortcut, enabled: Boolean, open: () -> Unit) {
+    val latestOpen by rememberUpdatedState(open)
+    DisposableEffect(shortcut, enabled) {
+        if (enabled) shortcut.open = { latestOpen() }
+        onDispose {
+            if (enabled) shortcut.open = null
+        }
+    }
+}
 
 @Composable
 internal fun rememberChatMessageMatches(messages: List<String>, query: String): List<ChatMessageMatch>? {
@@ -83,13 +107,29 @@ fun ChatMessageSearchDialog(
     close: () -> Unit,
     select: (Int) -> Unit,
 ) {
+    val newest = matches?.firstOrNull()
+    var openWhenReady by remember(query) { mutableStateOf(false) }
+    fun openNewestMatch() {
+        if (query.isBlank()) return
+        if (newest != null) select(newest.messageIndex)
+        else if (matches == null) openWhenReady = true
+    }
+    LaunchedEffect(openWhenReady, matches) {
+        if (openWhenReady && matches != null) {
+            openWhenReady = false
+            openNewestMatch()
+        }
+    }
     AlertDialog(
         onDismissRequest = close,
         title = { Text(labels.title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val focus = remember { FocusRequester() }
-                ConversationSearchField(query, changeQuery, labels.field, labels.clear, Modifier.focusRequester(focus))
+                ConversationSearchField(
+                    query, changeQuery, labels.field, labels.clear, Modifier.focusRequester(focus),
+                    onSearch = ::openNewestMatch,
+                )
                 LaunchedEffect(Unit) { focus.requestFocus() }
                 if (query.isNotBlank()) {
                     val results = matches
@@ -109,7 +149,16 @@ fun ChatMessageSearchDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = close) { Text(labels.close) } },
+        confirmButton = {
+            TextButton(
+                onClick = ::openNewestMatch,
+                enabled = newest != null && query.isNotBlank(),
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(labels.newestMatch) }
+        },
+        dismissButton = {
+            TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.close) }
+        },
     )
 }
 
