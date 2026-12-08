@@ -13,9 +13,13 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,6 +29,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import app.nicecard.tavern.ChatArchiveMove
 import app.nicecard.tavern.MAX_CONVERSATION_TITLE_LENGTH
 import app.nicecard.tavern.cleanConversationTitle
 
@@ -51,6 +56,28 @@ fun ConversationSearchField(
             { TextButton(onClick = { onQueryChange("") }, enabled = enabled) { Text(clearLabel) } }
         },
     )
+}
+
+@Composable
+internal fun <Id : Any> ArchiveMoveSnackbar(
+    move: ChatArchiveMove<Id>,
+    snackbar: SnackbarHostState,
+    message: String,
+    undoLabel: String,
+    enabled: Boolean,
+    undo: (ChatArchiveMove<Id>) -> Unit,
+    dismiss: (ChatArchiveMove<Id>) -> Unit,
+) {
+    LaunchedEffect(move, message, undoLabel, enabled) {
+        if (!enabled) return@LaunchedEffect
+        val result = snackbar.showSnackbar(
+            message = message,
+            actionLabel = undoLabel,
+            withDismissAction = true,
+            duration = SnackbarDuration.Long,
+        )
+        if (result == SnackbarResult.ActionPerformed) undo(move) else dismiss(move)
+    }
 }
 
 @Composable

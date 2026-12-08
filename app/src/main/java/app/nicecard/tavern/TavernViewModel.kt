@@ -142,6 +142,7 @@ internal data class TavernState(
     val newChatGeneration: GenerationSettings = GenerationSettings(),
     val connectionTest: ConnectionTest? = null,
     val pendingSend: PendingSend? = null,
+    val archiveMove: ChatArchiveMove<String>? = null,
     val nextReplyCharacter: NextReplyCharacter<String>? = null,
     val replyingSpeaker: String? = null,
     val replyChat: ActiveChat? = null,
@@ -1381,40 +1382,60 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     fun setArchived(archived: Boolean, conversation: Conversation? = ui.value.active?.conversation) {
         if (conversation == null || conversation.isArchived == archived) return
-        work(R.string.error_storage) {
-            check(storage.dao.setArchived(conversation.id, archived) == 1)
-            mutable.update { state ->
-                val closesActive = state.active?.conversation?.id == conversation.id
-                state.copy(
-                    conversations = state.conversations.map {
-                        if (it.id == conversation.id) it.copy(isArchived = archived) else it
-                    },
-                    active = if (closesActive) null else state.active,
-                    draft = if (closesActive) "" else state.draft,
-                    notice = if (archived) R.string.chat_archived else R.string.chat_unarchived,
-                )
-            }
-        }
+        moveArchivedChats(setOf(conversation.id), archived, closeActive = true)
     }
 
     fun archiveSelected(ids: List<String>, archived: Boolean, onMoved: () -> Unit) {
-        val requested = ids.toSet()
+        moveArchivedChats(ids.toSet(), archived, onMoved = onMoved)
+    }
+
+    fun undoArchiveMove(move: ChatArchiveMove<String>) {
+        if (ui.value.archiveMove !== move) return
+        moveArchivedChats(move.chatIds, !move.archived, undo = move)
+    }
+
+    fun dismissArchiveMove(move: ChatArchiveMove<String>) = mutable.update {
+        if (it.archiveMove === move) it.copy(archiveMove = null) else it
+    }
+
+    private fun moveArchivedChats(
+        requested: Set<String>,
+        archived: Boolean,
+        closeActive: Boolean = false,
+        undo: ChatArchiveMove<String>? = null,
+        onMoved: () -> Unit = {},
+    ) {
         val selected = ui.value.conversations.filter { it.id in requested && it.isArchived != archived }.map { it.id }
-        if (selected.isEmpty()) return
-        work(R.string.error_move_selected_chats) {
-            check(selected.size == requested.size)
+        if (selected.isEmpty()) {
+            undo?.let(::dismissArchiveMove)
+            return
+        }
+        val error = when {
+            undo != null -> R.string.error_undo_archive_move
+            closeActive -> R.string.error_storage
+            else -> R.string.error_move_selected_chats
+        }
+        work(error) {
+            check(undo != null || selected.size == requested.size)
             withContext(Dispatchers.IO) { storage.archiveSelected(selected, archived) }
             val moved = selected.toSet()
             mutable.update { state ->
                 val active = state.active
+                val movedActive = active?.takeIf { it.conversation.id in moved }
+                val closesActive = closeActive && movedActive != null
                 state.copy(
                     conversations = state.conversations.map {
                         if (it.id in moved) it.copy(isArchived = archived) else it
                     },
-                    active = if (active != null && active.conversation.id in moved) {
-                        active.copy(conversation = active.conversation.copy(isArchived = archived))
-                    } else active,
-                    notice = if (archived) R.string.selected_chats_archived else R.string.selected_chats_restored,
+                    active = when {
+                        closesActive -> null
+                        movedActive != null -> movedActive.copy(conversation = movedActive.conversation.copy(isArchived = archived))
+                        else -> active
+                    },
+                    draft = if (closesActive) "" else state.draft,
+                    draftImages = if (closesActive) emptyList() else state.draftImages,
+                    archiveMove = if (undo == null) ChatArchiveMove(moved, archived) else null,
+                    notice = R.string.archive_move_undone.takeIf { undo != null },
                 )
             }
             onMoved()

@@ -222,7 +222,7 @@ Each chat remembers where you stopped reading on this device. Reopen the chat to
 
 Use **More → Archive chat** to move a conversation out of the main list. Open **Archived** to find and continue it, or choose **More → Move to chats** to bring it back. A pinned chat stays pinned when you archive it or move it back. An imported ZIP opens as a regular chat.
 
-To move several conversations, open **⋯ (More chat actions)** and choose **Archive chats** in the regular list or **Move chats to list** under **Archived**. Search by title and select the conversations to move. Changing the search keeps your selections. The move preserves each chat’s messages, draft, pin, and activity time.
+To move several conversations, open **⋯ (More chat actions)** and choose **Archive chats** in the regular list or **Move chats to list** under **Archived**. Search by title and select the conversations to move. Changing the search keeps your selections. The move preserves each chat’s messages, draft, pin, and activity time. Choose **Undo** in the confirmation after moving one chat or several to restore them to their previous list.
 
 To remove a chat from this device, open it under **Archived**, choose **More → Delete permanently**, and confirm. This deletes that conversation and its draft. You can still open a ZIP you exported earlier.
 

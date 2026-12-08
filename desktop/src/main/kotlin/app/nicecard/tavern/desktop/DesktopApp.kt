@@ -134,6 +134,7 @@ import app.nicecard.tavern.ui.AuthorNoteDialog
 import app.nicecard.tavern.ui.AuthorNoteLabels
 import app.nicecard.tavern.ui.ChatPromptOverridesDialog
 import app.nicecard.tavern.ui.ChatPromptOverridesLabels
+import app.nicecard.tavern.ui.ArchiveMoveSnackbar
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.DraftEditorLabels
 import app.nicecard.tavern.ui.SpeakerMentionControls
@@ -455,6 +456,22 @@ private fun TavernWindow(
             if (action == SnackbarResult.ActionPerformed) restoredChatsOpen = true
             tavern.dismissLibraryRestoreNotice()
         }
+    }
+    state.archiveMove?.let { move ->
+        ArchiveMoveSnackbar(
+            move = move,
+            snackbar = snackbar,
+            message = when {
+                move.archived && move.chatIds.size == 1 -> tr("Chat archived.", "会话已归档。")
+                move.archived -> tr("Chats archived.", "选中的会话已归档。")
+                move.chatIds.size == 1 -> tr("Chat restored to the list.", "会话已移回列表。")
+                else -> tr("Chats moved to the list.", "选中的会话已移回列表。")
+            },
+            undoLabel = tr("Undo", "撤销"),
+            enabled = state.canModifyChats,
+            undo = { tavern.undoArchiveMove(it) },
+            dismiss = tavern::dismissArchiveMove,
+        )
     }
     val libraryInputError = state.feedback in listOf(pasteCardError(), cardDownloadError(), downloadedCardError())
     val scope = rememberCoroutineScope()

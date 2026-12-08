@@ -22,6 +22,7 @@ import app.nicecard.tavern.ChatPreviewAction
 import app.nicecard.tavern.chatPreviewActions
 import app.nicecard.tavern.ChatRequestPreview
 import app.nicecard.tavern.ChatDraft
+import app.nicecard.tavern.ChatArchiveMove
 import app.nicecard.tavern.DraftAutosave
 import app.nicecard.tavern.PendingDraftImages
 import app.nicecard.tavern.QuickPhrase
@@ -184,6 +185,7 @@ internal data class DesktopState(
     val userRoleLibrary: UserRoleLibrary = UserRoleLibrary(),
     val savedQuickPhrases: List<QuickPhrase> = emptyList(),
     val pending: PendingReply? = null,
+    val archiveMove: ChatArchiveMove<UUID>? = null,
     val nextReplyCharacter: NextReplyCharacter<UUID>? = null,
     val replyingSpeaker: String? = null,
     val replyChat: DesktopSession? = null,
@@ -1226,43 +1228,64 @@ internal class DesktopTavern(
 
     fun setArchived(archived: Boolean, target: SessionSummary? = state.value.active?.summary): Job? {
         if (target == null || target.isArchived == archived) return null
-        return work(tr("Couldn’t move this chat.", "无法移动此会话。")) {
-            if (state.value.active?.summary?.id == target.id && !drafts.flush()) return@work
-            val summary = withContext(Dispatchers.IO) { storage.setArchived(target, archived) }
-            state.update { current ->
-                val closesActive = current.active?.summary?.id == summary.id
-                current.copy(
-                    sessions = current.sessions.map { if (it.id == summary.id) summary else it },
-                    active = if (closesActive) null else current.active,
-                    draft = if (closesActive) "" else current.draft,
-                    feedback = if (archived) tr("Chat archived.", "会话已归档。")
-                    else tr("Chat restored to the list.", "会话已移回列表。"),
-                )
-            }
-        }
+        return moveArchivedChats(setOf(target.id), archived, closeActive = true)
     }
 
-    fun archiveSelected(ids: Set<UUID>, archived: Boolean, onMoved: (Int) -> Unit): Job? {
-        val selected = state.value.sessions.filter { it.id in ids && it.isArchived != archived }
-        if (selected.isEmpty()) return null
-        return work(archiveSelectedError()) {
+    fun archiveSelected(ids: Set<UUID>, archived: Boolean, onMoved: (Int) -> Unit): Job? =
+        moveArchivedChats(ids, archived, onMoved = onMoved)
+
+    fun undoArchiveMove(move: ChatArchiveMove<UUID>): Job? {
+        if (state.value.archiveMove !== move) return null
+        return moveArchivedChats(move.chatIds, !move.archived, undo = move)
+    }
+
+    fun dismissArchiveMove(move: ChatArchiveMove<UUID>) = state.update {
+        if (it.archiveMove === move) it.copy(archiveMove = null) else it
+    }
+
+    private fun moveArchivedChats(
+        requested: Set<UUID>,
+        archived: Boolean,
+        closeActive: Boolean = false,
+        undo: ChatArchiveMove<UUID>? = null,
+        onMoved: (Int) -> Unit = {},
+    ): Job? {
+        val selected = state.value.sessions.filter { it.id in requested && it.isArchived != archived }
+        if (selected.isEmpty()) {
+            undo?.let(::dismissArchiveMove)
+            return null
+        }
+        val error = when {
+            undo != null -> tr("Couldn’t undo the move.", "无法撤销移动。")
+            closeActive -> tr("Couldn’t move this chat.", "无法移动此会话。")
+            else -> archiveSelectedError()
+        }
+        return work(error) {
+            if (closeActive && state.value.active?.summary?.id in requested && !drafts.flush()) return@work
             val updates = withContext(Dispatchers.IO) { storage.archiveSelected(selected, archived) }
             val moved = updates.associateBy { it.id }
+            val expectedCount = if (undo == null) requested.size else selected.size
+            val incomplete = updates.size < expectedCount
             state.update { current ->
+                val active = current.active
+                val movedActive = active?.let { moved[it.summary.id] }
+                val closesActive = closeActive && movedActive != null
                 current.copy(
                     sessions = current.sessions.map { moved[it.id] ?: it },
-                    active = current.active?.let { active ->
-                        moved[active.summary.id]?.let { active.copy(summary = it) } ?: active
+                    active = when {
+                        closesActive -> null
+                        movedActive != null -> active.copy(summary = movedActive)
+                        else -> active
                     },
-                    feedback = when {
-                        moved.size < ids.size -> archiveSelectedError()
-                        archived -> tr("Chats archived.", "选中的会话已归档。")
-                        else -> tr("Chats moved to the list.", "选中的会话已移回列表。")
-                    },
+                    draft = if (closesActive) "" else current.draft,
+                    draftImages = if (closesActive) emptyList() else current.draftImages,
+                    archiveMove = if (undo == null && moved.isNotEmpty()) ChatArchiveMove(moved.keys, archived) else null,
+                    feedback = error.takeIf { incomplete },
+                    fileNotice = if (!incomplete && undo != null) tr("Chat move undone.", "已撤销会话移动。") else current.fileNotice,
                 )
             }
-            if (moved.size < ids.size) refresh()
-            onMoved(moved.size)
+            if (incomplete) refresh()
+            onMoved(updates.size)
         }
     }
 

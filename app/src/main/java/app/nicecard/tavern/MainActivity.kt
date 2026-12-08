@@ -105,6 +105,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.nicecard.tavern.ui.ArchiveMoveSnackbar
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.DraftEditorLabels
 import app.nicecard.tavern.ui.SpeakerMentionControls
@@ -604,6 +605,22 @@ private fun Tavern(
             if (action == SnackbarResult.ActionPerformed) restoredChatsOpen = true
             tavern.dismissLibraryRestoreNotice()
         }
+    }
+    state.archiveMove?.let { move ->
+        ArchiveMoveSnackbar(
+            move = move,
+            snackbar = snackbar,
+            message = stringResource(when {
+                move.archived && move.chatIds.size == 1 -> R.string.chat_archived
+                move.archived -> R.string.selected_chats_archived
+                move.chatIds.size == 1 -> R.string.chat_unarchived
+                else -> R.string.selected_chats_restored
+            }),
+            undoLabel = stringResource(R.string.undo_archive_move),
+            enabled = state.canModifyChats,
+            undo = tavern::undoArchiveMove,
+            dismiss = tavern::dismissArchiveMove,
+        )
     }
     val notice = state.notice?.let { stringResource(it) }
     LaunchedEffect(notice) {

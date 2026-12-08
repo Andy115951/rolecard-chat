@@ -531,6 +531,9 @@
     <string name="error_chat_draft">Couldn’t read or save the chat draft.</string>
     <string name="chats_with_drafts">Has draft</string>
     <string name="no_chats_with_drafts">No chats with drafts in this view.</string>
+    <string name="undo_archive_move">Undo</string>
+    <string name="archive_move_undone">Chat move undone.</string>
+    <string name="error_undo_archive_move">Couldn’t undo the move.</string>
     <string name="chat_archived">Chat archived.</string>
     <string name="chat_unarchived">Chat moved back to the list.</string>
     <string name="chat_title">Chat title</string>
