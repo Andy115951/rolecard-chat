@@ -19,6 +19,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -141,6 +142,7 @@ internal data class TavernState(
     val backgroundReplyFeedback: Map<String, ChatReplyFeedback> = emptyMap(),
     val draft: String = "",
     val draftImages: List<ChatImage> = emptyList(),
+    val pendingDraftImages: PendingDraftImages<String>? = null,
     val imageSaving: Boolean = false,
     val streaming: Boolean = false,
     val thinking: Boolean = false,
@@ -163,7 +165,8 @@ internal data class TavernState(
     val replyingHere: Boolean get() = replyChat?.conversation?.id?.let { it == active?.conversation?.id } == true
     val canSwitchChats: Boolean get() = !working && !committingMessage
     val writingBackup: Boolean get() = exporting || restoringLibrary
-    val canModifyChats: Boolean get() = canSwitchChats && !streaming && !writingBackup
+    val addingDraftImagesHere: Boolean get() = pendingDraftImages?.chatId?.let { it == active?.conversation?.id } == true
+    val canModifyChats: Boolean get() = canSwitchChats && !streaming && !writingBackup && !addingDraftImagesHere
     val hasDraft: Boolean get() = draft.isNotBlank() || draftImages.isNotEmpty()
     fun withDraft(id: String, draft: ChatDraft?): TavernState {
         val present = draft?.hasContent == true
@@ -172,8 +175,12 @@ internal data class TavernState(
             present -> draftChats + id
             else -> draftChats - id
         }
-        return if (active?.conversation?.id == id) copy(draft = draft?.text.orEmpty(), draftImages = draft?.images.orEmpty(), draftChats = revised)
-        else copy(draftChats = revised)
+        val pending = pendingDraftImages?.let {
+            if (it.chatId == id && draft != null) it.copy(draft = draft) else it
+        }
+        return if (active?.conversation?.id == id) copy(
+            draft = draft?.text.orEmpty(), draftImages = draft?.images.orEmpty(), draftChats = revised, pendingDraftImages = pending,
+        ) else copy(draftChats = revised, pendingDraftImages = pending)
     }
 
     fun withReplyChat(updated: ActiveChat): TavernState {
@@ -1850,18 +1857,8 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         onRemoved()
     }
 
-    fun attachDraftImages(chatId: String, uris: List<Uri>) {
-        if (uris.isEmpty()) return
-        val current = ui.value.takeIf { it.active?.conversation?.id == chatId } ?: return
-        if (current.draftImages.size + uris.size > MAX_MESSAGE_IMAGES) {
-            setError(R.string.error_too_many_message_images)
-            return
-        }
-        work(R.string.error_chat_image) {
-            val images = withContext(Dispatchers.IO) { uris.map(::readChatImage) }
-            setDraftImages(chatId, current.draftImages + images)
-        }
-    }
+    fun attachDraftImages(chatId: String, uris: List<Uri>): Job? =
+        addDraftImages(chatId, uris.size, R.string.error_chat_image) { uris.map(::readChatImage) }
 
     suspend fun loadChatImage(uri: Uri): ChatImage = withContext(Dispatchers.IO) { readChatImage(uri) }
 
@@ -1875,23 +1872,51 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         if (!description.hasMimeType("image/*") || description.hasMimeType("text/plain") ||
             description.hasMimeType("text/html")) return false
         val clip = clipboard.primaryClip ?: return false
-        return pasteDraftImage(chatId) { clip } != null
+        pasteDraftImage(chatId) { clip }
+        return true
     }
 
-    private fun pasteDraftImage(chatId: String, readClipboard: () -> ClipData?) = work(R.string.error_paste_chat_image) {
-        if (ui.value.draftImages.size >= MAX_MESSAGE_IMAGES) {
-            setError(R.string.error_too_many_message_images)
-            return@work
-        }
-        val clip = requireNotNull(readClipboard())
-        require(clip.itemCount == 1)
-        val uri = requireNotNull(clip.getItemAt(0).uri)
-        require(uri.scheme == "content")
-        val image = withContext(Dispatchers.IO) {
+    private fun pasteDraftImage(chatId: String, readClipboard: () -> ClipData?) =
+        addDraftImages(chatId, 1, R.string.error_paste_chat_image) {
+            val clip = requireNotNull(readClipboard())
+            require(clip.itemCount == 1)
+            val uri = requireNotNull(clip.getItemAt(0).uri)
+            require(uri.scheme == "content")
             require(clip.description.hasMimeType("image/*") || app.contentResolver.getType(uri)?.startsWith("image/") == true)
-            readChatImage(uri)
+            listOf(readChatImage(uri))
         }
-        setDraftImages(chatId, ui.value.draftImages + image)
+
+    private fun addDraftImages(
+        chatId: String, count: Int, @StringRes error: Int, read: suspend () -> List<ChatImage>,
+    ): Job? {
+        val current = ui.value
+        val chat = current.active ?: return null
+        if (count == 0 || chat.conversation.id != chatId || !current.canModifyChats || current.pendingDraftImages != null) return null
+        if (current.draftImages.size + count > MAX_MESSAGE_IMAGES) {
+            setError(R.string.error_too_many_message_images)
+            return null
+        }
+        val draft = ChatDraft(chat.lastUserIndex, current.draft, images = current.draftImages)
+        mutable.update { it.copy(pendingDraftImages = PendingDraftImages(chatId, draft)) }
+        return viewModelScope.launch {
+            try {
+                val images = withContext(Dispatchers.IO) { read() }
+                // Opening a chat reads its current draft before publishing the new active session.
+                ui.first { it.canSwitchChats }
+                val snapshot = ui.value
+                if (snapshot.conversations.none { it.id == chatId }) return@launch
+                val pending = requireNotNull(snapshot.pendingDraftImages)
+                val updated = pending.draft.copy(images = pending.draft.images + images)
+                storage.saveDraft(chatId, updated)
+                mutable.update { it.withDraft(chatId, updated) }
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                if (ui.value.active?.conversation?.id == chatId) setError(error)
+                else mutable.update { it.copy(fileNotice = error) }
+            } finally {
+                mutable.update { it.copy(pendingDraftImages = null) }
+            }
+        }
     }
 
     private fun readChatImage(uri: Uri): ChatImage {
@@ -1950,7 +1975,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     fun removeDraftImage(chatId: String, index: Int) {
         val current = ui.value
-        if (current.working || current.streaming || index !in current.draftImages.indices) return
+        if (!current.canModifyChats || index !in current.draftImages.indices) return
         setDraftImages(chatId, current.draftImages.filterIndexed { position, _ -> position != index })
     }
 

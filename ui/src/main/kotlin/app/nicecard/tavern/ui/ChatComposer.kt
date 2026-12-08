@@ -68,6 +68,8 @@ data class DraftImageControls(
     val remove: (Int) -> Unit,
     val preview: @Composable (Int, ChatImage) -> Unit,
     val pasteFromKeyboard: () -> Boolean = { false },
+    val addEnabled: Boolean = true,
+    val progressLabel: String? = null,
 )
 
 data class SpeakerMentionControls(
@@ -147,7 +149,7 @@ fun ChatComposer(
                     true
                 }
                 key == Key.V && inputFocused -> {
-                    val pasted = !generating && enabled && actionsEnabled && image?.pasteFromKeyboard?.invoke() == true
+                    val pasted = enabled && image?.pasteFromKeyboard?.invoke() == true
                     if (pasted) handledShortcuts.add(key)
                     pasted
                 }
@@ -156,6 +158,7 @@ fun ChatComposer(
         },
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        image?.progressLabel?.let { FileProgressLabel(it) }
         if (image != null && image.selected.isNotEmpty()) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 itemsIndexed(image.selected) { index, selected ->
@@ -300,8 +303,9 @@ private fun SendOptions(
             }
             if (image != null) {
                 val room = image.selected.size < MAX_MESSAGE_IMAGES
-                Option(image.chooseLabel, image.choose, subtitle = image.limitLabel.takeUnless { room }, available = room)
-                Option(image.pasteLabel, image.paste, available = room)
+                val canAdd = room && image.addEnabled
+                Option(image.chooseLabel, image.choose, subtitle = image.limitLabel.takeUnless { room }, available = canAdd)
+                Option(image.pasteLabel, image.paste, available = canAdd)
             }
             if (quickPhrases != null) Option(quickPhrasesLabel, quickPhrases)
             if (mention != null) Option(mentionLabel, mention)

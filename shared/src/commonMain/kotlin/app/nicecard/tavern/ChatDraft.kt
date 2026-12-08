@@ -52,3 +52,5 @@ data class ChatDraft(
         }
     }
 }
+
+data class PendingDraftImages<Id>(val chatId: Id, val draft: ChatDraft)

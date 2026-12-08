@@ -22,6 +22,7 @@ import app.nicecard.tavern.ChatPreviewAction
 import app.nicecard.tavern.chatPreviewActions
 import app.nicecard.tavern.ChatRequestPreview
 import app.nicecard.tavern.ChatDraft
+import app.nicecard.tavern.PendingDraftImages
 import app.nicecard.tavern.QuickPhrase
 import app.nicecard.tavern.ChatImage
 import app.nicecard.tavern.ChatImageCapacityExceeded
@@ -112,6 +113,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -181,6 +183,7 @@ internal data class DesktopState(
     val backgroundReplyFeedback: Map<UUID, DesktopReplyFeedback> = emptyMap(),
     val draft: String = "",
     val draftImages: List<ChatImage> = emptyList(),
+    val pendingDraftImages: PendingDraftImages<UUID>? = null,
     val imageSaving: Boolean = false,
     val committingMessage: Boolean = false,
     val partial: String? = null,
@@ -202,7 +205,8 @@ internal data class DesktopState(
     val replyingHere: Boolean get() = replyChat?.summary?.id?.let { it == active?.summary?.id } == true
     val canSwitchChats: Boolean get() = !busy && !committingMessage
     val writingBackup: Boolean get() = exporting || restoringLibrary
-    val canModifyChats: Boolean get() = canSwitchChats && partial == null && !writingBackup
+    val addingDraftImagesHere: Boolean get() = pendingDraftImages?.chatId?.let { it == active?.summary?.id } == true
+    val canModifyChats: Boolean get() = canSwitchChats && partial == null && !writingBackup && !addingDraftImagesHere
     val hasDraft: Boolean get() = draft.isNotBlank() || draftImages.isNotEmpty()
     fun withDraft(id: UUID, draft: ChatDraft?): DesktopState {
         val present = draft?.hasContent == true
@@ -211,8 +215,12 @@ internal data class DesktopState(
             present -> draftChats + id
             else -> draftChats - id
         }
-        return if (active?.summary?.id == id) copy(draft = draft?.text.orEmpty(), draftImages = draft?.images.orEmpty(), draftChats = revised)
-        else copy(draftChats = revised)
+        val pending = pendingDraftImages?.let {
+            if (it.chatId == id && draft != null) it.copy(draft = draft) else it
+        }
+        return if (active?.summary?.id == id) copy(
+            draft = draft?.text.orEmpty(), draftImages = draft?.images.orEmpty(), draftChats = revised, pendingDraftImages = pending,
+        ) else copy(draftChats = revised, pendingDraftImages = pending)
     }
 
     fun withReplyChat(updated: DesktopSession): DesktopState {
@@ -253,6 +261,7 @@ internal class DesktopTavern(
     }
     private var request: Job? = null
     private var backupJob: Job? = null
+    private var draftImageJob: Job? = null
     private var replySaveFailed = false
     private var preparingToClose = false
     private var testingConnection: Job? = null
@@ -1321,18 +1330,9 @@ internal class DesktopTavern(
         onRemoved()
     }
 
-    fun attachDraftImages(id: UUID, files: List<Path>): Job? {
-        if (files.isEmpty()) return null
-        val current = state.value.takeIf { it.active?.summary?.id == id } ?: return null
-        if (current.draftImages.size + files.size > MAX_MESSAGE_IMAGES) {
-            feedback(messageImageLimitError())
-            return null
-        }
-        return work(tr("Choose a readable PNG or JPEG up to 20 MB.", "请选择不超过 20 MB 的 PNG 或 JPEG 图片。")) {
-            val images = withContext(Dispatchers.IO) { files.map(::readChatImage) }
-            setDraftImages(id, current.draftImages + images)
-        }
-    }
+    fun attachDraftImages(id: UUID, files: List<Path>): Job? = addDraftImages(
+        id, files.size, tr("Choose a readable PNG or JPEG up to 20 MB.", "请选择不超过 20 MB 的 PNG 或 JPEG 图片。"),
+    ) { files.map(::readChatImage) }
 
     suspend fun loadChatImage(file: Path): ChatImage = withContext(Dispatchers.IO) { readChatImage(file) }
 
@@ -1344,23 +1344,50 @@ internal class DesktopTavern(
         val clipboard = runCatching { Toolkit.getDefaultToolkit().systemClipboard.getContents(null) }.getOrNull()
             ?: return false
         if (!clipboard.hasKeyboardPasteImage()) return false
-        return pasteDraftImage(id) { clipboard } != null
+        pasteDraftImage(id) { clipboard }
+        return true
     }
 
-    private fun pasteDraftImage(id: UUID, readClipboard: () -> Transferable?) = work(
-        tr("Copy a readable image or a PNG or JPEG file, then try again.", "请复制可读取的图片或 PNG、JPEG 文件，再重试。"),
-    ) {
-        if (state.value.draftImages.size >= MAX_MESSAGE_IMAGES) {
+    private fun pasteDraftImage(id: UUID, readClipboard: () -> Transferable?) = addDraftImages(
+        id, 1, tr("Copy a readable image or a PNG or JPEG file, then try again.", "请复制可读取的图片或 PNG、JPEG 文件，再重试。"),
+    ) { listOf(encodeClipboardChatImage(readClipboard())) }
+
+    internal fun addDraftImages(
+        id: UUID, count: Int, error: String, read: suspend () -> List<ChatImage>,
+    ): Job? {
+        val current = state.value
+        val chat = current.active ?: return null
+        if (preparingToClose || count == 0 || chat.summary.id != id || !current.canModifyChats || current.pendingDraftImages != null) return null
+        if (current.draftImages.size + count > MAX_MESSAGE_IMAGES) {
             feedback(messageImageLimitError())
-            return@work
+            return null
         }
-        val image = withContext(Dispatchers.IO) { encodeClipboardChatImage(readClipboard()) }
-        setDraftImages(id, state.value.draftImages + image)
+        val draft = ChatDraft(chat.lastUserIndex, current.draft, images = current.draftImages)
+        state.update { it.copy(pendingDraftImages = PendingDraftImages(id, draft)) }
+        return scope.launch {
+            try {
+                val images = withContext(Dispatchers.IO) { read() }
+                // Opening a chat reads its current draft before publishing the new active session.
+                state.first { it.canSwitchChats }
+                val snapshot = state.value
+                if (snapshot.sessions.none { it.id == id }) return@launch
+                val pending = requireNotNull(snapshot.pendingDraftImages)
+                val updated = pending.draft.copy(images = pending.draft.images + images)
+                drafts.update(id, updated)
+                state.update { it.withDraft(id, updated) }
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                if (state.value.active?.summary?.id == id) feedback(error)
+                else state.update { it.copy(fileNotice = error) }
+            } finally {
+                state.update { it.copy(pendingDraftImages = null) }
+            }
+        }.also { draftImageJob = it }
     }
 
     fun removeDraftImage(id: UUID, index: Int) {
         val current = state.value
-        if (current.busy || current.partial != null || index !in current.draftImages.indices) return
+        if (!current.canModifyChats || index !in current.draftImages.indices) return
         setDraftImages(id, current.draftImages.filterIndexed { position, _ -> position != index })
     }
 
@@ -1406,6 +1433,7 @@ internal class DesktopTavern(
                 if (replySaveFailed) return false
             }
             backupJob?.join()
+            draftImageJob?.join()
             flushLocalChanges()
         } finally {
             preparingToClose = false

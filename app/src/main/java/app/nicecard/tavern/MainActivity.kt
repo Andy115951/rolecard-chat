@@ -2206,7 +2206,7 @@ private fun ConversationScreen(
                 tavern::setDraft,
                 generating = generating,
                 working = state.working,
-                actionsEnabled = !state.writingBackup && (!state.streaming || generating),
+                actionsEnabled = !state.writingBackup && !state.addingDraftImagesHere && (!state.streaming || generating),
                 fieldLabel = stringResource(R.string.message_label),
                 lengthWarning = stringResource(R.string.message_too_long, MAX_CHAT_DRAFT_LENGTH),
                 actionLabel = stringResource(if (generating) R.string.stop else R.string.send),
@@ -2259,6 +2259,8 @@ private fun ConversationScreen(
                     choose = { focus.clearFocus(); imagePicker.launch(arrayOf("image/jpeg", "image/png")) },
                     paste = { tavern.pasteDraftImage(chat.conversation.id) },
                     pasteFromKeyboard = { tavern.pasteDraftImageFromKeyboard(chat.conversation.id) },
+                    addEnabled = state.pendingDraftImages == null,
+                    progressLabel = if (state.addingDraftImagesHere) stringResource(R.string.adding_draft_images) else null,
                     remove = { index -> tavern.removeDraftImage(chat.conversation.id, index) },
                     preview = { index, image ->
                         ChatImagePreview(

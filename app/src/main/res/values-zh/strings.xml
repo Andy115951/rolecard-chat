@@ -602,6 +602,7 @@
     <string name="remove_quick_phrase">移除这条短语？</string>
     <string name="remove_quick_phrase_message">这条内容会从常用短语列表中移除。</string>
     <string name="error_quick_phrases">无法读取或保存常用短语。</string>
+    <string name="adding_draft_images">正在添加图片…</string>
     <string name="add_chat_images">添加图片</string>
     <string name="chat_image_position">已添加的图片 %1$d</string>
     <string name="remove_chat_image_position">移除第 %1$d 张图片</string>

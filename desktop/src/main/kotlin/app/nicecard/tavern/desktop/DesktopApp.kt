@@ -1786,7 +1786,7 @@ private fun ColumnScope.ChatPane(
             tavern::draft,
             generating = generating,
             working = state.busy,
-            actionsEnabled = !state.writingBackup && (state.partial == null || generating),
+            actionsEnabled = !state.writingBackup && !state.addingDraftImagesHere && (state.partial == null || generating),
             fieldLabel = tr("Message", "消息"),
             lengthWarning = messageLengthWarning(),
             actionLabel = if (generating) tr("Stop", "停止") else tr("Send", "发送"),
@@ -1841,6 +1841,8 @@ private fun ColumnScope.ChatPane(
                 },
                 paste = { tavern.pasteDraftImage(active.summary.id) },
                 pasteFromKeyboard = { tavern.pasteDraftImageFromKeyboard(active.summary.id) },
+                addEnabled = state.pendingDraftImages == null,
+                progressLabel = if (state.addingDraftImagesHere) tr("Adding images…", "正在添加图片…") else null,
                 remove = { index -> tavern.removeDraftImage(active.summary.id, index) },
                 preview = { index, image ->
                     ChatImagePreview(

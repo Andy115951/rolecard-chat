@@ -278,6 +278,8 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 打开「发送选项 → 添加图片」，每条消息可以选择最多四张 PNG 或 JPEG，每张不超过 20 MB。可先看缩略图并逐张移除，也可以配上文字再发送。点「仅记入会话」可先保存图片，不调用模型。需要回复时，请选择支持图片输入的模型。好人卡会在选定的历史范围内最多带入最近四张图片，「请求预览」可以查看实际会带入哪些图。图片最长边会缩放至最多 1,536 像素，并按 JPEG 保存。草稿和好人卡 ZIP 备份会保留图片，Markdown 导出用文字标出图片位置。 [OpenAI 图片输入](https://developers.openai.com/api/docs/guides/images-vision?api-mode=chat) · [Claude 视觉输入](https://platform.claude.com/docs/en/build-with-claude/vision) · [Gemini 流式 API](https://aistudio.google.com/api-reference/generate-content/stream-generate-content)
 
+添加或粘贴图片时，可以继续写草稿或切换会话。处理好的图片会加入原会话的草稿，准备好后即可发送。
+
 输入框获得焦点时，Mac 上按 **⌘ Enter**，Android 使用实体键盘时按 **Ctrl+Enter** 即可发送。单按回车可换行。复制图片后，可用 **⌘ V** 或 **Ctrl+V** 直接添加为附件。普通文字仍会粘贴到草稿中。
 
 复制图片后，选择「发送选项 → 粘贴图片」把它贴进草稿。Android 需要从支持复制 PNG 或 JPEG 图片的应用中复制。Mac 也可以从 Finder 复制单张 PNG 或 JPEG 文件。粘贴会把图片追加到草稿，直到达到每条消息的上限。

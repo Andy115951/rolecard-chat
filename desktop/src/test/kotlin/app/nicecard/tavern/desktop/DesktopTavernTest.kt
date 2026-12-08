@@ -17,6 +17,7 @@ import app.nicecard.tavern.AdvancedSampling
 import app.nicecard.tavern.ChatGeneration
 import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatDraft
+import app.nicecard.tavern.ChatImage
 import app.nicecard.tavern.ChatReadingPosition
 import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.ChatImportFailure
@@ -4159,6 +4160,50 @@ class DesktopTavernTest {
             assertTrue(reopened.flushLocalChanges())
             assertNull(store.open(journal.summary.id).readingPosition)
             assertEquals(atlasPosition, store.open(atlas.summary.id).readingPosition)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun addingAnImageKeepsBothDraftsEditableAndSavesTheImageToItsSourceChat() = runBlocking {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val atlas = store.create(ChatBackup(null, emptyList(), title = "Fictional atlas"))
+        val garden = store.create(ChatBackup(null, emptyList(), title = "Fictional garden"))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, store, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            requireNotNull(tavern.open(atlas.summary.id)).join()
+            val ready = CompletableDeferred<List<ChatImage>>()
+            val adding = requireNotNull(tavern.addDraftImages(atlas.summary.id, 1, "Could not attach the fictional map.") {
+                ready.await()
+            })
+            assertTrue(tavern.state.value.addingDraftImagesHere)
+            tavern.draft("Keep the caption of the imaginary map.")
+            tavern.send(ReplyAction.AddWithoutReply)
+            assertTrue(store.open(atlas.summary.id).backup.turns.isEmpty())
+
+            requireNotNull(tavern.open(garden.summary.id)).join()
+            assertFalse(tavern.state.value.addingDraftImagesHere)
+            tavern.draft("A note about the fictional garden.")
+            tavern.send(ReplyAction.AddWithoutReply)
+            withTimeout(5_000) { tavern.state.first { !it.busy && it.active?.backup?.turns?.size == 1 } }
+            tavern.draft("Later garden notes.")
+            val file = temporary.newFile("fictional-map.png")
+            ImageIO.write(BufferedImage(40, 30, BufferedImage.TYPE_INT_RGB), "png", file)
+            val image = readChatImage(file.toPath())
+            ready.complete(listOf(image))
+            withTimeout(5_000) { adding.join() }
+
+            assertEquals("Later garden notes.", tavern.state.value.draft)
+            assertTrue(tavern.state.value.draftImages.isEmpty())
+            assertNull(tavern.state.value.pendingDraftImages)
+            assertTrue(tavern.flushLocalChanges())
+            requireNotNull(tavern.open(atlas.summary.id)).join()
+            assertEquals("Keep the caption of the imaginary map.", tavern.state.value.draft)
+            assertEquals(listOf(image), tavern.state.value.draftImages)
+            assertEquals(tavern.state.value.draft, store.readDraft(atlas.summary.id)?.text)
         } finally {
             scope.cancel()
         }

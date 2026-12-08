@@ -278,6 +278,8 @@ Open **Send options → Quick phrases** in a chat to create reusable text or sav
 
 In a chat, open **Send options → Add images** and choose up to four PNG or JPEG files, each up to 20 MB. Check the thumbnails, remove individual images if needed, then send the message with or without text. You can also use **Add without reply** to save it without contacting a model. Choose a model that accepts images when asking for a reply. NiceCard sends the four most recent images that fit in the selected chat history, and **Request preview** shows which images are included. Images are resized to up to 1,536 pixels on the longest side and saved as JPEGs. Chat drafts and NiceCard ZIP backups preserve their images. Markdown exports include a text marker for images. [OpenAI image input](https://developers.openai.com/api/docs/guides/images-vision?api-mode=chat) · [Claude vision](https://platform.claude.com/docs/en/build-with-claude/vision) · [Gemini streaming content](https://aistudio.google.com/api-reference/generate-content/stream-generate-content)
 
+While the app adds selected or pasted images, you can keep writing or switch chats. The images appear in the draft of the chat that received them. Send that draft once the images are ready.
+
 With the chat input focused, press **⌘ Enter** on Mac or **Ctrl+Enter** on a physical Android keyboard to send. Enter starts a new line. Paste a copied image directly with **⌘ V** or **Ctrl+V**. Plain text still pastes into the draft.
 
 Copy an image, then choose **Send options → Paste image** to attach it to the draft. On Android, use an app that copies PNG or JPEG image data to the clipboard. On Mac, you can also copy a single PNG or JPEG file in Finder. Pasting appends an image while there is room in the draft.
