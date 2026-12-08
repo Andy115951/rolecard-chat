@@ -163,7 +163,11 @@ internal data class PendingLibraryRestore(
     val migration: PreparedSillyTavernBackup? = null,
 )
 
-internal data class DesktopReplyFeedback(val message: String, val canRepairConnection: Boolean)
+internal data class DesktopReplyFeedback(
+    val message: String,
+    val canRepairConnection: Boolean,
+    val retryAction: ReplyAction?,
+)
 
 internal data class DesktopState(
     val sessions: List<SessionSummary> = emptyList(),
@@ -192,6 +196,7 @@ internal data class DesktopState(
     val replyingSpeaker: String? = null,
     val replyChat: DesktopSession? = null,
     val backgroundReplyFeedback: Map<UUID, DesktopReplyFeedback> = emptyMap(),
+    val replyRetryAction: ReplyAction? = null,
     val unfinishedReplyRounds: Map<UUID, UnfinishedReplyRound> = emptyMap(),
     val draft: String = "",
     val draftImages: List<ChatImage> = emptyList(),
@@ -413,6 +418,7 @@ internal class DesktopTavern(
                     active = chat.copy(openingMessageIndex = opening),
                     feedback = if (recovered) recoveredReply() else result?.message,
                     canRepairConnection = !recovered && result?.canRepairConnection == true,
+                    replyRetryAction = result?.retryAction.takeUnless { recovered },
                     backgroundReplyFeedback = current.backgroundReplyFeedback - id,
                     unfinishedReplyRounds = if (savedRound != null && id !in current.unfinishedReplyRounds) {
                         current.unfinishedReplyRounds + (id to savedRound)
@@ -644,7 +650,7 @@ internal class DesktopTavern(
 
     fun exportChatImage(path: Path, image: ChatImage): Job? {
         if (state.value.imageSaving) return null
-        state.update { it.copy(imageSaving = true, feedback = null, canRepairConnection = false) }
+        state.update { it.copy(imageSaving = true, feedback = null, canRepairConnection = false, replyRetryAction = null) }
         return scope.launch {
             val result = try {
                 withContext(Dispatchers.IO) { storage.exportChatImage(path, image) }
@@ -653,7 +659,7 @@ internal class DesktopTavern(
                 if (failure is CancellationException) throw failure
                 imageSaveFailedText()
             }
-            state.update { it.copy(imageSaving = false, feedback = result, canRepairConnection = false) }
+            state.update { it.copy(imageSaving = false, feedback = result, canRepairConnection = false, replyRetryAction = null) }
         }
     }
 
@@ -1339,7 +1345,7 @@ internal class DesktopTavern(
     private fun openConfiguration(chatId: UUID?, pending: PendingReply? = null) = state.update {
         it.copy(
             configuring = true, configurationChatId = chatId, pending = pending, feedback = null,
-            canRepairConnection = false, connectionTest = null, connectionNotice = null,
+            canRepairConnection = false, replyRetryAction = null, connectionTest = null, connectionNotice = null,
         )
     }
 
@@ -1636,6 +1642,10 @@ internal class DesktopTavern(
 
     fun send(action: ReplyAction = ReplyAction.Send) = send(action, null)
 
+    fun retryFailedReply() {
+        send(state.value.replyRetryAction ?: return)
+    }
+
     private suspend fun rememberRoundOrder(chat: DesktopSession, keys: List<String>): DesktopSession =
         if (chat.backup.replyRoundOrder == keys) chat else withContext(Dispatchers.IO) {
             storage.save(chat, chat.backup.copy(replyRoundOrder = keys))
@@ -1688,7 +1698,7 @@ internal class DesktopTavern(
                 busy = addWithoutReply, partial = if (addWithoutReply) null else "",
                 committingMessage = commitsDraft, replyingSpeaker = round?.first()?.name ?: speakerName,
                 replyChat = session.takeUnless { addWithoutReply },
-                feedback = null, canRepairConnection = false,
+                feedback = null, canRepairConnection = false, replyRetryAction = null,
             )
         }
         replySaveFailed = false
@@ -1699,8 +1709,8 @@ internal class DesktopTavern(
             var leavingCheckpointForRecovery = false
             val result = StringBuilder()
             var replyFeedback: DesktopReplyFeedback? = null
-            fun setReplyFeedback(message: String, canRepairConnection: Boolean = false) {
-                replyFeedback = DesktopReplyFeedback(message, canRepairConnection)
+            fun setReplyFeedback(message: String, canRepairConnection: Boolean = false, retry: ReplyAction? = null) {
+                replyFeedback = DesktopReplyFeedback(message, canRepairConnection, retry)
             }
             var savedReply = false
             var replySnapshot = nextSnapshot
@@ -1841,7 +1851,7 @@ internal class DesktopTavern(
                     savePartialReply(notice, canRepairConnection = problem.reason == "quota")
                     return@launch
                 }
-                discardCheckpoint()
+                val discarded = discardCheckpoint().isSuccess
                 val message = when (problem.reason) {
                     "auth" -> tr("Check the API key and model access.", "请检查 API Key 和模型权限。")
                     "quota" -> quotaError()
@@ -1862,6 +1872,10 @@ internal class DesktopTavern(
                     canRepairConnection = when (problem.reason) {
                         "auth", "endpoint", "network", "image_input", "quota" -> true
                         else -> false
+                    },
+                    retry = action.takeIf {
+                        discarded && round == null && !savedReply && (replacesReply || action == ReplyAction.Next) &&
+                            problem.canRetryWithoutChanges
                     },
                 )
             } catch (_: ChatImageCapacityExceeded) {
@@ -1918,6 +1932,7 @@ internal class DesktopTavern(
                             replyChat = null,
                             replyingSpeaker = null,
                             feedback = if (showingReplyChat && result != null) result.message else current.feedback,
+                            replyRetryAction = if (showingReplyChat) result?.retryAction else current.replyRetryAction,
                             canRepairConnection = if (showingReplyChat && result != null) {
                                 result.canRepairConnection
                             } else current.canRepairConnection,
@@ -2275,7 +2290,7 @@ internal class DesktopTavern(
     }
 
     private fun feedback(message: String, canRepairConnection: Boolean = false) = state.update {
-        it.copy(feedback = message, canRepairConnection = canRepairConnection)
+        it.copy(feedback = message, canRepairConnection = canRepairConnection, replyRetryAction = null)
     }
 
     fun dismissFileNotice() = state.update { it.copy(fileNotice = null) }
@@ -2303,7 +2318,7 @@ internal class DesktopTavern(
         val current = state.value
         val allowed = if (navigation) current.canSwitchChats else current.canModifyChats
         if (preparingToClose || !allowed) return null
-        state.update { it.copy(busy = true, feedback = null, canRepairConnection = false, cardImport = null) }
+        state.update { it.copy(busy = true, feedback = null, canRepairConnection = false, replyRetryAction = null, cardImport = null) }
         return scope.launch {
             try {
                 operation()

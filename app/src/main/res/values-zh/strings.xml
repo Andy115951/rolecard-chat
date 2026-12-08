@@ -776,7 +776,8 @@
     <string name="error_empty">模型没有返回内容，可以重试或更换模型。</string>
     <string name="error_gemini_blocked">Gemini 拒绝生成这条回复。请修改消息再试。</string>
     <string name="error_network">无法连接服务，请检查网络和服务地址。</string>
-    <string name="error_reply">回复未完整返回，可以重试上一条消息。</string>
+    <string name="error_reply">回复未完整返回。</string>
+    <string name="retry_reply">重试回复</string>
     <string name="chat_options">更多</string>
     <string name="chat_settings">会话设置</string>
     <string name="chat_import_export">导入与导出</string>

@@ -5838,6 +5838,55 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun retriesAFailedBackgroundContinuationInItsOriginalChat() = runBlocking<Unit> {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val question = ChatTurn("user", "Where is the fictional atlas?")
+        val reply = ChatTurn("assistant", "The atlas is")
+        val source = store.create(ChatBackup(null, listOf(question, reply), title = "Fictional archive"))
+        val other = store.create(ChatBackup(null, emptyList(), title = "Fictional garden"))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val connection = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
+                val tavern = DesktopTavern(scope, store, TestConnections(connection))
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(source.summary.id)).join()
+                val draft = "Keep this separate fictional draft."
+                tavern.draft(draft)
+                server.enqueue(MockResponse().setResponseCode(429).setHeadersDelay(1, TimeUnit.SECONDS))
+                tavern.send(ReplyAction.Continue)
+                val initial = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8()
+                requireNotNull(tavern.open(other.summary.id)).join()
+                val background = withTimeout(5_000) { tavern.state.first { it.replyChat == null } }
+                assertEquals(other.summary.id, background.active?.summary?.id)
+                assertNull(background.replyRetryAction)
+                assertNull(background.feedback)
+
+                requireNotNull(tavern.open(source.summary.id)).join()
+                assertEquals(ReplyAction.Continue, tavern.state.value.replyRetryAction)
+                assertEquals(rateLimitError(), tavern.state.value.feedback)
+                assertEquals(listOf(question, reply), store.open(source.summary.id).backup.turns)
+                assertEquals(draft, tavern.state.value.draft)
+
+                server.enqueue(stream(" on the shelf."))
+                tavern.retryFailedReply()
+                val completed = withTimeout(5_000) { tavern.state.first { it.partial == null } }
+                val retry = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8()
+                assertEquals(initial, retry)
+                assertTrue(retry.contains("Continue your last reply"))
+                assertFalse(retry.contains(draft))
+                assertEquals(draft, completed.draft)
+                assertNull(completed.replyRetryAction)
+                val saved = store.open(source.summary.id).backup
+                assertEquals(listOf(question, ChatTurn("assistant", "The atlas is on the shelf.")), saved.turns)
+                assertEquals(listOf("The atlas is", "The atlas is on the shelf."), saved.alternatives[1])
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun stopsAndContinuesAReplyWithoutAddingAnotherUserTurn() = runBlocking {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -6165,9 +6214,9 @@ class DesktopTavernTest {
                     requireNotNull(tavern.open(id)).join()
                     tavern.draft(draft)
 
-                    suspend fun requestReply(action: ReplyAction, response: MockResponse): List<ChatTurn> {
+                    suspend fun requestReply(action: ReplyAction?, response: MockResponse): List<ChatTurn> {
                         server.enqueue(response)
-                        tavern.send(action)
+                        if (action == null) tavern.retryFailedReply() else tavern.send(action)
                         withTimeout(5_000) { tavern.state.first { it.partial == null } }
                         val request = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS))
                         val messages = JSONObject(request.body.readUtf8()).getJSONArray("messages")
@@ -6178,6 +6227,7 @@ class DesktopTavernTest {
 
                     val firstTry = requestReply(ReplyAction.Next, stream("An interrupted reply.", finishReason = "aborted"))
                     assertEquals(history, store.open(id).backup.turns)
+                    assertEquals(ReplyAction.Next, tavern.state.value.replyRetryAction)
                     val instructionPrefix = "Reply instructions\nUse short sentences.\n\n"
                     val firstDialogueIndex = if (originalCard == null) 0 else 1
                     val prompt = firstTry.last()
@@ -6186,10 +6236,13 @@ class DesktopTavernTest {
                     assertTrue(prompt.content.startsWith(instructionPrefix + actionPrefix))
                     assertEquals(history, firstTry.drop(firstDialogueIndex).dropLast(1))
 
-                    assertEquals(firstTry, requestReply(ReplyAction.Next, stream("The hall lights up.")))
+                    assertEquals(firstTry, requestReply(null, stream("The hall lights up.")))
                     assertEquals(history + ChatTurn("assistant", "The hall lights up."), store.open(id).backup.turns)
 
-                    assertEquals(firstTry, requestReply(ReplyAction.Regenerate, stream("A light appears.")))
+                    val failedRegeneration = requestReply(ReplyAction.Regenerate, MockResponse().setResponseCode(429))
+                    assertEquals(ReplyAction.Regenerate, tavern.state.value.replyRetryAction)
+                    assertEquals(firstTry, failedRegeneration)
+                    assertEquals(firstTry, requestReply(null, stream("A light appears.")))
                     val saved = store.open(id).backup
                     assertEquals(history + ChatTurn("assistant", "A light appears."), saved.turns)
                     assertEquals(listOf("The hall lights up.", "A light appears."), saved.alternatives[history.size])

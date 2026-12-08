@@ -778,7 +778,8 @@
     <string name="error_empty">The model returned an empty reply. Try again or change the model.</string>
     <string name="error_gemini_blocked">Gemini blocked this reply. Edit the message and try again.</string>
     <string name="error_network">Couldn’t reach the service. Check your connection and API address.</string>
-    <string name="error_reply">The service didn’t finish the reply. You can retry your last message.</string>
+    <string name="error_reply">The service didn’t finish the reply.</string>
+    <string name="retry_reply">Retry reply</string>
     <string name="chat_options">More</string>
     <string name="chat_settings">Chat settings</string>
     <string name="chat_import_export">Import and export</string>

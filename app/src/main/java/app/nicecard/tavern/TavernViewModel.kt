@@ -119,7 +119,7 @@ internal data class PendingLibraryRestore(
     val migration: PreparedSillyTavernBackup? = null,
 )
 
-internal data class ChatReplyFeedback(val error: Int?, val notice: Int?)
+internal data class ChatReplyFeedback(val error: Int?, val notice: Int?, val retryAction: SendAction?)
 
 internal data class TavernState(
     val conversations: List<Conversation> = emptyList(),
@@ -148,6 +148,7 @@ internal data class TavernState(
     val replyingSpeaker: String? = null,
     val replyChat: ActiveChat? = null,
     val backgroundReplyFeedback: Map<String, ChatReplyFeedback> = emptyMap(),
+    val replyRetryAction: SendAction? = null,
     val unfinishedReplyRounds: Map<String, UnfinishedReplyRound> = emptyMap(),
     val draft: String = "",
     val draftImages: List<ChatImage> = emptyList(),
@@ -1116,6 +1117,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     active = chat.copy(openingMessageId = opening),
                     error = if (recovered) R.string.recovered_reply else feedback?.error,
                     notice = feedback?.notice,
+                    replyRetryAction = feedback?.retryAction.takeUnless { recovered },
                     backgroundReplyFeedback = current.backgroundReplyFeedback - id,
                     unfinishedReplyRounds = if (savedRound != null && id !in current.unfinishedReplyRounds) {
                         current.unfinishedReplyRounds + (id to savedRound)
@@ -1859,7 +1861,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     fun home() {
         if (ui.value.canSwitchChats) {
-            mutable.update { it.copy(active = null, error = null, draft = "", draftImages = emptyList()) }
+            mutable.update { it.copy(active = null, error = null, replyRetryAction = null, draft = "", draftImages = emptyList()) }
         }
     }
 
@@ -2049,7 +2051,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     }
 
     private fun openConnection(chatId: String?, pending: PendingSend? = null) = mutable.update {
-        it.copy(showConnection = true, connectionChatId = chatId, error = null, pendingSend = pending, connectionTest = null)
+        it.copy(
+            showConnection = true, connectionChatId = chatId, error = null, replyRetryAction = null,
+            pendingSend = pending, connectionTest = null,
+        )
     }
 
     fun dismissConnection() {
@@ -2215,6 +2220,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     fun send(action: SendAction) = send(action, null)
 
+    fun retryFailedReply() {
+        send(ui.value.replyRetryAction ?: return)
+    }
+
     private suspend fun rememberRoundOrder(chat: ActiveChat, keys: List<String>): ActiveChat {
         val encoded = encodeReplyRoundOrder(keys)
         if (chat.conversation.replyRoundOrder == encoded) return chat
@@ -2267,6 +2276,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 working = addWithoutReply, streaming = !addWithoutReply, committingMessage = commitsDraft, partial = "",
                 replyingSpeaker = round?.first()?.name ?: speakerName, error = null, notice = null,
                 replyChat = active.takeUnless { addWithoutReply },
+                replyRetryAction = null,
             )
         }
         reply = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -2283,7 +2293,11 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             var loreActivationsJson: String? = null
             var replyError: Int? = null
             var replyNotice: Int? = null
-            fun setReplyError(@StringRes message: Int) { replyError = message }
+            var retryAction: SendAction? = null
+            fun setReplyError(@StringRes message: Int, retry: SendAction? = null) {
+                replyError = message
+                retryAction = retry
+            }
             fun checkpoint(fragment: String) = ReplyCheckpoint(
                 conversationId = id,
                 anchorMessageId = requireNotNull(anchorMessageId),
@@ -2294,11 +2308,11 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 useCurrentSpeaker = action == SendAction.Regenerate && storedCharacterId == null,
                 loreActivationsJson = loreActivationsJson,
             )
-            suspend fun rejectReply(@StringRes cause: Int) {
+            suspend fun rejectReply(@StringRes cause: Int, retry: SendAction? = null) {
                 val discarded = withContext(NonCancellable + Dispatchers.IO) {
                     runCatching { storage.dao.discardReplyCheckpoint(id) }.isSuccess
                 }
-                setReplyError(if (discarded) cause else R.string.error_storage)
+                if (discarded) setReplyError(cause, retry) else setReplyError(R.string.error_storage)
             }
             suspend fun saveReply(usage: ReplyUsageRecord? = null) = withContext(NonCancellable) {
                 val completed = checkpoint(response.toString())
@@ -2426,7 +2440,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         })
                     }
                 } else {
-                    rejectReply(when (failure.reason) {
+                    val message = when (failure.reason) {
                         "auth" -> R.string.error_auth
                         "quota" -> R.string.error_quota
                         "endpoint" -> R.string.error_endpoint
@@ -2441,7 +2455,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         "empty" -> R.string.error_empty
                         "network" -> R.string.error_network
                         else -> R.string.error_reply
-                    })
+                    }
+                    val retry = action.takeIf {
+                        round == null && !savedReply && (replacedReply != null || action == SendAction.Next) &&
+                            failure.canRetryWithoutChanges
+                    }
+                    rejectReply(message, retry)
                 }
             } catch (_: ChatImageCapacityExceeded) {
                 setReplyError(R.string.error_image_capacity)
@@ -2479,7 +2498,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                             val backgroundFeedback = if ((!showingReplyChat || switchingChats) &&
                                 (replyError != null || replyNotice != null)
                             ) {
-                                current.backgroundReplyFeedback + (id to ChatReplyFeedback(replyError, replyNotice))
+                                current.backgroundReplyFeedback + (id to ChatReplyFeedback(replyError, replyNotice, retryAction))
                             } else current.backgroundReplyFeedback
                             val finished = (updated?.let(current::withReplyChat) ?: current).copy(
                                 conversations = conversations ?: current.conversations,
@@ -2488,6 +2507,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                                 replyChat = null, replyingSpeaker = null,
                                 error = if (showingReplyChat) replyError ?: current.error else current.error,
                                 notice = if (showingReplyChat) replyNotice ?: current.notice else current.notice,
+                                replyRetryAction = if (showingReplyChat) retryAction else current.replyRetryAction,
                                 backgroundReplyFeedback = backgroundFeedback,
                                 unfinishedReplyRounds = unfinished?.let { current.unfinishedReplyRounds + (id to it) }
                                     ?: current.unfinishedReplyRounds,
@@ -2508,7 +2528,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         mutable.update { it.copy(conversations = conversations) }
     }
 
-    private fun setError(@StringRes message: Int) = mutable.update { it.copy(error = message) }
+    private fun setError(@StringRes message: Int) = mutable.update { it.copy(error = message, replyRetryAction = null) }
 
     fun dismissFileNotice() = mutable.update { it.copy(fileNotice = null) }
 
@@ -2533,7 +2553,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val current = ui.value
         val allowed = if (navigation) current.canSwitchChats else current.canModifyChats
         if (!allowed) return null
-        mutable.update { it.copy(working = true, error = null, notice = null, cardImport = null) }
+        mutable.update { it.copy(working = true, error = null, replyRetryAction = null, notice = null, cardImport = null) }
         return viewModelScope.launch {
             try {
                 action()

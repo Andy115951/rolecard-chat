@@ -898,23 +898,29 @@ private fun TavernWindow(
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         if (active != null && interactive) {
-                            val turns = active.backup.turns
-                            when {
-                                state.canRepairConnection ->
-                                    TextButton(onClick = tavern::configureForChat, modifier = Modifier.heightIn(min = 48.dp)) {
-                                        Text(if (it == quotaError() || it == quotaError(replySaved = true)) {
-                                            tr("Change model connection", "更换模型连接")
-                                        } else tr("Fix model connection", "修复模型连接"))
-                                    }
-                                (it == interruptedReplySaved() || it == recoveredReply() || it == rateLimitError(replySaved = true) ||
-                                    it == outputLimitedReplySaved() || it == outputLimitedReplySaved(roundStopped = true)) &&
-                                    ChatPreviewAction.Continue in chatPreviewActions(turns, "") ->
-                                    TextButton(
-                                        onClick = { tavern.send(ReplyAction.Continue) },
-                                        modifier = Modifier.heightIn(min = 48.dp),
-                                    ) {
-                                        Text(tr("Continue reply", "继续写"))
-                                    }
+                            val actions = chatPreviewActions(active.backup.turns, "")
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (state.replyRetryAction?.previewAction in actions) TextButton(
+                                    onClick = tavern::retryFailedReply,
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) { Text(tr("Retry reply", "重试回复")) }
+                                when {
+                                    state.canRepairConnection ->
+                                        TextButton(onClick = tavern::configureForChat, modifier = Modifier.heightIn(min = 48.dp)) {
+                                            Text(if (it == quotaError() || it == quotaError(replySaved = true)) {
+                                                tr("Change model connection", "更换模型连接")
+                                            } else tr("Fix model connection", "修复模型连接"))
+                                        }
+                                    (it == interruptedReplySaved() || it == recoveredReply() || it == rateLimitError(replySaved = true) ||
+                                        it == outputLimitedReplySaved() || it == outputLimitedReplySaved(roundStopped = true)) &&
+                                        ChatPreviewAction.Continue in actions ->
+                                        TextButton(
+                                            onClick = { tavern.send(ReplyAction.Continue) },
+                                            modifier = Modifier.heightIn(min = 48.dp),
+                                        ) {
+                                            Text(tr("Continue reply", "继续写"))
+                                        }
+                                }
                             }
                         }
                     }

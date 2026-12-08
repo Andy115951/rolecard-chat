@@ -108,7 +108,13 @@ class ModelConnection(
     }
 }
 
-class ModelError(val reason: String, val canSavePartialReply: Boolean = false) : IOException()
+class ModelError(val reason: String, val canSavePartialReply: Boolean = false) : IOException() {
+    val canRetryWithoutChanges: Boolean
+        get() = when (reason) {
+            "network", "rate", "server", "stream", "empty" -> true
+            else -> false
+        }
+}
 
 sealed interface ReplyUpdate {
     data object Thinking : ReplyUpdate

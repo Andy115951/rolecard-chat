@@ -2158,6 +2158,7 @@ private fun ConversationScreen(
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         state.error?.let { error ->
+            val canRetry = state.replyRetryAction?.previewAction in previewActions
             val actionLabel = when (error) {
                 R.string.error_auth, R.string.error_endpoint, R.string.error_network, R.string.error_image_input,
                 R.string.error_chat_model_unavailable -> R.string.fix_model_connection
@@ -2180,21 +2181,25 @@ private fun ConversationScreen(
                 error, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 inlineAction = actionLabel == R.string.continue_reply &&
                     configuration.screenWidthDp >= 600 && compactHeight,
-                action = if (actionLabel != null && interactive) ({
-                    TextButton(
-                        onClick = {
-                            focus.clearFocus()
-                            when (actionLabel) {
-                                R.string.continue_reply -> tavern.send(SendAction.Continue)
-                                R.string.generate_next_reply -> tavern.send(SendAction.Next)
-                                R.string.adjust_chat_history -> generationHistoryFirst = true
-                                R.string.generation_settings -> generationHistoryFirst = false
-                                else -> tavern.showChatConnection()
-                            }
-                        },
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) {
-                        Text(stringResource(actionLabel))
+                action = if ((actionLabel != null || canRetry) && interactive) ({
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (canRetry) TextButton(
+                            onClick = { focus.clearFocus(); tavern.retryFailedReply() },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(stringResource(R.string.retry_reply)) }
+                        if (actionLabel != null) TextButton(
+                            onClick = {
+                                focus.clearFocus()
+                                when (actionLabel) {
+                                    R.string.continue_reply -> tavern.send(SendAction.Continue)
+                                    R.string.generate_next_reply -> tavern.send(SendAction.Next)
+                                    R.string.adjust_chat_history -> generationHistoryFirst = true
+                                    R.string.generation_settings -> generationHistoryFirst = false
+                                    else -> tavern.showChatConnection()
+                                }
+                            },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(stringResource(actionLabel)) }
                     }
                 }) else null,
             )
