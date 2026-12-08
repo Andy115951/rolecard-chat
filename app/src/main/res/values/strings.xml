@@ -805,6 +805,10 @@
     <string name="restore_library_roles">Includes reusable roles</string>
     <string name="restore_library_preset_merge">Presets with the same name and different settings get numbered names.</string>
     <string name="restore_library_chat_copies">Chats will be added as new copies.</string>
+    <string name="library_restore_view_chats">View chats</string>
+    <string name="library_restored_chats">Last restored chats</string>
+    <string name="library_restored_chats_empty">No restored chats are left.</string>
+    <string name="library_restored_chats_search">Search by title</string>
     <string name="library_restore_background">Run in background</string>
     <string name="library_restore_review">Review failed restore</string>
     <string name="library_restore_retry">Retry backup restore</string>

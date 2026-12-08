@@ -1852,6 +1852,7 @@ class DesktopTavernTest {
             assertEquals(turns, restoredCard.turns)
             assertEquals(replies, restoredCard.alternatives)
             val notes = restored.sessions.single { it.title == "Notes" }
+            assertEquals(setOf(maps.id, notes.id), restored.lastRestoredChatIds)
             assertFalse(notes.isArchived)
             assertFalse(notes.isPinned)
             assertEquals(9000L, notes.updatedAt)

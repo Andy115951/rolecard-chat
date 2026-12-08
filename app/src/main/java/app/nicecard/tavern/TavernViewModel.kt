@@ -122,6 +122,8 @@ internal data class TavernState(
     val restoringLibrary: Boolean = false,
     val libraryRestoreHidden: Boolean = false,
     val libraryRestoreFailed: Boolean = false,
+    val lastRestoredChatIds: Set<String> = emptySet(),
+    @param:StringRes val libraryRestoreNotice: Int? = null,
     val chatImportResult: ChatImportResult? = null,
     val sharedCardLink: HttpUrl? = null,
     val userRoleLibrary: UserRoleLibrary = UserRoleLibrary(),
@@ -874,11 +876,11 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         mutable.update { it.copy(restoringLibrary = true, libraryRestoreTask = task, libraryRestoreFailed = false, fileNotice = null) }
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) {
+                val restoredIds = withContext(Dispatchers.IO) {
                     val source = preview.migration?.file?.inputStream() ?: openHistory(preview.uri)
                     source.use { storage.restoreLibrary(it, preview.overview, task) }
                 }
-                finishLibraryRestore(preview)
+                finishLibraryRestore(preview, restoredIds)
             } catch (_: LibraryRestoreCancelled) {
                 task.markCancelled()
             } catch (failure: Exception) {
@@ -894,7 +896,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
-    private suspend fun finishLibraryRestore(preview: PendingLibraryRestore) {
+    fun dismissLibraryRestoreNotice() = mutable.update { it.copy(libraryRestoreNotice = null) }
+
+    private suspend fun finishLibraryRestore(preview: PendingLibraryRestore, restoredIds: Set<String>) {
         try {
             refreshConversations()
             if (preview.overview.generationPresetCount > 0) loadGenerationPresets()
@@ -913,7 +917,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         } finally {
             setLibraryRestore(null)
             val notice = if (preview.migration == null) R.string.library_restored else R.string.sillytavern_archive_imported
-            mutable.update { it.copy(fileNotice = notice) }
+            mutable.update { it.copy(lastRestoredChatIds = restoredIds, libraryRestoreNotice = notice) }
         }
     }
 

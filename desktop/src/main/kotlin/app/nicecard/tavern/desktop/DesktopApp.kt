@@ -32,7 +32,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -222,6 +224,7 @@ import app.nicecard.tavern.ui.CharacterLibraryLabels
 import app.nicecard.tavern.ui.CardLinkLabels
 import app.nicecard.tavern.ui.ChatPickerDialog
 import app.nicecard.tavern.ui.ChatPickerRow
+import app.nicecard.tavern.ui.ChatPickerSearch
 import app.nicecard.tavern.ui.CharacterLibraryPicker
 import app.nicecard.tavern.ui.CharacterListLabels
 import app.nicecard.tavern.ui.CharacterFilterLabels
@@ -405,11 +408,29 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState, replyText: 
     }
     val conversationList = key(term, archivedOnly, selectedGroup, draftsOnly) { rememberLazyListState() }
     var showCreateCharacter by remember { mutableStateOf(false) }
+    var restoredChatsOpen by remember { mutableStateOf(false) }
+    val restoredChats = remember(state.sessions, state.lastRestoredChatIds) {
+        state.sessions.filter { it.id in state.lastRestoredChatIds }
+    }
+    val restoredChatsTitle = tr("Last restored chats", "最近恢复的会话")
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.fileNotice) {
         state.fileNotice?.let {
             snackbar.showSnackbar(it)
             tavern.dismissFileNotice()
+        }
+    }
+    LaunchedEffect(state.libraryRestoreNotice, state.lastRestoredChatIds) {
+        state.libraryRestoreNotice?.let { notice ->
+            val hasChats = restoredChats.isNotEmpty()
+            val action = snackbar.showSnackbar(
+                message = notice,
+                actionLabel = tr("View chats", "查看会话").takeIf { hasChats },
+                withDismissAction = hasChats,
+                duration = if (hasChats) SnackbarDuration.Long else SnackbarDuration.Short,
+            )
+            if (action == SnackbarResult.ActionPerformed) restoredChatsOpen = true
+            tavern.dismissLibraryRestoreNotice()
         }
     }
     val libraryInputError = state.feedback in listOf(pasteCardError(), cardDownloadError(), downloadedCardError())
@@ -471,6 +492,7 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState, replyText: 
                 showNewChat()
             }
         })
+        if (restoredChats.isNotEmpty()) add(ConversationMenuAction(restoredChatsTitle) { restoredChatsOpen = true })
         if (state.sessions.isNotEmpty() || state.hasSavedCharacters || state.savedUserRoles.isNotEmpty() ||
             state.hasSavedGenerationPresets || state.hasSavedWorldBooks || state.savedQuickPhrases.isNotEmpty()
         ) {
@@ -943,6 +965,25 @@ private fun TavernWindow(tavern: DesktopTavern, state: DesktopState, replyText: 
             close = { libraryExportOpen = false },
         )
     }
+    if (restoredChatsOpen) ChatPickerDialog(
+        title = restoredChatsTitle,
+        chats = restoredChats,
+        enabled = state.canSwitchChats,
+        empty = tr("No restored chats are left.", "这些已恢复的会话均已移除。"),
+        describe = { libraryChatSummary(it) },
+        closeLabel = tr("Close", "关闭"),
+        close = { restoredChatsOpen = false },
+        open = { chat ->
+            if (tavern.open(chat.id) != null) restoredChatsOpen = false
+        },
+        search = ChatPickerSearch(
+            label = tr("Search by title", "按标题查找"),
+            clear = tr("Clear", "清除"),
+            noMatches = tr("No matching chats. Try another word or phrase.", "没有匹配的会话，试试其他关键词。"),
+            title = ::sessionTitle,
+            itemKey = { it.id.toString() },
+        ),
+    )
     state.libraryRestore?.takeUnless { state.libraryRestoreHidden }?.let { preview ->
         LibraryRestoreDialog(
             filename = preview.path.fileName.toString(),

@@ -57,7 +57,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Surface
@@ -224,6 +226,7 @@ import app.nicecard.tavern.ui.CardLinkDialog
 import app.nicecard.tavern.ui.CardLinkLabels
 import app.nicecard.tavern.ui.ChatPickerDialog
 import app.nicecard.tavern.ui.ChatPickerRow
+import app.nicecard.tavern.ui.ChatPickerSearch
 import app.nicecard.tavern.ui.CharacterLibraryPicker
 import app.nicecard.tavern.ui.CharacterListLabels
 import app.nicecard.tavern.ui.CharacterFilterLabels
@@ -470,8 +473,13 @@ private fun Tavern(
     val results = conversationMessageMatches(term, ids, conversations, tavern::findConversationMessages)
     val conversationList = key(term, archivedOnly, selectedGroup, draftsOnly) { rememberLazyListState() }
     var showCreateCharacter by rememberSaveable { mutableStateOf(false) }
+    var restoredChatsOpen by rememberSaveable { mutableStateOf(false) }
+    val restoredChats = remember(state.conversations, state.lastRestoredChatIds) {
+        state.conversations.filter { it.id in state.lastRestoredChatIds }
+    }
     val readyForShare = state.canModifyChats && !state.showConnection &&
-        state.imported == null && state.libraryRestore == null && state.chatImportResult == null && !showCreateCharacter
+        state.imported == null && state.libraryRestore == null && state.chatImportResult == null &&
+        !showCreateCharacter && !restoredChatsOpen
     LaunchedEffect(pendingShared, readyForShare, state.sharedCardLink) {
         if (pendingShared != null && readyForShare && state.sharedCardLink == null &&
             tavern.importSharedDocument(pendingShared.uri, pendingShared.mimeType) != null
@@ -563,6 +571,21 @@ private fun Tavern(
             tavern.dismissFileNotice()
         }
     }
+    val restoreNotice = state.libraryRestoreNotice?.let { stringResource(it) }
+    val viewRestoredChats = stringResource(R.string.library_restore_view_chats)
+    LaunchedEffect(restoreNotice, state.lastRestoredChatIds) {
+        if (restoreNotice != null) {
+            val hasChats = restoredChats.isNotEmpty()
+            val action = snackbar.showSnackbar(
+                message = restoreNotice,
+                actionLabel = viewRestoredChats.takeIf { hasChats },
+                withDismissAction = hasChats,
+                duration = if (hasChats) SnackbarDuration.Long else SnackbarDuration.Short,
+            )
+            if (action == SnackbarResult.ActionPerformed) restoredChatsOpen = true
+            tavern.dismissLibraryRestoreNotice()
+        }
+    }
     val notice = state.notice?.let { stringResource(it) }
     LaunchedEffect(notice) {
         if (notice != null) {
@@ -628,6 +651,7 @@ private fun Tavern(
                 { showCreateCharacter = true },
                 pickCard = { picker.launch(cardTypes) },
                 pickHistory = { pickHistory() },
+                openRestoredChats = ({ restoredChatsOpen = true }).takeIf { restoredChats.isNotEmpty() },
                 exportLibrary = { chatIds ->
                     libraryExportIds = ArrayList(chatIds.orEmpty())
                     createLibrary.launch(if (chatIds == null) "nicecard-library.zip" else "nicecard-selected-chats.zip")
@@ -683,6 +707,28 @@ private fun Tavern(
                 tavern::chooseOpeningRole, tavern::dismissImport, tavern::confirmImport, tavern::saveImportedCard,
             ) { CharacterOpeningSettings(tavern, state, selection) }
         }
+    }
+    if (restoredChatsOpen) {
+        val fallbackTitle = stringResource(R.string.plain_chat)
+        ChatPickerDialog(
+            title = stringResource(R.string.library_restored_chats),
+            chats = restoredChats,
+            enabled = state.canSwitchChats,
+            empty = stringResource(R.string.library_restored_chats_empty),
+            describe = { libraryChatSummary(it) },
+            closeLabel = stringResource(R.string.close_models),
+            close = { restoredChatsOpen = false },
+            open = { chat ->
+                if (tavern.open(chat) != null) restoredChatsOpen = false
+            },
+            search = ChatPickerSearch(
+                label = stringResource(R.string.library_restored_chats_search),
+                clear = stringResource(R.string.clear_search),
+                noMatches = stringResource(R.string.no_matching_chats),
+                title = { it.title.ifBlank { fallbackTitle } },
+                itemKey = Conversation::id,
+            ),
+        )
     }
     state.libraryRestore?.takeUnless { state.libraryRestoreHidden }?.let { preview ->
         LibraryRestoreDialog(
@@ -895,6 +941,7 @@ private fun HomeScreen(
     createCharacter: () -> Unit,
     pickCard: () -> Unit,
     pickHistory: () -> Unit,
+    openRestoredChats: (() -> Unit)?,
     exportLibrary: (List<String>?) -> Unit,
     pickLibraryCard: () -> Unit,
     pickLibraryHistory: (LibraryCharacter<Conversation>) -> Unit,
@@ -1006,6 +1053,7 @@ private fun HomeScreen(
             val create = stringResource(R.string.create_character)
             val importCharacter = stringResource(R.string.import_card)
             val importChat = stringResource(R.string.import_history)
+            val restored = stringResource(R.string.library_restored_chats)
             val export = stringResource(R.string.export_library)
             val batchArchive = stringResource(if (archivedOnly) R.string.restore_chats else R.string.archive_chats)
             val canBatchArchive = state.conversations.any { it.isArchived == archivedOnly }
@@ -1031,6 +1079,7 @@ private fun HomeScreen(
                             add(ConversationMenuAction(create, createCharacter))
                             add(ConversationMenuAction(importCharacter, pickCard))
                             add(ConversationMenuAction(importChat, pickHistory))
+                            openRestoredChats?.let { add(ConversationMenuAction(restored, it)) }
                             add(ConversationMenuAction(export) { libraryExportOpen = true })
                             if (canBatchArchive) add(ConversationMenuAction(batchArchive) {
                                 batchArchiveDestination = !archivedOnly

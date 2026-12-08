@@ -14,12 +14,26 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 
 internal data class ChatPickerRow(val title: String, val detail: String)
+
+internal data class ChatPickerSearch<T>(
+    val label: String,
+    val clear: String,
+    val noMatches: String,
+    val title: (T) -> String,
+    val itemKey: (T) -> Any,
+)
 
 @Composable
 internal fun <T> ChatPickerDialog(
@@ -33,38 +47,53 @@ internal fun <T> ChatPickerDialog(
     closeLabel: String,
     close: () -> Unit,
     open: (T) -> Unit,
+    search: ChatPickerSearch<T>? = null,
 ) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val term = query.trim()
+    val matching = remember(chats, term, search?.title) {
+        if (search == null || term.isEmpty()) chats
+        else chats.filter { search.title(it).contains(term, ignoreCase = true) }
+    }
     AlertDialog(
         onDismissRequest = close,
         modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(0.92f),
         properties = DialogProperties(usePlatformDefaultWidth = false),
         title = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
-            when {
-                loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                error != null -> Text(error, color = MaterialTheme.colorScheme.error)
-                chats.isEmpty() -> Text(empty)
-                else -> LazyColumn(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(chats) { chat ->
-                        val summary = describe(chat)
-                        DropdownMenuItem(
-                            text = {
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(summary.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Text(
-                                        summary.detail,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            },
-                            enabled = enabled,
-                            onClick = { open(chat) },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (search != null && !loading && error == null && chats.isNotEmpty()) {
+                    ConversationSearchField(query, { query = it }, search.label, search.clear)
+                }
+                when {
+                    loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    error != null -> Text(error, color = MaterialTheme.colorScheme.error)
+                    chats.isEmpty() -> Text(empty)
+                    matching.isEmpty() -> Text(requireNotNull(search).noMatches)
+                    else -> key(term) {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(matching, key = search?.itemKey) { chat ->
+                                val summary = describe(chat)
+                                DropdownMenuItem(
+                                    text = {
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(summary.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            Text(
+                                                summary.detail,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    },
+                                    enabled = enabled,
+                                    onClick = { open(chat) },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }

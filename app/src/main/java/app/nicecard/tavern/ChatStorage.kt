@@ -915,7 +915,7 @@ internal class ChatStorage(private val context: Context) {
         source: InputStream,
         overview: LibraryBackupOverview,
         task: LibraryRestoreTask? = null,
-    ) = withContext(NonCancellable) {
+    ): Set<String> = withContext(NonCancellable) {
         val importedCards = mutableListOf<File>()
         val restoredIds = mutableMapOf<Int, String>()
         fun restoreId(position: Int) = restoredIds.getOrPut(position) { UUID.randomUUID().toString() }
@@ -961,6 +961,7 @@ internal class ChatStorage(private val context: Context) {
             // Append the batch directory as one path. Path itself iterates over its components.
             restoredCardFolders = restoredCardFolders + listOf(staging.value)
         }
+        restoredIds.values.toSet()
     }
 
     suspend fun append(id: String, turn: ChatTurn, replyCharacter: ReplyCharacterCard? = null) = db.withTransaction {

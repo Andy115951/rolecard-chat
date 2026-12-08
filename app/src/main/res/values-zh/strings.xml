@@ -803,6 +803,10 @@
     <string name="restore_library_roles">包含常用身份</string>
     <string name="restore_library_preset_merge">同名不同参数会编号保留。</string>
     <string name="restore_library_chat_copies">会话会作为新副本添加。</string>
+    <string name="library_restore_view_chats">查看会话</string>
+    <string name="library_restored_chats">最近恢复的会话</string>
+    <string name="library_restored_chats_empty">这些已恢复的会话均已移除。</string>
+    <string name="library_restored_chats_search">按标题查找</string>
     <string name="library_restore_background">在后台恢复</string>
     <string name="library_restore_review">查看恢复失败原因</string>
     <string name="library_restore_retry">重试备份恢复</string>

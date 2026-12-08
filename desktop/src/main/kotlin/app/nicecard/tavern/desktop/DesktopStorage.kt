@@ -447,7 +447,7 @@ internal class DesktopStorage(private val root: Path) {
         source: InputStream,
         overview: LibraryBackupOverview? = null,
         task: LibraryRestoreTask? = null,
-    ) {
+    ): Set<UUID> {
         Files.createDirectories(root)
         val staging = Files.createTempDirectory(root, ".library-restore-")
         try {
@@ -477,13 +477,14 @@ internal class DesktopStorage(private val root: Path) {
             val phrasesAdded = savedQuickPhrases.stageRestore(imported.quickPhrases) { staging }
             task?.beginSaving()
             if (imported.chatCount == 0 && stagedStorage.savedCharacters.ids().isEmpty() &&
-                !rolesAdded && !presetsAdded && !booksAdded && !phrasesAdded) return
+                !rolesAdded && !presetsAdded && !booksAdded && !phrasesAdded) return emptySet()
             val published = root.resolve("library-" + UUID.randomUUID())
             try {
                 Files.move(staging, published, StandardCopyOption.ATOMIC_MOVE)
             } catch (_: AtomicMoveNotSupportedException) {
                 Files.move(staging, published)
             }
+            return restoredIds.values.toSet()
         } finally {
             staging.toFile().deleteRecursively()
         }

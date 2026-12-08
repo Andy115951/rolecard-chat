@@ -168,6 +168,8 @@ internal data class DesktopState(
     val restoringLibrary: Boolean = false,
     val libraryRestoreHidden: Boolean = false,
     val libraryRestoreFailed: Boolean = false,
+    val lastRestoredChatIds: Set<UUID> = emptySet(),
+    val libraryRestoreNotice: String? = null,
     val chatImportResult: ChatImportResult? = null,
     val userRoleLibrary: UserRoleLibrary = UserRoleLibrary(),
     val savedQuickPhrases: List<QuickPhrase> = emptyList(),
@@ -932,11 +934,11 @@ internal class DesktopTavern(
         state.update { it.copy(restoringLibrary = true, libraryRestoreTask = task, libraryRestoreFailed = false, fileNotice = null) }
         return scope.launch {
             try {
-                withContext(Dispatchers.IO) {
+                val restoredIds = withContext(Dispatchers.IO) {
                     val source = preview.migration?.file?.toPath() ?: preview.path
                     Files.newInputStream(source).use { storage.restoreLibrary(it, preview.overview, task) }
                 }
-                finishLibraryRestore(preview)
+                finishLibraryRestore(preview, restoredIds)
             } catch (_: LibraryRestoreCancelled) {
                 task.markCancelled()
             } catch (failure: Exception) {
@@ -952,7 +954,9 @@ internal class DesktopTavern(
         }.also { backupJob = it }
     }
 
-    private suspend fun finishLibraryRestore(preview: PendingLibraryRestore) {
+    fun dismissLibraryRestoreNotice() = state.update { it.copy(libraryRestoreNotice = null) }
+
+    private suspend fun finishLibraryRestore(preview: PendingLibraryRestore, restoredIds: Set<UUID>) {
         try {
             refresh()
             if (preview.overview.generationPresetCount > 0) loadGenerationPresets()
@@ -972,7 +976,7 @@ internal class DesktopTavern(
             setLibraryRestore(null)
             val notice = if (preview.migration == null) tr("Backup restored.", "备份已恢复。")
             else tr("SillyTavern backup imported.", "已导入酒馆备份。")
-            state.update { it.copy(fileNotice = notice) }
+            state.update { it.copy(lastRestoredChatIds = restoredIds, libraryRestoreNotice = notice) }
         }
     }
 
