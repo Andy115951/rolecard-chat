@@ -23,9 +23,10 @@ const copy = {
     ],
     featureTitle: '用你喜欢的方式开聊。',
     cards: [
-      ['角色卡', '导入角色卡、选择开场，也能让多个角色出现在同一场对话里。'],
-      ['自由聊天', '没有卡也能直接聊。支持 DeepSeek 等常用供应商，也可配置兼容的 API。'],
-      ['本地档案', '保存在设备上的会话、草稿和角色卡，支持搜索、分支和导出备份。'],
+      ['cards', '角色卡', '导入角色卡、选择开场，也能让多个角色出现在同一场对话里。'],
+      ['world', '世界书与记忆', '导入酒馆世界书，按关键词把地点、人物和规则带进对话。同一会话可附加多本世界书，也能加入会话记忆和作者备注。'],
+      ['chat', '自由聊天', '没有卡也能直接聊。支持 DeepSeek 等常用供应商，也可配置兼容的 API。'],
+      ['archive', '本地档案', '保存在设备上的会话、草稿和角色卡，支持搜索、分支和导出备份。'],
     ],
     downloadTitle: '在你的设备上开聊。',
     downloadIntro: 'Android 和 Mac 已有开发预览，公开安装包尚未发布。后续版本会通过 GitHub Releases 提供。',
@@ -37,7 +38,7 @@ const copy = {
       ['聊天记录保存在哪里？', '聊天记录和草稿保存在设备上。生成回复时，应用会把请求所需的上下文发送给你配置的模型服务。官网的对话示例使用虚构内容。'],
     ],
     footer: '受 SillyTavern 启发的独立项目。',
-    description: '罗卡是适用于 Android 和 Apple 芯片 Mac 的本地角色聊天应用。支持角色卡、自由聊天和自选模型。',
+    description: '罗卡是适用于 Android 和 Apple 芯片 Mac 的本地角色聊天应用。支持角色卡、世界书、自由聊天和自选模型。',
   },
   en: {
     lang: 'en', otherPath: '../', otherLabel: '简体中文', prefix: '../',
@@ -55,9 +56,10 @@ const copy = {
     ],
     featureTitle: 'Make the conversation yours.',
     cards: [
-      ['Character cards', 'Import a card, choose an opening, or bring several characters together in a group chat.'],
-      ['Free chat', 'Start a conversation without a card. Use a built-in provider such as DeepSeek or configure a compatible API.'],
-      ['Local history', 'Keep chats, drafts, and cards on your device. Search your history, branch a conversation, or export a backup.'],
+      ['cards', 'Character cards', 'Import a card, choose an opening, or bring several characters together in a group chat.'],
+      ['world', 'World books & memory', 'Import SillyTavern lorebooks and bring places, people, and rules into context when keywords match. Attach multiple books to a chat and add story memory or an author’s note.'],
+      ['chat', 'Free chat', 'Start a conversation without a card. Use a built-in provider such as DeepSeek or configure a compatible API.'],
+      ['archive', 'Local history', 'Keep chats, drafts, and cards on your device. Search your history, branch a conversation, or export a backup.'],
     ],
     downloadTitle: 'Start on your device.',
     downloadIntro: 'Android and Mac are in development preview. Public installers will be available through GitHub Releases.',
@@ -69,7 +71,7 @@ const copy = {
       ['Where are my conversations stored?', 'Chats and drafts are stored on your device. When you ask for a reply, the app sends the context needed for that request to your configured model provider. This website uses fictional chats for its examples.'],
     ],
     footer: 'An independent project inspired by SillyTavern.',
-    description: 'RoleCard Tavern is a local-first roleplay chat app for Android and Apple silicon Macs, with character cards, free chat, and your choice of model.',
+    description: 'RoleCard Tavern is a local-first roleplay chat app for Android and Apple silicon Macs, with character cards, world books, free chat, and your choice of model.',
   },
 }
 
@@ -149,8 +151,8 @@ function render(t) {
       <div class="shell">
         <h2 id="features-title">${e(t.featureTitle)}</h2>
         <div class="feature-grid">
-          ${t.cards.map(([title, desc], i) => `<article class="feature">
-            <div class="feature-icon shape-${i + 1}" aria-hidden="true"><span></span></div>
+          ${t.cards.map(([icon, title, desc]) => `<article class="feature">
+            <div class="feature-icon shape-${icon}" aria-hidden="true"><span></span></div>
             <h3>${e(title)}</h3><p>${e(desc)}</p>
           </article>`).join('\n          ')}
         </div>
