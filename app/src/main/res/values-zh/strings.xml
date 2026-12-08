@@ -633,6 +633,9 @@
     <string name="error_image_input">模型拒绝了图片请求，请换用支持图片输入的模型。</string>
     <string name="error_image_capacity">此会话的图片已达存储上限。可删除一条旧图片消息，或新开会话。</string>
     <string name="add_without_reply">仅记入会话</string>
+    <string name="expand_chat_draft">展开草稿</string>
+    <string name="edit_chat_draft">编辑草稿</string>
+    <string name="save_chat_draft">保存草稿</string>
     <string name="draft_my_reply">帮我起草回复</string>
     <string name="reply_round">让多位角色回复</string>
     <string name="new_group_chat">新建群聊</string>

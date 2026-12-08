@@ -635,6 +635,9 @@
     <string name="error_image_input">The model rejected the image request. Try a model that accepts images.</string>
     <string name="error_image_capacity">This chat has reached its image storage limit. Remove an older image or start a new chat.</string>
     <string name="add_without_reply">Add without reply</string>
+    <string name="expand_chat_draft">Expand draft</string>
+    <string name="edit_chat_draft">Edit draft</string>
+    <string name="save_chat_draft">Save draft</string>
     <string name="draft_my_reply">Draft my reply</string>
     <string name="reply_round">Let several characters reply</string>
     <string name="new_group_chat">New group chat</string>

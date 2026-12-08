@@ -28,6 +28,7 @@ import app.nicecard.tavern.ui.ChatHistory
 import app.nicecard.tavern.ui.ChatMarkdownCache
 import app.nicecard.tavern.ui.ChatModelLabels
 import app.nicecard.tavern.ui.ChatModelPicker
+import app.nicecard.tavern.ui.DraftEditorLabels
 import app.nicecard.tavern.ui.StreamingReplyKey
 import app.nicecard.tavern.ui.rememberChatDisplayState
 import app.nicecard.tavern.ui.rememberMessageBlocks
@@ -74,6 +75,10 @@ class ChatHistoryTest {
                         changeDraft = {}, generating = false, working = false, fieldLabel = "Message",
                         lengthWarning = "Draft too long", actionLabel = "Send", onAction = {},
                         optionsLabel = "Send options", addWithoutReplyLabel = "Add without reply", addWithoutReply = {},
+                        draftEditorLabels = DraftEditorLabels(
+                            expand = "Expand draft", title = "Edit draft", field = "Message",
+                            lengthWarning = "Draft too long", save = "Save draft", cancel = "Cancel",
+                        ),
                         draftReplyLabel = "Draft my reply", draftReply = null,
                         maxVisibleLines = if (compact) 2 else 4,
                     )

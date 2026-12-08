@@ -49,6 +49,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.ChatImage
 import app.nicecard.tavern.MAX_CHAT_DRAFT_LENGTH
 import app.nicecard.tavern.MAX_MESSAGE_IMAGES
@@ -99,6 +100,7 @@ fun ChatComposer(
     optionsLabel: String,
     addWithoutReplyLabel: String,
     addWithoutReply: () -> Unit,
+    draftEditorLabels: DraftEditorLabels,
     draftReplyLabel: String,
     draftReply: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -113,8 +115,12 @@ fun ChatComposer(
     mentions: SpeakerMentionControls? = null,
     savedReplyRound: SavedReplyRoundAction? = null,
     actionsEnabled: Boolean = true,
+    draftEditorViewport: Modifier = Modifier,
+    draftEditorProperties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
 ) {
     val enabled = !working && !committingMessage
+    val sendActionsEnabled = enabled && !generating && actionsEnabled
+    var editingDraft by rememberSaveable { mutableStateOf(false) }
     val canSubmit = enabled && actionsEnabled && (draft.isNotBlank() || image?.selected?.isNotEmpty() == true)
     val handledShortcuts = remember { mutableSetOf<Key>() }
     var inputFocused by remember { mutableStateOf(false) }
@@ -223,9 +229,10 @@ fun ChatComposer(
             SendOptions(
                 label = optionsLabel,
                 addWithoutReplyLabel = addWithoutReplyLabel,
-                enabled = enabled && !generating && actionsEnabled &&
-                    (canSubmit || draftReply != null || replyRound != null || savedReplyRound != null ||
-                        image != null || quickPhrases != null || startMention != null),
+                enabled = enabled,
+                sendActionsEnabled = sendActionsEnabled,
+                expandDraftLabel = draftEditorLabels.expand,
+                expandDraft = { editingDraft = true },
                 addWithoutReply = addWithoutReply.takeIf { canSubmit },
                 draftReplyLabel = draftReplyLabel,
                 draftReply = draftReply,
@@ -247,6 +254,18 @@ fun ChatComposer(
             }
         }
     }
+    if (editingDraft) DraftEditorDialog(
+        draft = draft,
+        labels = draftEditorLabels,
+        viewport = draftEditorViewport,
+        properties = draftEditorProperties,
+        enabled = enabled,
+        dismiss = { editingDraft = false },
+        save = {
+            changeDraft(it)
+            editingDraft = false
+        },
+    )
 }
 
 @Composable
@@ -254,6 +273,9 @@ private fun SendOptions(
     label: String,
     addWithoutReplyLabel: String,
     enabled: Boolean,
+    sendActionsEnabled: Boolean,
+    expandDraftLabel: String,
+    expandDraft: () -> Unit,
     addWithoutReply: (() -> Unit)?,
     draftReplyLabel: String,
     draftReply: (() -> Unit)?,
@@ -301,18 +323,21 @@ private fun SendOptions(
                     },
                 )
             }
-            if (image != null) {
-                val room = image.selected.size < MAX_MESSAGE_IMAGES
-                val canAdd = room && image.addEnabled
-                Option(image.chooseLabel, image.choose, subtitle = image.limitLabel.takeUnless { room }, available = canAdd)
-                Option(image.pasteLabel, image.paste, available = canAdd)
+            Option(expandDraftLabel, expandDraft)
+            if (sendActionsEnabled) {
+                if (image != null) {
+                    val room = image.selected.size < MAX_MESSAGE_IMAGES
+                    val canAdd = room && image.addEnabled
+                    Option(image.chooseLabel, image.choose, subtitle = image.limitLabel.takeUnless { room }, available = canAdd)
+                    Option(image.pasteLabel, image.paste, available = canAdd)
+                }
+                if (quickPhrases != null) Option(quickPhrasesLabel, quickPhrases)
+                if (mention != null) Option(mentionLabel, mention)
+                savedReplyRound?.let { Option(it.label, it.start, subtitle = it.speakers) }
+                if (replyRound != null) Option(replyRoundLabel, replyRound)
+                if (draftReply != null) Option(draftReplyLabel, draftReply)
+                if (addWithoutReply != null) Option(addWithoutReplyLabel, addWithoutReply)
             }
-            if (quickPhrases != null) Option(quickPhrasesLabel, quickPhrases)
-            if (mention != null) Option(mentionLabel, mention)
-            savedReplyRound?.let { Option(it.label, it.start, subtitle = it.speakers) }
-            if (replyRound != null) Option(replyRoundLabel, replyRound)
-            if (draftReply != null) Option(draftReplyLabel, draftReply)
-            if (addWithoutReply != null) Option(addWithoutReplyLabel, addWithoutReply)
         }
     }
 }
@@ -330,10 +355,13 @@ fun MessageInput(
     singleLine: Boolean = false,
     trailingIcon: (@Composable () -> Unit)? = null,
     cursor: Int? = null,
+    initialSelection: TextRange = TextRange.Zero,
 ) {
     var rejected by remember(value) { mutableStateOf(false) }
     val tooLong = rejected || value.length > maxLength
-    var editingValue by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(value)) }
+    var editingValue by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(value, selection = initialSelection))
+    }
     val displayed = if (cursor == null) editingValue.copy(text = value)
     else TextFieldValue(text = value, selection = TextRange(cursor.coerceIn(0, value.length)))
     SideEffect {

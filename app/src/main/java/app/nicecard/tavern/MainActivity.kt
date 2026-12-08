@@ -106,6 +106,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nicecard.tavern.ui.ChatComposer
+import app.nicecard.tavern.ui.DraftEditorLabels
 import app.nicecard.tavern.ui.SpeakerMentionControls
 import app.nicecard.tavern.ui.AuthorNoteDialog
 import app.nicecard.tavern.ui.AuthorNoteLabels
@@ -2236,6 +2237,14 @@ private fun ConversationScreen(
                 optionsLabel = stringResource(R.string.send_options),
                 addWithoutReplyLabel = stringResource(R.string.add_without_reply),
                 addWithoutReply = { focus.clearFocus(); tavern.send(SendAction.AddWithoutReply) },
+                draftEditorLabels = DraftEditorLabels(
+                    expand = stringResource(R.string.expand_chat_draft),
+                    title = stringResource(R.string.edit_chat_draft),
+                    field = stringResource(R.string.message_label),
+                    lengthWarning = stringResource(R.string.message_too_long, MAX_CHAT_DRAFT_LENGTH),
+                    save = stringResource(R.string.save_chat_draft),
+                    cancel = stringResource(R.string.cancel),
+                ),
                 draftReplyLabel = stringResource(R.string.draft_my_reply),
                 draftReply = if (!hasModelHistory) null else {
                     { focus.clearFocus(); playerDraftOpen = true }
@@ -2259,6 +2268,12 @@ private fun ConversationScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (compactHeight) 4.dp else 8.dp),
                 committingMessage = state.committingMessage,
                 inputModifier = Modifier.focusRequester(composerFocus),
+                draftEditorViewport = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),
+                draftEditorProperties = DialogProperties(
+                    usePlatformDefaultWidth = false,
+                    decorFitsSystemWindows = false,
+                    dismissOnClickOutside = false,
+                ),
                 mentions = mentions?.let {
                     val context = LocalContext.current
                     SpeakerMentionControls(

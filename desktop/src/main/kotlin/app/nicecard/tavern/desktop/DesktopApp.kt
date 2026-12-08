@@ -135,6 +135,7 @@ import app.nicecard.tavern.ui.AuthorNoteLabels
 import app.nicecard.tavern.ui.ChatPromptOverridesDialog
 import app.nicecard.tavern.ui.ChatPromptOverridesLabels
 import app.nicecard.tavern.ui.ChatComposer
+import app.nicecard.tavern.ui.DraftEditorLabels
 import app.nicecard.tavern.ui.SpeakerMentionControls
 import app.nicecard.tavern.ui.ChatImagePreview
 import app.nicecard.tavern.ui.MessageImagePreviews
@@ -1821,6 +1822,14 @@ private fun ColumnScope.ChatPane(
             optionsLabel = tr("Send options", "发送选项"),
             addWithoutReplyLabel = tr("Add without reply", "仅记入会话"),
             addWithoutReply = { focus.clearFocus(); tavern.send(ReplyAction.AddWithoutReply) },
+            draftEditorLabels = DraftEditorLabels(
+                expand = tr("Expand draft", "展开草稿"),
+                title = tr("Edit draft", "编辑草稿"),
+                field = tr("Message", "消息"),
+                lengthWarning = messageLengthWarning(),
+                save = tr("Save draft", "保存草稿"),
+                cancel = tr("Cancel", "取消"),
+            ),
             draftReplyLabel = tr("Draft my reply", "帮我起草回复"),
             draftReply = if (!hasModelHistory) null else {
                 { focus.clearFocus(); playerDraftOpen = true }

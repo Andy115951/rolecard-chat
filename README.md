@@ -232,6 +232,8 @@ In the conversation list, choose **Has draft** to find chats with unsent text or
 
 Use **Send options → Add without reply** to save your message locally without contacting a model. You can add several messages and then choose **Generate reply** or select a character and choose **Reply now**. If there is a new draft, **Reply to last message** keeps it in the composer.
 
+Choose **Send options → Expand draft** to write or review a long draft in a larger editor. **Save draft** puts the text back in the composer with its attachments. **Cancel** keeps the previous draft.
+
 In a chat with messages, choose **Send options → Draft my reply** and **Generate draft**. The model uses your role, recent messages, memory and any text in the draft editor to propose your next message. Edit it or cancel, then choose **Use draft** to put it in the composer for review and sending.
 
 Choose **Message actions → Quote message** to add the selected message and its speaker beneath your current draft. You can edit the quote in the composer. If the combined text exceeds 24,000 characters, shorten it in the editor before saving.
