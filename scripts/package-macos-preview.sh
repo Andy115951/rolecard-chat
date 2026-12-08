@@ -13,7 +13,7 @@ project_dir=$(cd "$(dirname "$0")/.." && pwd)
 )
 
 build_dir="$project_dir/desktop/build/compose/binaries/main"
-app_name="NiceCard Tavern"
+app_name="RoleCard Tavern"
 plist="$build_dir/app/$app_name.app/Contents/Info.plist"
 version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")
 if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -37,7 +37,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-image="nicecard-tavern-macos-$version-arm64-preview.dmg"
+image="rolecard-tavern-macos-$version-arm64-preview.dmg"
 cp "$build_dir/dmg/$app_name-$version.dmg" "$staging/$image"
 hdiutil verify "$staging/$image"
 mkdir "$volume"

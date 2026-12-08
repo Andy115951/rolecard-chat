@@ -1,4 +1,4 @@
-# Install a NiceCard Tavern test build
+# Install a RoleCard Tavern test build
 
 English | [简体中文](PREVIEW-INSTALL.zh-CN.md)
 
@@ -12,7 +12,7 @@ Each CI run uses a temporary signing key. To move chats from an existing install
 
 ## Mac
 
-Use an Apple silicon Mac. Open the DMG and drag NiceCard Tavern to Applications.
+Use an Apple silicon Mac. Open the DMG and drag RoleCard Tavern to Applications.
 
 The disk image is a test build. If macOS blocks it, use the project’s notarized release when available.
 

@@ -28,7 +28,7 @@ unsigned_apk="$project_dir/app/build/outputs/apk/release/app-release-unsigned.ap
 badging=$("$build_tools/aapt" dump badging "$unsigned_apk")
 version=$(sed -n "s/^package: name='app\.nicecard\.tavern'.*versionName='\([0-9][0-9.]*-preview\)'.*/\1/p" <<< "$badging")
 if [[ -z "$version" || "$badging" == *application-debuggable* ]]; then
-    printf 'Expected a non-debuggable NiceCard Tavern preview APK.\n' >&2
+    printf 'Expected a non-debuggable RoleCard Tavern preview APK.\n' >&2
     exit 1
 fi
 
@@ -36,7 +36,7 @@ out_dir="$project_dir/.local/builds"
 mkdir -p "$out_dir"
 staging=$(mktemp -d "$out_dir/.android-preview.XXXXXX")
 trap 'rm -rf -- "$staging"' EXIT
-apk_name="nicecard-tavern-android-$version.apk"
+apk_name="rolecard-tavern-android-$version.apk"
 
 signing_args=(--ks "$keystore" --ks-key-alias "$key_alias")
 if [[ -n "${NICECARD_ANDROID_KEYSTORE_PASSWORD:-}" ]]; then

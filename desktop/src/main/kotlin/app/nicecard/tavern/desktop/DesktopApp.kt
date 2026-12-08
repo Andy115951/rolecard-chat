@@ -309,6 +309,7 @@ import javax.swing.filechooser.FileNameExtensionFilter
 fun main() = application {
     val scope = rememberCoroutineScope()
     val tavern = remember {
+        // Reuse the existing library under the previous application name.
         val home = Path.of(System.getProperty("user.home"), "Library", "Application Support", "NiceCard Tavern")
         DesktopTavern(scope, DesktopStorage(home.resolve("conversations")), MacConnectionStore())
     }
@@ -325,7 +326,7 @@ fun main() = application {
     val findShortcut = remember { ChatFindShortcut() }
     Window(
         onCloseRequest = { scope.launch { if (tavern.prepareToClose()) exitApplication() } },
-        title = tr("NiceCard Tavern", "好人卡"),
+        title = tr("RoleCard Tavern", "罗卡"),
         state = rememberWindowState(width = 1040.dp, height = 720.dp),
         onPreviewKeyEvent = { event ->
             event.type == KeyEventType.KeyDown && event.key == Key.F &&
@@ -573,7 +574,7 @@ private fun TavernWindow(
                         .fillMaxSize().padding(horizontal = 18.dp, vertical = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(tr("NiceCard Tavern", "好人卡"), style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif))
+                    Text(tr("RoleCard Tavern", "罗卡"), style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif))
                     if (!wide) state.replyChat?.let { chat ->
                         BackgroundReplyButton(
                             backgroundReplyLabel(chat), state.canSwitchChats,
@@ -1113,8 +1114,8 @@ private fun TavernWindow(
             importedImages = preview.migration?.importedImages ?: 0,
             skippedImages = preview.migration?.skippedImages ?: 0,
             sourceNote = if (preview.migration == null || preview.overview.chatCount == 0) null else tr(
-                "Use NiceCard’s model settings to connect to a provider.",
-                "请在好人卡的模型连接中配置供应商。",
+                "Use RoleCard Tavern’s model settings to connect to a provider.",
+                "请在罗卡的模型连接中配置供应商。",
             ),
             confirm = { tavern.confirmLibraryRestore() },
         )
@@ -3793,7 +3794,7 @@ private fun worldInfoLabels() = WorldInfoLabels(
                 ),
                 importedHint = tr(
                     "Choose a rule for this app to activate the entry. The imported filter uses SillyTavern’s character files or tag IDs.",
-                    "请选择适用于好人卡的规则以启用此条目。原筛选使用酒馆的角色文件或标签 ID。",
+                    "请选择适用于罗卡的规则以启用此条目。原筛选使用酒馆的角色文件或标签 ID。",
                 ),
             ),
             cooldownMessages = tr("Cooldown (messages)", "冷却消息数"),

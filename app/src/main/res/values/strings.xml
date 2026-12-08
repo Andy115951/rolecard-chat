@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">NiceCard Tavern</string>
+    <string name="app_name">RoleCard Tavern</string>
     <string name="empty_title">What’s on your mind?</string>
     <string name="empty_hint">Start a free chat, create a character, or import a card.</string>
     <string name="new_chat">New chat</string>
@@ -772,7 +772,7 @@
     <string name="save">Save connection</string>
     <string name="save_start_replies">Save and start replies</string>
     <string name="save_send">Save and send</string>
-    <string name="error_shared_document">Couldn’t import the shared file. Choose a PNG, JSON, or CHARX character card, a NiceCard ZIP backup, or a SillyTavern JSONL chat.</string>
+    <string name="error_shared_document">Couldn’t import the shared file. Choose a PNG, JSON, or CHARX character card, a RoleCard Tavern ZIP backup, or a SillyTavern JSONL chat.</string>
     <string name="error_shared_card_link">Share one HTTPS link to a PNG, JSON, or CHARX character card.</string>
     <string name="error_import">Couldn’t read this card. Choose a PNG, JSON, or CHARX character card. PNG and CHARX files can be up to 12 MB and JSON files up to 512 KB.</string>
     <string name="error_storage">Couldn’t read or save the conversation on this device.</string>
@@ -836,7 +836,7 @@
     <string name="sillytavern_archive_skipped">Skipped files</string>
     <string name="sillytavern_archive_images">Chat images</string>
     <string name="sillytavern_archive_skipped_images">Skipped chat images</string>
-    <string name="sillytavern_archive_scope">Use NiceCard’s model settings to connect to a provider.</string>
+    <string name="sillytavern_archive_scope">Use RoleCard Tavern’s model settings to connect to a provider.</string>
     <string name="restore_library_cards">Saved character cards</string>
     <string name="restore_library_roles">Includes reusable roles</string>
     <string name="restore_library_preset_merge">Presets with the same name and different settings get numbered names.</string>
@@ -856,7 +856,7 @@
     <string name="restore_library_action">Restore</string>
     <string name="error_library_restore">Couldn’t restore the library backup. Check the file and try again.</string>
     <string name="card_exported">Character card saved.</string>
-    <string name="error_import_history">Couldn’t import this file. Choose a NiceCard or SillyTavern backup ZIP, or a SillyTavern JSONL file up to 8 MB.</string>
+    <string name="error_import_history">Couldn’t import this file. Choose a RoleCard Tavern or SillyTavern backup ZIP, or a SillyTavern JSONL file up to 8 MB.</string>
     <string name="error_import_sillytavern_history">Couldn’t import this chat. Choose a SillyTavern JSONL file up to 8 MB.</string>
     <string name="export_in_progress">Exporting…</string>
     <string name="error_export">Couldn’t save the complete export. Check the destination and available space.</string>

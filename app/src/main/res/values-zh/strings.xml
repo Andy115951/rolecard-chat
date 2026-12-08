@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">好人卡</string>
+    <string name="app_name">罗卡</string>
     <string name="empty_title">聊点什么？</string>
     <string name="empty_hint">可以直接聊天，也可以创建角色或导入角色卡。</string>
     <string name="new_chat">开始聊天</string>
@@ -180,7 +180,7 @@
     <string name="world_speakers_include_hint">每行填写一个名称或标签。两项都有填写时，回复角色卡须同时匹配两项。</string>
     <string name="world_speakers_exclude_hint">每行填写一个名称或标签。任一项匹配时跳过此条目。</string>
     <string name="world_speakers_invalid">请输入至少一个名称或标签。每项最多 %1$d 行，每行最多 %2$d 字符。</string>
-    <string name="world_speakers_imported_hint">请选择适用于好人卡的规则以启用此条目。原筛选使用酒馆的角色文件或标签 ID。</string>
+    <string name="world_speakers_imported_hint">请选择适用于罗卡的规则以启用此条目。原筛选使用酒馆的角色文件或标签 ID。</string>
     <string name="world_rules_use_chance">启用触发概率</string>
     <string name="world_rules_chance">触发概率（%）</string>
     <string name="world_rules_chance_hint">填 0 时跳过条目，填 100 时只要满足其他规则就会带入。</string>
@@ -769,7 +769,7 @@
     <string name="save">保存连接</string>
     <string name="save_start_replies">保存并开始回复</string>
     <string name="save_send">保存并发送</string>
-    <string name="error_shared_document">无法导入这个文件。请选择 PNG、JSON 或 CHARX 角色卡、好人卡 ZIP 备份，或酒馆 JSONL 聊天。</string>
+    <string name="error_shared_document">无法导入这个文件。请选择 PNG、JSON 或 CHARX 角色卡、罗卡 ZIP 备份，或酒馆 JSONL 聊天。</string>
     <string name="error_shared_card_link">请分享一条 PNG、JSON 或 CHARX 角色卡的 HTTPS 直链。</string>
     <string name="error_import">无法读取角色卡。请选择 PNG、JSON 或 CHARX 角色卡。PNG 和 CHARX 最大 12 MB，JSON 最大 512 KB。</string>
     <string name="error_storage">无法读取或保存本机会话。</string>
@@ -833,7 +833,7 @@
     <string name="sillytavern_archive_skipped">跳过的文件</string>
     <string name="sillytavern_archive_images">聊天图片</string>
     <string name="sillytavern_archive_skipped_images">跳过的聊天图片</string>
-    <string name="sillytavern_archive_scope">请在好人卡的模型连接中配置供应商。</string>
+    <string name="sillytavern_archive_scope">请在罗卡的模型连接中配置供应商。</string>
     <string name="restore_library_cards">已保存的角色卡</string>
     <string name="restore_library_roles">包含常用身份</string>
     <string name="restore_library_preset_merge">同名不同参数会编号保留。</string>
@@ -853,7 +853,7 @@
     <string name="restore_library_action">恢复</string>
     <string name="error_library_restore">无法恢复整库备份。请检查文件后重试。</string>
     <string name="card_exported">角色卡已保存。</string>
-    <string name="error_import_history">无法导入。请选择好人卡或酒馆的 ZIP 备份，或不超过 8 MB 的酒馆 JSONL 文件。</string>
+    <string name="error_import_history">无法导入。请选择罗卡或酒馆的 ZIP 备份，或不超过 8 MB 的酒馆 JSONL 文件。</string>
     <string name="error_import_sillytavern_history">无法导入。请选择不超过 8 MB 的酒馆 JSONL 文件。</string>
     <string name="export_in_progress">正在导出…</string>
     <string name="error_export">未能完整保存导出文件。请检查保存位置和可用空间。</string>

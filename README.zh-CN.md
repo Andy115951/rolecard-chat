@@ -1,8 +1,8 @@
-# 好人卡
+# 罗卡
 
 [English](README.md) | 简体中文
 
-好人卡（NiceCard Tavern）是一款受 SillyTavern 启发的独立角色聊天应用，支持 Android 和 Apple 芯片 Mac。导入角色卡即可开始对话，聊天记录保存在本机。没有角色卡也可以直接开始聊天。
+罗卡（RoleCard Tavern）是一款受 SillyTavern 启发的独立角色聊天应用，支持 Android 和 Apple 芯片 Mac。导入角色卡即可开始对话，聊天记录保存在本机。没有角色卡也可以直接开始聊天。
 
 **当前状态** · Android 和 Apple 芯片 Mac 开发预览。
 
@@ -58,7 +58,7 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 在「生成设置」或「新会话默认设置」中打开「生成预设」，可给表单里的参数起名并保存。选用预设后可以检查或修改参数，再点「保存」应用。生成预设可以随整库备份迁移。
 
-用「生成预设 → 导入酒馆预设」打开别人分享的聊天补全 JSON，文件上限为 8 MB。好人卡以文件名命名预设，保存有效的温度、输出 Token 上限、Top P、词频惩罚和存在惩罚。同名但参数不同的预设会编号保留。选中导入的预设，再点「保存」即可应用。 [SillyTavern 预设格式](https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/openai.js#L4231)
+用「生成预设 → 导入酒馆预设」打开别人分享的聊天补全 JSON，文件上限为 8 MB。罗卡以文件名命名预设，保存有效的温度、输出 Token 上限、Top P、词频惩罚和存在惩罚。同名但参数不同的预设会编号保留。选中导入的预设，再点「保存」即可应用。 [SillyTavern 预设格式](https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/openai.js#L4231)
 
 展开「高级采样」，可为支持这些参数的 OpenAI 兼容模型设置 Top P、词频惩罚和存在惩罚。较低的 Top P 会缩小候选词元范围。词频惩罚为正时会抑制反复出现的措辞，存在惩罚为正时会鼓励使用尚未出现的词元。留空的参数使用模型默认值。这些设置随预设、分支和会话备份保留。各模型的支持情况以服务商为准。 [OpenAI 采样参数](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) · [DeepSeek 思考模式](https://api-docs.deepseek.com/zh-cn/guides/thinking_mode/)
 
@@ -128,7 +128,7 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 选择「世界书 → 已保存的世界书 → 保存当前世界书」，给当前的独立世界书保存一份可复用副本。在其他会话按名称搜索，选择「用于此会话」「替换整本」或「合并条目」。每条会话都保留自己的副本。需要更新已保存的书时，用同一名称保存编辑后的副本，再点「替换已保存的副本」。
 
-想同时使用多本独立的世界书，可以打开「世界书 → 已保存的世界书」，选中一本后点「作为另一本添加」。每本书保留自己的扫描范围、递归规则和词元预算。在「此会话附加的世界书」中点开书名，就能编辑条目和设置、导出 JSON，或取消附加。改动只应用于当前会话的副本。要用资料库的版本替换它，选择「更新此会话的副本」并确认。在「请求预览」中可以看到每条命中的条目来自哪本书。会话分支和好人卡 ZIP 备份都会保留这些副本，含附加世界书的备份使用会话格式版本 18。
+想同时使用多本独立的世界书，可以打开「世界书 → 已保存的世界书」，选中一本后点「作为另一本添加」。每本书保留自己的扫描范围、递归规则和词元预算。在「此会话附加的世界书」中点开书名，就能编辑条目和设置、导出 JSON，或取消附加。改动只应用于当前会话的副本。要用资料库的版本替换它，选择「更新此会话的副本」并确认。在「请求预览」中可以看到每条命中的条目来自哪本书。会话分支和罗卡 ZIP 备份都会保留这些副本，含附加世界书的备份使用会话格式版本 18。
 
 在「已保存的世界书」里打开一本书，选择「设为新会话默认」。新建自由聊天、角色聊天和群聊时会各自带入一份副本。角色开场前，可以在「会话设置 → 已保存的世界书」临时换书或选择不使用。更换或取消默认值只影响之后新建的会话。「按当前设置新聊」沿用来源会话的世界书选项。默认值会随整库 ZIP 保存，接收端未设默认世界书时会恢复这项选择。
 
@@ -138,13 +138,13 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 在独立世界书的条目编辑器里打开「更多规则」，可以调整插入位置、额外匹配来源和触发操作。改动会保存到当前会话的世界书副本，并随 JSON 导出。
 
-在独立或卡内世界书条目的「更多规则 → 回复角色」中，可以按角色名称、昵称或角色卡标签限定条目，每行填写一项。「仅匹配角色」在名称和标签都填写时要求两项同时匹配。「排除匹配角色」在任一项匹配时跳过该条目。群聊每次回复都按当前发言角色的卡片判断，常驻条目也是如此。SillyTavern 账户 ZIP 含有独立世界书所需的角色文件及标签归属时，好人卡会把能明确对应的筛选转换为角色名或昵称。仍标为「待检查」的条目需要在好人卡里指定规则。 [SillyTavern 角色筛选](https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/world-info.js#L4476)
+在独立或卡内世界书条目的「更多规则 → 回复角色」中，可以按角色名称、昵称或角色卡标签限定条目，每行填写一项。「仅匹配角色」在名称和标签都填写时要求两项同时匹配。「排除匹配角色」在任一项匹配时跳过该条目。群聊每次回复都按当前发言角色的卡片判断，常驻条目也是如此。SillyTavern 账户 ZIP 含有独立世界书所需的角色文件及标签归属时，罗卡会把能明确对应的筛选转换为角色名或昵称。仍标为「待检查」的条目需要在罗卡里指定规则。 [SillyTavern 角色筛选](https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/world-info.js#L4476)
 
 在条目编辑器打开「匹配规则」，可设置整词匹配、区分大小写、扫描消息条数和次要关键词条件。扫描条数留空时沿用世界书默认值，填 0 时跳过聊天消息。清空次要关键词即可移除附加条件。
 
-在「世界书 → 整本设置」可修改默认扫描消息条数，并决定是否允许条目互相触发。条目可单独指定扫描条数，也可以在「更多规则」里控制是否参与两种触发。复制世界书、恢复会话备份，或在好人卡重新导入 JSON 时，整本设置会随之保留。[世界书触发规则](https://docs.sillytavern.app/usage/core-concepts/worldinfo/#activation-settings)
+在「世界书 → 整本设置」可修改默认扫描消息条数，并决定是否允许条目互相触发。条目可单独指定扫描条数，也可以在「更多规则」里控制是否参与两种触发。复制世界书、恢复会话备份，或在罗卡重新导入 JSON 时，整本设置会随之保留。[世界书触发规则](https://docs.sillytavern.app/usage/core-concepts/worldinfo/#activation-settings)
 
-独立世界书的主要和次要关键词都支持正则，每行填一条。例如 `/comet\s+\d{1,2}/i` 会忽略大小写。开启正则匹配的 V3 卡片直接使用原表达式，无需斜杠。「请求预览」会列出命中的条目。好人卡使用 RE2 语法。导入的条目如果使用前瞻、后顾或反向引用等语法，会保留在原文件中，并在兼容提示中说明条目被跳过。 [SillyTavern 正则关键词](https://docs.sillytavern.app/usage/core-concepts/worldinfo/#regular-expression-regex-as-keys) · [RE2 语法](https://github.com/google/re2/wiki/Syntax)
+独立世界书的主要和次要关键词都支持正则，每行填一条。例如 `/comet\s+\d{1,2}/i` 会忽略大小写。开启正则匹配的 V3 卡片直接使用原表达式，无需斜杠。「请求预览」会列出命中的条目。罗卡使用 RE2 语法。导入的条目如果使用前瞻、后顾或反向引用等语法，会保留在原文件中，并在兼容提示中说明条目被跳过。 [SillyTavern 正则关键词](https://docs.sillytavern.app/usage/core-concepts/worldinfo/#regular-expression-regex-as-keys) · [RE2 语法](https://github.com/google/re2/wiki/Syntax)
 
 在「更多规则」可用「触发概率」控制匹配条目被带入的机会。填 0 时跳过条目，填 100 时只要满足其他规则就会带入。「始终生效」和递归命中的条目也会检查概率。关闭「启用触发概率」会保留百分比，方便下次启用。应用先选出互斥分组的候选，再检查概率。请求预览、发送和重试同一份上下文使用相同结果。设置会随独立世界书、角色卡和备份保留。 [SillyTavern 触发概率](https://docs.sillytavern.app/usage/core-concepts/worldinfo/#probability-trigger-)
 
@@ -184,9 +184,9 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 可以直接打开 `.charx` 文件，并查看设备支持的包内主头像。保存、编辑、导出和备份时会保留包内资源。含 CHARX 角色卡的备份需要用支持该格式的版本恢复。 [V3 角色卡规范](https://github.com/kwaroran/character-card-spec-v3/blob/main/SPEC_V3.md#charx)
 
-在 Android 文件管理器选中一张 PNG、JSON 或 CHARX 角色卡，通过系统分享选择「好人卡」。可以先预览，再保存到角色库或开始聊天。
+在 Android 文件管理器选中一张 PNG、JSON 或 CHARX 角色卡，通过系统分享选择「罗卡」。可以先预览，再保存到角色库或开始聊天。
 
-在 Android 浏览器里，也可以把角色卡的 HTTPS 直链分享到「好人卡」。检查或修改自动填入的地址，再点「下载并预览」。
+在 Android 浏览器里，也可以把角色卡的 HTTPS 直链分享到「罗卡」。检查或修改自动填入的地址，再点「下载并预览」。
 
 在近期角色的操作菜单，或聊天中的「更多 → 会话设置」，选择「保存角色到角色库」即可单独保存卡片。已保存的卡排在角色库上方，原会话删除后仍可用它新聊。在已保存角色的菜单中选择「移除」，即可移除这份保存副本。
 
@@ -204,7 +204,7 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 回复完成后会显示 Markdown 标题、强调、列表、引用和代码。可以选取一段文字，点「消息操作 → 复制消息」复制原文，或用代码块的「复制代码」按钮。点 HTTP 或 HTTPS 的 Markdown 链接可先查看实际网址，再点「打开链接」。图片用文字说明显示。
 
-选择「消息操作 → 翻译消息」，选好语言后点「翻译」。好人卡只将这条消息的文字发给当前会话使用的模型。可以切换查看原文和译文，也可以点「复制译文」。会话保留原文。
+选择「消息操作 → 翻译消息」，选好语言后点「翻译」。罗卡只将这条消息的文字发给当前会话使用的模型。可以切换查看原文和译文，也可以点「复制译文」。会话保留原文。
 
 有会话时，列表上方直接显示「开始聊天」和「角色库」。点旁边的「⋯（更多会话操作）」可以新建群聊、创建角色、导入、导出和批量移动会话。保存第一条会话前，开聊和导入入口直接显示在首页。
 
@@ -232,7 +232,7 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 要从此设备移除会话，在「已归档」中打开它，选择「更多 → 永久删除」并确认。该会话和草稿会从本机删除，之前导出的 ZIP 仍可打开。
 
-每个会话的草稿会保存在本机，切换会话或重开应用后都能继续编辑。消息已发出但回复失败时，可以点击「生成回复」。默认导出时，未发送的草稿留在设备上。导出好人卡 ZIP 时勾选「包含未发送的草稿和图片」，即可随备份迁移到另一台设备。恢复后，它们会出现在输入栏里，仍是未发送的草稿。包含草稿的 ZIP 需要支持第 19 版聊天备份格式的应用。
+每个会话的草稿会保存在本机，切换会话或重开应用后都能继续编辑。消息已发出但回复失败时，可以点击「生成回复」。默认导出时，未发送的草稿留在设备上。导出罗卡 ZIP 时勾选「包含未发送的草稿和图片」，即可随备份迁移到另一台设备。恢复后，它们会出现在输入栏里，仍是未发送的草稿。包含草稿的 ZIP 需要支持第 19 版聊天备份格式的应用。
 
 在会话列表点「有草稿」，可找到还有文字或图片待发的聊天。列表只显示草稿标记，内容保留在输入框。可以和会话分组、搜索或归档列表一起使用。
 
@@ -244,11 +244,11 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 在「消息操作 → 引用消息」中，可以把选中的消息和发言人附到当前草稿下方。引用内容可以继续编辑。合并后超过 24,000 个字符时，可以先在编辑框里缩减内容再保存。
 
-点「消息操作 → 不发给模型」，消息仍留在聊天中，后续请求、世界书关键词匹配和根据聊天记录生成的草稿会跳过它的文字与图片。点「重新纳入上下文」即可恢复。在「请求预览」里可以核对下一次会带入的内容。好人卡 ZIP 与 SillyTavern JSONL 都会保留排除状态。 [SillyTavern 消息可见性](https://docs.sillytavern.app/usage/chatting/#message-visibility)
+点「消息操作 → 不发给模型」，消息仍留在聊天中，后续请求、世界书关键词匹配和根据聊天记录生成的草稿会跳过它的文字与图片。点「重新纳入上下文」即可恢复。在「请求预览」里可以核对下一次会带入的内容。罗卡 ZIP 与 SillyTavern JSONL 都会保留排除状态。 [SillyTavern 消息可见性](https://docs.sillytavern.app/usage/chatting/#message-visibility)
 
 选择「消息操作 → 收藏消息」可标记关键内容。在「更多 → 已收藏的消息」点选一项，就能跳回原消息。纯图片消息也可以收藏，列表里会显示缩略图。可以在原消息的操作菜单中取消收藏。切换候选回复时，收藏仍保留在这条消息上。ZIP 备份会一并保存收藏。
 
-在「更多 → 会话设置 → 管理消息上下文」或「请求预览」中，可以按正文或发言人搜索，并勾选多条消息批量排除或恢复。「仅看已排除」方便找回先前排除的消息，按钮会显示这次操作影响的条数。从预览打开面板后，关闭面板即可查看更新后的预览。重开会话、导出好人卡 ZIP 或 SillyTavern JSONL 时会保留排除状态。
+在「更多 → 会话设置 → 管理消息上下文」或「请求预览」中，可以按正文或发言人搜索，并勾选多条消息批量排除或恢复。「仅看已排除」方便找回先前排除的消息，按钮会显示这次操作影响的条数。从预览打开面板后，关闭面板即可查看更新后的预览。重开会话、导出罗卡 ZIP 或 SillyTavern JSONL 时会保留排除状态。
 
 新消息和编辑后的用户消息最多支持 24,000 个字符。请求里会标记被截短的历史消息。会话和导出备份保留原文。
 
@@ -270,7 +270,7 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 ## 运行 macOS 预览版
 
-在 Apple 芯片 Mac 上安装完整的 JDK 21，再运行 `./gradlew :desktop:runLocal`。好人卡会以隐藏窗口的方式启动，当前窗口保持焦点。需要使用时，点击 Dock 上的好人卡图标。已有应用包时，可以用 `open -gj "NiceCard Tavern.app"` 启动。交互调试可用 `./gradlew :desktop:run`。只构建应用包可用 `./gradlew :desktop:createDistributable`，输出位于 `desktop/build/compose/binaries/main/app`。
+在 Apple 芯片 Mac 上安装完整的 JDK 21，再运行 `./gradlew :desktop:runLocal`。罗卡会以隐藏窗口的方式启动，当前窗口保持焦点。需要使用时，点击 Dock 上的罗卡图标。已有应用包时，可以用 `open -gj "RoleCard Tavern.app"` 启动。交互调试可用 `./gradlew :desktop:run`。只构建应用包可用 `./gradlew :desktop:createDistributable`，输出位于 `desktop/build/compose/binaries/main/app`。
 
 桌面聊天文件保存在应用的 Application Support 目录，连接配置使用 macOS 钥匙串。Android 与 macOS 可以用同一种 ZIP 备份迁移会话。
 
@@ -280,11 +280,11 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 ### 常用短语
 
-在聊天中打开「发送选项 → 常用短语」，可以新建短语，也可以把当前草稿保存为短语。选择短语后，内容会追加到草稿，仍可编辑后再发送。在同一个列表里可以搜索、编辑或移除短语。好人卡整库备份会保留短语。导入 SillyTavern 账户备份时，快捷回复集里的纯文字条目也会进入常用短语。 [SillyTavern 快捷回复](https://docs.sillytavern.app/usage/st-script/#quick-replies-script-library-and-auto-execution)
+在聊天中打开「发送选项 → 常用短语」，可以新建短语，也可以把当前草稿保存为短语。选择短语后，内容会追加到草稿，仍可编辑后再发送。在同一个列表里可以搜索、编辑或移除短语。罗卡整库备份会保留短语。导入 SillyTavern 账户备份时，快捷回复集里的纯文字条目也会进入常用短语。 [SillyTavern 快捷回复](https://docs.sillytavern.app/usage/st-script/#quick-replies-script-library-and-auto-execution)
 
 ### 在聊天中发图
 
-打开「发送选项 → 添加图片」，每条消息可以选择最多四张 PNG 或 JPEG，每张不超过 20 MB。可先看缩略图并逐张移除，也可以配上文字再发送。点「仅记入会话」可先保存图片，不调用模型。需要回复时，请选择支持图片输入的模型。好人卡会在选定的历史范围内最多带入最近四张图片，「请求预览」可以查看实际会带入哪些图。图片最长边会缩放至最多 1,536 像素，并按 JPEG 保存。草稿和好人卡 ZIP 备份会保留图片，Markdown 导出用文字标出图片位置。 [OpenAI 图片输入](https://developers.openai.com/api/docs/guides/images-vision?api-mode=chat) · [Claude 视觉输入](https://platform.claude.com/docs/en/build-with-claude/vision) · [Gemini 流式 API](https://aistudio.google.com/api-reference/generate-content/stream-generate-content)
+打开「发送选项 → 添加图片」，每条消息可以选择最多四张 PNG 或 JPEG，每张不超过 20 MB。可先看缩略图并逐张移除，也可以配上文字再发送。点「仅记入会话」可先保存图片，不调用模型。需要回复时，请选择支持图片输入的模型。罗卡会在选定的历史范围内最多带入最近四张图片，「请求预览」可以查看实际会带入哪些图。图片最长边会缩放至最多 1,536 像素，并按 JPEG 保存。草稿和罗卡 ZIP 备份会保留图片，Markdown 导出用文字标出图片位置。 [OpenAI 图片输入](https://developers.openai.com/api/docs/guides/images-vision?api-mode=chat) · [Claude 视觉输入](https://platform.claude.com/docs/en/build-with-claude/vision) · [Gemini 流式 API](https://aistudio.google.com/api-reference/generate-content/stream-generate-content)
 
 添加或粘贴图片时，可以继续写草稿或切换会话。处理好的图片会加入原会话的草稿，准备好后即可发送。
 
@@ -292,7 +292,7 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 复制图片后，选择「发送选项 → 粘贴图片」把它贴进草稿。Android 需要从支持复制 PNG 或 JPEG 图片的应用中复制。Mac 也可以从 Finder 复制单张 PNG 或 JPEG 文件。粘贴会把图片追加到草稿，直到达到每条消息的上限。
 
-想改已经发送的玩家消息，可以打开「消息操作 → 编辑消息」，在同一个编辑框里添加图片，也可逐张替换或移除。保存时至少保留文字或图片。可在当前会话保存，也可存到新分支。「发到新会话」会用改好的文字和图片发起请求，原输入框草稿单独保留。含多图消息的好人卡 ZIP 采用第 17 版会话格式。
+想改已经发送的玩家消息，可以打开「消息操作 → 编辑消息」，在同一个编辑框里添加图片，也可逐张替换或移除。保存时至少保留文字或图片。可在当前会话保存，也可存到新分支。「发到新会话」会用改好的文字和图片发起请求，原输入框草稿单独保留。含多图消息的罗卡 ZIP 采用第 17 版会话格式。
 
 点击聊天、草稿或「请求预览」里的图片即可查看大图。可以双指缩放，也可以点「放大」或「缩小」，放大后拖动查看细节。点「适应窗口」恢复整图。使用键盘时可按 **+**、**−**、**0** 和方向键。点「保存图片」可将聊天使用的图片另存为 JPEG 文件。
 
@@ -300,13 +300,13 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 打开「更多 → 会话设置 → 场景与提示词」，可以为单个会话设置场景、示例对话和主提示词。留空时，会沿用当前发言角色卡里已有的设定。在主提示词中写入 `{{original}}`，即可带入该角色原有的主提示词。可以在「请求预览」中查看实际内容。
 
-从 SillyTavern 的 JSONL 或账户 ZIP 导入单聊和群聊时，会保留这三项设定。好人卡的会话与整库备份也会保留它们。要导回酒馆，可在导出 JSONL 时勾选「包含场景与提示词」。恢复带有这些设定的好人卡备份，需要支持第 15 版会话格式。 [SillyTavern 会话设置](https://github.com/SillyTavern/SillyTavern/blob/release/public/script.js#L8290)
+从 SillyTavern 的 JSONL 或账户 ZIP 导入单聊和群聊时，会保留这三项设定。罗卡的会话与整库备份也会保留它们。要导回酒馆，可在导出 JSONL 时勾选「包含场景与提示词」。恢复带有这些设定的罗卡备份，需要支持第 15 版会话格式。 [SillyTavern 会话设置](https://github.com/SillyTavern/SillyTavern/blob/release/public/script.js#L8290)
 
 打开「更多 → 会话设置 → 作者备注」可为当前会话写一段备注。可以放在主提示词之前、场景之后，或按指定深度和消息角色放进聊天记录。频率填 0 暂停，填 1 每次请求回复都带入，填更大的数则在玩家消息数达到该数的整倍数时带入。可在「请求预览」核对本次是否生效。 [SillyTavern 作者备注](https://docs.sillytavern.app/usage/core-concepts/authors-note/)
 
-从 SillyTavern 的 JSONL 或账户 ZIP 导入时，会恢复单个会话保存的作者备注。暂停中的备注也会随好人卡的会话和整库备份保留。会话分支继承备注，新会话从空白开始。要将备注导回酒馆，导出 JSONL 时勾选「包含作者备注」。
+从 SillyTavern 的 JSONL 或账户 ZIP 导入时，会恢复单个会话保存的作者备注。暂停中的备注也会随罗卡的会话和整库备份保留。会话分支继承备注，新会话从空白开始。要将备注导回酒馆，导出 JSONL 时勾选「包含作者备注」。
 
-想一次迁移多条酒馆会话，可以在 SillyTavern 打开「用户设置 → 账户 → 下载备份」，再在好人卡的「导入聊天或备份」中单独选择这个 ZIP。核对数量后确认导入。角色卡和独立世界书会进入资料库，单聊和群聊会作为新会话加入。同一 ZIP 中有对应文件时，会话会带入原角色卡、该会话关联的世界书或群聊发言名单，并保留文字与回复版本。模型连接需要单独配置。 [SillyTavern 账户备份](https://docs.sillytavern.app/usage/user-settings/#account-management)
+想一次迁移多条酒馆会话，可以在 SillyTavern 打开「用户设置 → 账户 → 下载备份」，再在罗卡的「导入聊天或备份」中单独选择这个 ZIP。核对数量后确认导入。角色卡和独立世界书会进入资料库，单聊和群聊会作为新会话加入。同一 ZIP 中有对应文件时，会话会带入原角色卡、该会话关联的世界书或群聊发言名单，并保留文字与回复版本。模型连接需要单独配置。 [SillyTavern 账户备份](https://docs.sillytavern.app/usage/user-settings/#account-management)
 
 账户分配的标签也会合并到导入的角色卡中，已有标签和写法会保留。你可以在角色库里按这些标签搜索或筛选，也可以随角色卡导出或资料库备份一起带走。 [SillyTavern 角色标签映射](https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/tags.js#L613)
 
@@ -326,9 +326,9 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 导出会话或整库备份时，可以切换会话、查找已保存的消息，也可以写文字草稿。导出结束后可继续发送消息或修改已保存的内容。
 
-确认恢复好人卡整库备份或导入酒馆账户备份后，页面会显示已处理的会话和角色卡数。选择「在后台恢复」可继续浏览会话、查找消息和写草稿，点状态按钮可回到进度窗口。写入资料库前可以取消，已处理的内容会撤回，之后可以从同一份备份重试。恢复结束后可继续发送消息或修改已保存的内容。
+确认恢复罗卡整库备份或导入酒馆账户备份后，页面会显示已处理的会话和角色卡数。选择「在后台恢复」可继续浏览会话、查找消息和写草稿，点状态按钮可回到进度窗口。写入资料库前可以取消，已处理的内容会撤回，之后可以从同一份备份重试。恢复结束后可继续发送消息或修改已保存的内容。
 
-恢复新增会话后，点「查看会话」可按标题查找新副本，也能直接打开归档会话。重启好人卡前，可以从会话列表菜单重新打开「最近恢复的会话」。
+恢复新增会话后，点「查看会话」可按标题查找新副本，也能直接打开归档会话。重启罗卡前，可以从会话列表菜单重新打开「最近恢复的会话」。
 
 整库备份也包括已保存的世界书。同名但内容不同的书会编号保留。恢复已保存的世界书需要支持整库备份第 5 版的应用版本。
 
@@ -336,7 +336,7 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 「导入聊天或备份」也支持不超过 8 MB 的酒馆单聊及群聊 JSONL，会保留消息顺序和候选回复。想用角色卡续聊时，在「角色库」打开目标角色卡旁的菜单，选择「导入酒馆聊天」。也可以在角色会话中选「更多 → 导入与导出 → 导入酒馆聊天」。每份文件会用选中的角色卡生成一条新会话，以文件名作为标题。单独导入 JSONL 时会跳过系统消息和附件。
 
-如果酒馆已保存聊天摘要，从 JSONL 或账户 ZIP 导入后，可以在「更多 → 会话设置 → 会话记忆」中查看和编辑。好人卡会保留最多 4,000 字符，沿用文件里的摘要。 [SillyTavern 聊天摘要](https://docs.sillytavern.app/extensions/summarize/)
+如果酒馆已保存聊天摘要，从 JSONL 或账户 ZIP 导入后，可以在「更多 → 会话设置 → 会话记忆」中查看和编辑。罗卡会保留最多 4,000 字符，沿用文件里的摘要。 [SillyTavern 聊天摘要](https://docs.sillytavern.app/extensions/summarize/)
 
 群聊记录导入后会保留原来的发言人和选中的回复。可以直接阅读，也可以选一张角色卡接着聊。新回复使用选中的角色，模型请求里会标明历史发言人。[SillyTavern 聊天文件](https://docs.sillytavern.app/usage/core-concepts/chatfilemanagement/#export-as-jsonl)
 
@@ -364,9 +364,9 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 在文件选择器里可一次选择多份聊天文件，每份都会作为新会话导入。用「导入聊天或备份」混选单聊 ZIP 和 JSONL，或者用同一张角色卡导入多份 JSONL。结果会列出跳过的文件。整库 ZIP 可以单独打开，预览后再确认恢复。
 
-在 Android 文件管理器里，可以通过「打开方式」或系统分享，把好人卡 ZIP 备份或酒馆 JSONL 聊天交给「好人卡」。单个聊天会打开为新会话，整库 ZIP 沿用首页导入时的恢复流程。
+在 Android 文件管理器里，可以通过「打开方式」或系统分享，把罗卡 ZIP 备份或酒馆 JSONL 聊天交给「罗卡」。单个聊天会打开为新会话，整库 ZIP 沿用首页导入时的恢复流程。
 
-要把会话带回 SillyTavern，选择「更多 → 导入与导出 → 导出酒馆单聊」，再在 SillyTavern 中选择目标角色并导入 JSONL。文件包含消息正文、当前选中的回复和候选回复，沿用单聊格式，并在附加数据中保存历史署名。重新导入好人卡时会恢复这些署名。需要角色卡时，可以单独导出角色卡。[SillyTavern 聊天导入](https://github.com/SillyTavern/SillyTavern/blob/release/src/endpoints/chats.js)
+要把会话带回 SillyTavern，选择「更多 → 导入与导出 → 导出酒馆单聊」，再在 SillyTavern 中选择目标角色并导入 JSONL。文件包含消息正文、当前选中的回复和候选回复，沿用单聊格式，并在附加数据中保存历史署名。重新导入罗卡时会恢复这些署名。需要角色卡时，可以单独导出角色卡。[SillyTavern 聊天导入](https://github.com/SillyTavern/SillyTavern/blob/release/src/endpoints/chats.js)
 
 导出酒馆单聊或群聊时，可勾选「包含会话记忆」，让已保存的记忆在酒馆中作为摘要使用。每次导出默认不勾选。只有一条消息时，在酒馆新增第二条消息并重新打开会话后，就能读取摘要。 [SillyTavern 摘要保存方式](https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/extensions/memory/index.js)
 

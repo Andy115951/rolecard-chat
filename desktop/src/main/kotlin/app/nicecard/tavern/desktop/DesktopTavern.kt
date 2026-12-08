@@ -914,8 +914,8 @@ internal class DesktopTavern(
         if (files.isEmpty()) return null
         val error = if (readCharacterSource == null) {
             tr(
-                "Couldn’t import this file. Choose a NiceCard or SillyTavern backup ZIP, or a SillyTavern JSONL file up to 8 MB.",
-                "无法导入。请选择好人卡或酒馆的 ZIP 备份，或不超过 8 MB 的酒馆 JSONL 文件。",
+                "Couldn’t import this file. Choose a RoleCard Tavern or SillyTavern backup ZIP, or a SillyTavern JSONL file up to 8 MB.",
+                "无法导入。请选择罗卡或酒馆的 ZIP 备份，或不超过 8 MB 的酒馆 JSONL 文件。",
             )
         } else {
             sillyTavernHistoryImportError()

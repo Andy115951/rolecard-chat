@@ -9,8 +9,8 @@ const project = 'https://github.com/Andy115951/rolecard-chat'
 const copy = {
   zh: {
     lang: 'zh-CN', otherPath: 'en/', otherLabel: 'English', prefix: './',
-    product: '好人卡', subname: 'NiceCard Tavern', navLabel: '主导航', skip: '跳到内容',
-    features: '功能', get: '获取好人卡', github: 'GitHub 项目',
+    product: '罗卡', subname: 'RoleCard Tavern', navLabel: '主导航', skip: '跳到内容',
+    features: '功能', get: '获取罗卡', github: 'GitHub 项目',
     category: '本地角色聊天',
     line1: '开一段对话，', line2: '写一段故事。',
     intro: '导入角色卡进入一段故事，或从一句话开始自由聊天。接上自己的模型，聊天记录留在你的设备上。',
@@ -37,12 +37,12 @@ const copy = {
       ['聊天记录保存在哪里？', '聊天记录和草稿保存在设备上。生成回复时，应用会把请求所需的上下文发送给你配置的模型服务。官网的对话示例使用虚构内容。'],
     ],
     footer: '受 SillyTavern 启发的独立项目。',
-    description: '好人卡是适用于 Android 和 Apple 芯片 Mac 的本地角色聊天应用。支持角色卡、自由聊天和自选模型。',
+    description: '罗卡是适用于 Android 和 Apple 芯片 Mac 的本地角色聊天应用。支持角色卡、自由聊天和自选模型。',
   },
   en: {
     lang: 'en', otherPath: '../', otherLabel: '简体中文', prefix: '../',
-    product: 'NiceCard Tavern', subname: '好人卡', navLabel: 'Main navigation', skip: 'Skip to content',
-    features: 'Features', get: 'Get NiceCard Tavern', github: 'GitHub project',
+    product: 'RoleCard Tavern', subname: '罗卡', navLabel: 'Main navigation', skip: 'Skip to content',
+    features: 'Features', get: 'Get RoleCard Tavern', github: 'GitHub project',
     category: 'Local roleplay chat',
     line1: 'Start a chat.', line2: 'Write a story.',
     intro: 'Bring a character card or start with a line of your own. Connect a model you trust and keep your chat history on your device.',
@@ -69,7 +69,7 @@ const copy = {
       ['Where are my conversations stored?', 'Chats and drafts are stored on your device. When you ask for a reply, the app sends the context needed for that request to your configured model provider. This website uses fictional chats for its examples.'],
     ],
     footer: 'An independent project inspired by SillyTavern.',
-    description: 'NiceCard Tavern is a local-first roleplay chat app for Android and Apple silicon Macs, with character cards, free chat, and your choice of model.',
+    description: 'RoleCard Tavern is a local-first roleplay chat app for Android and Apple silicon Macs, with character cards, free chat, and your choice of model.',
   },
 }
 

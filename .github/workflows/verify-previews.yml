@@ -53,13 +53,13 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 1 -dname "CN=NiceCard CI Fixture"
           bash scripts/package-android-preview.sh "$fixture_dir/fixture.p12" ci-fixture \
             --no-daemon :app:assembleDebug :app:testDebugUnitTest
-          (cd .local/builds && shasum -a 256 -c nicecard-tavern-android-*-preview.apk.sha256)
+          (cd .local/builds && shasum -a 256 -c rolecard-tavern-android-*-preview.apk.sha256)
 
       - name: Prepare Android test download
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         run: |
           shopt -s nullglob
-          apks=(.local/builds/nicecard-tavern-android-*-preview.apk)
+          apks=(.local/builds/rolecard-tavern-android-*-preview.apk)
           if [[ "${#apks[@]}" != 1 ]]; then
             printf 'Expected exactly one verified Android preview APK.\n' >&2
             exit 1
@@ -72,7 +72,7 @@ jobs:
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: nicecard-android-test-${{ github.run_number }}-${{ github.run_attempt }}
+          name: rolecard-android-test-${{ github.run_number }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/nicecard-android-download/
           if-no-files-found: error
           compression-level: 0
@@ -100,7 +100,7 @@ jobs:
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         run: |
           shopt -s nullglob
-          dmgs=(.local/builds/macos-preview.*/nicecard-tavern-macos-*-arm64-preview.dmg)
+          dmgs=(.local/builds/macos-preview.*/rolecard-tavern-macos-*-arm64-preview.dmg)
           if [[ "${#dmgs[@]}" != 1 ]]; then
             printf 'Expected exactly one verified Apple silicon preview DMG.\n' >&2
             exit 1
@@ -114,7 +114,7 @@ jobs:
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: nicecard-macos-arm64-test-${{ github.run_number }}-${{ github.run_attempt }}
+          name: rolecard-macos-arm64-test-${{ github.run_number }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/nicecard-macos-download/
           if-no-files-found: error
           compression-level: 0

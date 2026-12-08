@@ -20,7 +20,7 @@ dependencies {
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }
 
-val desktopPackageName = "NiceCard Tavern"
+val desktopPackageName = "RoleCard Tavern"
 val niceCardBuild = providers.gradleProperty("niceCardBuild").get()
 
 compose.desktop {
