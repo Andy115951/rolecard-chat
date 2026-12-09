@@ -535,6 +535,7 @@ private fun TavernWindow(
     val matching = remember(conversations, messageMatches, term, searchScope) {
         conversations.filter { searchScope.matches(sessionTitle(it), term, it.id in messageMatches) }
     }
+    val filtering = searching || selectedGroup != null || draftsOnly
     val conversationList = key(term, searchScope, archivedOnly, selectedGroup, draftsOnly) { rememberLazyListState() }
     var showCreateCharacter by remember { mutableStateOf(false) }
     var restoredChatsOpen by remember { mutableStateOf(false) }
@@ -671,7 +672,7 @@ private fun TavernWindow(
             })
         }
         add(ConversationMenuAction(tr("Encrypted backups", "加密备份")) { localBackupsOpen = true })
-        if (state.sessions.any { it.isArchived == archivedOnly }) {
+        if (results?.isSuccess == true && matching.any { it.isArchived == archivedOnly }) {
             val title = if (archivedOnly) tr("Move chats to list", "批量移回") else tr("Archive chats", "批量归档")
             add(ConversationMenuAction(title) {
                 batchArchiveError = null
@@ -1198,10 +1199,11 @@ private fun TavernWindow(
         close = closeGroup,
     )
     batchArchiveDestination?.let { archived ->
+        val eligible = if (results?.isSuccess == true) matching else emptyList()
         ChatSelectionDialog(
-            chats = remember(state.sessions, archived) {
-                state.sessions.filter { it.isArchived != archived }.map {
-                    ChatSelectionItem(it.id.toString(), sessionTitle(it), it.updatedAt, it.isArchived)
+            chats = remember(eligible, archived) {
+                eligible.filter { it.isArchived != archived }.map {
+                    ChatSelectionItem(it.id.toString(), sessionTitle(it), it.updatedAt, it.isArchived, it.chatGroup)
                 }
             },
             labels = ChatSelectionLabels(
@@ -1215,6 +1217,8 @@ private fun TavernWindow(
                     else tr("Move to chats ($count)", "移回所选（$count）")
                 },
                 close = tr("Cancel", "取消"),
+                detail = tr("Showing chats from your current filters.", "仅显示符合当前筛选条件的会话。").takeIf { filtering },
+                selectResults = tr("Select all results", "全选当前结果"),
             ),
             applySelection = { ids ->
                 batchArchiveError = null
@@ -1228,7 +1232,9 @@ private fun TavernWindow(
             },
             close = { batchArchiveDestination = null },
             busy = state.busy,
-            error = batchArchiveError ?: state.feedback?.takeIf { it == archiveSelectedError() },
+            error = if (results?.isFailure == true) tr("Couldn’t search messages.", "无法搜索消息。")
+                else batchArchiveError ?: state.feedback?.takeIf { it == archiveSelectedError() },
+            loading = if (results == null) tr("Searching chats…", "正在搜索会话…") else null,
         )
     }
     if (localBackupsOpen) LocalBackupDialog(

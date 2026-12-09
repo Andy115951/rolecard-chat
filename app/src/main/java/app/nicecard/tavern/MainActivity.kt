@@ -1151,7 +1151,15 @@ private fun HomeScreen(
     val canExportLibrary = !emptyHome || state.hasSavedCharacters || state.savedUserRoles.isNotEmpty() ||
         state.hasSavedGenerationPresets || state.hasSavedWorldBooks || state.savedQuickPhrases.isNotEmpty() ||
         state.hasSavedOpeningTemplates
-    val canBatchArchive = state.conversations.any { it.isArchived == archivedOnly }
+    val fallback = stringResource(R.string.plain_chat)
+    val term = search.trim()
+    val searching = term.isNotEmpty()
+    val messageMatches = results?.getOrNull().orEmpty()
+    val matching = remember(conversations, messageMatches, term, searchScope, fallback) {
+        conversations.filter { searchScope.matches(it.title.ifBlank { fallback }, term, it.id in messageMatches) }
+    }
+    val filtering = searching || selectedGroup != null || draftsOnly
+    val canBatchArchive = results?.isSuccess == true && matching.any { it.isArchived == archivedOnly }
     val moreActions: @Composable () -> Unit = {
         ConversationOverflowMenu(
             description = stringResource(R.string.conversation_list_actions),
@@ -1277,13 +1285,6 @@ private fun HomeScreen(
                 moreActions()
             }
         } else {
-            val fallback = stringResource(R.string.plain_chat)
-            val term = search.trim()
-            val searching = term.isNotEmpty()
-            val messageMatches = results?.getOrNull().orEmpty()
-            val matching = remember(conversations, messageMatches, term, searchScope, fallback) {
-                conversations.filter { searchScope.matches(it.title.ifBlank { fallback }, term, it.id in messageMatches) }
-            }
             val compactHeight = LocalConfiguration.current.screenHeightDp.dp < CompactChatHeight
             val actions: @Composable (Modifier) -> Unit = { modifier ->
                 Row(
@@ -1433,11 +1434,11 @@ private fun HomeScreen(
         }
     }
     batchArchiveDestination?.let { archived ->
-        val fallback = stringResource(R.string.plain_chat)
+        val eligible = if (results?.isSuccess == true) matching else emptyList()
         ChatSelectionDialog(
-            chats = remember(state.conversations, archived, fallback) {
-                state.conversations.filter { it.isArchived != archived }.map {
-                    ChatSelectionItem(it.id, it.title.ifBlank { fallback }, it.updatedAt, it.isArchived)
+            chats = remember(eligible, archived, fallback) {
+                eligible.filter { it.isArchived != archived }.map {
+                    ChatSelectionItem(it.id, it.title.ifBlank { fallback }, it.updatedAt, it.isArchived, it.chatGroup)
                 }
             },
             labels = ChatSelectionLabels(
@@ -1448,11 +1449,18 @@ private fun HomeScreen(
                 archived = stringResource(R.string.view_archived),
                 action = { count -> stringResource(if (archived) R.string.archive_selected else R.string.restore_selected, count) },
                 close = stringResource(R.string.cancel),
+                detail = stringResource(R.string.archive_filtered_chats).takeIf { filtering },
+                selectResults = stringResource(R.string.select_all_results),
             ),
             applySelection = { ids -> tavern.archiveSelected(ids, archived) { batchArchiveDestination = null } },
             close = { batchArchiveDestination = null },
             busy = state.working,
-            error = state.error?.takeIf { it == R.string.error_move_selected_chats }?.let { stringResource(it) },
+            error = when {
+                results?.isFailure == true -> stringResource(R.string.error_search_chats)
+                state.error == R.string.error_move_selected_chats -> stringResource(R.string.error_move_selected_chats)
+                else -> null
+            },
+            loading = if (results == null) stringResource(R.string.searching_chats) else null,
         )
     }
     if (localBackupsOpen) LocalBackupDialog(
@@ -3596,7 +3604,7 @@ private fun ConversationScreen(
             search = stringResource(R.string.search_messages),
             clearSearch = stringResource(R.string.clear_search),
             noMatches = stringResource(R.string.no_matching_messages),
-            selectResults = stringResource(R.string.select_message_search_results),
+            selectResults = stringResource(R.string.select_all_results),
             clearSelection = stringResource(R.string.clear_message_selection),
             image = stringResource(R.string.chat_image),
             back = stringResource(R.string.back),

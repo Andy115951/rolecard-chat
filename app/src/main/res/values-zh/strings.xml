@@ -515,7 +515,7 @@
     <string name="unarchive_chat">移回会话列表</string>
     <string name="delete_chat">永久删除</string>
     <string name="delete_selected_messages">批量删除消息</string>
-    <string name="select_message_search_results">全选当前结果</string>
+    <string name="select_all_results">全选当前结果</string>
     <string name="clear_message_selection">清空选择</string>
     <string name="review_message_deletion">删除所选（%1$d）</string>
     <string name="confirm_delete_selected_messages">删除所选消息？</string>
@@ -534,6 +534,8 @@
     <string name="error_delete_chat">无法删除此会话。</string>
     <string name="view_archived">已归档</string>
     <string name="view_chats">会话列表</string>
+    <string name="archive_filtered_chats">仅显示符合当前筛选条件的会话。</string>
+    <string name="searching_chats">正在搜索会话…</string>
     <string name="archive_chats">批量归档</string>
     <string name="restore_chats">批量移回</string>
     <string name="archive_selected">归档所选（%1$d）</string>

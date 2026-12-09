@@ -518,7 +518,7 @@
     <string name="unarchive_chat">Move to chats</string>
     <string name="delete_chat">Delete permanently</string>
     <string name="delete_selected_messages">Delete multiple messages</string>
-    <string name="select_message_search_results">Select all results</string>
+    <string name="select_all_results">Select all results</string>
     <string name="clear_message_selection">Clear selection</string>
     <string name="review_message_deletion">Delete selected (%1$d)</string>
     <string name="confirm_delete_selected_messages">Delete the selected messages?</string>
@@ -537,6 +537,8 @@
     <string name="error_delete_chat">Couldn’t delete this chat.</string>
     <string name="view_archived">Archived</string>
     <string name="view_chats">Chats</string>
+    <string name="archive_filtered_chats">Showing chats from your current filters.</string>
+    <string name="searching_chats">Searching chats…</string>
     <string name="archive_chats">Archive chats</string>
     <string name="restore_chats">Move chats to list</string>
     <string name="archive_selected">Archive selected (%1$d)</string>

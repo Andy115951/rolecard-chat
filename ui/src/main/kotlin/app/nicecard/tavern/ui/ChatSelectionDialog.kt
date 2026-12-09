@@ -54,6 +54,7 @@ internal data class ChatSelectionLabels(
     val action: @Composable (Int) -> String,
     val close: String,
     val detail: String? = null,
+    val selectResults: String? = null,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -71,6 +72,7 @@ internal fun ChatSelectionDialog(
     var query by rememberSaveable { mutableStateOf("") }
     val term = query.trim()
     val visibleChats = remember(chats, term) { chats.filter { it.title.contains(term, ignoreCase = true) } }
+    val visibleIds = remember(visibleChats) { visibleChats.map { it.id } }
     val selected = remember(chats, selectedIds) { selectedIds.toSet().intersect(chats.map { it.id }.toSet()) }
     val dates = remember(labels.title) { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
     BasicAlertDialog(
@@ -107,6 +109,15 @@ internal fun ChatSelectionDialog(
                     }
                     item {
                         ConversationSearchField(query, { query = it }, labels.search, labels.clear)
+                    }
+                    labels.selectResults?.takeIf { visibleIds.isNotEmpty() }?.let { selectResults ->
+                        item {
+                            TextButton(
+                                onClick = { selectedIds = ArrayList(selected + visibleIds) },
+                                enabled = !busy && visibleIds.any { it !in selected },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) { Text(selectResults) }
+                        }
                     }
                     if (visibleChats.isEmpty()) item { Text(labels.noMatches) }
                     items(visibleChats, key = { it.id }) { chat ->
