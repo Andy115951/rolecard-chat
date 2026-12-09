@@ -2,9 +2,11 @@ package app.nicecard.tavern.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -163,30 +165,33 @@ internal fun ChatHistory(
             state.requestScrollToItem(0)
         }
     }
-    Box(modifier) {
-        CompositionLocalProvider(
-            LocalChatMarkdownCache provides markdown,
-            LocalChatThumbnailCache provides thumbnails,
-        ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                state = state,
-                reverseLayout = true,
-                verticalArrangement = verticalArrangement,
-            ) {
-                // Keep the newest edge anchored as the streaming row is replaced by a saved reply.
-                item(key = "latest-edge") { Spacer(Modifier.height(4.dp)) }
-                content()
-            }
-        }
+    Column(modifier) {
         if (readingLocationActions != null) {
-            ReadingLocationBar(readingLocationActions, Modifier.align(Alignment.BottomCenter).padding(8.dp))
-        } else if (showJumpToLatest && state.canScrollBackward) {
-            FilledTonalButton(
-                onClick = { scope.launch { state.scrollToItem(0) } },
-                modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp).heightIn(min = 48.dp),
+            ReadingLocationBar(readingLocationActions, Modifier.fillMaxWidth().padding(bottom = 4.dp))
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            CompositionLocalProvider(
+                LocalChatMarkdownCache provides markdown,
+                LocalChatThumbnailCache provides thumbnails,
             ) {
-                Text(jumpLabel)
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    state = state,
+                    reverseLayout = true,
+                    verticalArrangement = verticalArrangement,
+                ) {
+                    // Keep the newest edge anchored as the streaming row is replaced by a saved reply.
+                    item(key = "latest-edge") { Spacer(Modifier.height(4.dp)) }
+                    content()
+                }
+            }
+            if (readingLocationActions == null && showJumpToLatest && state.canScrollBackward) {
+                FilledTonalButton(
+                    onClick = { scope.launch { state.scrollToItem(0) } },
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp).heightIn(min = 48.dp),
+                ) {
+                    Text(jumpLabel)
+                }
             }
         }
     }
@@ -198,7 +203,6 @@ private fun ReadingLocationBar(actions: ReadingLocationActions, modifier: Modifi
         modifier,
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shadowElevation = 3.dp,
     ) {
         FlowRow(
             Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
