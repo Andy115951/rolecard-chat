@@ -1015,6 +1015,7 @@
     <string name="reading_save">保存</string>
     <string name="reading_save_error">无法保存阅读设置，请重试。</string>
     <string name="opening_templates">开局模板</string>
+    <string name="start_from_opening_template">从模板开聊</string>
     <string name="save_opening_template">保存为开局模板</string>
     <string name="opening_template_name">模板名称</string>
     <string name="opening_template_hint">保存这套会话设置，下次开聊时复用。</string>

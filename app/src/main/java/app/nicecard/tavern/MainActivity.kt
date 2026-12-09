@@ -1220,7 +1220,6 @@ private fun HomeScreen(
                     freeSetupOpen = true
                 })
                 add(ConversationMenuAction(stringResource(R.string.new_group_chat), showNewGroup))
-                add(ConversationMenuAction(stringResource(R.string.opening_templates)) { templatesOpen = true })
                 add(ConversationMenuAction(stringResource(R.string.create_character), createCharacter))
                 if (!emptyHome) {
                     add(ConversationMenuAction(stringResource(R.string.import_card), pickCard))
@@ -1246,6 +1245,15 @@ private fun HomeScreen(
             enabled = interactive,
             modifier = Modifier.heightIn(min = 48.dp),
         ) { Text(stringResource(R.string.character_library)) }
+    }
+    val startWithTemplate: @Composable (Modifier) -> Unit = { modifier ->
+        if (state.hasSavedOpeningTemplates) {
+            TextButton(
+                onClick = { templatesOpen = true },
+                enabled = interactive,
+                modifier = modifier.heightIn(min = 48.dp),
+            ) { Text(stringResource(R.string.start_from_opening_template)) }
+        }
     }
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -1317,6 +1325,7 @@ private fun HomeScreen(
                         enabled = interactive,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     ) { Text(stringResource(R.string.new_chat)) }
+                    startWithTemplate(Modifier.fillMaxWidth())
                     OutlinedButton(
                         onClick = pickCard,
                         enabled = interactive,
@@ -1336,19 +1345,22 @@ private fun HomeScreen(
         } else {
             val compactHeight = LocalConfiguration.current.screenHeightDp.dp < CompactChatHeight
             val actions: @Composable (Modifier) -> Unit = { modifier ->
-                Row(
-                    modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Button(
-                        onClick = tavern::startPlainChat,
-                        enabled = interactive,
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp),
-                    ) { Text(stringResource(R.string.new_chat)) }
-                    characters()
-                    moreActions()
+                Column(modifier.fillMaxWidth()) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Button(
+                            onClick = tavern::startPlainChat,
+                            enabled = interactive,
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp),
+                        ) { Text(stringResource(R.string.new_chat)) }
+                        characters()
+                        moreActions()
+                    }
+                    startWithTemplate(Modifier)
                 }
             }
             if (!compactHeight) actions(Modifier.padding(horizontal = 24.dp).padding(top = 8.dp))

@@ -658,7 +658,6 @@ private fun TavernWindow(
             tavern.chooseFreeOpeningSettings(null)
             freeSetupOpen = true
         })
-        add(ConversationMenuAction(tr("Opening templates", "开局模板")) { templatesOpen = true })
         add(ConversationMenuAction(tr("New group chat", "新建群聊")) {
             tavern.chooseGroupOpeningSettings(null)
             newGroupOpen = true
@@ -868,6 +867,13 @@ private fun TavernWindow(
                             },
                             close = { characterLibraryOpen = false },
                         )
+                    }
+                    if (state.hasSavedOpeningTemplates) {
+                        TextButton(
+                            onClick = { templatesOpen = true },
+                            enabled = interactive,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(tr("Start from a template", "从模板开聊")) }
                     }
                     if (emptyHome) {
                         OutlinedButton(

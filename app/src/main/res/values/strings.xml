@@ -1020,6 +1020,7 @@
     <string name="reading_save">Save</string>
     <string name="reading_save_error">Couldn’t save reading settings. Try again.</string>
     <string name="opening_templates">Opening templates</string>
+    <string name="start_from_opening_template">Start from a template</string>
     <string name="save_opening_template">Save as opening template</string>
     <string name="opening_template_name">Template name</string>
     <string name="opening_template_hint">Reuse this chat’s setup when starting another story.</string>
