@@ -86,6 +86,7 @@ internal fun ChatHistory(
     verticalArrangement: Arrangement.Vertical,
     modifier: Modifier = Modifier,
     showJumpToLatest: Boolean = true,
+    searchingMessages: Boolean = false,
     latestReplyKey: Number? = null,
     content: LazyListScope.() -> Unit,
 ) {
@@ -95,8 +96,8 @@ internal fun ChatHistory(
     val currentMessageCount by rememberUpdatedState(messageCount)
     val currentReplyKey by rememberUpdatedState(latestReplyKey)
     val savePosition by rememberUpdatedState(saveReadingPosition)
-    LaunchedEffect(state, recordReadingPosition) {
-        if (!recordReadingPosition) return@LaunchedEffect
+    LaunchedEffect(state, recordReadingPosition, searchingMessages) {
+        if (!recordReadingPosition || searchingMessages) return@LaunchedEffect
         snapshotFlow {
             if (state.isScrollInProgress) return@snapshotFlow null
             val first = state.firstVisibleItem() ?: return@snapshotFlow null

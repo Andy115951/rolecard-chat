@@ -1888,6 +1888,7 @@ private fun ConversationScreen(
     var searching by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var searchQuery by rememberSaveable(chat.conversation.id) { mutableStateOf("") }
     var activeSearch by rememberSaveable(chat.conversation.id) { mutableStateOf("") }
+    var searchStartedAtLatest by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var readingBeforeSearch by rememberSaveable(chat.conversation.id) { mutableStateOf<String?>(null) }
     var highlightedMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     val generating = state.replyingHere
@@ -1909,6 +1910,7 @@ private fun ConversationScreen(
             messageList.scrollToItem(chat.messages.lastIndex - index + bottomItems)
             readingBeforeSearch = null
             activeSearch = ""
+            searchStartedAtLatest = false
             highlightedMessageId = messageId
         }
         tavern.clearOpeningMessage(chat.conversation.id, messageId)
@@ -1968,6 +1970,7 @@ private fun ConversationScreen(
     }
     fun closeChatSearch() {
         activeSearch = ""
+        searchStartedAtLatest = false
         highlightedMessageId = null
         readingBeforeSearch = null
     }
@@ -1975,16 +1978,31 @@ private fun ConversationScreen(
     val returnMessageIndex = remember(returnPosition, chat.messages) {
         returnPosition?.let { position -> chat.messages.indexOfFirst { it.id == position.messageKey } } ?: -1
     }
-    val returnToReading = if (activeSearch.isNotEmpty() && returnPosition != null && returnMessageIndex >= 0) {
-        ReadingPositionAction(stringResource(R.string.return_to_reading_position)) {
+    fun returnFromSearch(index: Int, offset: Int = 0) {
+        pendingReveal = null
+        scope.launch {
+            messageList.scrollToItem(index, offset)
             closeChatSearch()
-            pendingReveal = null
-            messageList.requestScrollToItem(chat.messages.lastIndex - returnMessageIndex + bottomItems, returnPosition.scrollOffset)
         }
-    } else null
+    }
+    val returnToReading = when {
+        activeSearch.isEmpty() -> null
+        searchStartedAtLatest -> ReadingPositionAction(stringResource(R.string.back_to_latest_after_search)) {
+            returnFromSearch(0)
+        }
+        returnPosition != null && returnMessageIndex >= 0 -> ReadingPositionAction(stringResource(R.string.return_to_reading_position)) {
+            returnFromSearch(chat.messages.lastIndex - returnMessageIndex + bottomItems, returnPosition.scrollOffset)
+        }
+        else -> null
+    }
     fun openChatSearch() {
         if (activeSearch.isEmpty()) {
-            readingBeforeSearch = messageList.captureReadingPosition(chat.messages.size)?.encode()
+            searchStartedAtLatest = !messageList.canScrollBackward
+            val position = messageList.captureReadingPosition(chat.messages.size)
+            readingBeforeSearch = position?.encode()
+            if (searchStartedAtLatest || position != null) {
+                tavern.rememberReadingPosition(chat.conversation.id, position)
+            }
         } else {
             searchQuery = activeSearch
         }
@@ -2181,6 +2199,7 @@ private fun ConversationScreen(
                 matches = searchMatches.takeUnless { searching },
                 selectedPosition = selectedPosition,
                 canJumpToLatest = messageList.canScrollBackward,
+                showJumpToLatest = !searchStartedAtLatest,
                 readingPositionAction = returnToReading,
                 labels = ChatSearchNavigationLabels(
                     edit = stringResource(R.string.edit_chat_search),
@@ -2202,6 +2221,7 @@ private fun ConversationScreen(
             sendingOrReplying = generating || state.committingMessage,
             messageCount = chat.messages.size,
             recordReadingPosition = !state.working,
+            searchingMessages = searching || activeSearch.isNotEmpty(),
             saveReadingPosition = { tavern.rememberReadingPosition(chat.conversation.id, it) },
             jumpLabel = stringResource(R.string.jump_to_latest),
             verticalArrangement = Arrangement.spacedBy(12.dp),

@@ -325,6 +325,7 @@ class ChatHistoryTest {
         val list = LazyListState(firstVisibleItemIndex = 20)
         var partial by mutableStateOf<String?>(null)
         var messageCount by mutableStateOf(50)
+        var searchingMessages by mutableStateOf(false)
         var savedPosition: ChatReadingPosition? = null
         val scene = ImageComposeScene(400, 600, coroutineContext = Dispatchers.Unconfined) {
             val count = messageCount
@@ -334,6 +335,7 @@ class ChatHistoryTest {
                     sendingOrReplying = partial != null,
                     messageCount = count,
                     recordReadingPosition = true,
+                    searchingMessages = searchingMessages,
                     saveReadingPosition = { savedPosition = it },
                     jumpLabel = "Jump to latest",
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -391,15 +393,34 @@ class ChatHistoryTest {
             list.requestScrollToItem(18, 12)
             draw()
             val beforeSearch = requireNotNull(list.captureReadingPosition(messageCount))
+            searchingMessages = true
+            draw()
             list.requestScrollToItem(32)
             draw()
             assertTrue((firstVisibleMessage() as Int).toLong() != beforeSearch.messageKey)
+            assertEquals(beforeSearch, savedPosition)
             messageCount++
             draw()
+            assertEquals(beforeSearch, savedPosition)
+
             list.requestScrollToItem(messageCount - beforeSearch.messageKey.toInt(), beforeSearch.scrollOffset)
+            draw()
+            searchingMessages = false
             draw()
             assertEquals(beforeSearch.messageKey, (firstVisibleMessage() as Int).toLong())
             assertEquals(beforeSearch.scrollOffset, list.firstVisibleItemScrollOffset)
+            assertEquals(beforeSearch.copy(messageCount = messageCount), savedPosition)
+
+            searchingMessages = true
+            draw()
+            list.requestScrollToItem(23)
+            draw()
+            val selected = requireNotNull(list.captureReadingPosition(messageCount))
+            assertTrue(selected.messageKey != beforeSearch.messageKey)
+            assertEquals(beforeSearch.messageKey, savedPosition?.messageKey)
+            searchingMessages = false
+            draw()
+            assertEquals(selected, savedPosition)
         } finally {
             scene.close()
         }

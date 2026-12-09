@@ -178,6 +178,7 @@ internal fun ChatSearchNavigation(
     matches: List<ChatMessageMatch>?,
     selectedPosition: Int,
     canJumpToLatest: Boolean,
+    showJumpToLatest: Boolean,
     readingPositionAction: ReadingPositionAction?,
     labels: ChatSearchNavigationLabels,
     edit: () -> Unit,
@@ -213,7 +214,7 @@ internal fun ChatSearchNavigation(
             ChatSearchNavigationButton("↓", labels.newer, enabled = newer != null) {
                 newer?.let { select(it.messageIndex) }
             }
-            ChatSearchNavigationButton("⤓", labels.latest, enabled = canJumpToLatest, onClick = jumpToLatest)
+            if (showJumpToLatest) ChatSearchNavigationButton("⤓", labels.latest, enabled = canJumpToLatest, onClick = jumpToLatest)
             ChatSearchNavigationButton("×", labels.close, onClick = close)
         }
         readingPositionAction?.let { action ->

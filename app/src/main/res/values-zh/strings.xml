@@ -113,6 +113,7 @@
     <string name="search_messages">关键词</string>
     <string name="jump_to_latest">回到最新消息</string>
     <string name="return_to_reading_position">回到原阅读位置</string>
+    <string name="back_to_latest_after_search">回到最新消息</string>
     <string name="edit_chat_search">修改搜索</string>
     <string name="older_search_match">较早的匹配</string>
     <string name="newer_search_match">较新的匹配</string>
