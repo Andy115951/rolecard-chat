@@ -157,6 +157,7 @@ import app.nicecard.tavern.ui.BackupLibraryItems
 import app.nicecard.tavern.ui.BackupVersionExport
 import app.nicecard.tavern.ui.FileProgressLabel
 import app.nicecard.tavern.ui.LibraryExportLabels
+import app.nicecard.tavern.ui.LibraryExportRequest
 import app.nicecard.tavern.ui.LibraryRestoreDialog
 import app.nicecard.tavern.ui.LocalBackupDialog
 import app.nicecard.tavern.ui.LocalBackupLabels
@@ -614,11 +615,16 @@ private fun Tavern(
     }
     var libraryExportIds by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
     var libraryExportDrafts by rememberSaveable { mutableStateOf(false) }
+    var libraryExportItemsOnly by rememberSaveable { mutableStateOf(false) }
     val createLibrary = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         val chatIds = libraryExportIds
+        val includeDrafts = libraryExportDrafts
+        val itemsOnly = libraryExportItemsOnly
         libraryExportIds = null
+        libraryExportDrafts = false
+        libraryExportItemsOnly = false
         if (uri != null && chatIds != null) {
-            tavern.exportLibrary(uri, chatIds.takeIf { it.isNotEmpty() }?.toSet(), libraryExportDrafts)
+            tavern.exportLibrary(uri, chatIds.takeIf { it.isNotEmpty() }?.toSet(), includeDrafts, itemsOnly)
         }
     }
     var backupExportSourceId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -783,10 +789,11 @@ private fun Tavern(
                 pickCard = { picker.launch(cardTypes) },
                 pickHistory = { pickHistory() },
                 openRestoredChats = ({ restoredChatsOpen = true }).takeIf { restoredChats.isNotEmpty() },
-                exportLibrary = { chatIds, includeDrafts ->
-                    libraryExportIds = ArrayList(chatIds.orEmpty())
-                    libraryExportDrafts = includeDrafts
-                    createLibrary.launch(if (chatIds == null) "nicecard-library.zip" else "nicecard-selected-chats.zip")
+                exportLibrary = { request ->
+                    libraryExportIds = ArrayList(request.chatIds.orEmpty())
+                    libraryExportDrafts = request.includeDrafts
+                    libraryExportItemsOnly = request.libraryItemsOnly
+                    createLibrary.launch(request.filename)
                 },
                 pickLibraryCard = { libraryPicker.launch(cardTypes) },
                 pickLibraryHistory = { character -> pickHistory(character.source?.id, character.id) },
@@ -1194,7 +1201,7 @@ private fun HomeScreen(
     pickCard: () -> Unit,
     pickHistory: () -> Unit,
     openRestoredChats: (() -> Unit)?,
-    exportLibrary: (List<String>?, Boolean) -> Unit,
+    exportLibrary: (LibraryExportRequest) -> Unit,
     pickLibraryCard: () -> Unit,
     pickLibraryHistory: (LibraryCharacter<Conversation>) -> Unit,
     exportLibraryCard: (LibraryCharacter<Conversation>) -> Unit,
@@ -1227,7 +1234,7 @@ private fun HomeScreen(
     var batchArchiveDestination by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val interactive = state.canModifyChats
     val emptyHome = state.conversations.isEmpty()
-    val canExportLibrary = !emptyHome || state.hasSavedCharacters || state.savedUserRoles.isNotEmpty() ||
+    val hasLibraryItems = state.hasSavedCharacters || state.savedUserRoles.isNotEmpty() ||
         state.hasSavedGenerationPresets || state.hasSavedWorldBooks || state.savedQuickPhrases.isNotEmpty() ||
         state.hasSavedOpeningTemplates
     val fallback = stringResource(R.string.plain_chat)
@@ -1259,8 +1266,8 @@ private fun HomeScreen(
                     add(ConversationMenuAction(stringResource(R.string.library_restored_chats), it))
                 }
                 add(ConversationMenuAction(stringResource(R.string.saved_world_books)) { savedWorldBooksOpen = true })
-                if (canExportLibrary) add(ConversationMenuAction(stringResource(R.string.export_library)) {
-                    if (emptyHome) exportLibrary(null, false) else libraryExportOpen = true
+                if (!emptyHome || hasLibraryItems) add(ConversationMenuAction(stringResource(R.string.export_library)) {
+                    if (emptyHome) exportLibrary(LibraryExportRequest(libraryItemsOnly = true)) else libraryExportOpen = true
                 })
                 add(ConversationMenuAction(stringResource(R.string.local_backup_title)) { localBackupsOpen = true })
                 if (canBatchArchive) add(ConversationMenuAction(
@@ -1575,6 +1582,7 @@ private fun HomeScreen(
             labels = LibraryExportLabels(
                 title = stringResource(R.string.export_library),
                 full = stringResource(R.string.export_full_library),
+                itemsOnly = if (hasLibraryItems) stringResource(R.string.export_only_library_items) else null,
                 choose = stringResource(R.string.choose_chats_to_export),
                 selected = { count -> stringResource(R.string.export_selected_chats, count) },
                 search = stringResource(R.string.search_chat_titles),
@@ -1585,9 +1593,9 @@ private fun HomeScreen(
                 back = stringResource(R.string.back),
                 includeDrafts = if (state.draftChats.isEmpty()) null else stringResource(R.string.include_unsent_drafts),
             ),
-            export = { ids, includeDrafts ->
+            export = { request ->
                 libraryExportOpen = false
-                exportLibrary(ids, includeDrafts)
+                exportLibrary(request)
             },
             close = { libraryExportOpen = false },
         )

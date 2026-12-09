@@ -197,6 +197,7 @@ import app.nicecard.tavern.LibraryBackupOverview
 import app.nicecard.tavern.LibraryItemKind
 import app.nicecard.tavern.ui.FileProgressLabel
 import app.nicecard.tavern.ui.LibraryExportLabels
+import app.nicecard.tavern.ui.LibraryExportRequest
 import app.nicecard.tavern.ui.LibraryRestoreDialog
 import app.nicecard.tavern.ui.LocalBackupDialog
 import app.nicecard.tavern.ui.LocalBackupLabels
@@ -606,11 +607,15 @@ private fun TavernWindow(
             )
         }
     }
-    fun exportLibrary(chatIds: List<String>?, includeDrafts: Boolean = false) {
+    fun exportLibrary(request: LibraryExportRequest) {
         libraryExportOpen = false
-        val filename = if (chatIds == null) "nicecard-library.zip" else "nicecard-selected-chats.zip"
-        chooseFile(tr("Export library backup", "导出资料库备份"), backupFileFilter(), filename)?.let { path ->
-            tavern.exportLibrary(path, chatIds?.map(UUID::fromString)?.toSet(), includeDrafts)
+        chooseFile(tr("Export library backup", "导出资料库备份"), backupFileFilter(), request.filename)?.let { path ->
+            tavern.exportLibrary(
+                path,
+                request.chatIds?.map(UUID::fromString)?.toSet(),
+                request.includeDrafts,
+                request.libraryItemsOnly,
+            )
         }
     }
     val interactive = state.canModifyChats
@@ -640,6 +645,9 @@ private fun TavernWindow(
     val startChat: () -> Unit = { showNewChat(); tavern.newChat() }
     var templatesOpen by remember { mutableStateOf(false) }
     val emptyHome = state.sessions.isEmpty()
+    val hasLibraryItems = state.hasSavedCharacters || state.savedUserRoles.isNotEmpty() ||
+        state.hasSavedGenerationPresets || state.hasSavedWorldBooks || state.savedQuickPhrases.isNotEmpty() ||
+        state.hasSavedOpeningTemplates
     val importCard = ConversationMenuAction(tr("Import character card", "导入角色卡")) {
         chooseFile(tr("Import character card", "导入角色卡"), characterCardFilter())?.let {
             showNewChat()
@@ -673,12 +681,9 @@ private fun TavernWindow(
         }
         if (restoredChats.isNotEmpty()) add(ConversationMenuAction(restoredChatsTitle) { restoredChatsOpen = true })
         add(ConversationMenuAction(tr("Saved world books", "已保存的世界书")) { savedWorldBooksOpen = true })
-        if (state.sessions.isNotEmpty() || state.hasSavedCharacters || state.savedUserRoles.isNotEmpty() ||
-            state.hasSavedGenerationPresets || state.hasSavedWorldBooks || state.savedQuickPhrases.isNotEmpty() ||
-            state.hasSavedOpeningTemplates
-        ) {
+        if (!emptyHome || hasLibraryItems) {
             add(ConversationMenuAction(tr("Export library backup", "导出资料库备份")) {
-                if (state.sessions.isEmpty()) exportLibrary(null) else libraryExportOpen = true
+                if (emptyHome) exportLibrary(LibraryExportRequest(libraryItemsOnly = true)) else libraryExportOpen = true
             })
         }
         add(ConversationMenuAction(tr("Encrypted backups", "加密备份")) { localBackupsOpen = true })
@@ -1280,6 +1285,7 @@ private fun TavernWindow(
             labels = LibraryExportLabels(
                 title = tr("Export library backup", "导出资料库备份"),
                 full = tr("Export entire library", "导出整个资料库"),
+                itemsOnly = tr("Export library items only", "仅导出资料").takeIf { hasLibraryItems },
                 choose = tr("Choose chats to export", "选择要导出的会话"),
                 selected = { count -> tr("Export selected ($count)", "导出所选（$count）") },
                 search = tr("Search chat titles", "搜索会话标题"),

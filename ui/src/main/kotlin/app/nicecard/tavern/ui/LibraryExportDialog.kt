@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -24,10 +26,23 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
+internal data class LibraryExportRequest(
+    val chatIds: List<String>? = null,
+    val includeDrafts: Boolean = false,
+    val libraryItemsOnly: Boolean = false,
+) {
+    val filename: String get() = when {
+        libraryItemsOnly -> "nicecard-library-items.zip"
+        chatIds != null -> "nicecard-selected-chats.zip"
+        else -> "nicecard-library.zip"
+    }
+}
+
 internal data class LibraryExportLabels(
     val title: String,
     val choose: String,
     val full: String,
+    val itemsOnly: String?,
     val selected: @Composable (Int) -> String,
     val search: String,
     val clear: String,
@@ -42,7 +57,7 @@ internal data class LibraryExportLabels(
 internal fun LibraryExportDialog(
     chats: List<ChatSelectionItem>,
     labels: LibraryExportLabels,
-    export: (List<String>?, Boolean) -> Unit,
+    export: (LibraryExportRequest) -> Unit,
     close: () -> Unit,
 ) {
     var choosingChats by rememberSaveable { mutableStateOf(false) }
@@ -55,16 +70,22 @@ internal fun LibraryExportDialog(
             onDismissRequest = close,
             title = { Text(labels.title) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     labels.includeDrafts?.let { ExportCheckbox(it, includeDrafts) { includeDrafts = it } }
                     TextButton(
-                        onClick = { export(null, exportDrafts) },
+                        onClick = { export(LibraryExportRequest(includeDrafts = exportDrafts)) },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     ) { Text(labels.full) }
                     TextButton(
                         onClick = { choosingChats = true },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     ) { Text(labels.choose) }
+                    labels.itemsOnly?.let { label ->
+                        TextButton(
+                            onClick = { export(LibraryExportRequest(libraryItemsOnly = true)) },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) { Text(label) }
+                    }
                 }
             },
             confirmButton = {
@@ -86,7 +107,7 @@ internal fun LibraryExportDialog(
                 action = labels.selected,
                 close = labels.back,
             ),
-            applySelection = { export(it, exportDrafts) },
+            applySelection = { export(LibraryExportRequest(chatIds = it, includeDrafts = exportDrafts)) },
             close = { choosingChats = false },
         )
     }

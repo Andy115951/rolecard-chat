@@ -382,6 +382,8 @@ Choose **More → Import and export → Export HTML (with images)** to save one 
 
 Choose **Export library backup → Export entire library** to save chats, independently saved cards, reusable roles, and generation presets in one ZIP. On another device, open it with **Import chat or backup**, review what is included, and choose **Restore**. Chats restore as new copies with their pinned status, archive status, and activity time. Saved cards, roles, and presets merge into the existing library. Identical copies are kept once. Presets with the same name and different settings get numbered names. A backup that includes presets requires a build with library format version 4 support. **Include unsent drafts and images** also works for full-library and selected-chat ZIPs.
 
+To move your reusable library without chat history, choose **Export library backup → Export library items only**. The ZIP contains saved character cards, world books, opening templates, roles, generation presets, and quick phrases. Open it with **Import chat or backup**, review the contents, and choose **Restore library items**.
+
 In a ZIP or encrypted backup preview, choose **View library items** to search for independently saved cards, world books, opening templates, roles, generation presets, and quick phrases. Choose **Back** to return to the restore options. If the file changes after you review it, open the backup again to review the new contents.
 
 You can switch chats, search saved messages, and write text drafts while RoleCard Tavern exports a chat or a library backup. Send messages and edit saved content after the export finishes.

@@ -129,7 +129,7 @@ internal data class PendingLibraryRestore(
     val migration: PreparedSillyTavernBackup? = null,
     val localVersion: LocalBackupVersion? = null,
     val selection: LibraryRestoreSelection? = null,
-    val libraryItemsOnly: Boolean = false,
+    val libraryItemsOnly: Boolean = migration == null && overview.chatCount == 0 && overview.hasLibraryItems,
     val selectionSourceId: String = UUID.randomUUID().toString(),
     val itemInventory: LibraryItemInventory? = null,
 ) {
@@ -1285,13 +1285,21 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
-    fun exportLibrary(uri: Uri, chatIds: Set<String>?, includeDrafts: Boolean = false) = exportWork(R.string.backup_exported) {
+    fun exportLibrary(
+        uri: Uri,
+        chatIds: Set<String>?,
+        includeDrafts: Boolean = false,
+        libraryItemsOnly: Boolean = false,
+    ) = exportWork(if (libraryItemsOnly) R.string.library_items_exported else R.string.backup_exported) {
         val staged = File.createTempFile("nicecard-library-", ".zip", app.cacheDir)
         try {
-            staged.outputStream().use { require(storage.writeLibrary(it, chatIds, includeDrafts)) }
+            staged.outputStream().use { require(storage.writeLibrary(it, chatIds, includeDrafts, libraryItemsOnly)) }
             requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).use { destination ->
                 staged.inputStream().use { it.copyTo(destination) }
             }
+        } catch (failure: Exception) {
+            runCatching { DocumentsContract.deleteDocument(app.contentResolver, uri) }
+            throw failure
         } finally {
             staged.delete()
         }

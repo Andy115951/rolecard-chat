@@ -1381,6 +1381,66 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun exportsOnlyReusableLibraryItemsEvenWhenTheCurrentChatHasADraft() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val source = DesktopStorage(root.resolve("source"))
+        val chat = source.create(ChatBackup(null, listOf(ChatTurn("user", "The fictional door is open.")), title = "Fictional private scene"))
+        val draft = ChatDraft(0, "A fictional scene draft.")
+        source.writeDraft(chat.summary.id, draft)
+        val archive = root.resolve("library-items.zip")
+        assertTrue(runCatching { source.exportLibrary(archive, libraryItemsOnly = true) }.isFailure)
+        assertFalse(Files.exists(archive))
+
+        val card = CharacterCards.create("Iona", "A fictional map maker.", "")
+        source.savedCharacters.save(card)
+        source.savedCharacters.setFavorite(characterCardId(card), true)
+        val atlas = WorldInfo.create("Harbor atlas")
+        source.savedWorldBooks.setDefault(source.savedWorldBooks.save(atlas.name, atlas).single())
+        val role = UserRole("Navigator", "Reads a fictional map.")
+        source.savedUserRoles.save(role)
+        source.savedGenerationPresets.save(GenerationPreset("Quiet replies", GenerationSettings(temperature = 0.5)))
+        source.savedQuickPhrases.save(QuickPhrase("Check the tide", "Look at the fictional tide chart."), null)
+        source.openingTemplates.save("Harbor opening", ChatBackup(null, emptyList()), null)
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, source, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            requireNotNull(tavern.open(chat.summary.id)).join()
+            assertEquals(draft.text, tavern.state.value.draft)
+            requireNotNull(tavern.exportLibrary(archive, null, includeDrafts = true, libraryItemsOnly = true)).join()
+            assertEquals(draft.text, tavern.state.value.draft)
+
+            val destination = DesktopStorage(root.resolve("destination"))
+            val restored = DesktopTavern(scope, destination, TestConnections())
+            withTimeout(5_000) { restored.state.first { !it.busy } }
+            requireNotNull(restored.importConversation(archive)).join()
+            val preview = requireNotNull(restored.state.value.libraryRestore)
+            assertEquals(0, preview.overview.chatCount)
+            assertTrue(preview.libraryItemsOnly)
+            assertEquals(
+                mapOf(
+                    LibraryItemKind.CharacterCard to listOf("Iona"),
+                    LibraryItemKind.WorldBook to listOf(atlas.name),
+                    LibraryItemKind.OpeningTemplate to listOf("Harbor opening"),
+                    LibraryItemKind.UserRole to listOf(role.name),
+                    LibraryItemKind.GenerationPreset to listOf("Quiet replies"),
+                    LibraryItemKind.QuickPhrase to listOf("Check the tide"),
+                ),
+                restored.readLibraryRestoreItems(preview).names,
+            )
+            requireNotNull(restored.confirmLibraryRestore()).join()
+            assertTrue(requireNotNull(restored.state.value.libraryRestoreNotice).libraryItemsOnly)
+            assertTrue(destination.list().isEmpty())
+            assertTrue(destination.savedCharacters.isFavorite(characterCardId(card)))
+            assertEquals(atlas.name, destination.savedWorldBooks.load().single { it.defaultForNewChats }.name)
+            assertEquals(listOf(role), destination.savedUserRoles.load().roles)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun restoresAPhraseOnlyLibraryAndKeepsConflictingPhrasesWithoutDuplicates() = runBlocking {
         val root = temporary.newFolder().toPath()
         val source = DesktopStorage(root.resolve("source"))

@@ -858,6 +858,7 @@
     <string name="chat_import_unnamed_file">Unnamed file</string>
     <string name="history_imported">Opened as a new conversation.</string>
     <string name="backup_exported">Chat backup saved.</string>
+    <string name="library_items_exported">Library items exported.</string>
     <string name="sillytavern_export_memory">Include conversation memory</string>
     <string name="sillytavern_export_continue">Continue to save</string>
     <string name="sillytavern_exported">SillyTavern chat saved.</string>
@@ -865,6 +866,7 @@
     <string name="chat_html_exported">HTML transcript saved.</string>
     <string name="export_library">Export library backup</string>
     <string name="export_full_library">Export entire library</string>
+    <string name="export_only_library_items">Export library items only</string>
     <string name="choose_chats_to_export">Choose chats to export</string>
     <string name="export_selected_chats">Export selected (%1$d)</string>
     <string name="search_chat_titles_or_groups">Search chat titles or groups</string>

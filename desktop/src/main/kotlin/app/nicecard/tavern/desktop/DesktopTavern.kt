@@ -193,7 +193,7 @@ internal data class PendingLibraryRestore(
     val localVersion: LocalBackupVersion? = null,
     val label: String? = null,
     val selection: LibraryRestoreSelection? = null,
-    val libraryItemsOnly: Boolean = false,
+    val libraryItemsOnly: Boolean = migration == null && overview.chatCount == 0 && overview.hasLibraryItems,
     val selectionSourceId: String = UUID.randomUUID().toString(),
     val itemInventory: LibraryItemInventory? = null,
 ) {
@@ -1346,11 +1346,21 @@ internal class DesktopTavern(
         }
     }
 
-    fun exportLibrary(path: Path, chatIds: Set<UUID>?, includeDrafts: Boolean = false) =
-        exportWork(tr("Chat backup saved.", "聊天备份已保存。")) {
-            readingPositionWrite?.join()
-            storage.exportLibrary(path, chatIds, draftFor = if (includeDrafts) drafts::readCurrent else null)
-        }
+    fun exportLibrary(
+        path: Path,
+        chatIds: Set<UUID>?,
+        includeDrafts: Boolean = false,
+        libraryItemsOnly: Boolean = false,
+    ) = exportWork(
+        if (libraryItemsOnly) tr("Library items exported.", "资料已导出。") else tr("Chat backup saved.", "聊天备份已保存。"),
+    ) {
+        if (!libraryItemsOnly) readingPositionWrite?.join()
+        storage.exportLibrary(
+            path, chatIds,
+            draftFor = if (includeDrafts) drafts::readCurrent else null,
+            libraryItemsOnly = libraryItemsOnly,
+        )
+    }
 
     fun export(
         path: Path,

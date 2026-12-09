@@ -991,11 +991,15 @@ internal class ChatStorage(private val context: Context) {
         destination: OutputStream,
         chatIds: Set<String>? = null,
         includeDrafts: Boolean = false,
+        libraryItemsOnly: Boolean = false,
     ): Boolean {
+        require(!libraryItemsOnly || chatIds == null)
         restoredCardFolders = dao.restoredCardBatches().map(restoredCardRoot::resolve)
-        val allConversations = dao.conversations()
-        val conversations = if (chatIds == null) allConversations else {
-            allConversations.filter { it.id in chatIds }.also { require(it.isNotEmpty() && it.size == chatIds.size) }
+        val conversations = when {
+            libraryItemsOnly -> emptyList()
+            chatIds == null -> dao.conversations()
+            else -> dao.conversations().filter { it.id in chatIds }
+                .also { require(it.isNotEmpty() && it.size == chatIds.size) }
         }
         val positions = conversations.mapIndexed { index, conversation -> conversation.id to index }.toMap()
         val index = conversations.map {

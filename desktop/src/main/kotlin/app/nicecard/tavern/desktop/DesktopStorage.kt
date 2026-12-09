@@ -472,8 +472,9 @@ internal class DesktopStorage(private val root: Path, keychainService: String = 
         file: Path,
         chatIds: Set<UUID>? = null,
         draftFor: ((UUID) -> ChatDraft?)? = null,
+        libraryItemsOnly: Boolean = false,
     ) {
-        writeAtomically(file) { output -> require(writeLibrary(output, chatIds, draftFor)) }
+        writeAtomically(file) { output -> require(writeLibrary(output, chatIds, draftFor, libraryItemsOnly)) }
     }
 
     fun exportBackupVersion(file: Path, source: InputStream) {
@@ -487,10 +488,14 @@ internal class DesktopStorage(private val root: Path, keychainService: String = 
         output: OutputStream,
         chatIds: Set<UUID>? = null,
         draftFor: ((UUID) -> ChatDraft?)? = null,
+        libraryItemsOnly: Boolean = false,
     ): Boolean {
-        val allSessions = list()
-        val sessions = if (chatIds == null) allSessions else {
-            allSessions.filter { it.id in chatIds }.also { require(it.isNotEmpty() && it.size == chatIds.size) }
+        require(!libraryItemsOnly || chatIds == null)
+        val sessions = when {
+            libraryItemsOnly -> emptyList()
+            chatIds == null -> list()
+            else -> list().filter { it.id in chatIds }
+                .also { require(it.isNotEmpty() && it.size == chatIds.size) }
         }
         val positions = sessions.mapIndexed { index, session -> session.id to index }.toMap()
         val index = sessions.map {

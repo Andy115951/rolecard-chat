@@ -854,6 +854,7 @@
     <string name="chat_import_unnamed_file">未命名文件</string>
     <string name="history_imported">已导入为新会话。</string>
     <string name="backup_exported">聊天备份已保存。</string>
+    <string name="library_items_exported">资料已导出。</string>
     <string name="sillytavern_export_memory">包含会话记忆</string>
     <string name="sillytavern_export_continue">继续保存</string>
     <string name="sillytavern_exported">酒馆聊天已保存。</string>
@@ -861,6 +862,7 @@
     <string name="chat_html_exported">聊天网页已保存。</string>
     <string name="export_library">导出资料库备份</string>
     <string name="export_full_library">导出整个资料库</string>
+    <string name="export_only_library_items">仅导出资料</string>
     <string name="choose_chats_to_export">选择要导出的会话</string>
     <string name="export_selected_chats">导出所选（%1$d）</string>
     <string name="search_chat_titles_or_groups">搜索会话标题或分组</string>
