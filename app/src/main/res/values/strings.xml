@@ -894,9 +894,9 @@
     <string name="create_reply_branch">Create branch</string>
     <string name="story_branches">Story branches</string>
     <string name="no_story_branches">No related chats available.</string>
-    <string name="story_branch_source">Source chat</string>
-    <string name="story_branch_child">Branch</string>
-    <string name="story_branch_sibling">Branch from the same chat</string>
+    <string name="story_branch_mainline">Main story</string>
+    <string name="story_branch_current">Current chat</string>
+    <string name="story_branch_from">From %1$s</string>
     <string name="branch_title">Branch · %1$s</string>
     <string name="error_branch_chat">Couldn’t create a branch from this message.</string>
     <string name="message_actions">Message actions</string>

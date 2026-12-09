@@ -1863,7 +1863,7 @@ private fun ConversationScreen(
     var branchingMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var showBranches by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     val branches = remember(chat.conversation, state.conversations) {
-        relatedChats(chat.conversation, state.conversations, Conversation::id, Conversation::branchSourceId)
+        storyBranches(chat.conversation, state.conversations, Conversation::id, Conversation::branchSourceId)
     }
     var managingReplyVersions by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var renaming by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
@@ -2783,12 +2783,13 @@ private fun ConversationScreen(
         empty = stringResource(R.string.no_story_branches),
         describe = { branch ->
             val summary = libraryChatSummary(branch.chat)
-            val relation = stringResource(when (branch.relation) {
-                ChatBranchRelation.Source -> R.string.story_branch_source
-                ChatBranchRelation.Child -> R.string.story_branch_child
-                ChatBranchRelation.Sibling -> R.string.story_branch_sibling
-            })
-            summary.copy(detail = "$relation · ${summary.detail}")
+            val detail = listOfNotNull(
+                if (branch.isMainline) stringResource(R.string.story_branch_mainline) else null,
+                if (branch.isCurrent) stringResource(R.string.story_branch_current) else null,
+                branch.source?.let { stringResource(R.string.story_branch_from, conversationTitle(it)) },
+                summary.detail,
+            ).joinToString(" · ")
+            summary.copy(detail = detail, current = branch.isCurrent)
         },
         closeLabel = stringResource(R.string.close_models),
         close = { showBranches = false },

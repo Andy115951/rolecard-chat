@@ -1,29 +1,49 @@
 package app.nicecard.tavern
 
-enum class ChatBranchRelation { Source, Child, Sibling }
+data class StoryBranch<T>(
+    val chat: T,
+    val isMainline: Boolean,
+    val isCurrent: Boolean,
+    val source: T?,
+)
 
-data class RelatedChat<T>(val chat: T, val relation: ChatBranchRelation)
-
-fun <T, Id : Any> relatedChats(
+fun <T : Any, Id : Any> storyBranches(
     current: T,
     chats: List<T>,
     idOf: (T) -> Id,
     sourceOf: (T) -> Id?,
-): List<RelatedChat<T>> {
+): List<StoryBranch<T>> {
     val currentId = idOf(current)
-    val source = sourceOf(current)
-    val related = chats.mapNotNull { chat ->
-        val id = idOf(chat)
-        if (id == currentId) return@mapNotNull null
-        val relation = when {
-            id == source -> ChatBranchRelation.Source
-            sourceOf(chat) == currentId -> ChatBranchRelation.Child
-            source != null && sourceOf(chat) == source -> ChatBranchRelation.Sibling
-            else -> return@mapNotNull null
-        }
-        RelatedChat(chat, relation)
+    val chatsById = chats.associateByTo(mutableMapOf(), idOf).apply { put(currentId, current) }
+    val childrenBySource = chatsById.values.groupBy(sourceOf)
+    val ancestors = mutableSetOf<Id>()
+    var start = currentId
+    while (ancestors.add(start)) {
+        start = chatsById[start]?.let(sourceOf) ?: break
     }
-    return related.sortedBy { it.relation }
+    val mainlineId = start.takeIf { id -> chatsById[id]?.let { sourceOf(it) == null } == true }
+
+    // The original chat may be gone. Its ID still links the branches that survived.
+    val relatedIds = mutableSetOf<Id>()
+    val pending = ArrayDeque<Id>()
+    pending.add(start)
+    while (pending.isNotEmpty()) {
+        val id = pending.removeFirst()
+        if (relatedIds.add(id)) {
+            for (child in childrenBySource[id].orEmpty()) pending.add(idOf(child))
+        }
+    }
+
+    val orderedIds = linkedSetOf<Id>()
+    mainlineId?.let { orderedIds.add(it) }
+    orderedIds.add(currentId)
+    orderedIds.addAll(chatsById.keys.filter { it in relatedIds })
+    if (orderedIds.size < 2) return emptyList()
+    return orderedIds.map { id ->
+        val chat = chatsById.getValue(id)
+        val sourceId = sourceOf(chat)
+        StoryBranch(chat, id == mainlineId, id == currentId, sourceId?.takeUnless { it == id }?.let(chatsById::get))
+    }
 }
 
 fun distinctBranchTitle(title: String, siblingTitles: List<String>): String {

@@ -82,8 +82,7 @@ import app.nicecard.tavern.CardFormat
 import app.nicecard.tavern.AuthorNote
 import app.nicecard.tavern.AuthorNotePosition
 import app.nicecard.tavern.ChatPromptOverrides
-import app.nicecard.tavern.ChatBranchRelation
-import app.nicecard.tavern.relatedChats
+import app.nicecard.tavern.storyBranches
 import app.nicecard.tavern.CLAUDE_DEFAULT_MAX_OUTPUT_TOKENS
 import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.renderDescription
@@ -1584,7 +1583,7 @@ private fun ColumnScope.ChatPane(
     var deletingMessage by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var showBranches by remember(active.summary.id) { mutableStateOf(false) }
     val branches = remember(active.summary, state.sessions) {
-        relatedChats(active.summary, state.sessions, SessionSummary::id, SessionSummary::branchSourceId)
+        storyBranches(active.summary, state.sessions, SessionSummary::id, SessionSummary::branchSourceId)
     }
     var branchingMessage by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var managingReplyVersions by remember(active.summary.id) { mutableStateOf(false) }
@@ -2501,12 +2500,13 @@ private fun ColumnScope.ChatPane(
         empty = tr("No related chats available.", "没有可打开的相关会话。"),
         describe = { branch ->
             val summary = libraryChatSummary(branch.chat)
-            val relation = when (branch.relation) {
-                ChatBranchRelation.Source -> tr("Source chat", "原会话")
-                ChatBranchRelation.Child -> tr("Branch", "分支")
-                ChatBranchRelation.Sibling -> tr("Branch from the same chat", "同源分支")
-            }
-            summary.copy(detail = "$relation · ${summary.detail}")
+            val detail = listOfNotNull(
+                if (branch.isMainline) tr("Main story", "主线") else null,
+                if (branch.isCurrent) tr("Current chat", "当前会话") else null,
+                branch.source?.let { tr("From ${sessionTitle(it)}", "源自「${sessionTitle(it)}」") },
+                summary.detail,
+            ).joinToString(" · ")
+            summary.copy(detail = detail, current = branch.isCurrent)
         },
         closeLabel = tr("Close", "关闭"),
         close = { showBranches = false },

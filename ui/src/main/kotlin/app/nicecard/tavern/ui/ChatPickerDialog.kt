@@ -1,5 +1,6 @@
 package app.nicecard.tavern.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,6 +11,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -21,11 +23,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 
-internal data class ChatPickerRow(val title: String, val detail: String)
+internal data class ChatPickerRow(val title: String, val detail: String, val current: Boolean = false)
 
 internal data class ChatPickerSearch<T>(
     val label: String,
@@ -77,20 +81,34 @@ internal fun <T> ChatPickerDialog(
                         ) {
                             items(matching, key = search?.itemKey) { chat ->
                                 val summary = describe(chat)
+                                val colors = MaterialTheme.colorScheme
+                                val currentStyle = if (summary.current) {
+                                    Modifier.background(colors.secondaryContainer, MaterialTheme.shapes.small)
+                                        .semantics { selected = true }
+                                } else {
+                                    Modifier
+                                }
                                 DropdownMenuItem(
                                     text = {
                                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            Text(summary.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            Text(
+                                                summary.title,
+                                                color = if (summary.current) colors.onSecondaryContainer
+                                                    else LocalContentColor.current,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
                                             Text(
                                                 summary.detail,
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                color = if (summary.current) colors.onSecondaryContainer
+                                                    else colors.onSurfaceVariant,
                                             )
                                         }
                                     },
                                     enabled = enabled,
-                                    onClick = { open(chat) },
-                                    modifier = Modifier.heightIn(min = 48.dp),
+                                    onClick = { if (summary.current) close() else open(chat) },
+                                    modifier = Modifier.heightIn(min = 48.dp).then(currentStyle),
                                 )
                             }
                         }

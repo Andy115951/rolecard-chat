@@ -12,26 +12,59 @@ class ChatBranchesTest {
     private data class Chat(val id: Int, val source: Int? = null)
 
     @Test
-    fun findsSourceChildrenAndSiblingBranchesWithoutInferringLinksFromUnrelatedChats() {
-        val source = Chat(1)
-        val current = Chat(2, source.id)
-        val sibling = Chat(3, source.id)
-        val child = Chat(4, current.id)
-        val unrelated = Chat(5)
-        val all = listOf(unrelated, sibling, child, current, source)
+    fun findsEveryGenerationOfOneStoryAndKeepsMainlineAndCurrentChatFirst() {
+        val mainline = Chat(1)
+        val upperBranch = Chat(2, mainline.id)
+        val current = Chat(3, upperBranch.id)
+        val nextBranch = Chat(4, current.id)
+        val distantBranch = Chat(5, nextBranch.id)
+        val otherBranch = Chat(6, mainline.id)
+        val otherLeaf = Chat(7, otherBranch.id)
+        val unrelated = Chat(8)
+        val all = listOf(unrelated, otherLeaf, distantBranch, nextBranch, current, upperBranch, otherBranch, mainline)
         assertEquals(
             listOf(
-                RelatedChat(source, ChatBranchRelation.Source),
-                RelatedChat(child, ChatBranchRelation.Child),
-                RelatedChat(sibling, ChatBranchRelation.Sibling),
+                StoryBranch(mainline, isMainline = true, isCurrent = false, source = null),
+                StoryBranch(current, isMainline = false, isCurrent = true, source = upperBranch),
+                StoryBranch(otherLeaf, isMainline = false, isCurrent = false, source = otherBranch),
+                StoryBranch(distantBranch, isMainline = false, isCurrent = false, source = nextBranch),
+                StoryBranch(nextBranch, isMainline = false, isCurrent = false, source = current),
+                StoryBranch(upperBranch, isMainline = false, isCurrent = false, source = mainline),
+                StoryBranch(otherBranch, isMainline = false, isCurrent = false, source = mainline),
             ),
-            relatedChats(current, all, Chat::id, Chat::source),
+            storyBranches(current, all, Chat::id, Chat::source),
         )
         assertEquals(
-            listOf(RelatedChat(child, ChatBranchRelation.Child), RelatedChat(sibling, ChatBranchRelation.Sibling)),
-            relatedChats(current, all - source, Chat::id, Chat::source),
+            StoryBranch(mainline, isMainline = true, isCurrent = true, source = null),
+            storyBranches(mainline, all, Chat::id, Chat::source).first(),
         )
-        assertEquals(emptyList<RelatedChat<Chat>>(), relatedChats(unrelated, all, Chat::id, Chat::source))
+        assertEquals(emptyList<StoryBranch<Chat>>(), storyBranches(unrelated, all, Chat::id, Chat::source))
+    }
+
+    @Test
+    fun keepsSurvivingBranchesTogetherWhenTheirOriginalChatIsMissing() {
+        val firstBranch = Chat(2, 1)
+        val secondBranch = Chat(3, 1)
+        val leaf = Chat(4, firstBranch.id)
+        assertEquals(
+            listOf(
+                StoryBranch(leaf, isMainline = false, isCurrent = true, source = firstBranch),
+                StoryBranch(secondBranch, isMainline = false, isCurrent = false, source = null),
+                StoryBranch(firstBranch, isMainline = false, isCurrent = false, source = null),
+            ),
+            storyBranches(leaf, listOf(Chat(5), secondBranch, firstBranch), Chat::id, Chat::source),
+        )
+    }
+
+    @Test
+    fun visitsEachChatOnceWithoutInventingAMainlineWhenOldLinksAreCyclic() {
+        val first = Chat(1, 2)
+        val second = Chat(2, 1)
+        val current = Chat(3, first.id)
+        val story = storyBranches(current, listOf(first, second, current), Chat::id, Chat::source)
+        assertEquals(listOf(current, first, second), story.map { it.chat })
+        assertEquals(listOf(current), story.filter { it.isCurrent }.map { it.chat })
+        assertEquals(emptyList<StoryBranch<Chat>>(), story.filter { it.isMainline })
     }
 
     @Test
