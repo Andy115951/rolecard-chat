@@ -668,7 +668,6 @@
     <string name="new_group_chat">新建群聊</string>
     <string name="new_group_instructions">选择至少两位角色。最先选中的角色默认发言。</string>
     <string name="new_group_default_speaker">默认发言 · %1$s</string>
-    <string name="open_character_library">打开角色库</string>
     <string name="group_opening_selected">开场白 · %1$s</string>
     <string name="group_opening_option">群聊专用开场白 %1$d</string>
     <string name="loading_group_openings">正在加载开场白…</string>

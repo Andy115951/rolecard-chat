@@ -672,7 +672,6 @@
     <string name="new_group_chat">New group chat</string>
     <string name="new_group_instructions">Choose at least two characters. The first you select replies by default.</string>
     <string name="new_group_default_speaker">Default speaker · %1$s</string>
-    <string name="open_character_library">Open character library</string>
     <string name="group_opening_selected">Opening · %1$s</string>
     <string name="group_opening_option">Group-only opening %1$d</string>
     <string name="loading_group_openings">Loading openings…</string>

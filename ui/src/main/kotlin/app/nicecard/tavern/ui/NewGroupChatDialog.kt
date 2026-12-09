@@ -17,6 +17,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +35,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import app.nicecard.tavern.CharacterDetails
+import app.nicecard.tavern.CharacterFilters
 import app.nicecard.tavern.GroupOpeningSelection
 import app.nicecard.tavern.GroupOpeningSpeaker
 import app.nicecard.tavern.LibraryCharacter
@@ -45,11 +48,21 @@ internal data class NewGroupChatLabels(
     val title: String,
     val instructions: String,
     val defaultSpeaker: (String) -> String,
-    val library: String,
     val create: (Int) -> String,
     val cancel: String,
     val list: CharacterListLabels,
     val openings: GroupOpeningLabels,
+)
+
+internal data class GroupCharacterActions(
+    val importLabel: String,
+    val importPicker: @Composable (onPicked: () -> Unit) -> (() -> Unit),
+    val importNotice: String?,
+    val importError: String?,
+    val creationLabels: CharacterLabels,
+    val createdLabel: String,
+    val creationError: String?,
+    val create: (CharacterDetails, List<String>) -> Unit,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -64,7 +77,7 @@ internal fun <T : Any> NewGroupChatDialog(
     loadOpenings: suspend (List<LibraryCharacter<T>>, UserRole) -> List<GroupOpeningSpeaker>,
     loadPortrait: (LibraryCharacter<T>) -> ImageBitmap?,
     sourceLabel: @Composable (T) -> String,
-    openLibrary: () -> Unit,
+    characterActions: GroupCharacterActions,
     openingSettings: @Composable (List<LibraryCharacter<T>>, GroupOpeningSelection?) -> Unit,
     create: (List<LibraryCharacter<T>>, GroupOpeningSelection?) -> Unit,
     close: () -> Unit,
@@ -75,7 +88,37 @@ internal fun <T : Any> NewGroupChatDialog(
     var submitted by rememberSaveable { mutableStateOf(false) }
     var choosingOpening by rememberSaveable { mutableStateOf(false) }
     var opening by rememberGroupOpening()
+    var creatingCharacter by rememberSaveable { mutableStateOf(false) }
+    var creationRevision by rememberSaveable { mutableStateOf<Int?>(null) }
+    var createdCharacter by rememberSaveable { mutableStateOf(false) }
+    var importingHere by rememberSaveable { mutableStateOf(false) }
+    if (creatingCharacter) {
+        LaunchedEffect(revision, creationRevision) {
+            if (creationRevision?.let { revision > it } == true) {
+                search = ""
+                filters = CharacterFilters()
+                importingHere = false
+                createdCharacter = true
+                creatingCharacter = false
+            }
+        }
+        CharacterDialog(
+            labels = characterActions.creationLabels,
+            saving = busy,
+            error = characterActions.creationError.takeIf { creationRevision != null },
+            onDismiss = { creatingCharacter = false },
+            onSave = { details, greetings ->
+                creationRevision = revision
+                characterActions.create(details, greetings.orEmpty())
+            },
+        )
+        return
+    }
     val focus = LocalFocusManager.current
+    val importCards = characterActions.importPicker {
+        createdCharacter = false
+        importingHere = true
+    }
     val cards by produceState<Result<List<LibraryCharacter<T>>>?>(null, revision) {
         value = null
         value = try {
@@ -141,11 +184,31 @@ internal fun <T : Any> NewGroupChatDialog(
                     header = {
                         Column(Modifier.padding(bottom = 8.dp)) {
                             Text(labels.instructions, style = MaterialTheme.typography.bodyMedium)
-                            if (loaded != null && byContent.size < 2) {
-                                TextButton(onClick = openLibrary, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
-                                    Text(labels.library)
-                                }
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(
+                                    onClick = { focus.clearFocus(); importCards() },
+                                    enabled = !busy,
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) { Text(characterActions.importLabel) }
+                                TextButton(
+                                    onClick = {
+                                        focus.clearFocus()
+                                        creationRevision = null
+                                        creatingCharacter = true
+                                    },
+                                    enabled = !busy,
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) { Text(characterActions.creationLabels.title) }
                             }
+                            val importError = characterActions.importError.takeIf { importingHere }
+                            val notice = if (createdCharacter) characterActions.createdLabel
+                                else (importError ?: characterActions.importNotice).takeIf { importingHere }
+                            if (notice != null) Text(
+                                notice,
+                                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                color = if (importError == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
                         }
                     },
                 )

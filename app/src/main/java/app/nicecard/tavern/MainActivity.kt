@@ -125,6 +125,7 @@ import app.nicecard.tavern.ui.QuickPhrasesDialog
 import app.nicecard.tavern.ui.SpeakerListDialog
 import app.nicecard.tavern.ui.SpeakerListLabels
 import app.nicecard.tavern.ui.GroupOpeningLabels
+import app.nicecard.tavern.ui.GroupCharacterActions
 import app.nicecard.tavern.ui.NewGroupChatDialog
 import app.nicecard.tavern.ui.NewGroupChatLabels
 import app.nicecard.tavern.ui.ReplyRoundDialog
@@ -466,12 +467,7 @@ private fun Tavern(
     pendingShared: SharedDocument?,
     consumeShared: () -> Unit,
 ) {
-    val cardTypes = remember {
-        arrayOf(
-            "image/png", "application/json", SharedDocumentTypes.CHARX,
-            "application/zip", "application/x-zip-compressed", SharedDocumentTypes.BINARY, "text/plain",
-        )
-    }
+    val cardTypes = remember { characterCardMimeTypes() }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) tavern.importCard(uri)
     }
@@ -1541,7 +1537,6 @@ private fun HomeScreen(
                 title = stringResource(R.string.new_group_chat),
                 instructions = stringResource(R.string.new_group_instructions),
                 defaultSpeaker = { context.getString(R.string.new_group_default_speaker, it) },
-                library = stringResource(R.string.open_character_library),
                 create = { context.getString(R.string.start_group_chat, it) },
                 cancel = stringResource(R.string.cancel),
                 list = characterListLabels(),
@@ -1556,7 +1551,32 @@ private fun HomeScreen(
             load = tavern::listCharacters,
             loadPortrait = { tavern.readLibraryPortrait(it)?.let(::decodeCardPortrait) },
             sourceLabel = { librarySourceLabel(it) },
-            openLibrary = { closeGroup(); characterLibraryOpen = true },
+            characterActions = GroupCharacterActions(
+                importLabel = stringResource(R.string.import_library_card),
+                importPicker = { onPicked ->
+                    val cardTypes = remember { characterCardMimeTypes() }
+                    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+                        if (uris.isNotEmpty()) {
+                            onPicked()
+                            tavern.importLibraryCards(uris)
+                        }
+                    }
+                    val launch: () -> Unit = { picker.launch(cardTypes) }
+                    launch
+                },
+                importNotice = when (val result = state.cardImport) {
+                    CardImportStatus.Importing -> stringResource(R.string.importing_library_cards)
+                    is CardImportStatus.Complete -> stringResource(
+                        R.string.library_card_import_result, result.added, result.duplicates, result.failed,
+                    )
+                    null -> null
+                },
+                importError = state.error?.takeIf { it == R.string.error_import_library_card }?.let { stringResource(it) },
+                creationLabels = characterLabels(editing = false).copy(confirm = stringResource(R.string.save_chat_title)),
+                createdLabel = stringResource(R.string.character_saved),
+                creationError = state.error?.takeIf { it == R.string.error_character_create }?.let { stringResource(it) },
+                create = tavern::saveNewLibraryCharacter,
+            ),
             userRole = state.userRoleLibrary.defaultRole ?: UserRole(),
             loadOpenings = tavern::previewGroupOpenings,
             openingSettings = { cards, opening ->
@@ -1683,6 +1703,11 @@ private fun exportDocument(mime: String, filename: String) = Intent(Intent.ACTIO
     type = mime
     putExtra(Intent.EXTRA_TITLE, filename)
 }
+
+private fun characterCardMimeTypes() = arrayOf(
+    "image/png", "application/json", SharedDocumentTypes.CHARX,
+    "application/zip", "application/x-zip-compressed", SharedDocumentTypes.BINARY, "text/plain",
+)
 
 private fun cardExportTarget(format: CardFormat): Pair<String, String> {
     val mime = when (format) {

@@ -159,6 +159,7 @@ import app.nicecard.tavern.ui.QuickPhrasesDialog
 import app.nicecard.tavern.ui.SpeakerListDialog
 import app.nicecard.tavern.ui.SpeakerListLabels
 import app.nicecard.tavern.ui.GroupOpeningLabels
+import app.nicecard.tavern.ui.GroupCharacterActions
 import app.nicecard.tavern.ui.NewGroupChatDialog
 import app.nicecard.tavern.ui.NewGroupChatLabels
 import app.nicecard.tavern.ReplyRoundSpeaker
@@ -1114,7 +1115,6 @@ private fun TavernWindow(
                 "选择至少两位角色。最先选中的角色默认发言。",
             ),
             defaultSpeaker = { tr("Default speaker · $it", "默认发言 · $it") },
-            library = tr("Open character library", "打开角色库"),
             create = { tr("Start group chat ($it)", "开始群聊（$it）") },
             cancel = tr("Cancel", "取消"),
             list = characterListLabels(),
@@ -1126,7 +1126,31 @@ private fun TavernWindow(
         load = tavern::listCharacters,
         loadPortrait = { tavern.readLibraryPortrait(it)?.let(::decodeCardPortrait) },
         sourceLabel = { librarySourceLabel(it) },
-        openLibrary = { closeGroup(); characterLibraryOpen = true },
+        characterActions = GroupCharacterActions(
+            importLabel = tr("Import cards", "导入卡片"),
+            importPicker = { onPicked ->
+                {
+                    val cards = choosePaths(tr("Import character cards", "导入角色卡"), characterCardFilter(), multiple = true)
+                    if (cards.isNotEmpty()) {
+                        onPicked()
+                        tavern.importLibraryCards(cards)
+                    }
+                }
+            },
+            importNotice = when (val result = state.cardImport) {
+                CardImportStatus.Importing -> tr("Importing cards…", "正在导入卡片…")
+                is CardImportStatus.Complete -> tr(
+                    "Added ${result.added} · Duplicates ${result.duplicates} · Failed ${result.failed}",
+                    "新增 ${result.added} 张 · 重复 ${result.duplicates} 张 · 失败 ${result.failed} 张",
+                )
+                null -> null
+            },
+            importError = state.feedback?.takeIf { it == libraryCardImportError() },
+            creationLabels = characterLabels(editing = false).copy(confirm = tr("Save", "保存")),
+            createdLabel = libraryCardSaved(),
+            creationError = state.feedback?.takeIf { it == characterCreateError() },
+            create = tavern::saveNewLibraryCharacter,
+        ),
         userRole = state.userRoleLibrary.defaultRole ?: UserRole(),
         loadOpenings = tavern::previewGroupOpenings,
         openingSettings = { cards, opening ->

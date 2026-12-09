@@ -30,6 +30,8 @@ Start a chat directly or try the [fictional V2 card](app/src/test/resources/moon
 
 Choose **More chat actions → New group chat** on the home screen to add two or more cards from your library or recent character chats. The first character you select replies by default. To begin with a saved opening, select **Choose an opening** and preview a greeting from any selected character, including V3 group-only greetings. The preview uses the saved default player role and the current group. Select **I’ll write the first message** or start the group directly to begin with an empty chat. The opening is saved with its speaker and travels with chat backups. When you’re ready, send your first message or use **Send options → Let several characters reply**. [Character Card V3 group-only greetings](https://github.com/kwaroran/character-card-spec-v3/blob/main/SPEC_V3.md#group_only_greetings)
 
+In the group picker, choose **Import cards** to add files or **Create character** to save a new card from the editor. Both actions return to the group picker with the characters and chat settings you already chose.
+
 Before starting the group, open **Chat settings** to choose a saved model, generation preset, and any world books for its first request. Starting the group directly uses the app defaults.
 
 For your first connection with a built-in provider, pick it from the provider list, enter your API key, and save. If you already wrote a message, choose **Save and send** to save the connection and send that draft. Open **Model options** to edit the suggested model, discover other models, or adjust streaming. You can test the connection from the main form. Changing an editable server address clears a key entered for the previous address.
