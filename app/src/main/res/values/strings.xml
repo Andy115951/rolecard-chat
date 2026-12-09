@@ -969,6 +969,8 @@
     <string name="excluded_from_model_context">Excluded from model context</string>
     <string name="message_bookmarked">Bookmarked</string>
     <string name="bookmarks_memory_title">Add bookmarks to memory</string>
+    <string name="bookmark_memory_selected_outside_results">%1$d selected outside these results</string>
+    <string name="bookmark_memory_preview_limit">Choose fewer messages. The preview can contain up to %1$d characters, including existing memory.</string>
     <string name="bookmarks_memory_review">Review notes (%1$d)</string>
     <string name="bookmarked_messages">Bookmarked messages</string>
     <string name="search_bookmarks">Search bookmarks</string>

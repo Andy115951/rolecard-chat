@@ -45,6 +45,8 @@ class ChatBackupsTest {
             "The archive closes at dusk.\n\n[Iona Vale]\nUse the blue key.\n    map.txt\n\n[Mira]\nI’ll bring it to the gate.",
             draft,
         )
+        assertEquals(draft.length.toLong(), memoryDraftSourceLength("$notes  ", selections))
+        assertEquals(memoryDraftWithMessages("", selections).length.toLong(), memoryDraftSourceLength("  ", selections))
         val restored = roundTrip(ChatBackup(null, emptyList(), memory = draft))
         assertEquals(draft, restored.memory)
         assertTrue(chatContext(null, emptyList(), memory = restored.memory).first().content.contains(draft))

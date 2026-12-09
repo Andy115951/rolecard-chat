@@ -1788,6 +1788,7 @@ private fun ColumnScope.ChatPane(
     var quickPhrasesOpen by remember(active.summary.id) { mutableStateOf(false) }
     var confirmingDeletion by remember(active.summary.id) { mutableStateOf(false) }
     var bookmarksOpen by remember(active.summary.id) { mutableStateOf(false) }
+    var bookmarkMemorySaveRevision by remember(active.summary.id) { mutableStateOf(0) }
     var searching by remember(active.summary.id) { mutableStateOf(false) }
     var searchQuery by remember(active.summary.id) { mutableStateOf("") }
     var activeSearch by remember(active.summary.id) { mutableStateOf("") }
@@ -2835,6 +2836,9 @@ private fun ColumnScope.ChatPane(
         }
     }
     if (bookmarksOpen) BookmarkedMessagesDialog(
+        visible = !memoryOpen,
+        memorySaveRevision = bookmarkMemorySaveRevision,
+        existingMemory = active.backup.memory,
         title = tr("Bookmarked messages", "已收藏的消息"),
         empty = tr("Bookmark a message from its actions menu to find it here.", "在消息操作中点「收藏消息」，就能在这里找到它。"),
         closeLabel = tr("Close", "关闭"),
@@ -2863,10 +2867,16 @@ private fun ColumnScope.ChatPane(
             add = tr("Add to memory", "加入会话记忆"),
             review = { count -> tr("Review notes ($count)", "预览记忆（$count）") },
             back = tr("Back", "返回"),
+            selectResults = tr("Select all results", "全选当前结果"),
+            clearSelection = tr("Clear selection", "清空选择"),
+            selectedOutsideResults = { count -> tr("$count selected outside these results", "另有 $count 条已选消息在当前结果之外") },
+            previewLimit = tr(
+                "Choose fewer messages. The preview can contain up to $MAX_MEMORY_SOURCE_LENGTH characters, including existing memory.",
+                "请减少勾选项。预览最多包含 $MAX_MEMORY_SOURCE_LENGTH 个字符，含已有记忆。",
+            ),
         ),
         addToMemory = if (interactive) ({ indices ->
             memoryMessageIndices = indices
-            bookmarksOpen = false
             memoryOpen = true
         }) else null,
     )
@@ -3222,7 +3232,12 @@ private fun ColumnScope.ChatPane(
             cancel = tr("Cancel", "取消"),
         ),
         onDismiss = closeMemory,
-        onSave = { text -> tavern.changeMemory(text, closeMemory) },
+        onSave = { text ->
+            tavern.changeMemory(text) {
+                if (bookmarksOpen) bookmarkMemorySaveRevision++
+                closeMemory()
+            }
+        },
         allowEmpty = true,
         saving = state.busy,
         error = state.feedback?.takeIf { it == memorySaveError() },

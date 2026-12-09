@@ -750,10 +750,21 @@ fun memoryDraftWithMessages(notes: String, messages: List<Pair<String, String>>)
     append(notes.trimEnd())
     for ((speaker, content) in messages) {
         if (isNotEmpty()) append("\n\n")
-        append('[').append(cleanConversationTitle(speaker)).append("]\n")
+        append(memorySpeakerHeader(speaker))
         append(content.trimEnd())
     }
 }
+
+fun memoryDraftSourceLength(notes: String, messages: List<Pair<String, String>>): Long {
+    var length = notes.trimEnd().length.toLong()
+    for ((speaker, content) in messages) {
+        if (length > 0) length += 2
+        length += memorySpeakerHeader(speaker).length.toLong() + content.trimEnd().length
+    }
+    return length
+}
+
+private fun memorySpeakerHeader(speaker: String): String = "[${cleanConversationTitle(speaker)}]\n"
 
 internal fun memoryDraftContext(
     history: List<ChatTurn>,

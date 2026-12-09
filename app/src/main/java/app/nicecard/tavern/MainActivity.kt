@@ -2035,6 +2035,7 @@ private fun ConversationScreen(
     var quickPhrasesOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var confirmingDeletion by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var bookmarksOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var bookmarkMemorySaveRevision by rememberSaveable(chat.conversation.id) { mutableStateOf(0) }
     var searching by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var searchQuery by rememberSaveable(chat.conversation.id) { mutableStateOf("") }
     var activeSearch by rememberSaveable(chat.conversation.id) { mutableStateOf("") }
@@ -3113,6 +3114,9 @@ private fun ConversationScreen(
         }
     }
     if (bookmarksOpen) BookmarkedMessagesDialog(
+        visible = !memoryOpen,
+        memorySaveRevision = bookmarkMemorySaveRevision,
+        existingMemory = chat.conversation.memory,
         title = stringResource(R.string.bookmarked_messages),
         empty = stringResource(R.string.no_bookmarked_messages),
         closeLabel = stringResource(R.string.close_models),
@@ -3141,10 +3145,13 @@ private fun ConversationScreen(
             add = stringResource(R.string.add_message_to_memory),
             review = { count -> stringResource(R.string.bookmarks_memory_review, count) },
             back = stringResource(R.string.back),
+            selectResults = stringResource(R.string.select_all_results),
+            clearSelection = stringResource(R.string.clear_selection),
+            selectedOutsideResults = { count -> stringResource(R.string.bookmark_memory_selected_outside_results, count) },
+            previewLimit = stringResource(R.string.bookmark_memory_preview_limit, MAX_MEMORY_SOURCE_LENGTH),
         ),
         addToMemory = if (interactive) ({ indices ->
             memoryMessageIds = ArrayList(indices.map { chat.messages[it].id })
-            bookmarksOpen = false
             memoryOpen = true
         }) else null,
     )
@@ -3476,7 +3483,12 @@ private fun ConversationScreen(
             cancel = stringResource(R.string.cancel),
         ),
         onDismiss = closeMemory,
-        onSave = { text -> tavern.changeMemory(text, closeMemory) },
+        onSave = { text ->
+            tavern.changeMemory(text) {
+                if (bookmarksOpen) bookmarkMemorySaveRevision++
+                closeMemory()
+            }
+        },
         allowEmpty = true,
         saving = state.working,
         error = if (state.error == R.string.error_memory_save) stringResource(R.string.error_memory_save) else null,

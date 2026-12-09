@@ -964,6 +964,8 @@
     <string name="excluded_from_model_context">模型不可见</string>
     <string name="message_bookmarked">已收藏</string>
     <string name="bookmarks_memory_title">从收藏加入记忆</string>
+    <string name="bookmark_memory_selected_outside_results">另有 %1$d 条已选消息在当前结果之外</string>
+    <string name="bookmark_memory_preview_limit">请减少勾选项。预览最多包含 %1$d 个字符，含已有记忆。</string>
     <string name="bookmarks_memory_review">预览记忆（%1$d）</string>
     <string name="bookmarked_messages">已收藏的消息</string>
     <string name="search_bookmarks">搜索收藏</string>

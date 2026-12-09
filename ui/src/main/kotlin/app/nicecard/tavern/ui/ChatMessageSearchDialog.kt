@@ -2,6 +2,7 @@ package app.nicecard.tavern.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -50,9 +52,11 @@ import app.nicecard.tavern.BookmarkSearchResult
 import app.nicecard.tavern.BookmarkedMessage
 import app.nicecard.tavern.ChatImage
 import app.nicecard.tavern.ChatMessageMatch
+import app.nicecard.tavern.MAX_MEMORY_SOURCE_LENGTH
 import app.nicecard.tavern.MessageSearchMatch
 import app.nicecard.tavern.findBookmarkedMessages
 import app.nicecard.tavern.findChatMessages
+import app.nicecard.tavern.memoryDraftSourceLength
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -244,6 +248,10 @@ internal data class BookmarkMemoryLabels(
     val add: String,
     val review: @Composable (Int) -> String,
     val back: String,
+    val selectResults: String,
+    val clearSelection: String,
+    val selectedOutsideResults: @Composable (Int) -> String,
+    val previewLimit: String,
 )
 
 internal data class BookmarkSearchLabels(val field: String, val clear: String, val noMatches: String)
@@ -261,16 +269,19 @@ internal fun BookmarkedMessagesDialog(
     select: (Int, String?) -> Unit,
     memoryLabels: BookmarkMemoryLabels,
     addToMemory: ((List<Int>) -> Unit)?,
+    visible: Boolean,
+    memorySaveRevision: Int,
+    existingMemory: String,
 ) {
-    var selecting by rememberSaveable { mutableStateOf(false) }
-    var selection by rememberSaveable { mutableStateOf(arrayListOf<Int>()) }
+    var choosing by rememberSaveable(memorySaveRevision) { mutableStateOf(false) }
+    var selection by rememberSaveable(memorySaveRevision) { mutableStateOf(arrayListOf<Int>()) }
     var query by rememberSaveable { mutableStateOf("") }
     val term = query.trim()
     val back = {
-        selecting = false
+        choosing = false
         selection = arrayListOf()
     }
-    val choosing = selecting && addToMemory != null
+    val canSelect = addToMemory != null
     val eligible = remember(bookmarks) { bookmarks.filter { it.content.isNotBlank() } }
     val selected = remember(eligible, selection) { selection.intersect(eligible.map { it.index }) }
     val candidates = if (choosing) eligible else bookmarks
@@ -282,6 +293,20 @@ internal fun BookmarkedMessagesDialog(
         }
         matches
     }
+    val listState = key(choosing, term) { rememberLazyListState() }
+    if (!visible) return
+
+    val resultIndices = remember(results) { results?.map { it.message.index } }
+    val outsideResults = remember(resultIndices, selected) {
+        resultIndices?.let { selected.size - it.count(selected::contains) } ?: 0
+    }
+    val exceedsPreviewLimit = remember(eligible, selected, existingMemory) {
+        if (selected.isEmpty()) false
+        else {
+            val messages = eligible.filter { it.index in selected }.map { it.speaker to it.content }
+            memoryDraftSourceLength(existingMemory, messages) > MAX_MEMORY_SOURCE_LENGTH
+        }
+    }
     AlertDialog(
         onDismissRequest = if (choosing) back else close,
         modifier = Modifier.widthIn(max = 540.dp).fillMaxWidth(0.9f),
@@ -292,27 +317,52 @@ internal fun BookmarkedMessagesDialog(
                 if (bookmarks.size > 1 || term.isNotEmpty()) {
                     ConversationSearchField(query, { query = it }, searchLabels.field, searchLabels.clear)
                 }
+                if (choosing) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            onClick = { selection = ArrayList(selected + resultIndices.orEmpty()) },
+                            enabled = canSelect && resultIndices?.any { it !in selected } == true,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(memoryLabels.selectResults) }
+                        TextButton(
+                            onClick = { selection = arrayListOf() },
+                            enabled = canSelect && selected.isNotEmpty(),
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(memoryLabels.clearSelection) }
+                    }
+                    if (outsideResults > 0) Text(
+                        memoryLabels.selectedOutsideResults(outsideResults),
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (exceedsPreviewLimit) Text(
+                        memoryLabels.previewLimit,
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
                 when {
                     candidates.isEmpty() -> Text(empty)
                     results == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
                     results.isEmpty() -> Text(
                         searchLabels.noMatches, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
-                    else -> key(choosing, term) {
-                        LazyColumn(
-                            Modifier.fillMaxWidth().heightIn(max = 360.dp),
-                            verticalArrangement = Arrangement.spacedBy(if (choosing) 4.dp else 0.dp),
-                        ) {
-                            items(results, key = { it.message.index }) { result ->
-                                val index = result.message.index
-                                if (choosing) {
-                                    BookmarkMemoryChoice(result, index in selected) { checked ->
-                                        selection = ArrayList(if (checked) selected + index else selected - index)
-                                    }
-                                } else {
-                                    BookmarkLocation(result, imageLabel, decodeImage) {
-                                        select(index, term.takeIf { result.excerpt != null })
-                                    }
+                    else -> LazyColumn(
+                        Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 360.dp),
+                        state = listState,
+                        verticalArrangement = Arrangement.spacedBy(if (choosing) 4.dp else 0.dp),
+                    ) {
+                        items(results, key = { it.message.index }) { result ->
+                            val index = result.message.index
+                            if (choosing) {
+                                BookmarkMemoryChoice(result, index in selected, canSelect) { checked ->
+                                    selection = ArrayList(if (checked) selected + index else selected - index)
+                                }
+                            } else {
+                                BookmarkLocation(result, imageLabel, decodeImage) {
+                                    select(index, term.takeIf { result.excerpt != null })
                                 }
                             }
                         }
@@ -323,7 +373,7 @@ internal fun BookmarkedMessagesDialog(
         confirmButton = {
             if (choosing) TextButton(
                 onClick = { addToMemory?.invoke(selected.sorted()) },
-                enabled = selected.isNotEmpty(),
+                enabled = canSelect && selected.isNotEmpty() && !exceedsPreviewLimit,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) { Text(memoryLabels.review(selected.size)) }
             else TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text(closeLabel) }
@@ -331,7 +381,7 @@ internal fun BookmarkedMessagesDialog(
         dismissButton = {
             if (choosing) TextButton(onClick = back, modifier = Modifier.heightIn(min = 48.dp)) { Text(memoryLabels.back) }
             else if (addToMemory != null && eligible.isNotEmpty()) TextButton(
-                onClick = { selecting = true },
+                onClick = { choosing = true },
                 modifier = Modifier.heightIn(min = 48.dp),
             ) { Text(memoryLabels.add) }
         },
@@ -339,15 +389,20 @@ internal fun BookmarkedMessagesDialog(
 }
 
 @Composable
-private fun BookmarkMemoryChoice(result: BookmarkSearchResult, checked: Boolean, toggle: (Boolean) -> Unit) {
+private fun BookmarkMemoryChoice(
+    result: BookmarkSearchResult,
+    checked: Boolean,
+    enabled: Boolean,
+    toggle: (Boolean) -> Unit,
+) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            .toggleable(checked, role = Role.Checkbox, onValueChange = toggle)
+            .toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = toggle)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(checked, onCheckedChange = null)
+        Checkbox(checked, onCheckedChange = null, enabled = enabled)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(result.message.speaker, style = MaterialTheme.typography.labelMedium)
             BookmarkResultExcerpt(result)
