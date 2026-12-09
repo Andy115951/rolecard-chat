@@ -8,12 +8,47 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.nio.file.Files
 import java.util.UUID
 
 class SavedOpeningTemplatesTest {
     @get:Rule val folder = TemporaryFolder()
+
+    @Test
+    fun openingSettingsKeepOriginalBooksAndCopyReusedBooksIntoTheNewChat() {
+        fun world(name: String, text: String) = WorldInfo.read(
+            """{"entries":{"0":{"key":["harbor"],"content":"$text"}}}""".encodeToByteArray(), name,
+        )
+        val original = world("Harbor", "The fictional harbor is quiet.")
+        val attached = world("Tides", "The fictional tide is rising.")
+        val library = SavedWorldBooks(folder.root.toPath().resolve("world-books.json"))
+        val chart = library.save("Chart", world("Chart", "A fictional route crosses the bay.")).single()
+        val beacon = library.save("Beacon", world("Beacon", "A fictional beacon marks the inlet."))
+            .first { it.name == "Beacon" }
+        val setup = ChatBackup(null, emptyList(), worldInfo = original, additionalWorldBooks = listOf(attached))
+        val settings = OpeningChatSettings(null, GenerationSettings(), setup.openingWorldBooks(chart))
+        val unchanged = settings.applyTo(setup)
+        assertEquals(original, unchanged.worldInfo)
+        assertEquals(listOf(attached), unchanged.additionalWorldBooks)
+
+        val configured = settings.copy(books = settings.books + OpeningWorldBook.Saved(chart)).applyTo(setup)
+        val out = ByteArrayOutputStream()
+        ChatBackups.write(out, configured)
+        val restored = ChatBackups.read(out.toByteArray().inputStream())
+        assertEquals("Harbor", restored.worldInfo?.name)
+        assertEquals(listOf("Tides", "Chart"), restored.additionalWorldBooks.map(WorldInfo::name))
+        assertEquals(listOf("Tides"), setup.additionalWorldBooks.map(WorldInfo::name))
+
+        val fresh = settings.copy(books = null.openingWorldBooks(chart) + OpeningWorldBook.Saved(beacon)).applyTo(setup)
+        assertEquals("Chart", fresh.worldInfo?.name)
+        assertEquals(listOf("Beacon"), fresh.additionalWorldBooks.map(WorldInfo::name))
+
+        val withoutPrimary = settings.copy(books = settings.books.drop(1)).applyTo(setup)
+        assertNull(withoutPrimary.worldInfo)
+        assertEquals(listOf(attached), withoutPrimary.additionalWorldBooks)
+    }
 
     @Test
     fun restoresAnIndependentGroupSetupWithoutItsTranscriptOrDraft() {

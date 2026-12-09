@@ -87,15 +87,50 @@ fun ChatBackup.withOpening(card: CharacterCard, greeting: Int?, role: UserRole):
     return withUserRole(role).copy(turns = opening?.let { listOf(ChatTurn("assistant", it)) }.orEmpty())
 }
 
+sealed interface OpeningWorldBook {
+    val name: String
+    val key: String
+    fun open(): WorldInfo
+
+    data class Existing(val book: WorldInfo, val primary: Boolean) : OpeningWorldBook {
+        override val name: String get() = book.name
+        override val key: String get() = if (primary) "original-primary" else "original:$name"
+        override fun open(): WorldInfo = book
+    }
+
+    data class Saved(val book: SavedWorldBook) : OpeningWorldBook {
+        override val name: String get() = book.name
+        override val key: String get() = "saved:$name"
+        override fun open(): WorldInfo = book.open()
+    }
+}
+
+fun ChatBackup?.openingWorldBooks(defaultBook: SavedWorldBook?): List<OpeningWorldBook> = buildList {
+    if (this@openingWorldBooks == null) {
+        defaultBook?.let { add(OpeningWorldBook.Saved(it)) }
+    } else {
+        worldInfo?.let { add(OpeningWorldBook.Existing(it, primary = true)) }
+        additionalWorldBooks.forEach { add(OpeningWorldBook.Existing(it, primary = false)) }
+    }
+}
+
 data class OpeningChatSettings(
     val modelOverride: String?,
     val generation: GenerationSettings,
-    val world: WorldInfo?,
+    val books: List<OpeningWorldBook>,
     val presetName: String? = null,
-    val savedBook: SavedWorldBook? = null,
 ) {
-    fun applyTo(backup: ChatBackup): ChatBackup =
-        backup.copy(generationSettings = generation, worldInfo = savedBook?.open() ?: world)
+    fun applyTo(backup: ChatBackup): ChatBackup {
+        val primary = books.firstOrNull { it is OpeningWorldBook.Existing && it.primary }
+            ?: books.firstOrNull { it is OpeningWorldBook.Saved }
+        val additional = books.filterNot { it === primary }
+        require(additional.size <= MAX_ADDITIONAL_WORLD_BOOKS)
+        return backup.copy(
+            generationSettings = generation,
+            worldInfo = primary?.open(),
+            additionalWorldBooks = additional.map(OpeningWorldBook::open),
+        )
+    }
 }
 
 fun ChatTurn.withUserEdit(text: String, editedImages: List<ChatImage>?, sendInNewChat: Boolean): ChatTurn? {

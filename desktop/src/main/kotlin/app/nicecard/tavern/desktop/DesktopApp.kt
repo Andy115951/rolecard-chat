@@ -122,6 +122,7 @@ import app.nicecard.tavern.ModelCatalog
 import app.nicecard.tavern.ModelPreset
 import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.OpeningChatSettings
+import app.nicecard.tavern.openingWorldBooks
 import app.nicecard.tavern.ModelEndpoint
 import app.nicecard.tavern.UserRole
 import app.nicecard.tavern.SillyTavernExportOptions
@@ -3610,8 +3611,9 @@ private fun ConnectionTest.message(): String = when (this) {
 @Composable
 private fun NewChatOpeningSettings(tavern: DesktopTavern, state: DesktopState, selection: CardSelection? = null) {
     val initial = OpeningChatSettings(
-        selection?.modelOverride, selection?.setup?.generationSettings ?: state.newChatGeneration, selection?.setup?.worldInfo,
-        savedBook = state.defaultWorldBook.takeIf { selection?.setup == null },
+        modelOverride = selection?.modelOverride,
+        generation = selection?.setup?.generationSettings ?: state.newChatGeneration,
+        books = selection?.setup.openingWorldBooks(state.defaultWorldBook),
     )
     val selected = if (selection == null) state.groupOpeningSettings else selection.openingSettings
     OpeningSettingsButton(
@@ -3628,15 +3630,21 @@ private fun NewChatOpeningSettings(tavern: DesktopTavern, state: DesktopState, s
             initialGeneration = tr("Use starting settings", "沿用初始设置"),
             emptyPresets = tr("No saved generation presets.", "还没有保存的生成预设。"),
             world = tr("Saved world books", "已保存的世界书"),
-            noBook = tr("No standalone book", "不使用独立世界书"),
-            originalBook = tr("Keep original book", "沿用原有世界书"),
+            noBook = tr("No standalone books selected", "未选择独立世界书"),
+            originalBook = tr("From this setup", "来自原有设置"),
             defaultBook = tr("Default for new chats", "新会话默认"),
             emptyBooks = tr("No saved world books yet.", "还没有保存的世界书。"),
+            selectedBooks = { count ->
+                tr(if (count == 1) "1 book selected" else "$count books selected", "已选 $count 本世界书")
+            },
+            bookLimit = { tr("$it books selected · Limit reached", "已选 $it 本世界书 · 已达上限") },
             search = tr("Search options", "搜索选项"),
             clear = tr("Clear", "清除"),
             noMatches = tr("No options match your search.", "没有匹配的选项。"),
             loadError = tr("Couldn’t load saved choices.", "无法读取已保存的选项。"),
             back = tr("Back", "返回"),
+            apply = tr("Apply", "应用"),
+            cancel = tr("Cancel", "取消"),
         ),
         enabled = !state.busy,
         connectionName = { connectionName(it) },

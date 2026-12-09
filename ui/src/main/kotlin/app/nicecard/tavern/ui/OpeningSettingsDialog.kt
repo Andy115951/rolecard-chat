@@ -11,7 +11,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -33,8 +36,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.ConnectionProfiles
 import app.nicecard.tavern.GenerationPreset
+import app.nicecard.tavern.MAX_ADDITIONAL_WORLD_BOOKS
 import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.OpeningChatSettings
+import app.nicecard.tavern.OpeningWorldBook
 import app.nicecard.tavern.SavedWorldBook
 import kotlinx.coroutines.CancellationException
 
@@ -52,11 +57,15 @@ internal data class OpeningSettingsLabels(
     val originalBook: String,
     val defaultBook: String,
     val emptyBooks: String,
+    val selectedBooks: (Int) -> String,
+    val bookLimit: (Int) -> String,
     val search: String,
     val clear: String,
     val noMatches: String,
     val loadError: String,
     val back: String,
+    val apply: String,
+    val cancel: String,
 )
 
 private enum class OpeningSettingsPage { Overview, Model, Preset, World }
@@ -66,6 +75,7 @@ private data class OpeningChoice(
     val title: String,
     val summary: String? = null,
     val selected: Boolean,
+    val available: Boolean = true,
     val choose: () -> Unit,
 )
 
@@ -116,7 +126,12 @@ internal fun OpeningSettingsButton(
                             }
                         }
                         item {
-                            SettingRow(labels.world, current.savedBook?.name ?: current.world?.name ?: labels.noBook, enabled) {
+                            val detail = when (current.books.size) {
+                                0 -> labels.noBook
+                                1 -> current.books.single().name
+                                else -> labels.selectedBooks(current.books.size)
+                            }
+                            SettingRow(labels.world, detail, enabled) {
                                 page = OpeningSettingsPage.World
                             }
                         }
@@ -157,30 +172,58 @@ internal fun OpeningSettingsButton(
             )
         }
         OpeningSettingsPage.World -> {
-            val result by loadOpeningChoices(loadBooks)
-            val defaults = buildList {
-                add(OpeningChoice("none", labels.noBook, selected = current.savedBook == null && current.world == null) {
-                    apply(current.copy(world = null, savedBook = null))
-                })
-                initial.world?.let { book ->
-                    add(OpeningChoice("original", labels.originalBook, book.name, selected = current.world === book) {
-                        apply(current.copy(world = book, savedBook = null))
-                    })
-                }
+            OpeningWorldBookPicker(initial.books, current.books, labels, enabled, loadBooks, back) {
+                apply(current.copy(books = it))
             }
-            val choices = result?.getOrNull().orEmpty().map { book ->
-                OpeningChoice(
-                    book.name, book.name, summary = labels.defaultBook.takeIf { book.defaultForNewChats },
-                    selected = book == current.savedBook,
-                ) {
-                    apply(current.copy(world = null, savedBook = book))
-                }
-            }
-            OpeningChoiceDialog(labels.world, labels, enabled, choices, labels.emptyBooks,
-                loading = result == null, failed = result?.isFailure == true, defaults = defaults, back = back,
-            )
         }
     }
+}
+
+@Composable
+private fun OpeningWorldBookPicker(
+    initial: List<OpeningWorldBook>,
+    current: List<OpeningWorldBook>,
+    labels: OpeningSettingsLabels,
+    enabled: Boolean,
+    load: suspend () -> List<SavedWorldBook>,
+    back: () -> Unit,
+    apply: (List<OpeningWorldBook>) -> Unit,
+) {
+    val result by loadOpeningChoices(load)
+    var keys by rememberSaveable { mutableStateOf(current.map(OpeningWorldBook::key).toTypedArray()) }
+    val available = (current + initial + result?.getOrNull().orEmpty().map { OpeningWorldBook.Saved(it) })
+        .distinctBy(OpeningWorldBook::key)
+    val byKey = available.associateBy(OpeningWorldBook::key)
+    val selected = keys.mapNotNull { byKey[it] }
+    val limit = MAX_ADDITIONAL_WORLD_BOOKS + 1
+    val choices = available.map { book ->
+        val checked = book.key in keys
+        val canAdd = keys.size < limit && selected.none { it.name.equals(book.name, ignoreCase = true) }
+        OpeningChoice(
+            book.key,
+            book.name,
+            summary = when (book) {
+                is OpeningWorldBook.Existing -> labels.originalBook
+                is OpeningWorldBook.Saved -> labels.defaultBook.takeIf { book.book.defaultForNewChats }
+            },
+            selected = checked,
+            available = checked || canAdd,
+        ) {
+            keys = if (checked) keys.filterNot { it == book.key }.toTypedArray() else keys + book.key
+        }
+    }
+    OpeningChoiceDialog(
+        labels.world, labels, enabled, choices, labels.emptyBooks, defaults = emptyList(), back = back,
+        loading = result == null,
+        failed = result?.isFailure == true,
+        apply = { apply(selected) },
+        applyEnabled = selected.size == keys.size,
+        summary = when (keys.size) {
+            0 -> labels.noBook
+            limit -> labels.bookLimit(limit)
+            else -> labels.selectedBooks(keys.size)
+        },
+    )
 }
 
 @Composable
@@ -215,6 +258,9 @@ private fun OpeningChoiceDialog(
     back: () -> Unit,
     loading: Boolean = false,
     failed: Boolean = false,
+    apply: (() -> Unit)? = null,
+    applyEnabled: Boolean = true,
+    summary: String? = null,
 ) {
     var search by rememberSaveable { mutableStateOf("") }
     val query = search.trim()
@@ -227,39 +273,58 @@ private fun OpeningChoiceDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false),
         title = { Text(title) },
         text = {
-            LazyColumn(
-                Modifier.fillMaxWidth().heightIn(max = 340.dp).selectableGroup(),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                if (choices.size > 1 || search.isNotEmpty()) item {
-                    ConversationSearchField(search, { search = it }, labels.search, labels.clear)
-                }
-                items(defaults, key = { "default:${it.key}" }) { ChoiceRow(it, enabled) }
-                when {
-                    loading -> item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-                    failed -> item { Text(labels.loadError, color = MaterialTheme.colorScheme.error) }
-                    choices.isEmpty() -> item { Text(empty, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    filtered.isEmpty() -> item { Text(labels.noMatches) }
-                    else -> items(filtered, key = { "choice:${it.key}" }) { ChoiceRow(it, enabled) }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                summary?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                LazyColumn(
+                    Modifier.fillMaxWidth().heightIn(max = 340.dp)
+                        .then(if (apply == null) Modifier.selectableGroup() else Modifier),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (choices.size > 1 || search.isNotEmpty()) item {
+                        ConversationSearchField(search, { search = it }, labels.search, labels.clear)
+                    }
+                    items(defaults, key = { "default:${it.key}" }) { ChoiceRow(it, enabled, multiple = false) }
+                    if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                    if (failed) item { Text(labels.loadError, color = MaterialTheme.colorScheme.error) }
+                    when {
+                        choices.isEmpty() && !loading && !failed -> item { Text(empty, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        choices.isNotEmpty() && filtered.isEmpty() -> item { Text(labels.noMatches) }
+                        else -> items(filtered, key = { "choice:${it.key}" }) { ChoiceRow(it, enabled, multiple = apply != null) }
+                    }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = back, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.back) }
+            if (apply == null) {
+                TextButton(onClick = back, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.back) }
+            } else {
+                Button(onClick = apply, enabled = enabled && applyEnabled, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(labels.apply)
+                }
+            }
+        },
+        dismissButton = {
+            if (apply != null) TextButton(onClick = back, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.cancel) }
         },
     )
 }
 
 @Composable
-private fun ChoiceRow(choice: OpeningChoice, enabled: Boolean) {
+private fun ChoiceRow(choice: OpeningChoice, enabled: Boolean, multiple: Boolean) {
+    val available = enabled && choice.available
+    val selection = if (multiple) {
+        Modifier.toggleable(choice.selected, enabled = available, role = Role.Checkbox) { choice.choose() }
+    } else {
+        Modifier.selectable(choice.selected, enabled = available, role = Role.RadioButton, onClick = choice.choose)
+    }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            .selectable(choice.selected, enabled = enabled, role = Role.RadioButton, onClick = choice.choose)
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).then(selection)
             .padding(horizontal = 4.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = choice.selected, enabled = enabled, onClick = null)
+        if (multiple) Checkbox(checked = choice.selected, enabled = available, onCheckedChange = null)
+        else RadioButton(selected = choice.selected, enabled = available, onClick = null)
         ChoiceText(choice.title, choice.summary)
     }
 }

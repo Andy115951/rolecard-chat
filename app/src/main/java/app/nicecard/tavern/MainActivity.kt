@@ -4282,9 +4282,11 @@ private fun ConnectionTest.message(): Int = when (this) {
 
 @Composable
 private fun NewChatOpeningSettings(tavern: TavernViewModel, state: TavernState, selection: CardImport? = null) {
+    val resources = LocalContext.current.resources
     val initial = OpeningChatSettings(
-        selection?.modelOverride, selection?.setup?.generationSettings ?: state.newChatGeneration, selection?.setup?.worldInfo,
-        savedBook = state.defaultWorldBook.takeIf { selection?.setup == null },
+        modelOverride = selection?.modelOverride,
+        generation = selection?.setup?.generationSettings ?: state.newChatGeneration,
+        books = selection?.setup.openingWorldBooks(state.defaultWorldBook),
     )
     val selected = if (selection == null) state.groupOpeningSettings else selection.openingSettings
     OpeningSettingsButton(
@@ -4305,11 +4307,15 @@ private fun NewChatOpeningSettings(tavern: TavernViewModel, state: TavernState, 
             originalBook = stringResource(R.string.opening_settings_original_book),
             defaultBook = stringResource(R.string.saved_world_book_default),
             emptyBooks = stringResource(R.string.saved_world_book_empty),
+            selectedBooks = { resources.getQuantityString(R.plurals.opening_settings_books_selected, it, it) },
+            bookLimit = { resources.getString(R.string.opening_settings_book_limit, it) },
             search = stringResource(R.string.opening_settings_search),
             clear = stringResource(R.string.clear_search),
             noMatches = stringResource(R.string.opening_settings_no_matches),
             loadError = stringResource(R.string.opening_settings_error),
             back = stringResource(R.string.back),
+            apply = stringResource(R.string.apply_opening_role),
+            cancel = stringResource(R.string.cancel),
         ),
         enabled = !state.working,
         connectionName = { connectionName(it) },

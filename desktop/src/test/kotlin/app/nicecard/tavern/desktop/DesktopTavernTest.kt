@@ -60,6 +60,7 @@ import app.nicecard.tavern.ModelClient
 import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.ModelError
 import app.nicecard.tavern.OpeningChatSettings
+import app.nicecard.tavern.OpeningWorldBook
 import app.nicecard.tavern.LibraryBackupOverview
 import app.nicecard.tavern.LibraryRestoreCancelled
 import app.nicecard.tavern.LibraryRestorePhase
@@ -731,7 +732,9 @@ class DesktopTavernTest {
                 val character = tavern.listCharacters().single()
                 val book = tavern.loadSavedWorldBooks().single()
                 val savedPreset = tavern.loadGenerationPresets().single()
-                val selected = OpeningChatSettings(model.storageKey, savedPreset.settings, null, savedPreset.name, book)
+                val selected = OpeningChatSettings(
+                    model.storageKey, savedPreset.settings, listOf(OpeningWorldBook.Saved(book)), savedPreset.name,
+                )
 
                 requireNotNull(tavern.newChatWithCharacter(character, showSetup = true)).join()
                 tavern.chooseOpeningSettings(selected)
@@ -2195,7 +2198,7 @@ class DesktopTavernTest {
             assertArrayEquals(world.original, withCard.backup.worldInfo?.original)
 
             requireNotNull(tavern.newChatWithCharacter(character, showSetup = true)).join()
-            tavern.chooseOpeningSettings(OpeningChatSettings(null, GenerationSettings(), null))
+            tavern.chooseOpeningSettings(OpeningChatSettings(null, GenerationSettings(), emptyList()))
             tavern.confirmCard(null)
             val withoutBook = withTimeout(5_000) {
                 requireNotNull(tavern.state.first { !it.busy && it.active?.summary?.id != withCard.summary.id }.active)
@@ -2206,7 +2209,8 @@ class DesktopTavernTest {
 
             requireNotNull(tavern.startGroupChat(roster)).join()
             assertArrayEquals(world.original, tavern.state.value.active?.backup?.worldInfo?.original)
-            requireNotNull(tavern.startGroupChat(roster, settings = OpeningChatSettings(null, GenerationSettings(), null))).join()
+            val withoutWorldBooks = OpeningChatSettings(null, GenerationSettings(), emptyList())
+            requireNotNull(tavern.startGroupChat(roster, settings = withoutWorldBooks)).join()
             assertNull(tavern.state.value.active?.backup?.worldInfo)
             assertTrue(tavern.state.value.defaultWorldBook?.defaultForNewChats == true)
             requireNotNull(tavern.setDefaultWorldBook(null) {}).join()
@@ -3589,6 +3593,10 @@ class DesktopTavernTest {
             "Lantern", listOf("atlas"), "A fictional blue lantern marks the atlas shelf.", true, false,
         ))
         val book = store.savedWorldBooks.save("Sky atlas", atlas).single()
+        val observatory = WorldInfo.create("Fictional observatory guide").withEntry(null, WorldInfoEntryDetails(
+            "Staircase", listOf("atlas"), "A fictional silver staircase leads to the atlas room.", true, false,
+        ))
+        val guide = store.savedWorldBooks.save("Observatory guide", observatory).first { it.name == "Observatory guide" }
         val preset = GenerationPreset("Fictional notes", GenerationSettings(temperature = 0.45, maxOutputTokens = 750))
         store.savedGenerationPresets.save(preset)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -3649,7 +3657,10 @@ class DesktopTavernTest {
                 val roster = listOf(recent, saved)
                 val opening = tavern.previewGroupOpenings(roster, player)
                     .single { it.speakerName == "Night Guide" }.openings.first()
-                val settings = OpeningChatSettings(openingModel.storageKey, preset.settings, null, preset.name, book)
+                val settings = OpeningChatSettings(
+                    openingModel.storageKey, preset.settings,
+                    listOf(OpeningWorldBook.Saved(book), OpeningWorldBook.Saved(guide)), preset.name,
+                )
                 tavern.chooseGroupOpeningSettings(settings)
                 assertEquals(2, store.list().size)
                 requireNotNull(tavern.startGroupChat(roster, opening.selection, tavern.state.value.groupOpeningSettings)).join()
@@ -3663,6 +3674,7 @@ class DesktopTavernTest {
                 assertEquals(openingModel.storageKey, reopened.modelOverride)
                 assertEquals(preset.settings, storedOpening.generationSettings)
                 assertArrayEquals(atlas.original, storedOpening.worldInfo?.original)
+                assertArrayEquals(observatory.original, storedOpening.additionalWorldBooks.single().original)
                 assertEquals(connection.id, tavern.state.value.profiles.active?.id)
                 assertEquals(defaults, tavern.state.value.newChatGeneration)
                 assertEquals(1, server.requestCount)
@@ -3670,6 +3682,10 @@ class DesktopTavernTest {
                 val preview = tavern.requestPreview(tavern.state.value, ChatPreviewAction.Send)
                 assertTrue(preview.messages.first().content.contains("Guards a fictional observatory."))
                 assertTrue(preview.messages.any { it.role == "assistant" && it.content.contains(opening.text) })
+                assertEquals(
+                    mapOf("Lantern" to "Sky atlas", "Staircase" to "Observatory guide"),
+                    preview.worldInfo.orEmpty().associate { it.title to (it.bookName ?: preview.worldInfoName) },
+                )
                 server.enqueue(stream("Look beside the lantern."))
                 tavern.send()
                 withTimeout(5_000) { tavern.state.first { it.partial == null && it.active?.backup?.turns?.size == 3 } }
@@ -3679,6 +3695,8 @@ class DesktopTavernTest {
                 assertEquals(0.45, firstGroupRequest.getDouble("temperature"), 0.001)
                 assertTrue(firstGroupRequest.getJSONArray("messages").getJSONObject(0).getString("content")
                     .contains("A fictional blue lantern marks the atlas shelf."))
+                assertTrue(firstGroupRequest.getJSONArray("messages").getJSONObject(0).getString("content")
+                    .contains("A fictional silver staircase leads to the atlas room."))
             }
         } finally {
             scope.cancel()

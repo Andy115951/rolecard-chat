@@ -493,8 +493,12 @@
     <string name="opening_settings_model">模型</string>
     <string name="opening_settings_no_models">还没有保存的模型。</string>
     <string name="opening_settings_initial_generation">沿用初始设置</string>
-    <string name="opening_settings_no_book">不使用独立世界书</string>
-    <string name="opening_settings_original_book">沿用原有世界书</string>
+    <string name="opening_settings_no_book">未选择独立世界书</string>
+    <string name="opening_settings_original_book">来自原有设置</string>
+    <plurals name="opening_settings_books_selected">
+        <item quantity="other">已选 %1$d 本世界书</item>
+    </plurals>
+    <string name="opening_settings_book_limit">已选 %1$d 本世界书 · 已达上限</string>
     <string name="opening_settings_search">搜索选项</string>
     <string name="opening_settings_no_matches">没有匹配的选项。</string>
     <string name="opening_settings_error">无法读取已保存的选项。</string>

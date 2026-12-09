@@ -30,7 +30,7 @@ Start a chat directly or try the [fictional V2 card](app/src/test/resources/moon
 
 Choose **More chat actions → New group chat** on the home screen to add two or more cards from your library or recent character chats. The first character you select replies by default. To begin with a saved opening, select **Choose an opening** and preview a greeting from any selected character, including V3 group-only greetings. The preview uses the saved default player role and the current group. Select **I’ll write the first message** or start the group directly to begin with an empty chat. The opening is saved with its speaker and travels with chat backups. When you’re ready, send your first message or use **Send options → Let several characters reply**. [Character Card V3 group-only greetings](https://github.com/kwaroran/character-card-spec-v3/blob/main/SPEC_V3.md#group_only_greetings)
 
-Before starting the group, open **Chat settings** to choose a saved model, generation preset, or world book for its first request. Starting the group directly uses the app defaults.
+Before starting the group, open **Chat settings** to choose a saved model, generation preset, and any world books for its first request. Starting the group directly uses the app defaults.
 
 For your first connection with a built-in provider, pick it from the provider list, enter your API key, and save. If you already wrote a message, choose **Save and send** to save the connection and send that draft. Open **Model options** to edit the suggested model, discover other models, or adjust streaming. You can test the connection from the main form. Changing an editable server address clears a key entered for the previous address.
 
@@ -112,7 +112,7 @@ In a character chat, choose **More → New chat with this character** to reuse t
 
 Open a character’s menu in **Characters → Set up new chat** to review even a single opening. Select **My role** to set a name and description for the new chat or choose a saved role. The preview changes as soon as you apply it. Choose an opening or **I’ll write the first message** to start with the card and an empty transcript. Selecting the character directly still uses the quick start flow.
 
-In that opening screen, use **Chat settings** to choose a saved model, generation preset, or standalone world book for the new conversation. These choices apply from the first request. The opening screen can be canceled before a chat is created, and app defaults stay in place.
+In that opening screen, use **Chat settings** to choose a saved model and generation preset for the new conversation. Under **Saved world books**, select up to nine standalone books and choose **Apply**. These choices apply from the first request. The opening screen can be canceled before a chat is created, and app defaults stay in place.
 
 Choose **More → Chat settings → New chat with these settings** to reuse the character, player role, world info, scenario and prompts, reply instructions, generation settings, model selection, and pinned speaker. A character chat starts at an opening and a free chat starts empty. Story memory and drafts stay with the source conversation.
 
@@ -134,7 +134,7 @@ Choose **World info → Saved world books → Save this book** to name a reusabl
 
 To use several independent books, open **World info → Saved world books**, select a book, and choose **Add as another book**. Each book keeps its own scan settings, recursion, and token budget. Open a book under **Additional books in this chat** to edit its entries or settings, export its JSON, or detach it. Edits apply to this conversation’s copy. To replace that copy with the saved version, choose **Update this chat’s copy** and confirm. **Request preview** names the book beside each matching entry. Branches and RoleCard Tavern ZIP backups keep the attached copies. Backups with additional books use chat format version 18.
 
-In **Saved world books**, open a book and choose **Set as default for new chats**. New free chats, character chats, and group chats start with a copy. In the character opening dialog, use **Chat settings → Saved world books** to choose another book or start without one. Changing or clearing the default applies to future chats. **Start fresh with current settings** uses the source chat’s world book selection. A full library ZIP carries the default and restores it when the destination has no default book.
+In **Saved world books**, open a book and choose **Set as default for new chats**. New free chats, character chats, and group chats start with a copy. In a character or group opening, open **Chat settings → Saved world books** to add more books, swap the default book, or clear the selection for the new chat. Books inherited from a previous chat are marked **From this setup**. Changing or clearing the default applies to future chats. **Start fresh with current settings** uses the source chat’s world book selection. A full library ZIP carries the default and restores it when the destination has no default book.
 
 Imported standalone and embedded SillyTavern world info can place matched entries at a specified depth in the history sent to the model. Depth 0 goes after the latest message, and depth 1 goes before it. When extending a reply, depth 0 goes before that reply. The configured system, user, or assistant role applies to the model request.
 
