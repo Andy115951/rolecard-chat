@@ -1218,16 +1218,31 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         storage.findConversationMessages(ids, term)
     }
 
-    suspend fun compareStoryBranch(current: List<Message>, other: Conversation): StoryComparison<Long> = withContext(Dispatchers.IO) {
-        val target = ui.value.replyChat?.takeIf { it.conversation.id == other.id }?.messages
-            ?: storage.dao.messages(other.id)
+    suspend fun compareStoryBranch(current: ActiveChat, otherId: String): StoryComparison<Long> = withContext(Dispatchers.IO) {
+        val live = ui.value.replyChat?.takeIf { it.conversation.id == otherId }
+        val target = live?.conversation ?: requireNotNull(storage.dao.conversation(otherId))
+        val targetCard = if (live != null) live.card else readCardBytes(target)?.let(CharacterCards::read)
+        val targetMessages = live?.messages ?: storage.dao.messages(otherId)
+        val currentNames = StorySpeakerNames(
+            current.conversation.userName.ifBlank { app.getString(R.string.you) },
+            current.card?.name ?: app.getString(R.string.assistant),
+        )
+        val targetNames = StorySpeakerNames(
+            target.userName.ifBlank { app.getString(R.string.you) },
+            targetCard?.name ?: app.getString(R.string.assistant),
+        )
+        fun Message.preview(names: StorySpeakerNames) =
+            StoryComparisonMessage(content, names.resolve(role, speakerName), images.size)
+
         compareStoryTranscripts(
-            current, target,
+            current.messages, targetMessages,
             sameMessage = { first, second ->
-                first.role == second.role && first.content == second.content && first.speakerName == second.speakerName &&
+                first.role == second.role && first.content == second.content &&
+                    currentNames.resolve(first.role, first.speakerName) == targetNames.resolve(second.role, second.speakerName) &&
                     first.image == second.image && first.extraImages.orEmpty() == second.extraImages.orEmpty()
             },
-            preview = { StoryComparisonMessage(it.content, it.speakerName, it.role == "user", it.images.size) },
+            previewCurrent = { it.preview(currentNames) },
+            previewOther = { it.preview(targetNames) },
             keyOf = { _, message -> message.id },
         )
     }

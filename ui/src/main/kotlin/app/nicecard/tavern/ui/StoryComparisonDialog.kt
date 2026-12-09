@@ -37,8 +37,6 @@ internal data class StoryComparisonLabels(
     val shared: (Int) -> String,
     val same: String,
     val end: String,
-    val user: String,
-    val assistant: String,
     val images: (Int) -> String,
     val openCurrent: String,
     val openOther: String,
@@ -144,8 +142,7 @@ private fun ComparisonSide(
             if (message == null) {
                 if (showEnd) Text(labels.end, style = MaterialTheme.typography.bodyMedium)
             } else {
-                Text(message.speaker ?: if (message.isUser) labels.user else labels.assistant,
-                    style = MaterialTheme.typography.labelMedium)
+                Text(message.speaker, style = MaterialTheme.typography.labelMedium)
                 if (message.content.isNotBlank()) Text(
                     message.content.take(1600).dropLastWhile(Char::isHighSurrogate),
                     maxLines = 4,

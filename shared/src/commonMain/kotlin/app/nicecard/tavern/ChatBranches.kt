@@ -57,10 +57,14 @@ fun distinctBranchTitle(title: String, siblingTitles: List<String>): String {
     }.first { it.lowercase() !in used }
 }
 
+data class StorySpeakerNames(val user: String, val assistant: String) {
+    fun resolve(role: String, speakerName: String?): String =
+        speakerName ?: if (role == "user") user else assistant
+}
+
 data class StoryComparisonMessage(
     val content: String,
-    val speaker: String?,
-    val isUser: Boolean,
+    val speaker: String,
     val imageCount: Int,
 )
 
@@ -79,19 +83,20 @@ fun <Message, Key : Any> compareStoryTranscripts(
     current: List<Message>,
     other: List<Message>,
     sameMessage: (Message, Message) -> Boolean,
-    preview: (Message) -> StoryComparisonMessage,
+    previewCurrent: (Message) -> StoryComparisonMessage,
+    previewOther: (Message) -> StoryComparisonMessage,
     keyOf: (Int, Message) -> Key,
 ): StoryComparison<Key> {
     val sharedLimit = minOf(current.size, other.size)
     var shared = 0
     while (shared < sharedLimit && sameMessage(current[shared], other[shared])) shared++
 
-    fun side(messages: List<Message>): StoryComparisonSide<Key> {
+    fun side(messages: List<Message>, preview: (Message) -> StoryComparisonMessage): StoryComparisonSide<Key> {
         val openingIndex = minOf(shared, messages.lastIndex)
         return StoryComparisonSide(
             messages.getOrNull(shared)?.let(preview),
             messages.getOrNull(openingIndex)?.let { keyOf(openingIndex, it) },
         )
     }
-    return StoryComparison(shared, side(current), side(other))
+    return StoryComparison(shared, side(current, previewCurrent), side(other, previewOther))
 }

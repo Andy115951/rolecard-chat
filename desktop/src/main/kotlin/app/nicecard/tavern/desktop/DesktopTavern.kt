@@ -43,6 +43,7 @@ import app.nicecard.tavern.ChatLibrary
 import app.nicecard.tavern.ChatTurn
 import app.nicecard.tavern.StoryComparison
 import app.nicecard.tavern.StoryComparisonMessage
+import app.nicecard.tavern.StorySpeakerNames
 import app.nicecard.tavern.compareStoryTranscripts
 import app.nicecard.tavern.withoutReplyVersion
 import app.nicecard.tavern.ConnectionTest
@@ -441,15 +442,26 @@ internal class DesktopTavern(
         storage.findConversationMessages(ids, term)
     }
 
-    suspend fun compareStoryBranch(current: List<ChatTurn>, other: UUID): StoryComparison<Int> = withContext(Dispatchers.IO) {
+    suspend fun compareStoryBranch(current: DesktopSession, other: UUID): StoryComparison<Int> = withContext(Dispatchers.IO) {
         val target = state.value.replyChat?.takeIf { it.summary.id == other } ?: storage.open(other)
+        fun DesktopSession.speakerNames() = StorySpeakerNames(
+            backup.userName.ifBlank { tr("You", "你") },
+            card?.name ?: tr("Assistant", "助手"),
+        )
+        fun ChatTurn.preview(names: StorySpeakerNames) =
+            StoryComparisonMessage(content, names.resolve(role, speakerName), images.size)
+
+        val currentNames = current.speakerNames()
+        val targetNames = target.speakerNames()
         compareStoryTranscripts(
-            current, target.backup.turns,
+            current.backup.turns, target.backup.turns,
             sameMessage = { first, second ->
-                first.role == second.role && first.content == second.content && first.speakerName == second.speakerName &&
+                first.role == second.role && first.content == second.content &&
+                    currentNames.resolve(first.role, first.speakerName) == targetNames.resolve(second.role, second.speakerName) &&
                     first.images == second.images
             },
-            preview = { StoryComparisonMessage(it.content, it.speakerName, it.role == "user", it.images.size) },
+            previewCurrent = { it.preview(currentNames) },
+            previewOther = { it.preview(targetNames) },
             keyOf = { index, _ -> index },
         )
     }

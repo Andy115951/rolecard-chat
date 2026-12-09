@@ -311,7 +311,7 @@ class DesktopTavernTest {
                 assertFalse(request.contains(turns[1].content))
                 assertFalse(request.contains(turns[3].content))
 
-                val comparison = tavern.compareStoryBranch(branch.backup.turns, source.summary.id)
+                val comparison = tavern.compareStoryBranch(branch, source.summary.id)
                 assertEquals(1, comparison.sharedMessages)
                 assertEquals(selected, comparison.current.firstDifference?.content)
                 assertEquals(turns[1].content, comparison.other.firstDifference?.content)
@@ -4613,6 +4613,11 @@ class DesktopTavernTest {
                 assertEquals(3, store.list().size)
                 assertEquals(0, server.requestCount)
 
+                val inherited = tavern.compareStoryBranch(second, source.summary.id)
+                assertEquals(turns.size, inherited.sharedMessages)
+                assertNull(inherited.current.firstDifference)
+                assertNull(inherited.other.firstDifference)
+
                 server.enqueue(stream("On the second shelf."))
                 tavern.send(ReplyAction.Regenerate)
                 val regenerated = withTimeout(5_000) {
@@ -4620,6 +4625,11 @@ class DesktopTavernTest {
                 }.active!!
                 assertNull(regenerated.backup.turns.last().speakerName)
                 assertEquals(listOf(formerSpeaker, formerSpeaker, null), regenerated.backup.versionsAt(1).map { it.speakerName })
+                val sameText = regenerated.copy(backup = regenerated.backup.copy(turns = turns))
+                val compared = tavern.compareStoryBranch(sameText, source.summary.id)
+                assertEquals(1, compared.sharedMessages)
+                assertEquals("Arden", compared.current.firstDifference?.speaker)
+                assertEquals(formerSpeaker, compared.other.firstDifference?.speaker)
                 val regeneration = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8()
                 assertFalse(regeneration.contains("[Speaker:"))
                 tavern.switchReply(-1)

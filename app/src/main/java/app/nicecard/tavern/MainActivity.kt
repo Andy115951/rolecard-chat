@@ -2915,8 +2915,6 @@ private fun ConversationScreen(
                 shared = { resources.getQuantityString(R.plurals.story_compare_shared, it, it) },
                 same = stringResource(R.string.story_compare_same),
                 end = stringResource(R.string.story_compare_end),
-                user = user,
-                assistant = assistant,
                 images = { resources.getQuantityString(R.plurals.story_compare_images, it, it) },
                 openCurrent = stringResource(R.string.story_compare_open_current),
                 openOther = stringResource(R.string.story_compare_open_other),
@@ -2925,7 +2923,7 @@ private fun ConversationScreen(
                 failed = stringResource(R.string.story_compare_failed),
             ),
             enabled = interactive,
-            load = { tavern.compareStoryBranch(chat.messages, comparison.chat) },
+            load = { tavern.compareStoryBranch(chat, comparison.chat.id) },
             close = { compareBranchId = null },
             openCurrent = { messageId ->
                 compareBranchId = null
