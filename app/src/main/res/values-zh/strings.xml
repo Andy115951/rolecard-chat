@@ -746,6 +746,8 @@
     <string name="connection_testing">正在测试…</string>
     <string name="connection_test_hint">会发送一条短测试消息，可能消耗供应商额度。</string>
     <string name="connection_test_passed">模型已返回回复。</string>
+    <string name="connection_test_full_reply_passed">已关闭流式，模型返回了完整回复。</string>
+    <string name="test_without_streaming">关闭流式并测试</string>
     <string name="connection_test_timeout">等待模型回复超时。可以重试或选择其他模型。</string>
     <string name="connection_test_reply">服务没有返回可用的回复。请检查模型 ID 或重试。</string>
     <string name="connection_model_options">模型选项</string>

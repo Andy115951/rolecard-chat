@@ -3410,6 +3410,61 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun testingACompleteReplyKeepsTheFirstDraftUntilTheConnectionIsSaved() = runBlocking<Unit> {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val chat = store.create(ChatBackup(null, emptyList()))
+        val draft = "Where is the fictional archive?"
+        val answer = "The fictional archive is beside the garden."
+        val connections = TestConnections()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val tavern = DesktopTavern(scope, store, connections)
+                val address = server.url("/v1").toString()
+                val model = "fictional-archive"
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(chat.summary.id)).join()
+                tavern.draft(draft)
+                tavern.send()
+                assertTrue(tavern.state.value.configuring)
+                assertEquals(0, server.requestCount)
+
+                server.enqueue(MockResponse().setResponseCode(400))
+                tavern.testConnection(address, model, "", streamReplies = true)
+                withTimeout(5_000) { tavern.state.first { it.connectionTest == ConnectionTest.Reply } }
+                fun fullReply(text: String) = MockResponse().setHeader("Content-Type", "application/json")
+                    .setBody("""{"choices":[{"message":{"content":${JSONObject.quote(text)}},"finish_reason":"stop"}]}""")
+                server.enqueue(fullReply("OK"))
+                tavern.testConnection(address, model, "", streamReplies = false)
+                withTimeout(5_000) { tavern.state.first { it.connectionTest == ConnectionTest.Passed } }
+                assertEquals(draft, tavern.state.value.draft)
+                assertEquals(0, connections.saves)
+                assertTrue(store.open(chat.summary.id).backup.turns.isEmpty())
+
+                server.enqueue(fullReply(answer))
+                tavern.saveConnection(address, model, "", streamReplies = false)
+                withTimeout(5_000) { tavern.state.first { it.active?.backup?.turns?.size == 2 && it.replyChat == null } }
+                assertEquals(listOf(draft, answer), store.open(chat.summary.id).backup.turns.map(ChatTurn::content))
+                assertFalse(requireNotNull(connections.load().active).streamReplies)
+                assertEquals(1, connections.saves)
+
+                val requests = List(3) {
+                    JSONObject(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
+                }
+                assertEquals(listOf(true, false, false), requests.map { it.getBoolean("stream") })
+                val prompts = requests.map { request ->
+                    val messages = request.getJSONArray("messages")
+                    messages.getJSONObject(messages.length() - 1).getString("content")
+                }
+                assertEquals(listOf("Reply with OK.", "Reply with OK.", draft), prompts)
+                assertEquals(3, server.requestCount)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun fixingFirstReplyConnectionAndRetryingKeepOneMessageAndTheNewDraft() = runBlocking<Unit> {
         for (failure in listOf("auth", "endpoint", "network")) {
             val store = DesktopStorage(temporary.newFolder().toPath())

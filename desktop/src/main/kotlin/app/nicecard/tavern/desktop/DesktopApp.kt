@@ -4049,10 +4049,22 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                         "Sends a short test message and may use provider credits.",
                         "会发送一条短测试消息，可能消耗供应商额度。",
                     ),
-                    result = state.connectionTest?.takeUnless { checking }?.message(),
+                    result = when {
+                        state.connectionTest == ConnectionTest.Passed && !streamReplies ->
+                            tr("The model returned a complete reply with streaming off.", "已关闭流式，模型返回了完整回复。")
+                        else -> state.connectionTest?.takeUnless { checking }?.message()
+                    },
                     failed = state.connectionTest != ConnectionTest.Passed,
                     enabled = !state.busy && !checking,
                     onTest = { if (validateModel()) tavern.testConnection(address, model, key, streamReplies) },
+                    testWithoutStreamingLabel = tr("Test without streaming", "关闭流式并测试"),
+                    onTestWithoutStreaming = if (state.connectionTest == ConnectionTest.Reply && streamReplies) ({
+                        if (validateModel()) {
+                            streamingOverride = false
+                            modelOptionsOpen = true
+                            tavern.testConnection(address, model, key, streamReplies = false)
+                        }
+                    }) else null,
                 )
             }
         },

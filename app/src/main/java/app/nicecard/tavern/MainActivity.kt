@@ -4729,10 +4729,22 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
             ConnectionTestControls(
                 buttonLabel = stringResource(if (checking) R.string.connection_testing else R.string.test_connection),
                 hint = stringResource(R.string.connection_test_hint),
-                result = state.connectionTest?.takeUnless { checking }?.let { stringResource(it.message()) },
+                result = when {
+                    state.connectionTest == ConnectionTest.Passed && !streamReplies ->
+                        stringResource(R.string.connection_test_full_reply_passed)
+                    else -> state.connectionTest?.takeUnless { checking }?.let { stringResource(it.message()) }
+                },
                 failed = state.connectionTest != ConnectionTest.Passed,
                 enabled = !state.working && !checking,
                 onTest = { if (validateModel()) tavern.testConnection(address, model, apiKey, streamReplies) },
+                testWithoutStreamingLabel = stringResource(R.string.test_without_streaming),
+                onTestWithoutStreaming = if (state.connectionTest == ConnectionTest.Reply && streamReplies) ({
+                    if (validateModel()) {
+                        streamingOverride = false
+                        modelOptionsOpen = true
+                        tavern.testConnection(address, model, apiKey, streamReplies = false)
+                    }
+                }) else null,
             )
         }
         Button(
