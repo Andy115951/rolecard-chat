@@ -2301,7 +2301,7 @@ private fun ConversationScreen(
             newestUserMessageIndex = remember(chat.messages) { chat.messages.indexOfLast { it.role == "user" } },
             messageCount = chat.messages.size,
             recordReadingPosition = !state.working,
-            searchingMessages = searching || activeSearch.isNotEmpty(),
+            searchingMessages = searching || activeSearch.isNotEmpty() || !chat.openingSearchTerm.isNullOrBlank(),
             saveReadingPosition = { tavern.rememberReadingPosition(chat.conversation.id, it) },
             jumpLabel = stringResource(R.string.jump_to_latest),
             verticalArrangement = Arrangement.spacedBy(12.dp),

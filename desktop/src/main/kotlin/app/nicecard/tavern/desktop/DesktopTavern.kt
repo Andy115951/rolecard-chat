@@ -461,7 +461,9 @@ internal class DesktopTavern(
             } else null
             state.update { current ->
                 val chat = current.replyChat?.takeIf { it.summary.id == id } ?: savedChat
-                val opening = revealMessageIndex ?: chat.backup.turns.lastIndex.takeIf { recovered }
+                val opening = revealMessageIndex ?: chat.backup.turns.lastIndex.takeIf {
+                    recovered && chat.validReadingPosition == null
+                }
                 val result = current.backgroundReplyFeedback[id]
                 current.copy(
                     active = chat.copy(openingMessageIndex = opening, openingSearchTerm = searchTerm),

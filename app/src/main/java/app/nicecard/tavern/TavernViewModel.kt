@@ -1235,7 +1235,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             } else null
             mutable.update { current ->
                 val chat = current.replyChat?.takeIf { it.conversation.id == id } ?: savedChat
-                val opening = revealMessageId ?: chat.lastAssistantMessage?.id.takeIf { recovered }
+                val readingKey = chat.readingPosition?.messageKey
+                val showRecoveredReply = recovered && chat.messages.none { it.id == readingKey }
+                val opening = revealMessageId ?: chat.lastAssistantMessage?.id.takeIf { showRecoveredReply }
                 val feedback = current.backgroundReplyFeedback[id]
                 current.copy(
                     active = chat.copy(openingMessageId = opening, openingSearchTerm = searchTerm),

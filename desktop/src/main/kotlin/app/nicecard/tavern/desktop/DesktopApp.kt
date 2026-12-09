@@ -1696,9 +1696,7 @@ private fun ColumnScope.ChatPane(
     val bottomItems = if (generating) 2 else 1
     val messageList = key(active.summary.id) {
         val initial = remember {
-            val saved = active.readingPosition?.takeIf {
-                it.messageCount == turns.size && it.messageKey in 0L until turns.size.toLong()
-            }
+            val saved = active.validReadingPosition
             val index = active.openingMessageIndex ?: saved?.messageKey?.toInt()
             if (index == null || index !in turns.indices) 0 to 0
             else (turns.lastIndex - index + bottomItems) to (saved?.scrollOffset?.takeIf { active.openingMessageIndex == null } ?: 0)
@@ -1710,7 +1708,7 @@ private fun ColumnScope.ChatPane(
         if (index in turns.indices) {
             messageList.scrollToItem(turns.lastIndex - index + bottomItems)
             val term = active.openingSearchTerm
-            readingBeforeSearch = active.readingPosition?.takeIf { term != null }?.let { position ->
+            readingBeforeSearch = active.validReadingPosition?.takeIf { term != null }?.let { position ->
                 turns.getOrNull(position.messageKey.toInt())?.let { turn -> position to turn }
             }
             activeSearch = term.orEmpty()
@@ -1992,7 +1990,7 @@ private fun ColumnScope.ChatPane(
         newestUserMessageIndex = remember(turns) { turns.indexOfLast { it.role == "user" } },
         messageCount = turns.size,
         recordReadingPosition = !state.busy,
-        searchingMessages = searching || activeSearch.isNotEmpty(),
+        searchingMessages = searching || activeSearch.isNotEmpty() || !active.openingSearchTerm.isNullOrBlank(),
         saveReadingPosition = { tavern.rememberReadingPosition(active.summary.id, it) },
         jumpLabel = tr("Jump to latest", "回到最新消息"),
         verticalArrangement = Arrangement.spacedBy(10.dp),

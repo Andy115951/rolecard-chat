@@ -101,10 +101,12 @@ internal fun ChatHistory(
         snapshotFlow {
             if (state.isScrollInProgress) return@snapshotFlow null
             val first = state.firstVisibleItem() ?: return@snapshotFlow null
-            val messageKey = (first.key as? Number)?.toLong()?.takeIf { state.canScrollBackward }
-            Triple(messageKey, state.firstVisibleItemScrollOffset, currentMessageCount)
+            val atLatest = !state.canScrollBackward
+            val messageKey = (first.key as? Number)?.toLong()
+            if (!atLatest && messageKey == null) return@snapshotFlow null
+            Triple(messageKey.takeUnless { atLatest }, state.firstVisibleItemScrollOffset, currentMessageCount)
         }.filterNotNull().map { (key, offset, count) ->
-            // The newest edge and the temporary streaming row use string keys.
+            // Clear the saved position only at the newest edge. Temporary rows have no saved position.
             key?.takeIf { count > 0 }?.let { ChatReadingPosition(it, offset, count) }
         }.distinctUntilChanged().collect { savePosition(it) }
     }

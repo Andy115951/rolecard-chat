@@ -6393,6 +6393,45 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun recoveringAReplyKeepsTheSavedReadingPositionAndHonorsExplicitSearchResults() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val storage = DesktopStorage(root)
+        val turns = listOf(
+            ChatTurn("user", "Where is the fictional atlas?"),
+            ChatTurn("assistant", "Under the lamp by the spiral stairs."),
+            ChatTurn("user", "What is on the next floor?"),
+        )
+        val id = storage.create(ChatBackup(null, turns)).summary.id
+        val position = ChatReadingPosition(0, 24, turns.size)
+        storage.writeReadingPosition(id, position)
+        val fragment = DesktopReplyFragment("A fictional observatory.", false, null, null)
+        storage.saveReplyCheckpoint(id, storage.replyArchiveHash(id), fragment)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, storage, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            requireNotNull(tavern.open(id)).join()
+            val recovered = requireNotNull(tavern.state.value.active)
+            assertEquals(recoveredReply(), tavern.state.value.feedback)
+            assertNull(recovered.openingMessageIndex)
+            assertEquals(fragment.content, recovered.backup.turns.last().content)
+            val updatedPosition = position.copy(messageCount = turns.size + 1)
+            assertEquals(updatedPosition, recovered.validReadingPosition)
+            assertEquals(updatedPosition, DesktopStorage(root).open(id).validReadingPosition)
+
+            storage.saveReplyCheckpoint(id, storage.replyArchiveHash(id), fragment.copy(content = "The telescopes are ready."))
+            requireNotNull(tavern.open(id, revealMessageIndex = 1, searchTerm = "spiral stairs")).join()
+            val openedFromSearch = requireNotNull(tavern.state.value.active)
+            assertEquals(recoveredReply(), tavern.state.value.feedback)
+            assertEquals(1, openedFromSearch.openingMessageIndex)
+            assertEquals("spiral stairs", openedFromSearch.openingSearchTerm)
+            assertEquals(position.copy(messageCount = turns.size + 2), openedFromSearch.validReadingPosition)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun recoversBothBurstsAndTheGuestSpeakerAfterTheReplySessionIsLost() = runBlocking {
         val root = temporary.newFolder().toPath()
         val storage = DesktopStorage(root)

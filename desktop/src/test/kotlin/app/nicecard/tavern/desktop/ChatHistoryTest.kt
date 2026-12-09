@@ -296,11 +296,13 @@ class ChatHistoryTest {
         var replyHeight by mutableStateOf(2_400)
         var streaming by mutableStateOf(true)
         var newerReply by mutableStateOf(false)
+        val earlierPosition = ChatReadingPosition(0, 8, 1)
+        var savedPosition: ChatReadingPosition? = earlierPosition
         val scene = ImageComposeScene(400, 600, coroutineContext = Dispatchers.Unconfined) {
             MaterialTheme {
                 ChatHistory(
-                    state = list, newestUserMessageIndex = 0, messageCount = 2 + (if (newerReply) 1 else 0) - (if (streaming) 1 else 0), recordReadingPosition = false,
-                    saveReadingPosition = {}, jumpLabel = "Jump to latest", verticalArrangement = Arrangement.spacedBy(12.dp),
+                    state = list, newestUserMessageIndex = 0, messageCount = 2 + (if (newerReply) 1 else 0) - (if (streaming) 1 else 0), recordReadingPosition = true,
+                    saveReadingPosition = { savedPosition = it }, jumpLabel = "Jump to latest", verticalArrangement = Arrangement.spacedBy(12.dp),
                     latestReplyKey = (if (newerReply) 2 else 1).takeUnless { streaming },
                 ) {
                     if (newerReply) item(key = 2) { Text("Newer fictional reply", Modifier.height(48.dp)) }
@@ -319,14 +321,17 @@ class ChatHistoryTest {
         try {
             draw()
             val readingPoint = distanceFromTop()
+            assertEquals(earlierPosition, savedPosition)
             replyHeight += 180
             draw()
             assertEquals(readingPoint, distanceFromTop())
+            assertEquals(earlierPosition, savedPosition)
 
             streaming = false
             replyHeight -= 96
             draw()
             assertEquals(readingPoint, distanceFromTop())
+            assertEquals(1L, savedPosition?.messageKey)
             replyHeight += 36
             draw()
             assertEquals(readingPoint, distanceFromTop())
@@ -346,6 +351,7 @@ class ChatHistoryTest {
             draw()
             assertEquals(0, list.firstVisibleItemIndex)
             assertFalse(list.canScrollBackward)
+            assertNull(savedPosition)
         } finally {
             scene.close()
         }

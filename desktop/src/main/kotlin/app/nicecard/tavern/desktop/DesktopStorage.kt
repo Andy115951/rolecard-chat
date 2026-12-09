@@ -84,6 +84,11 @@ internal data class DesktopSession(
 ) {
     val lastUserIndex: Int get() = backup.turns.indexOfLast { it.role == "user" }
 
+    val validReadingPosition: ChatReadingPosition?
+        get() = readingPosition?.takeIf { position ->
+            position.messageCount == backup.turns.size && position.messageKey in 0L until backup.turns.size.toLong()
+        }
+
     val preferredReplySnapshot: ReplyCharacterCard? by lazy {
         backup.preferredReplyCharacterId?.let { id -> ReplyCharacterCard.from(backup.replyCharacterCards.getValue(id)) }
     }
@@ -232,7 +237,9 @@ internal class DesktopStorage(private val root: Path) {
         val session = open(id)
         val restored = save(session, fragment.applyTo(session.backup))
         runCatching { discardReplyCheckpoint(id) }
-        return restored
+        val adjusted = session.validReadingPosition?.copy(messageCount = restored.backup.turns.size)
+        if (adjusted != session.readingPosition) runCatching { writeReadingPosition(id, adjusted) }
+        return restored.copy(readingPosition = adjusted)
     }
 
     fun create(
