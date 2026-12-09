@@ -63,6 +63,7 @@ internal data class WorldBookTrialControls(
     val line: String,
     val changeLine: (String) -> Unit,
     val run: suspend (String, WorldBookTrialEdit?) -> WorldBookTrial,
+    val contextLabel: String? = null,
     val viewport: Modifier = Modifier,
     val properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
 )
@@ -86,6 +87,7 @@ internal fun WorldBookTrialDialog(
         title = { Text(labels.title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                controls.contextLabel?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 OutlinedTextField(
                     value = controls.line,
                     onValueChange = {

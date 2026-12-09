@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -354,13 +355,6 @@ internal fun WorldInfoDialog(
         return
     }
 
-    val entries = world?.entries.orEmpty()
-    val query = search.trim()
-    val matching = entries.filter { (_, details) ->
-        details.title.contains(query, ignoreCase = true) || details.content.contains(query, ignoreCase = true) ||
-            details.keywords.any { it.contains(query, ignoreCase = true) } ||
-            details.rules.matching.secondaryKeywords.any { it.contains(query, ignoreCase = true) }
-    }
     AlertDialog(
         onDismissRequest = { if (!saving) back() },
         title = { Text(attachedName ?: labels.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
@@ -435,32 +429,9 @@ internal fun WorldInfoDialog(
                         )
                     }
                 }
-                if (entries.size > 1 || search.isNotEmpty()) item {
-                    ConversationSearchField(search, { search = it }, labels.search, labels.clear)
-                }
-                if (world != null && matching.isEmpty()) item {
-                    Text(if (entries.isEmpty()) labels.empty else labels.noMatches)
-                }
-                items(matching, key = { "entry:${it.id}" }) { entry ->
-                    DropdownMenuItem(
-                        text = {
-                            Column {
-                                Text(entry.displayTitle(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                val subtitle = when {
-                                    !entry.details.enabled -> labels.entry.disabled
-                                    entry.details.alwaysOn -> labels.entry.alwaysOn
-                                    else -> entry.details.keywords.joinToString(", ")
-                                }
-                                if (subtitle.isNotBlank()) Text(
-                                    subtitle, style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        },
-                        enabled = !saving,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                        onClick = { entryId = entry.id; editing = true },
-                    )
+                worldInfoEntries(world, search, { search = it }, labels, enabled = !saving) { id ->
+                    entryId = id
+                    editing = true
                 }
                 if (attached == null && world != null) item {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -485,6 +456,50 @@ internal fun WorldInfoDialog(
             }
         },
     )
+}
+
+internal fun LazyListScope.worldInfoEntries(
+    world: WorldInfo?,
+    search: String,
+    changeSearch: (String) -> Unit,
+    labels: WorldInfoLabels,
+    enabled: Boolean,
+    edit: (String) -> Unit,
+) {
+    val entries = world?.entries.orEmpty()
+    val query = search.trim()
+    val matching = entries.filter { (_, details) ->
+        details.title.contains(query, ignoreCase = true) || details.content.contains(query, ignoreCase = true) ||
+            details.keywords.any { it.contains(query, ignoreCase = true) } ||
+            details.rules.matching.secondaryKeywords.any { it.contains(query, ignoreCase = true) }
+    }
+    if (entries.size > 1 || search.isNotEmpty()) item {
+        ConversationSearchField(search, changeSearch, labels.search, labels.clear)
+    }
+    if (world != null && matching.isEmpty()) item {
+        Text(if (entries.isEmpty()) labels.empty else labels.noMatches)
+    }
+    items(matching, key = { "entry:${it.id}" }) { entry ->
+        DropdownMenuItem(
+            text = {
+                Column {
+                    Text(entry.displayTitle(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val subtitle = when {
+                        !entry.details.enabled -> labels.entry.disabled
+                        entry.details.alwaysOn -> labels.entry.alwaysOn
+                        else -> entry.details.keywords.joinToString(", ")
+                    }
+                    if (subtitle.isNotBlank()) Text(
+                        subtitle, style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            },
+            enabled = enabled,
+            modifier = Modifier.heightIn(min = 48.dp),
+            onClick = { edit(entry.id) },
+        )
+    }
 }
 
 @Composable
@@ -690,6 +705,10 @@ internal fun WorldInfoEntryDialog(
         )
         return
     }
+    if (trying && trial != null && trialEdit != null) {
+        WorldBookTrialDialog(trial, trialEdit(updated)) { trying = false }
+        return
+    }
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f),
@@ -861,9 +880,6 @@ internal fun WorldInfoEntryDialog(
             TextButton(onClick = onDismiss, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.cancel) }
         },
     )
-    if (trying && trial != null && trialEdit != null) {
-        WorldBookTrialDialog(trial, trialEdit(updated)) { trying = false }
-    }
 }
 
 @Composable

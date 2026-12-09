@@ -2592,6 +2592,45 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun editsSavedWorldBookWithoutChangingExistingChatCopiesOrItsDefaultFlag() = runBlocking {
+        val storage = DesktopStorage(temporary.newFolder().toPath())
+        val entry = WorldInfoEntryDetails("Harbor signal", listOf("bell"), "A fictional bell rings.", true, false)
+        val before = WorldInfo.create("Fictional harbor").withEntry(null, entry)
+        val saved = storage.savedWorldBooks.setDefault(storage.savedWorldBooks.save(before.name, before).single()).single()
+        val chat = storage.create(ChatBackup(null, emptyList(), worldInfo = before))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, storage, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            requireNotNull(tavern.open(chat.summary.id)).join()
+            val updated = CompletableDeferred<SavedWorldBook>()
+            requireNotNull(tavern.editSavedWorldBook(saved, { world ->
+                world.withEntry(world.entries.single().id, entry.copy(keywords = listOf("lantern")))
+                    .withSettings(WorldInfoSettings(3, recursive = true))
+            }) { books -> updated.complete(books.single()) }).join()
+            val revised = withTimeout(5_000) { updated.await() }
+            assertTrue(revised.defaultForNewChats)
+            assertEquals(revised, tavern.state.value.defaultWorldBook)
+            assertEquals(listOf("bell"), tavern.state.value.active?.backup?.worldInfo?.entries?.single()?.details?.keywords)
+            assertArrayEquals(before.original, storage.open(chat.summary.id).backup.worldInfo?.original)
+
+            var staleEditSaved = false
+            requireNotNull(tavern.editSavedWorldBook(saved, { it.withoutEntry(it.entries.single().id) }) {
+                staleEditSaved = true
+            }).join()
+            assertFalse(staleEditSaved)
+            assertEquals(revised, storage.savedWorldBooks.load().single())
+
+            requireNotNull(tavern.newChat()).join()
+            val next = requireNotNull(tavern.state.value.active?.backup?.worldInfo)
+            assertEquals(listOf("lantern"), next.entries.single().details.keywords)
+            assertEquals(WorldInfoSettings(3, recursive = true), next.settings)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun freeCharacterAndGroupOpeningsCanOverrideTheDefaultWorldBook() = runBlocking<Unit> {
         val storage = DesktopStorage(temporary.newFolder().toPath())
         val world = WorldInfo.create("Fictional atlas").withEntry(null, WorldInfoEntryDetails(

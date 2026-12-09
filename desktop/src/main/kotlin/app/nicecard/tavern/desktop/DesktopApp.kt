@@ -1307,6 +1307,8 @@ private fun TavernWindow(
         labels = worldInfoLabels(),
         controls = SavedWorldBookControls(
             load = tavern::loadSavedWorldBooks,
+            edit = tavern::editSavedWorldBook,
+            trial = { line, change, run -> WorldBookTrialControls(worldBookTrialLabels(), line, change, run) },
             remove = { book, done -> tavern.removeWorldBook(book, done) },
             setDefault = { book, done -> tavern.setDefaultWorldBook(book, done) },
             startChat = { book, done ->
@@ -3435,6 +3437,8 @@ private fun ColumnScope.ChatPane(
         copyError = state.feedback?.takeIf { it == worldInfoCopyError() || it == worldInfoMergeError() },
         savedBooks = SavedWorldBookControls(
             load = tavern::loadSavedWorldBooks,
+            edit = tavern::editSavedWorldBook,
+            trial = { line, change, run -> WorldBookTrialControls(worldBookTrialLabels(), line, change, run) },
             save = tavern::saveWorldBook,
             remove = { book, done -> tavern.removeWorldBook(book, done) },
             setDefault = { book, done -> tavern.setDefaultWorldBook(book, done) },
@@ -4579,6 +4583,10 @@ private fun worldInfoLabels() = WorldInfoLabels(
         saved = tr("World book saved.", "世界书已保存。"),
         importResult = worldBookImportLabels(),
         replaceSaved = tr("Replace saved copy", "替换已保存的副本"),
+        editSaved = tr("Edit saved book", "编辑已保存的世界书"),
+        editScope = tr("Edits update the saved book. Existing chats keep their copies.", "改动会更新资料库里的书。已有会话会保留各自的副本。"),
+        trialScope = tr("This test uses this book and your sample message.", "试跑使用这本书和你输入的示例台词。"),
+        removeEntryMessage = tr("This entry will be removed from the saved book.", "此条目将从已保存的世界书中移除。"),
         saveHint = tr("Save a copy for use in other chats.", "保存一份副本，供其他会话使用。"),
         apply = tr("Use in this chat", "用于此会话"),
         startChat = tr("Start chat with this book", "用这本世界书开聊"),

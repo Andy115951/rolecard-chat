@@ -219,6 +219,10 @@
     <string name="saved_world_books_import_full">世界书库空间不足，部分文件未保存。</string>
     <string name="error_import_saved_world_book">无法导入这本世界书。请确认资料库还有空间，且世界书 JSON 不超过 512 KB。</string>
     <string name="saved_world_book_replace">替换已保存的副本</string>
+    <string name="saved_world_book_edit">编辑已保存的世界书</string>
+    <string name="saved_world_book_edit_scope">改动会更新资料库里的书。已有会话会保留各自的副本。</string>
+    <string name="saved_world_book_trial_scope">试跑使用这本书和你输入的示例台词。</string>
+    <string name="saved_world_book_remove_entry_message">此条目将从已保存的世界书中移除。</string>
     <string name="saved_world_book_save_hint">保存一份副本，供其他会话使用。</string>
     <string name="world_book_attach">作为另一本添加</string>
     <string name="world_book_refresh_attachment">更新此会话的副本</string>

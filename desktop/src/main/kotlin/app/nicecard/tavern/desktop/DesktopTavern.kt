@@ -706,6 +706,16 @@ internal class DesktopTavern(
         onImported(imported)
     }
 
+    fun editSavedWorldBook(
+        book: SavedWorldBook,
+        edit: (WorldInfo) -> WorldInfo,
+        onSaved: (List<SavedWorldBook>) -> Unit,
+    ) = work(savedWorldBooksError()) {
+        val books = withContext(Dispatchers.IO) { storage.savedWorldBooks.save(book.name, edit(book.open()), book) }
+        updateSavedWorldBooks(books)
+        onSaved(books)
+    }
+
     fun removeWorldBook(book: SavedWorldBook, onRemoved: () -> Unit) = work(savedWorldBooksError()) {
         val books = withContext(Dispatchers.IO) { storage.savedWorldBooks.remove(book) }
         updateSavedWorldBooks(books)

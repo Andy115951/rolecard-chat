@@ -19,10 +19,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -35,6 +35,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.WorldBookImportResult
+import app.nicecard.tavern.WorldBookTrial
+import app.nicecard.tavern.WorldBookTrialEdit
 import app.nicecard.tavern.MAX_ADDITIONAL_WORLD_BOOKS
 import app.nicecard.tavern.MAX_CONVERSATION_TITLE_LENGTH
 import app.nicecard.tavern.SavedWorldBook
@@ -86,6 +88,10 @@ internal data class SavedWorldBookLabels(
     val saved: String,
     val importResult: WorldBookImportLabels,
     val replaceSaved: String,
+    val editSaved: String,
+    val editScope: String,
+    val trialScope: String,
+    val removeEntryMessage: String,
     val saveHint: String,
     val apply: String,
     val startChat: String,
@@ -107,6 +113,8 @@ internal data class SavedWorldBookLabels(
 internal data class SavedWorldBookControls(
     val load: suspend () -> List<SavedWorldBook>,
     val remove: (SavedWorldBook, () -> Unit) -> Unit,
+    val edit: (SavedWorldBook, (WorldInfo) -> WorldInfo, (List<SavedWorldBook>) -> Unit) -> Unit,
+    val trial: @Composable (String, (String) -> Unit, suspend (String, WorldBookTrialEdit?) -> WorldBookTrial) -> WorldBookTrialControls,
     val setDefault: (SavedWorldBook?, () -> Unit) -> Unit,
     val error: String?,
     val save: ((String, SavedWorldBook?, () -> Unit) -> Unit)? = null,
@@ -132,6 +140,7 @@ internal fun SavedWorldBookDialog(
     var search by rememberSaveable { mutableStateOf("") }
     var selectedName by rememberSaveable { mutableStateOf<String?>(null) }
     var naming by rememberSaveable { mutableStateOf(false) }
+    var editingBook by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf("") }
     var removing by rememberSaveable { mutableStateOf(false) }
     var refreshingAttachment by rememberSaveable { mutableStateOf(false) }
@@ -143,9 +152,10 @@ internal fun SavedWorldBookDialog(
         search = ""
         revision++
     }
-    val result by produceState<Result<List<SavedWorldBook>>?>(null, revision) {
-        value = null
-        value = try {
+    var result by remember { mutableStateOf<Result<List<SavedWorldBook>>?>(null) }
+    LaunchedEffect(revision) {
+        result = null
+        result = try {
             Result.success(controls.load())
         } catch (failure: Exception) {
             if (failure is CancellationException) throw failure
@@ -154,6 +164,19 @@ internal fun SavedWorldBookDialog(
     }
     val books = result?.getOrNull()
     val selected = books?.firstOrNull { it.name == selectedName }
+    if (editingBook && selected != null) {
+        SavedWorldBookEditor(
+            selected, labels, busy, controls,
+            update = { edit, complete ->
+                controls.edit(selected, edit) { updated ->
+                    result = Result.success(updated)
+                    complete()
+                }
+            },
+            close = { editingBook = false },
+        )
+        return
+    }
     if (removing && selected != null) {
         ConfirmRemovalDialog(
             itemName = selected.name, heading = text.confirmRemoval, message = text.removalMessage,
@@ -210,6 +233,10 @@ internal fun SavedWorldBookDialog(
                     selected != null -> Column(
                         Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()),
                     ) {
+                        TextButton(
+                            onClick = { editingBook = true }, enabled = !busy,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(text.editSaved) }
                         if (world != null) Text(labels.source.mergeDescription)
                         if (controls.attach != null && (world != null || attachedNames.isNotEmpty())) {
                             val attached = attachedNames.any { it.equals(selected.name, ignoreCase = true) }

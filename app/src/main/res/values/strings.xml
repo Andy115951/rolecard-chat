@@ -221,6 +221,10 @@
     <string name="saved_world_books_import_full">Some books did not fit in the library.</string>
     <string name="error_import_saved_world_book">Couldn’t import this world book. Check that the library has room and the World Info JSON is at most 512 KB.</string>
     <string name="saved_world_book_replace">Replace saved copy</string>
+    <string name="saved_world_book_edit">Edit saved book</string>
+    <string name="saved_world_book_edit_scope">Edits update the saved book. Existing chats keep their copies.</string>
+    <string name="saved_world_book_trial_scope">This test uses this book and your sample message.</string>
+    <string name="saved_world_book_remove_entry_message">This entry will be removed from the saved book.</string>
     <string name="saved_world_book_save_hint">Save a copy for use in other chats.</string>
     <string name="world_book_attach">Add as another book</string>
     <string name="world_book_refresh_attachment">Update this chat’s copy</string>

@@ -559,6 +559,16 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         onImported(imported)
     }
 
+    fun editSavedWorldBook(
+        book: SavedWorldBook,
+        edit: (WorldInfo) -> WorldInfo,
+        onSaved: (List<SavedWorldBook>) -> Unit,
+    ) = work(R.string.error_saved_world_books) {
+        val books = withContext(Dispatchers.IO) { storage.savedWorldBooks.save(book.name, edit(book.open()), book) }
+        updateSavedWorldBooks(books)
+        onSaved(books)
+    }
+
     fun removeWorldBook(book: SavedWorldBook, onRemoved: () -> Unit) = work(R.string.error_saved_world_books) {
         val books = withContext(Dispatchers.IO) { storage.savedWorldBooks.remove(book) }
         updateSavedWorldBooks(books)

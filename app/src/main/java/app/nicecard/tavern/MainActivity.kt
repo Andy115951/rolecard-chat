@@ -1748,6 +1748,8 @@ private fun HomeScreen(
         labels = worldInfoLabels(),
         controls = SavedWorldBookControls(
             load = tavern::loadSavedWorldBooks,
+            edit = tavern::editSavedWorldBook,
+            trial = { line, change, run -> worldBookTrialControls(line, change, run) },
             remove = { book, done -> tavern.removeWorldBook(book, done) },
             setDefault = { book, done -> tavern.setDefaultWorldBook(book, done) },
             startChat = { book, done -> tavern.startPlainChat(book, onOpened = done) },
@@ -3674,6 +3676,8 @@ private fun ConversationScreen(
             ?.let { stringResource(it) },
         savedBooks = SavedWorldBookControls(
             load = tavern::loadSavedWorldBooks,
+            edit = tavern::editSavedWorldBook,
+            trial = { line, change, run -> worldBookTrialControls(line, change, run) },
             save = tavern::saveWorldBook,
             remove = { book, done -> tavern.removeWorldBook(book, done) },
             setDefault = { book, done -> tavern.setDefaultWorldBook(book, done) },
@@ -4146,6 +4150,10 @@ private fun worldInfoLabels(): WorldInfoLabels {
             saved = stringResource(R.string.saved_world_book_saved),
             importResult = worldBookImportLabels(),
             replaceSaved = stringResource(R.string.saved_world_book_replace),
+            editSaved = stringResource(R.string.saved_world_book_edit),
+            editScope = stringResource(R.string.saved_world_book_edit_scope),
+            trialScope = stringResource(R.string.saved_world_book_trial_scope),
+            removeEntryMessage = stringResource(R.string.saved_world_book_remove_entry_message),
             saveHint = stringResource(R.string.saved_world_book_save_hint),
             apply = stringResource(R.string.saved_world_book_apply),
             startChat = stringResource(R.string.saved_world_book_start_chat),
