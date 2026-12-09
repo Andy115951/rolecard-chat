@@ -1,6 +1,7 @@
 package app.nicecard.tavern.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -22,13 +24,18 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -45,9 +52,12 @@ import app.nicecard.tavern.cleanConversationTitle
 import app.nicecard.tavern.matchChatMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal data class ChapterLabels(
     val chapters: String,
@@ -287,22 +297,28 @@ internal fun ChaptersDialog(
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var expandedChapter by rememberSaveable { mutableStateOf<Int?>(null) }
+    var lastResultHeight by remember { mutableIntStateOf(0) }
     val listState = rememberLazyListState()
     if (!visible) return
 
     val term = query.trim()
-    val results = remember(chapters, term, labels) {
-        chapters.mapNotNull { (index, chapter) ->
-            if (term.isEmpty()) ChapterSearchResult(index, chapter, excerpt = null)
-            else {
-                val excerpt = labels.notes(chapter).firstNotNullOfOrNull { (_, value) ->
-                    matchChatMessage(index, value, term)
+    val results = if (term.isEmpty() || chapters.isEmpty()) {
+        remember(chapters) { chapters.map { (index, chapter) -> ChapterSearchResult(index, chapter, excerpt = null) } }
+    } else key(term, chapters) {
+        val matches by produceState<List<ChapterSearchResult>?>(null) {
+            value = withContext(Dispatchers.Default) {
+                chapters.mapNotNull { (index, chapter) ->
+                    ensureActive()
+                    val excerpt = matchChatMessage(index, chapter.events, term)
+                        ?: matchChatMessage(index, chapter.relationships, term)
+                        ?: matchChatMessage(index, chapter.openThreads, term)
+                    if (excerpt != null || chapter.title.contains(term, ignoreCase = true)) {
+                        ChapterSearchResult(index, chapter, excerpt)
+                    } else null
                 }
-                if (excerpt != null || chapter.title.contains(term, ignoreCase = true)) {
-                    ChapterSearchResult(index, chapter, excerpt)
-                } else null
             }
         }
+        matches
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -319,10 +335,24 @@ internal fun ChaptersDialog(
                         listState.requestScrollToItem(0)
                     }, labels.search, labels.clearSearch,
                 )
-                if (results.isEmpty()) {
-                    Text(labels.noMatches, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                if (results == null) {
+                    val showProgress by produceState(false) {
+                        delay(120)
+                        value = true
+                    }
+                    val height = with(LocalDensity.current) { lastResultHeight.toDp() }
+                    Box(Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(min = height)) {
+                        if (showProgress) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
+                } else if (results.isEmpty()) {
+                    Text(
+                        labels.noMatches,
+                        modifier = Modifier.onSizeChanged { lastResultHeight = it.height }
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                    )
                 } else LazyColumn(
-                    Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 384.dp),
+                    Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 384.dp)
+                        .onSizeChanged { lastResultHeight = it.height },
                     state = listState,
                 ) {
                     items(results, key = ChapterSearchResult::index) { (index, chapter, excerpt) ->
