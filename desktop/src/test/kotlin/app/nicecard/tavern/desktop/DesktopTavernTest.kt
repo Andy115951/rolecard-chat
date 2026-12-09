@@ -61,6 +61,7 @@ import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.ModelError
 import app.nicecard.tavern.OpeningChatSettings
 import app.nicecard.tavern.OpeningWorldBook
+import app.nicecard.tavern.UnfinishedReplyRound
 import app.nicecard.tavern.LibraryBackupOverview
 import app.nicecard.tavern.LibraryRestoreCancelled
 import app.nicecard.tavern.LibraryRestorePhase
@@ -3917,6 +3918,57 @@ class DesktopTavernTest {
                 withTimeout(5_000) { restarted.state.first { !it.busy && it.active?.backup?.replyRoundOrder == listOf(originalKey, third.id) } }
                 assertEquals(listOf(originalKey, third.id), store.open(id).backup.replyRoundOrder)
                 assertEquals(finished.turns, store.open(id).backup.turns)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun endingAPausedRoundKeepsTheRepliesDraftAndSavedOrderAcrossRestart() = runBlocking<Unit> {
+        val root = temporary.newFolder().toPath()
+        val store = DesktopStorage(root)
+        val cards = listOf("Iona", "Pip", "Neri").map { name ->
+            ReplyCharacterCard.from(CharacterCards.create(name, "Explores the fictional harbor.", ""))
+        }
+        val turns = listOf(
+            ChatTurn("user", "Where is the fictional harbor?"),
+            ChatTurn("assistant", "The lantern marks the route.", "Iona", replyCharacterId = cards.first().id),
+        )
+        val order = cards.map(ReplyCharacterCard::id)
+        val backup = cards.fold(ChatBackup(null, turns, replyRoundOrder = order)) { chat, card ->
+            chat.withSavedReplyCharacter(card)
+        }
+        val session = store.create(backup)
+        val id = session.summary.id
+        val options = replyRoundOptions(session.card, session.savedReplyCharacters).associateBy { it.key }
+        val round = requireNotNull(UnfinishedReplyRound.fromSavedHistory(order.map(options::getValue), 1, turns.size, turns.last()))
+        store.writeUnfinishedRound(id, round.encode())
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val connections = TestConnections(ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key"))
+                val tavern = DesktopTavern(scope, store, connections)
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(id)).join()
+                val loadedRound = tavern.state.value.unfinishedReplyRounds.getValue(id)
+                val draft = "The next fictional question."
+                tavern.draft(draft)
+                assertNull(tavern.endReplyRound(id, round))
+                requireNotNull(tavern.endReplyRound(id, loadedRound)).join()
+                tavern.resumeReplyRound(id)
+                assertEquals(0, server.requestCount)
+                assertEquals(draft, tavern.state.value.draft)
+                assertTrue(tavern.prepareToClose())
+
+                val reopenedStore = DesktopStorage(root)
+                val restarted = DesktopTavern(scope, reopenedStore, connections)
+                withTimeout(5_000) { restarted.state.first { !it.busy } }
+                requireNotNull(restarted.open(id)).join()
+                assertNull(restarted.state.value.unfinishedReplyRounds[id])
+                assertEquals(draft, restarted.state.value.draft)
+                assertEquals(turns, reopenedStore.open(id).backup.turns)
+                assertEquals(order, reopenedStore.open(id).backup.replyRoundOrder)
             }
         } finally {
             scope.cancel()

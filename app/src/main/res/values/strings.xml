@@ -679,6 +679,13 @@
     <string name="reply_round_send_draft">Your draft will be sent before they reply.</string>
     <string name="reply_round_original_character">Chat’s character</string>
     <string name="resume_reply_round">Resume round</string>
+    <string name="reply_round_remaining">Still to reply · %1$s</string>
+    <string name="reply_round_unavailable">A character scheduled for this round is unavailable.</string>
+    <string name="end_reply_round">End round</string>
+    <string name="confirm_end_reply_round">End this round?</string>
+    <string name="confirm_end_reply_round_message">Skip the remaining turns and keep the replies already written.</string>
+    <string name="reply_round_ended">Round ended.</string>
+    <string name="error_end_reply_round">Couldn’t end this round.</string>
     <string name="reply_round_start">Start round (%1$d)</string>
     <string name="reply_round_clear">Clear selection</string>
     <string name="reply_in_saved_order">Reply in saved order</string>

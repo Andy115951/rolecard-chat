@@ -675,6 +675,13 @@
     <string name="reply_round_send_draft">开始后会先发送当前草稿。</string>
     <string name="reply_round_original_character">会话原角色</string>
     <string name="resume_reply_round">继续本轮发言</string>
+    <string name="reply_round_remaining">接下来由 %1$s 发言</string>
+    <string name="reply_round_unavailable">本轮有角色不可用。</string>
+    <string name="end_reply_round">结束本轮</string>
+    <string name="confirm_end_reply_round">结束本轮发言？</string>
+    <string name="confirm_end_reply_round_message">跳过剩余发言，保留已经写好的回复。</string>
+    <string name="reply_round_ended">本轮发言已结束。</string>
+    <string name="error_end_reply_round">无法结束本轮发言。</string>
     <string name="reply_round_start">开始发言（%1$d）</string>
     <string name="reply_round_clear">清空选择</string>
     <string name="reply_in_saved_order">按已保存顺序回复</string>

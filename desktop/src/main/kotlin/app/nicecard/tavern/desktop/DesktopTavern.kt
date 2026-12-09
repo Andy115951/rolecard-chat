@@ -1808,6 +1808,24 @@ internal class DesktopTavern(
         send(pending.action, pending.round, resumingRound = pending.resumingRound)
     }
 
+    fun endReplyRound(chatId: UUID, round: UnfinishedReplyRound): Job? {
+        val current = state.value
+        if (current.active?.summary?.id != chatId || current.unfinishedReplyRounds[chatId] !== round ||
+            current.pending != null || current.modelRecovery != null
+        ) return null
+        return work(tr("Couldn’t end this round.", "无法结束本轮发言。")) {
+            withContext(Dispatchers.IO) { storage.writeUnfinishedRound(chatId, null) }
+            state.update {
+                it.copy(
+                    unfinishedReplyRounds = it.unfinishedReplyRounds - chatId,
+                    backgroundReplyFeedback = it.backgroundReplyFeedback - chatId,
+                    alternateModelReply = null,
+                    fileNotice = tr("Round ended.", "本轮发言已结束。"),
+                )
+            }
+        }
+    }
+
     private fun pendingRoundResume(chat: DesktopSession, unfinished: UnfinishedReplyRound?): PendingReply? {
         val turns = chat.backup.turns
         val speakers = unfinished?.remainingSpeakers(

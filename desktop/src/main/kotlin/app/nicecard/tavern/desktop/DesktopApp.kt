@@ -162,6 +162,8 @@ import app.nicecard.tavern.ReplyRoundSpeaker
 import app.nicecard.tavern.chooseReplyRound
 import app.nicecard.tavern.ui.ReplyRoundDialog
 import app.nicecard.tavern.ui.ReplyRoundLabels
+import app.nicecard.tavern.ui.PausedReplyRound
+import app.nicecard.tavern.ui.PausedReplyRoundLabels
 import app.nicecard.tavern.ui.SavedReplyRoundAction
 import app.nicecard.tavern.replyRoundOptions
 import app.nicecard.tavern.ui.ChatHeaderIdentity
@@ -1585,9 +1587,9 @@ private fun ColumnScope.ChatPane(
     val roundSpeakers = remember(active.card, active.savedReplyCharacters) {
         replyRoundOptions(active.card, active.savedReplyCharacters)
     }
-    val canResumeRound = state.unfinishedReplyRounds[active.summary.id]?.remainingSpeakers(
-        turns.size, turns.lastOrNull(), roundSpeakers,
-    ) != null
+    val pausedRound = state.unfinishedReplyRounds[active.summary.id]?.takeIf {
+        it.matches(turns.size, turns.lastOrNull())
+    }
     val savedRound = remember(roundSpeakers, active.backup.replyRoundOrder) {
         chooseReplyRound(roundSpeakers, active.backup.replyRoundOrder)
     }
@@ -2030,7 +2032,7 @@ private fun ColumnScope.ChatPane(
                 }
             }
         }
-    } else if (interactive && !canResumeRound && waitingForReply && state.nextSpeaker == null) {
+    } else if (interactive && pausedRound == null && waitingForReply && state.nextSpeaker == null) {
         TextButton(
             onClick = { focus.clearFocus(); tavern.send(ReplyAction.Retry) },
             modifier = Modifier.heightIn(min = 48.dp),
@@ -2038,11 +2040,24 @@ private fun ColumnScope.ChatPane(
             Text(if (!state.hasDraft) tr("Generate reply", "生成回复") else tr("Reply to last message", "回复上一条消息"))
         }
     }
-    if (interactive && canResumeRound) {
-        TextButton(
-            onClick = { focus.clearFocus(); tavern.resumeReplyRound(active.summary.id) },
-            modifier = Modifier.heightIn(min = 48.dp),
-        ) { Text(tr("Resume round", "继续本轮发言")) }
+    if (pausedRound != null) {
+        key(active.summary.id, pausedRound) {
+            PausedReplyRound(
+                speakers = pausedRound.remainingSpeakers(turns.size, turns.lastOrNull(), roundSpeakers),
+                labels = PausedReplyRoundLabels(
+                    remaining = { tr("Still to reply · $it", "接下来由 $it 发言") },
+                    unavailable = tr("A character scheduled for this round is unavailable.", "本轮有角色不可用。"),
+                    resume = tr("Resume round", "继续本轮发言"),
+                    end = tr("End round", "结束本轮"),
+                    endTitle = tr("End this round?", "结束本轮发言？"),
+                    endMessage = tr("Skip the remaining turns and keep the replies already written.", "跳过剩余发言，保留已经写好的回复。"),
+                    cancel = tr("Cancel", "取消"),
+                ),
+                enabled = interactive && state.modelRecovery == null,
+                resume = { focus.clearFocus(); tavern.resumeReplyRound(active.summary.id) },
+                end = { tavern.endReplyRound(active.summary.id, pausedRound) },
+            )
+        }
     }
     if (interactive) state.nextSpeaker?.let { speaker ->
         ReplyCharacterBar(
@@ -2188,7 +2203,7 @@ private fun ColumnScope.ChatPane(
         )
     }
     val reachedOutputLimit = state.feedback == outputLimitedReplySaved() || state.feedback == outputLimitedReplySaved(roundStopped = true)
-    if (interactive && !canResumeRound && state.feedback == localReplyLimitSaved() && ChatPreviewAction.Next in previewActions) {
+    if (interactive && pausedRound == null && state.feedback == localReplyLimitSaved() && ChatPreviewAction.Next in previewActions) {
         val canContinue = ChatPreviewAction.Continue in previewActions
         TextButton(
             onClick = { focus.clearFocus(); tavern.send(if (canContinue) ReplyAction.Continue else ReplyAction.Next) },

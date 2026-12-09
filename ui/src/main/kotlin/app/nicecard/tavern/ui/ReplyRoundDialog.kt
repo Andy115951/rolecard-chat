@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -31,9 +33,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,6 +58,67 @@ internal data class ReplyRoundLabels(
     val moveEarlier: (String) -> String,
     val moveLater: (String) -> String,
 )
+
+internal data class PausedReplyRoundLabels(
+    val remaining: (String) -> String,
+    val unavailable: String,
+    val resume: String,
+    val end: String,
+    val endTitle: String,
+    val endMessage: String,
+    val cancel: String,
+)
+
+@Composable
+internal fun PausedReplyRound(
+    speakers: List<ReplyRoundSpeaker>?,
+    labels: PausedReplyRoundLabels,
+    enabled: Boolean,
+    resume: () -> Unit,
+    end: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var confirmingEnd by rememberSaveable { mutableStateOf(false) }
+    Column(modifier.fillMaxWidth()) {
+        Text(
+            speakers?.joinToString(" → ") { it.name }?.let(labels.remaining) ?: labels.unavailable,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (speakers != null) FilledTonalButton(
+                onClick = resume,
+                enabled = enabled,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(labels.resume) }
+            TextButton(
+                onClick = { confirmingEnd = true },
+                enabled = enabled,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(labels.end) }
+        }
+    }
+    if (confirmingEnd) AlertDialog(
+        onDismissRequest = { confirmingEnd = false },
+        title = { Text(labels.endTitle) },
+        text = { Text(labels.endMessage) },
+        confirmButton = {
+            Button(
+                onClick = { confirmingEnd = false; end() },
+                enabled = enabled,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(labels.end) }
+        },
+        dismissButton = {
+            TextButton(onClick = { confirmingEnd = false }, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(labels.cancel)
+            }
+        },
+    )
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

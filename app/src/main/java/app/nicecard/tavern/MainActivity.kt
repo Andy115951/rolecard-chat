@@ -128,6 +128,8 @@ import app.nicecard.tavern.ui.NewGroupChatDialog
 import app.nicecard.tavern.ui.NewGroupChatLabels
 import app.nicecard.tavern.ui.ReplyRoundDialog
 import app.nicecard.tavern.ui.ReplyRoundLabels
+import app.nicecard.tavern.ui.PausedReplyRound
+import app.nicecard.tavern.ui.PausedReplyRoundLabels
 import app.nicecard.tavern.ui.SavedReplyRoundAction
 import app.nicecard.tavern.ui.ChatHeaderIdentity
 import app.nicecard.tavern.ui.ChatHistory
@@ -2021,9 +2023,9 @@ private fun ConversationScreen(
     LaunchedEffect(previewActions.isEmpty()) {
         if (previewActions.isEmpty()) requestPreviewOpen = false
     }
-    val canResumeRound = state.unfinishedReplyRounds[chat.conversation.id]?.remainingSpeakers(
-        turns.size, turns.lastOrNull(), roundSpeakers,
-    ) != null
+    val pausedRound = state.unfinishedReplyRounds[chat.conversation.id]?.takeIf {
+        it.matches(turns.size, turns.lastOrNull())
+    }
     val savedRound = remember(roundSpeakers, chat.conversation.replyRoundOrder) {
         chooseReplyRound(roundSpeakers, chat.replyRoundOrder)
     }
@@ -2365,7 +2367,7 @@ private fun ConversationScreen(
                 R.string.interrupted_reply_saved, R.string.recovered_reply, R.string.partial_reply_rate ->
                     R.string.continue_reply.takeIf { ChatPreviewAction.Continue in previewActions }
                 R.string.local_reply_limit_saved -> when {
-                    canResumeRound -> null
+                    pausedRound != null -> null
                     ChatPreviewAction.Continue in previewActions -> R.string.continue_reply
                     ChatPreviewAction.Next in previewActions -> R.string.generate_next_reply
                     else -> null
@@ -2400,11 +2402,25 @@ private fun ConversationScreen(
                 }) else null,
             )
         }
-        if (interactive && canResumeRound) {
-            TextButton(
-                onClick = { focus.clearFocus(); tavern.resumeReplyRound(chat.conversation.id) },
-                modifier = Modifier.padding(horizontal = 12.dp).heightIn(min = 48.dp),
-            ) { Text(stringResource(R.string.resume_reply_round)) }
+        if (pausedRound != null) {
+            key(chat.conversation.id, pausedRound) {
+                PausedReplyRound(
+                    speakers = pausedRound.remainingSpeakers(turns.size, turns.lastOrNull(), roundSpeakers),
+                    labels = PausedReplyRoundLabels(
+                        remaining = { context.getString(R.string.reply_round_remaining, it) },
+                        unavailable = stringResource(R.string.reply_round_unavailable),
+                        resume = stringResource(R.string.resume_reply_round),
+                        end = stringResource(R.string.end_reply_round),
+                        endTitle = stringResource(R.string.confirm_end_reply_round),
+                        endMessage = stringResource(R.string.confirm_end_reply_round_message),
+                        cancel = stringResource(R.string.cancel),
+                    ),
+                    enabled = interactive && state.modelRecovery == null,
+                    resume = { focus.clearFocus(); tavern.resumeReplyRound(chat.conversation.id) },
+                    end = { tavern.endReplyRound(chat.conversation.id, pausedRound) },
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
         } else if (!generating && waitingForReply && state.nextSpeaker == null) {
             TextButton(
                 onClick = { focus.clearFocus(); tavern.send(SendAction.Retry) },
