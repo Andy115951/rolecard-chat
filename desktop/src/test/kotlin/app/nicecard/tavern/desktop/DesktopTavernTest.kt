@@ -2988,6 +2988,64 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun fixingFirstReplyConnectionAndRetryingKeepOneMessageAndTheNewDraft() = runBlocking<Unit> {
+        for (failureCode in listOf(401, 404)) {
+            val store = DesktopStorage(temporary.newFolder().toPath())
+            val chat = store.create(ChatBackup(null, emptyList()))
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                MockWebServer().use { server ->
+                    val original = ModelConnection(server.url("/v1"), "fictional-model", "fixture-old-key")
+                    val tavern = DesktopTavern(scope, store, TestConnections(original))
+                    withTimeout(5_000) { tavern.state.first { !it.busy } }
+                    requireNotNull(tavern.open(chat.summary.id)).join()
+                    val message = "Where is the fictional observatory?"
+                    val nextDraft = "Can I bring a compass?"
+                    tavern.draft(message)
+                    server.enqueue(MockResponse().setResponseCode(failureCode))
+                    tavern.send()
+                    val failed = withTimeout(5_000) { tavern.state.first { it.partial == null && it.canRepairConnection } }
+                    assertEquals(ReplyAction.Retry, failed.alternateModelReply?.action)
+                    assertEquals(listOf(ChatTurn("user", message)), store.open(chat.summary.id).backup.turns)
+
+                    tavern.draft(nextDraft)
+                    tavern.repairChatConnection()
+                    assertEquals(ReplyAction.Retry, tavern.state.value.pending?.action)
+                    assertEquals(original.id, tavern.state.value.configurationProfile?.id)
+                    tavern.cancelConfiguration()
+                    assertEquals(failed.feedback, tavern.state.value.feedback)
+                    assertEquals(1, server.requestCount)
+
+                    tavern.repairChatConnection()
+                    server.enqueue(MockResponse().setResponseCode(503))
+                    tavern.saveConnection(original.address.toString(), "fictional-fixed-model", "fixture-new-key")
+                    withTimeout(5_000) { tavern.state.first { it.partial == null && it.replyRetryAction == ReplyAction.Retry } }
+                    server.enqueue(stream("Follow the lanterns."))
+                    tavern.retryFailedReply()
+                    val completed = withTimeout(5_000) {
+                        tavern.state.first { it.partial == null && it.active?.backup?.turns?.size == 2 }
+                    }
+                    assertEquals(nextDraft, completed.draft)
+                    assertEquals(listOf(message, "Follow the lanterns."), store.open(chat.summary.id).backup.turns.map(ChatTurn::content))
+                    assertEquals(3, server.requestCount)
+                    requireNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+                    repeat(2) {
+                        val request = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+                        assertEquals("Bearer fixture-new-key", request.getHeader("Authorization"))
+                        val body = JSONObject(request.body.readUtf8())
+                        assertEquals("fictional-fixed-model", body.getString("model"))
+                        val messages = body.getJSONArray("messages")
+                        assertEquals(message, messages.getJSONObject(messages.length() - 1).getString("content"))
+                        assertFalse(messages.toString().contains(nextDraft))
+                    }
+                }
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun quotaFailureResumesWithASavedOrNewModelWithoutSendingTheDraftTwice() = runBlocking<Unit> {
         for (replacementSaved in listOf(false, true)) {
             val store = DesktopStorage(temporary.newFolder().toPath())

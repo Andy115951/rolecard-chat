@@ -1080,5 +1080,6 @@
     <string name="choose_connection_provider">Choose a provider</string>
     <string name="choose_connection_hint">Use a service you already have access to, or connect to a local server.</string>
     <string name="connection_pending_draft">Your draft will send after you save the connection.</string>
+    <string name="connection_pending_reply">Your message is saved. Save the connection to retry its reply.</string>
     <string name="connection_key_cleared">Enter the API key for the new address.</string>
 </resources>

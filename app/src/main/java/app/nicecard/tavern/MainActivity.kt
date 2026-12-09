@@ -2491,7 +2491,7 @@ private fun ConversationScreen(
                                     R.string.adjust_chat_history -> generationHistoryFirst = true
                                     R.string.generation_settings -> generationHistoryFirst = false
                                     R.string.change_model_connection -> tavern.changeModelAfterQuota()
-                                    else -> tavern.showChatConnection()
+                                    else -> tavern.repairChatConnection()
                                 }
                             },
                             modifier = Modifier.heightIn(min = 48.dp),
@@ -2519,7 +2519,7 @@ private fun ConversationScreen(
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
             }
-        } else if (!generating && waitingForReply && state.nextSpeaker == null) {
+        } else if (!generating && waitingForReply && state.nextSpeaker == null && state.replyRetryAction != SendAction.Retry) {
             TextButton(
                 onClick = { focus.clearFocus(); tavern.send(SendAction.Retry) },
                 enabled = interactive,
@@ -4175,6 +4175,7 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
             Text(
                 stringResource(when {
                     state.pendingSend?.action == SendAction.Send -> R.string.connection_pending_draft
+                    state.pendingSend?.action == SendAction.Retry -> R.string.connection_pending_reply
                     forChat -> R.string.chat_connection_hint
                     else -> R.string.connection_hint
                 }),

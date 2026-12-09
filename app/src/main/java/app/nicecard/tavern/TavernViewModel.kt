@@ -117,7 +117,7 @@ internal data class PendingSend(
     val round: List<ReplyRoundSpeaker>?,
     val resumingRound: Boolean,
     val failedModel: ConnectionId? = null,
-    @param:StringRes val quotaError: Int? = null,
+    @param:StringRes val failureMessage: Int? = null,
 )
 
 internal data class PendingLibraryRestore(
@@ -2195,15 +2195,19 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         openConnection(id)
     }
 
-    fun changeModelAfterQuota() {
+    fun changeModelAfterQuota() = recoverModelConnection(offerSavedModels = true)
+
+    fun repairChatConnection() = recoverModelConnection(offerSavedModels = false)
+
+    private fun recoverModelConnection(offerSavedModels: Boolean) {
         val current = ui.value
         val chat = current.active ?: return
         if (!current.canModifyChats) return
         val pending = current.alternateModelReply?.takeIf {
-            it.chatId == chat.conversation.id && it.failedModel == current.connection?.id && it.quotaError == current.error &&
-                it.action.previewAction in chatPreviewActions(chat.messages.map(Message::toTurn), "")
+            it.chatId == chat.conversation.id && it.failedModel == current.connection?.id && it.failureMessage == current.error &&
+                it.action.previewAction in chatPreviewActions(chat.messages.map(Message::toTurn), current.draft, current.draftImages)
         }
-        if (pending != null && current.profiles.entries.any { it.id != pending.failedModel }) {
+        if (offerSavedModels && pending != null && current.profiles.entries.any { it.id != pending.failedModel }) {
             mutable.update { it.copy(modelRecovery = pending) }
         } else {
             openConnection(chat.conversation.id, pending)
@@ -2223,7 +2227,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         mutable.update {
             it.copy(
                 showConnection = false, connectionChatId = null, pendingSend = null,
-                error = it.pendingSend?.quotaError,
+                error = it.pendingSend?.failureMessage,
             )
         }
     }
@@ -2307,7 +2311,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     fun cancelModelRecovery() {
         if (ui.value.working) return
-        mutable.update { it.copy(modelRecovery = null, error = it.modelRecovery?.quotaError) }
+        mutable.update { it.copy(modelRecovery = null, error = it.modelRecovery?.failureMessage) }
     }
 
     fun sendWithModel(id: ConnectionId) {
@@ -2695,10 +2699,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         "network" -> R.string.error_network
                         else -> R.string.error_reply
                     }
-                    val retry = action.takeIf {
-                        round == null && !savedReply && (replacedReply != null || action == SendAction.Next) &&
-                            failure.canRetryWithoutChanges
-                    }
+                    val retry = if (round == null && !savedReply && failure.canRetryWithoutChanges) {
+                        if (sent) SendAction.Retry else action
+                    } else null
                     rejectReply(message, retry)
                 }
             } catch (_: ChatImageCapacityExceeded) {
@@ -2735,11 +2738,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                             saved == null -> null
                             replyError == R.string.partial_reply_quota ->
                                 PendingSend(id, SendAction.Continue, null, resumingRound = false)
-                            replyError == R.string.error_quota && round != null -> pendingRoundResume(saved, unfinished)
-                            replyError == R.string.error_quota ->
-                                PendingSend(id, if (sent) SendAction.Retry else action, null, resumingRound = false)
+                            replyError in listOf(R.string.error_quota, R.string.error_auth, R.string.error_endpoint) -> {
+                                if (round != null) pendingRoundResume(saved, unfinished)
+                                else PendingSend(id, if (sent) SendAction.Retry else action, null, resumingRound = false)
+                            }
                             else -> null
-                        }?.copy(failedModel = connection?.id, quotaError = replyError)
+                        }?.copy(failedModel = connection?.id, failureMessage = replyError)
                         mutable.update { current ->
                             // Replace the temporary row and show the saved reply in the same frame.
                             val showingReplyChat = current.active?.conversation?.id == id

@@ -1010,7 +1010,7 @@ private fun TavernWindow(
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         if (active != null && interactive) {
-                            val actions = chatPreviewActions(active.backup.turns, "")
+                            val actions = chatPreviewActions(active.backup.turns, state.draft, state.draftImages)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (state.replyRetryAction?.previewAction in actions) TextButton(
                                     onClick = tavern::retryFailedReply,
@@ -1020,7 +1020,7 @@ private fun TavernWindow(
                                     state.canRepairConnection -> {
                                         val quota = it == quotaError() || it == quotaError(replySaved = true)
                                         TextButton(
-                                            onClick = if (quota) tavern::changeModelAfterQuota else tavern::configureForChat,
+                                            onClick = if (quota) tavern::changeModelAfterQuota else tavern::repairChatConnection,
                                             modifier = Modifier.heightIn(min = 48.dp),
                                         ) {
                                             Text(if (quota) tr("Change model connection", "更换模型连接")
@@ -2136,7 +2136,9 @@ private fun ColumnScope.ChatPane(
             switchReply = tavern::switchReply,
             openVersions = { openReplyVersions(turns.lastIndex) },
         )
-    } else if (interactive && pausedRound == null && waitingForReply && state.nextSpeaker == null) {
+    } else if (interactive && pausedRound == null && waitingForReply && state.nextSpeaker == null &&
+        state.replyRetryAction != ReplyAction.Retry
+    ) {
         TextButton(
             onClick = { focus.clearFocus(); tavern.send(ReplyAction.Retry) },
             modifier = Modifier.heightIn(min = 48.dp),
@@ -3506,16 +3508,24 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    if (state.pending?.action == ReplyAction.Send) tr(
-                        "Your draft will send after you save the connection.",
-                        "保存连接后会发出刚才那条消息。",
-                    ) else if (forChat) tr(
-                        "Choose a model for the current chat. Models at the same address share an API key.",
-                        "为当前会话选择模型。相同地址下的模型共用一份 API Key。",
-                    ) else tr(
-                        "Saving sets the app’s default model. Requests go directly to the selected service.",
-                        "保存后设为应用默认模型。请求会直接发给选定的服务。",
-                    ),
+                    when {
+                        state.pending?.action == ReplyAction.Send -> tr(
+                            "Your draft will send after you save the connection.",
+                            "保存连接后会发出刚才那条消息。",
+                        )
+                        state.pending?.action == ReplyAction.Retry -> tr(
+                            "Your message is saved. Save the connection to retry its reply.",
+                            "你的消息已保存。保存连接后会重试这条回复。",
+                        )
+                        forChat -> tr(
+                            "Choose a model for the current chat. Models at the same address share an API key.",
+                            "为当前会话选择模型。相同地址下的模型共用一份 API Key。",
+                        )
+                        else -> tr(
+                            "Saving sets the app’s default model. Requests go directly to the selected service.",
+                            "保存后设为应用默认模型。请求会直接发给选定的服务。",
+                        )
+                    },
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
