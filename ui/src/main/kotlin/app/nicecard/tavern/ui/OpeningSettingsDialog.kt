@@ -24,18 +24,24 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.ConnectionProfiles
 import app.nicecard.tavern.GenerationPreset
+import app.nicecard.tavern.ImportedWorldBook
 import app.nicecard.tavern.MAX_ADDITIONAL_WORLD_BOOKS
 import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.OpeningChatSettings
@@ -68,6 +74,15 @@ internal data class OpeningSettingsLabels(
     val cancel: String,
 )
 
+internal data class OpeningBookImporter(
+    val label: String,
+    val imported: @Composable (String) -> String,
+    val existing: @Composable (String) -> String,
+    val limited: String,
+    val error: String?,
+    val picker: @Composable ((ImportedWorldBook) -> Unit) -> (() -> Unit),
+)
+
 private enum class OpeningSettingsPage { Overview, Model, Preset, World, Trial }
 
 private data class OpeningChoice(
@@ -89,10 +104,20 @@ internal fun OpeningSettingsButton(
     connectionName: @Composable (ModelConnection) -> String,
     loadPresets: suspend () -> List<GenerationPreset>,
     loadBooks: suspend () -> List<SavedWorldBook>,
+    bookImporter: OpeningBookImporter,
+    worldBooksShortcut: Boolean,
     change: (OpeningChatSettings) -> Unit,
     trial: WorldBookTrialControls? = null,
 ) {
     var page by rememberSaveable { mutableStateOf<OpeningSettingsPage?>(null) }
+    val bookDetail = when (current.books.size) {
+        0 -> labels.noBook
+        1 -> current.books.single().name
+        else -> labels.selectedBooks(current.books.size)
+    }
+    if (worldBooksShortcut) {
+        SettingRow(labels.world, bookDetail, enabled) { page = OpeningSettingsPage.World }
+    }
     TextButton(
         onClick = { page = OpeningSettingsPage.Overview },
         enabled = enabled,
@@ -126,13 +151,8 @@ internal fun OpeningSettingsButton(
                                 page = OpeningSettingsPage.Preset
                             }
                         }
-                        item {
-                            val detail = when (current.books.size) {
-                                0 -> labels.noBook
-                                1 -> current.books.single().name
-                                else -> labels.selectedBooks(current.books.size)
-                            }
-                            SettingRow(labels.world, detail, enabled) {
+                        if (!worldBooksShortcut) item {
+                            SettingRow(labels.world, bookDetail, enabled) {
                                 page = OpeningSettingsPage.World
                             }
                         }
@@ -180,8 +200,10 @@ internal fun OpeningSettingsButton(
             )
         }
         OpeningSettingsPage.World -> {
-            OpeningWorldBookPicker(initial.books, current.books, labels, enabled, loadBooks, back) {
-                apply(current.copy(books = it))
+            val finish = { page = OpeningSettingsPage.Overview.takeUnless { worldBooksShortcut } }
+            OpeningWorldBookPicker(initial.books, current.books, labels, enabled, loadBooks, bookImporter, finish) {
+                change(current.copy(books = it))
+                finish()
             }
         }
         OpeningSettingsPage.Trial -> if (trial != null) WorldBookTrialDialog(trial, onDismiss = back)
@@ -195,19 +217,31 @@ private fun OpeningWorldBookPicker(
     labels: OpeningSettingsLabels,
     enabled: Boolean,
     load: suspend () -> List<SavedWorldBook>,
+    importer: OpeningBookImporter,
     back: () -> Unit,
     apply: (List<OpeningWorldBook>) -> Unit,
 ) {
     val result by loadOpeningChoices(load)
     var keys by rememberSaveable { mutableStateOf(current.map(OpeningWorldBook::key).toTypedArray()) }
-    val available = (current + initial + result?.getOrNull().orEmpty().map { OpeningWorldBook.Saved(it) })
+    var imported by remember { mutableStateOf<ImportedWorldBook?>(null) }
+    var searchRevision by rememberSaveable { mutableIntStateOf(0) }
+    val saved = imported?.books ?: result?.getOrNull().orEmpty()
+    val available = (current + initial + saved.map { OpeningWorldBook.Saved(it) })
         .distinctBy(OpeningWorldBook::key)
     val byKey = available.associateBy(OpeningWorldBook::key)
     val selected = keys.mapNotNull { byKey[it] }
     val limit = MAX_ADDITIONAL_WORLD_BOOKS + 1
+    fun canSelect(book: OpeningWorldBook) =
+        keys.size < limit && selected.none { it.name.equals(book.name, ignoreCase = true) }
+
+    val pickImport = importer.picker { result ->
+        val book = OpeningWorldBook.Saved(result.book)
+        if (canSelect(book)) keys = keys + book.key
+        imported = result
+        searchRevision++
+    }
     val choices = available.map { book ->
         val checked = book.key in keys
-        val canAdd = keys.size < limit && selected.none { it.name.equals(book.name, ignoreCase = true) }
         OpeningChoice(
             book.key,
             book.name,
@@ -216,21 +250,38 @@ private fun OpeningWorldBookPicker(
                 is OpeningWorldBook.Saved -> labels.defaultBook.takeIf { book.book.defaultForNewChats }
             },
             selected = checked,
-            available = checked || canAdd,
+            available = checked || canSelect(book),
         ) {
             keys = if (checked) keys.filterNot { it == book.key }.toTypedArray() else keys + book.key
         }
     }
     OpeningChoiceDialog(
         labels.world, labels, enabled, choices, labels.emptyBooks, defaults = emptyList(), back = back,
-        loading = result == null,
-        failed = result?.isFailure == true,
+        loading = !enabled || (result == null && imported == null),
+        failed = result?.isFailure == true && imported == null,
         apply = { apply(selected) },
         applyEnabled = selected.size == keys.size,
         summary = when (keys.size) {
             0 -> labels.noBook
             limit -> labels.bookLimit(limit)
             else -> labels.selectedBooks(keys.size)
+        },
+        searchRevision = searchRevision,
+        header = {
+            TextButton(
+                onClick = pickImport,
+                enabled = enabled && selected.size == keys.size && keys.size < limit,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(importer.label) }
+            val error = importer.error
+            if (error != null) {
+                Text(error, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
+            } else if (enabled) imported?.let {
+                Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+                    Text(if (it.added) importer.imported(it.book.name) else importer.existing(it.book.name))
+                    if (it.limited) Text(importer.limited, style = MaterialTheme.typography.bodySmall)
+                }
+            }
         },
     )
 }
@@ -270,14 +321,16 @@ private fun OpeningChoiceDialog(
     apply: (() -> Unit)? = null,
     applyEnabled: Boolean = true,
     summary: String? = null,
+    searchRevision: Int = 0,
+    header: (@Composable () -> Unit)? = null,
 ) {
-    var search by rememberSaveable { mutableStateOf("") }
+    var search by rememberSaveable(searchRevision) { mutableStateOf("") }
     val query = search.trim()
     val filtered = choices.filter {
         it.title.contains(query, ignoreCase = true) || it.summary?.contains(query, ignoreCase = true) == true
     }
     AlertDialog(
-        onDismissRequest = back,
+        onDismissRequest = { if (enabled) back() },
         modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f),
         properties = DialogProperties(usePlatformDefaultWidth = false),
         title = { Text(title) },
@@ -289,6 +342,7 @@ private fun OpeningChoiceDialog(
                         .then(if (apply == null) Modifier.selectableGroup() else Modifier),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    if (header != null) item { Column { header() } }
                     if (choices.size > 1 || search.isNotEmpty()) item {
                         ConversationSearchField(search, { search = it }, labels.search, labels.clear)
                     }
@@ -305,7 +359,7 @@ private fun OpeningChoiceDialog(
         },
         confirmButton = {
             if (apply == null) {
-                TextButton(onClick = back, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.back) }
+                TextButton(onClick = back, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.back) }
             } else {
                 Button(onClick = apply, enabled = enabled && applyEnabled, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(labels.apply)
@@ -313,7 +367,9 @@ private fun OpeningChoiceDialog(
             }
         },
         dismissButton = {
-            if (apply != null) TextButton(onClick = back, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.cancel) }
+            if (apply != null) TextButton(onClick = back, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(labels.cancel)
+            }
         },
     )
 }

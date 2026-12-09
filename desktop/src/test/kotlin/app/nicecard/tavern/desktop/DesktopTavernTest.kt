@@ -708,7 +708,8 @@ class DesktopTavernTest {
 
     @Test
     fun usesOpeningSelectionsOnTheFirstRequestWithoutChangingDefaults() = runBlocking<Unit> {
-        val store = DesktopStorage(temporary.newFolder().toPath())
+        val root = temporary.newFolder().toPath()
+        val store = DesktopStorage(root.resolve("chats"))
         val card = CharacterCards.create("Iona", "Keeps a fictional atlas.", "The archive is open.")
         val source = store.create(ChatBackup(card, listOf(ChatTurn("assistant", "Welcome.")), title = "Old entry"))
         store.savedCharacters.save(card)
@@ -718,7 +719,7 @@ class DesktopTavernTest {
         val preset = GenerationPreset("Measured", GenerationSettings(
             temperature = 0.45, maxOutputTokens = 750, advancedSampling = AdvancedSampling(topP = 0.9),
         ))
-        store.savedWorldBooks.save("Atlas", atlas)
+        val worldBookFile = Files.write(root.resolve("Atlas.json"), atlas.original)
         store.savedGenerationPresets.save(preset)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
@@ -731,18 +732,20 @@ class DesktopTavernTest {
                 requireNotNull(tavern.open(source.summary.id)).join()
                 tavern.draft("Keep the source draft.")
                 val character = tavern.listCharacters().single()
-                val book = tavern.loadSavedWorldBooks().single()
                 val savedPreset = tavern.loadGenerationPresets().single()
+                requireNotNull(tavern.newChatWithCharacter(character, showSetup = true)).join()
+                requireNotNull(tavern.importSavedWorldBook(worldBookFile) {}).join()
+                val book = tavern.loadSavedWorldBooks().single()
                 val selected = OpeningChatSettings(
                     model.storageKey, savedPreset.settings, listOf(OpeningWorldBook.Saved(book)), savedPreset.name,
                 )
 
-                requireNotNull(tavern.newChatWithCharacter(character, showSetup = true)).join()
                 tavern.chooseOpeningSettings(selected)
                 tavern.dismissCardSelection()
                 assertEquals(source.summary.id, tavern.state.value.active?.summary?.id)
                 assertEquals("Keep the source draft.", tavern.state.value.draft)
                 assertEquals(1, store.list().size)
+                assertEquals(listOf(book), tavern.loadSavedWorldBooks())
                 assertEquals(0, server.requestCount)
 
                 requireNotNull(tavern.newChatWithCharacter(character, showSetup = true)).join()
@@ -5372,8 +5375,17 @@ class DesktopTavernTest {
             val card = folder.resolve("archive.json")
             Files.write(card, CharacterCards.create("Mira", "Maps the old library.", "Welcome to the archive."))
             requireNotNull(reopened.importCard(card)).join()
-            assertEquals(defaults, reopened.state.value.active?.backup?.generationSettings)
-            assertEquals("Mira", reopened.state.value.active?.card?.name)
+            val preview = requireNotNull(reopened.state.value.cardSelection)
+            assertEquals("Mira", preview.card.name)
+            assertTrue(preview.canSaveToLibrary)
+            assertEquals(fresh.summary.id, reopened.state.value.active?.summary?.id)
+            reopened.confirmCard(0)
+            val started = withTimeout(5_000) {
+                requireNotNull(reopened.state.first { !it.busy && it.active?.summary?.id != fresh.summary.id }.active)
+            }
+            assertEquals(defaults, started.backup.generationSettings)
+            assertEquals("Mira", started.card?.name)
+            assertEquals("Welcome to the archive.", started.backup.turns.single().content)
 
             val export = folder.resolve("archive-chat.zip")
             store.export(export, saved.backup, ChatExportFormat.Backup)

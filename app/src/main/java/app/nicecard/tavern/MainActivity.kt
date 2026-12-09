@@ -170,6 +170,7 @@ import app.nicecard.tavern.ui.GenerationSettingsDialog
 import app.nicecard.tavern.ui.GenerationSettingsLabels
 import app.nicecard.tavern.ui.UserRoleDialog
 import app.nicecard.tavern.ui.UserRoleLabels
+import app.nicecard.tavern.ui.OpeningBookImporter
 import app.nicecard.tavern.ui.OpeningRolePicker
 import app.nicecard.tavern.ui.OpeningSettingsButton
 import app.nicecard.tavern.ui.OpeningSettingsLabels
@@ -1578,13 +1579,7 @@ private fun HomeScreen(
             remove = { book, done -> tavern.removeWorldBook(book, done) },
             setDefault = { book, done -> tavern.setDefaultWorldBook(book, done) },
             startChat = tavern::startPlainChat,
-            importPicker = { imported ->
-                val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                    if (uri != null) tavern.importSavedWorldBook(uri, imported)
-                }
-                val launch: () -> Unit = { picker.launch(arrayOf("*/*")) }
-                launch
-            },
+            importPicker = { savedWorldBookImportPicker(tavern, it) },
             error = state.error?.takeIf {
                 it == R.string.error_saved_world_books || it == R.string.error_storage ||
                     it == R.string.error_import_saved_world_book
@@ -4447,9 +4442,26 @@ private fun NewChatOpeningSettings(
         connectionName = { connectionName(it) },
         loadPresets = tavern::loadGenerationPresets,
         loadBooks = tavern::loadSavedWorldBooks,
+        bookImporter = OpeningBookImporter(
+            label = stringResource(R.string.world_info_import),
+            imported = { stringResource(R.string.saved_world_book_imported, it) },
+            existing = { stringResource(R.string.saved_world_book_already_saved, it) },
+            limited = stringResource(R.string.world_info_limited),
+            error = state.error?.takeIf { it == R.string.error_import_saved_world_book }?.let { stringResource(it) },
+            picker = { savedWorldBookImportPicker(tavern, it) },
+        ),
+        worldBooksShortcut = selection != null,
         change = if (selection == null) tavern::chooseGroupOpeningSettings else tavern::chooseOpeningSettings,
         trial = runTrial?.let { run -> worldBookTrialControls(trialLine, { trialLine = it }) { line, _ -> run(line) } },
     )
+}
+
+@Composable
+private fun savedWorldBookImportPicker(tavern: TavernViewModel, imported: (ImportedWorldBook) -> Unit): () -> Unit {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) tavern.importSavedWorldBook(uri, imported)
+    }
+    return { picker.launch(arrayOf("*/*")) }
 }
 
 @Composable
@@ -4535,7 +4547,7 @@ private fun ImportDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(selected) }, enabled = !working, modifier = Modifier.heightIn(min = 48.dp)) {
+            Button(onClick = { onConfirm(selected) }, enabled = !working, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.start_chat))
             }
         },

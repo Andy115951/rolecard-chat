@@ -106,6 +106,7 @@ import app.nicecard.tavern.LoreActivation
 import app.nicecard.tavern.ConnectionInputError
 import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.HistoryLength
+import app.nicecard.tavern.ImportedWorldBook
 import app.nicecard.tavern.DeepSeekThinking
 import app.nicecard.tavern.CharacterNote
 import app.nicecard.tavern.LoreRole
@@ -208,6 +209,7 @@ import app.nicecard.tavern.ui.GenerationSettingsDialog
 import app.nicecard.tavern.ui.GenerationSettingsLabels
 import app.nicecard.tavern.ui.UserRoleDialog
 import app.nicecard.tavern.ui.UserRoleLabels
+import app.nicecard.tavern.ui.OpeningBookImporter
 import app.nicecard.tavern.ui.OpeningRolePicker
 import app.nicecard.tavern.ui.OpeningSettingsButton
 import app.nicecard.tavern.ui.OpeningSettingsLabels
@@ -1211,15 +1213,7 @@ private fun TavernWindow(
                     done()
                 }
             },
-            importPicker = { imported ->
-                val launch: () -> Unit = {
-                    chooseFile(
-                        tr("Import world info", "导入世界书"),
-                        FileNameExtensionFilter(tr("World info (JSON)", "世界书（JSON）"), "json"),
-                    )?.let { tavern.importSavedWorldBook(it, imported) }
-                }
-                launch
-            },
+            importPicker = { savedWorldBookImportPicker(tavern, it) },
             error = state.feedback?.takeIf {
                 it == savedWorldBooksError() || it == newChatError() || it == savedWorldBookImportError()
             },
@@ -3742,6 +3736,7 @@ private fun NewChatOpeningSettings(
     runTrial: (suspend (String) -> WorldBookTrial)? = null,
 ) {
     var trialLine by remember { mutableStateOf("") }
+    val worldLabels = remember { worldInfoLabels() }
     val initial = OpeningChatSettings(
         modelOverride = selection?.modelOverride,
         generation = selection?.setup?.generationSettings ?: state.newChatGeneration,
@@ -3782,11 +3777,27 @@ private fun NewChatOpeningSettings(
         connectionName = { connectionName(it) },
         loadPresets = tavern::loadGenerationPresets,
         loadBooks = tavern::loadSavedWorldBooks,
+        bookImporter = OpeningBookImporter(
+            label = worldLabels.importFile,
+            imported = worldLabels.savedBooks.imported,
+            existing = worldLabels.savedBooks.alreadySaved,
+            limited = worldLabels.limited,
+            error = state.feedback?.takeIf { it == savedWorldBookImportError() },
+            picker = { savedWorldBookImportPicker(tavern, it) },
+        ),
+        worldBooksShortcut = selection != null,
         change = if (selection == null) tavern::chooseGroupOpeningSettings else tavern::chooseOpeningSettings,
         trial = runTrial?.let { run ->
             WorldBookTrialControls(worldBookTrialLabels(), trialLine, { trialLine = it }, { line, _ -> run(line) })
         },
     )
+}
+
+private fun savedWorldBookImportPicker(tavern: DesktopTavern, imported: (ImportedWorldBook) -> Unit): () -> Unit = {
+    chooseFile(
+        tr("Import world info", "导入世界书"),
+        FileNameExtensionFilter(tr("World info (JSON)", "世界书（JSON）"), "json"),
+    )?.let { tavern.importSavedWorldBook(it, imported) }
 }
 
 @Composable

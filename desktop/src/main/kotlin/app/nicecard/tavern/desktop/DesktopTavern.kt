@@ -489,9 +489,9 @@ internal class DesktopTavern(
     fun importCard(path: Path) = work(tr("Choose a PNG, JSON, or CHARX character card.", "请选择 PNG、JSON 或 CHARX 角色卡。")) {
         val selection = withContext(Dispatchers.IO) {
             val bytes = storage.readCard(path)
-            CardSelection(bytes, CharacterCards.read(bytes), canSaveToLibrary = CharacterCards.format(bytes) == CardFormat.Charx)
+            CardSelection(bytes, CharacterCards.read(bytes), canSaveToLibrary = true)
         }
-        prepareCharacterChat(selection, showCompatibility = selection.canSaveToLibrary || selection.card.hasUnsupportedFeatures)
+        prepareCharacterChat(selection, showCompatibility = true)
     }
 
     fun pasteCard(text: String?, onPreview: () -> Unit) = work(pasteCardError()) {

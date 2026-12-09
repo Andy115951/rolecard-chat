@@ -346,8 +346,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     fun importCard(uri: Uri) = work(R.string.error_import) {
         val imported = withContext(Dispatchers.IO) { readCard(uri) }
-        val preview = imported.card.hasUnsupportedFeatures || CharacterCards.format(imported.bytes) == CardFormat.Charx
-        prepareCharacterChat(imported, showPreview = preview)
+        prepareCharacterChat(imported, showPreview = true)
     }
 
     fun pasteCard(text: CharSequence?, onPreview: () -> Unit) = work(R.string.error_paste_card) {
