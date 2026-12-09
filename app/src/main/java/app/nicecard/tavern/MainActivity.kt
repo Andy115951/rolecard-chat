@@ -2239,7 +2239,6 @@ private fun ConversationScreen(
     val draftMention = mentions?.target(state.draft)
     val latestReply = chat.latestReply.takeIf { ChatPreviewAction.Regenerate in previewActions }
     val waitingForReply = ChatPreviewAction.Retry in previewActions
-    val canGenerateNext = ChatPreviewAction.Next in previewActions
     val canContinueReply = ChatPreviewAction.Continue in previewActions && state.modelRecovery == null
     val replyContinuationStatus = when (val status = state.error) {
         R.string.partial_reply_saved, R.string.interrupted_reply_saved, R.string.recovered_reply,
@@ -2254,6 +2253,12 @@ private fun ConversationScreen(
     }
     val hasModelHistory = remember(turns) { turns.any { it.includedInModelHistory } }
     val interactive = state.canModifyChats
+    val generateNextReply: (() -> Unit)? = if (
+        interactive && ChatPreviewAction.Next in previewActions && pausedRound == null && state.modelRecovery == null
+    ) ({
+        focus.clearFocus()
+        tavern.send(SendAction.Next)
+    }) else null
     val title = conversationTitle(chat.conversation)
     val assistant = chat.card?.name ?: stringResource(R.string.assistant)
     val user = chat.conversation.userName.ifBlank { stringResource(R.string.you) }
@@ -2519,10 +2524,7 @@ private fun ConversationScreen(
                             focus.clearFocus()
                             tavern.send(SendAction.Continue)
                         }) else null,
-                        nextReply = if (interactive && canGenerateNext && chat.messages.lastOrNull()?.id == message.id) ({
-                            focus.clearFocus()
-                            tavern.send(SendAction.Next)
-                        }) else null,
+                        nextReply = generateNextReply.takeIf { chat.messages.lastOrNull()?.id == message.id },
                         reuseSpeaker = message.replyCharacterId?.takeIf { interactive }?.let { cardId ->
                             {
                                 focus.clearFocus()
@@ -2714,12 +2716,16 @@ private fun ConversationScreen(
                     if (state.usingPreferredSpeaker) R.string.restore_reply_character else R.string.clear_reply_character,
                 ),
                 clear = tavern::clearReplyCharacter,
-                replyLabel = stringResource(if (!state.hasDraft) R.string.reply_now else R.string.reply_to_last_message),
+                replyLabel = stringResource(when {
+                    !state.hasDraft -> R.string.reply_now
+                    waitingForReply -> R.string.reply_to_last_message
+                    else -> R.string.generate_next_reply
+                }),
                 replyInOptions = state.hasDraft,
-                reply = if (waitingForReply || canGenerateNext && !state.hasDraft) ({
+                reply = if (waitingForReply) ({
                     focus.clearFocus()
-                    tavern.send(if (waitingForReply) SendAction.Retry else SendAction.Next)
-                }) else null,
+                    tavern.send(SendAction.Retry)
+                }) else generateNextReply,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             )
         }
@@ -2758,6 +2764,8 @@ private fun ConversationScreen(
                 addWithoutReply = { focus.clearFocus(); tavern.send(SendAction.AddWithoutReply) },
                 previewRequestLabel = stringResource(R.string.request_preview),
                 previewRequest = if (previewActions.isEmpty()) null else ({ focus.clearFocus(); requestPreviewOpen = true }),
+                generateNextReplyLabel = stringResource(R.string.generate_next_reply),
+                generateNextReply = generateNextReply,
                 draftEditorLabels = DraftEditorLabels(
                     expand = stringResource(R.string.expand_chat_draft),
                     title = stringResource(R.string.edit_chat_draft),

@@ -1762,7 +1762,6 @@ private fun ColumnScope.ChatPane(
     val mentions = active.speakerMentions.takeIf { state.temporaryReplySnapshot == null }
     val draftMention = mentions?.target(state.draft)
     val waitingForReply = ChatPreviewAction.Retry in previewActions
-    val canGenerateNext = ChatPreviewAction.Next in previewActions
     val canContinueReply = ChatPreviewAction.Continue in previewActions && state.modelRecovery == null
     val hasModelHistory = remember(turns) { turns.any { it.includedInModelHistory } }
     val interactive = state.canModifyChats
@@ -1855,6 +1854,12 @@ private fun ColumnScope.ChatPane(
         tavern.clearOpeningMessage(active.summary.id, opening)
     }
     val focus = LocalFocusManager.current
+    val generateNextReply: (() -> Unit)? = if (
+        interactive && ChatPreviewAction.Next in previewActions && pausedRound == null && state.modelRecovery == null
+    ) ({
+        focus.clearFocus()
+        tavern.send(ReplyAction.Next)
+    }) else null
     val composerFocus = remember { FocusRequester() }
     fun openReplyVersions(index: Int) {
         focus.clearFocus()
@@ -2219,10 +2224,7 @@ private fun ColumnScope.ChatPane(
                     focus.clearFocus()
                     tavern.send(ReplyAction.Continue)
                 }) else null,
-                nextReply = if (interactive && canGenerateNext && index == turns.lastIndex) ({
-                    focus.clearFocus()
-                    tavern.send(ReplyAction.Next)
-                }) else null,
+                nextReply = generateNextReply.takeIf { index == turns.lastIndex },
                 reuseSpeaker = turn.replyCharacterId?.takeIf { interactive }?.let { cardId ->
                     {
                         focus.clearFocus()
@@ -2353,13 +2355,16 @@ private fun ColumnScope.ChatPane(
             clearLabel = if (state.usingPreferredSpeaker) tr("Restore default speaker", "恢复默认发言")
             else tr("Clear", "取消指定"),
             clear = tavern::clearReplyCharacter,
-            replyLabel = if (!state.hasDraft) tr("Reply now", "立即回复")
-            else tr("Reply to last message", "回复上一条消息"),
+            replyLabel = when {
+                !state.hasDraft -> tr("Reply now", "立即回复")
+                waitingForReply -> tr("Reply to last message", "回复上一条消息")
+                else -> tr("Generate next reply", "生成下一条回复")
+            },
             replyInOptions = state.hasDraft,
-            reply = if (waitingForReply || canGenerateNext && !state.hasDraft) ({
+            reply = if (waitingForReply) ({
                 focus.clearFocus()
-                tavern.send(if (waitingForReply) ReplyAction.Retry else ReplyAction.Next)
-            }) else null,
+                tavern.send(ReplyAction.Retry)
+            }) else generateNextReply,
             modifier = Modifier.fillMaxWidth(),
         )
     }
@@ -2401,6 +2406,8 @@ private fun ColumnScope.ChatPane(
             addWithoutReply = { focus.clearFocus(); tavern.send(ReplyAction.AddWithoutReply) },
             previewRequestLabel = tr("Request preview", "请求预览"),
             previewRequest = if (previewActions.isEmpty()) null else ({ focus.clearFocus(); requestPreviewOpen = true }),
+            generateNextReplyLabel = tr("Generate next reply", "生成下一条回复"),
+            generateNextReply = generateNextReply,
             draftEditorLabels = DraftEditorLabels(
                 expand = tr("Expand draft", "展开草稿"),
                 title = tr("Edit draft", "编辑草稿"),
