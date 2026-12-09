@@ -52,7 +52,28 @@ data class LibraryRestoreSelection(val sourceId: String, val positions: Set<Int>
 
 enum class LibraryItemKind { CharacterCard, WorldBook, OpeningTemplate, UserRole, GenerationPreset, QuickPhrase }
 
-data class LibraryItemInventory(val names: Map<LibraryItemKind, List<String>>, val sourceHash: String)
+data class LibraryItemPosition(val kind: LibraryItemKind, val index: Int)
+
+data class LibraryItemInventory(val names: Map<LibraryItemKind, List<String>>, val sourceHash: String) {
+    fun contains(selection: LibraryItemRestoreSelection) = sourceHash == selection.sourceHash &&
+        selection.positions.isNotEmpty() &&
+        selection.positions.all { it.index in names[it.kind].orEmpty().indices }
+}
+
+data class LibraryItemRestoreSelection(val sourceId: String, val positions: Set<LibraryItemPosition>, val sourceHash: String) {
+    fun overview(): LibraryBackupOverview {
+        val counts = positions.groupingBy(LibraryItemPosition::kind).eachCount()
+        return LibraryBackupOverview(
+            chatCount = 0, archivedCount = 0,
+            savedCardCount = counts[LibraryItemKind.CharacterCard] ?: 0,
+            hasSavedRoles = LibraryItemKind.UserRole in counts,
+            generationPresetCount = counts[LibraryItemKind.GenerationPreset] ?: 0,
+            savedWorldBookCount = counts[LibraryItemKind.WorldBook] ?: 0,
+            quickPhraseCount = counts[LibraryItemKind.QuickPhrase] ?: 0,
+            openingTemplateCount = counts[LibraryItemKind.OpeningTemplate] ?: 0,
+        )
+    }
+}
 
 class LibraryRestoreSourceChanged : IllegalStateException("Backup changed after it was reviewed")
 
@@ -292,10 +313,16 @@ object ChatLibrary {
         selectedChats: Set<Int>? = null,
         expectedSourceHash: String? = null,
         libraryItemsOnly: Boolean = false,
+        selectedItems: LibraryItemRestoreSelection? = null,
         restore: suspend (Int, LibraryChat, ChatBackup) -> Unit,
     ): RestoredLibrary {
         require(!libraryItemsOnly || selectedChats == null)
-        val digest = expectedSourceHash?.let { MessageDigest.getInstance("SHA-256") }
+        require(selectedItems == null || libraryItemsOnly && selectedItems.positions.isNotEmpty())
+        val remaining = selectedItems?.positions?.toMutableSet()
+        fun includes(kind: LibraryItemKind, position: Int) =
+            remaining?.remove(LibraryItemPosition(kind, position)) ?: true
+        val sourceHash = selectedItems?.sourceHash ?: expectedSourceHash
+        val digest = sourceHash?.let { MessageDigest.getInstance("SHA-256") }
         val checkedSource = digest?.let { DigestInputStream(source, it) } ?: source
         return ZipInputStream(checkedSource).use { zip ->
             val index = readIndex(zip)
@@ -324,7 +351,7 @@ object ChatLibrary {
             if (selectedChats != null) {
                 // Finish reading the source before allowing the caller to publish selected chats.
                 checkedSource.drain(buffer)
-                if (digest != null && Base64.encode(digest.digest()) != expectedSourceHash) throw LibraryRestoreSourceChanged()
+                if (digest != null && Base64.encode(digest.digest()) != sourceHash) throw LibraryRestoreSourceChanged()
                 return@use RestoredLibrary(selectedChats.size, UserRoleLibrary(), emptyList(), emptyList(), emptyList())
             }
             repeat(index.savedCardCount) { position ->
@@ -332,7 +359,9 @@ object ChatLibrary {
                 require(entry.name == cardEntry(position) && entry.size in -1L..CharacterCards.MAX_FILE_BYTES.toLong())
                 val bytes = zip.readBounded(CharacterCards.MAX_FILE_BYTES)
                 CharacterCards.read(bytes)
-                restoreCard(bytes, position in index.favoriteCardPositions)
+                if (includes(LibraryItemKind.CharacterCard, position)) {
+                    restoreCard(bytes, position in index.favoriteCardPositions)
+                }
             }
             val roles = if (index.hasSavedRoles) {
                 val entry = requireNotNull(zip.nextEntry)
@@ -354,20 +383,29 @@ object ChatLibrary {
                 require(entry.name == QUICK_PHRASES && entry.size in -1L..MAX_SAVED_LIST_BYTES.toLong())
                 readQuickPhrases(zip).entries.also { require(it.size == index.quickPhraseCount) }
             } else emptyList()
-            for (id in index.openingTemplates) {
+            for ((position, id) in index.openingTemplates.withIndex()) {
                 val entry = requireNotNull(zip.nextEntry)
                 require(entry.name == templateEntry(id) && entry.size in -1L..MAX_TEMPLATE_BYTES.toLong())
                 val input = EntryInput(zip, MAX_TEMPLATE_BYTES)
                 val template = readOpeningTemplate(DataInputStream(input))
                 // Finish the enclosing entry before passing verified data to the caller.
                 while (input.read(buffer) != -1) Unit
-                restoreTemplate(id, template)
+                if (includes(LibraryItemKind.OpeningTemplate, position)) restoreTemplate(id, template)
             }
             require(zip.nextEntry == null)
             // ZIP parsing can finish before the last encrypted segment has been read.
             if (verifySourceEnd || libraryItemsOnly || digest != null) checkedSource.drain(buffer)
-            if (digest != null && Base64.encode(digest.digest()) != expectedSourceHash) throw LibraryRestoreSourceChanged()
-            RestoredLibrary(if (libraryItemsOnly) 0 else overview.chatCount, roles, presets, books, phrases)
+            if (digest != null && Base64.encode(digest.digest()) != sourceHash) throw LibraryRestoreSourceChanged()
+            val selectedRoles = roles.roles.filterIndexed { position, _ -> includes(LibraryItemKind.UserRole, position) }
+            val result = RestoredLibrary(
+                if (libraryItemsOnly) 0 else overview.chatCount,
+                UserRoleLibrary(selectedRoles, roles.defaultRole?.takeIf { it in selectedRoles }),
+                presets.filterIndexed { position, _ -> includes(LibraryItemKind.GenerationPreset, position) },
+                books.filterIndexed { position, _ -> includes(LibraryItemKind.WorldBook, position) },
+                phrases.filterIndexed { position, _ -> includes(LibraryItemKind.QuickPhrase, position) },
+            )
+            require(remaining.isNullOrEmpty())
+            result
         }
     }
 

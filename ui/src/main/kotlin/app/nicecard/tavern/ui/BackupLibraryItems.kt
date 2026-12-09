@@ -2,13 +2,18 @@ package app.nicecard.tavern.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.BasicAlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -20,11 +25,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -32,6 +39,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.LibraryItemInventory
 import app.nicecard.tavern.LibraryItemKind
+import app.nicecard.tavern.LibraryItemPosition
+import app.nicecard.tavern.LibraryItemRestoreSelection
 import kotlinx.coroutines.CancellationException
 
 internal data class BackupLibraryItemLabels(
@@ -43,7 +52,17 @@ internal data class BackupLibraryItemLabels(
     val loading: String,
     val failure: String,
     val back: String,
+    val action: @Composable (Int) -> String,
     val category: @Composable (LibraryItemKind) -> String,
+)
+
+private val ItemSelectionSaver = listSaver<Set<LibraryItemPosition>, String>(
+    save = { selected -> selected.map { "${it.kind.name}:${it.index}" } },
+    restore = { saved ->
+        saved.mapTo(mutableSetOf()) {
+            LibraryItemPosition(LibraryItemKind.valueOf(it.substringBefore(':')), it.substringAfter(':').toInt())
+        }
+    },
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -52,8 +71,11 @@ internal fun BackupLibraryItems(
     sourceId: String,
     labels: BackupLibraryItemLabels,
     load: suspend () -> LibraryItemInventory,
+    restore: (LibraryItemRestoreSelection) -> Unit,
     close: () -> Unit,
+    initialSelection: Set<LibraryItemPosition> = emptySet(),
 ) {
+    var selected by rememberSaveable(sourceId, stateSaver = ItemSelectionSaver) { mutableStateOf(initialSelection) }
     var query by rememberSaveable(sourceId) { mutableStateOf("") }
     val result by produceState<Result<LibraryItemInventory>?>(null, sourceId) {
         value = try {
@@ -106,16 +128,38 @@ internal fun BackupLibraryItems(
                                     )
                                 }
                                 items(names, key = { "${kind.name}-${it.index}" }) { name ->
-                                    Text(name.value.ifBlank { labels.unnamed }, Modifier.padding(vertical = 6.dp))
+                                    val position = LibraryItemPosition(kind, name.index)
+                                    val checked = position in selected
+                                    Row(
+                                        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
+                                            value = checked,
+                                            role = Role.Checkbox,
+                                            onValueChange = { select ->
+                                                selected = if (select) selected + position else selected - position
+                                            },
+                                        ),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Checkbox(checked = checked, onCheckedChange = null)
+                                        Text(name.value.ifBlank { labels.unnamed }, Modifier.padding(vertical = 8.dp))
+                                    }
                                 }
                             }
                         }
                     }
                 }
-                TextButton(
-                    onClick = close,
-                    modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp),
-                ) { Text(labels.back) }
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                ) {
+                    TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.back) }
+                    if (inventory != null) Button(
+                        onClick = { restore(LibraryItemRestoreSelection(sourceId, selected, inventory.sourceHash)) },
+                        enabled = selected.isNotEmpty(),
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(labels.action(selected.size)) }
+                }
             }
         }
     }

@@ -907,7 +907,8 @@ private fun Tavern(
         var choosingChats by rememberSaveable(sourceId) { mutableStateOf(false) }
         var viewingItems by rememberSaveable(sourceId) { mutableStateOf(false) }
         var libraryItemsOnly by rememberSaveable(sourceId) { mutableStateOf(preview.libraryItemsOnly) }
-        val itemsOnly = if (state.restoringLibrary) preview.libraryItemsOnly else libraryItemsOnly
+        val itemSelection = preview.itemSelection
+        val itemsOnly = itemSelection != null || if (state.restoringLibrary) preview.libraryItemsOnly else libraryItemsOnly
         if (choosingChats) BackupChatSelection(
             sourceId = sourceId,
             labels = ChatSelectionLabels(
@@ -945,6 +946,7 @@ private fun Tavern(
                 loading = stringResource(R.string.backup_loading_items),
                 failure = stringResource(R.string.backup_item_list_error),
                 back = stringResource(R.string.back),
+                action = { count -> stringResource(selectedAction, count) },
                 category = { kind ->
                     stringResource(when (kind) {
                         LibraryItemKind.CharacterCard -> R.string.restore_library_cards
@@ -957,10 +959,16 @@ private fun Tavern(
                 },
             ),
             load = { tavern.readLibraryRestoreItems(preview) },
+            restore = { selection ->
+                viewingItems = false
+                tavern.confirmLibraryRestore(itemSelection = selection)
+            },
             close = { viewingItems = false },
+            initialSelection = itemSelection?.positions.orEmpty(),
         ) else LibraryRestoreDialog(
             filename = preview.filename,
             overview = when {
+                itemSelection != null -> itemSelection.overview()
                 itemsOnly -> preview.overview.withoutChats()
                 preview.selection != null -> LibraryBackupOverview(preview.selection.positions.size, 0, 0, false)
                 else -> preview.overview
@@ -987,6 +995,7 @@ private fun Tavern(
                 saving = stringResource(R.string.library_restore_saving),
                 cancelled = stringResource(R.string.library_restore_cancelled),
                 restore = when {
+                    itemSelection != null -> stringResource(selectedAction, itemSelection.positions.size)
                     itemsOnly && fromSillyTavern -> stringResource(R.string.backup_import_library_items)
                     itemsOnly -> stringResource(R.string.backup_restore_library_items)
                     preview.selection != null -> stringResource(selectedAction, preview.selection.positions.size)
@@ -1009,7 +1018,7 @@ private fun Tavern(
             chooseChats = if (!itemsOnly && preview.overview.chatCount > 0) ({ choosingChats = true }) else null,
             viewItems = if (preview.selectedChats == null && preview.overview.hasLibraryItems) ({ viewingItems = true }) else null,
             libraryItemsOnly = itemsOnly,
-            changeLibraryItemsOnly = if (preview.selectedChats == null && preview.overview.chatCount > 0 &&
+            changeLibraryItemsOnly = if (itemSelection == null && preview.selectedChats == null && preview.overview.chatCount > 0 &&
                 preview.overview.hasLibraryItems
             ) ({ libraryItemsOnly = it }) else null,
             skippedFiles = preview.migration?.skippedFiles?.takeIf { !itemsOnly && preview.selectedChats == null } ?: 0,

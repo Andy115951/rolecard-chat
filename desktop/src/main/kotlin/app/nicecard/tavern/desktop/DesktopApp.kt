@@ -1358,7 +1358,8 @@ private fun TavernWindow(
         var choosingChats by remember(sourceId) { mutableStateOf(false) }
         var viewingItems by remember(sourceId) { mutableStateOf(false) }
         var libraryItemsOnly by remember(sourceId) { mutableStateOf(preview.libraryItemsOnly) }
-        val itemsOnly = if (state.restoringLibrary) preview.libraryItemsOnly else libraryItemsOnly
+        val itemSelection = preview.itemSelection
+        val itemsOnly = itemSelection != null || if (state.restoringLibrary) preview.libraryItemsOnly else libraryItemsOnly
         if (choosingChats) BackupChatSelection(
             sourceId = sourceId,
             labels = ChatSelectionLabels(
@@ -1402,6 +1403,7 @@ private fun TavernWindow(
                 loading = tr("Reading library items…", "正在读取备份中的资料…"),
                 failure = tr("Couldn’t read the library items in this backup.", "无法读取这份备份中的资料。"),
                 back = tr("Back", "返回"),
+                action = { count -> selectedAction(count) },
                 category = { kind ->
                     when (kind) {
                         LibraryItemKind.CharacterCard -> tr("Saved character cards", "已保存的角色卡")
@@ -1414,10 +1416,16 @@ private fun TavernWindow(
                 },
             ),
             load = { tavern.readLibraryRestoreItems(preview) },
+            restore = { selection ->
+                viewingItems = false
+                tavern.confirmLibraryRestore(itemSelection = selection)
+            },
             close = { viewingItems = false },
+            initialSelection = itemSelection?.positions.orEmpty(),
         ) else LibraryRestoreDialog(
             filename = preview.label ?: preview.path?.fileName?.toString(),
             overview = when {
+                itemSelection != null -> itemSelection.overview()
                 itemsOnly -> preview.overview.withoutChats()
                 preview.selection != null -> LibraryBackupOverview(preview.selection.positions.size, 0, 0, false)
                 else -> preview.overview
@@ -1443,6 +1451,7 @@ private fun TavernWindow(
                 saving = tr("Saving to your library…", "正在写入资料库…"),
                 cancelled = tr("Cancelled. You can try again.", "已取消，可以重试。"),
                 restore = when {
+                    itemSelection != null -> selectedAction(itemSelection.positions.size)
                     itemsOnly && fromSillyTavern -> tr("Import library items", "导入资料")
                     itemsOnly -> tr("Restore library items", "恢复资料")
                     preview.selection != null -> selectedAction(preview.selection.positions.size)
@@ -1491,7 +1500,7 @@ private fun TavernWindow(
             chooseChats = if (!itemsOnly && preview.overview.chatCount > 0) ({ choosingChats = true }) else null,
             viewItems = if (preview.selectedChats == null && preview.overview.hasLibraryItems) ({ viewingItems = true }) else null,
             libraryItemsOnly = itemsOnly,
-            changeLibraryItemsOnly = if (preview.selectedChats == null && preview.overview.chatCount > 0 &&
+            changeLibraryItemsOnly = if (itemSelection == null && preview.selectedChats == null && preview.overview.chatCount > 0 &&
                 preview.overview.hasLibraryItems
             ) ({ libraryItemsOnly = it }) else null,
         )

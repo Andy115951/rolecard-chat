@@ -68,6 +68,8 @@ import app.nicecard.tavern.OpeningWorldBook
 import app.nicecard.tavern.UnfinishedReplyRound
 import app.nicecard.tavern.LibraryBackupOverview
 import app.nicecard.tavern.LibraryItemKind
+import app.nicecard.tavern.LibraryItemPosition
+import app.nicecard.tavern.LibraryItemRestoreSelection
 import app.nicecard.tavern.LibraryRestoreCancelled
 import app.nicecard.tavern.LibraryRestorePhase
 import app.nicecard.tavern.LibraryRestoreTask
@@ -1435,6 +1437,31 @@ class DesktopTavernTest {
             assertTrue(destination.savedCharacters.isFavorite(characterCardId(card)))
             assertEquals(atlas.name, destination.savedWorldBooks.load().single { it.defaultForNewChats }.name)
             assertEquals(listOf(role), destination.savedUserRoles.load().roles)
+
+            val picked = DesktopStorage(root.resolve("selected-items"))
+            val selective = DesktopTavern(scope, picked, TestConnections())
+            withTimeout(5_000) { selective.state.first { !it.busy } }
+            requireNotNull(selective.importConversation(archive)).join()
+            val pending = requireNotNull(selective.state.value.libraryRestore)
+            val inventory = selective.readLibraryRestoreItems(pending)
+            val selection = LibraryItemRestoreSelection(
+                pending.selectionSourceId,
+                setOf(
+                    LibraryItemPosition(LibraryItemKind.CharacterCard, 0),
+                    LibraryItemPosition(LibraryItemKind.OpeningTemplate, 0),
+                ),
+                inventory.sourceHash,
+            )
+            assertEquals(null, selective.confirmLibraryRestore(itemSelection = selection.copy(sourceId = "different-source")))
+            requireNotNull(selective.confirmLibraryRestore(itemSelection = selection)).join()
+            assertTrue(requireNotNull(selective.state.value.libraryRestoreNotice).libraryItemsOnly)
+            assertTrue(picked.savedCharacters.isFavorite(characterCardId(card)))
+            assertEquals(listOf("Harbor opening"), picked.openingTemplates.list().map { it.name })
+            assertTrue(picked.list().isEmpty())
+            assertTrue(picked.savedWorldBooks.load().isEmpty())
+            assertTrue(picked.savedUserRoles.load().roles.isEmpty())
+            assertTrue(picked.savedGenerationPresets.load().isEmpty())
+            assertTrue(picked.savedQuickPhrases.load().isEmpty())
         } finally {
             scope.cancel()
         }

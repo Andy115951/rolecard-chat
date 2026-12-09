@@ -132,6 +132,7 @@ internal data class PendingLibraryRestore(
     val libraryItemsOnly: Boolean = migration == null && overview.chatCount == 0 && overview.hasLibraryItems,
     val selectionSourceId: String = UUID.randomUUID().toString(),
     val itemInventory: LibraryItemInventory? = null,
+    val itemSelection: LibraryItemRestoreSelection? = null,
 ) {
     val selectedChats: Set<Int>? get() = selection?.positions
 }
@@ -1173,16 +1174,21 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     fun confirmLibraryRestore(
         selection: LibraryRestoreSelection? = null,
         libraryItemsOnly: Boolean? = null,
+        itemSelection: LibraryItemRestoreSelection? = null,
     ) {
         if (!ui.value.canModifyChats) return
         val pending = ui.value.libraryRestore ?: return
         if (selection != null && (pending.selectionSourceId != selection.sourceId || selection.positions.isEmpty() ||
                 selection.positions.any { it !in 0 until pending.overview.chatCount })) return
-        val itemsOnly = libraryItemsOnly ?: (selection == null && pending.libraryItemsOnly)
+        if (itemSelection != null && (selection != null || pending.selectionSourceId != itemSelection.sourceId ||
+                pending.itemInventory?.contains(itemSelection) != true)) return
+        val chosenItems = itemSelection?.copy(positions = itemSelection.positions.toSet())
+            ?: pending.itemSelection?.takeIf { selection == null && libraryItemsOnly != false }
+        val itemsOnly = chosenItems != null || (libraryItemsOnly ?: (selection == null && pending.libraryItemsOnly))
         if (itemsOnly && (selection != null || !pending.overview.hasLibraryItems)) return
         val chosenChats = if (itemsOnly) null else selection?.copy(positions = selection.positions.toSet()) ?: pending.selection
-        val preview = pending.copy(selection = chosenChats, libraryItemsOnly = itemsOnly)
-        val taskOverview = if (itemsOnly) preview.overview.withoutChats() else preview.overview
+        val preview = pending.copy(selection = chosenChats, libraryItemsOnly = itemsOnly, itemSelection = chosenItems)
+        val taskOverview = chosenItems?.overview() ?: if (itemsOnly) preview.overview.withoutChats() else preview.overview
         val task = LibraryRestoreTask(taskOverview, selective = preview.selectedChats != null)
         mutable.update {
             it.copy(
@@ -1199,6 +1205,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                             selectedChats = preview.selectedChats,
                             expectedSourceHash = preview.selection?.sourceHash ?: preview.itemInventory?.sourceHash,
                             libraryItemsOnly = preview.libraryItemsOnly,
+                            selectedItems = preview.itemSelection,
                         )
                     }
                 }

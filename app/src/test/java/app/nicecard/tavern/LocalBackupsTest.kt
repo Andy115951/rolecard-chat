@@ -119,6 +119,25 @@ class LocalBackupsTest {
             inventory.names,
         )
         assertEquals(inventory, zip.inputStream().use { ChatLibrary.readItemInventory(it, overview) })
+        val selection = LibraryItemRestoreSelection(
+            "fictional-backup",
+            setOf(
+                LibraryItemPosition(LibraryItemKind.WorldBook, 0),
+                LibraryItemPosition(LibraryItemKind.QuickPhrase, 0),
+            ),
+            inventory.sourceHash,
+        )
+        assertTrue(inventory.contains(selection))
+        val selected = backups.open(earlier).use { source ->
+            ChatLibrary.read(source, expectedOverview = overview, libraryItemsOnly = true, selectedItems = selection) { _, _, _ ->
+                error("Selected items cannot restore chats")
+            }
+        }
+        assertEquals(0, selected.chatCount)
+        assertEquals(listOf(book), selected.savedWorldBooks)
+        assertEquals(listOf("Fictional tide check"), selected.quickPhrases.map(QuickPhrase::name))
+        assertTrue(selected.userRoleLibrary.roles.isEmpty())
+        assertTrue(selected.generationPresets.isEmpty())
         var exported: ChatBackup? = null
         zip.inputStream().use { source ->
             ChatLibrary.read(

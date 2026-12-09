@@ -23,6 +23,7 @@ import app.nicecard.tavern.GenerationSettings
 import app.nicecard.tavern.LibraryBackupOverview
 import app.nicecard.tavern.LocalBackups
 import app.nicecard.tavern.LocalMessageTranslations
+import app.nicecard.tavern.LibraryItemRestoreSelection
 import app.nicecard.tavern.LibraryRestoreTask
 import app.nicecard.tavern.readLastRestoredChatIds
 import app.nicecard.tavern.stageRestoredChatIds
@@ -543,6 +544,7 @@ internal class DesktopStorage(private val root: Path, keychainService: String = 
         selectedChats: Set<Int>? = null,
         expectedSourceHash: String? = null,
         libraryItemsOnly: Boolean = false,
+        selectedItems: LibraryItemRestoreSelection? = null,
     ): Set<UUID> {
         Files.createDirectories(root)
         val staging = Files.createTempDirectory(root, ".library-restore-")
@@ -564,6 +566,7 @@ internal class DesktopStorage(private val root: Path, keychainService: String = 
                 selectedChats = selectedChats,
                 expectedSourceHash = expectedSourceHash,
                 libraryItemsOnly = libraryItemsOnly,
+                selectedItems = selectedItems,
                 restoreTemplate = { id, template ->
                     currentCoroutineContext().ensureActive()
                     restoreTemplate(id, template)

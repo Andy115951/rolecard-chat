@@ -81,6 +81,7 @@ import app.nicecard.tavern.openingWorldBookTrial
 import app.nicecard.tavern.LibraryBackupOverview
 import app.nicecard.tavern.LibraryItemInventory
 import app.nicecard.tavern.LocalBackupVersion
+import app.nicecard.tavern.LibraryItemRestoreSelection
 import app.nicecard.tavern.LibraryRestoreCancelled
 import app.nicecard.tavern.LibraryRestoreNotice
 import app.nicecard.tavern.LibraryRestoreSelection
@@ -196,6 +197,7 @@ internal data class PendingLibraryRestore(
     val libraryItemsOnly: Boolean = migration == null && overview.chatCount == 0 && overview.hasLibraryItems,
     val selectionSourceId: String = UUID.randomUUID().toString(),
     val itemInventory: LibraryItemInventory? = null,
+    val itemSelection: LibraryItemRestoreSelection? = null,
 ) {
     val selectedChats: Set<Int>? get() = selection?.positions
 }
@@ -1270,16 +1272,21 @@ internal class DesktopTavern(
     fun confirmLibraryRestore(
         selection: LibraryRestoreSelection? = null,
         libraryItemsOnly: Boolean? = null,
+        itemSelection: LibraryItemRestoreSelection? = null,
     ): Job? {
         if (preparingToClose || !state.value.canModifyChats) return null
         val pending = state.value.libraryRestore ?: return null
         if (selection != null && (pending.selectionSourceId != selection.sourceId || selection.positions.isEmpty() ||
                 selection.positions.any { it !in 0 until pending.overview.chatCount })) return null
-        val itemsOnly = libraryItemsOnly ?: (selection == null && pending.libraryItemsOnly)
+        if (itemSelection != null && (selection != null || pending.selectionSourceId != itemSelection.sourceId ||
+                pending.itemInventory?.contains(itemSelection) != true)) return null
+        val chosenItems = itemSelection?.copy(positions = itemSelection.positions.toSet())
+            ?: pending.itemSelection?.takeIf { selection == null && libraryItemsOnly != false }
+        val itemsOnly = chosenItems != null || (libraryItemsOnly ?: (selection == null && pending.libraryItemsOnly))
         if (itemsOnly && (selection != null || !pending.overview.hasLibraryItems)) return null
         val chosenChats = if (itemsOnly) null else selection?.copy(positions = selection.positions.toSet()) ?: pending.selection
-        val preview = pending.copy(selection = chosenChats, libraryItemsOnly = itemsOnly)
-        val taskOverview = if (itemsOnly) preview.overview.withoutChats() else preview.overview
+        val preview = pending.copy(selection = chosenChats, libraryItemsOnly = itemsOnly, itemSelection = chosenItems)
+        val taskOverview = chosenItems?.overview() ?: if (itemsOnly) preview.overview.withoutChats() else preview.overview
         val task = LibraryRestoreTask(taskOverview, selective = preview.selectedChats != null)
         state.update {
             it.copy(
@@ -1296,6 +1303,7 @@ internal class DesktopTavern(
                             selectedChats = preview.selectedChats,
                             expectedSourceHash = preview.selection?.sourceHash ?: preview.itemInventory?.sourceHash,
                             libraryItemsOnly = preview.libraryItemsOnly,
+                            selectedItems = preview.itemSelection,
                         )
                     }
                 }
