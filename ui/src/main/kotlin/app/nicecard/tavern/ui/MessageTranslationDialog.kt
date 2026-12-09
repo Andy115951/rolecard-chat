@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.ModelError
+import app.nicecard.tavern.SavedMessageTranslation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -42,6 +44,7 @@ internal data class MessageTranslationLabels(
     val hint: String,
     val target: String,
     val translate: String,
+    val translateAgain: String,
     val stop: String,
     val pending: String,
     val showOriginal: String,
@@ -84,27 +87,59 @@ internal fun MessageTranslationDialog(
     preferredLocale: Locale,
     labels: MessageTranslationLabels,
     connected: Boolean,
+    loadSaved: suspend () -> List<SavedMessageTranslation>,
     request: suspend (String, Locale) -> String,
     configure: () -> Unit,
     copy: (String) -> Unit,
     dismiss: () -> Unit,
 ) {
-    val locales = remember(preferredLocale) { translationLocales(preferredLocale) }
-    var target by remember(preferredLocale, original) { mutableStateOf(locales.first()) }
+    val defaults = remember(preferredLocale) { translationLocales(preferredLocale) }
+    var target by remember(preferredLocale, original) { mutableStateOf(defaults.first()) }
     var choosingTarget by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var job by remember { mutableStateOf<Job?>(null) }
-    var result by remember(original) { mutableStateOf<String?>(null) }
+    var translations by remember(original) { mutableStateOf<Map<Locale, String>>(emptyMap()) }
+    var loaded by remember(original) { mutableStateOf(false) }
     var error by remember(original) { mutableStateOf<String?>(null) }
     var showingOriginal by remember(original) { mutableStateOf(false) }
+    LaunchedEffect(original) {
+        val saved = loadSaved()
+        translations = saved.associate { it.locale to it.text }
+        saved.firstOrNull()?.let { target = it.locale }
+        loaded = true
+    }
+    val locales = (defaults + translations.keys).distinct()
     val translating = job != null
-    val translation = result
+    val translation = translations[target]
     val status = when {
-        !connected -> labels.connectionNeeded
+        !loaded -> null
         translating -> labels.pending
         error != null -> error
+        translation == null && !connected -> labels.connectionNeeded
         translation == null -> labels.hint
         else -> null
+    }
+    fun translate() {
+        if (job != null) return
+        error = null
+        val language = target
+        val started = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val translated = request(original, language)
+                ensureActive()
+                translations = translations + (language to translated)
+                showingOriginal = false
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                ensureActive()
+                error = labels.error((failure as? ModelError)?.reason)
+            } finally {
+                if (job == coroutineContext[Job]) job = null
+            }
+        }
+        job = started
+        started.start()
     }
     AlertDialog(
         onDismissRequest = dismiss,
@@ -120,7 +155,7 @@ internal fun MessageTranslationDialog(
                 Box {
                     TextButton(
                         onClick = { choosingTarget = true },
-                        enabled = !translating,
+                        enabled = loaded && !translating,
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) {
                         Text(target.translationLabel(), Modifier.weight(1f, fill = false))
@@ -135,7 +170,6 @@ internal fun MessageTranslationDialog(
                                     if (target != locale) {
                                         target = locale
                                         error = null
-                                        result = null
                                         showingOriginal = false
                                     }
                                 },
@@ -161,44 +195,36 @@ internal fun MessageTranslationDialog(
                             Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         )
                     }
+                    if (connected && !translating) TextButton(
+                        onClick = ::translate,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(labels.translateAgain) }
                 }
             }
         },
         confirmButton = {
-            if (!connected) {
-                TextButton(onClick = configure, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.connect) }
-            } else if (translation != null) {
-                TextButton(onClick = { copy(translation) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.copy) }
-            } else {
+            if (loaded) {
+                val label = when {
+                    translating -> labels.stop
+                    translation != null -> labels.copy
+                    !connected -> labels.connect
+                    else -> labels.translate
+                }
                 TextButton(
                     onClick = {
                         val pending = job
-                        if (pending != null) {
-                            job = null
-                            pending.cancel()
-                        } else {
-                            error = null
-                            val language = target
-                            val started = scope.launch(start = CoroutineStart.LAZY) {
-                                try {
-                                    val translated = request(original, language)
-                                    ensureActive()
-                                    result = translated
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (failure: Exception) {
-                                    ensureActive()
-                                    error = labels.error((failure as? ModelError)?.reason)
-                                } finally {
-                                    if (job == coroutineContext[Job]) job = null
-                                }
+                        when {
+                            pending != null -> {
+                                pending.cancel()
+                                job = null
                             }
-                            job = started
-                            started.start()
+                            translation != null -> copy(translation)
+                            !connected -> configure()
+                            else -> translate()
                         }
                     },
                     modifier = Modifier.heightIn(min = 48.dp),
-                ) { Text(if (translating) labels.stop else labels.translate) }
+                ) { Text(label) }
             }
         },
         dismissButton = {

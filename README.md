@@ -218,7 +218,7 @@ Choose **Set portrait** in the menu of a saved character and select a PNG or JPE
 
 Finished replies display headings, emphasis, lists, quotes, and code. Select a passage to copy it, open **Message actions → Copy message** to copy the original text, or use **Copy code** on a code block. Select an HTTP or HTTPS Markdown link to review its address, then choose **Open link** to open it. Images use their text labels.
 
-Choose **Message actions → Translate message**, pick a language, and select **Translate**. This sends only that message’s text to the model configured for the chat. Switch between the original and the translation, or choose **Copy translation**. The original stays in your conversation.
+Choose **Message actions → Translate message**, pick a language, and select **Translate**. This sends only that message’s text to the model configured for the chat. Recent translations are saved on this device. Reopen the same message to read, switch between, or copy its saved translations offline. Choose **Translate again** to request a new version from the current model. The original stays in your conversation.
 
 When the conversation list has chats, **New chat** and **Characters** sit above the list. Open **⋯ (More chat actions)** beside them to start a group, create a character, or import, export, and move chats in bulk. Before saving the first chat, use **New chat**, **Import character card**, or **Import chat or backup** directly from the home screen.
 

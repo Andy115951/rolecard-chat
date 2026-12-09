@@ -1505,11 +1505,16 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
+    suspend fun savedMessageTranslations(chatId: String, message: String): List<SavedMessageTranslation> =
+        withContext(Dispatchers.IO) { storage.translations.find(chatId, message) }
+
     suspend fun translateChatMessage(chatId: String, message: String, target: Locale): String {
         val snapshot = ui.value
         if (snapshot.active?.conversation?.id != chatId) throw CancellationException()
         val connection = snapshot.connection ?: throw ModelError("translation_connection")
-        return modelClient.translateMessage(connection, message, target)
+        val translated = modelClient.translateMessage(connection, message, target)
+        withContext(Dispatchers.IO) { runCatching { storage.translations.save(chatId, message, target, translated) } }
+        return translated
     }
 
     suspend fun draftPlayerReply(chatId: String, draft: String): String {
@@ -1842,6 +1847,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     storage.commitDraft(id, ChatDraft(after, current.draft, beforeDeletion = before, images = current.draftImages))
                 }
                 storage.deleteMessages(id, messageIds, updatedAt)
+                val originals = chat.messages.filter { it.id in messageIds }.flatMap { message ->
+                    listOf(message.content) + chat.replyVariants[message.id].orEmpty().map(ReplyVersion::content)
+                }
+                runCatching { storage.translations.remove(id, originals) }
             }
             val updated = chat.copy(
                 conversation = chat.conversation.copy(updatedAt = updatedAt),

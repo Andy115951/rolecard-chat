@@ -947,6 +947,7 @@
     <string name="translate_message_hint">Sends only this message’s text to the chat’s model.</string>
     <string name="translation_target">Translate to</string>
     <string name="translate">Translate</string>
+    <string name="translate_again">Translate again</string>
     <string name="translating_message">Translating…</string>
     <string name="translation_show_original">Show original</string>
     <string name="translation_show_result">Show translation</string>

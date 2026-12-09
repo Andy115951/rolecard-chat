@@ -21,6 +21,7 @@ import app.nicecard.tavern.ChatLibrary
 import app.nicecard.tavern.GenerationSettings
 import app.nicecard.tavern.LibraryBackupOverview
 import app.nicecard.tavern.LocalBackups
+import app.nicecard.tavern.LocalMessageTranslations
 import app.nicecard.tavern.LibraryRestoreTask
 import app.nicecard.tavern.readLastRestoredChatIds
 import app.nicecard.tavern.stageRestoredChatIds
@@ -111,6 +112,7 @@ internal data class DesktopSession(
 internal class DesktopStorage(private val root: Path, keychainService: String = DESKTOP_KEYCHAIN_SERVICE) {
     private val backupKey = MacKeychainItem("automatic-library-backup", keychainService)
     private val localBackupDirectory = root.resolve("automatic-library-backups")
+    val translations = LocalMessageTranslations(root.resolve("recent-translations.json"))
     val localBackups = LocalBackups(localBackupDirectory, backupKey::getOrCreate) {
         writeLibrary(it, draftFor = ::readDraft)
     }
@@ -415,6 +417,7 @@ internal class DesktopStorage(private val root: Path, keychainService: String = 
     }
 
     private fun cleanDeletedConversation(path: Path): Boolean = runCatching {
+        translations.remove(path.fileName.toString().removePrefix(DELETION_PREFIX))
         // Files.walk skips symlink targets by default.
         val entries = Files.walk(path).use { it.sorted(Comparator.reverseOrder()).toList() }
         entries.forEach { Files.deleteIfExists(it) }

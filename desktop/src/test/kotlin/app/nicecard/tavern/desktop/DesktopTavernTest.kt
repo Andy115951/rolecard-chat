@@ -75,6 +75,7 @@ import app.nicecard.tavern.LocalBackups
 import app.nicecard.tavern.UserRole
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.SavedWorldBook
+import app.nicecard.tavern.SavedMessageTranslation
 import app.nicecard.tavern.LoreActivation
 import app.nicecard.tavern.WorldInfoEntryDetails
 import app.nicecard.tavern.WorldInfoSettings
@@ -6335,7 +6336,8 @@ class DesktopTavernTest {
 
     @Test
     fun translatesWithTheConversationModelAndKeepsTheOriginalChat() = runBlocking {
-        val storage = DesktopStorage(temporary.newFolder().toPath())
+        val root = temporary.newFolder().toPath()
+        val storage = DesktopStorage(root)
         val original = ChatTurn("assistant", "The fictional lantern is lit.")
         val other = ChatTurn("user", "Fictional background dialogue.")
         val backup = ChatBackup(null, listOf(other, original), memory = "Fictional memory to leave out.")
@@ -6369,6 +6371,19 @@ class DesktopTavernTest {
                 }.exceptionOrNull() as? ModelError
                 assertEquals("output_limit", failure?.reason)
                 assertEquals(backup.turns, storage.open(chat.summary.id).backup.turns)
+
+                val offline = DesktopTavern(scope, DesktopStorage(root), TestConnections())
+                withTimeout(5_000) { offline.state.first { !it.busy } }
+                requireNotNull(offline.open(chat.summary.id)).join()
+                assertNull(offline.state.value.connection)
+                assertEquals(
+                    listOf(SavedMessageTranslation(Locale.FRENCH, translated)),
+                    offline.savedMessageTranslations(chat.summary.id, original.content),
+                )
+                assertTrue(offline.savedMessageTranslations(chat.summary.id, other.content).isEmpty())
+                assertEquals(2, server.requestCount)
+                requireNotNull(offline.deleteMessage(1)).join()
+                assertTrue(offline.savedMessageTranslations(chat.summary.id, original.content).isEmpty())
             }
         } finally {
             scope.cancel()

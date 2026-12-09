@@ -707,6 +707,7 @@ internal class ChatStorage(private val context: Context) {
     val draftWriteFailures: SharedFlow<Unit> get() = draftErrors
     private val readingPositions = context.getSharedPreferences("nicecard-reading-positions", Context.MODE_PRIVATE)
     private val unfinishedRounds = context.getSharedPreferences("nicecard-unfinished-rounds", Context.MODE_PRIVATE)
+    val translations = LocalMessageTranslations(context.cacheDir.toPath().resolve("recent-translations.json"))
     private val cards = File(context.filesDir, "cards")
     private val restoredCardRoot = context.filesDir.toPath().resolve("restored-character-cards")
     @Volatile private var restoredCardFolders = emptyList<Path>()
@@ -834,6 +835,7 @@ internal class ChatStorage(private val context: Context) {
         Files.deleteIfExists(File(cards, "$id.json").toPath())
         check(readingPositions.edit().remove(id).commit())
         writeUnfinishedRound(id, null)
+        translations.remove(id)
         updatePendingDeletion(id, pending = false, removeDraft = true)
     }.getOrDefault(false)
 

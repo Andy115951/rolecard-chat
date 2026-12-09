@@ -122,6 +122,7 @@ import app.nicecard.tavern.draftChapterRecap
 import app.nicecard.tavern.draftMemory
 import app.nicecard.tavern.draftPlayerReply
 import app.nicecard.tavern.translateMessage
+import app.nicecard.tavern.SavedMessageTranslation
 import app.nicecard.tavern.extendReply
 import app.nicecard.tavern.withReplyPreview
 import app.nicecard.tavern.readBounded
@@ -1423,11 +1424,16 @@ internal class DesktopTavern(
         }
     }
 
+    suspend fun savedMessageTranslations(id: UUID, message: String): List<SavedMessageTranslation> =
+        withContext(Dispatchers.IO) { storage.translations.find(id.toString(), message) }
+
     suspend fun translateChatMessage(id: UUID, message: String, target: Locale): String {
         val snapshot = state.value
         if (snapshot.active?.summary?.id != id) throw CancellationException()
         val connection = snapshot.connection ?: throw ModelError("translation_connection")
-        return model.translateMessage(connection, message, target)
+        val translated = model.translateMessage(connection, message, target)
+        withContext(Dispatchers.IO) { runCatching { storage.translations.save(id.toString(), message, target, translated) } }
+        return translated
     }
 
     suspend fun draftPlayerReply(id: UUID, draft: String): String {
@@ -2504,7 +2510,12 @@ internal class DesktopTavern(
                 if (after != before) {
                     drafts.commit(session.summary.id, ChatDraft(after, current.draft, beforeDeletion = before, images = current.draftImages))
                 }
-                storage.save(session, backup)
+                val updated = storage.save(session, backup)
+                val originals = indices.flatMap { index ->
+                    listOf(session.backup.turns[index].content) + session.backup.alternatives[index].orEmpty()
+                }
+                runCatching { storage.translations.remove(chatId.toString(), originals) }
+                updated
             }
             val notice = if (indices.size == 1) tr("Message deleted.", "消息已删除。")
             else tr("Selected messages deleted.", "已删除所选消息。")

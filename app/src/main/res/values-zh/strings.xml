@@ -942,6 +942,7 @@
     <string name="translate_message_hint">只将这条消息的文字发送给本会话使用的模型。</string>
     <string name="translation_target">译成</string>
     <string name="translate">翻译</string>
+    <string name="translate_again">重新翻译</string>
     <string name="translating_message">正在翻译…</string>
     <string name="translation_show_original">查看原文</string>
     <string name="translation_show_result">查看译文</string>
