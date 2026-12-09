@@ -214,6 +214,7 @@ import app.nicecard.tavern.ui.CharacterDialog
 import app.nicecard.tavern.ui.CharacterAvatar
 import app.nicecard.tavern.ui.CharacterCardInfoDialog
 import app.nicecard.tavern.ui.CharacterCardInfoLabels
+import app.nicecard.tavern.ui.ImportedCardActions
 import app.nicecard.tavern.ui.CharacterLabels
 import app.nicecard.tavern.ui.CharacterNoteLabels
 import app.nicecard.tavern.ui.MessageBubble
@@ -4661,7 +4662,24 @@ private fun ImportDialog(
     openingSettings: @Composable (Int?) -> Unit,
 ) {
     val card = imported.card
+    val portrait = remember(imported.bytes) {
+        imported.bytes.takeIf { CharacterCards.format(it) != CardFormat.Json }
+    }
     var selected by rememberSaveable(imported.bytes) { mutableStateOf<Int?>(0) }
+    var showingDetails by rememberSaveable(imported.bytes) { mutableStateOf(false) }
+    val previewScroll = rememberScrollState()
+    if (showingDetails) {
+        CharacterCardInfoDialog(
+            title = card.name,
+            card = card,
+            language = LocalConfiguration.current.locales[0]?.language.orEmpty(),
+            labels = characterCardInfoLabels().copy(close = stringResource(R.string.back)),
+            avatar = { CharacterAvatar(card.name, imageKey = portrait) { portrait?.let(::decodeCardPortrait) } },
+            close = { showingDetails = false },
+        )
+        return
+    }
+
     AlertDialog(
         onDismissRequest = { if (!working) onDismiss() },
         modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(0.92f),
@@ -4671,7 +4689,6 @@ private fun ImportDialog(
                 Text(if (card.greetings.size > 1) stringResource(R.string.select_greeting) else card.name)
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val portrait = imported.bytes.takeIf { CharacterCards.format(it) != CardFormat.Json }
                     CharacterAvatar(card.name, imageKey = portrait) { portrait?.let(::decodeCardPortrait) }
                     Text(card.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
@@ -4679,7 +4696,7 @@ private fun ImportDialog(
         },
         text = {
             Column(
-                Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                Modifier.heightIn(max = 360.dp).verticalScroll(previewScroll),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (imported.canSaveToLibrary) {
@@ -4689,9 +4706,16 @@ private fun ImportDialog(
                     if (description.isNotBlank()) {
                         Text(description, maxLines = 4, overflow = TextOverflow.Ellipsis)
                     }
-                    TextButton(onClick = onSaveCard, enabled = !working, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.save_character))
-                    }
+                    ImportedCardActions(
+                        detailsLabel = stringResource(R.string.card_details),
+                        saveLabel = stringResource(R.string.save_character),
+                        savedLabel = stringResource(R.string.character_saved),
+                        saved = imported.savedToLibrary,
+                        enabled = !working,
+                        details = { showingDetails = true },
+                        save = onSaveCard,
+                    )
+                    if (error == R.string.error_save_character) InlineError(error)
                 }
                 if (card.hasUnsupportedFeatures) Text(stringResource(R.string.card_partial))
                 OpeningRolePicker(
@@ -4713,7 +4737,7 @@ private fun ImportDialog(
                     userRole = imported.openingRole,
                     scenarioOverride = imported.setup?.promptOverrides?.scenario.orEmpty(),
                 )
-                error?.let { InlineError(it) }
+                error?.takeUnless { it == R.string.error_save_character }?.let { InlineError(it) }
             }
         },
         confirmButton = {
@@ -4723,7 +4747,7 @@ private fun ImportDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !working, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.cancel))
+                Text(stringResource(if (imported.savedToLibrary) R.string.close_models else R.string.cancel))
             }
         },
     )

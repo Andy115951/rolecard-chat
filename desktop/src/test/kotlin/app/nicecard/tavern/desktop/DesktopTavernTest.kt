@@ -1055,7 +1055,10 @@ class DesktopTavernTest {
         try {
             val tavern = DesktopTavern(scope, store, TestConnections(null))
             withTimeout(5_000) { tavern.state.first { !it.busy } }
-            val original = CharacterCards.create("Iona", "A fictional keeper of maps.", "Welcome to the archive.")
+            val original = CharacterCards.create(
+                CharacterDetails("Iona", "A fictional keeper of maps.", "Welcome to the archive."),
+                listOf("Take a map, {{user}}."),
+            )
             var previewOpened = false
             requireNotNull(tavern.pasteCard("This is ordinary copied text.") { previewOpened = true }).join()
             assertFalse(previewOpened)
@@ -1073,11 +1076,28 @@ class DesktopTavernTest {
             tavern.dismissCardSelection()
             assertTrue(store.savedCharacters.ids().isEmpty())
             requireNotNull(tavern.pasteCard(fenced) {}).join()
+            val role = UserRole("Quill", "A fictional cartographer.")
+            val settings = OpeningChatSettings(null, GenerationSettings(temperature = 0.4), emptyList())
+            tavern.chooseOpeningRole(role)
+            tavern.chooseOpeningSettings(settings)
             requireNotNull(tavern.saveImportedCard()).join()
             val id = store.savedCharacters.ids().single()
             assertArrayEquals(original, store.savedCharacters.read(id))
-            assertNull(tavern.state.value.cardSelection)
+            val savedPreview = requireNotNull(tavern.state.value.cardSelection)
+            assertTrue(savedPreview.savedToLibrary)
+            assertEquals(role, savedPreview.openingRole)
+            assertEquals(settings, savedPreview.openingSettings)
+            assertTrue(tavern.state.value.hasSavedCharacters)
+            assertEquals(1, tavern.state.value.characterLibraryRevision)
+            assertNull(tavern.saveImportedCard())
             assertTrue(store.list().isEmpty())
+
+            tavern.confirmCard(1)
+            val chat = withTimeout(5_000) { tavern.state.first { !it.busy && it.active != null } }.active!!
+            assertEquals("Take a map, Quill.", chat.backup.turns.single().content)
+            assertEquals(settings.generation, chat.backup.generationSettings)
+            assertNull(tavern.state.value.cardSelection)
+            assertEquals(listOf(id), store.savedCharacters.ids())
 
             val legacy = """{"char_name":"Arden","char_persona":"Makes fictional maps.","char_greeting":"Welcome, {{user}}."}"""
             requireNotNull(tavern.pasteCard(legacy) {}).join()
@@ -1087,6 +1107,9 @@ class DesktopTavernTest {
             requireNotNull(tavern.saveImportedCard()).join()
             val legacyEntry = tavern.listCharacters().single { it.name == "Arden" }
             assertArrayEquals(legacy.encodeToByteArray(), store.savedCharacters.read(legacyEntry.id))
+            tavern.dismissCardSelection()
+            assertNull(tavern.state.value.cardSelection)
+            assertEquals(listOf(chat.summary.id), store.list().map { it.id })
         } finally {
             scope.cancel()
         }

@@ -253,6 +253,7 @@ import app.nicecard.tavern.ui.CharacterDialog
 import app.nicecard.tavern.ui.CharacterAvatar
 import app.nicecard.tavern.ui.CharacterCardInfoDialog
 import app.nicecard.tavern.ui.CharacterCardInfoLabels
+import app.nicecard.tavern.ui.ImportedCardActions
 import app.nicecard.tavern.ui.CharacterLabels
 import app.nicecard.tavern.ui.CharacterNoteLabels
 import app.nicecard.tavern.ui.ConversationActionsMenu
@@ -4026,8 +4027,24 @@ private fun CardDialog(
     openingSettings: @Composable (Int?) -> Unit,
 ) {
     var selected by remember(selection.bytes) { mutableStateOf<Int?>(0) }
-    val portrait = selection.bytes.takeIf { CharacterCards.format(it) != CardFormat.Json }
+    var showingDetails by remember(selection.bytes) { mutableStateOf(false) }
+    val previewScroll = rememberScrollState()
+    val portrait = remember(selection.bytes) {
+        selection.bytes.takeIf { CharacterCards.format(it) != CardFormat.Json }
+    }
     val card = selection.card
+    if (showingDetails) {
+        CharacterCardInfoDialog(
+            title = card.name,
+            card = card,
+            language = java.util.Locale.getDefault().language,
+            labels = characterCardInfoLabels().copy(close = tr("Back", "返回")),
+            avatar = { if (portrait != null) CharacterAvatar(card.name, imageKey = portrait) { decodeCardPortrait(portrait) } },
+            close = { showingDetails = false },
+        )
+        return
+    }
+
     AlertDialog(
         onDismissRequest = { if (!busy) close() },
         modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(0.92f),
@@ -4039,7 +4056,7 @@ private fun CardDialog(
             }
         },
         text = {
-            Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+            Column(Modifier.heightIn(max = 360.dp).verticalScroll(previewScroll)) {
                 if (selection.canSaveToLibrary) {
                     val description = remember(card, selection.openingRole) {
                         card.renderDescription(selection.openingRole.name, selection.openingRole.description)
@@ -4047,8 +4064,21 @@ private fun CardDialog(
                     if (description.isNotBlank()) {
                         Text(description, maxLines = 4, overflow = TextOverflow.Ellipsis)
                     }
-                    TextButton(onClick = saveCard, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(tr("Save character to library", "保存角色到角色库"))
+                    ImportedCardActions(
+                        detailsLabel = characterCardInfoLabels().action,
+                        saveLabel = tr("Save character to library", "保存角色到角色库"),
+                        savedLabel = libraryCardSaved(),
+                        saved = selection.savedToLibrary,
+                        enabled = !busy,
+                        details = { showingDetails = true },
+                        save = saveCard,
+                    )
+                    feedback?.takeIf { it == libraryCardSaveError() }?.let {
+                        Text(
+                            it,
+                            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            color = MaterialTheme.colorScheme.error,
+                        )
                     }
                 }
                 if (card.hasUnsupportedFeatures) {
@@ -4073,13 +4103,19 @@ private fun CardDialog(
                     userRole = selection.openingRole,
                     scenarioOverride = selection.setup?.promptOverrides?.scenario.orEmpty(),
                 )
-                feedback?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                feedback?.takeUnless { it == libraryCardSaveError() }?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error)
+                }
             }
         },
         confirmButton = {
             Button(onClick = { confirm(selected) }, enabled = !busy) { Text(tr("Start chat", "开始聊天")) }
         },
-        dismissButton = { TextButton(onClick = close, enabled = !busy) { Text(tr("Cancel", "取消")) } },
+        dismissButton = {
+            TextButton(onClick = close, enabled = !busy) {
+                Text(if (selection.savedToLibrary) tr("Close", "关闭") else tr("Cancel", "取消"))
+            }
+        },
     )
 }
 

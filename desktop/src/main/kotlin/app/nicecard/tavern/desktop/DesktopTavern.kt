@@ -175,6 +175,7 @@ internal data class CardSelection(
     val initialRole: UserRole = UserRole(),
     val openingRole: UserRole = initialRole,
     val canSaveToLibrary: Boolean = false,
+    val savedToLibrary: Boolean = false,
     val setup: ChatBackup? = null,
     val modelOverride: String? = null,
     val openingSettings: OpeningChatSettings? = null,
@@ -568,11 +569,18 @@ internal class DesktopTavern(
     }
 
     fun saveImportedCard(): Job? {
-        val selection = state.value.cardSelection?.takeIf { it.canSaveToLibrary } ?: return null
+        val selection = state.value.cardSelection?.takeIf { it.canSaveToLibrary && !it.savedToLibrary } ?: return null
         return work(libraryCardSaveError()) {
             withContext(Dispatchers.IO) { storage.savedCharacters.save(selection.bytes) }
-            state.update { it.copy(cardSelection = null) }
-            onCharacterSaved()
+            state.update { current ->
+                current.copy(
+                    cardSelection = current.cardSelection?.let { pending ->
+                        if (pending.bytes === selection.bytes) pending.copy(savedToLibrary = true) else pending
+                    },
+                    characterLibraryRevision = current.characterLibraryRevision + 1,
+                    hasSavedCharacters = true,
+                )
+            }
         }
     }
 

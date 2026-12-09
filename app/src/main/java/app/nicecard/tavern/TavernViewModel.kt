@@ -95,6 +95,7 @@ internal data class CardImport(
     val initialRole: UserRole = UserRole(),
     val openingRole: UserRole = initialRole,
     val canSaveToLibrary: Boolean = false,
+    val savedToLibrary: Boolean = false,
     val setup: ChatBackup? = null,
     val modelOverride: String? = null,
     val openingSettings: OpeningChatSettings? = null,
@@ -420,11 +421,18 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     fun reportUnavailableSharedCardLink() = mutable.update { it.copy(notice = R.string.error_shared_card_link) }
 
     fun saveImportedCard() {
-        val imported = ui.value.imported?.takeIf { it.canSaveToLibrary } ?: return
+        val imported = ui.value.imported?.takeIf { it.canSaveToLibrary && !it.savedToLibrary } ?: return
         work(R.string.error_save_character) {
             withContext(Dispatchers.IO) { savedCharacters.save(imported.bytes) }
-            mutable.update { it.copy(imported = null) }
-            onCharacterSaved()
+            mutable.update { current ->
+                current.copy(
+                    imported = current.imported?.let { pending ->
+                        if (pending.bytes === imported.bytes) pending.copy(savedToLibrary = true) else pending
+                    },
+                    characterLibraryRevision = current.characterLibraryRevision + 1,
+                    hasSavedCharacters = true,
+                )
+            }
         }
     }
 
