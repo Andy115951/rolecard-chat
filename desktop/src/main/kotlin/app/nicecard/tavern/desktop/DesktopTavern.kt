@@ -189,6 +189,7 @@ internal data class PendingLibraryRestore(
     val localVersion: LocalBackupVersion? = null,
     val label: String? = null,
     val selection: LibraryRestoreSelection? = null,
+    val libraryItemsOnly: Boolean = false,
     val selectionSourceId: String = UUID.randomUUID().toString(),
 ) {
     val selectedChats: Set<Int>? get() = selection?.positions
@@ -1217,13 +1218,20 @@ internal class DesktopTavern(
         openLibraryRestore(preview).use { ChatLibrary.readRestoreChoices(it, preview.overview) }
     }
 
-    fun confirmLibraryRestore(selection: LibraryRestoreSelection? = null): Job? {
+    fun confirmLibraryRestore(
+        selection: LibraryRestoreSelection? = null,
+        libraryItemsOnly: Boolean? = null,
+    ): Job? {
         if (preparingToClose || !state.value.canModifyChats) return null
         val pending = state.value.libraryRestore ?: return null
         if (selection != null && (pending.selectionSourceId != selection.sourceId || selection.positions.isEmpty() ||
                 selection.positions.any { it !in 0 until pending.overview.chatCount })) return null
-        val preview = if (selection == null) pending else pending.copy(selection = selection.copy(positions = selection.positions.toSet()))
-        val task = LibraryRestoreTask(preview.overview, selective = preview.selectedChats != null)
+        val itemsOnly = libraryItemsOnly ?: (selection == null && pending.libraryItemsOnly)
+        if (itemsOnly && (selection != null || !pending.overview.hasLibraryItems)) return null
+        val chosenChats = if (itemsOnly) null else selection?.copy(positions = selection.positions.toSet()) ?: pending.selection
+        val preview = pending.copy(selection = chosenChats, libraryItemsOnly = itemsOnly)
+        val taskOverview = if (itemsOnly) preview.overview.withoutChats() else preview.overview
+        val task = LibraryRestoreTask(taskOverview, selective = preview.selectedChats != null)
         state.update {
             it.copy(
                 libraryRestore = preview, restoringLibrary = true, libraryRestoreTask = task,
@@ -1238,6 +1246,7 @@ internal class DesktopTavern(
                             it, preview.overview, task, verifySourceEnd = preview.localVersion != null || preview.selectedChats != null,
                             selectedChats = preview.selectedChats,
                             expectedSourceHash = preview.selection?.sourceHash,
+                            libraryItemsOnly = preview.libraryItemsOnly,
                         )
                     }
                 }
@@ -1288,7 +1297,7 @@ internal class DesktopTavern(
             }
         } finally {
             setLibraryRestore(null)
-            val notice = LibraryRestoreNotice(preview.migration != null, restoredIds.isNotEmpty())
+            val notice = LibraryRestoreNotice(preview.migration != null, restoredIds.isNotEmpty(), preview.libraryItemsOnly)
             state.update {
                 it.copy(lastRestoredChatIds = restoredIds.ifEmpty { it.lastRestoredChatIds }, libraryRestoreNotice = notice)
             }

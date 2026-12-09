@@ -7,17 +7,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,6 +55,7 @@ internal data class LibraryRestoreLabels(
     val runInBackground: String,
     val cancel: String,
     val chooseChats: String,
+    val onlyLibraryItems: String,
     val skippedFiles: String,
     val images: String,
     val skippedImages: String,
@@ -73,6 +78,8 @@ internal fun LibraryRestoreDialog(
     skippedImages: Int = 0,
     sourceNote: String? = null,
     chooseChats: (() -> Unit)? = null,
+    libraryItemsOnly: Boolean = false,
+    changeLibraryItemsOnly: ((Boolean) -> Unit)? = null,
 ) {
     val progress = task?.progress?.collectAsState()?.value
     val phase = progress?.phase
@@ -110,6 +117,21 @@ internal fun LibraryRestoreDialog(
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     filename?.let(::cleanConversationTitle)?.takeIf { it.isNotBlank() }?.let {
                         Text(it, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (!restoring && changeLibraryItemsOnly != null) {
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
+                                value = libraryItemsOnly,
+                                enabled = canConfirm,
+                                role = Role.Checkbox,
+                                onValueChange = changeLibraryItemsOnly,
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Checkbox(checked = libraryItemsOnly, onCheckedChange = null, enabled = canConfirm)
+                            Text(labels.onlyLibraryItems)
+                        }
                     }
                     if (overview.chatCount > 0) RestoreCount(labels.chats, overview.chatCount)
                     if (!restoring && chooseChats != null) {

@@ -554,8 +554,12 @@ private fun TavernWindow(
     }
     LaunchedEffect(state.libraryRestoreNotice, state.lastRestoredChatIds) {
         state.libraryRestoreNotice?.let { notice ->
-            val label = if (notice.fromSillyTavern) tr("SillyTavern backup imported.", "已导入酒馆备份。")
-            else tr("Backup restored.", "备份已恢复。")
+            val label = when {
+                notice.libraryItemsOnly && notice.fromSillyTavern -> tr("Library items imported.", "资料已导入。")
+                notice.libraryItemsOnly -> tr("Library items restored.", "资料已恢复。")
+                notice.fromSillyTavern -> tr("SillyTavern backup imported.", "已导入酒馆备份。")
+                else -> tr("Backup restored.", "备份已恢复。")
+            }
             val hasChats = notice.addsChats && restoredChats.isNotEmpty()
             val action = snackbar.showSnackbar(
                 message = label,
@@ -1333,6 +1337,8 @@ private fun TavernWindow(
             else tr("Restore selected ($count)", "恢复所选（$count）")
         }
         var choosingChats by remember(sourceId) { mutableStateOf(false) }
+        var libraryItemsOnly by remember(sourceId) { mutableStateOf(preview.libraryItemsOnly) }
+        val itemsOnly = if (state.restoringLibrary) preview.libraryItemsOnly else libraryItemsOnly
         if (choosingChats) BackupChatSelection(
             sourceId = sourceId,
             labels = ChatSelectionLabels(
@@ -1344,11 +1350,11 @@ private fun TavernWindow(
                 action = { selectedAction(it) },
                 close = tr("Back", "返回"),
                 detail = if (fromSillyTavern) tr(
-                    "Selected chats carry their linked cards, world books, and speakers. Import the full backup to add standalone library items.",
-                    "所选会话会带上关联的角色卡、世界书和发言角色。需要独立资料库条目时，可以导入整份备份。",
+                    "Selected chats carry their linked cards, world books, and speakers. Use the backup preview to import standalone library items.",
+                    "所选会话会带上关联的角色卡、世界书和发言角色。独立资料库条目可在备份预览中导入。",
                 ) else tr(
-                    "Restore the full backup to also add standalone character cards, world books, and other library items.",
-                    "要同时恢复独立的角色卡、世界书和其他资料库条目，请恢复整份备份。",
+                    "Use the backup preview to restore standalone character cards, world books, and other library items.",
+                    "独立的角色卡、世界书和其他资料库条目可在备份预览中恢复。",
                 ),
                 selectResults = tr("Select all results", "全选当前结果"),
                 clearSelection = tr("Clear selection", "清空选择"),
@@ -1367,7 +1373,11 @@ private fun TavernWindow(
             close = { choosingChats = false },
         ) else LibraryRestoreDialog(
             filename = preview.label ?: preview.path?.fileName?.toString(),
-            overview = preview.selectedChats?.let { LibraryBackupOverview(it.size, 0, 0, false) } ?: preview.overview,
+            overview = when {
+                itemsOnly -> preview.overview.withoutChats()
+                preview.selection != null -> LibraryBackupOverview(preview.selection.positions.size, 0, 0, false)
+                else -> preview.overview
+            },
             labels = LibraryRestoreLabels(
                 title = if (preview.migration == null) tr("Restore library backup", "恢复整库备份")
                 else tr("Import SillyTavern backup", "导入酒馆备份"),
@@ -1388,9 +1398,16 @@ private fun TavernWindow(
                 cancelling = tr("Cancelling…", "正在取消…"),
                 saving = tr("Saving to your library…", "正在写入资料库…"),
                 cancelled = tr("Cancelled. You can try again.", "已取消，可以重试。"),
-                restore = preview.selectedChats?.let { selectedAction(it.size) }
-                    ?: if (preview.migration == null) tr("Restore", "恢复") else tr("Import", "导入"),
+                restore = when {
+                    itemsOnly && fromSillyTavern -> tr("Import library items", "导入资料")
+                    itemsOnly -> tr("Restore library items", "恢复资料")
+                    preview.selection != null -> selectedAction(preview.selection.positions.size)
+                    fromSillyTavern -> tr("Import", "导入")
+                    else -> tr("Restore", "恢复")
+                },
                 chooseChats = chooseTitle,
+                onlyLibraryItems = if (fromSillyTavern) tr("Only import library items", "仅导入资料")
+                    else tr("Only restore library items", "仅恢复资料"),
                 skippedFiles = tr("Skipped files", "跳过的文件"),
                 images = tr("Chat images", "聊天图片"),
                 skippedImages = tr("Skipped chat images", "跳过的聊天图片"),
@@ -1403,15 +1420,19 @@ private fun TavernWindow(
             background = { tavern.showLibraryRestore(false) },
             error = if (state.libraryRestoreFailed) libraryRestoreError() else null,
             cancel = tavern::dismissLibraryRestore,
-            skippedFiles = preview.migration?.skippedFiles?.takeIf { preview.selectedChats == null } ?: 0,
-            importedImages = preview.migration?.importedImages?.takeIf { preview.selectedChats == null } ?: 0,
-            skippedImages = preview.migration?.skippedImages?.takeIf { preview.selectedChats == null } ?: 0,
-            sourceNote = if (preview.migration == null || preview.overview.chatCount == 0) null else tr(
+            skippedFiles = preview.migration?.skippedFiles?.takeIf { !itemsOnly && preview.selectedChats == null } ?: 0,
+            importedImages = preview.migration?.importedImages?.takeIf { !itemsOnly && preview.selectedChats == null } ?: 0,
+            skippedImages = preview.migration?.skippedImages?.takeIf { !itemsOnly && preview.selectedChats == null } ?: 0,
+            sourceNote = if (itemsOnly || preview.migration == null || preview.overview.chatCount == 0) null else tr(
                 "Use RoleCard Tavern’s model settings to connect to a provider.",
                 "请在罗卡的模型连接中配置供应商。",
             ),
-            confirm = { tavern.confirmLibraryRestore() },
-            chooseChats = if (preview.overview.chatCount > 0) ({ choosingChats = true }) else null,
+            confirm = { tavern.confirmLibraryRestore(libraryItemsOnly = itemsOnly) },
+            chooseChats = if (!itemsOnly && preview.overview.chatCount > 0) ({ choosingChats = true }) else null,
+            libraryItemsOnly = itemsOnly,
+            changeLibraryItemsOnly = if (preview.selectedChats == null && preview.overview.chatCount > 0 &&
+                preview.overview.hasLibraryItems
+            ) ({ libraryItemsOnly = it }) else null,
         )
     }
     state.chatImportResult?.let { result ->

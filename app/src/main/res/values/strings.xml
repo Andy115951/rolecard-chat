@@ -1119,8 +1119,14 @@
     <string name="backup_choose_chats">Choose chats to restore</string>
     <string name="backup_choose_import_chats">Choose chats to import</string>
     <string name="backup_import_selected">Import selected (%1$d)</string>
-    <string name="backup_import_selected_detail">Selected chats carry their linked cards, world books, and speakers. Import the full backup to add standalone library items.</string>
-    <string name="backup_restore_selected_detail">Restore the full backup to also add standalone character cards, world books, and other library items.</string>
+    <string name="backup_import_only_items">Only import library items</string>
+    <string name="backup_restore_only_items">Only restore library items</string>
+    <string name="backup_import_library_items">Import library items</string>
+    <string name="backup_restore_library_items">Restore library items</string>
+    <string name="backup_library_items_imported">Library items imported.</string>
+    <string name="backup_library_items_restored">Library items restored.</string>
+    <string name="backup_import_selected_detail">Selected chats carry their linked cards, world books, and speakers. Use the backup preview to import standalone library items.</string>
+    <string name="backup_restore_selected_detail">Use the backup preview to restore standalone character cards, world books, and other library items.</string>
     <string name="backup_loading_chats">Reading backup chat titles…</string>
     <string name="backup_chat_list_error">Couldn’t read the chats in this backup.</string>
     <string name="backup_restore_selected">Restore selected (%1$d)</string>

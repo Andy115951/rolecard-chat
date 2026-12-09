@@ -1114,8 +1114,14 @@
     <string name="backup_choose_chats">选择要恢复的会话</string>
     <string name="backup_choose_import_chats">选择要导入的会话</string>
     <string name="backup_import_selected">导入所选（%1$d）</string>
-    <string name="backup_import_selected_detail">所选会话会带上关联的角色卡、世界书和发言角色。需要独立资料库条目时，可以导入整份备份。</string>
-    <string name="backup_restore_selected_detail">要同时恢复独立的角色卡、世界书和其他资料库条目，请恢复整份备份。</string>
+    <string name="backup_import_only_items">仅导入资料</string>
+    <string name="backup_restore_only_items">仅恢复资料</string>
+    <string name="backup_import_library_items">导入资料</string>
+    <string name="backup_restore_library_items">恢复资料</string>
+    <string name="backup_library_items_imported">资料已导入。</string>
+    <string name="backup_library_items_restored">资料已恢复。</string>
+    <string name="backup_import_selected_detail">所选会话会带上关联的角色卡、世界书和发言角色。独立资料库条目可在备份预览中导入。</string>
+    <string name="backup_restore_selected_detail">独立的角色卡、世界书和其他资料库条目可在备份预览中恢复。</string>
     <string name="backup_loading_chats">正在读取备份中的会话标题…</string>
     <string name="backup_chat_list_error">无法读取这份备份中的会话。</string>
     <string name="backup_restore_selected">恢复所选（%1$d）</string>

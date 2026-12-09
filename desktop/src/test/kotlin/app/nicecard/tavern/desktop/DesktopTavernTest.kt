@@ -1370,6 +1370,11 @@ class DesktopTavernTest {
         val restoredTitles = complete.list().associateBy { it.title }
         assertEquals(restoredTitles.getValue("Gate notes").id, restoredTitles.getValue("Harbor notes").branchSourceId)
         assertTrue(complete.savedCharacters.ids().isEmpty())
+
+        val items = DesktopStorage(root.resolve("library-items"))
+        assertTrue(backups.open(newest).use { items.restoreLibrary(it, overview, libraryItemsOnly = true) }.isEmpty())
+        assertTrue(items.list().isEmpty())
+        assertEquals("Fictional ferryman", CharacterCards.read(items.savedCharacters.read(items.savedCharacters.ids().single())).name)
     }
 
     @Test
@@ -1738,6 +1743,31 @@ class DesktopTavernTest {
             assertTrue(selectedStore.savedWorldBooks.load().isEmpty())
             assertTrue(selectedStore.savedUserRoles.load().roles.isEmpty())
             assertTrue(selectedStore.savedQuickPhrases.load().isEmpty())
+
+            val itemsStore = DesktopStorage(root.resolve("library-items-target"))
+            val local = itemsStore.create(ChatBackup(null, emptyList(), title = "Fictional local chat"))
+            itemsStore.savedUserRoles.save(watcher)
+            val itemsTavern = DesktopTavern(scope, itemsStore, TestConnections())
+            withTimeout(5_000) { itemsTavern.state.first { !it.busy } }
+            requireNotNull(itemsTavern.open(local.summary.id)).join()
+            itemsTavern.draft("A fictional draft that stays here.")
+            repeat(2) {
+                requireNotNull(itemsTavern.importConversation(archive)).join()
+                requireNotNull(itemsTavern.confirmLibraryRestore(libraryItemsOnly = true)).join()
+                val imported = requireNotNull(itemsTavern.state.value.libraryRestoreNotice)
+                assertTrue(imported.libraryItemsOnly)
+                assertTrue(imported.fromSillyTavern)
+                assertFalse(imported.addsChats)
+                assertTrue(itemsTavern.state.value.lastRestoredChatIds.isEmpty())
+                assertTrue(itemsTavern.state.value.hasSavedCharacters)
+                assertTrue(itemsTavern.state.value.hasSavedWorldBooks)
+                assertEquals("A fictional draft that stays here.", itemsTavern.state.value.draft)
+                assertEquals(listOf(local.summary), itemsStore.list())
+                assertEquals(2, itemsStore.savedCharacters.ids().size)
+                assertEquals(listOf("Moon archive"), itemsStore.savedWorldBooks.load().map { it.name })
+                assertEquals(1, itemsStore.savedQuickPhrases.load().size)
+                assertTrue(itemsStore.savedUserRoles.load().roles.contains(watcher))
+            }
 
             requireNotNull(tavern.importConversation(archive)).join()
             val confirmed = requireNotNull(tavern.state.value.libraryRestore?.migration)

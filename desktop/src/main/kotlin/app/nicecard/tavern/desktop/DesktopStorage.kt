@@ -518,6 +518,7 @@ internal class DesktopStorage(private val root: Path, keychainService: String = 
         verifySourceEnd: Boolean = false,
         selectedChats: Set<Int>? = null,
         expectedSourceHash: String? = null,
+        libraryItemsOnly: Boolean = false,
     ): Set<UUID> {
         Files.createDirectories(root)
         val staging = Files.createTempDirectory(root, ".library-restore-")
@@ -538,6 +539,7 @@ internal class DesktopStorage(private val root: Path, keychainService: String = 
                 verifySourceEnd = verifySourceEnd,
                 selectedChats = selectedChats,
                 expectedSourceHash = expectedSourceHash,
+                libraryItemsOnly = libraryItemsOnly,
                 restoreTemplate = { id, template ->
                     currentCoroutineContext().ensureActive()
                     restoreTemplate(id, template)

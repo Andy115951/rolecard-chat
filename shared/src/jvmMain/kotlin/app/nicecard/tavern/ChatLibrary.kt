@@ -36,7 +36,13 @@ data class LibraryBackupOverview(
     val savedWorldBookCount: Int = 0,
     val quickPhraseCount: Int = 0,
     val openingTemplateCount: Int = 0,
-)
+) {
+    val hasLibraryItems: Boolean
+        get() = savedCardCount > 0 || hasSavedRoles || generationPresetCount > 0 ||
+            savedWorldBookCount > 0 || quickPhraseCount > 0 || openingTemplateCount > 0
+
+    fun withoutChats() = copy(chatCount = 0, archivedCount = 0)
+}
 
 data class LibraryRestoreChat(val position: Int, val title: String, val record: LibraryChat)
 
@@ -252,9 +258,11 @@ object ChatLibrary {
         restoreTemplate: suspend (UUID, OpeningTemplate) -> Unit = { _, _ -> error("Opening templates are unsupported") },
         selectedChats: Set<Int>? = null,
         expectedSourceHash: String? = null,
+        libraryItemsOnly: Boolean = false,
         restore: suspend (Int, LibraryChat, ChatBackup) -> Unit,
     ): RestoredLibrary {
         require(expectedSourceHash == null || selectedChats != null)
+        require(!libraryItemsOnly || selectedChats == null)
         val digest = expectedSourceHash?.let { MessageDigest.getInstance("SHA-256") }
         val checkedSource = digest?.let { DigestInputStream(source, it) } ?: source
         return ZipInputStream(checkedSource).use { zip ->
@@ -268,7 +276,7 @@ object ChatLibrary {
             val buffer = ByteArray(8192)
             for (position in 0..(lastSelected ?: index.chats.lastIndex)) {
                 val input = zip.openChat(position)
-                val included = selectedChats == null || position in selectedChats
+                val included = !libraryItemsOnly && (selectedChats == null || position in selectedChats)
                 val backup = if (included) ChatBackups.read(input) else null
                 // Finish the outer entry to enforce its limit and check its CRC.
                 input.drain(buffer)
@@ -324,8 +332,8 @@ object ChatLibrary {
             }
             require(zip.nextEntry == null)
             // ZIP parsing can finish before the last encrypted segment has been read.
-            if (verifySourceEnd) source.drain(buffer)
-            RestoredLibrary(overview.chatCount, roles, presets, books, phrases)
+            if (verifySourceEnd || libraryItemsOnly) source.drain(buffer)
+            RestoredLibrary(if (libraryItemsOnly) 0 else overview.chatCount, roles, presets, books, phrases)
         }
     }
 

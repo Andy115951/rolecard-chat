@@ -127,6 +127,7 @@ internal data class PendingLibraryRestore(
     val migration: PreparedSillyTavernBackup? = null,
     val localVersion: LocalBackupVersion? = null,
     val selection: LibraryRestoreSelection? = null,
+    val libraryItemsOnly: Boolean = false,
     val selectionSourceId: String = UUID.randomUUID().toString(),
 ) {
     val selectedChats: Set<Int>? get() = selection?.positions
@@ -1120,13 +1121,20 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         openLibraryRestore(preview).use { ChatLibrary.readRestoreChoices(it, preview.overview) }
     }
 
-    fun confirmLibraryRestore(selection: LibraryRestoreSelection? = null) {
+    fun confirmLibraryRestore(
+        selection: LibraryRestoreSelection? = null,
+        libraryItemsOnly: Boolean? = null,
+    ) {
         if (!ui.value.canModifyChats) return
         val pending = ui.value.libraryRestore ?: return
         if (selection != null && (pending.selectionSourceId != selection.sourceId || selection.positions.isEmpty() ||
                 selection.positions.any { it !in 0 until pending.overview.chatCount })) return
-        val preview = if (selection == null) pending else pending.copy(selection = selection.copy(positions = selection.positions.toSet()))
-        val task = LibraryRestoreTask(preview.overview, selective = preview.selectedChats != null)
+        val itemsOnly = libraryItemsOnly ?: (selection == null && pending.libraryItemsOnly)
+        if (itemsOnly && (selection != null || !pending.overview.hasLibraryItems)) return
+        val chosenChats = if (itemsOnly) null else selection?.copy(positions = selection.positions.toSet()) ?: pending.selection
+        val preview = pending.copy(selection = chosenChats, libraryItemsOnly = itemsOnly)
+        val taskOverview = if (itemsOnly) preview.overview.withoutChats() else preview.overview
+        val task = LibraryRestoreTask(taskOverview, selective = preview.selectedChats != null)
         mutable.update {
             it.copy(
                 libraryRestore = preview, restoringLibrary = true, libraryRestoreTask = task,
@@ -1141,6 +1149,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                             it, preview.overview, task, verifySourceEnd = preview.localVersion != null || preview.selectedChats != null,
                             selectedChats = preview.selectedChats,
                             expectedSourceHash = preview.selection?.sourceHash,
+                            libraryItemsOnly = preview.libraryItemsOnly,
                         )
                     }
                 }
@@ -1189,7 +1198,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             }
         } finally {
             setLibraryRestore(null)
-            val notice = LibraryRestoreNotice(preview.migration != null, restoredIds.isNotEmpty())
+            val notice = LibraryRestoreNotice(preview.migration != null, restoredIds.isNotEmpty(), preview.libraryItemsOnly)
             mutable.update {
                 it.copy(lastRestoredChatIds = restoredIds.ifEmpty { it.lastRestoredChatIds }, libraryRestoreNotice = notice)
             }

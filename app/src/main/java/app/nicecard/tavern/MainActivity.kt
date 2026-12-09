@@ -667,7 +667,12 @@ private fun Tavern(
     }
     val restoreNotice = state.libraryRestoreNotice
     val restoreLabel = restoreNotice?.let {
-        stringResource(if (it.fromSillyTavern) R.string.sillytavern_archive_imported else R.string.library_restored)
+        stringResource(when {
+            it.libraryItemsOnly && it.fromSillyTavern -> R.string.backup_library_items_imported
+            it.libraryItemsOnly -> R.string.backup_library_items_restored
+            it.fromSillyTavern -> R.string.sillytavern_archive_imported
+            else -> R.string.library_restored
+        })
     }
     val viewRestoredChats = stringResource(R.string.library_restore_view_chats)
     LaunchedEffect(restoreNotice, state.lastRestoredChatIds) {
@@ -882,6 +887,8 @@ private fun Tavern(
         val chooseTitle = stringResource(if (fromSillyTavern) R.string.backup_choose_import_chats else R.string.backup_choose_chats)
         val selectedAction = if (fromSillyTavern) R.string.backup_import_selected else R.string.backup_restore_selected
         var choosingChats by rememberSaveable(sourceId) { mutableStateOf(false) }
+        var libraryItemsOnly by rememberSaveable(sourceId) { mutableStateOf(preview.libraryItemsOnly) }
+        val itemsOnly = if (state.restoringLibrary) preview.libraryItemsOnly else libraryItemsOnly
         if (choosingChats) BackupChatSelection(
             sourceId = sourceId,
             labels = ChatSelectionLabels(
@@ -910,7 +917,11 @@ private fun Tavern(
             close = { choosingChats = false },
         ) else LibraryRestoreDialog(
             filename = preview.filename,
-            overview = preview.selectedChats?.let { LibraryBackupOverview(it.size, 0, 0, false) } ?: preview.overview,
+            overview = when {
+                itemsOnly -> preview.overview.withoutChats()
+                preview.selection != null -> LibraryBackupOverview(preview.selection.positions.size, 0, 0, false)
+                else -> preview.overview
+            },
             labels = LibraryRestoreLabels(
                 title = stringResource(if (preview.migration == null) R.string.restore_library_title else R.string.import_sillytavern_archive),
                 chats = stringResource(R.string.view_chats),
@@ -932,9 +943,15 @@ private fun Tavern(
                 cancelling = stringResource(R.string.library_restore_cancelling),
                 saving = stringResource(R.string.library_restore_saving),
                 cancelled = stringResource(R.string.library_restore_cancelled),
-                restore = preview.selectedChats?.let { stringResource(selectedAction, it.size) }
-                    ?: stringResource(if (preview.migration == null) R.string.restore_library_action else R.string.import_sillytavern_archive_action),
+                restore = when {
+                    itemsOnly && fromSillyTavern -> stringResource(R.string.backup_import_library_items)
+                    itemsOnly -> stringResource(R.string.backup_restore_library_items)
+                    preview.selection != null -> stringResource(selectedAction, preview.selection.positions.size)
+                    fromSillyTavern -> stringResource(R.string.import_sillytavern_archive_action)
+                    else -> stringResource(R.string.restore_library_action)
+                },
                 chooseChats = chooseTitle,
+                onlyLibraryItems = stringResource(if (fromSillyTavern) R.string.backup_import_only_items else R.string.backup_restore_only_items),
                 runInBackground = stringResource(R.string.library_restore_background),
                 cancel = stringResource(R.string.cancel),
             ),
@@ -944,12 +961,16 @@ private fun Tavern(
             background = { tavern.showLibraryRestore(false) },
             error = if (state.libraryRestoreFailed) stringResource(R.string.error_library_restore) else null,
             cancel = tavern::dismissLibraryRestore,
-            confirm = { tavern.confirmLibraryRestore() },
-            chooseChats = if (preview.overview.chatCount > 0) ({ choosingChats = true }) else null,
-            skippedFiles = preview.migration?.skippedFiles?.takeIf { preview.selectedChats == null } ?: 0,
-            importedImages = preview.migration?.importedImages?.takeIf { preview.selectedChats == null } ?: 0,
-            skippedImages = preview.migration?.skippedImages?.takeIf { preview.selectedChats == null } ?: 0,
-            sourceNote = if (preview.migration == null || preview.overview.chatCount == 0) null
+            confirm = { tavern.confirmLibraryRestore(libraryItemsOnly = itemsOnly) },
+            chooseChats = if (!itemsOnly && preview.overview.chatCount > 0) ({ choosingChats = true }) else null,
+            libraryItemsOnly = itemsOnly,
+            changeLibraryItemsOnly = if (preview.selectedChats == null && preview.overview.chatCount > 0 &&
+                preview.overview.hasLibraryItems
+            ) ({ libraryItemsOnly = it }) else null,
+            skippedFiles = preview.migration?.skippedFiles?.takeIf { !itemsOnly && preview.selectedChats == null } ?: 0,
+            importedImages = preview.migration?.importedImages?.takeIf { !itemsOnly && preview.selectedChats == null } ?: 0,
+            skippedImages = preview.migration?.skippedImages?.takeIf { !itemsOnly && preview.selectedChats == null } ?: 0,
+            sourceNote = if (itemsOnly || preview.migration == null || preview.overview.chatCount == 0) null
             else stringResource(R.string.sillytavern_archive_scope),
         )
     }
