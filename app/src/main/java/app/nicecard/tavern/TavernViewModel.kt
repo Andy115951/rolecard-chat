@@ -1242,7 +1242,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             val conversation = requireNotNull(storage.dao.conversation(id))
             val backup = when (format) {
                 ChatExportFormat.OriginalCard -> ChatBackup(requireNotNull(readCardBytes(conversation)), emptyList())
-                ChatExportFormat.Backup -> backupForExport(conversation, includeDraft)
+                ChatExportFormat.Backup -> storage.readBackupForExport(id, includeDraft)
                 else -> readBackup(conversation)
             }
             requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).use {
@@ -1261,11 +1261,6 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 )
             }
         }
-    }
-
-    private suspend fun backupForExport(conversation: Conversation, includeDraft: Boolean): ChatBackup {
-        val backup = readBackup(conversation)
-        return if (includeDraft) backup.withDraftForExport(storage.readDraft(conversation.id)) else backup
     }
 
     fun exportLibrary(uri: Uri, chatIds: Set<String>?, includeDrafts: Boolean = false) = exportWork(R.string.backup_exported) {

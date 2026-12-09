@@ -913,6 +913,7 @@ internal class ChatStorage(private val context: Context) {
         val file = bytes?.let { originalCard(conversation) }
         require(backup.turns.all { it.images.size <= MAX_MESSAGE_IMAGES })
         checkChatImageCapacity(backup.turns.sumOf { turn -> turn.images.sumOf(ChatImage::size).toLong() })
+        var wroteReadingPosition = false
         try {
             if (file != null) {
                 file.parentFile?.mkdirs()
@@ -949,11 +950,16 @@ internal class ChatStorage(private val context: Context) {
                     }
                 })
                 backup.draft?.let { commitDraft(conversation.id, it) }
+                backup.restoredReadingPosition(ids::get)?.let { position ->
+                    saveReadingPosition(conversation.id, position)
+                    wroteReadingPosition = true
+                }
             }
         } catch (problem: Exception) {
             if (backup.draft != null) withContext(NonCancellable) {
                 runCatching { commitDraft(conversation.id, ChatDraft(-1, "")) }
             }
+            if (wroteReadingPosition) saveReadingPosition(conversation.id, null)
             file?.delete()
             throw problem
         }
@@ -1020,9 +1026,7 @@ internal class ChatStorage(private val context: Context) {
             favoriteCardPositions = cards.indices.filterTo(mutableSetOf()) { savedCharacters.isFavorite(cards[it]) },
         ) { position ->
             currentCoroutineContext().ensureActive()
-            val conversation = conversations[position]
-            val backup = db.withTransaction { readBackup(requireNotNull(dao.conversation(conversation.id))) }
-            if (includeDrafts) backup.withDraftForExport(readDraft(conversation.id)) else backup
+            readBackupForExport(conversations[position].id, includeDrafts)
         }
         return true
     }
@@ -1046,6 +1050,16 @@ internal class ChatStorage(private val context: Context) {
 
     suspend fun readBackup(conversation: Conversation, originalCard: ByteArray? = readCardBytes(conversation)): ChatBackup =
         toBackup(readChat(conversation, null), originalCard)
+
+    suspend fun readBackupForExport(id: String, includeDraft: Boolean): ChatBackup = db.withTransaction {
+        val conversation = requireNotNull(dao.conversation(id))
+        val chat = readChat(conversation, null)
+        val readingIndex = chat.readingPosition?.let { position ->
+            chat.messages.indexOfFirst { it.id == position.messageKey }.takeIf { it >= 0 }
+        }
+        val backup = toBackup(chat, readCardBytes(conversation)).copy(readingMessageIndex = readingIndex)
+        if (includeDraft) backup.withDraftForExport(readDraft(id)) else backup
+    }
 
     suspend fun toBackup(
         chat: ActiveChat,
@@ -1084,6 +1098,7 @@ internal class ChatStorage(private val context: Context) {
     ): Set<String> = withContext(NonCancellable) {
         val importedCards = mutableListOf<File>()
         val importedDrafts = mutableListOf<String>()
+        val importedReadingPositions = mutableListOf<String>()
         val restoredIds = mutableMapOf<Int, String>()
         fun restoreId(position: Int) = restoredIds.getOrPut(position) { UUID.randomUUID().toString() }
         val staging = lazy {
@@ -1119,6 +1134,7 @@ internal class ChatStorage(private val context: Context) {
                     )
                     if (card != null) importedCards.add(originalCard(conversation))
                     if (backup.draft != null) importedDrafts.add(conversation.id)
+                    if (backup.readingMessageIndex != null) importedReadingPositions.add(conversation.id)
                     task?.entryProcessed()
                 }
                 savedUserRoles.stageRestore(imported.userRoleLibrary) { staging.value }
@@ -1135,6 +1151,11 @@ internal class ChatStorage(private val context: Context) {
         } catch (failure: Exception) {
             importedCards.forEach { it.delete() }
             importedDrafts.forEach { id -> runCatching { commitDraft(id, ChatDraft(-1, "")) } }
+            if (importedReadingPositions.isNotEmpty()) {
+                val edit = readingPositions.edit()
+                importedReadingPositions.forEach { edit.remove(it) }
+                edit.apply()
+            }
             if (staging.isInitialized()) discardRestoredCardBatch(staging.value)
             throw failure
         }

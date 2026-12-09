@@ -1192,7 +1192,7 @@ internal class DesktopTavern(
 
     suspend fun checkLocalBackups() {
         try {
-            if (localBackups.refresh().enabled && state.value.canModifyChats && !preparingToClose) localBackups.create()
+            if (localBackups.refresh().enabled && state.value.canModifyChats && !preparingToClose) saveLocalBackup()
         } catch (failure: Exception) {
             if (failure is CancellationException) throw failure
             feedback(localBackupError())
@@ -1201,10 +1201,15 @@ internal class DesktopTavern(
 
     fun setLocalBackupsEnabled(enabled: Boolean) = work(localBackupError()) {
         localBackups.setEnabled(enabled)
-        if (enabled) localBackups.create()
+        if (enabled) saveLocalBackup()
     }
 
-    fun createLocalBackup() = work(localBackupError()) { localBackups.create(force = true) }
+    fun createLocalBackup() = work(localBackupError()) { saveLocalBackup(force = true) }
+
+    private suspend fun saveLocalBackup(force: Boolean = false) {
+        readingPositionWrite?.join()
+        localBackups.create(force)
+    }
 
     fun previewLocalBackup(version: LocalBackupVersion, label: String, onPreview: () -> Unit) =
         work(localBackupError()) {
@@ -1319,6 +1324,7 @@ internal class DesktopTavern(
 
     fun exportLibrary(path: Path, chatIds: Set<UUID>?, includeDrafts: Boolean = false) =
         exportWork(tr("Chat backup saved.", "聊天备份已保存。")) {
+            readingPositionWrite?.join()
             storage.exportLibrary(path, chatIds, draftFor = if (includeDrafts) drafts::readCurrent else null)
         }
 
@@ -1330,7 +1336,8 @@ internal class DesktopTavern(
     ): Job? {
         val session = state.value.active ?: return null
         return exportWork(tr("Export saved.", "导出已保存。")) {
-            val backup = session.backup.copy(title = session.summary.title)
+            val readingIndex = session.validReadingPosition?.messageKey?.toInt()?.takeIf { format == ChatExportFormat.Backup }
+            val backup = session.backup.copy(title = session.summary.title, readingMessageIndex = readingIndex)
             val portable = if (format == ChatExportFormat.Backup && includeDraft) {
                 backup.withDraftForExport(drafts.readCurrent(session.summary.id))
             } else backup

@@ -2084,7 +2084,8 @@ class DesktopTavernTest {
         val card = """{"spec":"chara_card_v2","spec_version":"2.0","data":{"name":"Iona"}}""".encodeToByteArray()
         val turns = listOf(ChatTurn("user", "Where is the map?"), ChatTurn("assistant", "At the desk."))
         val replies = mapOf(1 to listOf("At the desk.", "In the cabinet."))
-        source.create(ChatBackup(card, turns, replies, "Maps"), LibraryChat(5000, archived = true, pinned = true))
+        val mapSource = source.create(ChatBackup(card, turns, replies, "Maps"), LibraryChat(5000, archived = true, pinned = true))
+        source.writeReadingPosition(mapSource.summary.id, ChatReadingPosition(0, 34, turns.size))
         val freeChat = ChatBackup(null, listOf(ChatTurn("user", "Free chat fixture")), title = "Notes")
         val notesSource = source.create(freeChat, LibraryChat(9000, false))
         val notesDraft = ChatDraft(0, "A draft from the fictional notebook.")
@@ -2129,6 +2130,8 @@ class DesktopTavernTest {
             assertTrue(target.open(maps.id).summary.isPinned)
             assertEquals(5000L, maps.updatedAt)
             val restoredCard = target.open(maps.id).backup
+            assertEquals(ChatReadingPosition(0, 0, turns.size), target.open(maps.id).validReadingPosition)
+            assertNull(restoredCard.readingMessageIndex)
             assertArrayEquals(card, restoredCard.originalCard)
             assertEquals(turns, restoredCard.turns)
             assertEquals(replies, restoredCard.alternatives)
@@ -3158,7 +3161,7 @@ class DesktopTavernTest {
     }
 
     @Test
-    fun exportsFromAnOpenChatWithoutIncludingItsDraft() = runBlocking {
+    fun exportsAReadingPositionInZipWhileLeavingTheDraftOnTheDevice() = runBlocking {
         val root = temporary.newFolder().toPath()
         val store = DesktopStorage(root.resolve("chats"))
         val turns = listOf(ChatTurn("user", "Where is the garden?"), ChatTurn("assistant", "Follow the stone path."))
@@ -3170,6 +3173,15 @@ class DesktopTavernTest {
             withTimeout(5_000) { tavern.state.first { !it.busy } }
             tavern.open(chat.summary.id)?.join()
             tavern.draft("An unsent fictional draft")
+            tavern.rememberReadingPosition(chat.summary.id, ChatReadingPosition(0, 19, turns.size))
+            val chatBackup = root.resolve("garden.zip")
+            requireNotNull(tavern.export(chatBackup, ChatExportFormat.Backup)).join()
+            val copy = store.importBackup(chatBackup)
+            assertEquals(ChatReadingPosition(0, 0, turns.size), copy.validReadingPosition)
+            assertEquals(copy.validReadingPosition, store.open(copy.summary.id).validReadingPosition)
+            assertNull(copy.backup.readingMessageIndex)
+            assertNull(store.readDraft(copy.summary.id))
+
             val path = root.resolve("garden.jsonl")
             withTimeout(5_000) { requireNotNull(tavern.export(path, ChatExportFormat.SillyTavern)).join() }
 
@@ -3177,6 +3189,7 @@ class DesktopTavernTest {
             assertEquals(turns, imported.turns)
             assertEquals(alternatives, imported.alternatives)
             assertNull(imported.originalCard)
+            assertNull(imported.readingMessageIndex)
 
             val markdownPath = root.resolve("garden.md")
             withTimeout(5_000) { requireNotNull(tavern.export(markdownPath, ChatExportFormat.Markdown)).join() }

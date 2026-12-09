@@ -55,6 +55,35 @@ class ChatBackupsTest {
     private val turns = listOf(ChatTurn("assistant", "欢迎"), ChatTurn("user", "Hello"))
 
     @Test
+    fun savesAnOptionalReadingIndexWithoutChangingBackupVersion() {
+        val backup = ChatBackup(null, turns)
+        val marked = backup.copy(readingMessageIndex = 0)
+        fun manifest(chat: ChatBackup): JSONObject {
+            val archive = ByteArrayOutputStream().also { ChatBackups.write(it, chat) }
+            return ZipInputStream(archive.toByteArray().inputStream()).use { zip ->
+                assertEquals("conversation.json", zip.nextEntry.name)
+                JSONObject(zip.readBytes().decodeToString())
+            }
+        }
+        val original = manifest(backup)
+        val portable = manifest(marked)
+        assertEquals(original.getInt("version"), portable.getInt("version"))
+        assertEquals(0, portable.getInt("readingMessageIndex"))
+        assertNull(roundTrip(backup).readingMessageIndex)
+        val restored = roundTrip(marked)
+        assertEquals(ChatReadingPosition(70, 0, 2), restored.restoredReadingPosition { 70 + it.toLong() })
+        assertEquals(marked.turns, restored.turns)
+        assertEquals(0, roundTrip(backup.copy(readingMessageIndex = 1).withoutTurn(0)).readingMessageIndex)
+        assertNull(roundTrip(marked.withoutTurn(0)).readingMessageIndex)
+        for (invalid in listOf(-1, turns.size, "0", 1.5, JSONObject.NULL)) {
+            val archive = zip("conversation.json" to portable.put("readingMessageIndex", invalid).toString())
+            val chat = ChatBackups.read(archive.inputStream())
+            assertEquals(turns, chat.turns)
+            assertNull(chat.readingMessageIndex)
+        }
+    }
+
+    @Test
     fun portableDraftsKeepTheCurrentAnchorTextAndOrderedPictures() {
         val image = ChatImage.fromJpeg(byteArrayOf(0xff.toByte(), 0xd8.toByte(), 1, 0xff.toByte(), 0xd9.toByte()))
         val other = ChatImage.fromJpeg(byteArrayOf(0xff.toByte(), 0xd8.toByte(), 2, 0xff.toByte(), 0xd9.toByte()))
@@ -94,11 +123,12 @@ class ChatBackupsTest {
 
         val draft = ChatDraft(0, "Let's check the pier.")
         val book = WorldInfo.create("Fictional atlas")
-        val withDraft = backup.copy(draft = draft, additionalWorldBooks = listOf(book))
+        val withDraft = backup.copy(draft = draft, additionalWorldBooks = listOf(book), readingMessageIndex = 1)
         val restored = roundTrip(withDraft.withReplyVersion("The flame went out."))
         assertEquals(chapter, restored.turns.last().chapter)
         assertEquals(draft, restored.draft)
         assertEquals(book.name, restored.additionalWorldBooks.single().name)
+        assertEquals(1, restored.readingMessageIndex)
         assertEquals(listOf(before), restored.withoutTurn(1).turns)
     }
 

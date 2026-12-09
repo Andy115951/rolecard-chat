@@ -9,6 +9,7 @@ import app.nicecard.tavern.ChatTokenUsage
 import app.nicecard.tavern.ReplyUsageRecord
 import app.nicecard.tavern.ChatOpeningMessage
 import app.nicecard.tavern.ChatReadingPosition
+import app.nicecard.tavern.restoredReadingPosition
 import app.nicecard.tavern.ChatReadingPreferences
 import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.UnfinishedReplyRound
@@ -76,6 +77,9 @@ internal data class SessionSummary(
     val branchSourceId: UUID? = null,
     val chatGroup: String? = null,
 )
+private fun ChatReadingPosition?.forHistory(messageCount: Int): ChatReadingPosition? =
+    this?.takeIf { it.messageCount == messageCount && it.messageKey in 0L until messageCount.toLong() }
+
 internal data class DesktopSession(
     val summary: SessionSummary,
     val backup: ChatBackup,
@@ -88,9 +92,7 @@ internal data class DesktopSession(
     val lastUserIndex: Int get() = backup.turns.indexOfLast { it.role == "user" }
 
     val validReadingPosition: ChatReadingPosition?
-        get() = readingPosition?.takeIf { position ->
-            position.messageCount == backup.turns.size && position.messageKey in 0L until backup.turns.size.toLong()
-        }
+        get() = readingPosition.forHistory(backup.turns.size)
 
     val preferredReplySnapshot: ReplyCharacterCard? by lazy {
         backup.preferredReplyCharacterId?.let { id -> ReplyCharacterCard.from(backup.replyCharacterCards.getValue(id)) }
@@ -272,7 +274,10 @@ internal class DesktopStorage(private val root: Path, keychainService: String = 
             }
             if (group != null) writeInitialGroup(id, group)
             backup.draft?.let { writeDraft(id, it) }
-            val session = save(id, backup.copy(draft = null), card, modelOverride)
+            val position = backup.restoredReadingPosition(Int::toLong)
+            val session = save(id, backup.copy(draft = null, readingMessageIndex = null), card, modelOverride)
+                .copy(readingPosition = position)
+            if (position != null) writeReadingPosition(id, position)
             if (restored == null) return session
             if (restored.archived) setArchived(session.summary, true)
             if (restored.pinned) setPinned(session.summary, true)
@@ -286,6 +291,7 @@ internal class DesktopStorage(private val root: Path, keychainService: String = 
             Files.deleteIfExists(folder(id).resolve(BRANCH_SOURCE))
             Files.deleteIfExists(folder(id).resolve(CHAT_GROUP))
             Files.deleteIfExists(draftFile(id))
+            Files.deleteIfExists(readingPositionFile(id))
             Files.deleteIfExists(archive(id))
             Files.deleteIfExists(folder(id))
             throw failure
@@ -516,7 +522,9 @@ internal class DesktopStorage(private val root: Path, keychainService: String = 
         ) { position ->
             currentCoroutineContext().ensureActive()
             val session = sessions[position]
-            val backup = readArchive(session.id).copy(title = session.title)
+            val chat = readArchive(session.id)
+            val readingIndex = readReadingPosition(session.id).forHistory(chat.turns.size)?.messageKey?.toInt()
+            val backup = chat.copy(title = session.title, readingMessageIndex = readingIndex)
             if (draftFor == null) backup else backup.withDraftForExport(draftFor(session.id))
         }
         return true
@@ -611,16 +619,17 @@ internal class DesktopStorage(private val root: Path, keychainService: String = 
     fun readOriginalCard(id: UUID, portraitOnly: Boolean = false): ByteArray? =
         ChatBackups.readOriginalCard(archive(id).toFile(), portraitOnly)
 
+    private fun readingPositionFile(id: UUID): Path = folder(id).resolve("reading-position")
+
     private fun readReadingPosition(id: UUID): ChatReadingPosition? = runCatching {
-        val file = folder(id).resolve("reading-position")
-        Files.newInputStream(file).use { ChatReadingPosition.decode(it.readBounded(128).decodeToString()) }
+        Files.newInputStream(readingPositionFile(id)).use { ChatReadingPosition.decode(it.readBounded(128).decodeToString()) }
     }.getOrNull()
 
     @Synchronized
     fun writeReadingPosition(id: UUID, position: ChatReadingPosition?) {
         val directory = folder(id)
         if (!Files.isDirectory(directory)) return
-        val file = directory.resolve("reading-position")
+        val file = readingPositionFile(id)
         if (position == null) Files.deleteIfExists(file)
         else writeAtomically(file) { it.write(position.encode().encodeToByteArray()) }
     }

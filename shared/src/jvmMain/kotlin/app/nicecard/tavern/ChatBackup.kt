@@ -34,7 +34,14 @@ data class ChatBackup(
     val promptOverrides: ChatPromptOverrides = ChatPromptOverrides(),
     val additionalWorldBooks: List<WorldInfo> = emptyList(),
     val draft: ChatDraft? = null,
+    val readingMessageIndex: Int? = null,
 )
+
+fun ChatBackup.restoredReadingPosition(keyAt: (Int) -> Long): ChatReadingPosition? =
+    readingMessageIndex?.let { index ->
+        require(index in turns.indices)
+        ChatReadingPosition(keyAt(index), scrollOffset = 0, messageCount = turns.size)
+    }
 
 fun ChatBackup.withDraftForExport(current: ChatDraft?): ChatBackup {
     val anchor = turns.indexOfLast { it.role == "user" }
@@ -299,6 +306,7 @@ fun ChatBackup.withoutTurns(indices: Set<Int>): ChatBackup {
         alternatives = alternatives.reindex(newPositions),
         alternativeSpeakers = alternativeSpeakers.reindex(newPositions),
         alternativeCharacterIds = alternativeCharacterIds.reindex(newPositions),
+        readingMessageIndex = readingMessageIndex?.let { newPositions[it].takeIf { position -> position >= 0 } },
     ).withReferencedReplyCards()
 }
 
@@ -435,6 +443,7 @@ object ChatBackups {
         require(backup.userPersona.length <= MAX_USER_PERSONA_LENGTH)
         require(backup.replyInstructions.length <= MAX_REPLY_INSTRUCTIONS_LENGTH)
         require(backup.turns.size <= MAX_TURNS)
+        require(backup.readingMessageIndex == null || backup.readingMessageIndex in backup.turns.indices)
         val turns = JSONArray()
         require(backup.alternatives.keys.all { it in backup.turns.indices })
         require(backup.alternativeSpeakers.keys.all { it in backup.alternatives })
@@ -525,6 +534,8 @@ object ChatBackups {
                     put("replyRoundOrder", JSONArray(backup.replyRoundOrder))
                 }
                 backup.title?.let(::cleanConversationTitle)?.takeIf(String::isNotEmpty)?.let { put("title", it) }
+                // The ordinal is optional metadata that older readers can ignore.
+                backup.readingMessageIndex?.let { put("readingMessageIndex", it) }
                 cleanConversationTitle(backup.userName).takeIf(String::isNotEmpty)?.let { put("userName", it) }
                 backup.worldInfo?.let { put("worldInfoName", it.name) }
                 if (backup.additionalWorldBooks.isNotEmpty()) {
@@ -761,6 +772,7 @@ object ChatBackups {
             promptOverrides = promptOverrides,
             additionalWorldBooks = additionalWorldBooks,
             draft = draft,
+            readingMessageIndex = (manifest.opt("readingMessageIndex") as? Int)?.takeIf { it in turns.indices },
         )
         if (version < MESSAGE_IMAGES_VERSION) {
             require((version >= REPLY_CHARACTER_VERSION) == replyCards.isNotEmpty())
