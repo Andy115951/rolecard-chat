@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">RoleCard Tavern</string>
     <string name="empty_title">What’s on your mind?</string>
-    <string name="empty_hint">Start a free chat, create a character, or import a card.</string>
+    <string name="empty_hint">You can chat without a character card.</string>
     <string name="new_chat">New chat</string>
     <string name="import_library_card">Import cards</string>
     <string name="import_card_files">Import from files</string>

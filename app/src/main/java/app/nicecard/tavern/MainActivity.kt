@@ -57,6 +57,7 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -1090,6 +1091,37 @@ private fun HomeScreen(
     var localBackupsOpen by rememberSaveable { mutableStateOf(false) }
     var batchArchiveDestination by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val interactive = state.canModifyChats
+    val emptyHome = state.conversations.isEmpty()
+    val canExportLibrary = !emptyHome || state.hasSavedCharacters || state.savedUserRoles.isNotEmpty() ||
+        state.hasSavedGenerationPresets || state.hasSavedWorldBooks || state.savedQuickPhrases.isNotEmpty() ||
+        state.hasSavedOpeningTemplates
+    val canBatchArchive = state.conversations.any { it.isArchived == archivedOnly }
+    val moreActions: @Composable () -> Unit = {
+        ConversationOverflowMenu(
+            description = stringResource(R.string.conversation_list_actions),
+            enabled = interactive,
+            showLabel = emptyHome,
+            actions = buildList {
+                add(ConversationMenuAction(stringResource(R.string.new_group_chat), showNewGroup))
+                add(ConversationMenuAction(stringResource(R.string.opening_templates)) { templatesOpen = true })
+                add(ConversationMenuAction(stringResource(R.string.create_character), createCharacter))
+                if (!emptyHome) {
+                    add(ConversationMenuAction(stringResource(R.string.import_card), pickCard))
+                    add(ConversationMenuAction(stringResource(R.string.import_history), pickHistory))
+                }
+                openRestoredChats?.let {
+                    add(ConversationMenuAction(stringResource(R.string.library_restored_chats), it))
+                }
+                if (canExportLibrary) add(ConversationMenuAction(stringResource(R.string.export_library)) {
+                    if (emptyHome) exportLibrary(null, false) else libraryExportOpen = true
+                })
+                add(ConversationMenuAction(stringResource(R.string.local_backup_title)) { localBackupsOpen = true })
+                if (canBatchArchive) add(ConversationMenuAction(
+                    stringResource(if (archivedOnly) R.string.restore_chats else R.string.archive_chats),
+                ) { batchArchiveDestination = !archivedOnly })
+            },
+        )
+    }
     val characters: @Composable () -> Unit = {
         TextButton(
             onClick = { characterLibraryOpen = true },
@@ -1139,12 +1171,12 @@ private fun HomeScreen(
         }?.let {
             InlineError(it, Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
         }
-        if (state.conversations.isEmpty()) {
+        if (emptyHome) {
             Column(
                 Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 40.dp),
+                    .padding(horizontal = 24.dp, vertical = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
             ) {
                 Image(painterResource(R.drawable.ic_nicecard), contentDescription = null, Modifier.size(72.dp))
                 Text(
@@ -1157,28 +1189,30 @@ private fun HomeScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
-                ChatEntryActions(
-                    tavern::startPlainChat, showNewGroup, createCharacter, pickCard, pickHistory, enabled = interactive,
-                    characters = characters,
-                )
-                TextButton(
-                    onClick = { templatesOpen = true },
-                    enabled = interactive,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) { Text(stringResource(R.string.opening_templates)) }
-                TextButton(
-                    onClick = { localBackupsOpen = true },
-                    enabled = interactive,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) { Text(stringResource(R.string.local_backup_title)) }
-                if (state.hasSavedCharacters || state.savedUserRoles.isNotEmpty() ||
-                    state.hasSavedGenerationPresets || state.hasSavedWorldBooks || state.savedQuickPhrases.isNotEmpty() ||
-                    state.hasSavedOpeningTemplates
+                Column(
+                    Modifier.widthIn(max = 320.dp).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    TextButton(onClick = { exportLibrary(null, false) }, enabled = interactive, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.export_library))
+                    Button(
+                        onClick = tavern::startPlainChat,
+                        enabled = interactive,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    ) { Text(stringResource(R.string.new_chat)) }
+                    OutlinedButton(
+                        onClick = pickCard,
+                        enabled = interactive,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    ) { Text(stringResource(R.string.import_card)) }
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                ) {
+                    characters()
+                    TextButton(onClick = pickHistory, enabled = interactive, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.import_history))
                     }
                 }
+                moreActions()
             }
         } else {
             val fallback = stringResource(R.string.plain_chat)
@@ -1188,14 +1222,6 @@ private fun HomeScreen(
             val matching = remember(conversations, messageMatches, term, searchScope, fallback) {
                 conversations.filter { searchScope.matches(it.title.ifBlank { fallback }, term, it.id in messageMatches) }
             }
-            val groupChat = stringResource(R.string.new_group_chat)
-            val create = stringResource(R.string.create_character)
-            val importCharacter = stringResource(R.string.import_card)
-            val importChat = stringResource(R.string.import_history)
-            val restored = stringResource(R.string.library_restored_chats)
-            val export = stringResource(R.string.export_library)
-            val batchArchive = stringResource(if (archivedOnly) R.string.restore_chats else R.string.archive_chats)
-            val canBatchArchive = state.conversations.any { it.isArchived == archivedOnly }
             val compactHeight = LocalConfiguration.current.screenHeightDp.dp < CompactChatHeight
             val actions: @Composable (Modifier) -> Unit = { modifier ->
                 Row(
@@ -1210,23 +1236,7 @@ private fun HomeScreen(
                         contentPadding = PaddingValues(horizontal = 12.dp),
                     ) { Text(stringResource(R.string.new_chat)) }
                     characters()
-                    ConversationOverflowMenu(
-                        description = stringResource(R.string.conversation_list_actions),
-                        enabled = interactive,
-                        actions = buildList {
-                            add(ConversationMenuAction(groupChat, showNewGroup))
-                            add(ConversationMenuAction(stringResource(R.string.opening_templates)) { templatesOpen = true })
-                            add(ConversationMenuAction(create, createCharacter))
-                            add(ConversationMenuAction(importCharacter, pickCard))
-                            add(ConversationMenuAction(importChat, pickHistory))
-                            openRestoredChats?.let { add(ConversationMenuAction(restored, it)) }
-                            add(ConversationMenuAction(export) { libraryExportOpen = true })
-                            add(ConversationMenuAction(stringResource(R.string.local_backup_title)) { localBackupsOpen = true })
-                            if (canBatchArchive) add(ConversationMenuAction(batchArchive) {
-                                batchArchiveDestination = !archivedOnly
-                            })
-                        },
-                    )
+                    moreActions()
                 }
             }
             if (!compactHeight) actions(Modifier.padding(horizontal = 24.dp).padding(top = 8.dp))
@@ -1807,45 +1817,6 @@ private fun CharacterLibraryAction(
         },
         close = close,
     )
-}
-
-@Composable
-private fun ChatEntryActions(
-    start: () -> Unit,
-    startGroup: () -> Unit,
-    createCharacter: () -> Unit,
-    importCard: () -> Unit,
-    importHistory: () -> Unit,
-    enabled: Boolean,
-    modifier: Modifier = Modifier,
-    characters: @Composable () -> Unit,
-) {
-    Column(
-        modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
-            Button(onClick = start, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.new_chat))
-            }
-            characters()
-            TextButton(onClick = startGroup, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.new_group_chat))
-            }
-        }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
-            TextButton(onClick = createCharacter, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.create_character))
-            }
-            TextButton(onClick = importCard, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.import_card))
-            }
-            TextButton(onClick = importHistory, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.import_history))
-            }
-        }
-    }
 }
 
 @Composable

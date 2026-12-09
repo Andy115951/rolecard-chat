@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">罗卡</string>
     <string name="empty_title">聊点什么？</string>
-    <string name="empty_hint">可以直接聊天，也可以创建角色或导入角色卡。</string>
+    <string name="empty_hint">没有角色卡也可以直接聊天。</string>
     <string name="new_chat">开始聊天</string>
     <string name="import_library_card">导入卡片</string>
     <string name="import_card_files">从文件导入</string>

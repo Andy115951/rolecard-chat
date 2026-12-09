@@ -71,15 +71,24 @@ internal fun ConversationOverflowMenu(
     description: String,
     enabled: Boolean,
     actions: List<ConversationMenuAction>,
+    showLabel: Boolean = false,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        IconButton(
-            onClick = { expanded = true },
-            enabled = enabled,
-            modifier = Modifier.semantics { contentDescription = description },
-        ) {
-            Text("⋯", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.headlineSmall)
+        if (showLabel) {
+            TextButton(
+                onClick = { expanded = true },
+                enabled = enabled,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(description) }
+        } else {
+            IconButton(
+                onClick = { expanded = true },
+                enabled = enabled,
+                modifier = Modifier.semantics { contentDescription = description },
+            ) {
+                Text("⋯", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.headlineSmall)
+            }
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             actions.forEach { action ->

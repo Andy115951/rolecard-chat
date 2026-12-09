@@ -31,6 +31,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -581,6 +582,24 @@ private fun TavernWindow(
     }
     val startChat: () -> Unit = { showNewChat(); tavern.newChat() }
     var templatesOpen by remember { mutableStateOf(false) }
+    val emptyHome = state.sessions.isEmpty()
+    val importCard = ConversationMenuAction(tr("Import character card", "导入角色卡")) {
+        chooseFile(tr("Import character card", "导入角色卡"), characterCardFilter())?.let {
+            showNewChat()
+            tavern.importCard(it)
+        }
+    }
+    val importHistory = ConversationMenuAction(tr("Import chat or backup", "导入聊天或备份")) {
+        val files = choosePaths(
+            tr("Import chat or backup", "导入聊天或备份"),
+            FileNameExtensionFilter(tr("Chat files (ZIP, JSONL)", "聊天文件（ZIP、JSONL）"), "zip", "jsonl"),
+            multiple = true,
+        )
+        tavern.importConversations(files) {
+            search = ""
+            showNewChat()
+        }
+    }
     val listActions = buildList {
         add(ConversationMenuAction(tr("Opening templates", "开局模板")) { templatesOpen = true })
         add(ConversationMenuAction(tr("New group chat", "新建群聊")) {
@@ -588,23 +607,10 @@ private fun TavernWindow(
             newGroupOpen = true
         })
         add(ConversationMenuAction(tr("Create character", "创建角色")) { showCreateCharacter = true })
-        add(ConversationMenuAction(tr("Import character card", "导入角色卡")) {
-            chooseFile(tr("Import character card", "导入角色卡"), characterCardFilter())?.let {
-                showNewChat()
-                tavern.importCard(it)
-            }
-        })
-        add(ConversationMenuAction(tr("Import chat or backup", "导入聊天或备份")) {
-            val files = choosePaths(
-                tr("Import chat or backup", "导入聊天或备份"),
-                FileNameExtensionFilter(tr("Chat files (ZIP, JSONL)", "聊天文件（ZIP、JSONL）"), "zip", "jsonl"),
-                multiple = true,
-            )
-            tavern.importConversations(files) {
-                search = ""
-                showNewChat()
-            }
-        })
+        if (!emptyHome) {
+            add(importCard)
+            add(importHistory)
+        }
         if (restoredChats.isNotEmpty()) add(ConversationMenuAction(restoredChatsTitle) { restoredChatsOpen = true })
         if (state.sessions.isNotEmpty() || state.hasSavedCharacters || state.savedUserRoles.isNotEmpty() ||
             state.hasSavedGenerationPresets || state.hasSavedWorldBooks || state.savedQuickPhrases.isNotEmpty() ||
@@ -656,7 +662,7 @@ private fun TavernWindow(
                             enabled = interactive,
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) { Text(tr("Characters", "角色库")) }
-                        if (state.sessions.isNotEmpty()) ConversationOverflowMenu(
+                        ConversationOverflowMenu(
                             description = tr("More chat actions", "更多会话操作"),
                             enabled = interactive,
                             actions = listActions,
@@ -805,14 +811,17 @@ private fun TavernWindow(
                             close = { characterLibraryOpen = false },
                         )
                     }
-                    if (state.sessions.isEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listActions.forEach { action ->
-                            TextButton(
-                                onClick = action.select,
-                                enabled = interactive,
-                                modifier = Modifier.heightIn(min = 48.dp),
-                            ) { Text(action.title) }
-                        }
+                    if (emptyHome) {
+                        OutlinedButton(
+                            onClick = importCard.select,
+                            enabled = interactive,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) { Text(importCard.title) }
+                        TextButton(
+                            onClick = importHistory.select,
+                            enabled = interactive,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) { Text(importHistory.title) }
                     }
                     LibraryRestoreStatus(state, tavern)
                     if (state.exporting) FileProgressLabel(tr("Exporting…", "正在导出…"))
@@ -960,7 +969,7 @@ private fun TavernWindow(
             if (wide || (!showList && active != null)) {
                 Column(Modifier.weight(1f).fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp)) {
                     if (active == null) {
-                        EmptyChat(startChat, interactive)
+                        EmptyChat(emptyHome, startChat, interactive)
                     } else {
                         ChatPane(
                             tavern, state, active, copy,
@@ -1516,15 +1525,18 @@ private fun characterLabels(editing: Boolean) = CharacterLabels(
 )
 
 @Composable
-private fun EmptyChat(startChat: () -> Unit, enabled: Boolean) {
+private fun EmptyChat(emptyHome: Boolean, startChat: () -> Unit, enabled: Boolean) {
     Column(
         Modifier.fillMaxWidth().padding(vertical = 72.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text(tr("What’s on your mind?", "聊点什么？"), style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Serif))
-        Text(tr("Start a chat, or choose a conversation from the sidebar.", "开始聊天，或在侧栏打开最近会话。"))
-        Button(onClick = startChat, enabled = enabled) { Text(tr("New chat", "开始聊天")) }
+        Text(
+            if (emptyHome) tr("You can chat without a character card.", "没有角色卡也可以直接聊天。")
+            else tr("Start a chat, or choose a conversation from the sidebar.", "开始聊天，或在侧栏打开最近会话。"),
+        )
+        if (!emptyHome) Button(onClick = startChat, enabled = enabled) { Text(tr("New chat", "开始聊天")) }
     }
 }
 
