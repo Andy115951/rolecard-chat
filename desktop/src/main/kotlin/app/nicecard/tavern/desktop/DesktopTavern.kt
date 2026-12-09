@@ -80,6 +80,8 @@ import app.nicecard.tavern.TokenUsage
 import app.nicecard.tavern.ReplyStopped
 import app.nicecard.tavern.UserRole
 import app.nicecard.tavern.UserRoleLibrary
+import app.nicecard.tavern.WorldBookTrial
+import app.nicecard.tavern.WorldBookTrialEdit
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.SavedWorldBook
 import app.nicecard.tavern.WorldInfoEntryDetails
@@ -262,7 +264,7 @@ internal data class DesktopState(
         nextReplyCharacter?.takeIf { it.chatId == active?.summary?.id }?.snapshot
     val nextReplySnapshot: ReplyCharacterCard? get() = temporaryReplySnapshot ?: active?.preferredReplySnapshot
     val nextSpeaker: CharacterCard? get() = nextReplySnapshot?.card
-    fun replySnapshotFor(action: ChatPreviewAction): ReplyCharacterCard? {
+    fun replySnapshotFor(action: ChatPreviewAction, draft: String = this.draft): ReplyCharacterCard? {
         val chat = active ?: return null
         val unanswered = chat.backup.turns.lastOrNull()?.takeIf { it.role == "user" && it.includedInModelHistory }?.content
         return temporaryReplySnapshot ?: chat.speakerMentions.targetFor(action, draft, unanswered) ?: chat.preferredReplySnapshot
@@ -1695,6 +1697,19 @@ internal class DesktopTavern(
 
     private fun DesktopSession.storedReplyCard(cardId: String): CharacterCard =
         CharacterCards.read(backup.replyCharacterCards.getValue(cardId))
+
+    fun worldBookTrial(snapshot: DesktopState, line: String, edit: WorldBookTrialEdit?): WorldBookTrial {
+        val chat = requireNotNull(snapshot.active)
+        val book = edit as? WorldBookTrialEdit.Book
+        val primary = if (book != null) book.primary(chat.backup.worldInfo, tr("World info", "世界书")) else chat.backup.worldInfo
+        val books = book?.attachments(chat.backup.additionalWorldBooks) ?: chat.backup.additionalWorldBooks
+        val card = if (edit is WorldBookTrialEdit.Embedded) {
+            val original = requireNotNull(chat.backup.originalCard)
+            CharacterCards.read(CharacterCards.applyLoreEdit(original, edit.edit))
+        } else chat.card
+        val speaker = snapshot.replySnapshotFor(ChatPreviewAction.Send, line)?.card
+        return chat.prompt(primary, books, card).worldBookTrial(chat.backup.turns, line, speaker)
+    }
 
     fun requestPreview(snapshot: DesktopState, action: ChatPreviewAction): ChatRequestPreview {
         val session = requireNotNull(snapshot.active)

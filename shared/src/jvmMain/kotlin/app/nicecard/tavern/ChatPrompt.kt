@@ -90,6 +90,7 @@ class ChatPrompt(
         onTimedLoreActivated: ((String) -> Unit)? = null,
         onHistoryWindow: ((ChatHistoryWindow) -> Unit)? = null,
         onLoreBudgetSkipped: ((Int) -> Unit)? = null,
+        onLoreTrial: ((List<LoreTrialEntry>) -> Unit)? = null,
     ): List<ChatTurn> {
         val earlier = if (generation == ChatGeneration.Regenerate) history.dropLast(1) else history
         val speaker = replyAs
@@ -123,11 +124,24 @@ class ChatPrompt(
             onTimedLoreActivated = onTimedLoreActivated,
             onLoreBudgetSkipped = onLoreBudgetSkipped,
             additionalWorldBooks = additionalWorldBooks,
+            onLoreTrial = onLoreTrial,
+            primaryLoreName = worldInfoName,
         ).withRecentRequestImages()
     }
 
     internal fun playerDraftRequest(history: List<ChatTurn>, draft: String): List<ChatTurn> =
         playerReplyDraftContext(history, draft, userName, card?.name.orEmpty(), userPersona, memory, historyLength)
+
+    fun worldBookTrial(history: List<ChatTurn>, line: String, replyAs: CharacterCard? = null): WorldBookTrial {
+        val sample = line.trim()
+        require(sample.isNotEmpty() && sample.length <= MAX_WORLD_BOOK_TRIAL_LINE)
+        lateinit var entries: List<LoreTrialEntry>
+        request(
+            history + ChatTurn("user", sample), ChatGeneration.Normal, replyAs, onLoreIncluded = null,
+            onLoreTrial = { entries = it },
+        )
+        return WorldBookTrial((replyAs ?: card)?.chatName, entries)
+    }
 
     fun preview(
         history: List<ChatTurn>,

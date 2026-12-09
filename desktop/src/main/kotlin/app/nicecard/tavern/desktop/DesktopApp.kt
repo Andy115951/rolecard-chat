@@ -284,7 +284,10 @@ import app.nicecard.tavern.ui.EditChatLabelDialog
 import app.nicecard.tavern.ui.OpeningTemplateLabels
 import app.nicecard.tavern.ui.OpeningTemplatesDialog
 import app.nicecard.tavern.ui.SavedConnections
+import app.nicecard.tavern.ui.WorldBookTrialControls
+import app.nicecard.tavern.ui.WorldBookTrialLabels
 import app.nicecard.tavern.ui.WorldInfoDialog
+import app.nicecard.tavern.LoreTrialExclusion
 import app.nicecard.tavern.ui.SavedWorldBookControls
 import app.nicecard.tavern.ui.SavedWorldBookLabels
 import app.nicecard.tavern.ui.EmbeddedWorldInfoControls
@@ -1524,6 +1527,7 @@ private fun ColumnScope.ChatPane(
     var showCardDetails by remember(active.summary.id) { mutableStateOf(false) }
     var editingCharacter by remember(active.summary.id) { mutableStateOf(false) }
     var worldInfoOpen by remember(active.summary.id) { mutableStateOf(false) }
+    var worldTrialLine by remember(active.summary.id) { mutableStateOf("") }
     var memoryOpen by remember(active.summary.id) { mutableStateOf(false) }
     var memoryMessageIndices by remember(active.summary.id) { mutableStateOf(emptyList<Int>()) }
     var chapterMemoryDraft by remember(active.summary.id) { mutableStateOf<String?>(null) }
@@ -2853,6 +2857,12 @@ private fun ColumnScope.ChatPane(
         ),
     )
     if (worldInfoOpen) WorldInfoDialog(
+        trial = WorldBookTrialControls(
+            labels = worldBookTrialLabels(),
+            line = worldTrialLine,
+            changeLine = { worldTrialLine = it },
+            run = { line, edit -> tavern.worldBookTrial(state, line, edit) },
+        ),
         primaryWorld = active.backup.worldInfo,
         labels = worldInfoLabels(),
         saving = state.busy,
@@ -3715,6 +3725,45 @@ private fun authorNoteLabels() = AuthorNoteLabels(
     roleName = ::loreRoleLabel,
     save = tr("Save", "保存"),
     cancel = tr("Cancel", "取消"),
+)
+
+private fun worldBookTrialLabels() = WorldBookTrialLabels(
+    title = tr("Test world books", "世界书试跑"),
+    line = tr("Sample message", "示例台词"),
+    run = tr("Run test", "试跑"),
+    running = tr("Testing…", "正在试跑…"),
+    useDraft = tr("This test includes your current edits.", "试跑会使用当前编辑的内容。"),
+    error = tr("Couldn’t test the world books.", "无法试跑世界书。"),
+    empty = tr("No entries are available for this test.", "没有可参与本次试跑的条目。"),
+    unnamed = tr("Untitled entry", "未命名条目"),
+    worldBook = tr("World info", "世界书"),
+    characterBook = tr("Character world book", "角色世界书"),
+    back = tr("Back", "返回"),
+    hideUnmatched = tr("Hide unmatched keywords", "收起关键词未匹配的条目"),
+    speaker = { speak -> tr("Replying as $speak", "当前发言角色为 $speak") },
+    tally = { matches, count -> tr("Included $matches of $count", "已加入 $matches / $count 条") },
+    showUnmatched = { count -> tr("Show unmatched keywords ($count)", "展开关键词未匹配的条目（$count）") },
+    activation = { activation -> when (activation) {
+        LoreActivation.Always -> tr("Always active", "常驻生效")
+        LoreActivation.Keyword -> tr("Keyword matched", "关键词匹配")
+        LoreActivation.Recursive -> tr("Matched through another entry", "递归匹配")
+        LoreActivation.Sticky -> tr("Still active from an earlier reply", "延续上一轮激活")
+    } },
+    exclusion = { exclusion -> when (exclusion) {
+        LoreTrialExclusion.NoKeyword -> tr("No keyword matched", "关键词未匹配")
+        LoreTrialExclusion.Secondary -> tr("Secondary condition unmet", "次要关键词条件未满足")
+        LoreTrialExclusion.MatcherUnavailable -> tr("Keyword pattern could not be evaluated", "无法检查关键词表达式")
+        LoreTrialExclusion.ActivationDelay -> tr("Activation delay", "尚未达到激活轮次")
+        LoreTrialExclusion.Speaker -> tr("Speaker filter", "当前发言角色不符合条件")
+        LoreTrialExclusion.Generation -> tr("Reply action filter", "当前回复操作不符合条件")
+        LoreTrialExclusion.AuthorNote -> tr("Author’s note is inactive", "作者注释当前未生效")
+        LoreTrialExclusion.Cooldown -> tr("Cooling down", "仍在冷却期")
+        LoreTrialExclusion.Recursion -> tr("Recursion condition unmet", "递归条件未满足")
+        LoreTrialExclusion.Group -> tr("Another entry won the inclusion group", "同组的其他条目优先")
+        LoreTrialExclusion.Chance -> tr("Activation chance did not pass", "未通过激活概率")
+        LoreTrialExclusion.Budget -> tr("Blocked by the world book budget", "超出世界书预算")
+        LoreTrialExclusion.Placement -> tr("No insertion space or outlet", "插入位置无剩余空间或没有匹配的出口")
+    } },
 )
 
 private fun worldInfoLabels() = WorldInfoLabels(

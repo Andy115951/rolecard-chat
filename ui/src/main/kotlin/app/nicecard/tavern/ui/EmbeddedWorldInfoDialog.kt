@@ -33,6 +33,7 @@ import app.nicecard.tavern.EmbeddedLoreEdit
 import app.nicecard.tavern.EmbeddedLoreEntry
 import app.nicecard.tavern.LoreKeyFormat
 import app.nicecard.tavern.SavedCharacterEditor
+import app.nicecard.tavern.WorldBookTrialEdit
 import app.nicecard.tavern.WorldInfoEntry
 import app.nicecard.tavern.WorldInfoSettings
 import app.nicecard.tavern.editableDetails
@@ -127,12 +128,18 @@ internal fun EmbeddedWorldInfoDialog(
     controls: EmbeddedWorldInfoControls,
     labels: WorldInfoLabels,
     saving: Boolean,
+    trial: WorldBookTrialControls? = null,
     back: () -> Unit,
 ) {
     var search by rememberSaveable { mutableStateOf("") }
     var selectedIndex by rememberSaveable { mutableStateOf<Int?>(null) }
     var editing by rememberSaveable { mutableStateOf(false) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    var trying by rememberSaveable { mutableStateOf(false) }
+    if (trying && trial != null) {
+        WorldBookTrialDialog(trial) { trying = false }
+        return
+    }
     val embedded = labels.embedded
     val card = controls.card
     val entries = card.embeddedLore
@@ -156,6 +163,12 @@ internal fun EmbeddedWorldInfoDialog(
             saving = saving,
             error = controls.error,
             onDismiss = { editing = false },
+            trial = trial,
+            trialEdit = { details ->
+                val edit = if (selected == null) EmbeddedLoreEdit.Add(details)
+                else EmbeddedLoreEdit.Update(selected.index, details)
+                WorldBookTrialEdit.Embedded(edit)
+            },
             onSave = { details ->
                 val change = if (selected == null) EmbeddedLoreEdit.Add(details)
                 else EmbeddedLoreEdit.Update(selected.index, details)
@@ -192,6 +205,13 @@ internal fun EmbeddedWorldInfoDialog(
                 }
                 LazyColumn(Modifier.heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     item { Text(embedded.scope, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    if (trial != null) item {
+                        TextButton(
+                            onClick = { trying = true },
+                            enabled = !saving,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(trial.labels.title) }
+                    }
                     if (card.canEditEmbeddedLoreSettings) item {
                         TextButton(
                             onClick = { settingsOpen = true },

@@ -54,18 +54,22 @@ internal data class ActiveChat(
     val latestReply: Message?
         get() = lastAssistantMessage?.takeIf { messages.size > 1 }
 
-    fun prompt() = ChatPrompt(
-        card = card,
+    fun prompt(
+        primary: WorldInfo? = worldInfo,
+        attachments: List<WorldInfo> = additionalWorldBooks,
+        promptCard: CharacterCard? = card,
+    ) = ChatPrompt(
+        card = promptCard,
         userName = conversation.userName,
-        worldInfo = worldInfo?.lore,
-        worldInfoName = worldInfo?.name,
+        worldInfo = primary?.lore,
+        worldInfoName = primary?.name,
         memory = conversation.memory,
         userPersona = conversation.userPersona,
         historyLength = HistoryLength.fromId(conversation.historyLength),
         replyInstructions = conversation.replyInstructions,
         authorNote = authorNote,
         promptOverrides = promptOverrides,
-        additionalWorldBooks = additionalWorldBooks.forPromptAlongside(worldInfo),
+        additionalWorldBooks = attachments.forPromptAlongside(primary),
     )
 
     fun backupAlternatives(upTo: List<Message> = messages): Map<Int, List<String>> =
@@ -218,7 +222,7 @@ internal data class TavernState(
         nextReplyCharacter?.takeIf { it.chatId == active?.conversation?.id }?.snapshot
     val nextReplySnapshot: ReplyCharacterCard? get() = temporaryReplySnapshot ?: active?.preferredReplySnapshot
     val nextSpeaker: CharacterCard? get() = nextReplySnapshot?.card
-    fun replySnapshotFor(action: ChatPreviewAction): ReplyCharacterCard? {
+    fun replySnapshotFor(action: ChatPreviewAction, draft: String = this.draft): ReplyCharacterCard? {
         val chat = active ?: return null
         val unanswered = chat.messages.lastOrNull()?.takeIf { it.role == "user" && !it.excludedFromContext }?.content
         return temporaryReplySnapshot ?: chat.speakerMentions.targetFor(action, draft, unanswered) ?: chat.preferredReplySnapshot
@@ -2292,6 +2296,19 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         withContext(Dispatchers.IO) {
             CharacterCards.read(requireNotNull(storage.dao.replyCharacter(chatId, cardId)))
         }
+
+    fun worldBookTrial(snapshot: TavernState, line: String, edit: WorldBookTrialEdit?): WorldBookTrial {
+        val chat = requireNotNull(snapshot.active)
+        val book = edit as? WorldBookTrialEdit.Book
+        val primary = if (book != null) book.primary(chat.worldInfo, app.getString(R.string.world_info)) else chat.worldInfo
+        val books = book?.attachments(chat.additionalWorldBooks) ?: chat.additionalWorldBooks
+        val card = if (edit is WorldBookTrialEdit.Embedded) {
+            val original = requireNotNull(readCardBytes(chat.conversation))
+            CharacterCards.read(CharacterCards.applyLoreEdit(original, edit.edit))
+        } else chat.card
+        val speaker = snapshot.replySnapshotFor(ChatPreviewAction.Send, line)?.card
+        return chat.prompt(primary, books, card).worldBookTrial(chat.messages.map(Message::toTurn), line, speaker)
+    }
 
     suspend fun requestPreview(state: TavernState, action: ChatPreviewAction): ChatRequestPreview {
         val chat = requireNotNull(state.active)

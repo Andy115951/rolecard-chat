@@ -285,7 +285,7 @@ object SillyTavernBackup {
         private val ensureActive: () -> Unit,
     ) {
         private val admitted = hashSetOf<String>()
-        private val cache = object : LinkedHashMap<String, ChatImage?>(32, 0.75f, true) {
+        private val cache: MutableMap<String, ChatImage?> = object : LinkedHashMap<String, ChatImage?>(32, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ChatImage?>): Boolean = size > 32
         }
 

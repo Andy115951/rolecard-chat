@@ -9,6 +9,42 @@ import java.io.ByteArrayOutputStream
 
 class WorldInfoBudgetTest {
     @Test
+    fun trialReportsTheSameIncludedEntriesAsPreviewAndExplainsExclusions() {
+        val world = WorldInfo.read("""
+            {"nicecard_settings":{"token_budget":3,"recursive_scanning":true},"entries":{
+              "0":{"comment":"Signal","key":["gate"],"content":"Bell","order":100},
+              "1":{"comment":"Long entry","key":["gate"],"content":"A beacon shines on the fictional shore.","order":200},
+              "2":{"comment":"Locked crossing","key":["gate"],"keysecondary":["pass"],"selective":true,"content":"Closed"},
+              "3":{"comment":"Far shore","key":["shore"],"content":"Sand"},
+              "4":{"comment":"Bell tower","key":["Bell"],"content":"Map"},
+              "5":{"comment":"Rare signal","key":["gate"],"content":"Star","probability":0,"useProbability":true}
+            }}
+        """.trimIndent().encodeToByteArray(), "Fictional coast")
+        val attached = WorldInfo.read("""
+            {"entries":{"0":{"comment":"Tide chart","key":["gate"],"content":"Low tide"}}}
+        """.trimIndent().encodeToByteArray(), "Fictional tides")
+        val prompt = ChatPrompt(
+            null, "", world.lore, "", "", HistoryLength.Standard, "",
+            worldInfoName = world.name, additionalWorldBooks = listOf(NamedLoreBook(attached.name, attached.lore)),
+        )
+        val history = listOf(ChatTurn("user", "The shore is quiet.", excludedFromContext = true))
+        val preview = prompt.preview(history, "gate")
+        val trial = prompt.worldBookTrial(history, "gate")
+        val rows = trial.entries.associateBy(LoreTrialEntry::title)
+        assertEquals(
+            preview.worldInfo.orEmpty().map { it.title to it.activation }.toSet(),
+            trial.entries.mapNotNull { row -> row.activation?.let { row.title to it } }.toSet(),
+        )
+        assertEquals(LoreActivation.Recursive, rows.getValue("Bell tower").activation)
+        assertEquals(LoreTrialExclusion.Budget, rows.getValue("Long entry").exclusion)
+        assertEquals(LoreTrialExclusion.Secondary, rows.getValue("Locked crossing").exclusion)
+        assertEquals(LoreTrialExclusion.NoKeyword, rows.getValue("Far shore").exclusion)
+        assertEquals(LoreTrialExclusion.Chance, rows.getValue("Rare signal").exclusion)
+        assertEquals("Fictional coast", rows.getValue("Signal").bookName)
+        assertEquals("Fictional tides", rows.getValue("Tide chart").bookName)
+    }
+
+    @Test
     fun skipsWholeEntriesAndKeepsTheirTextOutOfRecursionAndReplyTimers() {
         val world = WorldInfo.read("""
             {"nicecard_settings":{"token_budget":4,"recursive_scanning":true},"entries":{

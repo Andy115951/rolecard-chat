@@ -53,6 +53,7 @@ import app.nicecard.tavern.LoreSource
 import app.nicecard.tavern.LoreSpeakerFilter
 import app.nicecard.tavern.LoreSpeakerMode
 import app.nicecard.tavern.LoreTiming
+import app.nicecard.tavern.WorldBookTrialEdit
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.WorldInfoEntry
 import app.nicecard.tavern.WorldInfoEntryDetails
@@ -270,6 +271,7 @@ internal fun WorldInfoDialog(
     remove: () -> Unit,
     close: () -> Unit,
     embedded: EmbeddedWorldInfoControls? = null,
+    trial: WorldBookTrialControls,
 ) {
     var selectedAttachment by rememberSaveable { mutableStateOf<String?>(null) }
     val attached = attachedBooks.firstOrNull { it.name == selectedAttachment }
@@ -284,8 +286,13 @@ internal fun WorldInfoDialog(
     var choosingSource by rememberSaveable { mutableStateOf(false) }
     var choosingSavedBook by rememberSaveable { mutableStateOf(false) }
     var viewingEmbedded by rememberSaveable { mutableStateOf(false) }
+    var trying by rememberSaveable { mutableStateOf(false) }
+    if (trying) {
+        WorldBookTrialDialog(trial) { trying = false }
+        return
+    }
     if (viewingEmbedded && embedded != null) {
-        EmbeddedWorldInfoDialog(embedded, labels, saving) { viewingEmbedded = false }
+        EmbeddedWorldInfoDialog(embedded, labels, saving, trial = trial) { viewingEmbedded = false }
         return
     }
     if (choosingSource) {
@@ -326,6 +333,8 @@ internal fun WorldInfoDialog(
             onDismiss = { editing = false },
             onSave = { details -> saveEntry(entryId, details, attachedName, finish) },
             onRemove = { id -> removeEntry(id, attachedName, finish) },
+            trial = trial,
+            trialEdit = { details -> WorldBookTrialEdit.Book(attachedName, entryId, details) },
         )
         return
     }
@@ -368,6 +377,13 @@ internal fun WorldInfoDialog(
                     if (world?.limited == true) Text(labels.limited, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (world?.canAddEntry == false) Text(labels.atLimit, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (world != null || attachedBooks.isNotEmpty() || embedded != null) {
+                            TextButton(
+                                onClick = { trying = true },
+                                enabled = !saving,
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) { Text(trial.labels.title) }
+                        }
                         TextButton(
                             onClick = { entryId = null; editing = true },
                             enabled = !saving && world?.canAddEntry != false,
@@ -537,6 +553,8 @@ internal fun WorldInfoEntryDialog(
     onSave: (WorldInfoEntryDetails) -> Unit,
     onRemove: ((String) -> Unit)? = null,
     defaultKeyFormat: LoreKeyFormat = LoreKeyFormat.SillyTavern,
+    trial: WorldBookTrialControls? = null,
+    trialEdit: ((WorldInfoEntryDetails) -> WorldBookTrialEdit)? = null,
 ) {
     val initial = entry?.details
     val keyFormat = initial?.keyFormat ?: defaultKeyFormat
@@ -654,7 +672,9 @@ internal fun WorldInfoEntryDialog(
         invalidActions, invalidScanDepth, invalidRecursionDelay, invalidActivationDelay,
         invalidPrimaryRegex, invalidSecondaryRegex, selection.hasErrors,
     ).any { it }
-    val valid = updated != initial && !hasFieldErrors && updated.validFor(initial)
+    val validForTrial = !hasFieldErrors && updated.validFor(initial)
+    val valid = updated != initial && validForTrial
+    var trying by rememberSaveable(entry?.id) { mutableStateOf(false) }
     val missingKeywords = enabled && !alwaysOn && keys.none(keyFormat::hasText)
     val keywordHint = when (keyFormat) {
         LoreKeyFormat.Literal -> labels.keywordHint
@@ -697,6 +717,10 @@ internal fun WorldInfoEntryDialog(
                 if (!rawRegex) WorldInfoToggle(labels.alwaysOn, alwaysOn, !saving) { alwaysOn = it }
                 WorldInfoToggle(labels.enabled, enabled, !saving) { enabled = it }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TrialEntryButton(trial?.labels?.title, !saving && validForTrial) {
+                        focus.clearFocus()
+                        trying = true
+                    }
                     TextButton(
                         onClick = { focus.clearFocus(); showMatching = !showMatching },
                         enabled = !saving && (!showMatching || !invalidScanDepth && !invalidSecondary && !invalidSecondaryRegex),
@@ -837,6 +861,18 @@ internal fun WorldInfoEntryDialog(
             TextButton(onClick = onDismiss, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.cancel) }
         },
     )
+    if (trying && trial != null && trialEdit != null) {
+        WorldBookTrialDialog(trial, trialEdit(updated)) { trying = false }
+    }
+}
+
+@Composable
+private fun TrialEntryButton(title: String?, enabled: Boolean, open: () -> Unit) {
+    if (title != null) TextButton(
+        onClick = open,
+        enabled = enabled,
+        modifier = Modifier.heightIn(min = 48.dp),
+    ) { Text(title) }
 }
 
 @Composable

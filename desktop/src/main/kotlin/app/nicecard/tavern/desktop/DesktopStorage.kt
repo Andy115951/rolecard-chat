@@ -93,18 +93,22 @@ internal data class DesktopSession(
 
     val speakerMentions by lazy { SpeakerMentions(savedReplyCharacters) }
 
-    fun prompt() = ChatPrompt(
-        card = card,
+    fun prompt(
+        primary: WorldInfo? = backup.worldInfo,
+        attachments: List<WorldInfo> = backup.additionalWorldBooks,
+        promptCard: CharacterCard? = card,
+    ) = ChatPrompt(
+        card = promptCard,
         userName = backup.userName,
-        worldInfo = backup.worldInfo?.lore,
-        worldInfoName = backup.worldInfo?.name,
+        worldInfo = primary?.lore,
+        worldInfoName = primary?.name,
         memory = backup.memory,
         userPersona = backup.userPersona,
         historyLength = backup.generationSettings.historyLength,
         replyInstructions = backup.replyInstructions,
         authorNote = backup.authorNote,
         promptOverrides = backup.promptOverrides,
-        additionalWorldBooks = backup.additionalWorldBooks.forPromptAlongside(backup.worldInfo),
+        additionalWorldBooks = attachments.forPromptAlongside(primary),
     )
 }
 

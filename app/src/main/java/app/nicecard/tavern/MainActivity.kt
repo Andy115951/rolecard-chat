@@ -253,6 +253,8 @@ import app.nicecard.tavern.ui.EditChatLabelDialog
 import app.nicecard.tavern.ui.OpeningTemplateLabels
 import app.nicecard.tavern.ui.OpeningTemplatesDialog
 import app.nicecard.tavern.ui.SavedConnections
+import app.nicecard.tavern.ui.WorldBookTrialControls
+import app.nicecard.tavern.ui.WorldBookTrialLabels
 import app.nicecard.tavern.ui.WorldInfoDialog
 import app.nicecard.tavern.ui.SavedWorldBookControls
 import app.nicecard.tavern.ui.SavedWorldBookLabels
@@ -1843,6 +1845,7 @@ private fun ConversationScreen(
     var showCardDetails by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var editingCharacter by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var worldInfoOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var worldTrialLine by rememberSaveable(chat.conversation.id) { mutableStateOf("") }
     var memoryOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var memoryMessageIds by rememberSaveable(chat.conversation.id) { mutableStateOf(arrayListOf<Long>()) }
     var chapterMemoryDraft by rememberSaveable(chat.conversation.id) { mutableStateOf<String?>(null) }
@@ -3156,6 +3159,14 @@ private fun ConversationScreen(
         ),
     )
     if (worldInfoOpen) WorldInfoDialog(
+        trial = WorldBookTrialControls(
+            labels = worldBookTrialLabels(),
+            line = worldTrialLine,
+            changeLine = { worldTrialLine = it },
+            run = { line, edit -> tavern.worldBookTrial(state, line, edit) },
+            viewport = Modifier.windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ),
         primaryWorld = chat.worldInfo,
         labels = worldInfoLabels(),
         saving = state.working,
@@ -3519,6 +3530,49 @@ private fun authorNoteLabels(): AuthorNoteLabels {
         roleName = { context.getString(it.labelResource()) },
         save = stringResource(R.string.save_chat_title),
         cancel = stringResource(R.string.cancel),
+    )
+}
+
+@Composable
+private fun worldBookTrialLabels(): WorldBookTrialLabels {
+    val context = LocalContext.current
+    return WorldBookTrialLabels(
+        title = stringResource(R.string.world_trial_title),
+        line = stringResource(R.string.world_trial_line),
+        run = stringResource(R.string.world_trial_run),
+        running = stringResource(R.string.world_trial_running),
+        useDraft = stringResource(R.string.world_trial_use_draft),
+        error = stringResource(R.string.world_trial_error),
+        empty = stringResource(R.string.world_trial_empty),
+        unnamed = stringResource(R.string.world_trial_unnamed),
+        worldBook = stringResource(R.string.world_trial_world_book),
+        characterBook = stringResource(R.string.world_trial_character_book),
+        back = stringResource(R.string.world_trial_back),
+        hideUnmatched = stringResource(R.string.world_trial_hide_unmatched),
+        speaker = { speak -> context.getString(R.string.world_trial_speaker, speak) },
+        tally = { matches, count -> context.getString(R.string.world_trial_tally, matches, count) },
+        showUnmatched = { count -> context.getString(R.string.world_trial_show_unmatched, count) },
+        activation = { activation -> when (activation) {
+            LoreActivation.Always -> context.getString(R.string.world_trial_activation_always)
+            LoreActivation.Keyword -> context.getString(R.string.world_trial_activation_keyword)
+            LoreActivation.Recursive -> context.getString(R.string.world_trial_activation_recursive)
+            LoreActivation.Sticky -> context.getString(R.string.world_trial_activation_sticky)
+        } },
+        exclusion = { exclusion -> when (exclusion) {
+            LoreTrialExclusion.NoKeyword -> context.getString(R.string.world_trial_exclusion_no_keyword)
+            LoreTrialExclusion.Secondary -> context.getString(R.string.world_trial_exclusion_secondary)
+            LoreTrialExclusion.MatcherUnavailable -> context.getString(R.string.world_trial_exclusion_matcher_unavailable)
+            LoreTrialExclusion.ActivationDelay -> context.getString(R.string.world_trial_exclusion_activation_delay)
+            LoreTrialExclusion.Speaker -> context.getString(R.string.world_trial_exclusion_speaker)
+            LoreTrialExclusion.Generation -> context.getString(R.string.world_trial_exclusion_generation)
+            LoreTrialExclusion.AuthorNote -> context.getString(R.string.world_trial_exclusion_author_note)
+            LoreTrialExclusion.Cooldown -> context.getString(R.string.world_trial_exclusion_cooldown)
+            LoreTrialExclusion.Recursion -> context.getString(R.string.world_trial_exclusion_recursion)
+            LoreTrialExclusion.Group -> context.getString(R.string.world_trial_exclusion_group)
+            LoreTrialExclusion.Chance -> context.getString(R.string.world_trial_exclusion_chance)
+            LoreTrialExclusion.Budget -> context.getString(R.string.world_trial_exclusion_budget)
+            LoreTrialExclusion.Placement -> context.getString(R.string.world_trial_exclusion_placement)
+        } },
     )
 }
 

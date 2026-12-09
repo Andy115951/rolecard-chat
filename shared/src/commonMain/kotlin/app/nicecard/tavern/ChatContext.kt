@@ -154,6 +154,19 @@ data class LoreEntry(
 
 enum class LoreActivation { Always, Keyword, Recursive, Sticky }
 
+enum class LoreTrialExclusion {
+    NoKeyword, Secondary, MatcherUnavailable, ActivationDelay, Speaker, Generation, AuthorNote,
+    Cooldown, Recursion, Group, Chance, Budget, Placement,
+}
+
+data class LoreTrialEntry(
+    val title: String,
+    val fromCard: Boolean,
+    val bookName: String?,
+    val activation: LoreActivation?,
+    val exclusion: LoreTrialExclusion?,
+)
+
 data class IncludedLore(val title: String, val fromCard: Boolean, val activation: LoreActivation, val bookName: String? = null)
 
 sealed interface LorePosition {
@@ -248,16 +261,13 @@ private class LoreMatch(
     var recursive = false
 
     fun included(): IncludedLore {
-        val title = cleanConversationTitle(entry.title).ifBlank {
-            entry.keywords.firstOrNull()?.let(::cleanConversationTitle).orEmpty()
-        }
         val activation = when {
             sticky -> LoreActivation.Sticky
             recursive -> LoreActivation.Recursive
             entry.alwaysOn -> LoreActivation.Always
             else -> LoreActivation.Keyword
         }
-        return IncludedLore(title, source.fromCard, activation, source.name)
+        return IncludedLore(entry.displayLoreTitle(), source.fromCard, activation, source.name)
     }
 
     private var incomplete = false
@@ -274,6 +284,13 @@ private class LoreMatch(
 
     val active: Boolean
         get() = sticky || entry.alwaysOn || !incomplete && primaryFound && secondaryMatches()
+
+    fun unmatchedReason(): LoreTrialExclusion = when {
+        incomplete -> LoreTrialExclusion.MatcherUnavailable
+        !entry.alwaysOn && !primaryFound -> LoreTrialExclusion.NoKeyword
+        !entry.alwaysOn && !secondaryMatches() -> LoreTrialExclusion.Secondary
+        else -> LoreTrialExclusion.Recursion
+    }
 
     private fun keyMatcher(key: String): (String) -> Boolean {
         val pattern = entry.keyFormat.regexSource(key, entry.caseSensitive)
@@ -316,6 +333,43 @@ private class LoreMatch(
     }
 }
 
+private fun LoreEntry.displayLoreTitle(): String = cleanConversationTitle(title).ifBlank {
+    keywords.firstOrNull()?.let(::cleanConversationTitle).orEmpty()
+}
+
+private class LoreTrialScan(private val primaryBookName: String?) {
+    private val results: MutableMap<Pair<LoreBookSource, Int>, LoreTrialEntry> = linkedMapOf()
+
+    private fun sourceName(source: LoreBookSource) = source.name ?: primaryBookName.takeUnless { source.fromCard }
+
+    private fun excludedEntry(entry: LoreEntry, source: LoreBookSource, reason: LoreTrialExclusion) =
+        LoreTrialEntry(entry.displayLoreTitle(), source.fromCard, sourceName(source), null, reason)
+
+    fun reject(entry: LoreEntry, source: LoreBookSource, index: Int, reason: LoreTrialExclusion) {
+        results[source to index] = excludedEntry(entry, source, reason)
+    }
+
+    fun reject(match: LoreMatch, reason: LoreTrialExclusion) =
+        reject(match.entry, match.source, match.indexInBook, reason)
+
+    fun finishUnmatched(matches: List<LoreMatch>) {
+        for (match in matches) {
+            results.getOrPut(match.source to match.indexInBook) {
+                excludedEntry(match.entry, match.source, match.unmatchedReason())
+            }
+        }
+    }
+
+    fun include(match: LoreMatch) {
+        val included = match.included()
+        results[match.source to match.indexInBook] = LoreTrialEntry(
+            included.title, included.fromCard, sourceName(match.source), included.activation, null,
+        )
+    }
+
+    fun entries(): List<LoreTrialEntry> = results.values.toList()
+}
+
 private fun containsLoreKey(text: String, key: String, caseSensitive: Boolean, wholeWords: Boolean): Boolean {
     if (key.isEmpty()) return false
     if (!wholeWords || key.any(Char::isWhitespace)) return text.contains(key, ignoreCase = !caseSensitive)
@@ -341,6 +395,7 @@ private class LoreScan(
     private val macros: CardMacros,
     val generation: ChatGeneration,
     val authorNoteActive: Boolean,
+    val trial: LoreTrialScan?,
 ) {
     var skippedByBudget = 0
         private set
@@ -454,16 +509,26 @@ private class LoreBookSource(book: LoreBook, val fromCard: Boolean, val name: St
 private fun LoreBook.scan(context: LoreScan, fromCard: Boolean, name: String? = null): LoreBookScan {
     val source = LoreBookSource(this, fromCard, name)
     val matches = entries.mapIndexedNotNull { index, entry ->
-        if (entry.content.isBlank() || entry.activationDelay > context.messageCount) return@mapIndexedNotNull null
-        if (!context.matchesSpeaker(entry)) return@mapIndexedNotNull null
-        if (entry.generationTriggers.isNotEmpty() && context.generation.loreTrigger !in entry.generationTriggers) {
+        if (entry.content.isBlank()) return@mapIndexedNotNull null
+        val blocked = when {
+            entry.activationDelay > context.messageCount -> LoreTrialExclusion.ActivationDelay
+            !context.matchesSpeaker(entry) -> LoreTrialExclusion.Speaker
+            entry.generationTriggers.isNotEmpty() && context.generation.loreTrigger !in entry.generationTriggers ->
+                LoreTrialExclusion.Generation
+            !context.authorNoteActive &&
+                (entry.position == LorePosition.BeforeAuthorNote || entry.position == LorePosition.AfterAuthorNote) ->
+                LoreTrialExclusion.AuthorNote
+            else -> null
+        }
+        if (blocked != null) {
+            context.trial?.reject(entry, source, index, blocked)
             return@mapIndexedNotNull null
         }
-        if (!context.authorNoteActive &&
-            (entry.position == LorePosition.BeforeAuthorNote || entry.position == LorePosition.AfterAuthorNote)
-        ) return@mapIndexedNotNull null
         val timing = context.timingOf(entry)
-        if (timing == ActiveLoreTiming.Cooldown) return@mapIndexedNotNull null
+        if (timing == ActiveLoreTiming.Cooldown) {
+            context.trial?.reject(entry, source, index, LoreTrialExclusion.Cooldown)
+            return@mapIndexedNotNull null
+        }
         val depth = entry.scanDepth ?: scanDepth
         LoreMatch(entry, source, index, timing == ActiveLoreTiming.Sticky, context).apply {
             if (!sticky && depth > 0 && (!entry.alwaysOn || entry.inclusion.groups.isNotEmpty())) {
@@ -536,8 +601,9 @@ private fun activeLore(
         current = activateLoreMatches(next, usedGroups, context)
         activated.addAll(current)
     }
-    return (listOfNotNull(embedded, primary) + additional).flatMap(LoreBookScan::matches)
-        .filter { it in activated }.sortedBy { it.entry.order }
+    val matches = (listOfNotNull(embedded, primary) + additional).flatMap(LoreBookScan::matches)
+    context.trial?.finishUnmatched(matches)
+    return matches.filter { it in activated }.sortedBy { it.entry.order }
 }
 
 private fun activateLoreMatches(
@@ -583,12 +649,24 @@ private fun activateLoreMatches(
     }
     // A failed roll rules out the winner for this pass. Later recursion can still use its groups.
     val withinBudget = matches.asSequence()
-        .filter { it in winners && context.passesChance(it) }
+        .filter { match ->
+            val exclusion = when {
+                match !in winners -> LoreTrialExclusion.Group
+                !context.passesChance(match) -> LoreTrialExclusion.Chance
+                else -> null
+            }
+            if (exclusion != null) context.trial?.reject(match, exclusion)
+            exclusion == null
+        }
         .sortedWith(compareByDescending<LoreMatch> { it.sticky }
             .thenByDescending { it.entry.alwaysOn }
             .thenByDescending { it.entry.budgetPriority ?: it.entry.order }
             .thenByDescending { it.entry.order })
-        .filter(context::fitsBudget)
+        .filter { match ->
+            val fits = context.fitsBudget(match)
+            context.trial?.reject(match, if (fits) LoreTrialExclusion.Placement else LoreTrialExclusion.Budget)
+            fits
+        }
         .toSet()
     val activated = matches.filter { it in withinBudget }
     activated.forEach { usedGroups.addAll(it.entry.inclusion.groups) }
@@ -792,6 +870,8 @@ fun chatContext(
     onTimedLoreActivated: ((String) -> Unit)? = null,
     onLoreBudgetSkipped: ((Int) -> Unit)? = null,
     additionalWorldBooks: List<NamedLoreBook> = emptyList(),
+    onLoreTrial: ((List<LoreTrialEntry>) -> Unit)? = null,
+    primaryLoreName: String? = null,
 ): List<ChatTurn> {
     val (recent, shortenedFirst) = recentHistory(history, historyLength.characters)
     val eligibleMessageCount = history.count(ChatTurn::includedInModelHistory)
@@ -820,13 +900,16 @@ fun chatContext(
     val noteText = authorNote?.takeIf { it.appliesTo(history) }?.let {
         macros.render(it.content.trim(), AuthorNote.MAX_CONTENT).trim().takeIf(String::isNotEmpty)
     }
+    val trial = onLoreTrial?.let { LoreTrialScan(primaryLoreName) }
     val scan = LoreScan(
         recent, history, eligibleMessageCount, card, macros, generation,
         authorNoteActive = noteText != null,
+        trial = trial,
     )
     val activeLore = activeLore(scan, worldInfo, additionalWorldBooks, card)
     onLoreBudgetSkipped?.invoke(scan.skippedByBudget)
     val recordLore: (LoreMatch) -> Unit = { match ->
+        trial?.include(match)
         onLoreIncluded?.invoke(match.included())
         val timedKey = match.entry.timingKey
         if (!match.sticky && timedKey != null) onTimedLoreActivated?.invoke(timedKey)
@@ -915,6 +998,7 @@ fun chatContext(
     val followUp = if (replyAction == null && instructions.isEmpty() && notes.any { it.depth == 0 } &&
         generation != ChatGeneration.Continue && recent.lastOrNull()?.role == "user" && context.last().role != "user"
     ) ChatTurn("user", "Respond to the latest user message.") else replyAction
+    if (trial != null) onLoreTrial(trial.entries())
     return context.withReplyInstructions(instructions, followUp)
 }
 
