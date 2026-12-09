@@ -120,10 +120,11 @@ internal data class PendingSend(
 )
 
 internal data class PendingLibraryRestore(
-    val uri: Uri,
+    val uri: Uri?,
     val filename: String?,
     val overview: LibraryBackupOverview,
     val migration: PreparedSillyTavernBackup? = null,
+    val localVersion: LocalBackupVersion? = null,
 )
 
 internal data class ChatReplyFeedback(
@@ -238,6 +239,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     private val savedCharacters = storage.savedCharacters
     private val savedUserRoles = storage.savedUserRoles
     private val connections = ConnectionStore(app)
+    val localBackups = AndroidBackups.get(app)
     private val modelClient = ModelClient()
     private val cardDownloads = CardDownloadClient()
     private val mutable = MutableStateFlow(TavernState())
@@ -248,6 +250,16 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     private val migrationCache = File(app.cacheDir, "silly-tavern-imports")
 
     init {
+        viewModelScope.launch {
+            try {
+                val enabled = localBackups.refresh().enabled
+                AndroidBackups.schedule(app, enabled)
+                if (enabled) localBackups.create()
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                setError(R.string.error_local_backup)
+            }
+        }
         viewModelScope.launch {
             storage.draftWriteFailures.collect {
                 mutable.update { it.copy(fileNotice = R.string.error_chat_draft) }
@@ -943,6 +955,26 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         super.onCleared()
     }
 
+    fun setLocalBackupsEnabled(enabled: Boolean) = work(R.string.error_local_backup) {
+        localBackups.setEnabled(enabled)
+        try {
+            AndroidBackups.schedule(app, enabled)
+        } catch (failure: Exception) {
+            localBackups.setEnabled(!enabled)
+            throw failure
+        }
+        if (enabled) localBackups.create()
+    }
+
+    fun createLocalBackup() = work(R.string.error_local_backup) { localBackups.create(force = true) }
+
+    fun previewLocalBackup(version: LocalBackupVersion, label: String, onPreview: () -> Unit) =
+        work(R.string.error_local_backup) {
+            val overview = withContext(Dispatchers.IO) { localBackups.open(version).use(ChatLibrary::readOverview) }
+            setLibraryRestore(PendingLibraryRestore(null, label, overview, localVersion = version))
+            onPreview()
+        }
+
     fun confirmLibraryRestore() {
         if (!ui.value.canModifyChats) return
         val preview = ui.value.libraryRestore ?: return
@@ -951,8 +983,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         viewModelScope.launch {
             try {
                 val restoredIds = withContext(Dispatchers.IO) {
-                    val source = preview.migration?.file?.inputStream() ?: openHistory(preview.uri)
-                    source.use { storage.restoreLibrary(it, preview.overview, task) }
+                    val source = preview.localVersion?.let(localBackups::open)
+                        ?: preview.migration?.file?.inputStream() ?: openHistory(requireNotNull(preview.uri))
+                    source.use { storage.restoreLibrary(it, preview.overview, task, verifySourceEnd = preview.localVersion != null) }
                 }
                 finishLibraryRestore(preview, restoredIds)
             } catch (_: LibraryRestoreCancelled) {
@@ -1044,33 +1077,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     }
 
     fun exportLibrary(uri: Uri, chatIds: Set<String>?, includeDrafts: Boolean = false) = exportWork(R.string.backup_exported) {
-        val allConversations = storage.dao.conversations()
-        val conversations = if (chatIds == null) allConversations else {
-            allConversations.filter { it.id in chatIds }.also { require(it.isNotEmpty() && it.size == chatIds.size) }
-        }
-        val positions = conversations.mapIndexed { index, conversation -> conversation.id to index }.toMap()
-        val index = conversations.map {
-            LibraryChat(it.updatedAt, it.isArchived, it.isPinned, it.branchSourceId?.let(positions::get), it.chatGroup)
-        }
-        val cards = if (chatIds == null) savedCharacters.ids() else emptyList()
         val staged = File.createTempFile("nicecard-library-", ".zip", app.cacheDir)
         try {
-            val roles = if (chatIds == null) savedUserRoles.load() else UserRoleLibrary()
-            val presets = if (chatIds == null) storage.savedGenerationPresets.load() else emptyList()
-            val books = if (chatIds == null) storage.savedWorldBooks.load() else emptyList()
-            val phrases = if (chatIds == null) storage.savedQuickPhrases.load() else emptyList()
-            ChatLibrary.write(
-                staged.outputStream(), index,
-                savedCardCount = cards.size,
-                cardAt = { savedCharacters.read(cards[it]) },
-                userRoleLibrary = roles,
-                generationPresets = presets,
-                savedWorldBooks = books,
-                quickPhrases = phrases,
-                favoriteCardPositions = cards.indices.filterTo(mutableSetOf()) { savedCharacters.isFavorite(cards[it]) },
-            ) { position ->
-                backupForExport(conversations[position], includeDrafts)
-            }
+            staged.outputStream().use { require(storage.writeLibrary(it, chatIds, includeDrafts)) }
             requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).use { destination ->
                 staged.inputStream().use { it.copyTo(destination) }
             }
@@ -1079,38 +1088,16 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
-    private fun readCardBytes(conversation: Conversation): ByteArray? =
-        if (conversation.isPlain) null else storage.originalCard(conversation).inputStream().use {
-            it.readBounded(CharacterCards.MAX_FILE_BYTES)
-        }
+    private fun readCardBytes(conversation: Conversation) = storage.readCardBytes(conversation)
 
-    private suspend fun readBackup(conversation: Conversation, originalCard: ByteArray? = readCardBytes(conversation)): ChatBackup =
-        readChat(conversation, null).toBackup(originalCard)
+    private suspend fun readBackup(conversation: Conversation, originalCard: ByteArray? = readCardBytes(conversation)) =
+        storage.readBackup(conversation, originalCard)
 
     private suspend fun ActiveChat.toBackup(
         originalCard: ByteArray?,
         title: String? = conversation.title,
         included: List<Message> = messages,
-    ): ChatBackup {
-        val savedCards = savedReplyCharacters.associate { it.id to it.metadata }
-        val backup = ChatBackup(
-            originalCard, included.map(Message::toTurn), backupAlternatives(included), title,
-            conversation.userName, worldInfo, conversation.memory, conversation.userPersona,
-            conversation.generationSettings(), backupAlternativeSpeakers(included),
-            replyInstructions = conversation.replyInstructions,
-            alternativeCharacterIds = backupAlternativeCharacterIds(included),
-            preferredReplyCharacterId = conversation.preferredReplyCharacterId,
-            savedReplyCharacterIds = savedCards.keys,
-            replyRoundOrder = validReplyRoundOrder(replyRoundOrder, savedCards.keys, originalCard != null),
-            authorNote = authorNote,
-            promptOverrides = promptOverrides,
-            additionalWorldBooks = additionalWorldBooks,
-        )
-        val cards = backup.usedReplyCharacterIds().associateWith { id ->
-            savedCards[id] ?: requireNotNull(storage.dao.replyCharacter(conversation.id, id))
-        }
-        return backup.copy(replyCharacterCards = cards)
-    }
+    ) = storage.toBackup(this, originalCard, title, included)
 
     fun dismissNotice() = mutable.update { it.copy(notice = null) }
 
@@ -1195,17 +1182,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         } else current
     }
 
-    private suspend fun readChat(conversation: Conversation, card: CharacterCard?): ActiveChat =
-        ActiveChat(
-            conversation, card, storage.dao.messages(conversation.id), storage.variants(conversation.id),
-            storage.worldInfo(conversation.id),
-            readingPosition = storage.loadReadingPosition(conversation.id),
-            preferredReplySnapshot = conversation.preferredReplyCharacterId?.let { id ->
-                ReplyCharacterCard.from(requireNotNull(storage.dao.replyCharacter(conversation.id, id)))
-            },
-            savedReplyCharacters = storage.dao.savedReplyCharacters(conversation.id).map(ReplyCharacterCard::from),
-            additionalWorldBooks = storage.additionalWorldBooks(conversation.id),
-        )
+    private suspend fun readChat(conversation: Conversation, card: CharacterCard?) = storage.readChat(conversation, card)
 
     fun renameConversation(value: String, conversation: Conversation? = ui.value.active?.conversation) {
         conversation ?: return

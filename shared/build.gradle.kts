@@ -12,6 +12,7 @@ kotlin {
             api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
             implementation("com.google.re2j:re2j:1.8")
             implementation("org.commonmark:commonmark:0.33.0")
+            compileOnly("com.google.crypto.tink:tink:1.24.0")
             compileOnly("org.json:json:20250517")
         }
     }

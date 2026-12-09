@@ -182,6 +182,9 @@ import app.nicecard.tavern.ui.BackgroundLibraryRestore
 import app.nicecard.tavern.ui.FileProgressLabel
 import app.nicecard.tavern.ui.LibraryExportLabels
 import app.nicecard.tavern.ui.LibraryRestoreDialog
+import app.nicecard.tavern.ui.LocalBackupDialog
+import app.nicecard.tavern.ui.LocalBackupLabels
+import app.nicecard.tavern.LOCAL_BACKUP_RETENTION
 import app.nicecard.tavern.ui.LibraryRestoreLabels
 import app.nicecard.tavern.ui.ChatOption
 import app.nicecard.tavern.ui.ChatOptionsMenu
@@ -301,6 +304,7 @@ import app.nicecard.tavern.ui.WorldInfoSpeakerLabels
 import app.nicecard.tavern.ui.WorldInfoSettingsLabels
 import app.nicecard.tavern.ui.WorldInfoSourceLabels
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.awt.Desktop
@@ -328,6 +332,12 @@ fun main() = application {
     }
     val reading = remember(storage) { storage.loadReadingPreferences() }
     val tavern = remember(storage) { DesktopTavern(scope, storage, MacConnectionStore()) }
+    LaunchedEffect(tavern) {
+        while (true) {
+            tavern.checkLocalBackups()
+            delay(15 * 60 * 1000L)
+        }
+    }
     DisposableEffect(tavern) {
         val desktop = if (Desktop.isDesktopSupported()) Desktop.getDesktop() else null
         val quitEvents = desktop?.takeIf { it.isSupported(Desktop.Action.APP_QUIT_HANDLER) }
@@ -450,6 +460,7 @@ private fun TavernWindow(
         tavern.chooseGroupOpeningSettings(null)
     }
     var libraryExportOpen by remember { mutableStateOf(false) }
+    var localBackupsOpen by remember { mutableStateOf(false) }
     var batchArchiveDestination by remember { mutableStateOf<Boolean?>(null) }
     var batchArchiveError by remember { mutableStateOf<String?>(null) }
     var showList by remember { mutableStateOf(true) }
@@ -598,6 +609,7 @@ private fun TavernWindow(
                 if (state.sessions.isEmpty()) exportLibrary(null) else libraryExportOpen = true
             })
         }
+        add(ConversationMenuAction(tr("Encrypted backups", "加密备份")) { localBackupsOpen = true })
         if (state.sessions.any { it.isArchived == archivedOnly }) {
             val title = if (archivedOnly) tr("Move chats to list", "批量移回") else tr("Archive chats", "批量归档")
             add(ConversationMenuAction(title) {
@@ -1098,6 +1110,16 @@ private fun TavernWindow(
             error = batchArchiveError ?: state.feedback?.takeIf { it == archiveSelectedError() },
         )
     }
+    if (localBackupsOpen) LocalBackupDialog(
+        backups = tavern.localBackups,
+        labels = localBackupLabels(),
+        canEdit = interactive,
+        error = state.feedback?.takeIf { it == localBackupError() },
+        setEnabled = { tavern.setLocalBackupsEnabled(it) },
+        create = { tavern.createLocalBackup() },
+        preview = { version, label -> tavern.previewLocalBackup(version, label) { localBackupsOpen = false } },
+        close = { localBackupsOpen = false },
+    )
     if (libraryExportOpen) {
         LibraryExportDialog(
             chats = remember(state.sessions) {
@@ -1142,7 +1164,7 @@ private fun TavernWindow(
     )
     state.libraryRestore?.takeUnless { state.libraryRestoreHidden }?.let { preview ->
         LibraryRestoreDialog(
-            filename = preview.path.fileName.toString(),
+            filename = preview.label ?: preview.path?.fileName?.toString(),
             overview = preview.overview,
             labels = LibraryRestoreLabels(
                 title = if (preview.migration == null) tr("Restore library backup", "恢复整库备份")
@@ -3725,6 +3747,23 @@ private fun authorNoteLabels() = AuthorNoteLabels(
     roleName = ::loreRoleLabel,
     save = tr("Save", "保存"),
     cancel = tr("Cancel", "取消"),
+)
+
+private fun localBackupLabels() = LocalBackupLabels(
+    title = tr("Encrypted backups", "加密备份"),
+    automatic = tr("Automatic backup", "自动备份"),
+    summary = tr(
+        "Back up chats, cards, and world books daily while RoleCard Tavern is open. Keep the latest $LOCAL_BACKUP_RETENTION versions on this Mac.",
+        "罗卡运行时每天备份会话、角色卡和世界书，在这台 Mac 上保留最近 $LOCAL_BACKUP_RETENTION 份。",
+    ),
+    history = tr("Backup history", "备份历史"),
+    empty = tr("No backups yet.", "还没有备份。"),
+    nothingToBackUp = tr("There’s nothing to back up yet.", "资料库还没有可备份的内容。"),
+    saving = tr("Saving encrypted backup…", "正在保存加密备份…"),
+    saved = tr("Encrypted backup saved.", "加密备份已保存。"),
+    error = localBackupError(),
+    backUpNow = tr("Back up now", "立即备份"),
+    close = tr("Close", "关闭"),
 )
 
 private fun worldBookTrialLabels() = WorldBookTrialLabels(

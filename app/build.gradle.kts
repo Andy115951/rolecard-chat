@@ -50,6 +50,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
     implementation("androidx.compose.material3:material3:1.4.0")
     implementation("androidx.room:room-runtime:2.8.4")
+    implementation("com.google.crypto.tink:tink-android:1.24.0")
     ksp("androidx.room:room-compiler:2.8.4")
 
     testImplementation("junit:junit:4.13.2")

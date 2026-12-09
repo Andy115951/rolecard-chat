@@ -20,6 +20,7 @@ import app.nicecard.tavern.ChatExports
 import app.nicecard.tavern.ChatLibrary
 import app.nicecard.tavern.GenerationSettings
 import app.nicecard.tavern.LibraryBackupOverview
+import app.nicecard.tavern.LocalBackups
 import app.nicecard.tavern.LibraryRestoreTask
 import app.nicecard.tavern.LibraryChat
 import app.nicecard.tavern.TranscriptExportLabels
@@ -113,6 +114,9 @@ internal data class DesktopSession(
 }
 
 internal class DesktopStorage(private val root: Path) {
+    val localBackups = LocalBackups(root.resolve("automatic-library-backups"), MacKeychainItem("automatic-library-backup")::getOrCreate) {
+        writeLibrary(it, draftFor = ::readDraft)
+    }
     val openingTemplates = SavedOpeningTemplates(root.resolve("opening-templates"))
     val savedGenerationPresets = SavedGenerationPresets(root.resolve("generation-presets.json"), ::publishedLibraries)
     val savedWorldBooks = SavedWorldBooks(root.resolve("world-books.json"), ::publishedLibraries)
@@ -458,6 +462,14 @@ internal class DesktopStorage(private val root: Path) {
         chatIds: Set<UUID>? = null,
         draftFor: ((UUID) -> ChatDraft?)? = null,
     ) {
+        writeAtomically(file) { output -> require(writeLibrary(output, chatIds, draftFor)) }
+    }
+
+    suspend fun writeLibrary(
+        output: OutputStream,
+        chatIds: Set<UUID>? = null,
+        draftFor: ((UUID) -> ChatDraft?)? = null,
+    ): Boolean {
         val allSessions = list()
         val sessions = if (chatIds == null) allSessions else {
             allSessions.filter { it.id in chatIds }.also { require(it.isNotEmpty() && it.size == chatIds.size) }
@@ -471,29 +483,32 @@ internal class DesktopStorage(private val root: Path) {
         val presets = if (chatIds == null) savedGenerationPresets.load() else emptyList()
         val books = if (chatIds == null) savedWorldBooks.load() else emptyList()
         val phrases = if (chatIds == null) savedQuickPhrases.load() else emptyList()
-        writeAtomically(file) { output ->
-            ChatLibrary.write(
-                output, index,
-                savedCardCount = cards.size,
-                cardAt = { savedCharacters.read(cards[it]) },
-                userRoleLibrary = roles,
-                generationPresets = presets,
-                savedWorldBooks = books,
-                quickPhrases = phrases,
-                favoriteCardPositions = cards.indices.filterTo(mutableSetOf()) { savedCharacters.isFavorite(cards[it]) },
-            ) { position ->
-                currentCoroutineContext().ensureActive()
-                val session = sessions[position]
-                val backup = readArchive(session.id).copy(title = session.title)
-                if (draftFor == null) backup else backup.withDraftForExport(draftFor(session.id))
-            }
+        if (index.isEmpty() && cards.isEmpty() && roles.roles.isEmpty() &&
+            presets.isEmpty() && books.isEmpty() && phrases.isEmpty()
+        ) return false
+        ChatLibrary.write(
+            output, index,
+            savedCardCount = cards.size,
+            cardAt = { savedCharacters.read(cards[it]) },
+            userRoleLibrary = roles,
+            generationPresets = presets,
+            savedWorldBooks = books,
+            quickPhrases = phrases,
+            favoriteCardPositions = cards.indices.filterTo(mutableSetOf()) { savedCharacters.isFavorite(cards[it]) },
+        ) { position ->
+            currentCoroutineContext().ensureActive()
+            val session = sessions[position]
+            val backup = readArchive(session.id).copy(title = session.title)
+            if (draftFor == null) backup else backup.withDraftForExport(draftFor(session.id))
         }
+        return true
     }
 
     suspend fun restoreLibrary(
         source: InputStream,
         overview: LibraryBackupOverview? = null,
         task: LibraryRestoreTask? = null,
+        verifySourceEnd: Boolean = false,
     ): Set<UUID> {
         Files.createDirectories(root)
         val staging = Files.createTempDirectory(root, ".library-restore-")
@@ -510,6 +525,7 @@ internal class DesktopStorage(private val root: Path) {
                     task?.entryProcessed()
                 },
                 expectedOverview = overview,
+                verifySourceEnd = verifySourceEnd,
             ) { position, record, backup ->
                 currentCoroutineContext().ensureActive()
                 stagedStorage.create(

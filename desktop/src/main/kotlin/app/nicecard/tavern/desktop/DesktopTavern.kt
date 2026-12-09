@@ -69,6 +69,7 @@ import app.nicecard.tavern.GroupOpeningSelection
 import app.nicecard.tavern.loadGroupOpeningPreviews
 import app.nicecard.tavern.prepareGroupChat
 import app.nicecard.tavern.LibraryBackupOverview
+import app.nicecard.tavern.LocalBackupVersion
 import app.nicecard.tavern.LibraryRestoreCancelled
 import app.nicecard.tavern.LibraryRestoreTask
 import app.nicecard.tavern.LibraryCharacter
@@ -164,9 +165,11 @@ internal data class CardSelection(
 )
 
 internal data class PendingLibraryRestore(
-    val path: Path,
+    val path: Path?,
     val overview: LibraryBackupOverview,
     val migration: PreparedSillyTavernBackup? = null,
+    val localVersion: LocalBackupVersion? = null,
+    val label: String? = null,
 )
 
 internal data class DesktopReplyFeedback(
@@ -282,6 +285,7 @@ internal class DesktopTavern(
     private val model: ModelClient = ModelClient(),
 ) {
     val state = MutableStateFlow(DesktopState())
+    val localBackups = storage.localBackups
     private val cardDownloads = CardDownloadClient()
     private val drafts = DraftAutosave(scope, storage::readDraft, storage::writeDraft) {
         feedback(tr("Couldn’t save or read the draft.", "无法保存或读取草稿。"))
@@ -1007,6 +1011,29 @@ internal class DesktopTavern(
         if (!state.value.restoringLibrary) setLibraryRestore(null)
     }
 
+    suspend fun checkLocalBackups() {
+        try {
+            if (localBackups.refresh().enabled && state.value.canModifyChats && !preparingToClose) localBackups.create()
+        } catch (failure: Exception) {
+            if (failure is CancellationException) throw failure
+            feedback(localBackupError())
+        }
+    }
+
+    fun setLocalBackupsEnabled(enabled: Boolean) = work(localBackupError()) {
+        localBackups.setEnabled(enabled)
+        if (enabled) localBackups.create()
+    }
+
+    fun createLocalBackup() = work(localBackupError()) { localBackups.create(force = true) }
+
+    fun previewLocalBackup(version: LocalBackupVersion, label: String, onPreview: () -> Unit) =
+        work(localBackupError()) {
+            val overview = withContext(Dispatchers.IO) { localBackups.open(version).use(ChatLibrary::readOverview) }
+            setLibraryRestore(PendingLibraryRestore(null, overview, localVersion = version, label = label))
+            onPreview()
+        }
+
     fun confirmLibraryRestore(): Job? {
         if (preparingToClose || !state.value.canModifyChats) return null
         val preview = state.value.libraryRestore ?: return null
@@ -1015,8 +1042,9 @@ internal class DesktopTavern(
         return scope.launch {
             try {
                 val restoredIds = withContext(Dispatchers.IO) {
-                    val source = preview.migration?.file?.toPath() ?: preview.path
-                    Files.newInputStream(source).use { storage.restoreLibrary(it, preview.overview, task) }
+                    val source = preview.localVersion?.let(localBackups::open)
+                        ?: Files.newInputStream(preview.migration?.file?.toPath() ?: requireNotNull(preview.path))
+                    source.use { storage.restoreLibrary(it, preview.overview, task, verifySourceEnd = preview.localVersion != null) }
                 }
                 finishLibraryRestore(preview, restoredIds)
             } catch (_: LibraryRestoreCancelled) {
@@ -2634,3 +2662,5 @@ internal fun worldInfoMergeError() = tr(
     "无法合并世界书。请确认世界书格式有效，且合并后不超过 128 条或 512 KB。",
 )
 internal fun worldInfoCopyError() = tr("Couldn’t copy this world info.", "无法复制这本世界书。")
+
+internal fun localBackupError() = tr("Couldn’t access encrypted backups.", "无法访问加密备份。")

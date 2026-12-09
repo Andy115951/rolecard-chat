@@ -312,6 +312,12 @@ To correct an attachment on a sent player message, open **Message actions → Ed
 
 Tap an image in a conversation, the draft, or **Request preview** to enlarge it. Pinch or use **Zoom in** and **Zoom out**, then drag to inspect the enlarged image. Choose **Fit** to see the whole image again. On a keyboard, use **+**, **−**, **0**, and the arrow keys. Choose **Save image** to save a JPEG copy of the image used in the chat.
 
+## Local encrypted backups
+
+Open **Encrypted backups** from the chat list menu. Turn on **Automatic backup** for daily versions, or choose **Back up now**. The latest five versions contain chats, unsent drafts, saved character cards, world books, reusable roles, generation presets, and quick phrases. Select a version to see its contents before restoring it. Restored chats appear as new copies.
+
+Android schedules backups in the background when the device has enough storage and battery. On macOS, RoleCard Tavern checks for a missed backup when it opens and while it remains running. These versions stay on the same device and use its Android Keystore or macOS Keychain. For a move to another device, use the manual library ZIP export. The app encrypts the archive as it writes it. [Tink streaming encryption](https://developers.google.com/tink/streaming-aead)
+
 ## Move a conversation
 
 Open **More → Chat settings → Scenario and prompts** to set the scene, example dialogue, or main system prompt for one conversation. A blank field uses the current speaker’s character card setting when available. Enter `{{original}}` in the main prompt to include the speaker’s regular prompt. Check the result in **Request preview**.

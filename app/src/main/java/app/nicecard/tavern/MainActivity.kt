@@ -149,6 +149,8 @@ import app.nicecard.tavern.ui.BackgroundLibraryRestore
 import app.nicecard.tavern.ui.FileProgressLabel
 import app.nicecard.tavern.ui.LibraryExportLabels
 import app.nicecard.tavern.ui.LibraryRestoreDialog
+import app.nicecard.tavern.ui.LocalBackupDialog
+import app.nicecard.tavern.ui.LocalBackupLabels
 import app.nicecard.tavern.ui.LibraryRestoreLabels
 import app.nicecard.tavern.ui.ChatOption
 import app.nicecard.tavern.ui.ChatOptionsMenu
@@ -1082,6 +1084,7 @@ private fun HomeScreen(
         tavern.chooseGroupOpeningSettings(null)
     }
     var libraryExportOpen by rememberSaveable { mutableStateOf(false) }
+    var localBackupsOpen by rememberSaveable { mutableStateOf(false) }
     var batchArchiveDestination by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val interactive = state.canModifyChats
     val characters: @Composable () -> Unit = {
@@ -1160,6 +1163,11 @@ private fun HomeScreen(
                     enabled = interactive,
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) { Text(stringResource(R.string.opening_templates)) }
+                TextButton(
+                    onClick = { localBackupsOpen = true },
+                    enabled = interactive,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(stringResource(R.string.local_backup_title)) }
                 if (state.hasSavedCharacters || state.savedUserRoles.isNotEmpty() ||
                     state.hasSavedGenerationPresets || state.hasSavedWorldBooks || state.savedQuickPhrases.isNotEmpty()
                 ) {
@@ -1209,6 +1217,7 @@ private fun HomeScreen(
                             add(ConversationMenuAction(importChat, pickHistory))
                             openRestoredChats?.let { add(ConversationMenuAction(restored, it)) }
                             add(ConversationMenuAction(export) { libraryExportOpen = true })
+                            add(ConversationMenuAction(stringResource(R.string.local_backup_title)) { localBackupsOpen = true })
                             if (canBatchArchive) add(ConversationMenuAction(batchArchive) {
                                 batchArchiveDestination = !archivedOnly
                             })
@@ -1368,6 +1377,16 @@ private fun HomeScreen(
             error = state.error?.takeIf { it == R.string.error_move_selected_chats }?.let { stringResource(it) },
         )
     }
+    if (localBackupsOpen) LocalBackupDialog(
+        backups = tavern.localBackups,
+        labels = localBackupLabels(),
+        canEdit = interactive,
+        error = state.error?.takeIf { it == R.string.error_local_backup }?.let { stringResource(it) },
+        setEnabled = { tavern.setLocalBackupsEnabled(it) },
+        create = { tavern.createLocalBackup() },
+        preview = { version, label -> tavern.previewLocalBackup(version, label) { localBackupsOpen = false } },
+        close = { localBackupsOpen = false },
+    )
     if (libraryExportOpen) {
         val fallback = stringResource(R.string.plain_chat)
         LibraryExportDialog(
@@ -3532,6 +3551,21 @@ private fun authorNoteLabels(): AuthorNoteLabels {
         cancel = stringResource(R.string.cancel),
     )
 }
+
+@Composable
+private fun localBackupLabels() = LocalBackupLabels(
+    title = stringResource(R.string.local_backup_title),
+    automatic = stringResource(R.string.local_backup_automatic),
+    summary = stringResource(R.string.local_backup_summary, LOCAL_BACKUP_RETENTION),
+    history = stringResource(R.string.local_backup_history),
+    empty = stringResource(R.string.local_backup_empty),
+    nothingToBackUp = stringResource(R.string.local_backup_nothing),
+    saving = stringResource(R.string.local_backup_saving),
+    saved = stringResource(R.string.local_backup_saved),
+    error = stringResource(R.string.error_local_backup),
+    backUpNow = stringResource(R.string.local_backup_now),
+    close = stringResource(R.string.close_models),
+)
 
 @Composable
 private fun worldBookTrialLabels(): WorldBookTrialLabels {

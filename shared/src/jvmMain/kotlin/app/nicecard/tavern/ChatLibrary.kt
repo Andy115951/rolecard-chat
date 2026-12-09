@@ -194,6 +194,7 @@ object ChatLibrary {
         source: InputStream,
         restoreCard: suspend (ByteArray, Boolean) -> Unit = { _, _ -> error("Saved cards are unsupported") },
         expectedOverview: LibraryBackupOverview? = null,
+        verifySourceEnd: Boolean = false,
         restore: suspend (Int, LibraryChat, ChatBackup) -> Unit,
     ): RestoredLibrary =
         ZipInputStream(source).use { zip ->
@@ -239,6 +240,8 @@ object ChatLibrary {
                 readQuickPhrases(zip).entries.also { require(it.size == index.quickPhraseCount) }
             } else emptyList()
             require(zip.nextEntry == null)
+            // ZIP parsing can finish before the last encrypted segment has been read.
+            if (verifySourceEnd) while (source.read(buffer) != -1) Unit
             RestoredLibrary(overview.chatCount, roles, presets, books, phrases)
         }
 

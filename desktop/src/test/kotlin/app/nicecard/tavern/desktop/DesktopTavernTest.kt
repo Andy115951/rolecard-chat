@@ -65,6 +65,8 @@ import app.nicecard.tavern.LibraryRestoreCancelled
 import app.nicecard.tavern.LibraryRestorePhase
 import app.nicecard.tavern.LibraryRestoreTask
 import app.nicecard.tavern.LibraryChat
+import app.nicecard.tavern.LocalBackupResult
+import app.nicecard.tavern.LocalBackups
 import app.nicecard.tavern.UserRole
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.LoreActivation
@@ -1263,6 +1265,30 @@ class DesktopTavernTest {
         val missingSelection = runCatching { source.exportLibrary(archive, setOf(current.id, UUID.randomUUID())) }
         assertTrue(missingSelection.exceptionOrNull() is IllegalArgumentException)
         assertArrayEquals(originalBytes, Files.readAllBytes(archive))
+    }
+
+    @Test
+    fun restoresAnEncryptedLibraryWithTheDesktopBackupWriter() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val source = DesktopStorage(root.resolve("source"))
+        val turn = ChatTurn("user", "Turn toward the fictional harbor.")
+        val conversation = source.create(ChatBackup(null, listOf(turn), title = "Harbor notes"))
+        val draft = ChatDraft(0, "A fictional continuation")
+        source.writeDraft(conversation.summary.id, draft)
+        var keyset: ByteArray? = null
+        val backups = LocalBackups(root.resolve("versions"), { generate ->
+            keyset?.copyOf() ?: requireNotNull(generate).invoke().also { keyset = it.copyOf() }
+        }) {
+            source.writeLibrary(it, draftFor = source::readDraft)
+        }
+        assertEquals(LocalBackupResult.Saved, backups.create(force = true))
+        val newest = backups.state.value.versions.single()
+        val overview = backups.open(newest).use(ChatLibrary::readOverview)
+        assertEquals(1, overview.chatCount)
+        val destination = DesktopStorage(root.resolve("restored"))
+        val restored = backups.open(newest).use { destination.restoreLibrary(it, overview, verifySourceEnd = true) }.single()
+        assertEquals(listOf(turn), destination.open(restored).backup.turns)
+        assertEquals(draft, destination.readDraft(restored))
     }
 
     @Test

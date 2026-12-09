@@ -37,29 +37,15 @@ private interface CoreFoundation : Library {
 }
 
 internal class MacConnectionStore : DesktopConnectionStore {
-    private val security by lazy { Native.load("/System/Library/Frameworks/Security.framework/Security", SecurityFramework::class.java) }
-    private val core by lazy { Native.load("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", CoreFoundation::class.java) }
-    private val service = "app.nicecard.tavern.desktop".encodeToByteArray()
-    private val account = "model-connection".encodeToByteArray()
+    private val item = MacKeychainItem("model-connection")
 
     @Synchronized
-    override fun load(): ConnectionProfiles = useKeychain(::read)
-
-    private fun read(keychain: Pointer): ConnectionProfiles {
-        val length = IntByReference()
-        val data = PointerByReference()
-        val status = security.SecKeychainFindGenericPassword(
-            keychain, service.size, service, account.size, account, length, data, null,
-        )
-        if (status == ITEM_NOT_FOUND) return ConnectionProfiles()
-        check(status == 0)
-        val password = requireNotNull(data.value)
-        val plaintext = password.getByteArray(0, length.value)
+    override fun load(): ConnectionProfiles {
+        val data = item.read() ?: return ConnectionProfiles()
         return try {
-            ConnectionProfiles.decode(plaintext)
+            ConnectionProfiles.decode(data)
         } finally {
-            plaintext.fill(0)
-            security.SecKeychainItemFreeContent(null, password)
+            data.fill(0)
         }
     }
 
@@ -70,32 +56,78 @@ internal class MacConnectionStore : DesktopConnectionStore {
     override fun remove(id: ConnectionId): ConnectionProfiles = update { it.remove(id) }
 
     @Synchronized
-    private fun update(change: (ConnectionProfiles) -> ConnectionProfiles): ConnectionProfiles = useKeychain { keychain ->
-        val updated = change(read(keychain))
+    private fun update(change: (ConnectionProfiles) -> ConnectionProfiles): ConnectionProfiles {
+        val updated = change(load())
         val data = updated.encode()
-        val itemRef = PointerByReference()
         try {
-            val status = security.SecKeychainFindGenericPassword(
-                keychain, service.size, service, account.size, account, null, null, itemRef,
-            )
-            if (status == ITEM_NOT_FOUND) {
-                check(security.SecKeychainAddGenericPassword(
-                    keychain, service.size, service, account.size, account, data.size, data, null,
-                ) == 0)
-            } else {
-                check(status == 0)
-                val item = requireNotNull(itemRef.value)
-                try {
-                    check(security.SecKeychainItemModifyAttributesAndData(item, null, data.size, data) == 0)
-                } finally {
-                    core.CFRelease(item)
-                }
-            }
+            item.write(data)
         } finally {
             data.fill(0)
         }
-        updated
+        return updated
     }
+}
+
+internal class MacKeychainItem(account: String) {
+    private val security by lazy { Native.load("/System/Library/Frameworks/Security.framework/Security", SecurityFramework::class.java) }
+    private val core by lazy { Native.load("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", CoreFoundation::class.java) }
+    private val service = "app.nicecard.tavern.desktop".encodeToByteArray()
+    private val account = account.encodeToByteArray()
+
+    fun read(): ByteArray? = useKeychain(::read)
+
+    fun getOrCreate(create: (() -> ByteArray)?): ByteArray = useKeychain { keychain ->
+        read(keychain)?.let { return@useKeychain it }
+        val data = requireNotNull(create).invoke()
+        try {
+            val status = add(keychain, data)
+            if (status == 0) return@useKeychain data
+            check(status == DUPLICATE_ITEM)
+            data.fill(0)
+            requireNotNull(read(keychain))
+        } catch (failure: Exception) {
+            data.fill(0)
+            throw failure
+        }
+    }
+
+    fun write(data: ByteArray) = useKeychain { keychain ->
+        val itemRef = PointerByReference()
+        val status = security.SecKeychainFindGenericPassword(
+            keychain, service.size, service, account.size, account, null, null, itemRef,
+        )
+        if (status == ITEM_NOT_FOUND) {
+            check(add(keychain, data) == 0)
+        } else {
+            check(status == 0)
+            val item = requireNotNull(itemRef.value)
+            try {
+                check(security.SecKeychainItemModifyAttributesAndData(item, null, data.size, data) == 0)
+            } finally {
+                core.CFRelease(item)
+            }
+        }
+    }
+
+    private fun read(keychain: Pointer): ByteArray? {
+        val length = IntByReference()
+        val data = PointerByReference()
+        val status = security.SecKeychainFindGenericPassword(
+            keychain, service.size, service, account.size, account, length, data, null,
+        )
+        if (status == ITEM_NOT_FOUND) return null
+        check(status == 0)
+        val password = requireNotNull(data.value)
+        return try {
+            password.getByteArray(0, length.value)
+        } finally {
+            security.SecKeychainItemFreeContent(null, password)
+        }
+    }
+
+    private fun add(keychain: Pointer, data: ByteArray): Int = security.SecKeychainAddGenericPassword(
+        keychain, service.size, service, account.size, account, data.size, data, null,
+    )
 
     private fun <T> useKeychain(block: (Pointer) -> T): T {
         val reference = PointerByReference()
@@ -110,5 +142,6 @@ internal class MacConnectionStore : DesktopConnectionStore {
 
     private companion object {
         const val ITEM_NOT_FOUND = -25300
+        const val DUPLICATE_ITEM = -25299
     }
 }

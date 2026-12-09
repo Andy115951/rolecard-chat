@@ -1018,4 +1018,14 @@
     <string name="world_trial_exclusion_chance">Activation chance did not pass</string>
     <string name="world_trial_exclusion_budget">Blocked by the world book budget</string>
     <string name="world_trial_exclusion_placement">No insertion space or outlet</string>
+    <string name="local_backup_title">Encrypted backups</string>
+    <string name="local_backup_automatic">Automatic backup</string>
+    <string name="local_backup_summary">Back up chats, cards, and world books daily. Keep the latest %1$d versions on this device.</string>
+    <string name="local_backup_history">Backup history</string>
+    <string name="local_backup_empty">No backups yet.</string>
+    <string name="local_backup_nothing">There’s nothing to back up yet.</string>
+    <string name="local_backup_saving">Saving encrypted backup…</string>
+    <string name="local_backup_saved">Encrypted backup saved.</string>
+    <string name="error_local_backup">Couldn’t access encrypted backups.</string>
+    <string name="local_backup_now">Back up now</string>
 </resources>

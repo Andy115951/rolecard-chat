@@ -34,6 +34,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.io.InputStream
+import java.io.OutputStream
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
@@ -976,10 +977,97 @@ internal class ChatStorage(private val context: Context) {
         }
     }
 
+    suspend fun writeLibrary(
+        destination: OutputStream,
+        chatIds: Set<String>? = null,
+        includeDrafts: Boolean = false,
+    ): Boolean {
+        restoredCardFolders = dao.restoredCardBatches().map(restoredCardRoot::resolve)
+        val allConversations = dao.conversations()
+        val conversations = if (chatIds == null) allConversations else {
+            allConversations.filter { it.id in chatIds }.also { require(it.isNotEmpty() && it.size == chatIds.size) }
+        }
+        val positions = conversations.mapIndexed { index, conversation -> conversation.id to index }.toMap()
+        val index = conversations.map {
+            LibraryChat(it.updatedAt, it.isArchived, it.isPinned, it.branchSourceId?.let(positions::get), it.chatGroup)
+        }
+        val cards = if (chatIds == null) savedCharacters.ids() else emptyList()
+        val roles = if (chatIds == null) savedUserRoles.load() else UserRoleLibrary()
+        val presets = if (chatIds == null) savedGenerationPresets.load() else emptyList()
+        val books = if (chatIds == null) savedWorldBooks.load() else emptyList()
+        val phrases = if (chatIds == null) savedQuickPhrases.load() else emptyList()
+        if (index.isEmpty() && cards.isEmpty() && roles.roles.isEmpty() &&
+            presets.isEmpty() && books.isEmpty() && phrases.isEmpty()
+        ) return false
+        ChatLibrary.write(
+            destination, index,
+            savedCardCount = cards.size,
+            cardAt = { savedCharacters.read(cards[it]) },
+            userRoleLibrary = roles,
+            generationPresets = presets,
+            savedWorldBooks = books,
+            quickPhrases = phrases,
+            favoriteCardPositions = cards.indices.filterTo(mutableSetOf()) { savedCharacters.isFavorite(cards[it]) },
+        ) { position ->
+            currentCoroutineContext().ensureActive()
+            val conversation = conversations[position]
+            val backup = db.withTransaction { readBackup(requireNotNull(dao.conversation(conversation.id))) }
+            if (includeDrafts) backup.withDraftForExport(readDraft(conversation.id)) else backup
+        }
+        return true
+    }
+
+    fun readCardBytes(conversation: Conversation): ByteArray? =
+        if (conversation.isPlain) null else originalCard(conversation).inputStream().use {
+            it.readBounded(CharacterCards.MAX_FILE_BYTES)
+        }
+
+    suspend fun readChat(conversation: Conversation, card: CharacterCard?): ActiveChat =
+        ActiveChat(
+            conversation, card, dao.messages(conversation.id), variants(conversation.id),
+            worldInfo(conversation.id),
+            readingPosition = loadReadingPosition(conversation.id),
+            preferredReplySnapshot = conversation.preferredReplyCharacterId?.let { id ->
+                ReplyCharacterCard.from(requireNotNull(dao.replyCharacter(conversation.id, id)))
+            },
+            savedReplyCharacters = dao.savedReplyCharacters(conversation.id).map(ReplyCharacterCard::from),
+            additionalWorldBooks = additionalWorldBooks(conversation.id),
+        )
+
+    suspend fun readBackup(conversation: Conversation, originalCard: ByteArray? = readCardBytes(conversation)): ChatBackup =
+        toBackup(readChat(conversation, null), originalCard)
+
+    suspend fun toBackup(
+        chat: ActiveChat,
+        originalCard: ByteArray?,
+        title: String? = chat.conversation.title,
+        included: List<Message> = chat.messages,
+    ): ChatBackup = with(chat) {
+        val savedCards = savedReplyCharacters.associate { it.id to it.metadata }
+        val backup = ChatBackup(
+            originalCard, included.map(Message::toTurn), backupAlternatives(included), title,
+            conversation.userName, worldInfo, conversation.memory, conversation.userPersona,
+            conversation.generationSettings(), backupAlternativeSpeakers(included),
+            replyInstructions = conversation.replyInstructions,
+            alternativeCharacterIds = backupAlternativeCharacterIds(included),
+            preferredReplyCharacterId = conversation.preferredReplyCharacterId,
+            savedReplyCharacterIds = savedCards.keys,
+            replyRoundOrder = validReplyRoundOrder(replyRoundOrder, savedCards.keys, originalCard != null),
+            authorNote = authorNote,
+            promptOverrides = promptOverrides,
+            additionalWorldBooks = additionalWorldBooks,
+        )
+        val cards = backup.usedReplyCharacterIds().associateWith { id ->
+            savedCards[id] ?: requireNotNull(dao.replyCharacter(conversation.id, id))
+        }
+        backup.copy(replyCharacterCards = cards)
+    }
+
     suspend fun restoreLibrary(
         source: InputStream,
         overview: LibraryBackupOverview,
         task: LibraryRestoreTask? = null,
+        verifySourceEnd: Boolean = false,
     ): Set<String> = withContext(NonCancellable) {
         val importedCards = mutableListOf<File>()
         val importedDrafts = mutableListOf<String>()
@@ -1000,6 +1088,7 @@ internal class ChatStorage(private val context: Context) {
                         task?.entryProcessed()
                     },
                     expectedOverview = overview,
+                    verifySourceEnd = verifySourceEnd,
                 ) { position, record, backup ->
                     val card = backup.originalCard?.let(CharacterCards::read)
                     val conversation = create(

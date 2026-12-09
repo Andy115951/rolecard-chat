@@ -1,0 +1,104 @@
+package app.nicecard.tavern
+
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.nio.file.Files
+
+class LocalBackupsTest {
+    @get:Rule val temporary = TemporaryFolder()
+
+    @Test
+    fun savesOnlyWhenDueAndRetainsFiveAuthenticVersions() {
+        runBlocking {
+            val directory = temporary.newFolder().toPath()
+            var key: ByteArray? = null
+            var timestamp = 100L
+            var fail = false
+            val title = "Fictional beacon notes"
+            val backups = LocalBackups(directory, { create -> keyForTest(key, create) { key = it } }, { timestamp }) { output ->
+                ChatLibrary.write(output, listOf(LibraryChat(timestamp, false))) {
+                    if (fail) throw IOException("Synthetic write failure")
+                    ChatBackup(null, listOf(ChatTurn("user", title)))
+                }
+                true
+            }
+            assertEquals(LocalBackupResult.Unchanged, backups.create())
+            backups.setEnabled(true)
+            assertEquals(LocalBackupResult.Saved, backups.create())
+            assertEquals(LocalBackupResult.Unchanged, backups.create())
+            timestamp += LOCAL_BACKUP_INTERVAL_MS
+            assertEquals(LocalBackupResult.Saved, backups.create())
+            repeat(5) {
+                timestamp++
+                assertEquals(LocalBackupResult.Saved, backups.create(force = true))
+            }
+            val versions = backups.state.value.versions
+            assertEquals(LOCAL_BACKUP_RETENTION, versions.size)
+            val newest = versions.first()
+            assertEquals(timestamp, newest.createdAt)
+            val encrypted = Files.readAllBytes(directory.resolve("${newest.id}.rcbackup"))
+            assertFalse(encrypted.decodeToString().contains(title))
+            val overview = backups.open(newest).use(ChatLibrary::readOverview)
+            assertEquals(1, overview.chatCount)
+            var restoredTitle: String? = null
+            backups.open(newest).use { input ->
+                ChatLibrary.read(input, expectedOverview = overview, verifySourceEnd = true) { _, _, item ->
+                    restoredTitle = item.turns.single().content
+                }
+            }
+            assertEquals(title, restoredTitle)
+
+            fail = true
+            timestamp++
+            assertEquals(LocalBackupResult.Failed, backups.create(force = true))
+            assertEquals(versions, backups.state.value.versions)
+            assertTrue(Files.newDirectoryStream(directory, ".backup-*.tmp").use { it.none() })
+            backups.setEnabled(false)
+            assertEquals(versions, backups.refresh().versions)
+            assertFalse(backups.state.value.enabled)
+        }
+    }
+
+    @Test
+    fun aCorruptedFinalSegmentCannotPassRestoreValidation() {
+        runBlocking {
+            val directory = temporary.newFolder().toPath()
+            var key: ByteArray? = null
+            val archive = ByteArrayOutputStream()
+            ChatLibrary.write(archive, listOf(LibraryChat(0, false))) {
+                ChatBackup(null, listOf(ChatTurn("user", "A fictional shore")))
+            }
+            val backups = LocalBackups(directory, { create -> keyForTest(key, create) { key = it } }) { output ->
+                archive.writeTo(output)
+                // A ZIP reader can finish parsing entries before Tink reads its final segment.
+                output.write(ByteArray(2_200_000))
+                true
+            }
+            assertEquals(LocalBackupResult.Saved, backups.create(force = true))
+            val version = backups.state.value.versions.single()
+            val file = directory.resolve("${version.id}.rcbackup")
+            val ciphertext = Files.readAllBytes(file)
+            ciphertext[ciphertext.lastIndex] = (ciphertext.last().toInt() xor 1).toByte()
+            Files.write(file, ciphertext)
+            assertEquals(1, backups.open(version).use(ChatLibrary::readOverview).chatCount)
+            assertThrows(IOException::class.java) {
+                runBlocking {
+                    backups.open(version).use { input ->
+                        ChatLibrary.read(input, verifySourceEnd = true) { _, _, _ -> }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun keyForTest(existing: ByteArray?, create: (() -> ByteArray)?, save: (ByteArray) -> Unit): ByteArray =
+        existing?.copyOf() ?: requireNotNull(create).invoke().also { save(it.copyOf()) }
+}
