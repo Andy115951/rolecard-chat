@@ -279,6 +279,8 @@ bash scripts/package-android-preview.sh "$ANDROID_RELEASE_KEYSTORE" "$ANDROID_RE
 
 Provide the release keystore path and alias. The script runs release tests, builds the APK, prompts for the signing passwords, verifies the signature and writes the APK and its SHA-256 checksum to `.local/builds`. For release automation, supply `NICECARD_ANDROID_KEYSTORE_PASSWORD` and `NICECARD_ANDROID_KEY_PASSWORD` through the CI secret store. Keep the release keystore outside Git and reuse its signing identity for compatible upgrades. [Android app signing](https://developer.android.com/studio/publish/app-signing) · [apksigner](https://developer.android.com/tools/apksigner)
 
+The draft release workflow compares the candidate APK with the last published Android preview before attaching the release assets. To repeat the check locally, run `bash scripts/verify-android-preview-upgrade.sh previous.apk candidate.apk`. Both must have the same verified signer and the candidate must have a higher `versionCode`. If another preview has been published since preparing the draft, compare against that APK before publishing. [Android app versioning](https://developer.android.com/studio/publish/versioning)
+
 The release APK uses the same application ID as the debug APK. Different signing keys require separate installations. Install the first release on a clean test device or emulator. To move a debug chat, export its ZIP and verify the file before switching installations. Set up model connections again after the move.
 
 ### Apple silicon Mac

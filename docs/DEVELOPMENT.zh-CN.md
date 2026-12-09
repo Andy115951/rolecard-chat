@@ -280,6 +280,8 @@ bash scripts/package-android-preview.sh "$ANDROID_RELEASE_KEYSTORE" "$ANDROID_RE
 
 传入发布用密钥库的路径和别名。脚本会运行发布构建的测试、生成 APK、询问签名密码并校验签名，然后将 APK 和 SHA-256 校验文件写入 `.local/builds`。自动化发布时，从 CI 的密钥存储注入 `NICECARD_ANDROID_KEYSTORE_PASSWORD` 和 `NICECARD_ANDROID_KEY_PASSWORD`。发布密钥库放在 Git 之外，后续覆盖升级沿用同一个签名身份。[Android 应用签名](https://developer.android.com/studio/publish/app-signing) · [apksigner](https://developer.android.com/tools/apksigner)
 
+发布草稿的工作流会在上传附件前，将候选 APK 与最近公开发布的 Android 预览版比较。也可以在本机运行 `bash scripts/verify-android-preview-upgrade.sh previous.apk candidate.apk`。两个包必须使用同一个通过验证的签名，候选包的 `versionCode` 必须更高。如果准备草稿后又公开了另一个预览版，发布前要与该 APK 复核。[Android 应用版本管理](https://developer.android.com/studio/publish/versioning)
+
 发布 APK 和调试 APK 使用同一个应用 ID。两者签名不同时无法覆盖安装。首次验证发布构建时，使用全新的测试机或模拟器。要迁移调试版会话，先导出 ZIP 并确认文件可用，再切换安装。迁移后重新配置模型连接。
 
 ### Apple 芯片 Mac
