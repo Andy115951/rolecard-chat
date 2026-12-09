@@ -14,6 +14,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -55,6 +56,10 @@ internal data class ChatSelectionLabels(
     val close: String,
     val detail: String? = null,
     val selectResults: String? = null,
+    val clearSelection: String? = null,
+    val searchTitlesOrGroups: String? = null,
+    val onlyArchived: String? = null,
+    val selectedOutsideResults: (@Composable (Int) -> String)? = null,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -70,10 +75,27 @@ internal fun ChatSelectionDialog(
 ) {
     var selectedIds by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var query by rememberSaveable { mutableStateOf("") }
+    var archivedOnly by rememberSaveable { mutableStateOf(false) }
     val term = query.trim()
-    val visibleChats = remember(chats, term) { chats.filter { it.title.contains(term, ignoreCase = true) } }
-    val visibleIds = remember(visibleChats) { visibleChats.map { it.id } }
+    val searchTitlesOrGroups = remember(chats, labels.searchTitlesOrGroups) {
+        labels.searchTitlesOrGroups?.takeIf { chats.any { it.group != null } }
+    }
+    val archiveFilter = remember(chats, labels.onlyArchived) {
+        labels.onlyArchived?.takeIf { chats.any { it.archived } && chats.any { !it.archived } }
+    }
+    val filterArchived = archiveFilter != null && archivedOnly
+    val searchGroups = searchTitlesOrGroups != null
+    val visibleChats = remember(chats, term, filterArchived, searchGroups) {
+        chats.filter { chat ->
+            val matchingTitle = chat.title.contains(term, ignoreCase = true)
+            val matchingGroup = searchGroups && chat.group?.contains(term, ignoreCase = true) == true
+            (!filterArchived || chat.archived) && (matchingTitle || matchingGroup)
+        }
+    }
     val selected = remember(chats, selectedIds) { selectedIds.toSet().intersect(chats.map { it.id }.toSet()) }
+    val selectedOutsideResults = remember(visibleChats, selected) {
+        selected.size - visibleChats.count { it.id in selected }
+    }
     val dates = remember(labels.title) { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
     BasicAlertDialog(
         onDismissRequest = { if (!busy) close() },
@@ -108,15 +130,42 @@ internal fun ChatSelectionDialog(
                         item { Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                     item {
-                        ConversationSearchField(query, { query = it }, labels.search, labels.clear)
+                        ConversationSearchField(query, { query = it }, searchTitlesOrGroups ?: labels.search, labels.clear)
                     }
-                    labels.selectResults?.takeIf { visibleIds.isNotEmpty() }?.let { selectResults ->
-                        item {
-                            TextButton(
-                                onClick = { selectedIds = ArrayList(selected + visibleIds) },
-                                enabled = !busy && visibleIds.any { it !in selected },
+                    val selectResults = labels.selectResults?.takeIf { visibleChats.isNotEmpty() }
+                    val clearSelection = labels.clearSelection
+                    if (archiveFilter != null || selectResults != null || clearSelection != null) item {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (archiveFilter != null) FilterChip(
+                                selected = archivedOnly,
+                                onClick = { archivedOnly = !archivedOnly },
+                                label = { Text(archiveFilter) },
+                                enabled = !busy,
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            )
+                            if (selectResults != null) TextButton(
+                                onClick = { selectedIds = ArrayList(selected + visibleChats.map { it.id }) },
+                                enabled = !busy && visibleChats.any { it.id !in selected },
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) { Text(selectResults) }
+                            if (clearSelection != null) TextButton(
+                                onClick = { selectedIds = arrayListOf() },
+                                enabled = !busy && selected.isNotEmpty(),
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) { Text(clearSelection) }
+                        }
+                    }
+                    labels.selectedOutsideResults?.takeIf { selectedOutsideResults > 0 }?.let { describe ->
+                        item {
+                            Text(
+                                describe(selectedOutsideResults),
+                                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                     if (visibleChats.isEmpty()) item { Text(labels.noMatches) }

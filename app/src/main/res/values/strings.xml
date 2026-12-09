@@ -519,7 +519,7 @@
     <string name="delete_chat">Delete permanently</string>
     <string name="delete_selected_messages">Delete multiple messages</string>
     <string name="select_all_results">Select all results</string>
-    <string name="clear_message_selection">Clear selection</string>
+    <string name="clear_selection">Clear selection</string>
     <string name="review_message_deletion">Delete selected (%1$d)</string>
     <string name="confirm_delete_selected_messages">Delete the selected messages?</string>
     <string name="delete_selected_messages_explanation">This permanently deletes the selected messages (%1$d) and all their saved reply versions.</string>
@@ -546,6 +546,7 @@
     <string name="error_move_selected_chats">Couldn’t move the selected chats.</string>
     <string name="selected_chats_archived">Selected chats archived.</string>
     <string name="selected_chats_restored">Selected chats moved to the list.</string>
+    <string name="only_archived_chats">Only archived</string>
     <string name="archived_chats">Archived chats</string>
     <string name="no_archived_chats">No archived chats.</string>
     <string name="no_recent_chats">No chats in this list.</string>
@@ -857,6 +858,7 @@
     <string name="export_full_library">Export entire library</string>
     <string name="choose_chats_to_export">Choose chats to export</string>
     <string name="export_selected_chats">Export selected (%1$d)</string>
+    <string name="search_chat_titles_or_groups">Search chat titles or groups</string>
     <string name="search_chat_titles">Search chat titles</string>
     <string name="library_restored">Backup restored.</string>
     <string name="restore_library_title">Restore library backup</string>
@@ -1102,6 +1104,7 @@
     <string name="local_backup_automatic">Automatic backup</string>
     <string name="local_backup_summary">Back up chats, cards, and world books daily. Keep the latest %1$d versions on this device.</string>
     <string name="local_backup_history">Backup history</string>
+    <string name="backup_selected_outside_results">%1$d selected outside these results</string>
     <string name="backup_choose_chats">Choose chats to restore</string>
     <string name="backup_choose_import_chats">Choose chats to import</string>
     <string name="backup_import_selected">Import selected (%1$d)</string>

@@ -516,7 +516,7 @@
     <string name="delete_chat">永久删除</string>
     <string name="delete_selected_messages">批量删除消息</string>
     <string name="select_all_results">全选当前结果</string>
-    <string name="clear_message_selection">清空选择</string>
+    <string name="clear_selection">清空选择</string>
     <string name="review_message_deletion">删除所选（%1$d）</string>
     <string name="confirm_delete_selected_messages">删除所选消息？</string>
     <string name="delete_selected_messages_explanation">将永久删除 %1$d 条已选消息及其所有候选回复。</string>
@@ -543,6 +543,7 @@
     <string name="error_move_selected_chats">无法移动所选会话。</string>
     <string name="selected_chats_archived">选中的会话已归档。</string>
     <string name="selected_chats_restored">选中的会话已移回列表。</string>
+    <string name="only_archived_chats">仅看已归档</string>
     <string name="archived_chats">已归档会话</string>
     <string name="no_archived_chats">还没有归档的会话。</string>
     <string name="no_recent_chats">会话列表为空。</string>
@@ -853,6 +854,7 @@
     <string name="export_full_library">导出整个资料库</string>
     <string name="choose_chats_to_export">选择要导出的会话</string>
     <string name="export_selected_chats">导出所选（%1$d）</string>
+    <string name="search_chat_titles_or_groups">搜索会话标题或分组</string>
     <string name="search_chat_titles">搜索会话标题</string>
     <string name="library_restored">备份已恢复。</string>
     <string name="restore_library_title">恢复整库备份</string>
@@ -1097,6 +1099,7 @@
     <string name="local_backup_automatic">自动备份</string>
     <string name="local_backup_summary">每天备份会话、角色卡和世界书，在这台设备上保留最近 %1$d 份。</string>
     <string name="local_backup_history">备份历史</string>
+    <string name="backup_selected_outside_results">另有 %1$d 条已选会话在当前结果之外</string>
     <string name="backup_choose_chats">选择要恢复的会话</string>
     <string name="backup_choose_import_chats">选择要导入的会话</string>
     <string name="backup_import_selected">导入所选（%1$d）</string>
