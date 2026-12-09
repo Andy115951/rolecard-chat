@@ -957,6 +957,8 @@
     <string name="bookmarks_memory_title">Add bookmarks to memory</string>
     <string name="bookmarks_memory_review">Review notes (%1$d)</string>
     <string name="bookmarked_messages">Bookmarked messages</string>
+    <string name="search_bookmarks">Search bookmarks</string>
+    <string name="no_matching_bookmarks">No bookmarks match. Try a different word or speaker.</string>
     <string name="no_bookmarked_messages">Bookmark a message from its actions menu to find it here.</string>
     <string name="quote_draft_title">Shorten quoted draft</string>
     <string name="quote_draft_hint">Shorten the quote or your reply, then save it to the chat draft.</string>

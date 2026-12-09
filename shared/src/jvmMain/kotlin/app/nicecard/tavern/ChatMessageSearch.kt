@@ -43,6 +43,28 @@ suspend fun findChatMessages(messages: List<String>, query: String): List<ChatMe
     }
 }
 
+data class BookmarkedMessage(
+    val index: Int,
+    val speaker: String,
+    val content: String,
+    val image: ChatImage? = null,
+)
+
+data class BookmarkSearchResult(val message: BookmarkedMessage, val excerpt: ChatMessageMatch? = null)
+
+suspend fun findBookmarkedMessages(bookmarks: List<BookmarkedMessage>, query: String): List<BookmarkSearchResult> {
+    val term = query.trim()
+    if (term.isEmpty()) return bookmarks.map { BookmarkSearchResult(it) }
+    val context = currentCoroutineContext()
+    return bookmarks.mapNotNull { bookmark ->
+        context.ensureActive()
+        val excerpt = matchChatMessage(bookmark.index, bookmark.content, term)
+        if (excerpt != null || bookmark.speaker.contains(term, ignoreCase = true)) {
+            BookmarkSearchResult(bookmark, excerpt)
+        } else null
+    }
+}
+
 fun <T> matchChatMessage(messageIndex: T, text: String, term: String): MessageSearchMatch<T>? {
     if (term.isEmpty()) return null
     val hit = text.indexOf(term, ignoreCase = true)

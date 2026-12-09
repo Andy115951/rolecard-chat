@@ -46,9 +46,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import app.nicecard.tavern.BookmarkSearchResult
+import app.nicecard.tavern.BookmarkedMessage
 import app.nicecard.tavern.ChatImage
 import app.nicecard.tavern.ChatMessageMatch
 import app.nicecard.tavern.MessageSearchMatch
+import app.nicecard.tavern.findBookmarkedMessages
 import app.nicecard.tavern.findChatMessages
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -243,76 +246,73 @@ internal data class BookmarkMemoryLabels(
     val back: String,
 )
 
+internal data class BookmarkSearchLabels(val field: String, val clear: String, val noMatches: String)
+
 @Composable
 internal fun BookmarkedMessagesDialog(
     title: String,
     empty: String,
     closeLabel: String,
-    indices: List<Int>,
-    speaker: (Int) -> String,
-    content: (Int) -> String,
-    image: (Int) -> ChatImage?,
+    bookmarks: List<BookmarkedMessage>,
+    searchLabels: BookmarkSearchLabels,
     imageLabel: String,
     decodeImage: (ChatImage, Int) -> ImageBitmap?,
     close: () -> Unit,
-    select: (Int) -> Unit,
+    select: (Int, String?) -> Unit,
     memoryLabels: BookmarkMemoryLabels,
     addToMemory: ((List<Int>) -> Unit)?,
 ) {
     var selecting by rememberSaveable { mutableStateOf(false) }
     var selection by rememberSaveable { mutableStateOf(arrayListOf<Int>()) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val term = query.trim()
     val back = {
         selecting = false
         selection = arrayListOf()
     }
     val choosing = selecting && addToMemory != null
-    val eligible = if (choosing || addToMemory != null) indices.filter { content(it).isNotBlank() } else emptyList()
-    val selected = remember(eligible, selection) { selection.toSet().intersect(eligible.toSet()) }
-    val rows = if (choosing) eligible else indices
+    val eligible = remember(bookmarks) { bookmarks.filter { it.content.isNotBlank() } }
+    val selected = remember(eligible, selection) { selection.intersect(eligible.map { it.index }) }
+    val candidates = if (choosing) eligible else bookmarks
+    val results = if (term.isEmpty()) {
+        remember(candidates) { candidates.map { BookmarkSearchResult(it) } }
+    } else key(term, candidates) {
+        val matches by produceState<List<BookmarkSearchResult>?>(null) {
+            value = withContext(Dispatchers.Default) { findBookmarkedMessages(candidates, term) }
+        }
+        matches
+    }
     AlertDialog(
         onDismissRequest = if (choosing) back else close,
-        modifier = if (choosing) Modifier.widthIn(max = 540.dp).fillMaxWidth(0.9f) else Modifier,
-        properties = DialogProperties(usePlatformDefaultWidth = !choosing),
+        modifier = Modifier.widthIn(max = 540.dp).fillMaxWidth(0.9f),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
         title = { Text(if (choosing) memoryLabels.title else title) },
         text = {
-            if (rows.isEmpty()) Text(empty)
-            else LazyColumn(
-                Modifier.heightIn(max = 360.dp),
-                verticalArrangement = Arrangement.spacedBy(if (choosing) 4.dp else 0.dp),
-            ) {
-                items(rows, key = { it }) { index ->
-                    val message = content(index)
-                    val name = speaker(index)
-                    if (choosing) {
-                        val checked = index in selected
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                .toggleable(checked, role = Role.Checkbox, onValueChange = { value ->
-                                    selection = ArrayList(if (value) selected + index else selected - index)
-                                })
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (bookmarks.size > 1 || term.isNotEmpty()) {
+                    ConversationSearchField(query, { query = it }, searchLabels.field, searchLabels.clear)
+                }
+                when {
+                    candidates.isEmpty() -> Text(empty)
+                    results == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    results.isEmpty() -> Text(
+                        searchLabels.noMatches, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                    else -> key(choosing, term) {
+                        LazyColumn(
+                            Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (choosing) 4.dp else 0.dp),
                         ) {
-                            Checkbox(checked, onCheckedChange = null)
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(name, style = MaterialTheme.typography.labelMedium)
-                                BookmarkExcerpt(message)
-                            }
-                        }
-                    } else {
-                        MessageLocationItem(name, { select(index) }) {
-                            val picture = image(index)
-                            if (picture == null) {
-                                BookmarkExcerpt(message)
-                            } else {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    // The bookmark row navigates to the message, including when its image is tapped.
-                                    ChatImagePreview(picture, imageLabel, decodeImage, edge = 64.dp)
-                                    if (message.isNotBlank()) BookmarkExcerpt(message)
+                            items(results, key = { it.message.index }) { result ->
+                                val index = result.message.index
+                                if (choosing) {
+                                    BookmarkMemoryChoice(result, index in selected) { checked ->
+                                        selection = ArrayList(if (checked) selected + index else selected - index)
+                                    }
+                                } else {
+                                    BookmarkLocation(result, imageLabel, decodeImage) {
+                                        select(index, term.takeIf { result.excerpt != null })
+                                    }
                                 }
                             }
                         }
@@ -330,12 +330,57 @@ internal fun BookmarkedMessagesDialog(
         },
         dismissButton = {
             if (choosing) TextButton(onClick = back, modifier = Modifier.heightIn(min = 48.dp)) { Text(memoryLabels.back) }
-            else if (eligible.isNotEmpty()) TextButton(
+            else if (addToMemory != null && eligible.isNotEmpty()) TextButton(
                 onClick = { selecting = true },
                 modifier = Modifier.heightIn(min = 48.dp),
             ) { Text(memoryLabels.add) }
         },
     )
+}
+
+@Composable
+private fun BookmarkMemoryChoice(result: BookmarkSearchResult, checked: Boolean, toggle: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .toggleable(checked, role = Role.Checkbox, onValueChange = toggle)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked, onCheckedChange = null)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(result.message.speaker, style = MaterialTheme.typography.labelMedium)
+            BookmarkResultExcerpt(result)
+        }
+    }
+}
+
+@Composable
+private fun BookmarkLocation(
+    result: BookmarkSearchResult,
+    imageLabel: String,
+    decodeImage: (ChatImage, Int) -> ImageBitmap?,
+    select: () -> Unit,
+) {
+    val message = result.message
+    MessageLocationItem(message.speaker, select) {
+        val picture = message.image
+        if (picture == null) {
+            BookmarkResultExcerpt(result)
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                ChatImagePreview(picture, imageLabel, decodeImage, edge = 64.dp)
+                if (message.content.isNotBlank()) BookmarkResultExcerpt(result)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BookmarkResultExcerpt(result: BookmarkSearchResult) {
+    val excerpt = result.excerpt
+    if (excerpt == null) BookmarkExcerpt(result.message.content)
+    else MessageSearchExcerpt(excerpt, maxLines = 3)
 }
 
 @Composable

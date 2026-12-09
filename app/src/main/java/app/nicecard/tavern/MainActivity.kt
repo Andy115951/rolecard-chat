@@ -180,6 +180,7 @@ import app.nicecard.tavern.ui.SavedRolesLabels
 import app.nicecard.tavern.ui.displayName
 import app.nicecard.tavern.ui.BookmarkMemoryLabels
 import app.nicecard.tavern.ui.BookmarkedMessagesDialog
+import app.nicecard.tavern.ui.BookmarkSearchLabels
 import app.nicecard.tavern.ui.ChapterEditorDialog
 import app.nicecard.tavern.ui.ChapterLabels
 import app.nicecard.tavern.ui.ChapterRecapDraftAction
@@ -3003,22 +3004,26 @@ private fun ConversationScreen(
         title = stringResource(R.string.bookmarked_messages),
         empty = stringResource(R.string.no_bookmarked_messages),
         closeLabel = stringResource(R.string.close_models),
-        indices = remember(chat.messages) {
-            chat.messages.indices.reversed().filter { chat.messages[it].bookmarked }
+        bookmarks = remember(chat.messages, user, assistant) {
+            chat.messages.indices.reversed().mapNotNull { index ->
+                val message = chat.messages[index]
+                if (!message.bookmarked) return@mapNotNull null
+                val name = message.speakerName ?: if (message.role == "user") user else assistant
+                BookmarkedMessage(index, name, message.content, message.image)
+            }
         },
-        speaker = { index ->
-            val message = chat.messages[index]
-            message.speakerName ?: if (message.role == "user") user else assistant
-        },
-        content = { chat.messages[it].content },
-        image = { chat.messages[it].image },
+        searchLabels = BookmarkSearchLabels(
+            field = stringResource(R.string.search_bookmarks),
+            clear = stringResource(R.string.clear_search),
+            noMatches = stringResource(R.string.no_matching_bookmarks),
+        ),
         imageLabel = stringResource(R.string.chat_image),
         decodeImage = ::decodeChatThumbnail,
         close = { bookmarksOpen = false },
-        select = { index ->
+        select = { index, term ->
             bookmarksOpen = false
             closeChatSearch()
-            revealMessage(index)
+            revealMessage(index, term)
         },
         memoryLabels = BookmarkMemoryLabels(
             title = stringResource(R.string.bookmarks_memory_title),

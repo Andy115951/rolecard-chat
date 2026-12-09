@@ -79,6 +79,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import app.nicecard.tavern.BookmarkedMessage
 import app.nicecard.tavern.CardFormat
 import app.nicecard.tavern.AuthorNote
 import app.nicecard.tavern.AuthorNotePosition
@@ -219,6 +220,7 @@ import app.nicecard.tavern.ui.SavedRolesLabels
 import app.nicecard.tavern.ui.displayName
 import app.nicecard.tavern.ui.BookmarkMemoryLabels
 import app.nicecard.tavern.ui.BookmarkedMessagesDialog
+import app.nicecard.tavern.ui.BookmarkSearchLabels
 import app.nicecard.tavern.ui.ChapterEditorDialog
 import app.nicecard.tavern.ui.ChapterLabels
 import app.nicecard.tavern.ui.ChapterRecapDraftAction
@@ -2731,20 +2733,26 @@ private fun ColumnScope.ChatPane(
         title = tr("Bookmarked messages", "已收藏的消息"),
         empty = tr("Bookmark a message from its actions menu to find it here.", "在消息操作中点「收藏消息」，就能在这里找到它。"),
         closeLabel = tr("Close", "关闭"),
-        indices = remember(turns) { turns.indices.reversed().filter { turns[it].bookmarked } },
-        speaker = { index ->
-            val turn = turns[index]
-            turn.speakerName ?: if (turn.role == "user") user else assistant
+        bookmarks = remember(turns, user, assistant) {
+            turns.indices.reversed().mapNotNull { index ->
+                val turn = turns[index]
+                if (!turn.bookmarked) return@mapNotNull null
+                val name = turn.speakerName ?: if (turn.role == "user") user else assistant
+                BookmarkedMessage(index, name, turn.content, turn.images.firstOrNull())
+            }
         },
-        content = { turns[it].content },
-        image = { turns[it].images.firstOrNull() },
+        searchLabels = BookmarkSearchLabels(
+            field = tr("Search bookmarks", "搜索收藏"),
+            clear = tr("Clear search", "清除搜索"),
+            noMatches = tr("No bookmarks match. Try a different word or speaker.", "没有匹配的收藏。试试其他关键词或发言人。"),
+        ),
         imageLabel = tr("Attached image", "已添加的图片"),
         decodeImage = ::decodeChatThumbnail,
         close = { bookmarksOpen = false },
-        select = { index ->
+        select = { index, term ->
             bookmarksOpen = false
             closeChatSearch()
-            revealMessage(index)
+            revealMessage(index, term)
         },
         memoryLabels = BookmarkMemoryLabels(
             title = tr("Add bookmarks to memory", "从收藏加入记忆"),

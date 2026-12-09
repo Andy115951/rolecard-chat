@@ -2,6 +2,7 @@ package app.nicecard.tavern
 
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -36,6 +37,23 @@ class ChatMessageSearchTest {
         assertEquals(listOf("cobalt lantern", "COBALT Lantern"), results.map { it.matchedText })
         assertTrue(findChatMessages(messages, " ").isEmpty())
         assertTrue(findChatMessages(messages, "window").isEmpty())
+    }
+
+    @Test
+    fun bookmarkSearchFindsSpeakersAndMatchesBeyondTheVisibleExcerpt() = runBlocking {
+        val body = "A fictional guide describes the observatory. ".repeat(12) + "The COBALT Lantern opens the door."
+        val latest = BookmarkedMessage(41, "Cobalt Keeper", "The annotated map is on the desk.")
+        val older = BookmarkedMessage(5, "Iona", body)
+        val unrelated = BookmarkedMessage(0, "Arden", "The stairs are open.")
+        val bookmarks = listOf(latest, older, unrelated)
+
+        val results = findBookmarkedMessages(bookmarks, "  cobalt  ")
+        assertEquals(listOf(41, 5), results.map { it.message.index })
+        assertNull(results.first().excerpt)
+        assertEquals("COBALT", results.last().excerpt?.matchedText)
+        assertEquals(" Lantern opens the door.", results.last().excerpt?.after)
+        assertEquals(bookmarks, findBookmarkedMessages(bookmarks, "").map { it.message })
+        assertTrue(findBookmarkedMessages(bookmarks, "missing").isEmpty())
     }
 
     @Test
