@@ -56,7 +56,7 @@ import app.nicecard.tavern.MAX_REPLY_INSTRUCTIONS_LENGTH
 import app.nicecard.tavern.MAX_USER_PERSONA_LENGTH
 import app.nicecard.tavern.ModelClient
 import app.nicecard.tavern.ModelCatalog
-import app.nicecard.tavern.OpeningTemplateLaunchModel
+import app.nicecard.tavern.OpeningTemplateChoices
 import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.OpeningChatSettings
 import app.nicecard.tavern.NextReplyCharacter
@@ -250,6 +250,7 @@ internal data class DesktopState(
     val defaultWorldBook: SavedWorldBook? = null,
     val groupOpeningSettings: OpeningChatSettings? = null,
     val freeOpeningSettings: OpeningChatSettings? = null,
+    val templateOpeningSettings: OpeningChatSettings? = null,
     val feedback: String? = null,
     val canRepairConnection: Boolean = false,
 ) {
@@ -855,9 +856,7 @@ internal class DesktopTavern(
 
     fun startFromOpeningTemplate(
         id: UUID,
-        requested: OpeningTemplateLaunchModel?,
-        opening: GroupOpeningSelection?,
-        roleOverride: UserRole?,
+        choices: OpeningTemplateChoices,
         onModelUnavailable: () -> Unit,
         onOpened: () -> Unit,
     ) = work(openingTemplateStartError()) {
@@ -866,13 +865,14 @@ internal class DesktopTavern(
             val template = storage.openingTemplates.read(id)
             template to template.setup.originalCard?.let(CharacterCards::read)
         }
-        val model = template.launchModel(state.value.profiles, requested)
+        val model = template.launchModel(state.value.profiles, choices.model)
         if (model == null) {
             onModelUnavailable()
             return@work
         }
         val setup = withContext(Dispatchers.IO) {
-            template.setup.withUserRole(roleOverride).withTemplateGroupOpening(opening)
+            template.setup.withOpeningSettings(choices.settings, defaultBook = null)
+                .withUserRole(choices.roleOverride).withTemplateGroupOpening(choices.opening)
         }
         openFreshSetup(setup, card, model.modelOverride)
         onOpened()
@@ -1047,6 +1047,10 @@ internal class DesktopTavern(
 
     fun chooseFreeOpeningSettings(settings: OpeningChatSettings?) = state.update {
         it.copy(freeOpeningSettings = settings)
+    }
+
+    fun chooseTemplateOpeningSettings(settings: OpeningChatSettings?) = state.update {
+        it.copy(templateOpeningSettings = settings)
     }
 
     fun confirmCard(greeting: Int?) {

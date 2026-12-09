@@ -190,6 +190,7 @@ internal data class TavernState(
     val defaultWorldBook: SavedWorldBook? = null,
     val groupOpeningSettings: OpeningChatSettings? = null,
     val freeOpeningSettings: OpeningChatSettings? = null,
+    val templateOpeningSettings: OpeningChatSettings? = null,
     @param:StringRes val error: Int? = null,
     @param:StringRes val notice: Int? = null,
 ) {
@@ -695,9 +696,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     fun startFromOpeningTemplate(
         id: UUID,
-        requested: OpeningTemplateLaunchModel?,
-        opening: GroupOpeningSelection?,
-        roleOverride: UserRole?,
+        choices: OpeningTemplateChoices,
         onModelUnavailable: () -> Unit,
         onOpened: () -> Unit,
     ) = work(R.string.error_open_opening_template) {
@@ -705,13 +704,14 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             val template = storage.openingTemplates.read(id)
             template to template.setup.originalCard?.let(CharacterCards::read)
         }
-        val model = template.launchModel(ui.value.profiles, requested)
+        val model = template.launchModel(ui.value.profiles, choices.model)
         if (model == null) {
             onModelUnavailable()
             return@work
         }
         val setup = withContext(Dispatchers.IO) {
-            template.setup.withUserRole(roleOverride).withTemplateGroupOpening(opening)
+            template.setup.withOpeningSettings(choices.settings, defaultBook = null)
+                .withUserRole(choices.roleOverride).withTemplateGroupOpening(choices.opening)
         }
         openFreshSetup(setup, card, model.modelOverride)
         onOpened()
@@ -881,6 +881,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     fun chooseFreeOpeningSettings(settings: OpeningChatSettings?) = mutable.update {
         it.copy(freeOpeningSettings = settings)
+    }
+
+    fun chooseTemplateOpeningSettings(settings: OpeningChatSettings?) = mutable.update {
+        it.copy(templateOpeningSettings = settings)
     }
 
     fun confirmImport(greeting: Int?) {

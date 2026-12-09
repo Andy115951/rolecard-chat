@@ -85,6 +85,12 @@ internal data class OpeningBookImporter(
     val picker: @Composable ((ImportedWorldBook) -> Unit) -> (() -> Unit),
 )
 
+internal data class OpeningSettingsEdit(
+    val initial: OpeningChatSettings,
+    val current: OpeningChatSettings,
+    val change: (OpeningChatSettings) -> Unit,
+)
+
 internal data class OpeningSettingsLaunch(
     val title: String,
     val startLabel: String,
@@ -117,6 +123,7 @@ internal fun OpeningSettings(
     bookImporter: OpeningBookImporter,
     worldBooksShortcut: Boolean,
     change: (OpeningChatSettings) -> Unit,
+    showModel: Boolean = true,
     trial: (@Composable (OpeningChatSettings) -> WorldBookTrialControls)? = null,
     launch: OpeningSettingsLaunch? = null,
 ) {
@@ -167,7 +174,7 @@ internal fun OpeningSettings(
                                 color = MaterialTheme.colorScheme.error,
                             )
                         }
-                        item {
+                        if (showModel) item {
                             SettingRow(
                                 labels.model,
                                 if (current.modelOverride == null) labels.automaticModel else model ?: labels.missingModel,

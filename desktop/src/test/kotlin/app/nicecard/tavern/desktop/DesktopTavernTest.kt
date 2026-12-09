@@ -47,6 +47,7 @@ import app.nicecard.tavern.GenerationSettings
 import app.nicecard.tavern.LibraryRestoreSelection
 import app.nicecard.tavern.LoreSpeakerFilter
 import app.nicecard.tavern.LoreSpeakerMode
+import app.nicecard.tavern.OpeningTemplateChoices
 import app.nicecard.tavern.OpeningTemplateLaunchModel
 import app.nicecard.tavern.SillyTavernBackup
 import app.nicecard.tavern.InvalidSillyTavernGenerationPreset
@@ -4164,14 +4165,21 @@ class DesktopTavernTest {
                 assertEquals(opening.text.replace("Mira", "Sable"), alternateOpening.text)
                 val reopenedTavern = DesktopTavern(scope, store, TestConnections(connection))
                 withTimeout(5_000) { reopenedTavern.state.first { !it.busy } }
+                val temporarySettings = details.settings.copy(
+                    generation = details.settings.generation.copy(temperature = 0.72),
+                    books = listOf(OpeningWorldBook.Saved(guide)),
+                )
+                val choices = OpeningTemplateChoices(
+                    opening = alternateOpening.selection, roleOverride = roleOverride, settings = temporarySettings,
+                )
                 var needsModel = false
                 requireNotNull(reopenedTavern.startFromOpeningTemplate(
-                    template.id, null, alternateOpening.selection, roleOverride, { needsModel = true }, { error("Unexpected opening") },
+                    template.id, choices, { needsModel = true }, { error("Unexpected opening") },
                 )).join()
                 assertTrue(needsModel)
                 assertNull(reopenedTavern.state.value.active)
                 requireNotNull(reopenedTavern.startFromOpeningTemplate(
-                    template.id, OpeningTemplateLaunchModel(connection.storageKey), alternateOpening.selection, roleOverride,
+                    template.id, choices.copy(model = OpeningTemplateLaunchModel(connection.storageKey)),
                     { error("Expected a saved model") }, {},
                 )).join()
                 val started = requireNotNull(reopenedTavern.state.value.active)
@@ -4179,7 +4187,15 @@ class DesktopTavernTest {
                 assertEquals(listOf(storedOpening.turns.first().copy(content = alternateOpening.text)), clonedGroup.backup.turns)
                 assertEquals(roleOverride.name, clonedGroup.backup.userName)
                 assertEquals(roleOverride.description, clonedGroup.backup.userPersona)
-                assertEquals(details, reopenedTavern.readOpeningTemplateDetails(template.id))
+                assertEquals(temporarySettings.generation, clonedGroup.backup.generationSettings)
+                assertArrayEquals(observatory.original, clonedGroup.backup.worldInfo?.original)
+                assertTrue(clonedGroup.backup.additionalWorldBooks.isEmpty())
+                val savedTemplate = reopenedTavern.readOpeningTemplateDetails(template.id)
+                assertEquals(details.playerRole, savedTemplate.playerRole)
+                assertEquals(details.groupOpenings, savedTemplate.groupOpenings)
+                assertEquals(details.settings.modelOverride, savedTemplate.settings.modelOverride)
+                assertEquals(preset.settings, savedTemplate.settings.generation)
+                assertEquals(listOf("Sky atlas", "Observatory guide"), savedTemplate.settings.books.map(OpeningWorldBook::name))
                 assertEquals(storedOpening.replyRoundOrder, clonedGroup.backup.replyRoundOrder)
                 assertEquals(storedOpening.preferredReplyCharacterId, clonedGroup.backup.preferredReplyCharacterId)
                 assertEquals(connection.storageKey, clonedGroup.modelOverride)
@@ -4191,7 +4207,7 @@ class DesktopTavernTest {
                 assertEquals(listOf(template), reopenedTavern.listOpeningTemplates())
                 val updatedSetup = reopenedTavern.readOpeningTemplateDetails(template.id)
                 assertEquals(roleOverride, updatedSetup.playerRole)
-                assertEquals(connection.storageKey, updatedSetup.modelOverride)
+                assertEquals(connection.storageKey, updatedSetup.settings.modelOverride)
                 val updatedOpening = updatedSetup.groupOpenings.single { it.speakerName == "Night Guide" }
                     .openings.single { it.groupOnly }
                 assertEquals(storedOpening.turns.first().content.replace("Mira", "Sable"), updatedOpening.text)

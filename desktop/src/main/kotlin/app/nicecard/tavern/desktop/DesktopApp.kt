@@ -216,6 +216,7 @@ import app.nicecard.tavern.ui.OpeningBookImporter
 import app.nicecard.tavern.ui.OpeningRolePicker
 import app.nicecard.tavern.ui.OpeningSettings
 import app.nicecard.tavern.ui.OpeningSettingsLaunch
+import app.nicecard.tavern.ui.OpeningSettingsEdit
 import app.nicecard.tavern.ui.OpeningSettingsLabels
 import app.nicecard.tavern.ui.SavedRolesDialog
 import app.nicecard.tavern.ui.SavedRolesLabels
@@ -1082,6 +1083,7 @@ private fun TavernWindow(
             player = ::openingRoleLabel,
             editRole = tr("Edit role", "编辑身份"),
             books = tr("Attached world books", "已挂载的世界书"),
+            presets = tr("Generation presets", "生成预设"),
             model = tr("Model", "模型"),
             followDefault = tr("Use default model", "跟随默认模型"),
             unavailableModel = tr("Model unavailable", "模型不可用"),
@@ -1109,10 +1111,14 @@ private fun TavernWindow(
         profiles = state.profiles,
         load = tavern::listOpeningTemplates,
         details = tavern::readOpeningTemplateDetails,
+        settingsOverride = state.templateOpeningSettings,
+        changeSettings = tavern::chooseTemplateOpeningSettings,
+        editSettings = { edit -> NewChatOpeningSettings(tavern, state, edit = edit) },
         rename = tavern::renameOpeningTemplate,
         remove = tavern::removeOpeningTemplate,
-        start = { id, model, opening, role, unavailable ->
-            tavern.startFromOpeningTemplate(id, model, opening, role, unavailable) {
+        start = { id, choices, unavailable ->
+            tavern.startFromOpeningTemplate(id, choices, unavailable) {
+                tavern.chooseTemplateOpeningSettings(null)
                 templatesOpen = false
                 showNewChat()
             }
@@ -3987,16 +3993,17 @@ private fun NewChatOpeningSettings(
     state: DesktopState,
     selection: CardSelection? = null,
     launch: OpeningSettingsLaunch? = null,
+    edit: OpeningSettingsEdit? = null,
     runTrial: (suspend (String, OpeningChatSettings) -> WorldBookTrial)? = null,
 ) {
     var trialLine by remember { mutableStateOf("") }
     val worldLabels = remember { worldInfoLabels() }
-    val initial = OpeningChatSettings(
+    val initial = edit?.initial ?: OpeningChatSettings(
         modelOverride = selection?.modelOverride,
         generation = selection?.setup?.generationSettings ?: state.newChatGeneration,
         books = selection?.setup.openingWorldBooks(state.defaultWorldBook),
     )
-    val selected = when {
+    val selected = edit?.current ?: when {
         selection != null -> selection.openingSettings
         launch != null -> state.freeOpeningSettings
         else -> state.groupOpeningSettings
@@ -4044,7 +4051,8 @@ private fun NewChatOpeningSettings(
             picker = { savedWorldBookImportPicker(tavern, it) },
         ),
         worldBooksShortcut = selection != null,
-        change = when {
+        showModel = edit == null,
+        change = edit?.change ?: when {
             selection != null -> tavern::chooseOpeningSettings
             launch != null -> tavern::chooseFreeOpeningSettings
             else -> tavern::chooseGroupOpeningSettings

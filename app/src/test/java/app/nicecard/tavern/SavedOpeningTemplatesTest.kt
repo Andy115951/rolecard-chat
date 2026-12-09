@@ -88,10 +88,12 @@ class SavedOpeningTemplatesTest {
         assertTrue(template.setup.turns.isEmpty())
         assertTrue(template.setup.memory.isEmpty())
         assertNull(template.setup.draft)
-        assertEquals(
-            OpeningTemplateDetails(listOf("Iona", "Arden"), UserRole("Traveler", "Fictional adventurer"), listOf("Harbor", "Tides"), "demo-model"),
-            reopened.details(item.id),
-        )
+        val details = reopened.details(item.id)
+        assertEquals(listOf("Iona", "Arden"), details.characters)
+        assertEquals(UserRole("Traveler", "Fictional adventurer"), details.playerRole)
+        assertEquals(listOf("Harbor", "Tides"), details.settings.books.map(OpeningWorldBook::name))
+        assertEquals(group.generationSettings, details.settings.generation)
+        assertEquals("demo-model", details.settings.modelOverride)
     }
 
     @Test

@@ -20,11 +20,17 @@ data class OpeningTemplate(val setup: ChatBackup, val modelOverride: String?) {
 
 data class OpeningTemplateLaunchModel(val modelOverride: String?)
 
+data class OpeningTemplateChoices(
+    val model: OpeningTemplateLaunchModel? = null,
+    val opening: GroupOpeningSelection? = null,
+    val roleOverride: UserRole? = null,
+    val settings: OpeningChatSettings? = null,
+)
+
 data class OpeningTemplateDetails(
     val characters: List<String>,
     val playerRole: UserRole,
-    val worldBooks: List<String>,
-    val modelOverride: String?,
+    val settings: OpeningChatSettings,
     val groupOpenings: List<GroupOpeningSpeaker> = emptyList(),
 )
 
@@ -73,13 +79,10 @@ class SavedOpeningTemplates(
         val speakers = replyRoundOptions(card, snapshots)
         val round = chooseReplyRound(speakers, setup.replyRoundOrder).orEmpty()
         val names = (round + speakers).distinctBy(ReplyRoundSpeaker::key).map(ReplyRoundSpeaker::name)
-        val books = listOfNotNull(setup.worldInfo?.name) +
-            setup.additionalWorldBooks.map(WorldInfo::name)
         return OpeningTemplateDetails(
             characters = names,
             playerRole = UserRole(setup.userName, setup.userPersona),
-            worldBooks = books,
-            modelOverride = template.modelOverride,
+            settings = OpeningChatSettings(template.modelOverride, setup.generationSettings, setup.openingWorldBooks(null)),
             groupOpenings = setup.withUserRole(roleOverride).templateGroupOpenings(snapshots),
         )
     }
