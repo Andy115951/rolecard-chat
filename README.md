@@ -70,7 +70,7 @@ To remove a configuration, choose it from **Saved models** in **Model connection
 
 In a conversation, use **Regenerate reply** to try another version of the latest model response. You can switch between the available replies.
 
-Open **Message actions → Reply versions** to preview saved alternatives one at a time. Select a different version to use it in the current chat. From an earlier reply, you can also start a branch with the previewed version. Choose **Delete this version** to remove an unused alternative while keeping the selected reply.
+Select the version count beside the latest reply to preview saved alternatives. Use **Previous** or **Next** beside the count to switch directly. For an earlier reply, open **Message actions → Reply versions** to preview, use, or branch from an alternative. Choose **Delete this version** to remove an unused alternative while keeping the selected reply.
 
 Choose **Edit message → Save** to correct your last message in place. For an earlier message, **Save in this chat** keeps all later messages. **Save to new branch** keeps the conversation through the edited message. Both actions save locally. Choose **Send in new chat** to create a branch and request a reply in one step.
 
@@ -82,7 +82,7 @@ Use **Edit reply** in the assistant message menu to save a correction. Editing t
 
 Choose **Message actions → Delete message** and confirm to remove a single message and all its saved versions. To remove several at once, choose **More → Delete multiple messages**. Search by speaker or message text and select the rows you want, then review the total and confirm. The other messages and your draft stay in the conversation.
 
-**Stop** saves the reply text already received. Choose **Message actions → Continue reply** on the latest model response to extend it. The original and extended replies are available as alternatives in the same message.
+**Stop** saves the reply text already received. Choose **Continue reply** beside the latest model response to extend it. The original and extended replies are available as alternatives in the same message. Any unsent draft stays in the composer.
 
 If a model reaches its output limit after returning text, the app saves the text and shows **Continue reply** beside the notice. The continuation uses the same speaker. A multi-character round ends at the reply that hit the limit. [OpenAI finish reasons](https://developers.openai.com/api/reference/resources/chat/subresources/methods/create) · [Claude stop reasons](https://platform.claude.com/docs/en/api/messages/create) · [Gemini finish reasons](https://aistudio.google.com/api-reference/generate-content#Resource:Candidate)
 

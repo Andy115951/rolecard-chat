@@ -279,7 +279,8 @@ import app.nicecard.tavern.ui.ReplySpeechBar
 import app.nicecard.tavern.ui.ReplyVersionDeleteLabels
 import app.nicecard.tavern.ui.ReplyVersionsDialog
 import app.nicecard.tavern.ui.ReplyVersionsLabels
-import app.nicecard.tavern.ui.ReplyVersionPager
+import app.nicecard.tavern.ui.LatestReplyActions
+import app.nicecard.tavern.ui.LatestReplyActionsLabels
 import app.nicecard.tavern.ui.MessageLabels
 import app.nicecard.tavern.ui.MessageSearchReveal
 import app.nicecard.tavern.ui.MessageTranslationDialog
@@ -1720,6 +1721,11 @@ private fun ColumnScope.ChatPane(
     }
     val focus = LocalFocusManager.current
     val composerFocus = remember { FocusRequester() }
+    fun openReplyVersions(index: Int) {
+        focus.clearFocus()
+        managingReplyVersions = true
+        branchingMessage = index
+    }
     var focusDraft by remember { mutableStateOf(false) }
     var playerDraftOpen by remember(active.summary.id) { mutableStateOf(false) }
     var viewedImage by remember(active.summary.id) { mutableStateOf<ChatImage?>(null) }
@@ -2046,9 +2052,7 @@ private fun ColumnScope.ChatPane(
                     else tavern.branchFromMessage(index)
                 }) else null,
                 replyVersions = if (interactive && replies.size > 1 && turn.content in replies) ({
-                    focus.clearFocus()
-                    managingReplyVersions = true
-                    branchingMessage = index
+                    openReplyVersions(index)
                 }) else null,
                 continueReply = if (interactive && index == turns.lastIndex && ChatPreviewAction.Continue in previewActions) ({
                     focus.clearFocus()
@@ -2096,26 +2100,33 @@ private fun ColumnScope.ChatPane(
             )
         }
     }
-    val regenerate = ChatPreviewAction.Regenerate in previewActions
     if (interactive && turns.lastOrNull()?.role == "assistant") {
         val replies = active.backup.alternatives[turns.lastIndex].orEmpty()
         val selected = replies.indexOf(turns.last().content)
-        if (selected >= 0 || regenerate) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (selected >= 0) {
-                    ReplyVersionPager(
-                        selected, replies.size, interactive,
-                        previous = tr("Previous", "上一个"),
-                        next = tr("Next", "下一个"),
-                        position = "${selected + 1} / ${replies.size}",
-                        switchReply = tavern::switchReply,
-                    )
-                }
-                if (regenerate) {
-                    TextButton(onClick = { tavern.send(ReplyAction.Regenerate) }) { Text(tr("Regenerate", "重新生成")) }
-                }
-            }
-        }
+        val canGenerate = state.modelRecovery == null
+        LatestReplyActions(
+            selected = selected,
+            count = replies.size,
+            labels = LatestReplyActionsLabels(
+                continueReply = tr("Continue reply", "继续写"),
+                regenerate = tr("Regenerate reply", "重新生成回复"),
+                previous = tr("Previous", "上一个"),
+                next = tr("Next", "下一个"),
+                versions = tr("Reply versions", "回复版本"),
+                position = "${selected + 1} / ${replies.size}",
+            ),
+            enabled = interactive,
+            continueReply = if (canGenerate && ChatPreviewAction.Continue in previewActions) ({
+                focus.clearFocus()
+                tavern.send(ReplyAction.Continue)
+            }) else null,
+            regenerate = if (canGenerate && ChatPreviewAction.Regenerate in previewActions) ({
+                focus.clearFocus()
+                tavern.send(ReplyAction.Regenerate)
+            }) else null,
+            switchReply = tavern::switchReply,
+            openVersions = { openReplyVersions(turns.lastIndex) },
+        )
     } else if (interactive && pausedRound == null && waitingForReply && state.nextSpeaker == null) {
         TextButton(
             onClick = { focus.clearFocus(); tavern.send(ReplyAction.Retry) },

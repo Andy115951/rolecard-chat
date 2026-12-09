@@ -217,7 +217,8 @@ import app.nicecard.tavern.ui.ReplySpeechBar
 import app.nicecard.tavern.ui.ReplyVersionDeleteLabels
 import app.nicecard.tavern.ui.ReplyVersionsDialog
 import app.nicecard.tavern.ui.ReplyVersionsLabels
-import app.nicecard.tavern.ui.ReplyVersionPager
+import app.nicecard.tavern.ui.LatestReplyActions
+import app.nicecard.tavern.ui.LatestReplyActionsLabels
 import app.nicecard.tavern.ui.MessageLabels
 import app.nicecard.tavern.ui.MessageSearchReveal
 import app.nicecard.tavern.ui.MessageTranslationDialog
@@ -2107,6 +2108,11 @@ private fun ConversationScreen(
     val latestReply = chat.latestReply.takeIf { ChatPreviewAction.Regenerate in previewActions }
     val waitingForReply = ChatPreviewAction.Retry in previewActions
     val canGenerateNext = ChatPreviewAction.Next in previewActions
+    fun openReplyVersions(id: Long) {
+        focus.clearFocus()
+        managingReplyVersions = true
+        branchingMessageId = id
+    }
     val hasModelHistory = remember(turns) { turns.any { it.includedInModelHistory } }
     val interactive = state.canModifyChats
     val title = conversationTitle(chat.conversation)
@@ -2359,9 +2365,7 @@ private fun ConversationScreen(
                             else tavern.branchFromMessage(message.id)
                         }) else null,
                         replyVersions = if (interactive && replies.size > 1 && message.content in replies) ({
-                            focus.clearFocus()
-                            managingReplyVersions = true
-                            branchingMessageId = message.id
+                            openReplyVersions(message.id)
                         }) else null,
                         continueReply = if (interactive && latestReply?.id == message.id && ChatPreviewAction.Continue in previewActions) ({
                             focus.clearFocus()
@@ -2408,16 +2412,31 @@ private fun ConversationScreen(
                         }) else null,
                     )
                     if (chat.lastAssistantMessage?.id == message.id && !generating) {
-                        val regenerate = if (latestReply?.id == message.id) ({ tavern.send(SendAction.Regenerate) }) else null
-                        if (regenerate != null || replies.size > 1) {
-                            ReplyActions(
-                                replies.indexOf(message.content),
-                                replies.size,
-                                interactive,
-                                regenerate,
-                                tavern::switchReply,
-                            )
-                        }
+                        val selected = replies.indexOf(message.content)
+                        val canRegenerate = latestReply?.id == message.id && state.modelRecovery == null
+                        LatestReplyActions(
+                            selected = selected,
+                            count = replies.size,
+                            labels = LatestReplyActionsLabels(
+                                continueReply = stringResource(R.string.continue_reply),
+                                regenerate = stringResource(R.string.regenerate),
+                                previous = stringResource(R.string.previous_reply_short),
+                                next = stringResource(R.string.next_reply_short),
+                                versions = stringResource(R.string.reply_versions),
+                                position = stringResource(R.string.reply_position, selected + 1, replies.size),
+                            ),
+                            enabled = interactive,
+                            continueReply = if (canRegenerate && ChatPreviewAction.Continue in previewActions) ({
+                                focus.clearFocus()
+                                tavern.send(SendAction.Continue)
+                            }) else null,
+                            regenerate = if (canRegenerate) ({
+                                focus.clearFocus()
+                                tavern.send(SendAction.Regenerate)
+                            }) else null,
+                            switchReply = tavern::switchReply,
+                            openVersions = { openReplyVersions(message.id) },
+                        )
                     }
                 }
             }
@@ -3572,32 +3591,6 @@ private fun ConversationScreen(
                 editImagePicker?.launch(arrayOf("image/jpeg", "image/png"))
             },
         )
-    }
-}
-
-@Composable
-private fun ReplyActions(
-    selected: Int,
-    count: Int,
-    enabled: Boolean,
-    regenerate: (() -> Unit)?,
-    switchReply: (Int) -> Unit,
-) {
-    Column(Modifier.padding(start = 4.dp)) {
-        if (selected >= 0 && count > 1) {
-            ReplyVersionPager(
-                selected, count, enabled,
-                previous = stringResource(R.string.previous_reply),
-                next = stringResource(R.string.next_reply),
-                position = stringResource(R.string.reply_position, selected + 1, count),
-                switchReply = switchReply,
-            )
-        }
-        if (regenerate != null) {
-            TextButton(onClick = regenerate, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.regenerate))
-            }
-        }
     }
 }
 
