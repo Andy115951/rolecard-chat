@@ -2915,6 +2915,7 @@ private fun ConversationScreen(
                 shared = { resources.getQuantityString(R.plurals.story_compare_shared, it, it) },
                 same = stringResource(R.string.story_compare_same),
                 end = stringResource(R.string.story_compare_end),
+                missingText = stringResource(R.string.story_compare_missing_text),
                 openCurrent = stringResource(R.string.story_compare_open_current),
                 openOther = stringResource(R.string.story_compare_open_other),
                 back = stringResource(R.string.back),

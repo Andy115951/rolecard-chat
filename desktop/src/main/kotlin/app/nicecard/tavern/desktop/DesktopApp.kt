@@ -2645,6 +2645,7 @@ private fun ColumnScope.ChatPane(
             shared = { tr(if (it == 1) "The first message matches" else "$it shared opening messages", "开头有 $it 条相同消息") },
             same = tr("Both branches have the same messages.", "两条分支的消息目前相同。"),
             end = tr("This branch ends here.", "这条分支到这里结束。"),
+            missingText = tr("[No text here]", "〔此处无文字〕"),
             openCurrent = tr("Jump in current", "在当前会话定位"),
             openOther = tr("Open other here", "打开另一条到这里"),
             back = tr("Back", "返回"),

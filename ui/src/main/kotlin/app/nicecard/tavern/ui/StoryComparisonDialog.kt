@@ -26,7 +26,11 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.ChatImage
@@ -39,6 +43,7 @@ internal data class StoryComparisonLabels(
     val shared: (Int) -> String,
     val same: String,
     val end: String,
+    val missingText: String,
     val openCurrent: String,
     val openOther: String,
     val back: String,
@@ -148,12 +153,33 @@ private fun ComparisonSide(
                 if (showEnd) Text(labels.end, style = MaterialTheme.typography.bodyMedium)
             } else {
                 Text(message.speaker, style = MaterialTheme.typography.labelMedium)
-                if (message.content.isNotBlank()) Text(
-                    message.content.take(1600).dropLastWhile(Char::isHighSurrogate),
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                val difference = message.textDifference
+                if (difference != null) {
+                    val colors = MaterialTheme.colorScheme
+                    Text(
+                        buildAnnotatedString {
+                            append(difference.before)
+                            withStyle(SpanStyle(
+                                color = colors.onTertiaryContainer,
+                                background = colors.tertiaryContainer,
+                                fontWeight = FontWeight.SemiBold,
+                            )) {
+                                append(difference.changed.ifEmpty { labels.missingText })
+                            }
+                            append(difference.after)
+                        },
+                        maxLines = 5,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                } else if (message.content.isNotBlank()) {
+                    Text(
+                        message.content.take(1600).dropLastWhile(Char::isHighSurrogate),
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
                 if (message.images.isNotEmpty()) imagePreviews(message.images)
             }
         }

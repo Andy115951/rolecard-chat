@@ -66,7 +66,10 @@ data class StoryComparisonMessage(
     val content: String,
     val speaker: String,
     val images: List<ChatImage>,
+    val textDifference: StoryTextExcerpt? = null,
 )
+
+data class StoryTextExcerpt(val before: String, val changed: String, val after: String)
 
 data class StoryComparisonSide<Key : Any>(
     val firstDifference: StoryComparisonMessage?,
@@ -98,5 +101,70 @@ fun <Message, Key : Any> compareStoryTranscripts(
             messages.getOrNull(openingIndex)?.let { keyOf(openingIndex, it) },
         )
     }
-    return StoryComparison(shared, side(current, previewCurrent), side(other, previewOther))
+    val currentSide = side(current, previewCurrent)
+    val otherSide = side(other, previewOther)
+    val first = currentSide.firstDifference
+    val second = otherSide.firstDifference
+    if (first == null || second == null || first.content == second.content) {
+        return StoryComparison(shared, currentSide, otherSide)
+    }
+
+    val (currentText, otherText) = storyTextExcerpts(first.content, second.content)
+    return StoryComparison(
+        shared,
+        currentSide.copy(firstDifference = first.copy(textDifference = currentText)),
+        otherSide.copy(firstDifference = second.copy(textDifference = otherText)),
+    )
 }
+
+private const val STORY_LEADING_CONTEXT = 16
+private const val STORY_TRAILING_CONTEXT = 32
+private const val STORY_CHANGED_TEXT_LIMIT = 64
+
+private fun storyTextExcerpts(current: String, other: String): Pair<StoryTextExcerpt, StoryTextExcerpt> {
+    val shorterLength = minOf(current.length, other.length)
+    var prefix = 0
+    while (prefix < shorterLength && current[prefix] == other[prefix]) prefix++
+    if (current.splitsSurrogatePair(prefix) || other.splitsSurrogatePair(prefix)) prefix--
+
+    var suffix = 0
+    while (suffix < shorterLength - prefix && current[current.lastIndex - suffix] == other[other.lastIndex - suffix]) {
+        suffix++
+    }
+    if (current.splitsSurrogatePair(current.length - suffix) || other.splitsSurrogatePair(other.length - suffix)) suffix--
+
+    return current.storyTextExcerpt(prefix, current.length - suffix) to other.storyTextExcerpt(prefix, other.length - suffix)
+}
+
+private fun String.storyTextExcerpt(start: Int, end: Int): StoryTextExcerpt {
+    val contextStart = (start - STORY_LEADING_CONTEXT).coerceAtLeast(0).let { it + if (splitsSurrogatePair(it)) 1 else 0 }
+    val visibleEnd = minOf(end, start + STORY_CHANGED_TEXT_LIMIT).let { it - if (splitsSurrogatePair(it)) 1 else 0 }
+    val contextEnd = minOf(length, end + STORY_TRAILING_CONTEXT).let { it - if (splitsSurrogatePair(it)) 1 else 0 }
+    val changedText = substring(start, visibleEnd)
+    val whitespaceOnly = changedText.all(Char::isWhitespace)
+
+    val before = (if (contextStart > 0) "…" else "") + substring(contextStart, start).onOneLine()
+    val changed = buildString {
+        for (character in changedText) {
+            append(when {
+                character == '\n' -> '↵'
+                character == '\r' -> '␍'
+                character == '\t' -> '⇥'
+                whitespaceOnly && character.isWhitespace() -> '·'
+                character.isWhitespace() -> ' '
+                else -> character
+            })
+        }
+    }
+    val after = if (visibleEnd < end) "…" else {
+        substring(end, contextEnd).onOneLine() + if (contextEnd < length) "…" else ""
+    }
+    return StoryTextExcerpt(before, changed, after)
+}
+
+private fun String.onOneLine() = buildString(length) {
+    for (character in this@onOneLine) append(if (character.isWhitespace()) ' ' else character)
+}
+
+private fun String.splitsSurrogatePair(index: Int): Boolean =
+    index > 0 && index < length && this[index - 1].isHighSurrogate() && this[index].isLowSurrogate()

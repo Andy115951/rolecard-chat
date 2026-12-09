@@ -908,6 +908,7 @@
     <string name="story_compare_title">Compare branches</string>
     <string name="story_compare_same">Both branches have the same messages.</string>
     <string name="story_compare_end">This branch ends here.</string>
+    <string name="story_compare_missing_text">[No text here]</string>
     <string name="story_compare_open_current">Jump in current</string>
     <string name="story_compare_open_other">Open other here</string>
     <string name="story_compare_loading">Comparing messages…</string>

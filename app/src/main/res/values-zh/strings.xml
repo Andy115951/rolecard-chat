@@ -904,6 +904,7 @@
     <string name="story_compare_title">对照剧情分支</string>
     <string name="story_compare_same">两条分支的消息目前相同。</string>
     <string name="story_compare_end">这条分支到这里结束。</string>
+    <string name="story_compare_missing_text">〔此处无文字〕</string>
     <string name="story_compare_open_current">在当前会话定位</string>
     <string name="story_compare_open_other">打开另一条到这里</string>
     <string name="story_compare_loading">正在对照消息…</string>

@@ -3,6 +3,7 @@ package app.nicecard.tavern
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
@@ -87,6 +88,54 @@ class ChatBranchesTest {
         assertEquals(null, empty.current.openAt)
         assertEquals(first, empty.other.firstDifference?.content)
         assertEquals(0, empty.other.openAt)
+    }
+
+    @Test
+    fun previewsTheChangeNearTheEndOfALongSharedReply() {
+        val beginning = "A page from the fictional archive.\n".repeat(90) + "The door is "
+        val ending = ". Mira sets down a lantern."
+        val other = beginning + "closed" + ending
+        val current = beginning + "open" + ending
+        val comparison = compareReplyText(current, other)
+        val currentMessage = requireNotNull(comparison.current.firstDifference)
+        val otherMessage = requireNotNull(comparison.other.firstDifference)
+        val currentExcerpt = requireNotNull(currentMessage.textDifference)
+        val otherExcerpt = requireNotNull(otherMessage.textDifference)
+        assertEquals(current, currentMessage.content)
+        assertEquals(other, otherMessage.content)
+        assertTrue(currentExcerpt.before.startsWith("…"))
+        assertTrue(currentExcerpt.before.endsWith("The door is "))
+        assertEquals(currentExcerpt.before, otherExcerpt.before)
+        assertEquals("open", currentExcerpt.changed)
+        assertEquals("closed", otherExcerpt.changed)
+        assertEquals(ending, currentExcerpt.after)
+        assertEquals(ending, otherExcerpt.after)
+    }
+
+    @Test
+    fun previewsAnInsertionAndMakesWhitespaceChangesVisible() {
+        val insertion = compareReplyText("Follow the blue path.", "Follow the path.")
+        assertEquals(StoryTextExcerpt("Follow the ", "blue ", "path."), insertion.current.firstDifference?.textDifference)
+        assertEquals(StoryTextExcerpt("Follow the ", "", "path."), insertion.other.firstDifference?.textDifference)
+
+        val whitespace = compareReplyText("Follow\nMira.", "Follow Mira.")
+        assertEquals("↵", whitespace.current.firstDifference?.textDifference?.changed)
+        assertEquals("·", whitespace.other.firstDifference?.textDifference?.changed)
+    }
+
+    @Test
+    fun keepsEmojiWholeAcrossChangedTextBoundaries() {
+        val pairs = listOf("🐈" to "🐕", "\uD83C\uDF00" to "\uD83D\uDF00")
+        for ((current, other) in pairs) {
+            val compared = compareReplyText("A sign $current appears.", "A sign $other appears.")
+            assertEquals(StoryTextExcerpt("A sign ", current, " appears."), compared.current.firstDifference?.textDifference)
+            assertEquals(StoryTextExcerpt("A sign ", other, " appears."), compared.other.firstDifference?.textDifference)
+        }
+    }
+
+    private fun compareReplyText(current: String, other: String): StoryComparison<Int> {
+        val preview = { content: String -> StoryComparisonMessage(content, "Cal", emptyList()) }
+        return compareStoryTranscripts(listOf(current), listOf(other), String::equals, preview, preview) { index, _ -> index }
     }
 
     @Test
