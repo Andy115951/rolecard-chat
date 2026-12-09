@@ -80,6 +80,7 @@ import app.nicecard.tavern.openingWorldBookTrial
 import app.nicecard.tavern.LibraryBackupOverview
 import app.nicecard.tavern.LocalBackupVersion
 import app.nicecard.tavern.LibraryRestoreCancelled
+import app.nicecard.tavern.LibraryRestoreNotice
 import app.nicecard.tavern.LibraryRestoreTask
 import app.nicecard.tavern.LibraryCharacter
 import app.nicecard.tavern.ModelEndpoint
@@ -210,7 +211,7 @@ internal data class DesktopState(
     val libraryRestoreHidden: Boolean = false,
     val libraryRestoreFailed: Boolean = false,
     val lastRestoredChatIds: Set<UUID> = emptySet(),
-    val libraryRestoreNotice: String? = null,
+    val libraryRestoreNotice: LibraryRestoreNotice? = null,
     val chatImportResult: ChatImportResult? = null,
     val userRoleLibrary: UserRoleLibrary = UserRoleLibrary(),
     val savedQuickPhrases: List<QuickPhrase> = emptyList(),
@@ -320,12 +321,19 @@ internal class DesktopTavern(
     init {
         scope.launch {
             try {
-                val (sessions, saved, draftChats) = withContext(Dispatchers.IO) {
+                withContext(Dispatchers.IO) {
                     storage.finishPendingDeletions()
                     val sessions = storage.list()
-                    Triple(sessions, storage.savedCharacters.ids().isNotEmpty(), storage.chatsWithDrafts(sessions))
+                    val saved = storage.savedCharacters.ids().isNotEmpty()
+                    val draftChats = storage.chatsWithDrafts(sessions)
+                    val restored = storage.lastRestoredChatIds()
+                    state.update {
+                        it.copy(
+                            sessions = sessions, hasSavedCharacters = saved, draftChats = draftChats,
+                            lastRestoredChatIds = restored,
+                        )
+                    }
                 }
-                state.update { it.copy(sessions = sessions, hasSavedCharacters = saved, draftChats = draftChats) }
                 try {
                     refreshOpeningTemplateAvailability()
                 } catch (failure: Exception) {
@@ -1214,9 +1222,10 @@ internal class DesktopTavern(
             }
         } finally {
             setLibraryRestore(null)
-            val notice = if (preview.migration == null) tr("Backup restored.", "备份已恢复。")
-            else tr("SillyTavern backup imported.", "已导入酒馆备份。")
-            state.update { it.copy(lastRestoredChatIds = restoredIds, libraryRestoreNotice = notice) }
+            val notice = LibraryRestoreNotice(preview.migration != null, restoredIds.isNotEmpty())
+            state.update {
+                it.copy(lastRestoredChatIds = restoredIds.ifEmpty { it.lastRestoredChatIds }, libraryRestoreNotice = notice)
+            }
         }
     }
 

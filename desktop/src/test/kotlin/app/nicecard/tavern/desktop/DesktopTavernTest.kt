@@ -2079,6 +2079,36 @@ class DesktopTavernTest {
             assertEquals(listOf(role), restored.savedUserRoles)
             assertArrayEquals(card, target.savedCharacters.read(characterCardId(card)))
             assertNull(restored.libraryRestore)
+
+            val reopened = DesktopTavern(scope, DesktopStorage(root.resolve("target")), TestConnections())
+            val afterRestart = withTimeout(5_000) { reopened.state.first { !it.busy } }
+            assertEquals(setOf(maps.id, notes.id), afterRestart.lastRestoredChatIds)
+            assertNull(afterRestart.libraryRestoreNotice)
+
+            val assets = root.resolve("roles-only.zip")
+            val guest = UserRole("Rowan", "Watches the fictional gate.")
+            source.savedUserRoles.save(guest)
+            Files.newOutputStream(assets).use {
+                ChatLibrary.write(it, emptyList(), userRoleLibrary = source.savedUserRoles.load()) { error("No chats") }
+            }
+            requireNotNull(reopened.importConversation(assets)).join()
+            requireNotNull(reopened.confirmLibraryRestore()).join()
+            assertEquals(setOf(maps.id, notes.id), reopened.state.value.lastRestoredChatIds)
+            assertEquals(false, reopened.state.value.libraryRestoreNotice?.addsChats)
+            assertTrue(guest in reopened.state.value.savedUserRoles)
+            assertEquals(setOf(maps.id, notes.id), DesktopStorage(root.resolve("target")).lastRestoredChatIds())
+
+            val later = root.resolve("maps-only.zip")
+            Files.newOutputStream(later).use {
+                ChatLibrary.write(it, listOf(LibraryChat(5000, archived = true))) { restoredCard.copy(title = "Maps") }
+            }
+            requireNotNull(reopened.importConversation(later)).join()
+            requireNotNull(reopened.confirmLibraryRestore()).join()
+            val latestIds = reopened.state.value.lastRestoredChatIds
+            assertEquals(1, latestIds.size)
+            assertFalse(maps.id in latestIds)
+            assertEquals("Maps", target.open(latestIds.single()).summary.title)
+            assertEquals(latestIds, DesktopStorage(root.resolve("target")).lastRestoredChatIds())
         } finally {
             scope.cancel()
         }

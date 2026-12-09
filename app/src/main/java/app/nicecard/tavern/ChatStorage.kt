@@ -969,6 +969,8 @@ internal class ChatStorage(private val context: Context) {
         }
     }
 
+    fun lastRestoredChatIds(): Set<String> = readLastRestoredChatIds(restoredCardFolders)
+
     private fun discardRestoredCardBatch(folder: Path) {
         runCatching {
             Files.walk(folder).use { stream ->
@@ -1118,6 +1120,9 @@ internal class ChatStorage(private val context: Context) {
                 savedWorldBooks.stageRestore(imported.savedWorldBooks) { staging.value }
                 savedQuickPhrases.stageRestore(imported.quickPhrases) { staging.value }
                 task?.beginSaving()
+                if (restoredIds.isNotEmpty()) {
+                    stageRestoredChatIds(staging.value, restoredIds.values, restoredCardFolders)
+                }
                 // The DB transaction publishes the batch together with the imported conversations.
                 if (staging.isInitialized()) dao.insertRestoredCardBatch(RestoredCardBatch(staging.value.fileName.toString()))
             }

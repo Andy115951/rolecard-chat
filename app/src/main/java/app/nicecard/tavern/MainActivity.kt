@@ -658,13 +658,16 @@ private fun Tavern(
             tavern.dismissFileNotice()
         }
     }
-    val restoreNotice = state.libraryRestoreNotice?.let { stringResource(it) }
+    val restoreNotice = state.libraryRestoreNotice
+    val restoreLabel = restoreNotice?.let {
+        stringResource(if (it.fromSillyTavern) R.string.sillytavern_archive_imported else R.string.library_restored)
+    }
     val viewRestoredChats = stringResource(R.string.library_restore_view_chats)
     LaunchedEffect(restoreNotice, state.lastRestoredChatIds) {
-        if (restoreNotice != null) {
-            val hasChats = restoredChats.isNotEmpty()
+        if (restoreNotice != null && restoreLabel != null) {
+            val hasChats = restoreNotice.addsChats && restoredChats.isNotEmpty()
             val action = snackbar.showSnackbar(
-                message = restoreNotice,
+                message = restoreLabel,
                 actionLabel = viewRestoredChats.takeIf { hasChats },
                 withDismissAction = hasChats,
                 duration = if (hasChats) SnackbarDuration.Long else SnackbarDuration.Short,

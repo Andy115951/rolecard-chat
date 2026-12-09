@@ -21,6 +21,8 @@ import app.nicecard.tavern.GenerationSettings
 import app.nicecard.tavern.LibraryBackupOverview
 import app.nicecard.tavern.LocalBackups
 import app.nicecard.tavern.LibraryRestoreTask
+import app.nicecard.tavern.readLastRestoredChatIds
+import app.nicecard.tavern.stageRestoredChatIds
 import app.nicecard.tavern.LibraryChat
 import app.nicecard.tavern.TranscriptExportLabels
 import app.nicecard.tavern.SillyTavernExportOptions
@@ -148,6 +150,9 @@ internal class DesktopStorage(private val root: Path, keychainService: String = 
         Files.createDirectories(root)
         writeAtomically(newChatGenerationFile) { it.write(settings.toJson().toString().encodeToByteArray()) }
     }
+
+    fun lastRestoredChatIds(): Set<UUID> =
+        readLastRestoredChatIds(publishedLibraries()).mapTo(mutableSetOf(), UUID::fromString)
 
     fun list(): List<SessionSummary> {
         if (!root.exists()) return emptyList()
@@ -553,6 +558,9 @@ internal class DesktopStorage(private val root: Path, keychainService: String = 
                 !rolesAdded && !presetsAdded && !booksAdded && !phrasesAdded &&
                 stagedStorage.openingTemplates.list().isEmpty()
             ) return emptySet()
+            if (restoredIds.isNotEmpty()) {
+                stageRestoredChatIds(staging, restoredIds.values.map(UUID::toString), publishedLibraries())
+            }
             val published = root.resolve("library-" + UUID.randomUUID())
             try {
                 Files.move(staging, published, StandardCopyOption.ATOMIC_MOVE)

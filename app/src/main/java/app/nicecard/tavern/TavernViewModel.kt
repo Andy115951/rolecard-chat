@@ -149,7 +149,7 @@ internal data class TavernState(
     val libraryRestoreHidden: Boolean = false,
     val libraryRestoreFailed: Boolean = false,
     val lastRestoredChatIds: Set<String> = emptySet(),
-    @param:StringRes val libraryRestoreNotice: Int? = null,
+    val libraryRestoreNotice: LibraryRestoreNotice? = null,
     val chatImportResult: ChatImportResult? = null,
     val sharedCardLink: HttpUrl? = null,
     val userRoleLibrary: UserRoleLibrary = UserRoleLibrary(),
@@ -276,15 +276,22 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
         viewModelScope.launch {
             try {
-                val (conversations, hasSavedCharacters, draftChats) = withContext(Dispatchers.IO) {
+                withContext(Dispatchers.IO) {
                     migrationCache.listFiles()?.forEach { it.delete() }
                     storage.finishPendingDeletions()
                     storage.loadRestoredCardBatches()
                     storage.fillMissingTitles()
                     val conversations = storage.dao.conversations()
-                    Triple(conversations, savedCharacters.ids().isNotEmpty(), storage.chatsWithDrafts(conversations))
+                    val hasSavedCharacters = savedCharacters.ids().isNotEmpty()
+                    val draftChats = storage.chatsWithDrafts(conversations)
+                    val restored = storage.lastRestoredChatIds()
+                    mutable.update {
+                        it.copy(
+                            conversations = conversations, hasSavedCharacters = hasSavedCharacters,
+                            draftChats = draftChats, lastRestoredChatIds = restored,
+                        )
+                    }
                 }
-                mutable.update { it.copy(conversations = conversations, hasSavedCharacters = hasSavedCharacters, draftChats = draftChats) }
                 try {
                     refreshOpeningTemplateAvailability()
                 } catch (failure: Exception) {
@@ -1116,8 +1123,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             }
         } finally {
             setLibraryRestore(null)
-            val notice = if (preview.migration == null) R.string.library_restored else R.string.sillytavern_archive_imported
-            mutable.update { it.copy(lastRestoredChatIds = restoredIds, libraryRestoreNotice = notice) }
+            val notice = LibraryRestoreNotice(preview.migration != null, restoredIds.isNotEmpty())
+            mutable.update {
+                it.copy(lastRestoredChatIds = restoredIds.ifEmpty { it.lastRestoredChatIds }, libraryRestoreNotice = notice)
+            }
         }
     }
 

@@ -362,7 +362,7 @@ You can switch chats, search saved messages, and write text drafts while RoleCar
 
 After you confirm a RoleCard Tavern library restore or a SillyTavern account backup import, the app shows how many chats, character cards, and opening templates it has processed. Choose **Run in background** to browse chats, find messages, and write drafts. Tap the status button to reopen the progress dialog. You can cancel before it saves to the library and retry with the same backup. Sending and editing saved content resume once the restore ends.
 
-After a restore that adds chats, choose **View chats** to find the new copies by title, including archived chats. You can also reopen **Last restored chats** from the conversation list menu until you restart RoleCard Tavern.
+After a restore that adds chats, choose **View chats** to find the new copies by title, including archived chats. **Last restored chats** in the conversation list menu keeps the latest batch that added chats on this device, even after restarting RoleCard Tavern.
 
 Whole-library exports also include saved world books. On restore, books with the same name and different contents get numbered names. Restoring saved world books requires library format version 5 support.
 

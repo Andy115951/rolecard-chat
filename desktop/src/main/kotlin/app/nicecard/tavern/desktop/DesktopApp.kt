@@ -539,9 +539,11 @@ private fun TavernWindow(
     }
     LaunchedEffect(state.libraryRestoreNotice, state.lastRestoredChatIds) {
         state.libraryRestoreNotice?.let { notice ->
-            val hasChats = restoredChats.isNotEmpty()
+            val label = if (notice.fromSillyTavern) tr("SillyTavern backup imported.", "已导入酒馆备份。")
+            else tr("Backup restored.", "备份已恢复。")
+            val hasChats = notice.addsChats && restoredChats.isNotEmpty()
             val action = snackbar.showSnackbar(
-                message = notice,
+                message = label,
                 actionLabel = tr("View chats", "查看会话").takeIf { hasChats },
                 withDismissAction = hasChats,
                 duration = if (hasChats) SnackbarDuration.Long else SnackbarDuration.Short,

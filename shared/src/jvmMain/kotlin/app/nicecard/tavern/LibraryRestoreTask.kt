@@ -14,6 +14,8 @@ data class LibraryRestoreProgress(
     val phase: LibraryRestorePhase = LibraryRestorePhase.Reading,
 )
 
+data class LibraryRestoreNotice(val fromSillyTavern: Boolean, val addsChats: Boolean)
+
 class LibraryRestoreCancelled : CancellationException()
 
 class LibraryRestoreTask(overview: LibraryBackupOverview, selective: Boolean = false) {
