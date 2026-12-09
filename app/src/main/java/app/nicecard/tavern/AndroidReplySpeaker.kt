@@ -8,11 +8,13 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 internal class AndroidReplySpeaker(context: Context) : AutoCloseable {
     private val app = context.applicationContext
@@ -24,21 +26,23 @@ internal class AndroidReplySpeaker(context: Context) : AutoCloseable {
     private var engine: TextToSpeech? = null
     private var ready: CompletableDeferred<Int>? = null
 
-    suspend fun speak(text: String, locale: Locale) {
+    suspend fun speak(segments: List<String>, locale: Locale, onSpoken: (Int) -> Unit) {
         val tts = initializedEngine()
         val voice = offlineVoice(tts, locale) ?: throw SpeechFailure(SpeechIssue.VoiceUnavailable)
         if (tts.setVoice(voice) != TextToSpeech.SUCCESS) throw SpeechFailure(SpeechIssue.VoiceUnavailable)
         if (tts.setAudioAttributes(attributes) != TextToSpeech.SUCCESS) throw SpeechFailure(SpeechIssue.PlaybackFailed)
-        val chunks = replySpeechChunks(text, TextToSpeech.getMaxSpeechInputLength())
         val prefix = UUID.randomUUID().toString() + "/"
-        val last = prefix + chunks.lastIndex
-        val completion = CompletableDeferred<Unit>()
+        val completed = Channel<Unit>(Channel.UNLIMITED)
+        val finished = AtomicBoolean()
+        fun finish(error: SpeechFailure? = null) {
+            if (finished.compareAndSet(false, true)) completed.close(error)
+        }
         val audioManager = audio ?: throw SpeechFailure(SpeechIssue.PlaybackFailed)
         val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
             .setAudioAttributes(attributes)
             .setWillPauseWhenDucked(true)
             .setOnAudioFocusChangeListener { change ->
-                if (change < 0) completion.complete(Unit)
+                if (change < 0) finish()
             }
             .build()
         if (audioManager.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
@@ -49,38 +53,46 @@ internal class AndroidReplySpeaker(context: Context) : AutoCloseable {
                 override fun onStart(utteranceId: String) = Unit
 
                 override fun onDone(utteranceId: String) {
-                    if (utteranceId == last) completion.complete(Unit)
+                    if (!utteranceId.startsWith(prefix) || finished.get()) return
+                    val index = utteranceId.removePrefix(prefix).toIntOrNull() ?: return
+                    onSpoken(index + 1)
+                    if (index == segments.lastIndex) finish() else completed.trySend(Unit)
                 }
 
                 @Deprecated("Required by the platform listener")
                 override fun onError(utteranceId: String) {
-                    if (utteranceId.startsWith(prefix)) completion.completeExceptionally(SpeechFailure(SpeechIssue.PlaybackFailed))
+                    if (utteranceId.startsWith(prefix)) finish(SpeechFailure(SpeechIssue.PlaybackFailed))
                 }
 
                 override fun onError(utteranceId: String, errorCode: Int) {
                     if (!utteranceId.startsWith(prefix)) return
                     val issue = if (errorCode == TextToSpeech.ERROR_NOT_INSTALLED_YET) SpeechIssue.VoiceUnavailable
                     else SpeechIssue.PlaybackFailed
-                    completion.completeExceptionally(SpeechFailure(issue))
+                    finish(SpeechFailure(issue))
                 }
 
                 override fun onStop(utteranceId: String, interrupted: Boolean) {
-                    if (utteranceId.startsWith(prefix)) completion.complete(Unit)
+                    if (utteranceId.startsWith(prefix)) finish()
                 }
             }
             if (tts.setOnUtteranceProgressListener(listener) != TextToSpeech.SUCCESS) {
                 throw SpeechFailure(SpeechIssue.PlaybackFailed)
             }
-            for ((index, chunk) in chunks.withIndex()) {
+            var next = 0
+            suspend fun enqueue() {
                 currentCoroutineContext().ensureActive()
-                if (completion.isCompleted) break
+                if (finished.get() || next == segments.size) return
+                val index = next++
                 val queue = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-                if (tts.speak(chunk, queue, null, prefix + index) != TextToSpeech.SUCCESS) {
+                if (tts.speak(segments[index], queue, null, prefix + index) != TextToSpeech.SUCCESS) {
                     throw SpeechFailure(SpeechIssue.PlaybackFailed)
                 }
             }
-            completion.await()
+            repeat(minOf(4, segments.size)) { enqueue() }
+            for (segment in completed) enqueue()
         } finally {
+            finished.set(true)
+            completed.cancel()
             if (engine === tts) {
                 tts.setOnUtteranceProgressListener(null)
                 tts.stop()

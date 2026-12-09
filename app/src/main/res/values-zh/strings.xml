@@ -974,6 +974,11 @@
     <string name="read_reply">朗读</string>
     <string name="stop_reading_reply">停止朗读</string>
     <string name="reading_reply">正在朗读</string>
+    <string name="reading_reply_paused">朗读已暂停</string>
+    <string name="resume_reading_reply">继续朗读</string>
+    <string name="speech_control_pause">暂停</string>
+    <string name="speech_control_resume">继续</string>
+    <string name="speech_control_stop">停止</string>
     <string name="speech_empty">这条回复没有可朗读的文字。</string>
     <string name="speech_voice_unavailable">请先在系统设置中安装这条回复所用语言的离线声音。</string>
     <string name="speech_playback_failed">无法朗读这条回复。请检查系统朗读设置。</string>

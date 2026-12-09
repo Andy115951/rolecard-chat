@@ -328,7 +328,7 @@ Branches carry the chapters attached to their copied messages. Deleting a messag
 
 ### Read replies aloud
 
-Open **Message actions → Read aloud** on a completed reply. Use **Stop reading** above the message box to end playback. Playback uses an installed system voice and works for saved chats without a model connection. On Android, install an offline voice for the reply’s language if prompted.
+Open **Message actions → Read aloud** on a completed reply. Use **Pause**, **Resume**, or **Stop** above the message box. Playback resumes at the start of the interrupted passage. Playback uses an installed system voice and works for saved chats without a model connection. On Android, install an offline voice for the reply’s language if prompted.
 
 ### Quick phrases
 

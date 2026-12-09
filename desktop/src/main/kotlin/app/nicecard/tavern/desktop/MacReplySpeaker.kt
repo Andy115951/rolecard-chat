@@ -3,7 +3,10 @@ package app.nicecard.tavern.desktop
 import app.nicecard.tavern.SpeechFailure
 import app.nicecard.tavern.SpeechIssue
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
@@ -13,14 +16,22 @@ import java.util.Locale
 internal class MacReplySpeaker {
     private data class Voice(val name: String, val locale: Locale)
 
-    suspend fun speak(text: String, locale: Locale) = withContext(Dispatchers.IO) {
+    suspend fun speak(segments: List<String>, locale: Locale, onSpoken: (Int) -> Unit) = withContext(Dispatchers.IO) {
         val voice = installedVoices()
             .filter { it.locale.language == locale.language }
             .minWithOrNull(
                 compareBy<Voice> { locale.country.isNotEmpty() && it.locale.country != locale.country }
                     .thenBy { it.name.substringBefore(" (") !in standardVoices },
             ) ?: throw SpeechFailure(SpeechIssue.VoiceUnavailable)
-        val process = ProcessBuilder("/usr/bin/say", "-v", voice.name, "-f", "-")
+        for ((index, segment) in segments.withIndex()) {
+            currentCoroutineContext().ensureActive()
+            speakSegment(segment, voice.name)
+            onSpoken(index + 1)
+        }
+    }
+
+    private suspend fun speakSegment(text: String, voice: String) {
+        val process = ProcessBuilder("/usr/bin/say", "-v", voice, "-f", "-")
             .redirectOutput(ProcessBuilder.Redirect.DISCARD)
             .redirectError(ProcessBuilder.Redirect.DISCARD)
             .start()
@@ -38,7 +49,10 @@ internal class MacReplySpeaker {
                 }
             }
         } finally {
-            if (process.isAlive) process.destroyForcibly()
+            if (process.isAlive) {
+                process.destroyForcibly()
+                withContext(NonCancellable) { process.onExit().await() }
+            }
             runCatching { Runtime.getRuntime().removeShutdownHook(stopOnExit) }
         }
     }

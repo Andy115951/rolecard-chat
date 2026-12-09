@@ -2259,7 +2259,11 @@ private fun ColumnScope.ChatPane(
                     chapterMessageIndex = index
                 }) else null,
                 speechAction = if (own || turn.content.isBlank()) null else MessageSpeechAction(
-                    if (speechState.message == index) tr("Stop reading", "停止朗读") else tr("Read aloud", "朗读"),
+                    when {
+                        speechState.message != index -> tr("Read aloud", "朗读")
+                        speechState.paused -> tr("Resume reading", "继续朗读")
+                        else -> tr("Stop reading", "停止朗读")
+                    },
                 ) { speech.toggle(index, turn.content) },
                 attachment = turn.images.takeIf { it.isNotEmpty() }?.let { images ->
                     {
@@ -2445,7 +2449,11 @@ private fun ColumnScope.ChatPane(
     ReplySpeechBar(
         state = speechState,
         reading = tr("Reading reply", "正在朗读"),
-        stopLabel = tr("Stop reading", "停止朗读"),
+        paused = tr("Reading paused", "朗读已暂停"),
+        pauseLabel = tr("Pause", "暂停"),
+        resumeLabel = tr("Resume", "继续"),
+        pauseOrResume = speech::pauseOrResume,
+        stopLabel = tr("Stop", "停止"),
         dismissLabel = tr("Close", "关闭"),
         error = when (speechState.issue) {
             SpeechIssue.Empty -> tr("This reply has no text to read.", "这条回复没有可朗读的文字。")

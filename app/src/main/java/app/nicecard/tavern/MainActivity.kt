@@ -2564,7 +2564,11 @@ private fun ConversationScreen(
                         }) else null,
                         copy = copy.takeIf { message.content.isNotBlank() },
                         speechAction = if (own || message.content.isBlank()) null else MessageSpeechAction(
-                            stringResource(if (speechState.message == message.id) R.string.stop_reading_reply else R.string.read_reply),
+                            stringResource(when {
+                                speechState.message != message.id -> R.string.read_reply
+                                speechState.paused -> R.string.resume_reading_reply
+                                else -> R.string.stop_reading_reply
+                            }),
                         ) { speech.toggle(message.id, message.content) },
                         attachment = message.images.takeIf { it.isNotEmpty() }?.let { images ->
                             {
@@ -2810,7 +2814,11 @@ private fun ConversationScreen(
         ReplySpeechBar(
             state = speechState,
             reading = stringResource(R.string.reading_reply),
-            stopLabel = stringResource(R.string.stop_reading_reply),
+            paused = stringResource(R.string.reading_reply_paused),
+            pauseLabel = stringResource(R.string.speech_control_pause),
+            resumeLabel = stringResource(R.string.speech_control_resume),
+            pauseOrResume = speech::pauseOrResume,
+            stopLabel = stringResource(R.string.speech_control_stop),
             dismissLabel = stringResource(R.string.preview_close),
             error = when (speechState.issue) {
                 SpeechIssue.Empty -> stringResource(R.string.speech_empty)

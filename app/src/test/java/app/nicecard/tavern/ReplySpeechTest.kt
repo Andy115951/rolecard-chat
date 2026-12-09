@@ -17,7 +17,8 @@ class ReplySpeechTest {
         val started = Channel<String>(Channel.UNLIMITED)
         val stopped = Channel<String>(Channel.UNLIMITED)
         val wait = CompletableDeferred<Unit>()
-        val speech = ReplySpeech<Int>(this) { text, _ ->
+        val speech = ReplySpeech<Int>(this) { segments, _, _ ->
+            val text = segments.single()
             try {
                 started.send(text)
                 wait.await()
@@ -40,6 +41,48 @@ class ReplySpeechTest {
     }
 
     @Test
+    fun pauseKeepsTheReplyAndResumingSkipsCompletedSegments() = runBlocking {
+        val started = Channel<List<String>>(Channel.UNLIMITED)
+        val stopped = Channel<Unit>(Channel.UNLIMITED)
+        val wait = CompletableDeferred<Unit>()
+        var first = true
+        val speech = ReplySpeech<Int>(this) { segments, _, onSpoken ->
+            try {
+                if (first) {
+                    first = false
+                    onSpoken(1)
+                }
+                started.send(segments)
+                wait.await()
+            } finally {
+                stopped.trySend(Unit)
+            }
+        }
+        val text = "The fictional lantern glows at the edge of the archive. ".repeat(12).trim()
+        speech.toggle(4, text)
+        val original = withTimeout(5_000) { started.receive() }
+        assertTrue(original.size >= 3)
+
+        speech.pauseOrResume()
+        withTimeout(5_000) { stopped.receive() }
+        assertEquals(4, speech.state.value.message)
+        assertTrue(speech.state.value.paused)
+        assertTrue(started.tryReceive().isFailure)
+
+        speech.pauseOrResume()
+        assertEquals(original.drop(1), withTimeout(5_000) { started.receive() })
+        assertFalse(speech.state.value.paused)
+
+        speech.pauseOrResume()
+        withTimeout(5_000) { stopped.receive() }
+        speech.stopIfChanged { "The fictional archive has closed." }
+        assertNull(speech.state.value.message)
+        assertFalse(speech.state.value.paused)
+        speech.pauseOrResume()
+        assertTrue(started.tryReceive().isFailure)
+    }
+
+    @Test
     fun ttsChunksDoNotSplitSurrogatesAndUnavailableVoicesCanBeDismissed() = runBlocking {
         val phrase = "abcd🎭中文回覆。"
         val chunks = replySpeechChunks(phrase, 5)
@@ -47,7 +90,7 @@ class ReplySpeechTest {
         assertTrue(chunks.all { it.length <= 5 })
         assertFalse(chunks.any { it.first().isLowSurrogate() || it.last().isHighSurrogate() })
 
-        val speech = ReplySpeech<Long>(this) { _, _ -> throw SpeechFailure(SpeechIssue.VoiceUnavailable) }
+        val speech = ReplySpeech<Long>(this) { _, _, _ -> throw SpeechFailure(SpeechIssue.VoiceUnavailable) }
         speech.toggle(11, "虚构档案馆已经开放。")
         val unavailable = withTimeout(5000) { speech.state.first { it.issue != null }.issue }
         assertEquals(SpeechIssue.VoiceUnavailable, unavailable)

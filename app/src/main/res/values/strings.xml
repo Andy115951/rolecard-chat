@@ -979,6 +979,11 @@
     <string name="read_reply">Read aloud</string>
     <string name="stop_reading_reply">Stop reading</string>
     <string name="reading_reply">Reading reply</string>
+    <string name="reading_reply_paused">Reading paused</string>
+    <string name="resume_reading_reply">Resume reading</string>
+    <string name="speech_control_pause">Pause</string>
+    <string name="speech_control_resume">Resume</string>
+    <string name="speech_control_stop">Stop</string>
     <string name="speech_empty">This reply has no text to read.</string>
     <string name="speech_voice_unavailable">Install an offline system voice for the reply’s language to read it aloud.</string>
     <string name="speech_playback_failed">Couldn’t read this reply. Check the system speech settings.</string>

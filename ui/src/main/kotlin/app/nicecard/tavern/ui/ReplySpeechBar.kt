@@ -1,7 +1,7 @@
 package app.nicecard.tavern.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -21,24 +21,35 @@ import app.nicecard.tavern.ReplySpeechState
 internal fun ReplySpeechBar(
     state: ReplySpeechState<*>,
     reading: String,
+    paused: String,
+    pauseLabel: String,
+    resumeLabel: String,
     stopLabel: String,
     dismissLabel: String,
     error: String?,
+    pauseOrResume: () -> Unit,
     stop: () -> Unit,
 ) {
     val active = state.message != null
-    val text = if (active) reading else error ?: return
-    Row(
+    val text = when {
+        state.paused -> paused
+        active -> reading
+        else -> error ?: return
+    }
+    FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text,
-            Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             style = MaterialTheme.typography.bodyMedium,
             color = if (active) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
         )
+        if (active) TextButton(onClick = pauseOrResume, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(if (state.paused) resumeLabel else pauseLabel)
+        }
         TextButton(onClick = stop, modifier = Modifier.heightIn(min = 48.dp)) {
             Text(if (active) stopLabel else dismissLabel)
         }
