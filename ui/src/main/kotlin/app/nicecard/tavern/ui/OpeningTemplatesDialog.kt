@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -32,7 +33,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.ConnectionProfiles
+import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.OpeningTemplateDetails
+import app.nicecard.tavern.OpeningTemplateLaunchModel
 import app.nicecard.tavern.OpeningTemplateSummary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -55,6 +58,10 @@ internal data class OpeningTemplateLabels(
     val model: String,
     val followDefault: String,
     val unavailableModel: String,
+    val chooseModel: String,
+    val modelForChat: String,
+    val missingSavedModel: String,
+    val connectLater: String,
     val rename: String,
     val name: String,
     val renameError: String,
@@ -68,6 +75,8 @@ internal data class OpeningTemplateLabels(
     val removeError: String,
 )
 
+private data class OpeningTemplateModelPrompt(val template: OpeningTemplateSummary, val unavailable: Boolean)
+
 @Composable
 internal fun OpeningTemplatesDialog(
     labels: OpeningTemplateLabels,
@@ -78,7 +87,8 @@ internal fun OpeningTemplatesDialog(
     details: suspend (UUID) -> OpeningTemplateDetails,
     rename: suspend (UUID, String) -> String,
     remove: suspend (UUID) -> Unit,
-    start: (UUID) -> Unit,
+    start: (id: UUID, model: OpeningTemplateLaunchModel?, onModelUnavailable: () -> Unit) -> Unit,
+    connectionName: @Composable (ModelConnection) -> String,
     close: () -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -87,6 +97,7 @@ internal fun OpeningTemplatesDialog(
     var removeFailed by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<OpeningTemplateSummary?>(null) }
     var preview by remember { mutableStateOf<OpeningTemplateSummary?>(null) }
+    var modelPrompt by remember { mutableStateOf<OpeningTemplateModelPrompt?>(null) }
     var renaming by remember { mutableStateOf<OpeningTemplateSummary?>(null) }
     var savingName by remember { mutableStateOf(false) }
     var renameError by remember { mutableStateOf<String?>(null) }
@@ -101,6 +112,36 @@ internal fun OpeningTemplatesDialog(
         }
     }
     val locked = busy || removing || savingName
+    fun startTemplate(template: OpeningTemplateSummary, requested: OpeningTemplateLaunchModel? = null) {
+        start(template.id, requested) { modelPrompt = OpeningTemplateModelPrompt(template, unavailable = true) }
+    }
+    modelPrompt?.let { prompt ->
+        key(prompt.template.id) {
+            var attempted by remember { mutableStateOf(false) }
+            fun open(modelOverride: String?) {
+                attempted = true
+                startTemplate(prompt.template, OpeningTemplateLaunchModel(modelOverride))
+            }
+            ModelRecoveryDialog(
+                models = profiles.entries,
+                title = labels.modelForChat,
+                message = labels.missingSavedModel.takeIf { prompt.unavailable },
+                confirm = labels.startChat,
+                cancel = labels.cancel,
+                enabled = !locked,
+                error = launchError.takeIf { attempted },
+                connectionName = connectionName,
+                dismiss = { modelPrompt = null },
+                sendWithModel = { id -> profiles.find(id)?.let { open(it.storageKey) } },
+                defaultChoice = DefaultModelRecoveryChoice(
+                    label = if (profiles.active == null) labels.connectLater else labels.followDefault,
+                    model = profiles.active?.model,
+                    select = { open(null) },
+                ),
+            )
+        }
+        return
+    }
     preview?.let { template ->
         OpeningTemplatePreview(
             template = template,
@@ -109,7 +150,8 @@ internal fun OpeningTemplatesDialog(
             busy = busy,
             launchError = launchError,
             load = details,
-            start = { start(template.id) },
+            start = { startTemplate(template) },
+            chooseModel = { modelPrompt = OpeningTemplateModelPrompt(template, unavailable = false) },
             close = { preview = null },
         )
         return
@@ -179,7 +221,7 @@ internal fun OpeningTemplatesDialog(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             TextButton(
-                                onClick = { removeFailed = false; start(template.id) },
+                                onClick = { removeFailed = false; startTemplate(template) },
                                 enabled = !locked,
                                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                             ) { Text(labels.start(template.name), maxLines = 2, overflow = TextOverflow.Ellipsis) }
@@ -239,6 +281,7 @@ private fun OpeningTemplatePreview(
     launchError: String?,
     load: suspend (UUID) -> OpeningTemplateDetails,
     start: () -> Unit,
+    chooseModel: () -> Unit,
     close: () -> Unit,
 ) {
     val result by produceState<Result<OpeningTemplateDetails>?>(null, template.id) {
@@ -272,6 +315,11 @@ private fun OpeningTemplatePreview(
                     if (info.playerName.isNotBlank()) TemplateDetail(labels.player, listOf(info.playerName))
                     if (info.worldBooks.isNotEmpty()) TemplateDetail(labels.books, info.worldBooks)
                     TemplateDetail(labels.model, listOf(selection))
+                    if (profiles.entries.isNotEmpty()) {
+                        TextButton(onClick = chooseModel, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(labels.chooseModel)
+                        }
+                    }
                 }
             }
         },

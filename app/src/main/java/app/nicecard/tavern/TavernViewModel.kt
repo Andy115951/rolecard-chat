@@ -645,12 +645,22 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         mutable.update { it.copy(hasSavedOpeningTemplates = hasTemplates) }
     }
 
-    fun startFromOpeningTemplate(id: UUID, onOpened: () -> Unit) = work(R.string.error_open_opening_template) {
+    fun startFromOpeningTemplate(
+        id: UUID,
+        requested: OpeningTemplateLaunchModel?,
+        onModelUnavailable: () -> Unit,
+        onOpened: () -> Unit,
+    ) = work(R.string.error_open_opening_template) {
         val (template, card) = withContext(Dispatchers.IO) {
             val template = storage.openingTemplates.read(id)
             template to template.setup.originalCard?.let(CharacterCards::read)
         }
-        openFreshSetup(template.setup, card, template.modelOverride)
+        val model = template.launchModel(ui.value.profiles, requested)
+        if (model == null) {
+            onModelUnavailable()
+            return@work
+        }
+        openFreshSetup(template.setup, card, model.modelOverride)
         onOpened()
     }
 

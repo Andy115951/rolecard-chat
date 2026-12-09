@@ -970,6 +970,10 @@
     <string name="opening_template_no_matches">No templates match your search.</string>
     <string name="opening_template_actions">Actions for %1$s</string>
     <string name="opening_template_details">View setup</string>
+    <string name="opening_template_choose_model">Choose model</string>
+    <string name="opening_template_model_for_chat">Model for this chat</string>
+    <string name="opening_template_missing_saved_model">The template’s model isn’t saved on this device.</string>
+    <string name="opening_template_connect_later">Connect a model later</string>
     <string name="opening_template_characters">Characters</string>
     <string name="opening_template_player">Player role</string>
     <string name="opening_template_books">Attached world books</string>

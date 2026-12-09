@@ -227,11 +227,15 @@ internal fun ChatModelPicker(
     }
 }
 
+internal data class DefaultModelRecoveryChoice(val label: String, val model: String?, val select: () -> Unit)
+
+private const val DEFAULT_RECOVERY_MODEL_KEY = "follow-default"
+
 @Composable
 internal fun ModelRecoveryDialog(
     models: List<ModelConnection>,
     title: String,
-    message: String,
+    message: String?,
     confirm: String,
     cancel: String,
     enabled: Boolean,
@@ -239,8 +243,12 @@ internal fun ModelRecoveryDialog(
     connectionName: @Composable (ModelConnection) -> String,
     dismiss: () -> Unit,
     sendWithModel: (ConnectionId) -> Unit,
+    defaultChoice: DefaultModelRecoveryChoice? = null,
 ) {
-    var selectedKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedKey by rememberSaveable {
+        mutableStateOf<String?>(DEFAULT_RECOVERY_MODEL_KEY.takeIf { defaultChoice != null && models.isEmpty() })
+    }
+    val useDefault = defaultChoice != null && selectedKey == DEFAULT_RECOVERY_MODEL_KEY
     val selection = models.firstOrNull { it.storageKey == selectedKey }
     AlertDialog(
         onDismissRequest = { if (enabled) dismiss() },
@@ -250,20 +258,18 @@ internal fun ModelRecoveryDialog(
                 Modifier.fillMaxWidth().heightIn(max = 280.dp).selectableGroup(),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                item { Text(message, modifier = Modifier.padding(bottom = 8.dp)) }
+                if (message != null) item { Text(message, modifier = Modifier.padding(bottom = 8.dp)) }
                 if (error != null) item { Text(error, color = MaterialTheme.colorScheme.error) }
+                if (defaultChoice != null) {
+                    item(key = DEFAULT_RECOVERY_MODEL_KEY) {
+                        ModelRecoveryChoiceRow(defaultChoice.label, defaultChoice.model, useDefault, enabled) {
+                            selectedKey = DEFAULT_RECOVERY_MODEL_KEY
+                        }
+                    }
+                }
                 items(models, key = { it.storageKey }) { profile ->
-                    val selected = profile.id == selection?.id
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            .selectable(selected, enabled = enabled, role = Role.RadioButton) {
-                                selectedKey = profile.storageKey
-                            }.padding(horizontal = 4.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(selected = selected, enabled = enabled, onClick = null)
-                        ModelMenuText(profile.model, connectionName(profile))
+                    ModelRecoveryChoiceRow(profile.model, connectionName(profile), profile.id == selection?.id, enabled) {
+                        selectedKey = profile.storageKey
                     }
                 }
             }
@@ -275,12 +281,34 @@ internal fun ModelRecoveryDialog(
         },
         confirmButton = {
             Button(
-                onClick = { selection?.let { sendWithModel(it.id) } },
-                enabled = enabled && selection != null,
+                onClick = {
+                    if (useDefault) defaultChoice?.select() else selection?.let { sendWithModel(it.id) }
+                },
+                enabled = enabled && (useDefault || selection != null),
                 modifier = Modifier.heightIn(min = 48.dp),
             ) { Text(confirm) }
         },
     )
+}
+
+@Composable
+private fun ModelRecoveryChoiceRow(
+    title: String,
+    subtitle: String?,
+    selected: Boolean,
+    enabled: Boolean,
+    choose: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = choose)
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, enabled = enabled, onClick = null)
+        ModelMenuText(title, subtitle)
+    }
 }
 
 @Composable

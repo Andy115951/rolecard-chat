@@ -94,6 +94,26 @@ class SavedOpeningTemplatesTest {
     }
 
     @Test
+    fun anUnavailableTemplateModelRequiresAChoiceForOnlyTheNewChat() {
+        val first = requireNotNull(ModelConnection.parse("https://fixture.example/v1", "fixture-default", "synthetic-key"))
+        val second = requireNotNull(ModelConnection.parse("https://fixture.example/v1", "fixture-alternate", "synthetic-key"))
+        val unavailable = requireNotNull(ModelConnection.parse("https://fixture.example/v1", "fixture-removed", "synthetic-key"))
+        val profiles = ConnectionProfiles(listOf(first, second))
+        val store = SavedOpeningTemplates(folder.root.toPath())
+        store.save("Fictional observatory", ChatBackup(null, emptyList()), unavailable.storageKey)
+        val template = store.read(store.list().single().id)
+
+        assertNull(template.launchModel(profiles, requested = null))
+        assertNull(template.launchModel(profiles, OpeningTemplateLaunchModel(unavailable.storageKey)))
+        assertEquals(OpeningTemplateLaunchModel(second.storageKey), template.launchModel(profiles, OpeningTemplateLaunchModel(second.storageKey)))
+        assertEquals(OpeningTemplateLaunchModel(null), template.launchModel(profiles, OpeningTemplateLaunchModel(null)))
+        assertEquals(OpeningTemplateLaunchModel(null), template.launchModel(ConnectionProfiles(), OpeningTemplateLaunchModel(null)))
+        assertEquals(OpeningTemplateLaunchModel(unavailable.storageKey), template.launchModel(profiles.save(unavailable, makeDefault = false), requested = null))
+        assertEquals(unavailable.storageKey, store.read(store.list().single().id).modelOverride)
+        assertEquals(first.id, profiles.active?.id)
+    }
+
+    @Test
     fun keepsSeparateCopiesWhenNamesMatchAndRemovesOnlyTheChosenTemplate() {
         val store = SavedOpeningTemplates(folder.root.toPath())
         val blank = ChatBackup(null, emptyList())

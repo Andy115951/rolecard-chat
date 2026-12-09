@@ -1438,6 +1438,10 @@ private fun HomeScreen(
             model = stringResource(R.string.opening_settings_model),
             followDefault = stringResource(R.string.follow_default_model),
             unavailableModel = stringResource(R.string.chat_model_unavailable),
+            chooseModel = stringResource(R.string.opening_template_choose_model),
+            modelForChat = stringResource(R.string.opening_template_model_for_chat),
+            missingSavedModel = stringResource(R.string.opening_template_missing_saved_model),
+            connectLater = stringResource(R.string.opening_template_connect_later),
             rename = stringResource(R.string.opening_template_rename),
             name = stringResource(R.string.opening_template_name),
             renameError = stringResource(R.string.error_rename_opening_template),
@@ -1457,7 +1461,10 @@ private fun HomeScreen(
         details = tavern::readOpeningTemplateDetails,
         rename = tavern::renameOpeningTemplate,
         remove = tavern::removeOpeningTemplate,
-        start = { id -> tavern.startFromOpeningTemplate(id) { templatesOpen = false } },
+        start = { id, model, unavailable ->
+            tavern.startFromOpeningTemplate(id, model, unavailable) { templatesOpen = false }
+        },
+        connectionName = { connectionName(it) },
         close = { templatesOpen = false },
     )
     if (newGroupOpen) {

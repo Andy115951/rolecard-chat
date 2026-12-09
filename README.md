@@ -284,6 +284,8 @@ In a chat, choose **More → Chat settings → Save as opening template** and gi
 
 Search by name when the template list grows. Open a template’s menu and choose **View setup** to see its characters, player role, attached world books, and model. The same menu lets you rename it. Future backups use the new name, and restoring the same template keeps the name already on the device.
 
+Open **Choose model** in the template preview to select a model for this chat. If the template’s model is unavailable on this device, RoleCard Tavern opens the same chooser before starting. You can also follow the default model or start the chat and connect a model later. This choice applies to the new chat.
+
 ### Reading settings
 
 In a chat, open **More → Reading settings**. Preview three message text sizes and two line spacings, then choose **Save** to apply your choices to all chats on this device. They apply to sent messages and model replies, including Markdown and replies that are still streaming.

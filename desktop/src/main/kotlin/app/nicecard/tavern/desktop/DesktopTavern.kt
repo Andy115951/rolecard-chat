@@ -50,6 +50,7 @@ import app.nicecard.tavern.MAX_REPLY_INSTRUCTIONS_LENGTH
 import app.nicecard.tavern.MAX_USER_PERSONA_LENGTH
 import app.nicecard.tavern.ModelClient
 import app.nicecard.tavern.ModelCatalog
+import app.nicecard.tavern.OpeningTemplateLaunchModel
 import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.OpeningChatSettings
 import app.nicecard.tavern.NextReplyCharacter
@@ -742,13 +743,23 @@ internal class DesktopTavern(
         state.update { it.copy(hasSavedOpeningTemplates = hasTemplates) }
     }
 
-    fun startFromOpeningTemplate(id: UUID, onOpened: () -> Unit) = work(openingTemplateStartError()) {
+    fun startFromOpeningTemplate(
+        id: UUID,
+        requested: OpeningTemplateLaunchModel?,
+        onModelUnavailable: () -> Unit,
+        onOpened: () -> Unit,
+    ) = work(openingTemplateStartError()) {
         if (!drafts.flush()) return@work
         val (template, card) = withContext(Dispatchers.IO) {
             val template = storage.openingTemplates.read(id)
             template to template.setup.originalCard?.let(CharacterCards::read)
         }
-        openFreshSetup(template.setup, card, template.modelOverride)
+        val model = template.launchModel(state.value.profiles, requested)
+        if (model == null) {
+            onModelUnavailable()
+            return@work
+        }
+        openFreshSetup(template.setup, card, model.modelOverride)
         onOpened()
     }
 

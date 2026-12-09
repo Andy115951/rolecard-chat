@@ -1032,6 +1032,10 @@ private fun TavernWindow(
             model = tr("Model", "模型"),
             followDefault = tr("Use default model", "跟随默认模型"),
             unavailableModel = tr("Model unavailable", "模型不可用"),
+            chooseModel = tr("Choose model", "选择模型"),
+            modelForChat = tr("Model for this chat", "本次会话的模型"),
+            missingSavedModel = tr("The template’s model isn’t saved on this device.", "本机还没有保存模板里的模型。"),
+            connectLater = tr("Connect a model later", "稍后连接模型"),
             rename = tr("Rename template", "重命名模板"),
             name = tr("Template name", "模板名称"),
             renameError = tr("Couldn’t rename the opening template.", "无法重命名开局模板。"),
@@ -1051,12 +1055,13 @@ private fun TavernWindow(
         details = tavern::readOpeningTemplateDetails,
         rename = tavern::renameOpeningTemplate,
         remove = tavern::removeOpeningTemplate,
-        start = { id ->
-            tavern.startFromOpeningTemplate(id) {
+        start = { id, model, unavailable ->
+            tavern.startFromOpeningTemplate(id, model, unavailable) {
                 templatesOpen = false
                 showNewChat()
             }
         },
+        connectionName = { connectionName(it) },
         close = { templatesOpen = false },
     )
     if (newGroupOpen) NewGroupChatDialog(

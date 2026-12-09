@@ -11,7 +11,14 @@ import java.util.UUID
 
 data class OpeningTemplateSummary(val id: UUID, val name: String)
 
-data class OpeningTemplate(val setup: ChatBackup, val modelOverride: String?)
+data class OpeningTemplate(val setup: ChatBackup, val modelOverride: String?) {
+    fun launchModel(profiles: ConnectionProfiles, requested: OpeningTemplateLaunchModel?): OpeningTemplateLaunchModel? {
+        val selected = requested ?: OpeningTemplateLaunchModel(modelOverride)
+        return selected.takeIf { it.modelOverride == null || profiles.forChat(it.modelOverride) != null }
+    }
+}
+
+data class OpeningTemplateLaunchModel(val modelOverride: String?)
 
 data class OpeningTemplateDetails(
     val characters: List<String>,
