@@ -2257,8 +2257,9 @@ private fun ConversationScreen(
     val searchMatches = rememberChatMessageMatches(searchableMessages, searchTerm)
     val turns = remember(chat.messages) { chat.messages.map(Message::toTurn) }
     val previewActions = chatPreviewActions(turns, state.draft, state.draftImages)
-    LaunchedEffect(previewActions.isEmpty()) {
-        if (previewActions.isEmpty()) requestPreviewOpen = false
+    val reviewableActions = previewActions.filterNot(state::needsSpeakerChoice)
+    LaunchedEffect(reviewableActions.isEmpty()) {
+        if (reviewableActions.isEmpty()) requestPreviewOpen = false
     }
     val pausedRound = state.unfinishedReplyRounds[chat.conversation.id]?.takeIf {
         it.matches(turns.size, turns.lastOrNull())
@@ -2387,7 +2388,7 @@ private fun ConversationScreen(
                     includeDraftLabel = if (state.hasDraft) stringResource(R.string.include_unsent_drafts) else null,
                     exportLabel = stringResource(R.string.sillytavern_export_continue),
                     cancelLabel = stringResource(R.string.cancel),
-                    canPreviewRequest = previewActions.isNotEmpty(),
+                    canPreviewRequest = reviewableActions.isNotEmpty(),
                     archived = chat.conversation.isArchived,
                     label = { option -> stringResource(chatOptionLabel(option, chat.conversation)) },
                     onSelect = { option, options, includeDraft ->
@@ -2793,7 +2794,7 @@ private fun ConversationScreen(
                 addWithoutReplyLabel = stringResource(R.string.add_without_reply),
                 addWithoutReply = { focus.clearFocus(); tavern.send(SendAction.AddWithoutReply) },
                 previewRequestLabel = stringResource(R.string.request_preview),
-                previewRequest = if (previewActions.isEmpty()) null else ({ focus.clearFocus(); requestPreviewOpen = true }),
+                previewRequest = if (reviewableActions.isEmpty()) null else ({ focus.clearFocus(); requestPreviewOpen = true }),
                 generateNextReplyLabel = stringResource(R.string.generate_next_reply),
                 generateNextReply = generateNextReply,
                 draftEditorLabels = DraftEditorLabels(
@@ -2847,7 +2848,10 @@ private fun ConversationScreen(
                         speakers = it,
                         mentionLabel = stringResource(R.string.mention_speaker),
                         suggestionLabel = stringResource(R.string.mention_speaker_suggestions),
+                        ambiguousLabel = stringResource(R.string.ambiguous_speaker_mention),
+                        manualSelectionLabel = stringResource(R.string.select_reply_character),
                         nextSpeakerLabel = { name -> context.getString(R.string.mentioned_reply_character, name) },
+                        chooseSpeaker = { focus.clearFocus(); selectReplyCharacter = true },
                         focusInput = { composerFocus.requestFocus(); keyboard?.show() },
                     )
                 },
@@ -3405,7 +3409,7 @@ private fun ConversationScreen(
             send = stringResource(R.string.send),
             keepsDraft = stringResource(R.string.preview_keeps_draft),
         ),
-        actions = previewActions,
+        actions = reviewableActions,
         visible = !managingMessageContext,
         source = state.requestPreviewSource,
         load = { tavern.requestPreview(state, it) },

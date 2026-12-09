@@ -19,6 +19,7 @@ import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.ChatDraft
 import app.nicecard.tavern.ChatImage
 import app.nicecard.tavern.ChatReadingPosition
+import app.nicecard.tavern.completeSpeakerMention
 import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.ChatImportFailure
 import app.nicecard.tavern.ChatImportIssue
@@ -4455,8 +4456,14 @@ class DesktopTavernTest {
     @Test
     fun aMentionChoosesTheSpeakerForPreviewSendAndRetryWithoutChangingTheDefault() = runBlocking<Unit> {
         val store = DesktopStorage(temporary.newFolder().toPath())
-        val default = ReplyCharacterCard.from(CharacterCards.create("Iona", "Keeps the fictional archive.", ""))
-        val addressed = ReplyCharacterCard.from(CharacterCards.create("Neri", "Maps the fictional sky.", ""))
+        fun guide(name: String, description: String): ReplyCharacterCard {
+            val card = JSONObject(CharacterCards.create(name, description, "").decodeToString())
+                .put("spec", "chara_card_v3").put("spec_version", "3.0")
+            card.getJSONObject("data").put("nickname", "Guide")
+            return ReplyCharacterCard.from(card.toString().encodeToByteArray())
+        }
+        val default = guide("Iona", "Keeps the fictional archive.")
+        val addressed = guide("Neri", "Maps the fictional sky.")
         val chat = store.create(ChatBackup(null, emptyList()).withSavedReplyCharacter(default)
             .withSavedReplyCharacter(addressed).withPreferredReplyCharacter(default))
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -4468,7 +4475,15 @@ class DesktopTavernTest {
                 withTimeout(5_000) { tavern.state.first { !it.busy } }
                 val id = chat.summary.id
                 requireNotNull(tavern.open(id)).join()
-                val question = "@Neri: What do you see?"
+                val ambiguous = "@Guide: What do you see?"
+                tavern.draft(ambiguous)
+                assertTrue(tavern.state.value.needsSpeakerChoice(ChatPreviewAction.Send))
+                tavern.send()
+                assertEquals(ambiguousSpeakerMention(), tavern.state.value.feedback)
+                assertEquals(ambiguous, tavern.state.value.draft)
+                assertTrue(store.open(id).backup.turns.isEmpty())
+                assertEquals(0, server.requestCount)
+                val question = requireNotNull(completeSpeakerMention(ambiguous, "Neri")).text
                 tavern.draft(question)
                 val preview = tavern.requestPreview(tavern.state.value, ChatPreviewAction.Send)
                 assertTrue(preview.messages.first().content.contains("Maps the fictional sky."))
@@ -4493,12 +4508,13 @@ class DesktopTavernTest {
                 assertTrue(second.contains("Maps the fictional sky."))
                 val saved = store.open(id).backup
                 assertEquals(addressed.id, saved.turns.last().replyCharacterId)
-                assertEquals("Neri", saved.turns.last().speakerName)
+                assertEquals("Guide", saved.turns.last().speakerName)
                 assertEquals(default.id, saved.preferredReplyCharacterId)
                 assertEquals(unsent, tavern.state.value.draft)
 
-                tavern.draft("@Neri: Can you check again?")
+                tavern.draft("@Guide: Can you check again?")
                 requireNotNull(tavern.selectSavedReplyCharacter(id, default.id)).join()
+                assertFalse(tavern.state.value.needsSpeakerChoice(ChatPreviewAction.Send))
                 val manual = tavern.requestPreview(tavern.state.value, ChatPreviewAction.Send)
                 assertTrue(manual.messages.first().content.contains("Keeps the fictional archive."))
             }

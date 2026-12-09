@@ -35,6 +35,7 @@ import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.LibraryCharacter
 import app.nicecard.tavern.RecentReplySpeaker
 import app.nicecard.tavern.ReplyCharacterCard
+import app.nicecard.tavern.speakerNameKey
 import kotlinx.coroutines.CancellationException
 
 internal data class SavedReplyCharacterControls(
@@ -75,6 +76,10 @@ internal fun <T : Any> ChatCharacterPicker(
     var removingSpeakerId by rememberSaveable { mutableStateOf<String?>(null) }
     var recovering by rememberSaveable { mutableStateOf(false) }
     val saved = remember(savedSpeakers?.speakers) { savedSpeakers?.speakers.orEmpty().sortedBy { it.card.chatName.lowercase() } }
+    val sharedNames = remember(saved) {
+        saved.groupBy { speakerNameKey(it.card.name) to speakerNameKey(it.card.chatName) }
+            .values.filter { it.size > 1 }.flatten().mapTo(mutableSetOf(), ReplyCharacterCard::id)
+    }
     val savedIds = remember(saved) { saved.mapTo(mutableSetOf()) { it.id } }
     val recent = remember(recentSpeakers, savedIds) { recentSpeakers.filterNot { it.id in savedIds } }
     val cards by produceState<Result<List<LibraryCharacter<T>>>?>(null, revision) {
@@ -145,7 +150,25 @@ internal fun <T : Any> ChatCharacterPicker(
                             items(matchingSaved, key = { "saved-speaker:${it.id}" }) { speaker ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     DropdownMenuItem(
-                                        text = { Text(speaker.card.chatName, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                                        text = {
+                                            Column {
+                                                Text(speaker.card.chatName, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                val detail = when {
+                                                    speaker.id in sharedNames -> speaker.card.description.ifBlank { speaker.card.scenario }
+                                                    speaker.card.name != speaker.card.chatName -> speaker.card.name
+                                                    else -> ""
+                                                }
+                                                if (detail.isNotBlank()) {
+                                                    Text(
+                                                        detail,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                            }
+                                        },
                                         enabled = enabled,
                                         onClick = { chooseSavedSpeaker(speaker.id) },
                                         modifier = Modifier.weight(1f).heightIn(min = 48.dp),

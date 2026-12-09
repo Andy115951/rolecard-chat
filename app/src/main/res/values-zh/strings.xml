@@ -60,6 +60,7 @@
     <string name="mentioned_reply_character">这条消息由 %1$s 回复</string>
     <string name="mention_speaker">点名角色</string>
     <string name="mention_speaker_suggestions">选择回复角色</string>
+    <string name="ambiguous_speaker_mention">这个名字对应多位角色，请选择谁来回复。</string>
     <string name="preferred_reply_character">当前发言 · %1$s</string>
     <string name="reply_character_options">发言设置</string>
     <string name="keep_reply_character">保持此角色发言</string>

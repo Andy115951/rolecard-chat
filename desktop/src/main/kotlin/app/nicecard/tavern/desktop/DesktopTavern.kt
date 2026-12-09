@@ -309,10 +309,15 @@ internal data class DesktopState(
         nextReplyCharacter?.takeIf { it.chatId == active?.summary?.id }?.snapshot
     val nextReplySnapshot: ReplyCharacterCard? get() = temporaryReplySnapshot ?: active?.preferredReplySnapshot
     val nextSpeaker: CharacterCard? get() = nextReplySnapshot?.card
+    private val unansweredMessage: String?
+        get() = active?.backup?.turns?.lastOrNull()?.takeIf { it.role == "user" && it.includedInModelHistory }?.content
+
+    fun needsSpeakerChoice(action: ChatPreviewAction): Boolean =
+        temporaryReplySnapshot == null && active?.speakerMentions?.isAmbiguousFor(action, draft, unansweredMessage) == true
+
     fun replySnapshotFor(action: ChatPreviewAction, draft: String = this.draft): ReplyCharacterCard? {
         val chat = active ?: return null
-        val unanswered = chat.backup.turns.lastOrNull()?.takeIf { it.role == "user" && it.includedInModelHistory }?.content
-        return temporaryReplySnapshot ?: chat.speakerMentions.targetFor(action, draft, unanswered) ?: chat.preferredReplySnapshot
+        return temporaryReplySnapshot ?: chat.speakerMentions.targetFor(action, draft, unansweredMessage) ?: chat.preferredReplySnapshot
     }
     val usingPreferredSpeaker: Boolean get() = temporaryReplySnapshot == null && active?.preferredReplySnapshot != null
     val modelOverride: String? get() = active?.modelOverride
@@ -2017,6 +2022,7 @@ internal class DesktopTavern(
     }
 
     fun requestPreview(snapshot: DesktopState, action: ChatPreviewAction): ChatRequestPreview {
+        require(!snapshot.needsSpeakerChoice(action))
         val session = requireNotNull(snapshot.active)
         val turns = session.backup.turns
         val speaker = if (action.generation == ChatGeneration.Normal) snapshot.replySnapshotFor(action)?.card
@@ -2114,6 +2120,10 @@ internal class DesktopTavern(
         val commitsDraft = action == ReplyAction.Send || addWithoutReply
         if (commitsDraft && !before.hasDraft) return false
         if (!commitsDraft && action.previewAction !in chatPreviewActions(turns, "")) return false
+        if (round == null && action.previewAction?.let(before::needsSpeakerChoice) == true) {
+            feedback(ambiguousSpeakerMention())
+            return false
+        }
         val replacesReply = action == ReplyAction.Regenerate || action == ReplyAction.Continue
         val previousText = if (action == ReplyAction.Continue) turns.last().content else null
         val connection = before.connection
@@ -2829,6 +2839,9 @@ internal class DesktopTavern(
 }
 
 internal fun chapterSaveError() = tr("Couldn’t save the chapter.", "无法保存章节。")
+
+internal fun ambiguousSpeakerMention() =
+    tr("Several characters use this name. Choose who replies.", "这个名字对应多位角色，请选择谁来回复。")
 
 internal fun catalogModelSaveError() = tr("Couldn’t save the selected models.", "无法保存所选模型。")
 

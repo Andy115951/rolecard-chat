@@ -1786,6 +1786,7 @@ private fun ColumnScope.ChatPane(
 ) {
     val turns = active.backup.turns
     val previewActions = chatPreviewActions(turns, state.draft, state.draftImages)
+    val reviewableActions = previewActions.filterNot(state::needsSpeakerChoice)
     val mentions = active.speakerMentions.takeIf { state.temporaryReplySnapshot == null }
     val draftMention = mentions?.target(state.draft)
     val waitingForReply = ChatPreviewAction.Retry in previewActions
@@ -1837,8 +1838,8 @@ private fun ColumnScope.ChatPane(
     var generationHistoryFirst by remember(active.summary.id) { mutableStateOf<Boolean?>(null) }
     var tokenUsageOpen by remember(active.summary.id) { mutableStateOf(false) }
     var requestPreviewOpen by remember(active.summary.id) { mutableStateOf(false) }
-    LaunchedEffect(previewActions.isEmpty()) {
-        if (previewActions.isEmpty()) requestPreviewOpen = false
+    LaunchedEffect(reviewableActions.isEmpty()) {
+        if (reviewableActions.isEmpty()) requestPreviewOpen = false
     }
     var quickPhrasesOpen by remember(active.summary.id) { mutableStateOf(false) }
     var confirmingDeletion by remember(active.summary.id) { mutableStateOf(false) }
@@ -2098,7 +2099,7 @@ private fun ColumnScope.ChatPane(
                 includePromptOverridesLabel = tr("Include scenario and prompts", "包含场景与提示词"),
                 exportLabel = tr("Continue to save", "继续保存"),
                 cancelLabel = tr("Cancel", "取消"),
-                canPreviewRequest = previewActions.isNotEmpty(),
+                canPreviewRequest = reviewableActions.isNotEmpty(),
                 archived = active.summary.isArchived,
                 label = { chatOptionLabel(it, active.summary) },
                 onSelect = { option, options, includeDraft ->
@@ -2432,7 +2433,7 @@ private fun ColumnScope.ChatPane(
             addWithoutReplyLabel = tr("Add without reply", "仅记入会话"),
             addWithoutReply = { focus.clearFocus(); tavern.send(ReplyAction.AddWithoutReply) },
             previewRequestLabel = tr("Request preview", "请求预览"),
-            previewRequest = if (previewActions.isEmpty()) null else ({ focus.clearFocus(); requestPreviewOpen = true }),
+            previewRequest = if (reviewableActions.isEmpty()) null else ({ focus.clearFocus(); requestPreviewOpen = true }),
             generateNextReplyLabel = tr("Generate next reply", "生成下一条回复"),
             generateNextReply = generateNextReply,
             draftEditorLabels = DraftEditorLabels(
@@ -2478,7 +2479,10 @@ private fun ColumnScope.ChatPane(
                     speakers = it,
                     mentionLabel = tr("Address a speaker", "点名角色"),
                     suggestionLabel = tr("Choose who replies", "选择回复角色"),
+                    ambiguousLabel = ambiguousSpeakerMention(),
+                    manualSelectionLabel = tr("Choose next speaker", "选择下一位发言角色"),
                     nextSpeakerLabel = { name -> tr("$name will answer this message", "这条消息由 $name 回复") },
+                    chooseSpeaker = { focus.clearFocus(); selectReplyCharacter = true },
                     focusInput = { composerFocus.requestFocus() },
                 )
             },
@@ -3131,7 +3135,7 @@ private fun ColumnScope.ChatPane(
             send = tr("Send", "发送"),
             keepsDraft = tr("Your unsent draft stays in the composer.", "未发送的草稿会留在输入框里。"),
         ),
-        actions = previewActions,
+        actions = reviewableActions,
         visible = !managingMessageContext,
         source = state.requestPreviewSource,
         load = { tavern.requestPreview(state, it) },

@@ -77,7 +77,10 @@ data class SpeakerMentionControls(
     val speakers: SpeakerMentions,
     val mentionLabel: String,
     val suggestionLabel: String,
+    val ambiguousLabel: String,
+    val manualSelectionLabel: String,
     val nextSpeakerLabel: (String) -> String,
+    val chooseSpeaker: () -> Unit,
     val focusInput: () -> Unit,
 )
 
@@ -125,7 +128,9 @@ fun ChatComposer(
     val enabled = !working && !committingMessage
     val sendActionsEnabled = enabled && !generating && actionsEnabled
     var editingDraft by rememberSaveable { mutableStateOf(false) }
-    val canSubmit = enabled && actionsEnabled && (draft.isNotBlank() || image?.selected?.isNotEmpty() == true)
+    val hasDraftToSend = enabled && actionsEnabled && (draft.isNotBlank() || image?.selected?.isNotEmpty() == true)
+    val ambiguousMention = mentions?.speakers?.isAmbiguous(draft) == true
+    val canSubmit = hasDraftToSend && !ambiguousMention
     val handledShortcuts = remember { mutableSetOf<Key>() }
     var inputFocused by remember { mutableStateOf(false) }
     var mentionEdit by remember { mutableStateOf<SpeakerMentionEdit?>(null) }
@@ -168,25 +173,37 @@ fun ChatComposer(
         }
         if (enabled && !generating && mentions != null) {
             val target = mentions.speakers.target(draft)
-            val suggestions = mentions.speakers.suggestions(draft)
+            val suggestions = mentions.speakers.suggestions(draft).mapNotNull { name ->
+                completeSpeakerMention(draft, name)?.let { name to it }
+            }
             if (target != null) {
                 Text(
-                    mentions.nextSpeakerLabel(target.card.chatName),
+                    mentions.nextSpeakerLabel(mentions.speakers.displayName(target)),
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )
-            } else if (suggestions.isNotEmpty()) {
+            } else if (suggestions.isNotEmpty() || ambiguousMention) {
                 Column {
-                    Text(mentions.suggestionLabel, style = MaterialTheme.typography.labelMedium)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(suggestions, key = { it }) { name ->
-                            val edit = completeSpeakerMention(draft, name)
-                            OutlinedButton(
-                                onClick = { edit?.let(::applyMention) },
-                                enabled = edit != null,
-                                modifier = Modifier.heightIn(min = 48.dp).widthIn(max = 220.dp),
-                            ) { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    Text(
+                        if (ambiguousMention) mentions.ambiguousLabel else mentions.suggestionLabel,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    if (suggestions.isEmpty()) {
+                        TextButton(
+                            onClick = mentions.chooseSpeaker,
+                            enabled = actionsEnabled,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(mentions.manualSelectionLabel) }
+                    } else {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(suggestions, key = { it.first }) { (name, edit) ->
+                                OutlinedButton(
+                                    onClick = { applyMention(edit) },
+                                    modifier = Modifier.heightIn(min = 48.dp).widthIn(max = 220.dp),
+                                ) { Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                            }
                         }
                     }
                 }
@@ -221,7 +238,7 @@ fun ChatComposer(
                 previewRequest = previewRequest,
                 generateNextReplyLabel = generateNextReplyLabel,
                 generateNextReply = generateNextReply,
-                addWithoutReply = addWithoutReply.takeIf { canSubmit },
+                addWithoutReply = addWithoutReply.takeIf { hasDraftToSend },
                 draftReplyLabel = draftReplyLabel,
                 draftReply = draftReply,
                 replyRoundLabel = replyRoundLabel,

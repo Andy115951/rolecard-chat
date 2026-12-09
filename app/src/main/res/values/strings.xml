@@ -60,6 +60,7 @@
     <string name="mentioned_reply_character">%1$s will answer this message</string>
     <string name="mention_speaker">Address a speaker</string>
     <string name="mention_speaker_suggestions">Choose who replies</string>
+    <string name="ambiguous_speaker_mention">Several characters use this name. Choose who replies.</string>
     <string name="preferred_reply_character">Current speaker · %1$s</string>
     <string name="reply_character_options">Options</string>
     <string name="keep_reply_character">Keep this speaker</string>

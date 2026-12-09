@@ -252,10 +252,15 @@ internal data class TavernState(
         nextReplyCharacter?.takeIf { it.chatId == active?.conversation?.id }?.snapshot
     val nextReplySnapshot: ReplyCharacterCard? get() = temporaryReplySnapshot ?: active?.preferredReplySnapshot
     val nextSpeaker: CharacterCard? get() = nextReplySnapshot?.card
+    private val unansweredMessage: String?
+        get() = active?.messages?.lastOrNull()?.takeIf { it.role == "user" && !it.excludedFromContext }?.content
+
+    fun needsSpeakerChoice(action: ChatPreviewAction): Boolean =
+        temporaryReplySnapshot == null && active?.speakerMentions?.isAmbiguousFor(action, draft, unansweredMessage) == true
+
     fun replySnapshotFor(action: ChatPreviewAction, draft: String = this.draft): ReplyCharacterCard? {
         val chat = active ?: return null
-        val unanswered = chat.messages.lastOrNull()?.takeIf { it.role == "user" && !it.excludedFromContext }?.content
-        return temporaryReplySnapshot ?: chat.speakerMentions.targetFor(action, draft, unanswered) ?: chat.preferredReplySnapshot
+        return temporaryReplySnapshot ?: chat.speakerMentions.targetFor(action, draft, unansweredMessage) ?: chat.preferredReplySnapshot
     }
     val usingPreferredSpeaker: Boolean get() = temporaryReplySnapshot == null && active?.preferredReplySnapshot != null
     val modelOverride: String? get() = active?.conversation?.modelOverride
@@ -2564,6 +2569,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     }
 
     suspend fun requestPreview(state: TavernState, action: ChatPreviewAction): ChatRequestPreview {
+        require(!state.needsSpeakerChoice(action))
         val chat = requireNotNull(state.active)
         val speaker = if (action.generation == ChatGeneration.Normal) state.replySnapshotFor(action)?.card
         else chat.latestReply?.replyCharacterId?.let { storedReplyCard(chat.conversation.id, it) }
@@ -2666,6 +2672,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val commitsDraft = action == SendAction.Send || addWithoutReply
         if (commitsDraft && !state.hasDraft) return false
         if (!commitsDraft && action.previewAction !in chatPreviewActions(active.messages.map(Message::toTurn), "")) return false
+        if (round == null && action.previewAction?.let(state::needsSpeakerChoice) == true) {
+            setError(R.string.ambiguous_speaker_mention)
+            return false
+        }
         val replacedReply = when (action) {
             SendAction.Regenerate, SendAction.Continue -> active.latestReply ?: return false
             else -> null
