@@ -1122,9 +1122,7 @@ private fun HomeScreen(
                 openRestoredChats?.let {
                     add(ConversationMenuAction(stringResource(R.string.library_restored_chats), it))
                 }
-                if (state.hasSavedWorldBooks) {
-                    add(ConversationMenuAction(stringResource(R.string.saved_world_books)) { savedWorldBooksOpen = true })
-                }
+                add(ConversationMenuAction(stringResource(R.string.saved_world_books)) { savedWorldBooksOpen = true })
                 if (canExportLibrary) add(ConversationMenuAction(stringResource(R.string.export_library)) {
                     if (emptyHome) exportLibrary(null, false) else libraryExportOpen = true
                 })
@@ -1551,8 +1549,17 @@ private fun HomeScreen(
             remove = { book, done -> tavern.removeWorldBook(book, done) },
             setDefault = { book, done -> tavern.setDefaultWorldBook(book, done) },
             startChat = tavern::startPlainChat,
-            error = state.error?.takeIf { it == R.string.error_saved_world_books || it == R.string.error_storage }
-                ?.let { stringResource(it) },
+            importPicker = { imported ->
+                val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                    if (uri != null) tavern.importSavedWorldBook(uri, imported)
+                }
+                val launch: () -> Unit = { picker.launch(arrayOf("*/*")) }
+                launch
+            },
+            error = state.error?.takeIf {
+                it == R.string.error_saved_world_books || it == R.string.error_storage ||
+                    it == R.string.error_import_saved_world_book
+            }?.let { stringResource(it) },
         ),
         busy = !state.canModifyChats,
         done = { savedWorldBooksOpen = false },
@@ -3728,6 +3735,8 @@ private fun worldInfoLabels(): WorldInfoLabels {
             saveCurrent = stringResource(R.string.saved_world_book_save_current),
             name = stringResource(R.string.saved_world_book_name),
             saved = stringResource(R.string.saved_world_book_saved),
+            imported = { stringResource(R.string.saved_world_book_imported, it) },
+            alreadySaved = { stringResource(R.string.saved_world_book_already_saved, it) },
             replaceSaved = stringResource(R.string.saved_world_book_replace),
             saveHint = stringResource(R.string.saved_world_book_save_hint),
             apply = stringResource(R.string.saved_world_book_apply),

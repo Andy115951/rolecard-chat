@@ -36,6 +36,7 @@ import app.nicecard.tavern.ChatImageCapacityExceeded
 import app.nicecard.tavern.ChatReadingPosition
 import app.nicecard.tavern.ChatImportResult
 import app.nicecard.tavern.ChatImports
+import app.nicecard.tavern.ImportedWorldBook
 import app.nicecard.tavern.PreparedSillyTavernBackup
 import app.nicecard.tavern.SillyTavernBackup
 import app.nicecard.tavern.ChatLibrary
@@ -606,6 +607,14 @@ internal class DesktopTavern(
             updateSavedWorldBooks(books)
             onSaved()
         }
+    }
+
+    fun importSavedWorldBook(path: Path, onImported: (ImportedWorldBook) -> Unit) = work(savedWorldBookImportError()) {
+        val imported = withContext(Dispatchers.IO) {
+            Files.newInputStream(path).use { storage.savedWorldBooks.importSillyTavern(it, path.fileName.toString()) }
+        }
+        updateSavedWorldBooks(imported.books)
+        onImported(imported)
     }
 
     fun removeWorldBook(book: SavedWorldBook, onRemoved: () -> Unit) = work(savedWorldBooksError()) {
@@ -2726,6 +2735,11 @@ internal fun newChatGenerationSaveError() = tr("Couldn’t save new chat default
 
 internal fun libraryRestoreError() = tr("Couldn’t restore the library backup. Check the file and try again.", "无法恢复整库备份。请检查文件后重试。")
 internal fun quickPhrasesError() = tr("Couldn’t load or save quick phrases.", "无法读取或保存常用短语。")
+internal fun savedWorldBookImportError() = tr(
+    "Couldn’t import this world book. Check that the library has room and the World Info JSON is at most 512 KB.",
+    "无法导入这本世界书。请确认资料库还有空间，且世界书 JSON 不超过 512 KB。",
+)
+
 internal fun savedWorldBooksError() = tr("Couldn’t update saved world books.", "无法更新已保存的世界书。")
 
 internal fun archiveSelectedError() = tr("Couldn’t move the selected chats.", "无法移动所选会话。")

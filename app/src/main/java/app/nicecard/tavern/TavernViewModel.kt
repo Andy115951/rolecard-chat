@@ -504,6 +504,14 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
+    fun importSavedWorldBook(uri: Uri, onImported: (ImportedWorldBook) -> Unit) = work(R.string.error_import_saved_world_book) {
+        val imported = withContext(Dispatchers.IO) {
+            openHistory(uri).use { storage.savedWorldBooks.importSillyTavern(it, documentName(uri)) }
+        }
+        updateSavedWorldBooks(imported.books)
+        onImported(imported)
+    }
+
     fun removeWorldBook(book: SavedWorldBook, onRemoved: () -> Unit) = work(R.string.error_saved_world_books) {
         val books = withContext(Dispatchers.IO) { storage.savedWorldBooks.remove(book) }
         updateSavedWorldBooks(books)

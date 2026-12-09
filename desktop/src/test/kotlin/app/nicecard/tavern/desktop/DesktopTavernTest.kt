@@ -2311,6 +2311,37 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun importsStandaloneWorldBooksWithoutReplacingTheDefaultOrDuplicatingANumberedCopy() {
+        val directory = temporary.newFolder().toPath()
+        val books = DesktopStorage(directory).savedWorldBooks
+        val original = WorldInfo.create("Fictional coast")
+        val default = books.save("ATLAS", original).single()
+        books.setDefault(default)
+
+        val fixture = """{
+            "entries":{"0":{"key":["beacon"],"comment":"Fictional beacon","content":"A fictional beacon on the hill."}}
+        }""".trimIndent().encodeToByteArray()
+        val imported = books.importSillyTavern(fixture.inputStream(), "Atlas.json")
+        assertTrue(imported.added)
+        assertFalse(imported.limited)
+        assertEquals("Atlas (2)", imported.book.name)
+        assertEquals("ATLAS", imported.books.single { it.defaultForNewChats }.name)
+        assertArrayEquals(original.original, imported.books.single { it.defaultForNewChats }.open().original)
+
+        val reopened = DesktopStorage(directory).savedWorldBooks
+        val repeated = reopened.importSillyTavern(fixture.inputStream(), "Atlas.json")
+        assertFalse(repeated.added)
+        assertEquals(imported.book, repeated.book)
+        assertEquals(imported.books, repeated.books)
+        assertEquals("Fictional beacon", repeated.book.open().entries.single().details.title)
+
+        assertThrows(org.json.JSONException::class.java) {
+            reopened.importSillyTavern("{}".byteInputStream(), "Atlas.json")
+        }
+        assertEquals(imported.books, reopened.load())
+    }
+
+    @Test
     fun templateOnlyLibraryRestoresAcrossDevicesAndKeepsConflictingNamesSeparate() = runBlocking {
         val root = temporary.newFolder().toPath()
         val source = DesktopStorage(root.resolve("source"))

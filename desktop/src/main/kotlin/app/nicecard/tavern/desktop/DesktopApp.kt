@@ -617,9 +617,7 @@ private fun TavernWindow(
             add(importHistory)
         }
         if (restoredChats.isNotEmpty()) add(ConversationMenuAction(restoredChatsTitle) { restoredChatsOpen = true })
-        if (state.hasSavedWorldBooks) {
-            add(ConversationMenuAction(tr("Saved world books", "已保存的世界书")) { savedWorldBooksOpen = true })
-        }
+        add(ConversationMenuAction(tr("Saved world books", "已保存的世界书")) { savedWorldBooksOpen = true })
         if (state.sessions.isNotEmpty() || state.hasSavedCharacters || state.savedUserRoles.isNotEmpty() ||
             state.hasSavedGenerationPresets || state.hasSavedWorldBooks || state.savedQuickPhrases.isNotEmpty() ||
             state.hasSavedOpeningTemplates
@@ -1209,7 +1207,18 @@ private fun TavernWindow(
                     done()
                 }
             },
-            error = state.feedback?.takeIf { it == savedWorldBooksError() || it == newChatError() },
+            importPicker = { imported ->
+                val launch: () -> Unit = {
+                    chooseFile(
+                        tr("Import world info", "导入世界书"),
+                        FileNameExtensionFilter(tr("World info (JSON)", "世界书（JSON）"), "json"),
+                    )?.let { tavern.importSavedWorldBook(it, imported) }
+                }
+                launch
+            },
+            error = state.feedback?.takeIf {
+                it == savedWorldBooksError() || it == newChatError() || it == savedWorldBookImportError()
+            },
         ),
         busy = !state.canModifyChats,
         done = { savedWorldBooksOpen = false },
@@ -4025,6 +4034,8 @@ private fun worldInfoLabels() = WorldInfoLabels(
         saveCurrent = tr("Save this book", "保存当前世界书"),
         name = tr("Book name", "世界书名称"),
         saved = tr("World book saved.", "世界书已保存。"),
+        imported = { tr("Saved as $it.", "已保存为「$it」。") },
+        alreadySaved = { tr("Already saved as $it.", "这本书已保存为「$it」。") },
         replaceSaved = tr("Replace saved copy", "替换已保存的副本"),
         saveHint = tr("Save a copy for use in other chats.", "保存一份副本，供其他会话使用。"),
         apply = tr("Use in this chat", "用于此会话"),

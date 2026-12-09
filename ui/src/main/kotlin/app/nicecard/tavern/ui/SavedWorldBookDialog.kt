@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import app.nicecard.tavern.ImportedWorldBook
 import app.nicecard.tavern.MAX_ADDITIONAL_WORLD_BOOKS
 import app.nicecard.tavern.MAX_CONVERSATION_TITLE_LENGTH
 import app.nicecard.tavern.SavedWorldBook
@@ -48,6 +49,8 @@ internal data class SavedWorldBookLabels(
     val saveCurrent: String,
     val name: String,
     val saved: String,
+    val imported: @Composable (String) -> String,
+    val alreadySaved: @Composable (String) -> String,
     val replaceSaved: String,
     val saveHint: String,
     val apply: String,
@@ -76,6 +79,7 @@ internal data class SavedWorldBookControls(
     val apply: ((SavedWorldBook, Boolean, () -> Unit) -> Unit)? = null,
     val attach: ((SavedWorldBook, () -> Unit) -> Unit)? = null,
     val startChat: ((SavedWorldBook, () -> Unit) -> Unit)? = null,
+    val importPicker: (@Composable ((ImportedWorldBook) -> Unit) -> (() -> Unit))? = null,
 )
 
 @Composable
@@ -98,6 +102,16 @@ internal fun SavedWorldBookDialog(
     var removing by rememberSaveable { mutableStateOf(false) }
     var refreshingAttachment by rememberSaveable { mutableStateOf(false) }
     var saved by rememberSaveable { mutableStateOf(false) }
+    var importedName by rememberSaveable { mutableStateOf<String?>(null) }
+    var importedNew by rememberSaveable { mutableStateOf(false) }
+    var importedLimited by rememberSaveable { mutableStateOf(false) }
+    val pickImport = controls.importPicker?.invoke { imported ->
+        importedName = imported.book.name
+        importedNew = imported.added
+        importedLimited = imported.limited
+        search = ""
+        revision++
+    }
     val result by produceState<Result<List<SavedWorldBook>>?>(null, revision) {
         value = null
         value = try {
@@ -198,6 +212,12 @@ internal fun SavedWorldBookDialog(
                             ConversationSearchField(search, { search = it }, text.search, labels.clear)
                         }
                         if (saved) Text(text.saved, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                        if (!busy && controls.error == null) importedName?.let { name ->
+                            Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+                                Text(if (importedNew) text.imported(name) else text.alreadySaved(name))
+                                if (importedLimited) Text(labels.limited, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
                         when {
                             books.isEmpty() -> Text(text.empty)
                             matches.isEmpty() -> Text(text.noMatches)
@@ -256,6 +276,11 @@ internal fun SavedWorldBookDialog(
                             enabled = !busy, modifier = Modifier.heightIn(min = 48.dp),
                         ) { Text(labels.source.merge) }
                     }
+                    pickImport != null -> Button(
+                        onClick = pickImport,
+                        enabled = books != null && !busy,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(labels.importFile) }
                     world != null && books != null && controls.save != null -> TextButton(
                         onClick = { name = world.name; naming = true; saved = false },
                         enabled = !busy, modifier = Modifier.heightIn(min = 48.dp),

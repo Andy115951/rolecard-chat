@@ -21,6 +21,13 @@ data class SavedWorldBook internal constructor(
     fun open(): WorldInfo = WorldInfo.read(document.encodeToByteArray(), name)
 }
 
+data class ImportedWorldBook(
+    val book: SavedWorldBook,
+    val added: Boolean,
+    val limited: Boolean,
+    val books: List<SavedWorldBook>,
+)
+
 internal fun encodeSavedWorldBooks(snapshot: SavedListSnapshot<SavedWorldBook>): ByteArray {
     require(snapshot.entries.size <= MAX_SAVED_WORLD_BOOKS && snapshot.entries.count { it.defaultForNewChats } <= 1)
     return snapshot.encode("books", MAX_SAVED_WORLD_BOOK_BYTES) {
@@ -59,6 +66,22 @@ class SavedWorldBooks(path: Path, restoredFolders: () -> List<Path> = { emptyLis
             )
             if (previous == book) books else listOf(book) + books.filterNot { it == previous }
         }
+
+    fun importSillyTavern(source: InputStream, filename: String?): ImportedWorldBook {
+        val world = WorldInfo.read(source.readBounded(WorldInfo.MAX_FILE_BYTES), filename.orEmpty().substringBeforeLast('.'))
+        val imported = SavedWorldBook(world.name, world.original.decodeToString(throwOnInvalidSequence = true))
+        var resolved = imported
+        var added = false
+        val books = store.update { current ->
+            val merged = mergeNamedCopies(
+                current, listOf(imported), SavedWorldBook::name, SavedWorldBook::document,
+                onResolved = { _, saved -> resolved = saved },
+            ) { book, name -> book.copy(name = name) }
+            added = merged.size > current.size
+            if (added) listOf(resolved) + current else current
+        }
+        return ImportedWorldBook(resolved, added, world.limited, books)
+    }
 
     fun remove(book: SavedWorldBook): List<SavedWorldBook> = store.update {
         require(book in it)
