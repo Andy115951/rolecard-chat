@@ -53,6 +53,7 @@ internal data class ChatSelectionLabels(
     val archived: String,
     val action: @Composable (Int) -> String,
     val close: String,
+    val detail: String? = null,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -101,6 +102,9 @@ internal fun ChatSelectionDialog(
                     modifier = Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 360.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
+                    labels.detail?.let { detail ->
+                        item { Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
                     item {
                         ConversationSearchField(query, { query = it }, labels.search, labels.clear)
                     }

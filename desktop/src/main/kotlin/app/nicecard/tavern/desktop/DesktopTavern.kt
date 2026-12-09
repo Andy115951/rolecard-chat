@@ -178,7 +178,9 @@ internal data class PendingLibraryRestore(
     val localVersion: LocalBackupVersion? = null,
     val label: String? = null,
     val selectedChats: Set<Int>? = null,
-)
+) {
+    val selectionSourceId: String? get() = localVersion?.id ?: migration?.file?.name
+}
 
 internal data class DesktopReplyFeedback(
     val message: String,
@@ -1107,13 +1109,19 @@ internal class DesktopTavern(
             onPreview()
         }
 
-    suspend fun readLocalBackupChats(version: LocalBackupVersion, overview: LibraryBackupOverview) =
-        withContext(Dispatchers.IO) { localBackups.open(version).use { ChatLibrary.readChatChoices(it, overview) } }
+    private fun openLibraryRestore(preview: PendingLibraryRestore) =
+        preview.localVersion?.let(localBackups::open) ?: preview.migration?.file?.inputStream()
+            ?: Files.newInputStream(requireNotNull(preview.path))
 
-    fun confirmLibraryRestore(selection: Set<Int>? = null): Job? {
+    suspend fun readLibraryRestoreChats(preview: PendingLibraryRestore) = withContext(Dispatchers.IO) {
+        require(preview.selectionSourceId != null)
+        openLibraryRestore(preview).use { ChatLibrary.readChatChoices(it, preview.overview) }
+    }
+
+    fun confirmLibraryRestore(selection: Set<Int>? = null, sourceId: String? = null): Job? {
         if (preparingToClose || !state.value.canModifyChats) return null
         val pending = state.value.libraryRestore ?: return null
-        if (selection != null && (pending.localVersion == null || selection.isEmpty() ||
+        if (selection != null && (sourceId == null || pending.selectionSourceId != sourceId || selection.isEmpty() ||
                 selection.any { it !in 0 until pending.overview.chatCount })) return null
         val preview = if (selection == null) pending else pending.copy(selectedChats = selection.toSet())
         val task = LibraryRestoreTask(preview.overview, selective = preview.selectedChats != null)
@@ -1126,11 +1134,9 @@ internal class DesktopTavern(
         return scope.launch {
             try {
                 val restoredIds = withContext(Dispatchers.IO) {
-                    val source = preview.localVersion?.let(localBackups::open)
-                        ?: Files.newInputStream(preview.migration?.file?.toPath() ?: requireNotNull(preview.path))
-                    source.use {
+                    openLibraryRestore(preview).use {
                         storage.restoreLibrary(
-                            it, preview.overview, task, verifySourceEnd = preview.localVersion != null,
+                            it, preview.overview, task, verifySourceEnd = preview.localVersion != null || preview.selectedChats != null,
                             selectedChats = preview.selectedChats,
                         )
                     }

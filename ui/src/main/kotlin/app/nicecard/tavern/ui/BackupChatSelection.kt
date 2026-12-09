@@ -9,7 +9,7 @@ import kotlinx.coroutines.CancellationException
 
 @Composable
 internal fun BackupChatSelection(
-    versionId: String,
+    sourceId: String,
     labels: ChatSelectionLabels,
     untitled: String,
     loading: String,
@@ -18,7 +18,7 @@ internal fun BackupChatSelection(
     restore: (Set<Int>) -> Unit,
     close: () -> Unit,
 ) {
-    val result by produceState<Result<List<LibraryRestoreChat>>?>(null, versionId) {
+    val result by produceState<Result<List<LibraryRestoreChat>>?>(null, sourceId) {
         value = try {
             Result.success(load())
         } catch (failure: Exception) {

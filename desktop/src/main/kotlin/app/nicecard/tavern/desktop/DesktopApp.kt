@@ -1253,26 +1253,37 @@ private fun TavernWindow(
         ),
     )
     state.libraryRestore?.takeUnless { state.libraryRestoreHidden }?.let { preview ->
-        val version = preview.localVersion
-        var choosingChats by remember(version?.id) { mutableStateOf(false) }
-        if (choosingChats && version != null) BackupChatSelection(
-            versionId = version.id,
+        val sourceId = preview.selectionSourceId
+        val fromSillyTavern = preview.migration != null
+        val chooseTitle = if (fromSillyTavern) tr("Choose chats to import", "选择要导入的会话")
+        else tr("Choose chats to restore", "选择要恢复的会话")
+        val selectedAction: (Int) -> String = { count ->
+            if (fromSillyTavern) tr("Import selected ($count)", "导入所选（$count）")
+            else tr("Restore selected ($count)", "恢复所选（$count）")
+        }
+        var choosingChats by remember(sourceId) { mutableStateOf(false) }
+        if (choosingChats && sourceId != null) BackupChatSelection(
+            sourceId = sourceId,
             labels = ChatSelectionLabels(
-                title = tr("Choose chats to restore", "选择要恢复的会话"),
+                title = chooseTitle,
                 search = tr("Search chat titles", "搜索会话标题"),
                 clear = tr("Clear", "清除"),
                 noMatches = tr("No matching chats. Try another word or phrase.", "没有匹配的会话，试试其他关键词。"),
                 archived = tr("Archived", "已归档"),
-                action = { count -> tr("Restore selected ($count)", "恢复所选（$count）") },
+                action = { selectedAction(it) },
                 close = tr("Back", "返回"),
+                detail = if (fromSillyTavern) tr(
+                    "Selected chats carry their linked cards, world books, and speakers. Import the full backup to add standalone library items.",
+                    "所选会话会带上关联的角色卡、世界书和发言角色。需要独立资料库条目时，可以导入整份备份。",
+                ) else null,
             ),
             untitled = tr("New chat", "新会话"),
             loading = tr("Reading backup chat titles…", "正在读取备份中的会话标题…"),
             failureMessage = tr("Couldn’t read the chats in this backup.", "无法读取这份备份中的会话。"),
-            load = { tavern.readLocalBackupChats(version, preview.overview) },
+            load = { tavern.readLibraryRestoreChats(preview) },
             restore = { chats ->
                 choosingChats = false
-                tavern.confirmLibraryRestore(chats)
+                tavern.confirmLibraryRestore(chats, sourceId)
             },
             close = { choosingChats = false },
         ) else LibraryRestoreDialog(
@@ -1298,9 +1309,9 @@ private fun TavernWindow(
                 cancelling = tr("Cancelling…", "正在取消…"),
                 saving = tr("Saving to your library…", "正在写入资料库…"),
                 cancelled = tr("Cancelled. You can try again.", "已取消，可以重试。"),
-                restore = preview.selectedChats?.let { tr("Restore selected (${it.size})", "恢复所选（${it.size}）") }
+                restore = preview.selectedChats?.let { selectedAction(it.size) }
                     ?: if (preview.migration == null) tr("Restore", "恢复") else tr("Import", "导入"),
-                chooseChats = tr("Choose chats to restore", "选择要恢复的会话"),
+                chooseChats = chooseTitle,
                 skippedFiles = tr("Skipped files", "跳过的文件"),
                 images = tr("Chat images", "聊天图片"),
                 skippedImages = tr("Skipped chat images", "跳过的聊天图片"),
@@ -1313,15 +1324,15 @@ private fun TavernWindow(
             background = { tavern.showLibraryRestore(false) },
             error = if (state.libraryRestoreFailed) libraryRestoreError() else null,
             cancel = tavern::dismissLibraryRestore,
-            skippedFiles = preview.migration?.skippedFiles ?: 0,
-            importedImages = preview.migration?.importedImages ?: 0,
-            skippedImages = preview.migration?.skippedImages ?: 0,
+            skippedFiles = preview.migration?.skippedFiles?.takeIf { preview.selectedChats == null } ?: 0,
+            importedImages = preview.migration?.importedImages?.takeIf { preview.selectedChats == null } ?: 0,
+            skippedImages = preview.migration?.skippedImages?.takeIf { preview.selectedChats == null } ?: 0,
             sourceNote = if (preview.migration == null || preview.overview.chatCount == 0) null else tr(
                 "Use RoleCard Tavern’s model settings to connect to a provider.",
                 "请在罗卡的模型连接中配置供应商。",
             ),
             confirm = { tavern.confirmLibraryRestore() },
-            chooseChats = if (version != null && preview.overview.chatCount > 0) ({ choosingChats = true }) else null,
+            chooseChats = if (sourceId != null && preview.overview.chatCount > 0) ({ choosingChats = true }) else null,
         )
     }
     state.chatImportResult?.let { result ->

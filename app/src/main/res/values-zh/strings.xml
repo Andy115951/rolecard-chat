@@ -1064,6 +1064,9 @@
     <string name="local_backup_summary">每天备份会话、角色卡和世界书，在这台设备上保留最近 %1$d 份。</string>
     <string name="local_backup_history">备份历史</string>
     <string name="backup_choose_chats">选择要恢复的会话</string>
+    <string name="backup_choose_import_chats">选择要导入的会话</string>
+    <string name="backup_import_selected">导入所选（%1$d）</string>
+    <string name="backup_import_selected_detail">所选会话会带上关联的角色卡、世界书和发言角色。需要独立资料库条目时，可以导入整份备份。</string>
     <string name="backup_loading_chats">正在读取备份中的会话标题…</string>
     <string name="backup_chat_list_error">无法读取这份备份中的会话。</string>
     <string name="backup_restore_selected">恢复所选（%1$d）</string>

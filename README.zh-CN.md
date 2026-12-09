@@ -338,6 +338,8 @@ Android 在存储空间和电量充足时由系统安排后台备份。macOS 会
 
 想一次迁移多条酒馆会话，可以在 SillyTavern 打开「用户设置 → 账户 → 下载备份」，再在罗卡的「导入聊天或备份」中单独选择这个 ZIP。核对数量后确认导入。角色卡和独立世界书会进入资料库，单聊和群聊会作为新会话加入。同一 ZIP 中有对应文件时，会话会带入原角色卡、该会话关联的世界书或群聊发言名单，并保留文字与回复版本。模型连接需要单独配置。 [SillyTavern 账户备份](https://docs.sillytavern.app/usage/user-settings/#account-management)
 
+在酒馆账户备份的预览中，点「选择要导入的会话」，按标题搜索并勾选，再点「导入所选」。所选会话各自带上关联的角色卡、世界书、身份和群聊发言名单。需要把独立角色卡、书库、常用身份和预设也加入资料库时，可以导入整份备份。
+
 账户分配的标签也会合并到导入的角色卡中，已有标签和写法会保留。你可以在角色库里按这些标签搜索或筛选，也可以随角色卡导出或资料库备份一起带走。 [SillyTavern 角色标签映射](https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/tags.js#L613)
 
 账户 ZIP 中有名称的聊天补全预设会出现在「生成预设」中。可迁移的有效参数包括温度、输出 Token 上限、Top P、词频惩罚和存在惩罚。导入前可以核对预设数量。遇到同名但参数不同的预设会编号保存，选用预设并保存生成设置后才会生效。模型连接、提示词模板和新会话默认值可单独配置。 [SillyTavern 预设字段](https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/openai.js#L289)

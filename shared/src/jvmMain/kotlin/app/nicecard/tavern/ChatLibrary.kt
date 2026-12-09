@@ -262,7 +262,7 @@ object ChatLibrary {
                 }
             }
             if (selectedChats != null) {
-                // Consume the whole ciphertext before allowing the caller to publish selected chats.
+                // Finish reading the source before allowing the caller to publish selected chats.
                 source.drain(buffer)
                 return@use RestoredLibrary(selectedChats.size, UserRoleLibrary(), emptyList(), emptyList(), emptyList())
             }
