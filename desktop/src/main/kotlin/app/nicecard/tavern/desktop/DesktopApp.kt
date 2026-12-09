@@ -214,7 +214,8 @@ import app.nicecard.tavern.ui.UserRoleDialog
 import app.nicecard.tavern.ui.UserRoleLabels
 import app.nicecard.tavern.ui.OpeningBookImporter
 import app.nicecard.tavern.ui.OpeningRolePicker
-import app.nicecard.tavern.ui.OpeningSettingsButton
+import app.nicecard.tavern.ui.OpeningSettings
+import app.nicecard.tavern.ui.OpeningSettingsLaunch
 import app.nicecard.tavern.ui.OpeningSettingsLabels
 import app.nicecard.tavern.ui.SavedRolesDialog
 import app.nicecard.tavern.ui.SavedRolesLabels
@@ -490,6 +491,7 @@ private fun TavernWindow(
     var characterLibraryOpen by remember { mutableStateOf(false) }
     var savedWorldBooksOpen by remember { mutableStateOf(false) }
     var newGroupOpen by remember { mutableStateOf(false) }
+    var freeSetupOpen by remember { mutableStateOf(false) }
     val closeGroup = {
         newGroupOpen = false
         tavern.chooseGroupOpeningSettings(null)
@@ -633,6 +635,10 @@ private fun TavernWindow(
         }
     }
     val listActions = buildList {
+        add(ConversationMenuAction(tr("Set up free chat", "设置自由聊天")) {
+            tavern.chooseFreeOpeningSettings(null)
+            freeSetupOpen = true
+        })
         add(ConversationMenuAction(tr("Opening templates", "开局模板")) { templatesOpen = true })
         add(ConversationMenuAction(tr("New group chat", "新建群聊")) {
             tavern.chooseGroupOpeningSettings(null)
@@ -1107,6 +1113,28 @@ private fun TavernWindow(
         connectionName = { connectionName(it) },
         close = { templatesOpen = false },
     )
+    if (freeSetupOpen) {
+        val closeFreeSetup = {
+            freeSetupOpen = false
+            tavern.chooseFreeOpeningSettings(null)
+        }
+        NewChatOpeningSettings(
+            tavern,
+            state,
+            launch = OpeningSettingsLaunch(
+                title = tr("Set up free chat", "设置自由聊天"),
+                startLabel = tr("Start chat", "开始聊天"),
+                error = state.feedback?.takeIf { it == newChatError() },
+                close = closeFreeSetup,
+                start = { settings ->
+                    tavern.newChat(settings = settings) {
+                        closeFreeSetup()
+                        showNewChat()
+                    }
+                },
+            ),
+        ) { line, settings -> tavern.freeOpeningWorldBookTrial(state, settings, line) }
+    }
     if (newGroupOpen) NewGroupChatDialog(
         labels = NewGroupChatLabels(
             title = tr("New group chat", "新建群聊"),
@@ -3908,6 +3936,7 @@ private fun NewChatOpeningSettings(
     tavern: DesktopTavern,
     state: DesktopState,
     selection: CardSelection? = null,
+    launch: OpeningSettingsLaunch? = null,
     runTrial: (suspend (String, OpeningChatSettings) -> WorldBookTrial)? = null,
 ) {
     var trialLine by remember { mutableStateOf("") }
@@ -3917,8 +3946,12 @@ private fun NewChatOpeningSettings(
         generation = selection?.setup?.generationSettings ?: state.newChatGeneration,
         books = selection?.setup.openingWorldBooks(state.defaultWorldBook),
     )
-    val selected = if (selection == null) state.groupOpeningSettings else selection.openingSettings
-    OpeningSettingsButton(
+    val selected = when {
+        selection != null -> selection.openingSettings
+        launch != null -> state.freeOpeningSettings
+        else -> state.groupOpeningSettings
+    }
+    OpeningSettings(
         initial = initial,
         current = selected ?: initial,
         profiles = state.profiles,
@@ -3948,7 +3981,7 @@ private fun NewChatOpeningSettings(
             apply = tr("Apply", "应用"),
             cancel = tr("Cancel", "取消"),
         ),
-        enabled = !state.busy,
+        enabled = if (launch == null) !state.busy else state.canModifyChats,
         connectionName = { connectionName(it) },
         loadPresets = tavern::loadGenerationPresets,
         loadBooks = tavern::loadSavedWorldBooks,
@@ -3961,7 +3994,12 @@ private fun NewChatOpeningSettings(
             picker = { savedWorldBookImportPicker(tavern, it) },
         ),
         worldBooksShortcut = selection != null,
-        change = if (selection == null) tavern::chooseGroupOpeningSettings else tavern::chooseOpeningSettings,
+        change = when {
+            selection != null -> tavern::chooseOpeningSettings
+            launch != null -> tavern::chooseFreeOpeningSettings
+            else -> tavern::chooseGroupOpeningSettings
+        },
+        launch = launch,
         trial = if (runTrial == null) null else { settings ->
             WorldBookTrialControls(worldBookTrialLabels(), trialLine, { trialLine = it }, { line, _ -> runTrial(line, settings) })
         },

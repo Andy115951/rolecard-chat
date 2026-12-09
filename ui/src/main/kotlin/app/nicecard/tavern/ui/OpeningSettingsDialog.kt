@@ -85,6 +85,14 @@ internal data class OpeningBookImporter(
     val picker: @Composable ((ImportedWorldBook) -> Unit) -> (() -> Unit),
 )
 
+internal data class OpeningSettingsLaunch(
+    val title: String,
+    val startLabel: String,
+    val error: String?,
+    val close: () -> Unit,
+    val start: (OpeningChatSettings) -> Unit,
+)
+
 private enum class OpeningSettingsPage { Overview, Model, Preset, World, Trial }
 
 private data class OpeningChoice(
@@ -97,7 +105,7 @@ private data class OpeningChoice(
 )
 
 @Composable
-internal fun OpeningSettingsButton(
+internal fun OpeningSettings(
     initial: OpeningChatSettings,
     current: OpeningChatSettings,
     profiles: ConnectionProfiles,
@@ -110,21 +118,25 @@ internal fun OpeningSettingsButton(
     worldBooksShortcut: Boolean,
     change: (OpeningChatSettings) -> Unit,
     trial: (@Composable (OpeningChatSettings) -> WorldBookTrialControls)? = null,
+    launch: OpeningSettingsLaunch? = null,
 ) {
-    var page by rememberSaveable { mutableStateOf<OpeningSettingsPage?>(null) }
+    var page by rememberSaveable { mutableStateOf(OpeningSettingsPage.Overview.takeIf { launch != null }) }
+    var startingChat by rememberSaveable { mutableStateOf(false) }
     val bookDetail = when (current.books.size) {
         0 -> labels.noBook
         1 -> current.books.single().name
         else -> labels.selectedBooks(current.books.size)
     }
-    if (worldBooksShortcut) {
-        SettingRow(labels.world, bookDetail, enabled) { page = OpeningSettingsPage.World }
+    if (launch == null) {
+        if (worldBooksShortcut) {
+            SettingRow(labels.world, bookDetail, enabled) { page = OpeningSettingsPage.World }
+        }
+        TextButton(
+            onClick = { page = OpeningSettingsPage.Overview },
+            enabled = enabled,
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) { Text(labels.title) }
     }
-    TextButton(
-        onClick = { page = OpeningSettingsPage.Overview },
-        enabled = enabled,
-        modifier = Modifier.heightIn(min = 48.dp),
-    ) { Text(labels.title) }
     fun apply(settings: OpeningChatSettings) {
         change(settings)
         page = OpeningSettingsPage.Overview
@@ -134,13 +146,27 @@ internal fun OpeningSettingsButton(
         null -> Unit
         OpeningSettingsPage.Overview -> {
             val model = profiles.forChat(current.modelOverride)?.model
+            val trialLabel = trial?.invoke(current)?.labels?.title
+            val dismiss: () -> Unit = {
+                if (launch == null) page = null
+                else if (enabled) launch.close()
+            }
             AlertDialog(
-                onDismissRequest = { page = null },
+                onDismissRequest = dismiss,
                 modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f),
                 properties = DialogProperties(usePlatformDefaultWidth = false),
-                title = { Text(labels.title) },
+                title = { Text(launch?.title ?: labels.title) },
                 text = {
                     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
+                        if (launch != null && !enabled) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                        val error = launch?.error.takeIf { startingChat }
+                        if (error != null) item {
+                            Text(
+                                error,
+                                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
                         item {
                             SettingRow(
                                 labels.model,
@@ -158,14 +184,29 @@ internal fun OpeningSettingsButton(
                                 page = OpeningSettingsPage.World
                             }
                         }
+                        if (launch != null && trialLabel != null && current.books.isNotEmpty()) item {
+                            TextButton(
+                                onClick = { page = OpeningSettingsPage.Trial },
+                                enabled = enabled,
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) { Text(trialLabel) }
+                        }
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = { page = null }, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.back) }
+                    if (launch == null) TextButton(onClick = dismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(labels.back)
+                    } else Button(
+                        onClick = { startingChat = true; launch.start(current) },
+                        enabled = enabled && (current.modelOverride == null || model != null),
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(launch.startLabel) }
                 },
                 dismissButton = {
-                    val trialLabel = trial?.invoke(current)?.labels?.title
-                    if (trialLabel != null) TextButton(
+                    if (launch != null) TextButton(
+                        onClick = dismiss, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(labels.cancel) }
+                    else if (trialLabel != null) TextButton(
                         onClick = { page = OpeningSettingsPage.Trial },
                         enabled = enabled,
                         modifier = Modifier.heightIn(min = 48.dp),

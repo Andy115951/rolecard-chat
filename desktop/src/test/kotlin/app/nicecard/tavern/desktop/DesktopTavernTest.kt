@@ -2444,7 +2444,10 @@ class DesktopTavernTest {
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
-            val tavern = DesktopTavern(scope, storage, TestConnections())
+            val default = requireNotNull(ModelConnection.parse("https://fixture.example/v1", "fixture-default", "synthetic-key"))
+            val alternate = requireNotNull(ModelConnection.parse("https://fixture.example/v1", "fixture-chat", "synthetic-key"))
+            val connections = TestConnections(default).apply { save(alternate, makeDefault = false) }
+            val tavern = DesktopTavern(scope, storage, connections)
             withTimeout(5_000) { tavern.state.first { !it.busy } }
             val book = tavern.loadSavedWorldBooks().single()
             requireNotNull(tavern.setDefaultWorldBook(book) {}).join()
@@ -2468,6 +2471,35 @@ class DesktopTavernTest {
             assertEquals("Tower bell", selectedPreview.worldInfo?.single()?.title)
             assertEquals("Atlas", tavern.state.value.defaultWorldBook?.name)
             assertArrayEquals(tower.original, storage.open(fromBook.summary.id).backup.worldInfo?.original)
+
+            val preset = GenerationPreset("Fictional settings", GenerationSettings(temperature = 0.4, maxOutputTokens = 420))
+            storage.savedGenerationPresets.save(preset)
+            val settings = OpeningChatSettings(
+                alternate.storageKey, preset.settings,
+                listOf(OpeningWorldBook.Saved(selected), OpeningWorldBook.Saved(book)), preset.name,
+            )
+            tavern.chooseFreeOpeningSettings(settings)
+            val beforeTrial = storage.list().size
+            val trial = tavern.freeOpeningWorldBookTrial(tavern.state.value, settings, "tower ferry")
+            assertEquals(setOf("Tower bell", "Ferry"), trial.entries.filter { it.activation != null }.map { it.title }.toSet())
+            assertEquals(beforeTrial, storage.list().size)
+            requireNotNull(tavern.newChat(settings = tavern.state.value.freeOpeningSettings)).join()
+            val configured = requireNotNull(tavern.state.value.active)
+            assertTrue(configured.backup.turns.isEmpty())
+            assertNull(configured.backup.originalCard)
+            assertEquals(alternate.storageKey, storage.open(configured.summary.id).modelOverride)
+            assertEquals(preset.settings, configured.backup.generationSettings)
+            assertEquals(default.id, tavern.state.value.profiles.active?.id)
+            assertEquals(alternate.id, tavern.state.value.connection?.id)
+            val configuredPreview = tavern.requestPreview(tavern.state.value.copy(draft = "tower ferry"), ChatPreviewAction.Send)
+            assertEquals(setOf("Tower bell", "Ferry"), configuredPreview.worldInfo.orEmpty().map { it.title }.toSet())
+            requireNotNull(tavern.newChat(settings = settings.copy(books = emptyList()))).join()
+            assertNull(tavern.state.value.active?.backup?.worldInfo)
+            assertEquals("Atlas", tavern.state.value.defaultWorldBook?.name)
+            requireNotNull(tavern.newChat()).join()
+            assertEquals(default.id, tavern.state.value.connection?.id)
+            assertArrayEquals(world.original, tavern.state.value.active?.backup?.worldInfo?.original)
+            assertEquals(GenerationSettings(), tavern.state.value.active?.backup?.generationSettings)
 
             val roster = tavern.listCharacters()
             val character = roster.first()

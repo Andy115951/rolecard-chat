@@ -103,6 +103,7 @@ import app.nicecard.tavern.WorldInfoSettings
 import app.nicecard.tavern.freshSetup
 import app.nicecard.tavern.withOpening
 import app.nicecard.tavern.withOpeningSettings
+import app.nicecard.tavern.freeChatSetup
 import app.nicecard.tavern.withTemplateGroupOpening
 import app.nicecard.tavern.editAdditionalWorldBook
 import app.nicecard.tavern.withAdditionalWorldBook
@@ -247,6 +248,7 @@ internal data class DesktopState(
     val hasSavedWorldBooks: Boolean = false,
     val defaultWorldBook: SavedWorldBook? = null,
     val groupOpeningSettings: OpeningChatSettings? = null,
+    val freeOpeningSettings: OpeningChatSettings? = null,
     val feedback: String? = null,
     val canRepairConnection: Boolean = false,
 ) {
@@ -387,18 +389,24 @@ internal class DesktopTavern(
         }
     }
 
-    fun newChat(book: SavedWorldBook? = null, onOpened: () -> Unit = {}): Job? {
-        return work(newChatError()) {
-            val current = state.value
-            openNew(withContext(Dispatchers.IO) {
-                val world = (book ?: current.defaultWorldBook)?.open()
-                val backup = ChatBackup(null, emptyList(), worldInfo = world, generationSettings = current.newChatGeneration)
-                    .withUserRole(current.userRoleLibrary.defaultRole)
-                storage.create(backup)
-            })
-            onOpened()
-        }
+    fun newChat(
+        book: SavedWorldBook? = null,
+        settings: OpeningChatSettings? = null,
+        onOpened: () -> Unit = {},
+    ): Job? = work(newChatError()) {
+        val current = state.value
+        openNew(withContext(Dispatchers.IO) {
+            val backup = freeChatSetup(
+                current.newChatGeneration, current.userRoleLibrary.defaultRole, book ?: current.defaultWorldBook, settings,
+            )
+            storage.create(backup, modelOverride = settings?.modelOverride)
+        })
+        onOpened()
     }
+
+    fun freeOpeningWorldBookTrial(snapshot: DesktopState, settings: OpeningChatSettings, line: String): WorldBookTrial =
+        freeChatSetup(snapshot.newChatGeneration, snapshot.userRoleLibrary.defaultRole, snapshot.defaultWorldBook, settings)
+            .openingWorldBookTrial(line)
 
     suspend fun previewGroupOpenings(characters: List<LibraryCharacter<SessionSummary>>, userRole: UserRole) =
         withContext(Dispatchers.IO) { loadGroupOpeningPreviews(characters, userRole, ::readLibraryCardBytes) }
@@ -1022,6 +1030,10 @@ internal class DesktopTavern(
 
     fun chooseGroupOpeningSettings(settings: OpeningChatSettings?) = state.update {
         it.copy(groupOpeningSettings = settings)
+    }
+
+    fun chooseFreeOpeningSettings(settings: OpeningChatSettings?) = state.update {
+        it.copy(freeOpeningSettings = settings)
     }
 
     fun confirmCard(greeting: Int?) {

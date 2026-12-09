@@ -28,6 +28,8 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 首次试用可以直接开始聊天，也可以导入[虚构 V2 角色卡](app/src/test/resources/moonlit-archive.json)。选择 DeepSeek、OpenAI、Claude (Anthropic)、Gemini (Google)、OpenRouter 或硅基流动即可预填地址和模型，请使用自己的 API Key。也可以选择「自定义」，填写兼容 OpenAI 的 HTTPS 接口。
 
+想在自由聊天前选择模型、生成预设或世界书，可以打开「更多会话操作 → 设置自由聊天」。点「世界书试跑」可先用一句台词核对触发条件，再点「开始聊天」。这些选择应用于本次会话。首页的「开始聊天」直接使用默认设置。
+
 在首页点「更多会话操作 → 新建群聊」，从角色库或近期角色会话中选至少两张卡。最先选中的角色默认发言。点「选择开场白」可预览任一已选角色的开场白，包括 V3 卡片的群聊专用开场白。预览会代入默认玩家身份和当前群聊成员。「由我先开口」或直接开始群聊会打开空白会话。开场白会带着角色署名保存，也会随会话备份保留。准备好后，可以发送第一条消息，也可以用「发送选项 → 让多位角色回复」。 [角色卡 V3 群聊专用开场白](https://github.com/kwaroran/character-card-spec-v3/blob/main/SPEC_V3.md#group_only_greetings)
 
 在群聊选角页，可以点「导入卡片」添加文件，也可以点「创建角色」写好一张新卡。完成后直接回到选角页，继续使用已经勾选的角色和开局设置。

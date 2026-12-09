@@ -189,6 +189,7 @@ internal data class TavernState(
     val hasSavedWorldBooks: Boolean = false,
     val defaultWorldBook: SavedWorldBook? = null,
     val groupOpeningSettings: OpeningChatSettings? = null,
+    val freeOpeningSettings: OpeningChatSettings? = null,
     @param:StringRes val error: Int? = null,
     @param:StringRes val notice: Int? = null,
 ) {
@@ -866,6 +867,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         it.copy(groupOpeningSettings = settings)
     }
 
+    fun chooseFreeOpeningSettings(settings: OpeningChatSettings?) = mutable.update {
+        it.copy(freeOpeningSettings = settings)
+    }
+
     fun confirmImport(greeting: Int?) {
         val card = ui.value.imported ?: return
         work(R.string.error_storage) { createChat(card, greeting) }
@@ -889,16 +894,24 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     fun characterOpeningWorldBookTrial(snapshot: TavernState, imported: CardImport, greeting: Int?, line: String): WorldBookTrial =
         characterOpeningBackup(imported, greeting, snapshot).openingWorldBookTrial(line, imported.card)
 
-    fun startPlainChat(book: SavedWorldBook? = null, onOpened: () -> Unit = {}) {
+    fun startPlainChat(
+        book: SavedWorldBook? = null,
+        settings: OpeningChatSettings? = null,
+        onOpened: () -> Unit = {},
+    ) {
         work(R.string.error_storage) {
             val current = ui.value
-            val world = withContext(Dispatchers.IO) { (book ?: current.defaultWorldBook)?.open() }
-            val backup = ChatBackup(null, emptyList(), worldInfo = world, generationSettings = current.newChatGeneration)
-                .withUserRole(current.userRoleLibrary.defaultRole)
-            openCreatedChat(backup, null)
+            val backup = withContext(Dispatchers.IO) {
+                freeChatSetup(current.newChatGeneration, current.userRoleLibrary.defaultRole, book ?: current.defaultWorldBook, settings)
+            }
+            openCreatedChat(backup, null, settings?.modelOverride)
             onOpened()
         }
     }
+
+    fun freeOpeningWorldBookTrial(snapshot: TavernState, settings: OpeningChatSettings, line: String): WorldBookTrial =
+        freeChatSetup(snapshot.newChatGeneration, snapshot.userRoleLibrary.defaultRole, snapshot.defaultWorldBook, settings)
+            .openingWorldBookTrial(line)
 
     suspend fun previewGroupOpenings(characters: List<LibraryCharacter<Conversation>>, userRole: UserRole) =
         withContext(Dispatchers.IO) { loadGroupOpeningPreviews(characters, userRole, ::readLibraryCardBytes) }

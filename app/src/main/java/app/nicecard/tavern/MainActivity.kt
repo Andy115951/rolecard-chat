@@ -174,7 +174,8 @@ import app.nicecard.tavern.ui.UserRoleDialog
 import app.nicecard.tavern.ui.UserRoleLabels
 import app.nicecard.tavern.ui.OpeningBookImporter
 import app.nicecard.tavern.ui.OpeningRolePicker
-import app.nicecard.tavern.ui.OpeningSettingsButton
+import app.nicecard.tavern.ui.OpeningSettings
+import app.nicecard.tavern.ui.OpeningSettingsLaunch
 import app.nicecard.tavern.ui.OpeningSettingsLabels
 import app.nicecard.tavern.ui.SavedRolesDialog
 import app.nicecard.tavern.ui.SavedRolesLabels
@@ -1127,6 +1128,7 @@ private fun HomeScreen(
     var characterLibraryOpen by rememberSaveable { mutableStateOf(false) }
     var savedWorldBooksOpen by rememberSaveable { mutableStateOf(false) }
     var newGroupOpen by rememberSaveable { mutableStateOf(false) }
+    var freeSetupOpen by rememberSaveable { mutableStateOf(false) }
     var templatesOpen by rememberSaveable { mutableStateOf(false) }
     val showNewGroup = {
         tavern.chooseGroupOpeningSettings(null)
@@ -1151,6 +1153,10 @@ private fun HomeScreen(
             enabled = interactive,
             showLabel = emptyHome,
             actions = buildList {
+                add(ConversationMenuAction(stringResource(R.string.set_up_free_chat)) {
+                    tavern.chooseFreeOpeningSettings(null)
+                    freeSetupOpen = true
+                })
                 add(ConversationMenuAction(stringResource(R.string.new_group_chat), showNewGroup))
                 add(ConversationMenuAction(stringResource(R.string.opening_templates)) { templatesOpen = true })
                 add(ConversationMenuAction(stringResource(R.string.create_character), createCharacter))
@@ -1530,6 +1536,23 @@ private fun HomeScreen(
         connectionName = { connectionName(it) },
         close = { templatesOpen = false },
     )
+    if (freeSetupOpen) {
+        val closeFreeSetup = {
+            freeSetupOpen = false
+            tavern.chooseFreeOpeningSettings(null)
+        }
+        NewChatOpeningSettings(
+            tavern,
+            state,
+            launch = OpeningSettingsLaunch(
+                title = stringResource(R.string.set_up_free_chat),
+                startLabel = stringResource(R.string.start_chat),
+                error = state.error?.takeIf { it == R.string.error_storage }?.let { stringResource(it) },
+                close = closeFreeSetup,
+                start = { settings -> tavern.startPlainChat(settings = settings, onOpened = closeFreeSetup) },
+            ),
+        ) { line, settings -> tavern.freeOpeningWorldBookTrial(state, settings, line) }
+    }
     if (newGroupOpen) {
         val context = LocalContext.current
         NewGroupChatDialog(
@@ -1603,7 +1626,7 @@ private fun HomeScreen(
             load = tavern::loadSavedWorldBooks,
             remove = { book, done -> tavern.removeWorldBook(book, done) },
             setDefault = { book, done -> tavern.setDefaultWorldBook(book, done) },
-            startChat = tavern::startPlainChat,
+            startChat = { book, done -> tavern.startPlainChat(book, onOpened = done) },
             importPicker = { savedWorldBookImportPicker(tavern, it) },
             error = state.error?.takeIf {
                 it == R.string.error_saved_world_books || it == R.string.error_storage ||
@@ -4535,6 +4558,7 @@ private fun NewChatOpeningSettings(
     tavern: TavernViewModel,
     state: TavernState,
     selection: CardImport? = null,
+    launch: OpeningSettingsLaunch? = null,
     runTrial: (suspend (String, OpeningChatSettings) -> WorldBookTrial)? = null,
 ) {
     val resources = LocalContext.current.resources
@@ -4544,8 +4568,12 @@ private fun NewChatOpeningSettings(
         generation = selection?.setup?.generationSettings ?: state.newChatGeneration,
         books = selection?.setup.openingWorldBooks(state.defaultWorldBook),
     )
-    val selected = if (selection == null) state.groupOpeningSettings else selection.openingSettings
-    OpeningSettingsButton(
+    val selected = when {
+        selection != null -> selection.openingSettings
+        launch != null -> state.freeOpeningSettings
+        else -> state.groupOpeningSettings
+    }
+    OpeningSettings(
         initial = initial,
         current = selected ?: initial,
         profiles = state.profiles,
@@ -4573,7 +4601,7 @@ private fun NewChatOpeningSettings(
             apply = stringResource(R.string.apply_opening_role),
             cancel = stringResource(R.string.cancel),
         ),
-        enabled = !state.working,
+        enabled = if (launch == null) !state.working else state.canModifyChats,
         connectionName = { connectionName(it) },
         loadPresets = tavern::loadGenerationPresets,
         loadBooks = tavern::loadSavedWorldBooks,
@@ -4586,7 +4614,12 @@ private fun NewChatOpeningSettings(
             picker = { savedWorldBookImportPicker(tavern, it) },
         ),
         worldBooksShortcut = selection != null,
-        change = if (selection == null) tavern::chooseGroupOpeningSettings else tavern::chooseOpeningSettings,
+        change = when {
+            selection != null -> tavern::chooseOpeningSettings
+            launch != null -> tavern::chooseFreeOpeningSettings
+            else -> tavern::chooseGroupOpeningSettings
+        },
+        launch = launch,
         trial = if (runTrial == null) null else { settings ->
             worldBookTrialControls(trialLine, { trialLine = it }) { line, _ -> runTrial(line, settings) }
         },

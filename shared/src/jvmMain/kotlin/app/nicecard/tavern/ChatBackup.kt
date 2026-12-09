@@ -90,6 +90,15 @@ fun ChatBackup.withOpening(card: CharacterCard, greeting: Int?, role: UserRole):
 fun ChatBackup.withOpeningSettings(settings: OpeningChatSettings?, defaultBook: SavedWorldBook?): ChatBackup =
     settings?.applyTo(this) ?: defaultBook?.let { copy(worldInfo = it.open()) } ?: this
 
+fun freeChatSetup(
+    generation: GenerationSettings,
+    role: UserRole?,
+    defaultBook: SavedWorldBook?,
+    settings: OpeningChatSettings?,
+): ChatBackup = ChatBackup(null, emptyList(), generationSettings = generation)
+    .withUserRole(role)
+    .withOpeningSettings(settings, defaultBook)
+
 sealed interface OpeningWorldBook {
     val name: String
     val key: String

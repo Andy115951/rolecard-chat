@@ -3,6 +3,7 @@
     <string name="empty_title">What’s on your mind?</string>
     <string name="empty_hint">You can chat without a character card.</string>
     <string name="new_chat">New chat</string>
+    <string name="set_up_free_chat">Set up free chat</string>
     <string name="import_library_card">Import cards</string>
     <string name="import_card_files">Import from files</string>
     <string name="import_card_link">Import from link</string>
