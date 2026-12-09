@@ -978,6 +978,17 @@
     <string name="edit_chapter">Edit chapter</string>
     <string name="chapter_title">Chapter title</string>
     <string name="write_chapter_recap">Write recap</string>
+    <string name="draft_chapter_recap">Draft recap</string>
+    <string name="chapter_recap_draft_hint">Uses this chat’s model and the text from this chapter. Long chapters use the most recent text.</string>
+    <string name="chapter_recap_draft_connection">Connect a model for this chat to draft a recap.</string>
+    <string name="chapter_recap_draft_pending">Drafting recap…</string>
+    <string name="chapter_recap_draft_ready">Draft ready. Review it before saving.</string>
+    <string name="chapter_recap_draft_undo">Restore notes before drafting</string>
+    <string name="chapter_recap_draft_format">The model returned an incomplete recap. Try again or write it yourself.</string>
+    <string name="chapter_recap_draft_size">The recap was too long. Try again or write it yourself.</string>
+    <string name="chapter_recap_draft_context">This chapter is too long for the model. Split the chapter or choose another model.</string>
+    <string name="chapter_recap_draft_empty">There’s no chapter text available to draft from.</string>
+    <string name="chapter_recap_draft_error">Couldn’t draft a recap. Try again.</string>
     <string name="chapter_events">What happened</string>
     <string name="chapter_relationships">Character relationships</string>
     <string name="chapter_open_threads">Unresolved threads</string>

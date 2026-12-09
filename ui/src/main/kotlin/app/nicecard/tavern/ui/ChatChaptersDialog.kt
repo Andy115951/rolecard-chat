@@ -19,15 +19,28 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import app.nicecard.tavern.ChapterRecap
 import app.nicecard.tavern.ChatChapter
 import app.nicecard.tavern.MAX_CHAPTER_NOTE_LENGTH
 import app.nicecard.tavern.MAX_CONVERSATION_TITLE_LENGTH
+import app.nicecard.tavern.ModelError
 import app.nicecard.tavern.cleanConversationTitle
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 
 internal data class ChapterLabels(
     val chapters: String,
@@ -35,6 +48,13 @@ internal data class ChapterLabels(
     val edit: String,
     val title: String,
     val writeRecap: String,
+    val draftRecap: String,
+    val draftRecapHint: String,
+    val draftRecapConnection: String,
+    val draftRecapStop: String,
+    val draftRecapPending: String,
+    val draftRecapReady: String,
+    val draftRecapUndo: String,
     val events: String,
     val relationships: String,
     val openThreads: String,
@@ -53,6 +73,12 @@ internal data class ChapterLabels(
     ).filter { (_, value) -> value.isNotBlank() }
 }
 
+internal data class ChapterRecapDraftAction(
+    val enabled: Boolean,
+    val request: suspend () -> ChapterRecap,
+    val errorText: (String?) -> String,
+)
+
 @Composable
 internal fun ChapterEditorDialog(
     before: ChatChapter?,
@@ -61,6 +87,7 @@ internal fun ChapterEditorDialog(
     error: String?,
     onDismiss: () -> Unit,
     onSave: (ChatChapter?) -> Unit,
+    draftAction: ChapterRecapDraftAction? = null,
     viewport: Modifier = Modifier,
     properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
 ) {
@@ -70,6 +97,13 @@ internal fun ChapterEditorDialog(
     var openThreads by rememberSaveable { mutableStateOf(before?.openThreads.orEmpty()) }
     var writingRecap by rememberSaveable { mutableStateOf(before?.hasNotes == true) }
     var removing by rememberSaveable { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
+    var draftRequest by remember { mutableStateOf<Job?>(null) }
+    var draftError by remember { mutableStateOf<String?>(null) }
+    var previousRecap by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
+    val drafting = draftRequest != null
+    val editable = !saving && !drafting
     val cleanedTitle = cleanConversationTitle(title)
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
@@ -87,17 +121,85 @@ internal fun ChapterEditorDialog(
                     label = { Text(labels.title) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    enabled = !saving,
+                    enabled = editable,
                 )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!writingRecap) {
+                        TextButton(onClick = { writingRecap = true }, enabled = editable) { Text(labels.writeRecap) }
+                    }
+                    if (draftAction != null) {
+                        TextButton(
+                            enabled = drafting || (editable && draftAction.enabled),
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            onClick = {
+                                val pending = draftRequest
+                                if (pending != null) {
+                                    draftRequest = null
+                                    pending.cancel()
+                                } else {
+                                    focus.clearFocus()
+                                    draftError = null
+                                    val previous = arrayListOf(events, relationships, openThreads)
+                                    val job = scope.launch(start = CoroutineStart.LAZY) {
+                                        try {
+                                            val recap = draftAction.request()
+                                            ensureActive()
+                                            previousRecap = previous
+                                            events = recap.events
+                                            relationships = recap.relationships
+                                            openThreads = recap.openThreads
+                                            writingRecap = true
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (failure: Exception) {
+                                            ensureActive()
+                                            draftError = draftAction.errorText((failure as? ModelError)?.reason)
+                                        } finally {
+                                            if (draftRequest == coroutineContext[Job]) draftRequest = null
+                                        }
+                                    }
+                                    draftRequest = job
+                                    job.start()
+                                }
+                            },
+                        ) { Text(if (drafting) labels.draftRecapStop else labels.draftRecap) }
+                    }
+                }
+                if (draftAction != null) {
+                    val previous = previousRecap
+                    Text(
+                        when {
+                            drafting -> labels.draftRecapPending
+                            draftError != null -> draftError.orEmpty()
+                            previous != null -> labels.draftRecapReady
+                            draftAction.enabled -> labels.draftRecapHint
+                            else -> labels.draftRecapConnection
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (draftError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                    if (previous != null) {
+                        TextButton(
+                            enabled = editable,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            onClick = {
+                                events = previous[0]
+                                relationships = previous[1]
+                                openThreads = previous[2]
+                                previousRecap = null
+                                draftError = null
+                            },
+                        ) { Text(labels.draftRecapUndo) }
+                    }
+                }
                 if (writingRecap) {
-                    ChapterNoteField(events, { events = it }, labels.events, !saving)
-                    ChapterNoteField(relationships, { relationships = it }, labels.relationships, !saving)
-                    ChapterNoteField(openThreads, { openThreads = it }, labels.openThreads, !saving)
-                } else {
-                    TextButton(onClick = { writingRecap = true }, enabled = !saving) { Text(labels.writeRecap) }
+                    ChapterNoteField(events, { events = it }, labels.events, editable)
+                    ChapterNoteField(relationships, { relationships = it }, labels.relationships, editable)
+                    ChapterNoteField(openThreads, { openThreads = it }, labels.openThreads, editable)
                 }
                 if (before != null) {
-                    TextButton(onClick = { removing = true }, enabled = !saving) {
+                    TextButton(onClick = { removing = true }, enabled = editable) {
                         Text(labels.remove, color = MaterialTheme.colorScheme.error)
                     }
                 }
@@ -106,7 +208,7 @@ internal fun ChapterEditorDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = cleanedTitle.isNotEmpty() && !saving,
+                enabled = cleanedTitle.isNotEmpty() && editable,
                 modifier = Modifier.heightIn(min = 48.dp),
                 onClick = {
                     onSave(ChatChapter(cleanedTitle, events.trim(), relationships.trim(), openThreads.trim()))

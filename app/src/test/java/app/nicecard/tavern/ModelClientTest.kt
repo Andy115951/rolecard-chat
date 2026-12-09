@@ -324,6 +324,75 @@ class ModelClientTest {
     }
 
     @Test
+    fun draftsEditableRecapFromOnlyTheChosenChaptersEligibleText() = runBlocking {
+        MockWebServer().use { server ->
+            val connection = requireNotNull(ModelConnection.parse(
+                server.url("/v1/").toString(), "fixture-recap", "synthetic-key", streamReplies = false,
+            ))
+            val header = ChatChapter("Fictional crossing")
+            val history = listOf(
+                ChatTurn("user", "Earlier harbor", chapter = ChatChapter("Harbor")),
+                ChatTurn("user", "Fictional bridge crossing", chapter = header),
+                ChatTurn("assistant", "The scout follows the pilot.", speakerName = "Rin"),
+                ChatTurn("user", "Excluded fictional aside.", excludedFromContext = true),
+                ChatTurn("assistant", "The bridge key is still missing."),
+                ChatTurn("user", "Later city scene", chapter = ChatChapter("City")),
+            )
+            fun replyText(value: String) {
+                server.enqueue(MockResponse().setBody(
+                    """{"choices":[{"message":{"content":${JSONObject.quote(value)}},"finish_reason":"stop"}]}"""
+                ))
+            }
+            val client = ModelClient()
+            val reply = """{"events":"They crossed a bridge.","relationships":"The scout followed the pilot.","openThreads":"The bridge key is missing."}"""
+            replyText("```json\n$reply\n```")
+            val chapter = history.chapterTurns(1)
+            val recap = client.draftChapterRecap(connection, chapter, "Mira", "Guide")
+            assertEquals(ChapterRecap("They crossed a bridge.", "The scout followed the pilot.", "The bridge key is missing."), recap)
+            val request = JSONObject(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
+            val transcript = request.getJSONArray("messages").getJSONObject(1).getString("content")
+            assertEquals(
+                "[Mira] Fictional bridge crossing\n\n[Rin] The scout follows the pilot.\n\n[Guide] The bridge key is still missing.",
+                transcript,
+            )
+            replyText("""{"events":"Wrong shape","relationships":[]}""")
+            val badFormat = runCatching { client.draftChapterRecap(connection, chapter, "Mira", "Guide") }.exceptionOrNull()
+            assertEquals("chapter_recap_format", (badFormat as? ModelError)?.reason)
+            replyText("""{"events":"${"x".repeat(MAX_CHAPTER_NOTE_LENGTH + 1)}","relationships":"","openThreads":""}""")
+            val tooLong = runCatching { client.draftChapterRecap(connection, chapter, "Mira", "Guide") }.exceptionOrNull()
+            assertEquals("chapter_recap_size", (tooLong as? ModelError)?.reason)
+        }
+    }
+
+    @Test
+    fun boundsAnOversizedChapterMessageAndSkipsEmptyChapters() = runBlocking {
+        MockWebServer().use { server ->
+            val connection = requireNotNull(ModelConnection.parse(
+                server.url("/v1/").toString(), "fixture-recap", "synthetic-key", streamReplies = false,
+            ))
+            val client = ModelClient()
+            val failure = runCatching {
+                client.draftChapterRecap(connection, listOf(ChatTurn("user", "An excluded note", excludedFromContext = true)), "", "")
+            }.exceptionOrNull()
+            assertEquals("chapter_recap_empty", (failure as? ModelError)?.reason)
+            assertEquals(0, server.requestCount)
+            val reply = """{"events":"A beacon appears.","relationships":"","openThreads":""}"""
+            server.enqueue(MockResponse().setBody(
+                """{"choices":[{"message":{"content":${JSONObject.quote(reply)}},"finish_reason":"stop"}]}"""
+            ))
+            val text = "Fictional opening " + "☀️🌊".repeat(10_000) + " FINALBEACON"
+            client.draftChapterRecap(connection, listOf(ChatTurn("user", text)), "", "")
+            val request = JSONObject(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
+            val transcript = request.getJSONArray("messages").getJSONObject(1).getString("content")
+            assertTrue(transcript.length <= 24_000)
+            assertTrue(transcript.startsWith("[Earlier chapter text omitted]"))
+            assertTrue(transcript.endsWith("FINALBEACON"))
+            assertFalse("Fictional opening" in transcript)
+            assertFalse('�' in transcript)
+        }
+    }
+
+    @Test
     fun translatesOnlyTheSelectedTextAndRejectsTruncationAcrossProtocols() = runBlocking {
         val original = "**A fictional lantern.**\n\nhttps://example.test/catalog"
         val translated = "**一盏虚构的灯笼。**\n\nhttps://example.test/catalog"

@@ -176,6 +176,7 @@ import app.nicecard.tavern.ui.BookmarkMemoryLabels
 import app.nicecard.tavern.ui.BookmarkedMessagesDialog
 import app.nicecard.tavern.ui.ChapterEditorDialog
 import app.nicecard.tavern.ui.ChapterLabels
+import app.nicecard.tavern.ui.ChapterRecapDraftAction
 import app.nicecard.tavern.ui.ChaptersDialog
 import app.nicecard.tavern.ui.ChatMessageSearchDialog
 import app.nicecard.tavern.ui.ChatFindShortcut
@@ -2792,10 +2793,18 @@ private fun ConversationScreen(
         },
     )
     chapterMessageId?.let { anchor ->
-        chat.messages.find { it.id == anchor }?.let { message ->
+        val index = chat.messages.indexOfFirst { it.id == anchor }
+        if (index >= 0) {
+            val chapter = remember(turns, index) { turns.chapterTurns(index) }
+            val canDraft = remember(chapter) { chapter.any(ChatTurn::canUseForChapterRecap) }
             key(anchor) {
                 ChapterEditorDialog(
-                    before = message.chapter,
+                    before = chat.messages[index].chapter,
+                    draftAction = if (canDraft) ChapterRecapDraftAction(
+                        enabled = state.connection != null,
+                        request = { tavern.draftChapterRecap(chat.conversation.id, chapter) },
+                        errorText = { reason -> context.getString(chapterRecapDraftError(reason)) },
+                    ) else null,
                     labels = chapterLabels,
                     saving = state.working,
                     error = state.error?.takeIf { it == R.string.error_chapter_save }?.let { stringResource(it) },
@@ -3496,6 +3505,13 @@ private fun chapterLabels() = ChapterLabels(
     edit = stringResource(R.string.edit_chapter),
     title = stringResource(R.string.chapter_title),
     writeRecap = stringResource(R.string.write_chapter_recap),
+    draftRecap = stringResource(R.string.draft_chapter_recap),
+    draftRecapHint = stringResource(R.string.chapter_recap_draft_hint),
+    draftRecapConnection = stringResource(R.string.chapter_recap_draft_connection),
+    draftRecapStop = stringResource(R.string.memory_draft_stop),
+    draftRecapPending = stringResource(R.string.chapter_recap_draft_pending),
+    draftRecapReady = stringResource(R.string.chapter_recap_draft_ready),
+    draftRecapUndo = stringResource(R.string.chapter_recap_draft_undo),
     events = stringResource(R.string.chapter_events),
     relationships = stringResource(R.string.chapter_relationships),
     openThreads = stringResource(R.string.chapter_open_threads),
@@ -3507,6 +3523,21 @@ private fun chapterLabels() = ChapterLabels(
     close = stringResource(R.string.close_models),
     cancel = stringResource(R.string.cancel),
 )
+
+private fun chapterRecapDraftError(reason: String?): Int = when (reason) {
+    "chapter_recap_connection" -> R.string.chapter_recap_draft_connection
+    "chapter_recap_empty" -> R.string.chapter_recap_draft_empty
+    "chapter_recap_format" -> R.string.chapter_recap_draft_format
+    "chapter_recap_size", "output_limit" -> R.string.chapter_recap_draft_size
+    "chapter_recap_timeout" -> R.string.memory_draft_timeout
+    "auth" -> R.string.error_auth
+    "quota" -> R.string.error_quota
+    "rate" -> R.string.error_rate
+    "network" -> R.string.error_network
+    "endpoint" -> R.string.error_endpoint
+    "request_size", "context_length" -> R.string.chapter_recap_draft_context
+    else -> R.string.chapter_recap_draft_error
+}
 
 private fun chatOptionLabel(option: ChatOption, conversation: Conversation): Int = when (option) {
     ChatOption.FindMessages -> R.string.find_in_chat

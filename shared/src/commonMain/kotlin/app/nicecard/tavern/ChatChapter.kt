@@ -16,3 +16,14 @@ data class ChatChapter(
     val hasNotes: Boolean
         get() = events.isNotBlank() || relationships.isNotBlank() || openThreads.isNotBlank()
 }
+
+data class ChapterRecap(val events: String, val relationships: String, val openThreads: String)
+
+fun List<ChatTurn>.chapterTurns(anchor: Int): List<ChatTurn> {
+    require(anchor in indices)
+    val next = (anchor + 1 until size).firstOrNull { this[it].chapter != null } ?: size
+    return subList(anchor, next)
+}
+
+val ChatTurn.canUseForChapterRecap: Boolean
+    get() = includedInModelHistory && content.isNotBlank()

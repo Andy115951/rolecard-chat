@@ -975,6 +975,17 @@
     <string name="edit_chapter">编辑章节</string>
     <string name="chapter_title">章节标题</string>
     <string name="write_chapter_recap">写剧情回顾</string>
+    <string name="draft_chapter_recap">起草回顾</string>
+    <string name="chapter_recap_draft_hint">使用本会话的模型和本章文字。章节较长时会取最近的文字。</string>
+    <string name="chapter_recap_draft_connection">为此会话连接模型后即可起草回顾。</string>
+    <string name="chapter_recap_draft_pending">正在起草剧情回顾…</string>
+    <string name="chapter_recap_draft_ready">回顾草稿已生成，可修改后保存。</string>
+    <string name="chapter_recap_draft_undo">恢复起草前的回顾</string>
+    <string name="chapter_recap_draft_format">模型返回的回顾不完整。可以重试或手写。</string>
+    <string name="chapter_recap_draft_size">回顾草稿过长。可以重试或手写。</string>
+    <string name="chapter_recap_draft_context">本章文字超过模型限制。可以拆分章节或换一个模型。</string>
+    <string name="chapter_recap_draft_empty">本章没有可用于起草的文字。</string>
+    <string name="chapter_recap_draft_error">无法起草剧情回顾，请重试。</string>
     <string name="chapter_events">发生的事</string>
     <string name="chapter_relationships">人物关系</string>
     <string name="chapter_open_threads">未解线索</string>

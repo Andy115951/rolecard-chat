@@ -98,6 +98,8 @@ import app.nicecard.tavern.ChatPreviewAction
 import app.nicecard.tavern.ChatReadingPosition
 import app.nicecard.tavern.ChatTurn
 import app.nicecard.tavern.versionsAt
+import app.nicecard.tavern.canUseForChapterRecap
+import app.nicecard.tavern.chapterTurns
 import app.nicecard.tavern.chatPreviewActions
 import app.nicecard.tavern.LoreActivation
 import app.nicecard.tavern.ConnectionInputError
@@ -210,6 +212,7 @@ import app.nicecard.tavern.ui.BookmarkMemoryLabels
 import app.nicecard.tavern.ui.BookmarkedMessagesDialog
 import app.nicecard.tavern.ui.ChapterEditorDialog
 import app.nicecard.tavern.ui.ChapterLabels
+import app.nicecard.tavern.ui.ChapterRecapDraftAction
 import app.nicecard.tavern.ui.ChaptersDialog
 import app.nicecard.tavern.ui.ChatMessageSearchDialog
 import app.nicecard.tavern.ui.ChatFindShortcut
@@ -2469,9 +2472,16 @@ private fun ColumnScope.ChatPane(
     )
     chapterMessageIndex?.let { anchor ->
         turns.getOrNull(anchor)?.let { turn ->
+            val chapter = remember(turns, anchor) { turns.chapterTurns(anchor) }
+            val canDraft = remember(chapter) { chapter.any(ChatTurn::canUseForChapterRecap) }
             key(anchor) {
                 ChapterEditorDialog(
                     before = turn.chapter,
+                    draftAction = if (canDraft) ChapterRecapDraftAction(
+                        enabled = state.connection != null,
+                        request = { tavern.draftChapterRecap(active.summary.id, chapter) },
+                        errorText = ::chapterRecapDraftError,
+                    ) else null,
                     labels = chapterLabels,
                     saving = state.busy,
                     error = state.feedback?.takeIf { it == chapterSaveError() },
@@ -3727,6 +3737,13 @@ private fun chapterLabels() = ChapterLabels(
     edit = tr("Edit chapter", "编辑章节"),
     title = tr("Chapter title", "章节标题"),
     writeRecap = tr("Write recap", "写剧情回顾"),
+    draftRecap = tr("Draft recap", "起草回顾"),
+    draftRecapHint = tr("Uses this chat’s model and the text from this chapter. Long chapters use the most recent text.", "使用本会话的模型和本章文字。章节较长时会取最近的文字。"),
+    draftRecapConnection = tr("Connect a model for this chat to draft a recap.", "为此会话连接模型后即可起草回顾。"),
+    draftRecapStop = tr("Stop drafting", "停止起草"),
+    draftRecapPending = tr("Drafting recap…", "正在起草剧情回顾…"),
+    draftRecapReady = tr("Draft ready. Review it before saving.", "回顾草稿已生成，可修改后保存。"),
+    draftRecapUndo = tr("Restore notes before drafting", "恢复起草前的回顾"),
     events = tr("What happened", "发生的事"),
     relationships = tr("Character relationships", "人物关系"),
     openThreads = tr("Unresolved threads", "未解线索"),
@@ -3738,6 +3755,21 @@ private fun chapterLabels() = ChapterLabels(
     close = tr("Close", "关闭"),
     cancel = tr("Cancel", "取消"),
 )
+
+private fun chapterRecapDraftError(reason: String?): String = when (reason) {
+    "chapter_recap_connection" -> tr("Connect a model for this chat to draft a recap.", "为此会话连接模型后即可起草回顾。")
+    "chapter_recap_empty" -> tr("There’s no chapter text available to draft from.", "本章没有可用于起草的文字。")
+    "chapter_recap_format" -> tr("The model returned an incomplete recap. Try again or write it yourself.", "模型返回的回顾不完整。可以重试或手写。")
+    "chapter_recap_size", "output_limit" -> tr("The recap was too long. Try again or write it yourself.", "回顾草稿过长。可以重试或手写。")
+    "chapter_recap_timeout" -> tr("Drafting took too long. Try again.", "起草超时，请重试。")
+    "auth" -> tr("Check the API key and model access.", "请检查 API Key 和模型权限。")
+    "quota" -> quotaError()
+    "rate" -> rateLimitError()
+    "network" -> tr("Couldn’t reach the model service.", "无法连接模型服务。")
+    "endpoint" -> tr("Check the service address and model ID.", "请检查服务地址和模型 ID。")
+    "request_size", "context_length" -> tr("This chapter is too long for the model. Split the chapter or choose another model.", "本章文字超过模型限制。可以拆分章节或换一个模型。")
+    else -> tr("Couldn’t draft a recap. Try again.", "无法起草剧情回顾，请重试。")
+}
 
 private fun chatOptionLabel(option: ChatOption, session: SessionSummary): String = when (option) {
     ChatOption.FindMessages -> tr("Find in chat", "查找消息")

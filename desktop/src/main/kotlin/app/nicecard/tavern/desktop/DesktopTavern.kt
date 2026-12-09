@@ -9,6 +9,7 @@ import app.nicecard.tavern.InvalidDownloadedCard
 import app.nicecard.tavern.characterCardId
 import app.nicecard.tavern.CharacterDetails
 import app.nicecard.tavern.ChatBackup
+import app.nicecard.tavern.ChapterRecap
 import app.nicecard.tavern.ChatChapter
 import app.nicecard.tavern.AuthorNote
 import app.nicecard.tavern.ChatPromptOverrides
@@ -102,6 +103,7 @@ import app.nicecard.tavern.hasConversationGroupNameConflict
 import app.nicecard.tavern.matchesConversationGroup
 import app.nicecard.tavern.resolveConversationGroup
 import app.nicecard.tavern.condenseMemory
+import app.nicecard.tavern.draftChapterRecap
 import app.nicecard.tavern.draftMemory
 import app.nicecard.tavern.draftPlayerReply
 import app.nicecard.tavern.translateMessage
@@ -1228,6 +1230,13 @@ internal class DesktopTavern(
         val chat = snapshot.active?.takeIf { it.summary.id == id } ?: throw CancellationException()
         val connection = snapshot.connection ?: throw ModelError("reply_draft_connection")
         return model.draftPlayerReply(connection, chat.prompt(), chat.backup.turns, draft)
+    }
+
+    suspend fun draftChapterRecap(id: UUID, chapter: List<ChatTurn>): ChapterRecap {
+        val snapshot = state.value
+        val chat = snapshot.active?.takeIf { it.summary.id == id } ?: throw CancellationException()
+        val connection = snapshot.connection ?: throw ModelError("chapter_recap_connection")
+        return model.draftChapterRecap(connection, chapter, chat.backup.userName, chat.card?.chatName.orEmpty())
     }
 
     suspend fun draftMemory(id: UUID, notes: String, notesOnly: Boolean = false): String {
