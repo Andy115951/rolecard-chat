@@ -1084,6 +1084,7 @@ private fun TavernWindow(
             loadError = tr("Couldn’t load opening templates.", "无法读取开局模板。"),
             removeError = tr("Couldn’t remove the opening template.", "无法移除开局模板。"),
         ),
+        groupOpeningLabels = groupOpeningLabels(),
         busy = state.busy,
         launchError = state.feedback?.takeIf { it == openingTemplateStartError() },
         profiles = state.profiles,
@@ -1091,8 +1092,8 @@ private fun TavernWindow(
         details = tavern::readOpeningTemplateDetails,
         rename = tavern::renameOpeningTemplate,
         remove = tavern::removeOpeningTemplate,
-        start = { id, model, unavailable ->
-            tavern.startFromOpeningTemplate(id, model, unavailable) {
+        start = { id, model, opening, unavailable ->
+            tavern.startFromOpeningTemplate(id, model, opening, unavailable) {
                 templatesOpen = false
                 showNewChat()
             }
@@ -1112,18 +1113,7 @@ private fun TavernWindow(
             create = { tr("Start group chat ($it)", "开始群聊（$it）") },
             cancel = tr("Cancel", "取消"),
             list = characterListLabels(),
-            openings = GroupOpeningLabels(
-                choose = tr("Choose an opening", "选择开场白"),
-                chosen = { tr("Opening · $it", "开场白 · $it") },
-                withoutOpening = tr("I’ll write the first message", "由我先开口"),
-                groupOpening = { tr("Group-only opening $it", "群聊专用开场白 $it") },
-                opening = { tr("Opening $it", "开场白 $it") },
-                loading = tr("Loading openings…", "正在加载开场白…"),
-                error = tr("Couldn’t load group openings.", "无法加载群聊开场白。"),
-                empty = tr("No openings are available for these characters.", "所选角色没有可用的开场白。"),
-                apply = tr("Apply", "应用"),
-                cancel = tr("Cancel", "取消"),
-            ),
+            openings = groupOpeningLabels(),
         ),
         busy = !interactive,
         error = state.feedback?.takeIf { it in listOf(groupChatError(), duplicateGroupSpeakersError(), groupSpeakerCapacityError()) },
@@ -3826,6 +3816,19 @@ private fun ConnectionTest.message(): String = when (this) {
         "服务没有返回可用的回复。请检查模型 ID 或重试。",
     )
 }
+
+private fun groupOpeningLabels() = GroupOpeningLabels(
+    choose = tr("Choose an opening", "选择开场白"),
+    chosen = { tr("Opening · $it", "开场白 · $it") },
+    withoutOpening = tr("I’ll write the first message", "由我先开口"),
+    groupOpening = { tr("Group-only opening $it", "群聊专用开场白 $it") },
+    opening = { tr("Opening $it", "开场白 $it") },
+    loading = tr("Loading openings…", "正在加载开场白…"),
+    error = tr("Couldn’t load group openings.", "无法加载群聊开场白。"),
+    empty = tr("No openings are available for these characters.", "所选角色没有可用的开场白。"),
+    apply = tr("Apply", "应用"),
+    cancel = tr("Cancel", "取消"),
+)
 
 @Composable
 private fun NewChatOpeningSettings(

@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.ConnectionProfiles
+import app.nicecard.tavern.GroupOpeningSelection
 import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.OpeningTemplateDetails
 import app.nicecard.tavern.OpeningTemplateLaunchModel
@@ -75,11 +76,16 @@ internal data class OpeningTemplateLabels(
     val removeError: String,
 )
 
-private data class OpeningTemplateModelPrompt(val template: OpeningTemplateSummary, val unavailable: Boolean)
+private data class OpeningTemplateModelPrompt(
+    val template: OpeningTemplateSummary,
+    val unavailable: Boolean,
+    val opening: GroupOpeningSelection?,
+)
 
 @Composable
 internal fun OpeningTemplatesDialog(
     labels: OpeningTemplateLabels,
+    groupOpeningLabels: GroupOpeningLabels,
     busy: Boolean,
     launchError: String?,
     profiles: ConnectionProfiles,
@@ -87,7 +93,7 @@ internal fun OpeningTemplatesDialog(
     details: suspend (UUID) -> OpeningTemplateDetails,
     rename: suspend (UUID, String) -> String,
     remove: suspend (UUID) -> Unit,
-    start: (id: UUID, model: OpeningTemplateLaunchModel?, onModelUnavailable: () -> Unit) -> Unit,
+    start: (id: UUID, model: OpeningTemplateLaunchModel?, opening: GroupOpeningSelection?, onModelUnavailable: () -> Unit) -> Unit,
     connectionName: @Composable (ModelConnection) -> String,
     close: () -> Unit,
 ) {
@@ -96,7 +102,8 @@ internal fun OpeningTemplatesDialog(
     var removing by remember { mutableStateOf(false) }
     var removeFailed by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<OpeningTemplateSummary?>(null) }
-    var preview by remember { mutableStateOf<OpeningTemplateSummary?>(null) }
+    var previewId by rememberSaveable { mutableStateOf<String?>(null) }
+    var chosenOpening by rememberGroupOpening()
     var modelPrompt by remember { mutableStateOf<OpeningTemplateModelPrompt?>(null) }
     var renaming by remember { mutableStateOf<OpeningTemplateSummary?>(null) }
     var savingName by remember { mutableStateOf(false) }
@@ -112,15 +119,21 @@ internal fun OpeningTemplatesDialog(
         }
     }
     val locked = busy || removing || savingName
-    fun startTemplate(template: OpeningTemplateSummary, requested: OpeningTemplateLaunchModel? = null) {
-        start(template.id, requested) { modelPrompt = OpeningTemplateModelPrompt(template, unavailable = true) }
+    fun startTemplate(
+        template: OpeningTemplateSummary,
+        requested: OpeningTemplateLaunchModel? = null,
+        opening: GroupOpeningSelection? = null,
+    ) {
+        start(template.id, requested, opening) {
+            modelPrompt = OpeningTemplateModelPrompt(template, unavailable = true, opening = opening)
+        }
     }
     modelPrompt?.let { prompt ->
         key(prompt.template.id) {
             var attempted by remember { mutableStateOf(false) }
             fun open(modelOverride: String?) {
                 attempted = true
-                startTemplate(prompt.template, OpeningTemplateLaunchModel(modelOverride))
+                startTemplate(prompt.template, OpeningTemplateLaunchModel(modelOverride), prompt.opening)
             }
             ModelRecoveryDialog(
                 models = profiles.entries,
@@ -142,7 +155,7 @@ internal fun OpeningTemplatesDialog(
         }
         return
     }
-    preview?.let { template ->
+    loaded?.getOrNull()?.firstOrNull { it.id.toString() == previewId }?.let { template ->
         OpeningTemplatePreview(
             template = template,
             labels = labels,
@@ -150,9 +163,14 @@ internal fun OpeningTemplatesDialog(
             busy = busy,
             launchError = launchError,
             load = details,
-            start = { startTemplate(template) },
-            chooseModel = { modelPrompt = OpeningTemplateModelPrompt(template, unavailable = false) },
-            close = { preview = null },
+            groupOpeningLabels = groupOpeningLabels,
+            opening = chosenOpening,
+            applyOpening = { chosenOpening = it },
+            start = { startTemplate(template, opening = chosenOpening) },
+            chooseModel = {
+                modelPrompt = OpeningTemplateModelPrompt(template, unavailable = false, opening = chosenOpening)
+            },
+            close = { previewId = null },
         )
         return
     }
@@ -229,7 +247,10 @@ internal fun OpeningTemplatesDialog(
                                 description = labels.actions(template.name),
                                 enabled = !locked,
                                 actions = listOf(
-                                    ConversationMenuAction(labels.details) { preview = template },
+                                    ConversationMenuAction(labels.details) {
+                                        chosenOpening = null
+                                        previewId = template.id.toString()
+                                    },
                                     ConversationMenuAction(labels.rename) {
                                         renameError = null
                                         renaming = template
@@ -280,6 +301,9 @@ private fun OpeningTemplatePreview(
     busy: Boolean,
     launchError: String?,
     load: suspend (UUID) -> OpeningTemplateDetails,
+    groupOpeningLabels: GroupOpeningLabels,
+    opening: GroupOpeningSelection?,
+    applyOpening: (GroupOpeningSelection?) -> Unit,
     start: () -> Unit,
     chooseModel: () -> Unit,
     close: () -> Unit,
@@ -294,6 +318,21 @@ private fun OpeningTemplatePreview(
     }
     val info = result?.getOrNull()
     var startAttempted by remember(template.id) { mutableStateOf(false) }
+    var choosingOpening by rememberSaveable(template.id.toString()) { mutableStateOf(false) }
+    val openings = info?.groupOpenings.orEmpty()
+    if (choosingOpening && openings.isNotEmpty()) {
+        GroupOpeningDialog(
+            initial = opening,
+            labels = groupOpeningLabels,
+            load = { openings },
+            apply = {
+                applyOpening(it)
+                choosingOpening = false
+            },
+            close = { choosingOpening = false },
+        )
+        return
+    }
     AlertDialog(
         onDismissRequest = { if (!busy) close() },
         modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f),
@@ -312,6 +351,12 @@ private fun OpeningTemplatePreview(
                     }
                     if (info.characters.isEmpty()) Text(labels.freeChat)
                     else TemplateDetail(labels.characters, info.characters)
+                    if (openings.isNotEmpty()) {
+                        val selected = openings.firstOrNull { speaker -> speaker.openings.any { it.selection == opening } }
+                        TextButton(onClick = { choosingOpening = true }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(selected?.speakerName?.let(groupOpeningLabels.chosen) ?: groupOpeningLabels.choose)
+                        }
+                    }
                     if (info.playerName.isNotBlank()) TemplateDetail(labels.player, listOf(info.playerName))
                     if (info.worldBooks.isNotEmpty()) TemplateDetail(labels.books, info.worldBooks)
                     TemplateDetail(labels.model, listOf(selection))

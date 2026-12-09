@@ -25,6 +25,7 @@ data class OpeningTemplateDetails(
     val playerName: String,
     val worldBooks: List<String>,
     val modelOverride: String?,
+    val groupOpenings: List<GroupOpeningSpeaker> = emptyList(),
 )
 
 class SavedOpeningTemplates(
@@ -59,12 +60,13 @@ class SavedOpeningTemplates(
         val setup = template.setup
         val card = setup.originalCard?.let(CharacterCards::read)
         val characterIds = setup.savedReplyCharacterIds + listOfNotNull(setup.preferredReplyCharacterId)
-        val speakers = replyRoundOptions(card, characterIds.map { ReplyCharacterCard.from(setup.replyCharacterCards.getValue(it)) })
+        val snapshots = characterIds.map { ReplyCharacterCard.from(setup.replyCharacterCards.getValue(it)) }
+        val speakers = replyRoundOptions(card, snapshots)
         val round = chooseReplyRound(speakers, setup.replyRoundOrder).orEmpty()
         val names = (round + speakers).distinctBy(ReplyRoundSpeaker::key).map(ReplyRoundSpeaker::name)
         val books = listOfNotNull(setup.worldInfo?.name) +
             setup.additionalWorldBooks.map(WorldInfo::name)
-        return OpeningTemplateDetails(names, setup.userName, books, template.modelOverride)
+        return OpeningTemplateDetails(names, setup.userName, books, template.modelOverride, setup.templateGroupOpenings(snapshots))
     }
 
     @Synchronized

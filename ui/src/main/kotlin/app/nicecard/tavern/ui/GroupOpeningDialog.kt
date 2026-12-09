@@ -29,8 +29,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.GroupOpeningSelection
 import app.nicecard.tavern.GroupOpeningSpeaker
-import app.nicecard.tavern.LibraryCharacter
-import app.nicecard.tavern.UserRole
 import app.nicecard.tavern.cleanConversationTitle
 import kotlinx.coroutines.CancellationException
 
@@ -59,20 +57,17 @@ internal fun rememberGroupOpening(initial: GroupOpeningSelection? = null): Mutab
     rememberSaveable(stateSaver = groupOpeningSaver) { mutableStateOf(initial) }
 
 @Composable
-internal fun <T : Any> GroupOpeningDialog(
+internal fun GroupOpeningDialog(
     initial: GroupOpeningSelection?,
-    characters: List<LibraryCharacter<T>>,
-    userRole: UserRole,
     labels: GroupOpeningLabels,
-    load: suspend (List<LibraryCharacter<T>>, UserRole) -> List<GroupOpeningSpeaker>,
+    load: suspend () -> List<GroupOpeningSpeaker>,
     apply: (GroupOpeningSelection?) -> Unit,
     close: () -> Unit,
 ) {
     var draft by rememberGroupOpening(initial)
-    val result by produceState<Result<List<GroupOpeningSpeaker>>?>(null, characters, userRole) {
-        value = null
+    val result by produceState<Result<List<GroupOpeningSpeaker>>?>(null) {
         value = try {
-            Result.success(load(characters, userRole))
+            Result.success(load())
         } catch (failure: Exception) {
             if (failure is CancellationException) throw failure
             Result.failure(failure)

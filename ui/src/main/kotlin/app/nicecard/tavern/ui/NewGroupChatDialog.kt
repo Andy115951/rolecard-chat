@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -187,17 +188,17 @@ internal fun <T : Any> NewGroupChatDialog(
             }
         }
     }
-    if (choosingOpening && canChooseOpening) GroupOpeningDialog(
-        initial = opening.takeIf { opener != null },
-        characters = selected,
-        userRole = userRole,
-        labels = labels.openings,
-        load = loadOpenings,
-        apply = {
-            opening = it
-            submitted = false
-            choosingOpening = false
-        },
-        close = { choosingOpening = false },
-    )
+    if (choosingOpening && canChooseOpening) key(selected, userRole) {
+        GroupOpeningDialog(
+            initial = opening.takeIf { opener != null },
+            labels = labels.openings,
+            load = { loadOpenings(selected, userRole) },
+            apply = {
+                opening = it
+                submitted = false
+                choosingOpening = false
+            },
+            close = { choosingOpening = false },
+        )
+    }
 }

@@ -26,19 +26,56 @@ internal val CharacterCard.hasGroupOpenings: Boolean
 
 private fun CharacterCard.groupGreetings(): List<String> = (groupOnlyGreetings + greetings).distinct()
 
-private fun CharacterCard.renderGroupOpening(greeting: String, userRole: UserRole, memberNames: List<String>): String =
-    renderOpening(greeting, userRole.name, userRole.description, groupMembers = memberNames)
+private fun CharacterCard.renderGroupOpening(
+    greeting: String,
+    userRole: UserRole,
+    memberNames: List<String>,
+    scenario: String = "",
+): String = renderOpening(greeting, userRole.name, userRole.description, scenario, groupMembers = memberNames)
 
 private fun groupOpeningPreviews(
     cardContentId: String,
     card: CharacterCard,
     userRole: UserRole,
     memberNames: List<String>,
+    scenario: String = "",
 ): List<GroupOpeningPreview> = card.groupGreetings().mapIndexedNotNull { index, greeting ->
-    val text = card.renderGroupOpening(greeting, userRole, memberNames)
+    val text = card.renderGroupOpening(greeting, userRole, memberNames, scenario)
     text.takeIf(String::isNotBlank)?.let {
         GroupOpeningPreview(GroupOpeningSelection(cardContentId, index), it, greeting in card.groupOnlyGreetings)
     }
+}
+
+private fun ChatBackup.templateGroupRoster(snapshots: List<ReplyCharacterCard>): List<ReplyCharacterCard> {
+    if (originalCard != null || savedReplyCharacterIds.size < 2) return emptyList()
+    val byId = snapshots.associateBy(ReplyCharacterCard::id)
+    return (replyRoundOrder + savedReplyCharacterIds).distinct()
+        .filter { it in savedReplyCharacterIds }.map(byId::getValue)
+}
+
+private fun List<ReplyCharacterCard>.groupNames() = map { cleanConversationTitle(it.card.chatName) }
+
+internal fun ChatBackup.templateGroupOpenings(snapshots: List<ReplyCharacterCard>): List<GroupOpeningSpeaker> {
+    val roster = templateGroupRoster(snapshots)
+    val names = roster.groupNames()
+    val role = UserRole(userName, userPersona)
+    return roster.mapNotNull { speaker ->
+        val card = speaker.card
+        val previews = groupOpeningPreviews(speaker.id, card, role, names, promptOverrides.scenario)
+        previews.takeIf { it.isNotEmpty() }?.let { GroupOpeningSpeaker(card.name, card.chatName, it) }
+    }
+}
+
+fun ChatBackup.withTemplateGroupOpening(opening: GroupOpeningSelection?): ChatBackup {
+    if (opening == null) return this
+    val roster = templateGroupRoster(savedReplyCharacterIds.map { ReplyCharacterCard.from(replyCharacterCards.getValue(it)) })
+    val speaker = requireNotNull(roster.firstOrNull { it.id == opening.cardContentId })
+    val greeting = requireNotNull(speaker.card.groupGreetings().getOrNull(opening.index))
+    val text = speaker.card.renderGroupOpening(
+        greeting, UserRole(userName, userPersona), roster.groupNames(), promptOverrides.scenario,
+    )
+    require(text.isNotBlank())
+    return copy(turns = listOf(ChatTurn("assistant", text, normalizedSpeaker(speaker.card.chatName), replyCharacterId = speaker.id)))
 }
 
 suspend fun <T : Any> loadGroupOpeningPreviews(

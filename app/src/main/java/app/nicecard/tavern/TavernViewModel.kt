@@ -671,6 +671,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     fun startFromOpeningTemplate(
         id: UUID,
         requested: OpeningTemplateLaunchModel?,
+        opening: GroupOpeningSelection?,
         onModelUnavailable: () -> Unit,
         onOpened: () -> Unit,
     ) = work(R.string.error_open_opening_template) {
@@ -683,7 +684,8 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             onModelUnavailable()
             return@work
         }
-        openFreshSetup(template.setup, card, model.modelOverride)
+        val setup = withContext(Dispatchers.IO) { template.setup.withTemplateGroupOpening(opening) }
+        openFreshSetup(setup, card, model.modelOverride)
         onOpened()
     }
 

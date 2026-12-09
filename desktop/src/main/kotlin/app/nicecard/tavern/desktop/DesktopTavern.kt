@@ -103,6 +103,7 @@ import app.nicecard.tavern.WorldInfoSettings
 import app.nicecard.tavern.freshSetup
 import app.nicecard.tavern.withOpening
 import app.nicecard.tavern.withOpeningSettings
+import app.nicecard.tavern.withTemplateGroupOpening
 import app.nicecard.tavern.editAdditionalWorldBook
 import app.nicecard.tavern.withAdditionalWorldBook
 import app.nicecard.tavern.withUserRole
@@ -824,6 +825,7 @@ internal class DesktopTavern(
     fun startFromOpeningTemplate(
         id: UUID,
         requested: OpeningTemplateLaunchModel?,
+        opening: GroupOpeningSelection?,
         onModelUnavailable: () -> Unit,
         onOpened: () -> Unit,
     ) = work(openingTemplateStartError()) {
@@ -837,7 +839,8 @@ internal class DesktopTavern(
             onModelUnavailable()
             return@work
         }
-        openFreshSetup(template.setup, card, model.modelOverride)
+        val setup = withContext(Dispatchers.IO) { template.setup.withTemplateGroupOpening(opening) }
+        openFreshSetup(setup, card, model.modelOverride)
         onOpened()
     }
 

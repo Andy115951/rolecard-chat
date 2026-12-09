@@ -288,6 +288,8 @@ Search by name when the template list grows. Open a template’s menu and choose
 
 Open **Choose model** in the template preview to select a model for this chat. If the template’s model is unavailable on this device, RoleCard Tavern opens the same chooser before starting. You can also follow the default model or start the chat and connect a model later. This choice applies to the new chat.
 
+In a group template, open **View setup → Choose an opening** to preview greetings from the saved cast, including group-only greetings. Apply an opening and start the chat to keep the speaker’s name on that first message. The template’s default speaker and reply order still apply. Using the template directly opens an empty group chat.
+
 ### Reading settings
 
 In a chat, open **More → Reading settings**. Preview three message text sizes and two line spacings, then choose **Save** to apply your choices to all chats on this device. They apply to sent messages and model replies, including Markdown and replies that are still streaming.

@@ -1516,6 +1516,7 @@ private fun HomeScreen(
             loadError = stringResource(R.string.error_opening_templates),
             removeError = stringResource(R.string.error_remove_opening_template),
         ),
+        groupOpeningLabels = groupOpeningLabels(),
         busy = state.working,
         launchError = state.error?.takeIf { it == R.string.error_open_opening_template }?.let { stringResource(it) },
         profiles = state.profiles,
@@ -1523,8 +1524,8 @@ private fun HomeScreen(
         details = tavern::readOpeningTemplateDetails,
         rename = tavern::renameOpeningTemplate,
         remove = tavern::removeOpeningTemplate,
-        start = { id, model, unavailable ->
-            tavern.startFromOpeningTemplate(id, model, unavailable) { templatesOpen = false }
+        start = { id, model, opening, unavailable ->
+            tavern.startFromOpeningTemplate(id, model, opening, unavailable) { templatesOpen = false }
         },
         connectionName = { connectionName(it) },
         close = { templatesOpen = false },
@@ -1540,18 +1541,7 @@ private fun HomeScreen(
                 create = { context.getString(R.string.start_group_chat, it) },
                 cancel = stringResource(R.string.cancel),
                 list = characterListLabels(),
-                openings = GroupOpeningLabels(
-                    choose = stringResource(R.string.select_greeting),
-                    chosen = { context.getString(R.string.group_opening_selected, it) },
-                    withoutOpening = stringResource(R.string.start_without_opening),
-                    groupOpening = { stringResource(R.string.group_opening_option, it) },
-                    opening = { stringResource(R.string.greeting_option, it) },
-                    loading = stringResource(R.string.loading_group_openings),
-                    error = stringResource(R.string.error_group_openings),
-                    empty = stringResource(R.string.no_group_openings),
-                    apply = stringResource(R.string.apply_opening_role),
-                    cancel = stringResource(R.string.cancel),
-                ),
+                openings = groupOpeningLabels(),
             ),
             busy = state.working,
             error = state.error?.takeIf {
@@ -4452,6 +4442,23 @@ private fun ConnectionTest.message(): Int = when (this) {
     ConnectionTest.Network -> R.string.error_network
     ConnectionTest.Timeout -> R.string.connection_test_timeout
     ConnectionTest.Reply -> R.string.connection_test_reply
+}
+
+@Composable
+private fun groupOpeningLabels(): GroupOpeningLabels {
+    val context = LocalContext.current
+    return GroupOpeningLabels(
+        choose = stringResource(R.string.select_greeting),
+        chosen = { context.getString(R.string.group_opening_selected, it) },
+        withoutOpening = stringResource(R.string.start_without_opening),
+        groupOpening = { stringResource(R.string.group_opening_option, it) },
+        opening = { stringResource(R.string.greeting_option, it) },
+        loading = stringResource(R.string.loading_group_openings),
+        error = stringResource(R.string.error_group_openings),
+        empty = stringResource(R.string.no_group_openings),
+        apply = stringResource(R.string.apply_opening_role),
+        cancel = stringResource(R.string.cancel),
+    )
 }
 
 @Composable

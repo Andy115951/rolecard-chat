@@ -47,6 +47,7 @@ import app.nicecard.tavern.GenerationSettings
 import app.nicecard.tavern.LibraryRestoreSelection
 import app.nicecard.tavern.LoreSpeakerFilter
 import app.nicecard.tavern.LoreSpeakerMode
+import app.nicecard.tavern.OpeningTemplateLaunchModel
 import app.nicecard.tavern.SillyTavernBackup
 import app.nicecard.tavern.InvalidSillyTavernGenerationPreset
 import app.nicecard.tavern.DeepSeekThinking
@@ -4090,6 +4091,35 @@ class DesktopTavernTest {
                     .contains("A fictional blue lantern marks the atlas shelf."))
                 assertTrue(firstGroupRequest.getJSONArray("messages").getJSONObject(0).getString("content")
                     .contains("A fictional silver staircase leads to the atlas room."))
+
+                val finished = store.open(openedWithGreeting.summary.id).backup
+                tavern.draft("Keep this draft in the original group.")
+                requireNotNull(tavern.saveOpeningTemplate("Fictional observatory")).join()
+                val template = tavern.listOpeningTemplates().single()
+                val details = tavern.readOpeningTemplateDetails(template.id)
+                val templateOpening = details.groupOpenings.single { it.speakerName == "Night Guide" }
+                    .openings.single { it.groupOnly }
+                assertEquals(opening.text, templateOpening.text)
+                val reopenedTavern = DesktopTavern(scope, store, TestConnections(connection))
+                withTimeout(5_000) { reopenedTavern.state.first { !it.busy } }
+                var needsModel = false
+                requireNotNull(reopenedTavern.startFromOpeningTemplate(
+                    template.id, null, templateOpening.selection, { needsModel = true }, { error("Unexpected opening") },
+                )).join()
+                assertTrue(needsModel)
+                assertNull(reopenedTavern.state.value.active)
+                requireNotNull(reopenedTavern.startFromOpeningTemplate(
+                    template.id, OpeningTemplateLaunchModel(connection.storageKey), templateOpening.selection,
+                    { error("Expected a saved model") }, {},
+                )).join()
+                val started = requireNotNull(reopenedTavern.state.value.active)
+                val clonedGroup = store.open(started.summary.id)
+                assertEquals(listOf(storedOpening.turns.first()), clonedGroup.backup.turns)
+                assertEquals(storedOpening.replyRoundOrder, clonedGroup.backup.replyRoundOrder)
+                assertEquals(storedOpening.preferredReplyCharacterId, clonedGroup.backup.preferredReplyCharacterId)
+                assertEquals(connection.storageKey, clonedGroup.modelOverride)
+                assertEquals(finished.turns, store.open(openedWithGreeting.summary.id).backup.turns)
+                assertEquals(2, server.requestCount)
             }
         } finally {
             scope.cancel()
