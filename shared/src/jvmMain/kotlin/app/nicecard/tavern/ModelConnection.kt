@@ -93,8 +93,12 @@ class ModelConnection(
             saved: ModelConnection? = null,
             streamReplies: Boolean = true,
         ): ModelConnection? {
-            val name = model.trim()
             val endpoint = ModelEndpoint.parse(address, apiKey, saved) ?: return null
+            return forEndpoint(endpoint, model, streamReplies)
+        }
+
+        internal fun forEndpoint(endpoint: ModelEndpoint, model: String, streamReplies: Boolean): ModelConnection? {
+            val name = model.trim()
             if (modelError(name, endpoint.protocol) != null) return null
             return ModelConnection(endpoint.address, name, endpoint.apiKey, streamReplies)
         }

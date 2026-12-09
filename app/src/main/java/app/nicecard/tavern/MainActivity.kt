@@ -238,6 +238,7 @@ import app.nicecard.tavern.ui.attachment
 import app.nicecard.tavern.ui.rememberMessageImageEdit
 import app.nicecard.tavern.ui.EditMessageLabels
 import app.nicecard.tavern.ui.EditMessageSuggestion
+import app.nicecard.tavern.ui.ModelCatalogBatch
 import app.nicecard.tavern.ui.ModelCatalogLabels
 import app.nicecard.tavern.ui.ModelCatalogPicker
 import app.nicecard.tavern.ui.rememberConnectionFormValidation
@@ -4285,7 +4286,9 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
     var menuOpen by remember { mutableStateOf(false) }
     var defaultsOpen by rememberSaveable { mutableStateOf(false) }
     val validation = rememberConnectionFormValidation()
-    val existingKey = state.profiles.forAddress(address)?.takeIf { it.apiKey.isNotEmpty() }
+    val savedForAddress = state.profiles.forAddress(address)
+    val existingKey = savedForAddress?.takeIf { it.apiKey.isNotEmpty() }
+    val resources = LocalContext.current.resources
     val localAddress = ModelEndpoint.isLocalAddress(address)
     fun resetValidation() {
         validation.show(null)
@@ -4467,6 +4470,7 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                         title = stringResource(R.string.choose_model),
                         loading = stringResource(R.string.loading_models),
                         search = stringResource(R.string.search_models),
+                        clearSearch = stringResource(R.string.clear_search),
                         noMatches = stringResource(R.string.no_matching_models),
                         close = stringResource(R.string.close_models),
                     ),
@@ -4475,6 +4479,21 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                     load = { tavern.listModels(address, apiKey) },
                     failureText = { stringResource(it.message()) },
                     select = { model = it; resetValidation() },
+                    batch = if (!forChat && state.pendingSend == null) ModelCatalogBatch(
+                        title = stringResource(R.string.catalog_save_multiple),
+                        start = stringResource(R.string.catalog_select_multiple),
+                        save = { count -> resources.getString(R.string.catalog_save_selected, count) },
+                        alreadySaved = stringResource(R.string.catalog_model_already_saved),
+                        savedIds = state.profiles.entries.filter { it.matchesAddress(address) }.mapTo(mutableSetOf(), ModelConnection::model),
+                        notice = when {
+                            state.profiles.active == null -> stringResource(R.string.catalog_first_is_default)
+                            savedForAddress != null && apiKey.isNotBlank() && apiKey.trim() != savedForAddress.apiKey ->
+                                stringResource(R.string.catalog_shared_key_update)
+                            else -> null
+                        },
+                        error = state.error?.takeIf { it == R.string.error_secure_storage }?.let { stringResource(it) },
+                        onSave = { ids -> tavern.saveCatalogModels(address, apiKey, ids, streamReplies) },
+                    ) else null,
                 )
                 ConnectionStreamingToggle(
                     checked = streamReplies,

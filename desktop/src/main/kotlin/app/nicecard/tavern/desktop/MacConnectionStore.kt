@@ -14,6 +14,7 @@ internal const val DESKTOP_KEYCHAIN_SERVICE = "app.nicecard.tavern.desktop"
 internal interface DesktopConnectionStore {
     fun load(): ConnectionProfiles
     fun save(connection: ModelConnection, makeDefault: Boolean = true): ConnectionProfiles
+    fun addCatalogModels(address: String, apiKey: String, modelIds: List<String>, streamReplies: Boolean): ConnectionProfiles
     fun selectDefault(id: ConnectionId): ConnectionProfiles
     fun remove(id: ConnectionId): ConnectionProfiles
 }
@@ -53,13 +54,22 @@ internal class MacConnectionStore(keychainService: String = DESKTOP_KEYCHAIN_SER
 
     override fun save(connection: ModelConnection, makeDefault: Boolean): ConnectionProfiles = update { it.save(connection, makeDefault) }
 
+    override fun addCatalogModels(
+        address: String,
+        apiKey: String,
+        modelIds: List<String>,
+        streamReplies: Boolean,
+    ): ConnectionProfiles = update { it.addCatalogModels(address, apiKey, modelIds, streamReplies) }
+
     override fun selectDefault(id: ConnectionId): ConnectionProfiles = update { it.select(id) }
 
     override fun remove(id: ConnectionId): ConnectionProfiles = update { it.remove(id) }
 
     @Synchronized
     private fun update(change: (ConnectionProfiles) -> ConnectionProfiles): ConnectionProfiles {
-        val updated = change(load())
+        val current = load()
+        val updated = change(current)
+        if (updated === current) return current
         val data = updated.encode()
         try {
             item.write(data)

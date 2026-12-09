@@ -726,7 +726,7 @@
     <string name="generate_next_reply">生成下一条回复</string>
     <string name="error_reply_size">续写太长，无法保存。原回复仍保留。</string>
     <string name="first_message_hint">发一条消息开始对话。</string>
-    <string name="connection_hint">保存后设为应用默认模型。请求会直接发给选定的服务。</string>
+    <string name="connection_hint">点「保存连接」会将所选模型设为应用默认模型。请求会直接发给选定的服务。</string>
     <string name="connection_stream_replies">流式显示回复</string>
     <string name="connection_stream_replies_hint">关闭后，等模型生成完再显示整段回复。</string>
     <string name="test_connection">测试连接</string>
@@ -738,6 +738,13 @@
     <string name="connection_model_options">模型选项</string>
     <string name="model_provider">供应商</string>
     <string name="saved_connections">已保存的模型</string>
+    <string name="catalog_save_multiple">保存多个模型</string>
+    <string name="catalog_select_multiple">多选</string>
+    <string name="catalog_save_selected">保存所选（%1$d）</string>
+    <string name="catalog_model_already_saved">已保存</string>
+    <string name="catalog_first_is_default">第一个勾选的模型会设为默认。</string>
+    <string name="catalog_shared_key_update">保存时也会更新此地址下已保存模型使用的 API Key。</string>
+    <string name="catalog_models_saved">已保存所选模型。</string>
     <string name="search_saved_models">搜索已保存的模型</string>
     <string name="no_matching_saved_models">没有匹配项。试试模型 ID、供应商名称或服务地址。</string>
     <string name="remove_connection">移除已保存的模型</string>

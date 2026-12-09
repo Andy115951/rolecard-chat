@@ -303,6 +303,7 @@ import app.nicecard.tavern.ui.attachment
 import app.nicecard.tavern.ui.rememberMessageImageEdit
 import app.nicecard.tavern.ui.EditMessageLabels
 import app.nicecard.tavern.ui.EditMessageSuggestion
+import app.nicecard.tavern.ui.ModelCatalogBatch
 import app.nicecard.tavern.ui.ModelCatalogLabels
 import app.nicecard.tavern.ui.ModelCatalogPicker
 import app.nicecard.tavern.ui.rememberConnectionFormValidation
@@ -3637,7 +3638,8 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
     var modelOptionsOpen by remember { mutableStateOf(false) }
     val showModelOptions = modelOptionsOpen || state.profiles.entries.isNotEmpty() || preset.hasEditableAddress
     val validation = rememberConnectionFormValidation()
-    val existingKey = state.profiles.forAddress(address)?.takeIf { it.apiKey.isNotEmpty() }
+    val savedForAddress = state.profiles.forAddress(address)
+    val existingKey = savedForAddress?.takeIf { it.apiKey.isNotEmpty() }
     val localAddress = ModelEndpoint.isLocalAddress(address)
     fun resetValidation() {
         validation.show(null)
@@ -3699,8 +3701,8 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                             "为当前会话选择模型。相同地址下的模型共用一份 API Key。",
                         )
                         else -> tr(
-                            "Saving sets the app’s default model. Requests go directly to the selected service.",
-                            "保存后设为应用默认模型。请求会直接发给选定的服务。",
+                            "Save connection sets the app’s default model. Requests go directly to the selected service.",
+                            "点「保存连接」会将所选模型设为应用默认模型。请求会直接发给选定的服务。",
                         )
                     },
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -3809,6 +3811,7 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                             title = tr("Choose a model", "选择模型"),
                             loading = tr("Loading models from the service…", "正在从服务获取模型…"),
                             search = tr("Search model IDs", "搜索模型 ID"),
+                            clearSearch = tr("Clear", "清除"),
                             noMatches = tr("No models match your search.", "没有匹配的模型。"),
                             close = tr("Close", "关闭"),
                         ),
@@ -3817,6 +3820,23 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                         load = { tavern.listModels(address, key) },
                         failureText = { it.message() },
                         select = { model = it; resetValidation() },
+                        batch = if (!forChat && state.pending == null) ModelCatalogBatch(
+                            title = tr("Save multiple models", "保存多个模型"),
+                            start = tr("Select multiple", "多选"),
+                            save = { count -> tr("Save selected ($count)", "保存所选（$count）") },
+                            alreadySaved = tr("Saved", "已保存"),
+                            savedIds = state.profiles.entries.filter { it.matchesAddress(address) }.mapTo(mutableSetOf(), ModelConnection::model),
+                            notice = when {
+                                state.profiles.active == null -> tr("The first model you check becomes the default.", "第一个勾选的模型会设为默认。")
+                                savedForAddress != null && key.isNotBlank() && key.trim() != savedForAddress.apiKey -> tr(
+                                    "Saving also updates the API key for saved models at this address.",
+                                    "保存时也会更新此地址下已保存模型使用的 API Key。",
+                                )
+                                else -> null
+                            },
+                            error = state.feedback?.takeIf { it == catalogModelSaveError() },
+                            onSave = { ids -> tavern.saveCatalogModels(address, key, ids, streamReplies) },
+                        ) else null,
                     )
                     ConnectionStreamingToggle(
                         checked = streamReplies,

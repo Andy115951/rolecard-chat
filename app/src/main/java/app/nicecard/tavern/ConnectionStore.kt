@@ -28,12 +28,21 @@ internal class ConnectionStore(context: Context) {
 
     fun save(profile: ModelConnection, makeDefault: Boolean): ConnectionProfiles = update { it.save(profile, makeDefault) }
 
+    fun addCatalogModels(
+        address: String,
+        apiKey: String,
+        modelIds: List<String>,
+        streamReplies: Boolean,
+    ): ConnectionProfiles = update { it.addCatalogModels(address, apiKey, modelIds, streamReplies) }
+
     fun selectDefault(id: ConnectionId): ConnectionProfiles = update { it.select(id) }
 
     fun remove(id: ConnectionId): ConnectionProfiles = update { it.remove(id) }
 
     private fun update(change: (ConnectionProfiles) -> ConnectionProfiles): ConnectionProfiles = synchronized(prefs) {
-        val updated = change(load())
+        val current = load()
+        val updated = change(current)
+        if (updated === current) return@synchronized current
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())
         val data = updated.encode()

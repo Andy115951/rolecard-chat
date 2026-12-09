@@ -31,11 +31,7 @@ class ConnectionProfiles(val entries: List<ModelConnection> = emptyList()) {
     fun activate(profile: ModelConnection): ConnectionProfiles = save(profile, makeDefault = true)
 
     fun save(profile: ModelConnection, makeDefault: Boolean): ConnectionProfiles {
-        val others = entries.filterNot { it.id == profile.id }.map {
-            if (it.address == profile.address && it.apiKey != profile.apiKey) {
-                ModelConnection(it.address, it.model, profile.apiKey, it.streamReplies)
-            } else it
-        }
+        val others = entries.filterNot { it.id == profile.id }.map { it.withSharedKeyFrom(profile) }
         val previousPosition = entries.indexOfFirst { it.id == profile.id }
         val position = when {
             makeDefault -> 0
@@ -44,6 +40,26 @@ class ConnectionProfiles(val entries: List<ModelConnection> = emptyList()) {
         }
         return ConnectionProfiles(others.toMutableList().apply { add(position, profile) })
     }
+
+    fun addCatalogModels(
+        address: String,
+        apiKey: String,
+        modelIds: List<String>,
+        streamReplies: Boolean,
+    ): ConnectionProfiles {
+        val endpoint = requireNotNull(ModelEndpoint.parse(address, apiKey, forAddress(address)))
+        val existing = entries.filter { it.address == endpoint.address }.mapTo(mutableSetOf(), ModelConnection::model)
+        val additions = modelIds.map(String::trim).distinct().filterNot(existing::contains).map { id ->
+            requireNotNull(ModelConnection.forEndpoint(endpoint, id, streamReplies))
+        }
+        val first = additions.firstOrNull() ?: return this
+        return ConnectionProfiles(entries.map { it.withSharedKeyFrom(first) } + additions)
+    }
+
+    private fun ModelConnection.withSharedKeyFrom(profile: ModelConnection): ModelConnection =
+        if (address == profile.address && apiKey != profile.apiKey) {
+            ModelConnection(address, model, profile.apiKey, streamReplies)
+        } else this
 
     fun select(id: ConnectionId): ConnectionProfiles = activate(requireNotNull(find(id)))
 

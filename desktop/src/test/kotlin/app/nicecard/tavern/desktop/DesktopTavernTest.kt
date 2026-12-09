@@ -7165,6 +7165,18 @@ class DesktopTavernTest {
             return profiles
         }
 
+        override fun addCatalogModels(
+            address: String,
+            apiKey: String,
+            modelIds: List<String>,
+            streamReplies: Boolean,
+        ): ConnectionProfiles {
+            val updated = profiles.addCatalogModels(address, apiKey, modelIds, streamReplies)
+            if (updated !== profiles) saves++
+            profiles = updated
+            return profiles
+        }
+
         override fun selectDefault(id: ConnectionId): ConnectionProfiles {
             profiles = profiles.select(id)
             return profiles

@@ -1852,6 +1852,22 @@ internal class DesktopTavern(
         }
     }
 
+    fun saveCatalogModels(address: String, apiKey: String, modelIds: List<String>, streamReplies: Boolean) {
+        val current = state.value
+        if (!current.configuring || current.configurationChatId != null || current.pending != null ||
+            current.connectionTest == ConnectionTest.Checking || modelIds.isEmpty()
+        ) return
+        work(catalogModelSaveError()) {
+            val profiles = withContext(Dispatchers.IO) {
+                connections.addCatalogModels(address, apiKey, modelIds, streamReplies)
+            }
+            resetConnectionTest()
+            state.update {
+                it.copy(profiles = profiles, configuring = false, feedback = tr("Selected models saved.", "已保存所选模型。"))
+            }
+        }
+    }
+
     fun selectDefaultModel(id: ConnectionId) {
         val profiles = state.value.profiles
         if (profiles.active?.id == id || profiles.find(id) == null) return
@@ -2724,6 +2740,8 @@ internal class DesktopTavern(
 }
 
 internal fun chapterSaveError() = tr("Couldn’t save the chapter.", "无法保存章节。")
+
+internal fun catalogModelSaveError() = tr("Couldn’t save the selected models.", "无法保存所选模型。")
 
 internal fun newChatError() = tr("Couldn’t start a chat.", "无法新建会话。")
 

@@ -2382,6 +2382,20 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
+    fun saveCatalogModels(address: String, apiKey: String, modelIds: List<String>, streamReplies: Boolean) {
+        val current = ui.value
+        if (!current.showConnection || current.connectionChatId != null || current.pendingSend != null ||
+            current.connectionTest == ConnectionTest.Checking || modelIds.isEmpty()
+        ) return
+        work(R.string.error_secure_storage) {
+            val profiles = withContext(Dispatchers.IO) {
+                connections.addCatalogModels(address, apiKey, modelIds, streamReplies)
+            }
+            resetConnectionTest()
+            mutable.update { it.copy(profiles = profiles, showConnection = false, notice = R.string.catalog_models_saved) }
+        }
+    }
+
     fun selectDefaultModel(id: ConnectionId) {
         val profiles = ui.value.profiles
         if (profiles.active?.id == id || profiles.find(id) == null) return

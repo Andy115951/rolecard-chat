@@ -50,6 +50,8 @@ Select **Gemini (Google)** and enter a Google AI Studio API key to connect to th
 
 Once you enter a service address and key, **Find models** lets you search and select a model ID from the service’s list. Correct any address, model ID, or key errors shown beside the corresponding field. The selection fills the form. Use **Save connection** to apply it. Services without a model list can use a manually entered model ID.
 
+In the app’s **Model connection** settings, use **Find models → Select multiple** to save several models at the same address. You can change the search while keeping your selections. The existing default stays selected. If this is your first connection, the first model you check becomes the default. New models use the form’s streaming setting. Entering a new API key also updates the key shared by other models at that address.
+
 You can save multiple model IDs under one HTTPS address. In **Model connection**, enter or pick another model ID and save it as the app’s default. Models at that exact address share one API key. Leave the key blank to reuse it, or enter a new key to update the address.
 
 Open **Default model** in the chat list to choose another saved model. New chats and chats following the app default use the selected model. Choose **Model connection** in the same menu to manage your connections.

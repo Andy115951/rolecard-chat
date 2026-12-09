@@ -730,7 +730,7 @@
     <string name="generate_next_reply">Generate next reply</string>
     <string name="error_reply_size">The continuation is too long to save. Your original reply is still here.</string>
     <string name="first_message_hint">Send a message to begin.</string>
-    <string name="connection_hint">Saving sets the app’s default model. Requests go directly to the selected service.</string>
+    <string name="connection_hint">Save connection sets the app’s default model. Requests go directly to the selected service.</string>
     <string name="connection_stream_replies">Stream replies</string>
     <string name="connection_stream_replies_hint">Turn off to wait for the complete reply.</string>
     <string name="test_connection">Test connection</string>
@@ -742,6 +742,13 @@
     <string name="connection_model_options">Model options</string>
     <string name="model_provider">Provider</string>
     <string name="saved_connections">Saved models</string>
+    <string name="catalog_save_multiple">Save multiple models</string>
+    <string name="catalog_select_multiple">Select multiple</string>
+    <string name="catalog_save_selected">Save selected (%1$d)</string>
+    <string name="catalog_model_already_saved">Saved</string>
+    <string name="catalog_first_is_default">The first model you check becomes the default.</string>
+    <string name="catalog_shared_key_update">Saving also updates the API key for saved models at this address.</string>
+    <string name="catalog_models_saved">Selected models saved.</string>
     <string name="search_saved_models">Search saved models</string>
     <string name="no_matching_saved_models">No matches. Try a model ID, provider, or address.</string>
     <string name="remove_connection">Remove saved model</string>

@@ -18,6 +18,7 @@ import okhttp3.mockwebserver.SocketPolicy
 import okio.Buffer
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -659,6 +660,35 @@ class ModelClientTest {
         assertEquals("fake-new-key", removed.forModel(" HTTPS://MODELS.example.test/v1 ", " capable ")?.apiKey)
         assertNull(removed.find(fast.id))
         assertNull(removed.remove(capable.id).forAddress(address))
+    }
+
+    @Test
+    fun addsCatalogModelsTogetherWithoutChangingTheDefaultOrExistingReplyModes() {
+        val address = "https://models.example.test/v1"
+        val original = ModelConnection.parse(address, "fictional-original", "fake-original-key", streamReplies = true)!!
+        val other = ModelConnection.parse("https://other.example.test/v1", "fictional-default", "fake-unrelated-key")!!
+        val first = "fictional-story"
+        val second = "fictional-notes"
+        val empty = ConnectionProfiles().addCatalogModels(address, "fake-original-key", listOf(second, first), false)
+        assertEquals(second, empty.active?.model)
+
+        val saved = ConnectionProfiles(listOf(other, original))
+        val added = saved.addCatalogModels(address, "", listOf(first, original.model, second, " $first "), false)
+        val restored = ConnectionProfiles.decode(added.encode())
+        assertEquals(listOf(other.model, original.model, first, second), restored.entries.map { it.model })
+        assertEquals(other.id, restored.active?.id)
+        assertTrue(restored.find(original.id)!!.streamReplies)
+        assertFalse(restored.forModel(address, first)!!.streamReplies)
+        assertFalse(restored.forModel(address, second)!!.streamReplies)
+        assertEquals("fake-original-key", restored.forModel(address, second)?.apiKey)
+        assertSame(restored, restored.addCatalogModels(address, "fake-ignored-key", listOf(first, second), true))
+
+        val rotated = restored.addCatalogModels(address, "fake-replacement-key", listOf("fictional-third"), true)
+        assertEquals("fake-replacement-key", rotated.find(original.id)?.apiKey)
+        assertEquals("fake-replacement-key", rotated.forModel(address, first)?.apiKey)
+        assertEquals("fake-unrelated-key", rotated.active?.apiKey)
+        assertTrue(rotated.find(original.id)!!.streamReplies)
+        assertFalse(rotated.forModel(address, first)!!.streamReplies)
     }
 
     @Test
