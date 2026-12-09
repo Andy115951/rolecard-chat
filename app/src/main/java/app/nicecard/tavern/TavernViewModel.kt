@@ -1827,8 +1827,8 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
-    fun deleteMessage(messageId: Long) {
-        deleteMessages(setOf(messageId))
+    fun deleteMessage(messageId: Long, onDeleted: () -> Unit = {}) {
+        deleteMessages(setOf(messageId), onDeleted)
     }
 
     fun deleteMessages(messageIds: Set<Long>, onDeleted: () -> Unit = {}) {
@@ -1840,6 +1840,13 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val id = chat.conversation.id
         val before = chat.lastUserIndex
         val after = remaining.indexOfLast { it.role == "user" }
+        val readingPosition = chat.readingPosition?.let { position ->
+            val index = chat.messages.indexOfFirst { it.id == position.messageKey }
+            readingMessageAfterDeletion(index, chat.messages.size) { chat.messages[it].id in messageIds }?.let { anchor ->
+                val offset = if (anchor == index) position.scrollOffset else 0
+                ChatReadingPosition(chat.messages[anchor].id, offset, remaining.size)
+            }
+        }
         work(if (messageIds.size == 1) R.string.error_delete_message else R.string.error_delete_selected_messages) {
             val updatedAt = System.currentTimeMillis()
             withContext(NonCancellable + Dispatchers.IO) {
@@ -1847,6 +1854,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     storage.commitDraft(id, ChatDraft(after, current.draft, beforeDeletion = before, images = current.draftImages))
                 }
                 storage.deleteMessages(id, messageIds, updatedAt)
+                if (readingPosition != chat.readingPosition) storage.saveReadingPosition(id, readingPosition)
                 val originals = chat.messages.filter { it.id in messageIds }.flatMap { message ->
                     listOf(message.content) + chat.replyVariants[message.id].orEmpty().map(ReplyVersion::content)
                 }
@@ -1856,6 +1864,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 conversation = chat.conversation.copy(updatedAt = updatedAt),
                 messages = remaining,
                 replyVariants = chat.replyVariants - messageIds,
+                readingPosition = readingPosition,
             )
             mutable.update {
                 it.copy(

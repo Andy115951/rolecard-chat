@@ -19,6 +19,12 @@ data class ChatReadingPosition(
     }
 }
 
+fun readingMessageAfterDeletion(index: Int, messageCount: Int, isDeleted: (Int) -> Boolean): Int? {
+    if (index !in 0 until messageCount) return null
+    return (index downTo 0).firstOrNull { !isDeleted(it) }
+        ?: (index + 1 until messageCount).firstOrNull { !isDeleted(it) }
+}
+
 class ChatOpeningMessage<Key>(
     val key: Key,
     val temporary: Boolean = false,

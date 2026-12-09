@@ -198,6 +198,7 @@ import app.nicecard.tavern.ui.ReadingPositionAction
 import app.nicecard.tavern.ui.ReadingSettingsHost
 import app.nicecard.tavern.ui.ReadingSettingsLabels
 import app.nicecard.tavern.ui.captureReadingPosition
+import app.nicecard.tavern.ui.keepReadingAfterDeletingMessages
 import app.nicecard.tavern.ui.RegisterChatFindShortcut
 import app.nicecard.tavern.ui.MessageSearchExcerpt
 import app.nicecard.tavern.ui.conversationMessageMatches
@@ -3694,6 +3695,18 @@ private fun ConversationScreen(
             onSave = { role -> tavern.changeUserRole(role.name, role.description) { editingRole = false } },
         )
     }
+    fun moveAfterDeletion(ids: Set<Long>) {
+        if (speech.state.value.message?.let(ids::contains) == true) speech.stop()
+        if (highlightedMessageId?.let(ids::contains) == true) {
+            highlightedMessageId = null
+            searchReveal = null
+        }
+        if (readingBeforeLookup != null) {
+            readingBeforeLookup = tavern.ui.value.active?.readingPosition?.encode()
+        }
+        val indices = chat.messages.indices.filterTo(mutableSetOf()) { chat.messages[it].id in ids }
+        messageList.keepReadingAfterDeletingMessages(chat.messages.size, indices)
+    }
     if (deletingMessages || managingMessageContext) MessageSelectionDialog(
         messages = remember(chat.messages, user, assistant) {
             chat.messages.map { message ->
@@ -3730,7 +3743,12 @@ private fun ConversationScreen(
             confirm = stringResource(R.string.confirm_delete_selected_messages),
             consequence = { count -> stringResource(R.string.delete_selected_messages_explanation, count) },
             deleteLabel = stringResource(R.string.delete_chat),
-            delete = { ids -> tavern.deleteMessages(ids) { deletingMessages = false } },
+            delete = { ids ->
+                tavern.deleteMessages(ids) {
+                    deletingMessages = false
+                    moveAfterDeletion(ids)
+                }
+            },
         ),
         busy = !interactive,
         error = state.error?.takeIf {
@@ -3749,7 +3767,7 @@ private fun ConversationScreen(
             onDismiss = { deletingMessageId = null },
             onRemove = {
                 deletingMessageId = null
-                tavern.deleteMessage(message.id)
+                tavern.deleteMessage(message.id) { moveAfterDeletion(setOf(message.id)) }
             },
         )
     }

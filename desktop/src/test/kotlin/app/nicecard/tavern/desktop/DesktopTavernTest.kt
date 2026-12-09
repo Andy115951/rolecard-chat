@@ -5600,7 +5600,7 @@ class DesktopTavernTest {
     }
 
     @Test
-    fun batchDeletionReindexesRemainingVersionsAndKeepsTheDraftAfterReopening() = runBlocking {
+    fun batchDeletionReindexesVersionsAndKeepsTheDraftAndReadingPositionAfterReopening() = runBlocking {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val turns = listOf(
             ChatTurn("user", "Where is the garden?"),
@@ -5633,12 +5633,14 @@ class DesktopTavernTest {
                 assertNull(tavern.deleteMessages(untouched.summary.id, setOf(2, 4)))
                 assertNull(tavern.deleteMessages(source.summary.id, setOf(2, 6)))
                 assertEquals(turns, store.open(source.summary.id).backup.turns)
+                tavern.rememberReadingPosition(source.summary.id, ChatReadingPosition(3, 17, turns.size))
                 requireNotNull(tavern.deleteMessages(source.summary.id, setOf(2, 4))).join()
 
                 val cleaned = store.open(source.summary.id)
                 assertEquals("Garden fixture", cleaned.summary.title)
                 assertEquals(listOf(turns[0], turns[1], turns[3], turns[5]), cleaned.backup.turns)
                 assertEquals(mapOf(1 to versions.getValue(1), 3 to versions.getValue(5)), cleaned.backup.alternatives)
+                assertEquals(ChatReadingPosition(2, 17, 4), cleaned.validReadingPosition)
                 assertEquals(turns, store.open(untouched.summary.id).backup.turns)
                 assertEquals(0, server.requestCount)
                 assertEquals(ChatDraft(2, draft, beforeDeletion = 3, images = listOf(image)), store.readDraft(source.summary.id))
@@ -5653,8 +5655,11 @@ class DesktopTavernTest {
                 requireNotNull(tavern.open(source.summary.id)).join()
                 assertEquals(draft, tavern.state.value.draft)
                 assertEquals(listOf(image), tavern.state.value.draftImages)
+                assertEquals(cleaned.validReadingPosition, tavern.state.value.active?.validReadingPosition)
+                tavern.rememberReadingPosition(source.summary.id, ChatReadingPosition(3, 21, 4))
                 requireNotNull(tavern.deleteMessage(3)).join()
                 assertEquals("user", tavern.state.value.active?.backup?.turns?.last()?.role)
+                assertEquals(ChatReadingPosition(2, 0, 3), store.open(source.summary.id).validReadingPosition)
                 server.enqueue(stream("Of course."))
                 tavern.send()
                 withTimeout(5_000) {

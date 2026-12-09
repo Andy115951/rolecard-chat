@@ -242,7 +242,7 @@ While a reply is generating, open another conversation to read, search or write 
 
 When you scroll up within a long reply that is still generating, the chat holds your reading position as more text arrives. At the bottom, it follows the ongoing reply.
 
-Each chat remembers where you stopped reading on this device. Reopen it to continue there, even if the app recovers an interrupted reply. Choose **Jump to latest** to reopen at the end next time. Opening a message match from the chat list takes you straight to the matching text. Retrying or continuing a reply keeps your reading position. Sending a new message brings you to the latest messages.
+Each chat remembers where you stopped reading on this device. Reopen it to continue there, even if the app recovers an interrupted reply. Deleting messages keeps your reading position. If you delete the message you were reading, the app uses the closest earlier message, or the next remaining message when there is no earlier one. Choose **Jump to latest** to reopen at the end next time. Opening a message match from the chat list takes you straight to the matching text. Retrying or continuing a reply keeps your reading position. Sending a new message brings you to the latest messages.
 
 Use **More → Archive chat** to move a conversation out of the main list. Open **Archived** to find and continue it, or choose **More → Move to chats** to bring it back. A pinned chat stays pinned when you archive it or move it back. An imported ZIP opens as a regular chat.
 

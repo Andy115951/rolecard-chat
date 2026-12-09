@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextOverflow
 import app.nicecard.tavern.ChatReadingPosition
+import app.nicecard.tavern.readingMessageAfterDeletion
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
@@ -78,6 +79,19 @@ internal fun LazyListState.captureReadingPosition(messageCount: Int): ChatReadin
 
 private fun LazyListState.firstVisibleItem() =
     layoutInfo.visibleItemsInfo.firstOrNull { it.index == firstVisibleItemIndex }
+
+internal fun LazyListState.keepReadingAfterDeletingMessages(messageCount: Int, deleted: Set<Int>) {
+    // Deletion is available on saved history, with the bottom spacer at row zero.
+    val index = messageCount - firstVisibleItemIndex
+    val anchor = readingMessageAfterDeletion(index, messageCount, deleted::contains)
+    if (anchor == null) {
+        requestScrollToItem(0)
+        return
+    }
+    val newIndex = anchor - deleted.count { it < anchor }
+    val offset = if (anchor == index) firstVisibleItemScrollOffset else 0
+    requestScrollToItem(messageCount - deleted.size - newIndex, offset)
+}
 
 internal data class ReadingLocationActions(val returnTo: ReadingPositionAction, val keepHere: ReadingPositionAction)
 

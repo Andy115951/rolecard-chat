@@ -238,6 +238,7 @@ import app.nicecard.tavern.ui.ReadingPositionAction
 import app.nicecard.tavern.ui.ReadingSettingsHost
 import app.nicecard.tavern.ui.ReadingSettingsLabels
 import app.nicecard.tavern.ui.captureReadingPosition
+import app.nicecard.tavern.ui.keepReadingAfterDeletingMessages
 import app.nicecard.tavern.ui.RegisterChatFindShortcut
 import app.nicecard.tavern.ui.MessageSearchExcerpt
 import app.nicecard.tavern.ui.conversationMessageMatches
@@ -3506,12 +3507,17 @@ private fun ColumnScope.ChatPane(
     }
     fun moveAfterDeletion(indices: Set<Int>) {
         if (speech.state.value.message?.let { replying -> indices.any { it <= replying } } == true) speech.stop()
-        highlightedMessage = null
-        val removedRows = indices.mapTo(mutableSetOf()) { turns.lastIndex - it + 1 }
-        val first = messageList.firstVisibleItemIndex
-        val nextFirst = first - removedRows.count { it < first }
-        val offset = if (first in removedRows) 0 else messageList.firstVisibleItemScrollOffset
-        messageList.requestScrollToItem(nextFirst.coerceIn(0, turns.size - indices.size), offset)
+        highlightedMessage = highlightedMessage?.takeUnless { it in indices }?.let { index ->
+            index - indices.count { it < index }
+        }
+        if (highlightedMessage == null) searchReveal = null
+        if (readingBeforeLookup != null) {
+            val revised = tavern.state.value.active
+            readingBeforeLookup = revised?.validReadingPosition?.let { position ->
+                position to revised.backup.turns[position.messageKey.toInt()]
+            }
+        }
+        messageList.keepReadingAfterDeletingMessages(turns.size, indices)
     }
     if (deletingMessages || managingMessageContext) MessageSelectionDialog(
         messages = remember(turns, user, assistant) {

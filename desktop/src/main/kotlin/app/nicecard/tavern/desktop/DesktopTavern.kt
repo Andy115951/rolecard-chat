@@ -126,6 +126,7 @@ import app.nicecard.tavern.SavedMessageTranslation
 import app.nicecard.tavern.extendReply
 import app.nicecard.tavern.withReplyPreview
 import app.nicecard.tavern.readBounded
+import app.nicecard.tavern.readingMessageAfterDeletion
 import app.nicecard.tavern.freezeAssistantSpeakers
 import app.nicecard.tavern.withPreferredReplyCharacter
 import app.nicecard.tavern.withReplyVersion
@@ -2503,19 +2504,31 @@ internal class DesktopTavern(
         val session = current.active?.takeIf { it.summary.id == chatId } ?: return null
         if (indices.isEmpty() || indices.any { it !in session.backup.turns.indices }) return null
         return work(deleteMessagesError()) {
+            readingPositionWrite?.join()
             val backup = session.backup.withoutTurns(indices)
             val before = session.lastUserIndex
             val after = backup.turns.indexOfLast { it.role == "user" }
+            val readingPosition = session.validReadingPosition?.let { position ->
+                val index = position.messageKey.toInt()
+                readingMessageAfterDeletion(index, position.messageCount, indices::contains)?.let { anchor ->
+                    val key = anchor - indices.count { it < anchor }
+                    val offset = if (anchor == index) position.scrollOffset else 0
+                    ChatReadingPosition(key.toLong(), offset, backup.turns.size)
+                }
+            }
             val saved = withContext(NonCancellable + Dispatchers.IO) {
                 if (after != before) {
                     drafts.commit(session.summary.id, ChatDraft(after, current.draft, beforeDeletion = before, images = current.draftImages))
                 }
                 val updated = storage.save(session, backup)
+                if (readingPosition != session.readingPosition) {
+                    runCatching { storage.writeReadingPosition(chatId, readingPosition) }
+                }
                 val originals = indices.flatMap { index ->
                     listOf(session.backup.turns[index].content) + session.backup.alternatives[index].orEmpty()
                 }
                 runCatching { storage.translations.remove(chatId.toString(), originals) }
-                updated
+                updated.copy(readingPosition = readingPosition)
             }
             val notice = if (indices.size == 1) tr("Message deleted.", "消息已删除。")
             else tr("Selected messages deleted.", "已删除所选消息。")

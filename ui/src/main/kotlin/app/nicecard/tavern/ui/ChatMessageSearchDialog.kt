@@ -207,7 +207,7 @@ internal fun ChatSearchNavigation(
             ) {
                 Text(query, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (matches != null) {
+            if (matches != null && selectedPosition in matches.indices) {
                 Text(
                     "${selectedPosition + 1} / ${matches.size}",
                     Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
