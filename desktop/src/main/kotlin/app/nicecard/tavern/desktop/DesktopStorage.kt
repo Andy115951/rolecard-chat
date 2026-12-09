@@ -117,7 +117,7 @@ internal class DesktopStorage(private val root: Path) {
     val localBackups = LocalBackups(root.resolve("automatic-library-backups"), MacKeychainItem("automatic-library-backup")::getOrCreate) {
         writeLibrary(it, draftFor = ::readDraft)
     }
-    val openingTemplates = SavedOpeningTemplates(root.resolve("opening-templates"))
+    val openingTemplates = SavedOpeningTemplates(root.resolve("opening-templates"), ::publishedLibraries)
     val savedGenerationPresets = SavedGenerationPresets(root.resolve("generation-presets.json"), ::publishedLibraries)
     val savedWorldBooks = SavedWorldBooks(root.resolve("world-books.json"), ::publishedLibraries)
     val savedQuickPhrases = SavedQuickPhrases(root.resolve("quick-phrases.json"), ::publishedLibraries)
@@ -483,8 +483,9 @@ internal class DesktopStorage(private val root: Path) {
         val presets = if (chatIds == null) savedGenerationPresets.load() else emptyList()
         val books = if (chatIds == null) savedWorldBooks.load() else emptyList()
         val phrases = if (chatIds == null) savedQuickPhrases.load() else emptyList()
+        val templates = if (chatIds == null) openingTemplates.list() else emptyList()
         if (index.isEmpty() && cards.isEmpty() && roles.roles.isEmpty() &&
-            presets.isEmpty() && books.isEmpty() && phrases.isEmpty()
+            presets.isEmpty() && books.isEmpty() && phrases.isEmpty() && templates.isEmpty()
         ) return false
         ChatLibrary.write(
             output, index,
@@ -494,6 +495,11 @@ internal class DesktopStorage(private val root: Path) {
             generationPresets = presets,
             savedWorldBooks = books,
             quickPhrases = phrases,
+            openingTemplateIds = templates.map { it.id },
+            openingTemplateAt = { id ->
+                currentCoroutineContext().ensureActive()
+                openingTemplates.read(id)
+            },
             favoriteCardPositions = cards.indices.filterTo(mutableSetOf()) { savedCharacters.isFavorite(cards[it]) },
         ) { position ->
             currentCoroutineContext().ensureActive()
@@ -517,6 +523,7 @@ internal class DesktopStorage(private val root: Path) {
             val restoredIds = mutableMapOf<Int, UUID>()
             fun restoreId(position: Int) = restoredIds.getOrPut(position, UUID::randomUUID)
             val restoreCard = savedCharacters.restoredCardWriter { stagedStorage.savedCharacters }
+            val restoreTemplate = openingTemplates.restoredTemplateWriter { staging }
             val imported = ChatLibrary.read(
                 task?.checkedInput(source) ?: source,
                 restoreCard = { bytes, favorite ->
@@ -526,6 +533,11 @@ internal class DesktopStorage(private val root: Path) {
                 },
                 expectedOverview = overview,
                 verifySourceEnd = verifySourceEnd,
+                restoreTemplate = { id, template ->
+                    currentCoroutineContext().ensureActive()
+                    restoreTemplate(id, template)
+                    task?.entryProcessed()
+                },
             ) { position, record, backup ->
                 currentCoroutineContext().ensureActive()
                 stagedStorage.create(
@@ -540,7 +552,9 @@ internal class DesktopStorage(private val root: Path) {
             val phrasesAdded = savedQuickPhrases.stageRestore(imported.quickPhrases) { staging }
             task?.beginSaving()
             if (imported.chatCount == 0 && stagedStorage.savedCharacters.ids().isEmpty() &&
-                !rolesAdded && !presetsAdded && !booksAdded && !phrasesAdded) return emptySet()
+                !rolesAdded && !presetsAdded && !booksAdded && !phrasesAdded &&
+                stagedStorage.openingTemplates.list().isEmpty()
+            ) return emptySet()
             val published = root.resolve("library-" + UUID.randomUUID())
             try {
                 Files.move(staging, published, StandardCopyOption.ATOMIC_MOVE)

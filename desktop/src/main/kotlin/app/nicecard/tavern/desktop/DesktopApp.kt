@@ -604,7 +604,8 @@ private fun TavernWindow(
         })
         if (restoredChats.isNotEmpty()) add(ConversationMenuAction(restoredChatsTitle) { restoredChatsOpen = true })
         if (state.sessions.isNotEmpty() || state.hasSavedCharacters || state.savedUserRoles.isNotEmpty() ||
-            state.hasSavedGenerationPresets || state.hasSavedWorldBooks || state.savedQuickPhrases.isNotEmpty()
+            state.hasSavedGenerationPresets || state.hasSavedWorldBooks || state.savedQuickPhrases.isNotEmpty() ||
+            state.hasSavedOpeningTemplates
         ) {
             add(ConversationMenuAction(tr("Export library backup", "导出资料库备份")) {
                 if (state.sessions.isEmpty()) exportLibrary(null) else libraryExportOpen = true
@@ -1178,11 +1179,12 @@ private fun TavernWindow(
                 presetMerge = tr("Presets with the same name and different settings get numbered names.", "同名不同参数会编号保留。"),
                 savedWorldBooks = tr("Saved world books", "已保存的世界书"),
                 quickPhrases = tr("Quick phrases", "常用短语"),
+                openingTemplates = tr("Opening templates", "开局模板"),
                 bookMerge = tr("Books with the same name and different contents get numbered names.", "同名但内容不同的世界书会编号保留。"),
                 chatCopies = tr("Chats will be added as new copies.", "会话会作为新副本添加。"),
                 restoring = if (preview.migration == null) tr("Restoring backup…", "正在恢复备份…")
                 else tr("Importing backup…", "正在导入备份…"),
-                restoreProgress = { processed, total -> tr("Processed $processed of $total chats and cards", "已处理 $processed / $total 项会话和角色卡") },
+                restoreProgress = { processed, total -> tr("Processed $processed of $total items", "已处理 $processed / $total 项") },
                 cancelling = tr("Cancelling…", "正在取消…"),
                 saving = tr("Saving to your library…", "正在写入资料库…"),
                 cancelled = tr("Cancelled. You can try again.", "已取消，可以重试。"),

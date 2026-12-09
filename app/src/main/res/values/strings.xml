@@ -848,7 +848,7 @@
     <string name="library_restore_background">Run in background</string>
     <string name="library_restore_review">Review failed restore</string>
     <string name="library_restore_retry">Retry backup restore</string>
-    <string name="library_restore_progress">Processed %1$d of %2$d chats and cards</string>
+    <string name="library_restore_progress">Processed %1$d of %2$d items</string>
     <string name="library_restore_cancelling">Cancelling…</string>
     <string name="library_restore_saving">Saving to your library…</string>
     <string name="library_restore_cancelled">Cancelled. You can try again.</string>

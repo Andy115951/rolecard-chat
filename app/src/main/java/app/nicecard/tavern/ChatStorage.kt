@@ -711,7 +711,7 @@ internal class ChatStorage(private val context: Context) {
     private val restoredCardRoot = context.filesDir.toPath().resolve("restored-character-cards")
     @Volatile private var restoredCardFolders = emptyList<Path>()
     val savedCharacters = SavedCharacterCards(context.filesDir.toPath().resolve("saved-characters")) { restoredCardFolders }
-    val openingTemplates = SavedOpeningTemplates(context.filesDir.toPath().resolve("opening-templates"))
+    val openingTemplates = SavedOpeningTemplates(context.filesDir.toPath().resolve("opening-templates")) { restoredCardFolders }
     val savedGenerationPresets = SavedGenerationPresets(context.filesDir.toPath().resolve("generation-presets.json")) { restoredCardFolders }
     val savedWorldBooks = SavedWorldBooks(context.filesDir.toPath().resolve("world-books.json")) { restoredCardFolders }
     val savedQuickPhrases = SavedQuickPhrases(context.filesDir.toPath().resolve("quick-phrases.json")) { restoredCardFolders }
@@ -996,8 +996,9 @@ internal class ChatStorage(private val context: Context) {
         val presets = if (chatIds == null) savedGenerationPresets.load() else emptyList()
         val books = if (chatIds == null) savedWorldBooks.load() else emptyList()
         val phrases = if (chatIds == null) savedQuickPhrases.load() else emptyList()
+        val templates = if (chatIds == null) openingTemplates.list() else emptyList()
         if (index.isEmpty() && cards.isEmpty() && roles.roles.isEmpty() &&
-            presets.isEmpty() && books.isEmpty() && phrases.isEmpty()
+            presets.isEmpty() && books.isEmpty() && phrases.isEmpty() && templates.isEmpty()
         ) return false
         ChatLibrary.write(
             destination, index,
@@ -1007,6 +1008,11 @@ internal class ChatStorage(private val context: Context) {
             generationPresets = presets,
             savedWorldBooks = books,
             quickPhrases = phrases,
+            openingTemplateIds = templates.map { it.id },
+            openingTemplateAt = { id ->
+                currentCoroutineContext().ensureActive()
+                openingTemplates.read(id)
+            },
             favoriteCardPositions = cards.indices.filterTo(mutableSetOf()) { savedCharacters.isFavorite(cards[it]) },
         ) { position ->
             currentCoroutineContext().ensureActive()
@@ -1079,6 +1085,7 @@ internal class ChatStorage(private val context: Context) {
         }
         val stagedCards = lazy { SavedCharacterCards(staging.value) }
         val restoreCard = savedCharacters.restoredCardWriter { stagedCards.value }
+        val restoreTemplate = openingTemplates.restoredTemplateWriter { staging.value }
         try {
             db.withTransaction {
                 val imported = ChatLibrary.read(
@@ -1089,6 +1096,10 @@ internal class ChatStorage(private val context: Context) {
                     },
                     expectedOverview = overview,
                     verifySourceEnd = verifySourceEnd,
+                    restoreTemplate = { id, template ->
+                        restoreTemplate(id, template)
+                        task?.entryProcessed()
+                    },
                 ) { position, record, backup ->
                     val card = backup.originalCard?.let(CharacterCards::read)
                     val conversation = create(

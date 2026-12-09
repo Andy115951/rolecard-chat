@@ -17,7 +17,7 @@ data class LibraryRestoreProgress(
 class LibraryRestoreCancelled : CancellationException()
 
 class LibraryRestoreTask(overview: LibraryBackupOverview) {
-    val total = overview.chatCount + overview.savedCardCount
+    val total = overview.chatCount + overview.savedCardCount + overview.openingTemplateCount
     private val mutableProgress = MutableStateFlow(LibraryRestoreProgress())
     val progress = mutableProgress.asStateFlow()
 

@@ -2251,6 +2251,89 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun templateOnlyLibraryRestoresAcrossDevicesAndKeepsConflictingNamesSeparate() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val source = DesktopStorage(root.resolve("source"))
+        val target = DesktopStorage(root.resolve("target"))
+        val speaker = ReplyCharacterCard.from(CharacterCards.create("Iona", "Keeps a fictional lighthouse.", ""))
+        val setup = ChatBackup(
+            originalCard = null,
+            turns = listOf(ChatTurn("user", "A previous fictional voyage")),
+            userName = "Marin",
+            generationSettings = GenerationSettings(temperature = 0.7),
+            additionalWorldBooks = listOf(WorldInfo.read("""{"entries":{}}""".encodeToByteArray(), "Tides")),
+        ).withSavedReplyCharacter(speaker).withPreferredReplyCharacter(speaker)
+        val modelRef = requireNotNull(ModelConnection.parse("https://example.org/v1", "fictional-model", "fictional-key")).storageKey
+        source.openingTemplates.save("Harbor", setup, modelRef)
+        val original = source.openingTemplates.list().single()
+        target.openingTemplates.save("HARBOR", ChatBackup(null, emptyList(), userName = "Rin"), null)
+
+        val archive = root.resolve("fictional-library.zip")
+        source.exportLibrary(archive)
+        val overview = Files.newInputStream(archive).use(ChatLibrary::readOverview)
+        assertEquals(1, overview.openingTemplateCount)
+        assertEquals(0, overview.chatCount)
+        repeat(2) {
+            val task = LibraryRestoreTask(overview)
+            Files.newInputStream(archive).use { target.restoreLibrary(it, overview, task) }
+            assertEquals(task.total, task.progress.value.processed)
+        }
+
+        val reopened = DesktopStorage(root.resolve("target"))
+        assertEquals(listOf("HARBOR", "Harbor (2)"), reopened.openingTemplates.list().map { it.name })
+        val restored = reopened.openingTemplates.read(original.id)
+        assertEquals("Harbor (2)", restored.setup.title)
+        assertEquals(setup.userName, restored.setup.userName)
+        assertEquals(setup.generationSettings, restored.setup.generationSettings)
+        assertEquals(speaker.id, restored.setup.preferredReplyCharacterId)
+        assertEquals(listOf("Tides"), restored.setup.additionalWorldBooks.map(WorldInfo::name))
+        assertTrue(restored.setup.turns.isEmpty())
+        assertEquals(modelRef, restored.modelOverride)
+        assertTrue(reopened.list().isEmpty())
+        reopened.openingTemplates.remove(original.id)
+        assertEquals("HARBOR", reopened.openingTemplates.list().single().name)
+
+        val chat = source.create(ChatBackup(null, emptyList(), title = "Fictional chat"))
+        source.exportLibrary(archive, setOf(chat.summary.id))
+        assertEquals(0, Files.newInputStream(archive).use(ChatLibrary::readOverview).openingTemplateCount)
+    }
+
+    @Test
+    fun incompleteTemplateLibraryRollsBackStagedChatsAndEarlierTemplates() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val source = DesktopStorage(root.resolve("source"))
+        val target = DesktopStorage(root.resolve("target"))
+        val setup = ChatBackup(null, emptyList(), title = "Fictional chat")
+        source.create(setup, LibraryChat(1000, false, group = "Fictional group"))
+        source.openingTemplates.save("East Harbor", setup, null)
+        source.openingTemplates.save("West Harbor", setup, null)
+        val archive = root.resolve("fictional-library.zip")
+        source.exportLibrary(archive)
+
+        val omitted = source.openingTemplates.list().last().id.toString() + ".template"
+        val incomplete = ByteArrayOutputStream()
+        ZipFile(archive.toFile()).use { input ->
+            ZipOutputStream(incomplete).use { output ->
+                input.entries().asSequence().filterNot { it.name.endsWith(omitted) }.forEach { entry ->
+                    output.putNextEntry(ZipEntry(entry.name))
+                    input.getInputStream(entry).use { it.copyTo(output) }
+                    output.closeEntry()
+                }
+            }
+        }
+        val bytes = incomplete.toByteArray()
+        val preview = ChatLibrary.readOverview(bytes.inputStream())
+        assertEquals(2, preview.openingTemplateCount)
+        assertTrue(runCatching { target.restoreLibrary(bytes.inputStream(), preview) }.isFailure)
+        assertTrue(target.list().isEmpty())
+        assertTrue(target.openingTemplates.list().isEmpty())
+
+        Files.newInputStream(archive).use { target.restoreLibrary(it, preview) }
+        assertEquals("Fictional group", target.list().single().chatGroup)
+        assertEquals(2, target.openingTemplates.list().size)
+    }
+
+    @Test
     fun cancellingLibraryRestoreRollsBackAndTheSameBackupCanBeRetried() = runBlocking {
         val root = temporary.newFolder().toPath()
         val target = DesktopStorage(root)

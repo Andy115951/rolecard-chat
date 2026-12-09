@@ -280,7 +280,7 @@ Desktop chat files live in the app’s Application Support folder. The connectio
 
 ### Opening templates
 
-In a chat, choose **More → Chat settings → Save as opening template** and give the setup a name. From the chat list, open **Opening templates** to start a new chat with the saved cast, player role, world books, generation settings, and model selection. Templates stay on this device. Character chats use the usual opening selection when the card offers more than one greeting.
+In a chat, choose **More → Chat settings → Save as opening template** and give the setup a name. From the chat list, open **Opening templates** to start a new chat with the saved cast, player role, world books, generation settings, and model selection. Character chats use the usual opening selection when the card offers more than one greeting. Full-library ZIPs and local encrypted backups include opening templates. On restore, the same template is kept once and other templates with the same name get numbered names. ZIPs that include templates require library format version 9 support. Set up any needed models in **Model connection** on your new device.
 
 ### Reading settings
 
@@ -316,7 +316,7 @@ Tap an image in a conversation, the draft, or **Request preview** to enlarge it.
 
 ## Local encrypted backups
 
-Open **Encrypted backups** from the chat list menu. Turn on **Automatic backup** for daily versions, or choose **Back up now**. The latest five versions contain chats, unsent drafts, saved character cards, world books, reusable roles, generation presets, and quick phrases. Select a version to see its contents before restoring it. Restored chats appear as new copies.
+Open **Encrypted backups** from the chat list menu. Turn on **Automatic backup** for daily versions, or choose **Back up now**. The latest five versions contain chats, unsent drafts, saved character cards, world books, reusable roles, generation presets, quick phrases, and opening templates. Select a version to see its contents before restoring it. Restored chats appear as new copies.
 
 Android schedules backups in the background when the device has enough storage and battery. On macOS, RoleCard Tavern checks for a missed backup when it opens and while it remains running. These versions stay on the same device and use its Android Keystore or macOS Keychain. For a move to another device, use the manual library ZIP export. The app encrypts the archive as it writes it. [Tink streaming encryption](https://developers.google.com/tink/streaming-aead)
 
@@ -350,7 +350,7 @@ Choose **Export library backup → Export entire library** to save chats, indepe
 
 You can switch chats, search saved messages, and write text drafts while RoleCard Tavern exports a chat or a library backup. Send messages and edit saved content after the export finishes.
 
-After you confirm a RoleCard Tavern library restore or a SillyTavern account backup import, the app shows how many chats and character cards it has processed. Choose **Run in background** to browse chats, find messages, and write drafts. Tap the status button to reopen the progress dialog. You can cancel before it saves to the library and retry with the same backup. Sending and editing saved content resume once the restore ends.
+After you confirm a RoleCard Tavern library restore or a SillyTavern account backup import, the app shows how many chats, character cards, and opening templates it has processed. Choose **Run in background** to browse chats, find messages, and write drafts. Tap the status button to reopen the progress dialog. You can cancel before it saves to the library and retry with the same backup. Sending and editing saved content resume once the restore ends.
 
 After a restore that adds chats, choose **View chats** to find the new copies by title, including archived chats. You can also reopen **Last restored chats** from the conversation list menu until you restart RoleCard Tavern.
 

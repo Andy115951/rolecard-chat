@@ -3,9 +3,12 @@ package app.nicecard.tavern
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedInputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
 import java.io.FilterInputStream
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.UUID
 import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -27,6 +30,7 @@ data class LibraryBackupOverview(
     val generationPresetCount: Int = 0,
     val savedWorldBookCount: Int = 0,
     val quickPhraseCount: Int = 0,
+    val openingTemplateCount: Int = 0,
 )
 
 data class RestoredLibrary(
@@ -41,6 +45,7 @@ object ChatLibrary {
     private const val FORMAT = "nicecard-library"
     private const val BRANCHES_VERSION = 7
     private const val GROUPS_VERSION = 8
+    private const val TEMPLATES_VERSION = 9
     private const val INDEX = "library.json"
     private const val SAVED_ROLES = "user-roles.json"
     private const val GENERATION_PRESETS = "generation-presets.json"
@@ -49,9 +54,12 @@ object ChatLibrary {
     private const val MAX_INDEX_BYTES = 4 * 1024 * 1024
     private const val MAX_CHATS = 10_000
     private const val MAX_SAVED_CARDS = 10_000
+    private const val MAX_OPENING_TEMPLATES = 10_000
     private const val MAX_CHAT_ZIP_BYTES = 30 * 1024 * 1024 + MAX_REPLY_CHARACTER_BYTES +
         MAX_CONVERSATION_IMAGE_BYTES + MAX_ADDITIONAL_WORLD_BOOKS * WorldInfo.MAX_FILE_BYTES +
         MAX_ENCODED_CHAT_DRAFT_BYTES
+    // Version and two length-prefixed UTF fields precede the nested ZIP.
+    private const val MAX_TEMPLATE_BYTES = MAX_CHAT_ZIP_BYTES + 4 + 2 * (2 + 65_535)
     // Local ZIP header, filename and extra field.
     private const val ZIP_HEADER_BYTES = 30 + 2 * 65_535
 
@@ -63,10 +71,11 @@ object ChatLibrary {
         val generationPresetCount: Int,
         val savedWorldBookCount: Int,
         val quickPhraseCount: Int,
+        val openingTemplates: List<UUID>,
     ) {
         fun overview() = LibraryBackupOverview(
             chats.size, chats.count { it.archived }, savedCardCount, hasSavedRoles, generationPresetCount, savedWorldBookCount,
-            quickPhraseCount,
+            quickPhraseCount, openingTemplates.size,
         )
     }
 
@@ -94,20 +103,24 @@ object ChatLibrary {
         savedWorldBooks: List<SavedWorldBook> = emptyList(),
         quickPhrases: List<QuickPhrase> = emptyList(),
         favoriteCardPositions: Set<Int> = emptySet(),
+        openingTemplateIds: List<UUID> = emptyList(),
+        openingTemplateAt: suspend (UUID) -> OpeningTemplate = { error("Missing opening template") },
         backupAt: suspend (Int) -> ChatBackup,
     ) {
         ZipOutputStream(destination).use { zip ->
             require(chats.size <= MAX_CHATS && savedCardCount in 0..MAX_SAVED_CARDS)
             require(favoriteCardPositions.all { it in 0 until savedCardCount })
+            require(openingTemplateIds.size <= MAX_OPENING_TEMPLATES && openingTemplateIds.toSet().size == openingTemplateIds.size)
             validateBranchLinks(chats)
             require(chats.isNotEmpty() || savedCardCount > 0 || userRoleLibrary.roles.isNotEmpty() ||
-                generationPresets.isNotEmpty() || savedWorldBooks.isNotEmpty() || quickPhrases.isNotEmpty())
+                generationPresets.isNotEmpty() || savedWorldBooks.isNotEmpty() || quickPhrases.isNotEmpty() || openingTemplateIds.isNotEmpty())
             val roleData = if (userRoleLibrary.roles.isEmpty()) null
             else encodeUserRoles(SavedListSnapshot(userRoleLibrary.entries()))
             val presetData = if (generationPresets.isEmpty()) null else encodeGenerationPresets(SavedListSnapshot(generationPresets))
             val bookData = if (savedWorldBooks.isEmpty()) null else encodeSavedWorldBooks(SavedListSnapshot(savedWorldBooks))
             val phraseData = if (quickPhrases.isEmpty()) null else encodeQuickPhrases(SavedListSnapshot(quickPhrases))
             val version = when {
+                openingTemplateIds.isNotEmpty() -> TEMPLATES_VERSION
                 chats.any { it.group != null } -> GROUPS_VERSION
                 chats.any { it.branchSourceIndex != null } -> BRANCHES_VERSION
                 phraseData != null -> 6
@@ -139,6 +152,7 @@ object ChatLibrary {
             if (presetData != null) index.put("generationPresets", generationPresets.size)
             if (bookData != null) index.put("savedWorldBooks", savedWorldBooks.size)
             if (phraseData != null) index.put("quickPhrases", quickPhrases.size)
+            if (openingTemplateIds.isNotEmpty()) index.put("openingTemplates", JSONArray(openingTemplateIds.map(UUID::toString)))
             if (version >= 4 && roleData != null) index.put("savedRoles", true)
             val indexBytes = index.toString().encodeToByteArray(throwOnInvalidSequence = true)
             require(indexBytes.size <= MAX_INDEX_BYTES)
@@ -186,6 +200,12 @@ object ChatLibrary {
                 zip.write(phraseData)
                 zip.closeEntry()
             }
+            zip.setLevel(Deflater.NO_COMPRESSION)
+            for (id in openingTemplateIds) {
+                zip.putNextEntry(ZipEntry(templateEntry(id)))
+                writeOpeningTemplate(DataOutputStream(entryOutput), openingTemplateAt(id))
+                zip.closeEntry()
+            }
         }
     }
 
@@ -195,6 +215,7 @@ object ChatLibrary {
         restoreCard: suspend (ByteArray, Boolean) -> Unit = { _, _ -> error("Saved cards are unsupported") },
         expectedOverview: LibraryBackupOverview? = null,
         verifySourceEnd: Boolean = false,
+        restoreTemplate: suspend (UUID, OpeningTemplate) -> Unit = { _, _ -> error("Opening templates are unsupported") },
         restore: suspend (Int, LibraryChat, ChatBackup) -> Unit,
     ): RestoredLibrary =
         ZipInputStream(source).use { zip ->
@@ -205,7 +226,7 @@ object ChatLibrary {
             index.chats.forEachIndexed { position, chat ->
                 val entry = requireNotNull(zip.nextEntry)
                 require(entry.name == chatEntry(position) && entry.size in -1L..MAX_CHAT_ZIP_BYTES.toLong())
-                val input = ChatEntryInput(zip)
+                val input = EntryInput(zip, MAX_CHAT_ZIP_BYTES)
                 val backup = ChatBackups.read(input)
                 // The inner ZIP reader can stop at its central directory. Read the
                 // rest of the outer entry to enforce the limit and check its CRC.
@@ -239,6 +260,15 @@ object ChatLibrary {
                 require(entry.name == QUICK_PHRASES && entry.size in -1L..MAX_SAVED_LIST_BYTES.toLong())
                 readQuickPhrases(zip).entries.also { require(it.size == index.quickPhraseCount) }
             } else emptyList()
+            for (id in index.openingTemplates) {
+                val entry = requireNotNull(zip.nextEntry)
+                require(entry.name == templateEntry(id) && entry.size in -1L..MAX_TEMPLATE_BYTES.toLong())
+                val input = EntryInput(zip, MAX_TEMPLATE_BYTES)
+                val template = readOpeningTemplate(DataInputStream(input))
+                // Finish the enclosing entry before passing verified data to the caller.
+                while (input.read(buffer) != -1) Unit
+                restoreTemplate(id, template)
+            }
             require(zip.nextEntry == null)
             // ZIP parsing can finish before the last encrypted segment has been read.
             if (verifySourceEnd) while (source.read(buffer) != -1) Unit
@@ -253,7 +283,7 @@ object ChatLibrary {
         val savedCardCount = when (version) {
             1 -> 0
             2 -> (index.get("savedCards") as Int).also { require(it in 1..MAX_SAVED_CARDS) }
-            in 3..GROUPS_VERSION -> if (index.has("savedCards")) {
+            in 3..TEMPLATES_VERSION -> if (index.has("savedCards")) {
                 (index.get("savedCards") as Int).also { require(it in 1..MAX_SAVED_CARDS) }
             } else 0
             else -> error("Unsupported library backup version")
@@ -279,9 +309,20 @@ object ChatLibrary {
         val phraseCount = if (version == 6 || version > 6 && index.has("quickPhrases")) {
             (index.get("quickPhrases") as Int).also { require(it > 0) }
         } else 0
+        val templates = if (version == TEMPLATES_VERSION) {
+            val ids = index.getJSONArray("openingTemplates")
+            require(ids.length() in 1..MAX_OPENING_TEMPLATES)
+            buildSet {
+                repeat(ids.length()) { position ->
+                    val value = ids.get(position) as String
+                    val id = UUID.fromString(value)
+                    require(id.toString() == value && add(id))
+                }
+            }.toList()
+        } else emptyList()
         val chats = index.getJSONArray("chats")
         require(chats.length() <= MAX_CHATS &&
-            (chats.length() > 0 || savedCardCount > 0 || hasSavedRoles || presetCount > 0 || bookCount > 0 || phraseCount > 0))
+            (chats.length() > 0 || savedCardCount > 0 || hasSavedRoles || presetCount > 0 || bookCount > 0 || phraseCount > 0 || templates.isNotEmpty()))
         val metadata = List(chats.length()) { position ->
             val chat = chats.getJSONObject(position)
             val timestamp = chat.getLong("updatedAt")
@@ -302,7 +343,7 @@ object ChatLibrary {
         if (version == BRANCHES_VERSION) require(metadata.any { it.branchSourceIndex != null })
         if (version == GROUPS_VERSION) require(metadata.any { it.group != null })
         validateBranchLinks(metadata)
-        return Index(metadata, savedCardCount, favoriteCardPositions, hasSavedRoles, presetCount, bookCount, phraseCount)
+        return Index(metadata, savedCardCount, favoriteCardPositions, hasSavedRoles, presetCount, bookCount, phraseCount, templates)
     }
 
     private fun validateBranchLinks(chats: List<LibraryChat>) {
@@ -323,9 +364,9 @@ object ChatLibrary {
 
     private fun chatEntry(position: Int): String = "chats/" + (position + 1) + ".zip"
     private fun cardEntry(position: Int): String = "cards/" + (position + 1) + ".card"
+    private fun templateEntry(id: UUID) = "opening-templates/$id.template"
 
-    private class ChatEntryInput(private val zip: ZipInputStream) : InputStream() {
-        private var remaining = MAX_CHAT_ZIP_BYTES
+    private class EntryInput(private val zip: ZipInputStream, private var remaining: Int) : InputStream() {
 
         override fun read(): Int = zip.read().also { if (it >= 0) consume(1) }
 

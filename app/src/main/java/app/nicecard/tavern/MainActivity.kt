@@ -858,6 +858,7 @@ private fun Tavern(
                 presetMerge = stringResource(R.string.restore_library_preset_merge),
                 savedWorldBooks = stringResource(R.string.saved_world_books),
                 quickPhrases = stringResource(R.string.quick_phrases),
+                openingTemplates = stringResource(R.string.opening_templates),
                 bookMerge = stringResource(R.string.restore_library_world_book_merge),
                 skippedFiles = stringResource(R.string.sillytavern_archive_skipped),
                 images = stringResource(R.string.sillytavern_archive_images),
@@ -1170,7 +1171,8 @@ private fun HomeScreen(
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) { Text(stringResource(R.string.local_backup_title)) }
                 if (state.hasSavedCharacters || state.savedUserRoles.isNotEmpty() ||
-                    state.hasSavedGenerationPresets || state.hasSavedWorldBooks || state.savedQuickPhrases.isNotEmpty()
+                    state.hasSavedGenerationPresets || state.hasSavedWorldBooks || state.savedQuickPhrases.isNotEmpty() ||
+                    state.hasSavedOpeningTemplates
                 ) {
                     TextButton(onClick = { exportLibrary(null, false) }, enabled = interactive, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.export_library))

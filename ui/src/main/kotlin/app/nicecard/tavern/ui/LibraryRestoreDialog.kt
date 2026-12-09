@@ -39,6 +39,7 @@ internal data class LibraryRestoreLabels(
     val presetMerge: String,
     val savedWorldBooks: String,
     val quickPhrases: String,
+    val openingTemplates: String,
     val bookMerge: String,
     val chatCopies: String,
     val restoring: String,
@@ -124,6 +125,7 @@ internal fun LibraryRestoreDialog(
                         Text(labels.bookMerge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (overview.quickPhraseCount > 0) RestoreCount(labels.quickPhrases, overview.quickPhraseCount)
+                    if (overview.openingTemplateCount > 0) RestoreCount(labels.openingTemplates, overview.openingTemplateCount)
                     if (overview.chatCount > 0) {
                         Text(labels.chatCopies, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

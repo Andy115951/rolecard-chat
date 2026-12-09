@@ -179,6 +179,7 @@ internal data class TavernState(
     val characterLibraryRevision: Int = 0,
     val cardImport: CardImportStatus? = null,
     val hasSavedCharacters: Boolean = false,
+    val hasSavedOpeningTemplates: Boolean = false,
     val hasSavedGenerationPresets: Boolean = false,
     val hasSavedWorldBooks: Boolean = false,
     val defaultWorldBook: SavedWorldBook? = null,
@@ -276,6 +277,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     Triple(conversations, savedCharacters.ids().isNotEmpty(), storage.chatsWithDrafts(conversations))
                 }
                 mutable.update { it.copy(conversations = conversations, hasSavedCharacters = hasSavedCharacters, draftChats = draftChats) }
+                try {
+                    refreshOpeningTemplateAvailability()
+                } catch (failure: Exception) {
+                    if (failure is CancellationException) throw failure
+                    setError(R.string.error_opening_templates)
+                }
                 try {
                     val roles = withContext(Dispatchers.IO) { savedUserRoles.load() }
                     mutable.update { it.copy(userRoleLibrary = roles) }
@@ -616,13 +623,21 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 val setup = chat.toBackup(readCardBytes(chat.conversation), included = emptyList())
                 storage.openingTemplates.save(name, setup, chat.conversation.modelOverride)
             }
-            mutable.update { it.copy(notice = R.string.opening_template_saved) }
+            mutable.update { it.copy(hasSavedOpeningTemplates = true, notice = R.string.opening_template_saved) }
         }
     }
 
     suspend fun listOpeningTemplates() = withContext(Dispatchers.IO) { storage.openingTemplates.list() }
 
-    suspend fun removeOpeningTemplate(id: UUID) = withContext(Dispatchers.IO) { storage.openingTemplates.remove(id) }
+    suspend fun removeOpeningTemplate(id: UUID) {
+        withContext(Dispatchers.IO) { storage.openingTemplates.remove(id) }
+        refreshOpeningTemplateAvailability()
+    }
+
+    private suspend fun refreshOpeningTemplateAvailability() {
+        val hasTemplates = listOpeningTemplates().isNotEmpty()
+        mutable.update { it.copy(hasSavedOpeningTemplates = hasTemplates) }
+    }
 
     fun startFromOpeningTemplate(id: UUID, onOpened: () -> Unit) = work(R.string.error_open_opening_template) {
         val (template, card) = withContext(Dispatchers.IO) {
@@ -1015,6 +1030,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             if (preview.overview.generationPresetCount > 0) loadGenerationPresets()
             if (preview.overview.savedWorldBookCount > 0) loadSavedWorldBooks()
             if (preview.overview.quickPhraseCount > 0) loadQuickPhrases()
+            if (preview.overview.openingTemplateCount > 0) refreshOpeningTemplateAvailability()
             val (hasSavedCharacters, roles) = withContext(Dispatchers.IO) {
                 savedCharacters.ids().isNotEmpty() to savedUserRoles.load()
             }

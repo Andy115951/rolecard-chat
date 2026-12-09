@@ -223,6 +223,7 @@ internal data class DesktopState(
     val characterLibraryRevision: Int = 0,
     val cardImport: CardImportStatus? = null,
     val hasSavedCharacters: Boolean = false,
+    val hasSavedOpeningTemplates: Boolean = false,
     val hasSavedGenerationPresets: Boolean = false,
     val hasSavedWorldBooks: Boolean = false,
     val defaultWorldBook: SavedWorldBook? = null,
@@ -307,6 +308,12 @@ internal class DesktopTavern(
                     Triple(sessions, storage.savedCharacters.ids().isNotEmpty(), storage.chatsWithDrafts(sessions))
                 }
                 state.update { it.copy(sessions = sessions, hasSavedCharacters = saved, draftChats = draftChats) }
+                try {
+                    refreshOpeningTemplateAvailability()
+                } catch (failure: Exception) {
+                    if (failure is CancellationException) throw failure
+                    feedback(tr("Couldn’t load opening templates.", "无法读取开局模板。"))
+                }
                 try {
                     val roles = withContext(Dispatchers.IO) { storage.savedUserRoles.load() }
                     state.update { it.copy(userRoleLibrary = roles) }
@@ -711,13 +718,21 @@ internal class DesktopTavern(
             withContext(Dispatchers.IO) {
                 storage.openingTemplates.save(name, source.backup, source.modelOverride)
             }
-            state.update { it.copy(fileNotice = tr("Opening template saved.", "开局模板已保存。")) }
+            state.update { it.copy(hasSavedOpeningTemplates = true, fileNotice = tr("Opening template saved.", "开局模板已保存。")) }
         }
     }
 
     suspend fun listOpeningTemplates() = withContext(Dispatchers.IO) { storage.openingTemplates.list() }
 
-    suspend fun removeOpeningTemplate(id: UUID) = withContext(Dispatchers.IO) { storage.openingTemplates.remove(id) }
+    suspend fun removeOpeningTemplate(id: UUID) {
+        withContext(Dispatchers.IO) { storage.openingTemplates.remove(id) }
+        refreshOpeningTemplateAvailability()
+    }
+
+    private suspend fun refreshOpeningTemplateAvailability() {
+        val hasTemplates = listOpeningTemplates().isNotEmpty()
+        state.update { it.copy(hasSavedOpeningTemplates = hasTemplates) }
+    }
 
     fun startFromOpeningTemplate(id: UUID, onOpened: () -> Unit) = work(openingTemplateStartError()) {
         if (!drafts.flush()) return@work
@@ -1074,6 +1089,7 @@ internal class DesktopTavern(
             if (preview.overview.generationPresetCount > 0) loadGenerationPresets()
             if (preview.overview.savedWorldBookCount > 0) loadSavedWorldBooks()
             if (preview.overview.quickPhraseCount > 0) loadQuickPhrases()
+            if (preview.overview.openingTemplateCount > 0) refreshOpeningTemplateAvailability()
             val (hasSavedCharacters, roles) = withContext(Dispatchers.IO) {
                 storage.savedCharacters.ids().isNotEmpty() to storage.savedUserRoles.load()
             }

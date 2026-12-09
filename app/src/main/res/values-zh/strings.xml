@@ -845,7 +845,7 @@
     <string name="library_restore_background">在后台恢复</string>
     <string name="library_restore_review">查看恢复失败原因</string>
     <string name="library_restore_retry">重试备份恢复</string>
-    <string name="library_restore_progress">已处理 %1$d / %2$d 项会话和角色卡</string>
+    <string name="library_restore_progress">已处理 %1$d / %2$d 项</string>
     <string name="library_restore_cancelling">正在取消…</string>
     <string name="library_restore_saving">正在写入资料库…</string>
     <string name="library_restore_cancelled">已取消，可以重试。</string>
