@@ -247,6 +247,8 @@ import app.nicecard.tavern.ui.ReplyCharacterBar
 import app.nicecard.tavern.ui.SavedReplyCharacterControls
 import app.nicecard.tavern.ui.HistoricalSpeakerControls
 import app.nicecard.tavern.ui.EditChatLabelDialog
+import app.nicecard.tavern.ui.OpeningTemplateLabels
+import app.nicecard.tavern.ui.OpeningTemplatesDialog
 import app.nicecard.tavern.ui.SavedConnections
 import app.nicecard.tavern.ui.WorldInfoDialog
 import app.nicecard.tavern.ui.SavedWorldBookControls
@@ -1065,6 +1067,7 @@ private fun HomeScreen(
     val groupLabels = chatGroupLabels()
     var characterLibraryOpen by rememberSaveable { mutableStateOf(false) }
     var newGroupOpen by rememberSaveable { mutableStateOf(false) }
+    var templatesOpen by rememberSaveable { mutableStateOf(false) }
     val showNewGroup = {
         tavern.chooseGroupOpeningSettings(null)
         newGroupOpen = true
@@ -1147,6 +1150,11 @@ private fun HomeScreen(
                     tavern::startPlainChat, showNewGroup, createCharacter, pickCard, pickHistory, enabled = interactive,
                     characters = characters,
                 )
+                TextButton(
+                    onClick = { templatesOpen = true },
+                    enabled = interactive,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(stringResource(R.string.opening_templates)) }
                 if (state.hasSavedCharacters || state.savedUserRoles.isNotEmpty() ||
                     state.hasSavedGenerationPresets || state.hasSavedWorldBooks || state.savedQuickPhrases.isNotEmpty()
                 ) {
@@ -1190,6 +1198,7 @@ private fun HomeScreen(
                         enabled = interactive,
                         actions = buildList {
                             add(ConversationMenuAction(groupChat, showNewGroup))
+                            add(ConversationMenuAction(stringResource(R.string.opening_templates)) { templatesOpen = true })
                             add(ConversationMenuAction(create, createCharacter))
                             add(ConversationMenuAction(importCharacter, pickCard))
                             add(ConversationMenuAction(importChat, pickHistory))
@@ -1382,6 +1391,26 @@ private fun HomeScreen(
             close = { libraryExportOpen = false },
         )
     }
+    val templateContext = LocalContext.current
+    if (templatesOpen) OpeningTemplatesDialog(
+        labels = OpeningTemplateLabels(
+            title = stringResource(R.string.opening_templates),
+            empty = stringResource(R.string.opening_templates_empty),
+            close = stringResource(R.string.close_models),
+            start = { name -> templateContext.getString(R.string.opening_template_start, name) },
+            remove = stringResource(R.string.opening_template_remove_action),
+            removeTitle = stringResource(R.string.opening_template_remove),
+            removeMessage = stringResource(R.string.opening_template_remove_message),
+            loadError = stringResource(R.string.error_opening_templates),
+            removeError = stringResource(R.string.error_remove_opening_template),
+        ),
+        busy = state.working,
+        launchError = state.error?.takeIf { it == R.string.error_open_opening_template }?.let { stringResource(it) },
+        load = tavern::listOpeningTemplates,
+        remove = tavern::removeOpeningTemplate,
+        start = { id -> tavern.startFromOpeningTemplate(id) { templatesOpen = false } },
+        close = { templatesOpen = false },
+    )
     if (newGroupOpen) {
         val context = LocalContext.current
         NewGroupChatDialog(
@@ -1799,6 +1828,7 @@ private fun ConversationScreen(
     }
     var managingReplyVersions by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var renaming by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var savingTemplate by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var editingRole by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var continueCharacter by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var selectReplyCharacter by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
@@ -2074,6 +2104,7 @@ private fun ConversationScreen(
                             ChatOption.Generation -> { focus.clearFocus(); generationHistoryFirst = false }
                             ChatOption.TokenUsage -> { focus.clearFocus(); tokenUsageOpen = true }
                             ChatOption.StartFresh -> { focus.clearFocus(); tavern.startFreshWithSettings() }
+                            ChatOption.SaveOpeningTemplate -> { focus.clearFocus(); savingTemplate = true }
                             ChatOption.RequestPreview -> { focus.clearFocus(); requestPreviewOpen = true }
                             ChatOption.WorldInfo -> { focus.clearFocus(); worldInfoOpen = true }
                             ChatOption.ExportBackup -> export(ChatExportFormat.Backup, options, includeDraft)
@@ -3099,6 +3130,16 @@ private fun ConversationScreen(
             )
         },
     )
+    if (savingTemplate) EditChatLabelDialog(
+        initialValue = "",
+        heading = stringResource(R.string.save_opening_template),
+        fieldLabel = stringResource(R.string.opening_template_name),
+        saveLabel = stringResource(R.string.reading_save),
+        dismissLabel = stringResource(R.string.cancel),
+        hint = stringResource(R.string.opening_template_hint),
+        onDismiss = { savingTemplate = false },
+        onSave = { name -> if (tavern.saveOpeningTemplate(name) != null) savingTemplate = false },
+    )
     if (renaming) RenameChatDialog(
         title = chat.conversation.title,
         dismiss = { renaming = false },
@@ -3357,6 +3398,7 @@ private fun chatOptionLabel(option: ChatOption, conversation: Conversation): Int
     ChatOption.Generation -> R.string.generation_settings
     ChatOption.TokenUsage -> R.string.token_usage
     ChatOption.StartFresh -> R.string.start_fresh_with_settings
+    ChatOption.SaveOpeningTemplate -> R.string.save_opening_template
     ChatOption.RequestPreview -> R.string.request_preview
     ChatOption.WorldInfo -> R.string.world_info
     ChatOption.ExportBackup -> R.string.export_backup

@@ -958,4 +958,18 @@
     <string name="reading_sample">Rain tapped on the window. The lighthouse was still lit, so the traveler decided to wait until the tide fell before walking back along the pier.</string>
     <string name="reading_save">Save</string>
     <string name="reading_save_error">Couldn’t save reading settings. Try again.</string>
+    <string name="opening_templates">Opening templates</string>
+    <string name="save_opening_template">Save as opening template</string>
+    <string name="opening_template_name">Template name</string>
+    <string name="opening_template_hint">Reuse this chat’s setup when starting another story.</string>
+    <string name="opening_template_saved">Opening template saved.</string>
+    <string name="opening_templates_empty">Save a template from a chat’s settings to see it here.</string>
+    <string name="opening_template_start">Use %1$s</string>
+    <string name="opening_template_remove">Remove template?</string>
+    <string name="opening_template_remove_message">Chats created from this template will still be available.</string>
+    <string name="error_opening_templates">Couldn’t load opening templates.</string>
+    <string name="error_save_opening_template">Couldn’t save the opening template.</string>
+    <string name="error_open_opening_template">Couldn’t start a chat from this template.</string>
+    <string name="error_remove_opening_template">Couldn’t remove the opening template.</string>
+    <string name="opening_template_remove_action">Remove</string>
 </resources>

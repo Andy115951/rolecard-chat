@@ -277,6 +277,8 @@ import app.nicecard.tavern.ui.ModelCatalogPicker
 import app.nicecard.tavern.ui.rememberConnectionFormValidation
 import app.nicecard.tavern.ui.rememberChatMessageMatches
 import app.nicecard.tavern.ui.EditChatLabelDialog
+import app.nicecard.tavern.ui.OpeningTemplateLabels
+import app.nicecard.tavern.ui.OpeningTemplatesDialog
 import app.nicecard.tavern.ui.SavedConnections
 import app.nicecard.tavern.ui.WorldInfoDialog
 import app.nicecard.tavern.ui.SavedWorldBookControls
@@ -556,7 +558,9 @@ private fun TavernWindow(
         archivedOnly = false
     }
     val startChat: () -> Unit = { showNewChat(); tavern.newChat() }
+    var templatesOpen by remember { mutableStateOf(false) }
     val listActions = buildList {
+        add(ConversationMenuAction(tr("Opening templates", "开局模板")) { templatesOpen = true })
         add(ConversationMenuAction(tr("New group chat", "新建群聊")) {
             tavern.chooseGroupOpeningSettings(null)
             newGroupOpen = true
@@ -986,6 +990,30 @@ private fun TavernWindow(
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
+    if (templatesOpen) OpeningTemplatesDialog(
+        labels = OpeningTemplateLabels(
+            title = tr("Opening templates", "开局模板"),
+            empty = tr("Save a template from a chat’s settings to see it here.", "在会话设置中保存开局模板后，可在这里使用。"),
+            close = tr("Close", "关闭"),
+            start = { name -> tr("Use $name", "使用「${name}」") },
+            remove = tr("Remove", "移除"),
+            removeTitle = tr("Remove template?", "移除模板？"),
+            removeMessage = tr("Chats created from this template will still be available.", "用这个模板创建的会话可以继续使用。"),
+            loadError = tr("Couldn’t load opening templates.", "无法读取开局模板。"),
+            removeError = tr("Couldn’t remove the opening template.", "无法移除开局模板。"),
+        ),
+        busy = state.busy,
+        launchError = state.feedback?.takeIf { it == openingTemplateStartError() },
+        load = tavern::listOpeningTemplates,
+        remove = tavern::removeOpeningTemplate,
+        start = { id ->
+            tavern.startFromOpeningTemplate(id) {
+                templatesOpen = false
+                showNewChat()
+            }
+        },
+        close = { templatesOpen = false },
+    )
     if (newGroupOpen) NewGroupChatDialog(
         labels = NewGroupChatLabels(
             title = tr("New group chat", "新建群聊"),
@@ -1474,6 +1502,7 @@ private fun ColumnScope.ChatPane(
     var branchingMessage by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var managingReplyVersions by remember(active.summary.id) { mutableStateOf(false) }
     var renaming by remember(active.summary.id) { mutableStateOf(false) }
+    var savingTemplate by remember(active.summary.id) { mutableStateOf(false) }
     var editingRole by remember(active.summary.id) { mutableStateOf(false) }
     var continueCharacter by remember(active.summary.id) { mutableStateOf(false) }
     var selectReplyCharacter by remember(active.summary.id) { mutableStateOf(false) }
@@ -1726,6 +1755,7 @@ private fun ColumnScope.ChatPane(
                         ChatOption.Generation -> { focus.clearFocus(); generationHistoryFirst = false }
                         ChatOption.TokenUsage -> { focus.clearFocus(); tokenUsageOpen = true }
                         ChatOption.StartFresh -> { focus.clearFocus(); tavern.startFreshWithSettings() }
+                        ChatOption.SaveOpeningTemplate -> { focus.clearFocus(); savingTemplate = true }
                         ChatOption.RequestPreview -> { focus.clearFocus(); requestPreviewOpen = true }
                         ChatOption.WorldInfo -> { focus.clearFocus(); worldInfoOpen = true }
                         ChatOption.ToggleArchive -> tavern.setArchived(!active.summary.isArchived)
@@ -2810,6 +2840,16 @@ private fun ColumnScope.ChatPane(
             )
         },
     )
+    if (savingTemplate) EditChatLabelDialog(
+        initialValue = "",
+        heading = tr("Save as opening template", "保存为开局模板"),
+        fieldLabel = tr("Template name", "模板名称"),
+        saveLabel = tr("Save", "保存"),
+        dismissLabel = tr("Cancel", "取消"),
+        hint = tr("Reuse this chat’s setup when starting another story.", "保存这套会话设置，下次开聊时复用。"),
+        onDismiss = { savingTemplate = false },
+        onSave = { name -> if (tavern.saveOpeningTemplate(name) != null) savingTemplate = false },
+    )
     if (renaming) RenameChatDialog(
         title = active.summary.title,
         dismiss = { renaming = false },
@@ -3548,6 +3588,7 @@ private fun chatOptionLabel(option: ChatOption, session: SessionSummary): String
     ChatOption.Generation -> tr("Generation settings", "生成设置")
     ChatOption.TokenUsage -> tr("Token usage", "Token 用量")
     ChatOption.StartFresh -> tr("New chat with these settings", "按当前设置新聊")
+    ChatOption.SaveOpeningTemplate -> tr("Save as opening template", "保存为开局模板")
     ChatOption.RequestPreview -> tr("Request preview", "请求预览")
     ChatOption.WorldInfo -> tr("World info", "世界书")
     ChatOption.ExportBackup -> tr("Export chat backup", "导出聊天备份")

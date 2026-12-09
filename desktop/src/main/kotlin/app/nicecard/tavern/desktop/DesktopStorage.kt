@@ -27,6 +27,7 @@ import app.nicecard.tavern.SillyTavernExportOptions
 import app.nicecard.tavern.MessageSearchMatch
 import app.nicecard.tavern.SavedCharacterCards
 import app.nicecard.tavern.SavedGenerationPresets
+import app.nicecard.tavern.SavedOpeningTemplates
 import app.nicecard.tavern.SavedQuickPhrases
 import app.nicecard.tavern.SavedUserRoles
 import app.nicecard.tavern.UserRoleLibrary
@@ -108,6 +109,7 @@ internal data class DesktopSession(
 }
 
 internal class DesktopStorage(private val root: Path) {
+    val openingTemplates = SavedOpeningTemplates(root.resolve("opening-templates"))
     val savedGenerationPresets = SavedGenerationPresets(root.resolve("generation-presets.json"), ::publishedLibraries)
     val savedWorldBooks = SavedWorldBooks(root.resolve("world-books.json"), ::publishedLibraries)
     val savedQuickPhrases = SavedQuickPhrases(root.resolve("quick-phrases.json"), ::publishedLibraries)

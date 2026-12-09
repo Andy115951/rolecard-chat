@@ -12,6 +12,7 @@ import android.util.AtomicFile
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -588,19 +589,45 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 storage.commitDraft(chat.conversation.id, ChatDraft(chat.lastUserIndex, state.draft, images = state.draftImages))
                 chat.toBackup(readCardBytes(chat.conversation), included = emptyList()).freshSetup()
             }
-            val model = chat.conversation.modelOverride
-            val card = chat.card
-            if (card == null) {
-                openCreatedChat(backup, null, model)
-            } else {
-                prepareCharacterChat(
-                    CardImport(
-                        requireNotNull(backup.originalCard), card, UserRole(backup.userName, backup.userPersona),
-                        setup = backup, modelOverride = model,
-                    ),
-                    showPreview = false, inheritRole = true,
-                )
+            openFreshSetup(backup, chat.card, chat.conversation.modelOverride)
+        }
+    }
+
+    fun saveOpeningTemplate(name: String): Job? {
+        val chat = ui.value.active ?: return null
+        return work(R.string.error_save_opening_template) {
+            withContext(Dispatchers.IO) {
+                val setup = chat.toBackup(readCardBytes(chat.conversation), included = emptyList())
+                storage.openingTemplates.save(name, setup, chat.conversation.modelOverride)
             }
+            mutable.update { it.copy(notice = R.string.opening_template_saved) }
+        }
+    }
+
+    suspend fun listOpeningTemplates() = withContext(Dispatchers.IO) { storage.openingTemplates.list() }
+
+    suspend fun removeOpeningTemplate(id: UUID) = withContext(Dispatchers.IO) { storage.openingTemplates.remove(id) }
+
+    fun startFromOpeningTemplate(id: UUID, onOpened: () -> Unit) = work(R.string.error_open_opening_template) {
+        val (template, card) = withContext(Dispatchers.IO) {
+            val template = storage.openingTemplates.read(id)
+            template to template.setup.originalCard?.let(CharacterCards::read)
+        }
+        openFreshSetup(template.setup, card, template.modelOverride)
+        onOpened()
+    }
+
+    private suspend fun openFreshSetup(backup: ChatBackup, card: CharacterCard?, model: String?) {
+        if (card == null) {
+            openCreatedChat(backup, null, model)
+        } else {
+            prepareCharacterChat(
+                CardImport(
+                    requireNotNull(backup.originalCard), card, UserRole(backup.userName, backup.userPersona),
+                    setup = backup, modelOverride = model,
+                ),
+                showPreview = false, inheritRole = true,
+            )
         }
     }
 

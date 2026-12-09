@@ -694,19 +694,45 @@ internal class DesktopTavern(
         val source = state.value.active ?: return null
         return work(startFreshError()) {
             if (!drafts.flush()) return@work
-            val backup = source.backup.freshSetup()
-            val card = source.card
-            if (card == null) {
-                openNew(withContext(Dispatchers.IO) { storage.create(backup, modelOverride = source.modelOverride) })
-            } else {
-                prepareCharacterChat(
-                    CardSelection(
-                        requireNotNull(backup.originalCard), card, UserRole(backup.userName, backup.userPersona),
-                        setup = backup, modelOverride = source.modelOverride,
-                    ),
-                    showCompatibility = false, inheritRole = true,
-                )
+            openFreshSetup(source.backup.freshSetup(), source.card, source.modelOverride)
+        }
+    }
+
+    fun saveOpeningTemplate(name: String): Job? {
+        val source = state.value.active ?: return null
+        return work(tr("Couldn’t save the opening template.", "无法保存开局模板。")) {
+            withContext(Dispatchers.IO) {
+                storage.openingTemplates.save(name, source.backup, source.modelOverride)
             }
+            state.update { it.copy(fileNotice = tr("Opening template saved.", "开局模板已保存。")) }
+        }
+    }
+
+    suspend fun listOpeningTemplates() = withContext(Dispatchers.IO) { storage.openingTemplates.list() }
+
+    suspend fun removeOpeningTemplate(id: UUID) = withContext(Dispatchers.IO) { storage.openingTemplates.remove(id) }
+
+    fun startFromOpeningTemplate(id: UUID, onOpened: () -> Unit) = work(openingTemplateStartError()) {
+        if (!drafts.flush()) return@work
+        val (template, card) = withContext(Dispatchers.IO) {
+            val template = storage.openingTemplates.read(id)
+            template to template.setup.originalCard?.let(CharacterCards::read)
+        }
+        openFreshSetup(template.setup, card, template.modelOverride)
+        onOpened()
+    }
+
+    private suspend fun openFreshSetup(backup: ChatBackup, card: CharacterCard?, model: String?) {
+        if (card == null) {
+            openNew(withContext(Dispatchers.IO) { storage.create(backup, modelOverride = model) })
+        } else {
+            prepareCharacterChat(
+                CardSelection(
+                    requireNotNull(backup.originalCard), card, UserRole(backup.userName, backup.userPersona),
+                    setup = backup, modelOverride = model,
+                ),
+                showCompatibility = false, inheritRole = true,
+            )
         }
     }
 
@@ -2416,6 +2442,8 @@ internal class DesktopTavern(
         }
     }
 }
+
+internal fun openingTemplateStartError() = tr("Couldn’t start a chat from this template.", "无法从此模板开聊。")
 
 internal fun replyRoundOrderError() = tr("Couldn’t save the speaking order.", "无法保存发言顺序。")
 

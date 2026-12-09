@@ -44,7 +44,7 @@ internal fun <T> readSavedList(
 
 private val numberedCopy = Regex(" \\(([2-9]|[1-9][0-9]+)\\)$")
 
-private fun numberedCopyName(name: String, suffix: String): String =
+internal fun numberedCopyName(name: String, suffix: String): String =
     cleanConversationTitle(name.take(MAX_CONVERSATION_TITLE_LENGTH - suffix.length)) + suffix
 
 internal fun <T, V> mergeNamedCopies(

@@ -697,6 +697,7 @@ internal class ChatStorage(private val context: Context) {
     private val restoredCardRoot = context.filesDir.toPath().resolve("restored-character-cards")
     @Volatile private var restoredCardFolders = emptyList<Path>()
     val savedCharacters = SavedCharacterCards(context.filesDir.toPath().resolve("saved-characters")) { restoredCardFolders }
+    val openingTemplates = SavedOpeningTemplates(context.filesDir.toPath().resolve("opening-templates"))
     val savedGenerationPresets = SavedGenerationPresets(context.filesDir.toPath().resolve("generation-presets.json")) { restoredCardFolders }
     val savedWorldBooks = SavedWorldBooks(context.filesDir.toPath().resolve("world-books.json")) { restoredCardFolders }
     val savedQuickPhrases = SavedQuickPhrases(context.filesDir.toPath().resolve("quick-phrases.json")) { restoredCardFolders }
