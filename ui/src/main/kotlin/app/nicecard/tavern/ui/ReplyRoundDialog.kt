@@ -47,7 +47,8 @@ import app.nicecard.tavern.ReplyRoundSpeaker
 internal data class ReplyRoundLabels(
     val title: String,
     val instructions: String,
-    val draftWillSend: String?,
+    val sendDraftAndStart: String?,
+    val keepDraft: String?,
     val originalCharacter: String,
     val confirm: (Int) -> String,
     val cancel: String,
@@ -131,11 +132,12 @@ internal fun ReplyRoundDialog(
     labels: ReplyRoundLabels,
     onDismiss: () -> Unit,
     onSave: (List<String>) -> Unit,
-    onConfirm: (List<String>) -> Unit,
+    onConfirm: (List<String>, Boolean) -> Unit,
 ) {
     val available = remember(speakers) { speakers.associateBy(ReplyRoundSpeaker::key) }
     val saved = initialOrder.filter { it in available }.takeIf { it.size >= 2 }.orEmpty()
     var selectedKeys by rememberSaveable { mutableStateOf(ArrayList(saved)) }
+    var keepDraft by rememberSaveable { mutableStateOf(false) }
     val selected = selectedKeys.filter { it in available }
     val displayed = selected.map(available::getValue) + speakers.filter { it.key !in selected }
     val canSave = selected != saved && (selected.isEmpty() || selected.size >= 2)
@@ -157,8 +159,25 @@ internal fun ReplyRoundDialog(
                 LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 360.dp)) {
                     item {
                         Text(labels.instructions, style = MaterialTheme.typography.bodyMedium)
-                        val hint = if (canStart) labels.draftWillSend else labels.noMessage
-                        hint?.let { Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium) }
+                        if (!canStart) Text(
+                            labels.noMessage,
+                            Modifier.padding(top = 4.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    labels.keepDraft?.let { label ->
+                        item {
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                    .toggleable(keepDraft, enabled = !busy, role = Role.Checkbox, onValueChange = { keepDraft = it })
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Checkbox(keepDraft, onCheckedChange = null, enabled = !busy)
+                                Text(label)
+                            }
+                        }
                     }
                     itemsIndexed(displayed, key = { _, speaker -> speaker.key }) { index, speaker ->
                         val checked = index < selected.size
@@ -224,10 +243,10 @@ internal fun ReplyRoundDialog(
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(if (selected.isEmpty() && saved.isNotEmpty()) labels.removeSaved else labels.save) }
                     Button(
-                        onClick = { onConfirm(selected) },
+                        onClick = { onConfirm(selected, keepDraft) },
                         enabled = !busy && canStart && selected.size >= 2,
                         modifier = Modifier.heightIn(min = 48.dp),
-                    ) { Text(labels.confirm(selected.size)) }
+                    ) { Text(labels.sendDraftAndStart.takeUnless { keepDraft } ?: labels.confirm(selected.size)) }
                 }
             }
         }

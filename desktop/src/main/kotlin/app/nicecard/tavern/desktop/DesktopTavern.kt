@@ -1998,12 +1998,12 @@ internal class DesktopTavern(
         return session.prompt().preview(turns, snapshot.draft, speaker, action, snapshot.connection, snapshot.draftImages)
     }
 
-    fun replyRound(chatId: UUID, orderedKeys: List<String>) {
+    fun replyRound(chatId: UUID, orderedKeys: List<String>, keepDraft: Boolean = false) {
         val before = state.value
         val chat = before.active?.takeIf { it.summary.id == chatId } ?: return
         val speakers = chooseReplyRound(replyRoundOptions(chat.card, chat.savedReplyCharacters), orderedKeys) ?: return
         val action = when {
-            before.hasDraft -> ReplyAction.Send
+            !keepDraft && before.hasDraft -> ReplyAction.Send
             ChatPreviewAction.Next in chatPreviewActions(chat.backup.turns, "") -> ReplyAction.Next
             else -> ReplyAction.Retry
         }

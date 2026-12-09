@@ -685,7 +685,8 @@
     <string name="error_group_duplicate_speakers">选中的两张角色卡设定相同，请只选其中一张。</string>
     <string name="error_group_speaker_capacity">所选角色的设定超过单个会话的容量，请减少选择。</string>
     <string name="reply_round_instructions">至少选择两位角色。开始发言后，每位角色会请求模型一次。</string>
-    <string name="reply_round_send_draft">开始后会先发送当前草稿。</string>
+    <string name="reply_round_send_draft">发送草稿并开始</string>
+    <string name="reply_round_keep_draft">保留草稿并接着聊</string>
     <string name="reply_round_original_character">会话原角色</string>
     <string name="resume_reply_round">继续本轮发言</string>
     <string name="reply_round_remaining">接下来由 %1$s 发言</string>

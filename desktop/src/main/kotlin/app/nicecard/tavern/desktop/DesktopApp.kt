@@ -2533,9 +2533,10 @@ private fun ColumnScope.ChatPane(
                 "Choose at least two characters. Starting a round sends one model request per character.",
                 "至少选择两位角色。开始发言后，每位角色会请求模型一次。",
             ),
-            draftWillSend = if (state.hasDraft) tr(
-                "Your draft will be sent before they reply.", "开始后会先发送当前草稿。",
-            ) else null,
+            sendDraftAndStart = if (state.hasDraft) tr("Send draft and start", "发送草稿并开始") else null,
+            keepDraft = if (state.hasDraft &&
+                (ChatPreviewAction.Next in previewActions || ChatPreviewAction.Retry in previewActions)
+            ) tr("Keep draft and reply to chat", "保留草稿并接着聊") else null,
             originalCharacter = tr("Chat’s character", "会话原角色"),
             confirm = { tr("Start round ($it)", "开始发言（$it）") },
             cancel = tr("Cancel", "取消"),
@@ -2548,9 +2549,9 @@ private fun ColumnScope.ChatPane(
         ),
         onDismiss = { replyRoundOpen = false },
         onSave = { keys -> tavern.saveReplyRoundOrder(active.summary.id, keys) { replyRoundOpen = false } },
-        onConfirm = {
+        onConfirm = { keys, keepDraft ->
             replyRoundOpen = false
-            tavern.replyRound(active.summary.id, it)
+            tavern.replyRound(active.summary.id, keys, keepDraft = keepDraft)
         },
     )
     if (playerDraftOpen) EditMessageDialog(

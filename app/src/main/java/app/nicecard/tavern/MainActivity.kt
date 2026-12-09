@@ -2875,7 +2875,10 @@ private fun ConversationScreen(
         labels = ReplyRoundLabels(
             title = stringResource(R.string.reply_round),
             instructions = stringResource(R.string.reply_round_instructions),
-            draftWillSend = if (state.hasDraft) stringResource(R.string.reply_round_send_draft) else null,
+            sendDraftAndStart = if (state.hasDraft) stringResource(R.string.reply_round_send_draft) else null,
+            keepDraft = if (state.hasDraft &&
+                (ChatPreviewAction.Next in previewActions || ChatPreviewAction.Retry in previewActions)
+            ) stringResource(R.string.reply_round_keep_draft) else null,
             originalCharacter = stringResource(R.string.reply_round_original_character),
             confirm = { context.getString(R.string.reply_round_start, it) },
             cancel = stringResource(R.string.cancel),
@@ -2888,9 +2891,9 @@ private fun ConversationScreen(
         ),
         onDismiss = { replyRoundOpen = false },
         onSave = { keys -> tavern.saveReplyRoundOrder(chat.conversation.id, keys) { replyRoundOpen = false } },
-        onConfirm = {
+        onConfirm = { keys, keepDraft ->
             replyRoundOpen = false
-            tavern.replyRound(chat.conversation.id, it)
+            tavern.replyRound(chat.conversation.id, keys, keepDraft = keepDraft)
         },
     )
     if (playerDraftOpen) EditMessageDialog(

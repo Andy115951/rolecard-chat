@@ -4448,6 +4448,8 @@ class DesktopTavernTest {
                 tavern.draft(question.content)
                 tavern.replyRound(id, listOf(guest.id, guest.id))
                 tavern.replyRound(id, listOf(guest.id, "missing-card"))
+                tavern.replyRound(id, listOf(guest.id, originalKey), keepDraft = true)
+                assertNull(tavern.state.value.partial)
                 assertEquals(question.content, tavern.state.value.draft)
                 assertEquals(0, server.requestCount)
 
@@ -4522,6 +4524,70 @@ class DesktopTavernTest {
                 withTimeout(5_000) { restarted.state.first { !it.busy && it.active?.backup?.replyRoundOrder == listOf(originalKey, third.id) } }
                 assertEquals(listOf(originalKey, third.id), store.open(id).backup.replyRoundOrder)
                 assertEquals(finished.turns, store.open(id).backup.turns)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun aSpeakerRoundCanReplyToSavedMessagesWhileKeepingDraftTextAndImages() = runBlocking<Unit> {
+        val root = temporary.newFolder().toPath()
+        val store = DesktopStorage(root.resolve("chats"))
+        val host = CharacterCards.create("Pip", "Guards a fictional garden.", "")
+        val guest = ReplyCharacterCard.from(CharacterCards.create("Neri", "Carries the fictional map.", ""))
+        val previous = ChatTurn("user", "Where is the fictional garden?")
+        val chat = store.create(ChatBackup(host, listOf(previous)).withSavedReplyCharacter(guest))
+        val id = chat.summary.id
+        val hostKey = replyRoundOptions(chat.card, chat.savedReplyCharacters).first().key
+        val draft = "One more question for later."
+        val picture = root.resolve("fictional-draft.png")
+        assertTrue(ImageIO.write(BufferedImage(20, 14, BufferedImage.TYPE_INT_ARGB), "png", picture.toFile()))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val tavern = DesktopTavern(
+                    scope, store, TestConnections(ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")),
+                )
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(id)).join()
+                tavern.draft(draft)
+                requireNotNull(tavern.attachDraftImages(id, listOf(picture))).join()
+                val image = tavern.state.value.draftImages.single()
+
+                server.enqueue(stream("Follow the map."))
+                server.enqueue(stream("The garden is open."))
+                tavern.replyRound(id, listOf(guest.id, hostKey), keepDraft = true)
+                val replied = withTimeout(5_000) {
+                    tavern.state.first { it.partial == null && it.active?.backup?.turns?.size == 3 }
+                }
+                assertEquals(draft, replied.draft)
+                assertEquals(listOf(image), replied.draftImages)
+                assertEquals(listOf(previous.content, "Follow the map.", "The garden is open."),
+                    store.open(id).backup.turns.map(ChatTurn::content))
+
+                server.enqueue(stream("The gate has a blue sign."))
+                server.enqueue(stream("I will wait by the gate."))
+                tavern.replyRound(id, listOf(hostKey, guest.id), keepDraft = true)
+                val continued = withTimeout(5_000) {
+                    tavern.state.first { it.partial == null && it.active?.backup?.turns?.size == 5 }
+                }
+                assertEquals(draft, continued.draft)
+                assertEquals(listOf(image), continued.draftImages)
+                val saved = store.open(id).backup.turns
+                assertEquals(listOf(null, "Neri", "Pip", "Pip", "Neri"), saved.map(ChatTurn::speakerName))
+                assertEquals(previous, saved.single { it.role == "user" })
+                assertEquals(4, server.requestCount)
+                repeat(4) { index ->
+                    val request = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8()
+                    assertTrue(request.contains(previous.content))
+                    assertFalse(request.contains(draft))
+                    assertFalse(request.contains("image_url"))
+                    if (index >= 2) assertTrue(request.contains("The garden is open."))
+                }
+                requireNotNull(tavern.open(id)).join()
+                assertEquals(draft, tavern.state.value.draft)
+                assertEquals(listOf(image), tavern.state.value.draftImages)
             }
         } finally {
             scope.cancel()

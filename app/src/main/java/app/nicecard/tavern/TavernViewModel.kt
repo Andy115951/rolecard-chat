@@ -2537,12 +2537,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         return chat.prompt().preview(chat.messages.map(Message::toTurn), state.draft, speaker, action, state.connection, state.draftImages)
     }
 
-    fun replyRound(chatId: String, orderedKeys: List<String>) {
+    fun replyRound(chatId: String, orderedKeys: List<String>, keepDraft: Boolean = false) {
         val state = ui.value
         val chat = state.active?.takeIf { it.conversation.id == chatId } ?: return
         val speakers = chooseReplyRound(replyRoundOptions(chat.card, chat.savedReplyCharacters), orderedKeys) ?: return
         val action = when {
-            state.hasDraft -> SendAction.Send
+            !keepDraft && state.hasDraft -> SendAction.Send
             ChatPreviewAction.Next in chatPreviewActions(chat.messages.map(Message::toTurn), "") -> SendAction.Next
             else -> SendAction.Retry
         }
