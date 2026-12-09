@@ -185,7 +185,18 @@ class ChatImagesTest {
                 val preview = prompt.preview(history, "", connection = config, draftImages = latest)
                 assertEquals(ChatPreviewAction.Send, preview.action)
                 assertEquals(oldPictures.drop(2) + latest, preview.messages.flatMap(ChatTurn::images))
-                assertEquals(listOf("Blue."), model.reply(config, prompt.request(allTurns)).toList())
+                val caller = Thread.currentThread()
+                val prepared = prompt.request(allTurns)
+                val messages = object : AbstractList<ChatTurn>() {
+                    override val size: Int get() = prepared.size
+
+                    override fun get(index: Int): ChatTurn {
+                        check(Thread.currentThread() !== caller) { "Model requests must encode their history off the caller thread" }
+                        return prepared[index]
+                    }
+                }
+                val response = model.reply(config, messages)
+                assertEquals(listOf("Blue."), response.toList())
                 val payload = JSONObject(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
                 val last = if (config.usesGeminiContent) {
                     val parts = payload.getJSONArray("contents").getJSONObject(0).getJSONArray("parts")

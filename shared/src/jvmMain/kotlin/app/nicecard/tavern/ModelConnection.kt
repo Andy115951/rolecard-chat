@@ -1,13 +1,19 @@
 package app.nicecard.tavern
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
-import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
 import okhttp3.Callback
@@ -249,7 +255,8 @@ class ModelClient(
         rejectTruncation: Boolean,
         collectUsage: Boolean,
         keepReplyChars: Int? = null,
-    ): Flow<ReplyUpdate> {
+    ): Flow<ReplyUpdate> = flow {
+        // Serializing the history and inline images can be expensive on the UI thread.
         val protocol = config.protocol
         val effective = generation.copy(
             temperature = generation.temperature.takeIf { protocol == ModelProtocol.OpenAI },
@@ -286,7 +293,8 @@ class ModelClient(
             .header("Accept", if (config.streamReplies) "text/event-stream" else "application/json")
             .post(data.toString().toRequestBody("application/json".toMediaType())).build()
         val hasImages = turns.any { it.images.isNotEmpty() }
-        return execute<ReplyUpdate>(request, waitForFullReply = !config.streamReplies) { response, emit ->
+        currentCoroutineContext().ensureActive()
+        val replies = execute<ReplyUpdate>(request, waitForFullReply = !config.streamReplies) { response, emit ->
             if (protocol == ModelProtocol.Gemini && !response.isSuccessful) {
                 val failure = geminiHttpError(response, generationChanged = !effective.usesModelDefaults)
                 if (hasImages && failure.reason == "server" && response.code in imageRequestErrors) throw ModelError("image_input")
@@ -312,7 +320,8 @@ class ModelClient(
                 ModelProtocol.OpenAI -> readReply(source, json, rejectTruncation, collectUsage, publish)
             }
         }.buffer(Channel.UNLIMITED)
-    }
+        emitAll(replies)
+    }.flowOn(Dispatchers.Default)
 
     private fun requestMessages(turns: List<ChatTurn>): JSONArray =
         JSONArray(modelRequestTurns(turns).map { JSONObject().put("role", it.role).put("content", openAiContent(it)) })
