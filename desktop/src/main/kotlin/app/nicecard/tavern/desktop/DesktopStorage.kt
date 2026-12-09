@@ -9,6 +9,7 @@ import app.nicecard.tavern.ChatPrompt
 import app.nicecard.tavern.ChatTokenUsage
 import app.nicecard.tavern.ReplyUsageRecord
 import app.nicecard.tavern.ChatReadingPosition
+import app.nicecard.tavern.ChatReadingPreferences
 import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.UnfinishedReplyRound
 import app.nicecard.tavern.ReplyCharacterCard
@@ -117,6 +118,19 @@ internal class DesktopStorage(private val root: Path) {
 
     private val newChatGenerationFile = root.resolve("new-chat-generation.json")
     private val groupAssignmentsFile = root.resolve("chat-group-assignments.json")
+
+    private val readingPreferencesFile = root.resolve("reading-preferences")
+
+    fun loadReadingPreferences(): ChatReadingPreferences = runCatching {
+        Files.newInputStream(readingPreferencesFile).use {
+            ChatReadingPreferences.decode(it.readBounded(128).decodeToString())
+        }
+    }.getOrDefault(ChatReadingPreferences())
+
+    fun saveReadingPreferences(preferences: ChatReadingPreferences) {
+        Files.createDirectories(root)
+        writeAtomically(readingPreferencesFile) { it.write(preferences.encode().encodeToByteArray()) }
+    }
 
     fun loadNewChatGeneration(): GenerationSettings = try {
         Files.newInputStream(newChatGenerationFile).use {

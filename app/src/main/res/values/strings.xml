@@ -946,4 +946,16 @@
     <string name="use_earlier_reply_version">Use in this chat</string>
     <string name="save_edited_branch">Save to new branch</string>
     <string name="edited_reply_too_long">An edited reply can be up to %1$d characters.</string>
+    <string name="reading_settings">Reading settings</string>
+    <string name="reading_message_size">Message text size</string>
+    <string name="reading_default">Default</string>
+    <string name="reading_large">Large</string>
+    <string name="reading_extra_large">Extra large</string>
+    <string name="reading_spacing">Line spacing</string>
+    <string name="reading_standard">Standard</string>
+    <string name="reading_roomy">Roomy</string>
+    <string name="reading_preview">Preview</string>
+    <string name="reading_sample">Rain tapped on the window. The lighthouse was still lit, so the traveler decided to wait until the tide fell before walking back along the pier.</string>
+    <string name="reading_save">Save</string>
+    <string name="reading_save_error">Couldn’t save reading settings. Try again.</string>
 </resources>

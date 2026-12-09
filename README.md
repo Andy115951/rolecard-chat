@@ -274,6 +274,10 @@ On Apple silicon macOS, install a full JDK 21 and run `./gradlew :desktop:runLoc
 
 Desktop chat files live in the app’s Application Support folder. The connection is stored in macOS Keychain. The same ZIP backup format moves conversations between Android and macOS.
 
+### Reading settings
+
+In a chat, open **More → Reading settings**. Preview three message text sizes and two line spacings, then choose **Save** to apply your choices to all chats on this device. They apply to sent messages and model replies, including Markdown and replies that are still streaming.
+
 ### Read replies aloud
 
 Open **Message actions → Read aloud** on a completed reply. Use **Stop reading** above the message box to end playback. Playback uses an installed system voice and works for saved chats without a model connection. On Android, install an offline voice for the reply’s language if prompted.

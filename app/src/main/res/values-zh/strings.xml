@@ -943,4 +943,16 @@
     <string name="use_earlier_reply_version">在当前会话使用</string>
     <string name="save_edited_branch">保存到新分支</string>
     <string name="edited_reply_too_long">编辑后的回复最多 %1$d 个字符。</string>
+    <string name="reading_settings">阅读设置</string>
+    <string name="reading_message_size">消息字号</string>
+    <string name="reading_default">默认</string>
+    <string name="reading_large">大</string>
+    <string name="reading_extra_large">特大</string>
+    <string name="reading_spacing">行距</string>
+    <string name="reading_standard">标准</string>
+    <string name="reading_roomy">宽松</string>
+    <string name="reading_preview">预览</string>
+    <string name="reading_sample">雨敲打着窗户，灯塔依然亮着。旅人决定等潮水退去，再沿着码头往回走。</string>
+    <string name="reading_save">保存</string>
+    <string name="reading_save_error">无法保存阅读设置，请重试。</string>
 </resources>

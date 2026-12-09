@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import app.nicecard.tavern.ChatReadingPreferences
 import app.nicecard.tavern.MessageBlock
 import app.nicecard.tavern.MessageStyle
 
@@ -151,8 +152,9 @@ fun MessageBubble(
                     StreamingMessageText(content)
                 } else if (content.isNotEmpty()) {
                     SelectionContainer {
-                        if (own) Text(content, style = MaterialTheme.typography.bodyLarge)
-                        else FormattedReply(content, copy, labels.copyCode, chooseLink)
+                        val reading = LocalReadingSettings.current?.preferences ?: ChatReadingPreferences()
+                        if (own) Text(content, style = reading.style(MaterialTheme.typography.bodyLarge))
+                        else FormattedReply(content, copy, labels.copyCode, chooseLink, reading)
                     }
                 }
             }
@@ -168,8 +170,10 @@ private const val STREAMING_TEXT_SECTION_CHARS = 2_048
 @Composable
 internal fun StreamingMessageText(content: String, modifier: Modifier = Modifier) {
     val sections = remember(content) { streamingTextSections(content) }
+    val reading = LocalReadingSettings.current?.preferences ?: ChatReadingPreferences()
+    val style = reading.style(MaterialTheme.typography.bodyLarge)
     Column(modifier) {
-        for (section in sections) Text(section, style = MaterialTheme.typography.bodyLarge)
+        for (section in sections) Text(section, style = style)
     }
 }
 
@@ -297,11 +301,12 @@ internal fun FormattedReply(
     copy: ((String) -> Unit)? = null,
     copyLabel: String = "",
     chooseLink: ((String) -> Unit)? = null,
+    reading: ChatReadingPreferences = ChatReadingPreferences(),
 ) {
     val blocks = rememberMessageBlocks(content)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (block in blocks) when (block) {
-            is MessageBlock.Text -> StyledMessageText(block, chooseLink)
+            is MessageBlock.Text -> StyledMessageText(block, chooseLink, reading)
             is MessageBlock.CodeSnippet -> Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 shape = MaterialTheme.shapes.small,
@@ -315,7 +320,7 @@ internal fun FormattedReply(
                     Text(
                         block.content,
                         modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
-                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                        style = reading.style(MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace)),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -326,7 +331,11 @@ internal fun FormattedReply(
 }
 
 @Composable
-private fun StyledMessageText(block: MessageBlock.Text, chooseLink: ((String) -> Unit)?) {
+private fun StyledMessageText(
+    block: MessageBlock.Text,
+    chooseLink: ((String) -> Unit)?,
+    reading: ChatReadingPreferences,
+) {
     val scheme = MaterialTheme.colorScheme
     val text = remember(block, scheme, chooseLink) {
         val linkStyles = TextLinkStyles(
@@ -353,5 +362,6 @@ private fun StyledMessageText(block: MessageBlock.Text, chooseLink: ((String) ->
             }
         }
     }
-    Text(text, style = if (block.heading) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge)
+    val style = if (block.heading) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge
+    Text(text, style = reading.style(style))
 }

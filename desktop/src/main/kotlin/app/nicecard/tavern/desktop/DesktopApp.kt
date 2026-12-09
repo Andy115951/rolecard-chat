@@ -209,6 +209,8 @@ import app.nicecard.tavern.ui.ChatFindShortcut
 import app.nicecard.tavern.ui.ChatSearchNavigation
 import app.nicecard.tavern.ui.ChatSearchNavigationLabels
 import app.nicecard.tavern.ui.ReadingPositionAction
+import app.nicecard.tavern.ui.ReadingSettingsHost
+import app.nicecard.tavern.ui.ReadingSettingsLabels
 import app.nicecard.tavern.ui.captureReadingPosition
 import app.nicecard.tavern.ui.RegisterChatFindShortcut
 import app.nicecard.tavern.ui.MessageSearchExcerpt
@@ -289,7 +291,9 @@ import app.nicecard.tavern.ui.WorldInfoRuleLabels
 import app.nicecard.tavern.ui.WorldInfoSpeakerLabels
 import app.nicecard.tavern.ui.WorldInfoSettingsLabels
 import app.nicecard.tavern.ui.WorldInfoSourceLabels
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.awt.Desktop
 import java.awt.Frame
 import java.awt.KeyboardFocusManager
@@ -308,11 +312,13 @@ import javax.swing.filechooser.FileNameExtensionFilter
 
 fun main() = application {
     val scope = rememberCoroutineScope()
-    val tavern = remember {
+    val storage = remember {
         // Reuse the existing library under the previous application name.
         val home = Path.of(System.getProperty("user.home"), "Library", "Application Support", "NiceCard Tavern")
-        DesktopTavern(scope, DesktopStorage(home.resolve("conversations")), MacConnectionStore())
+        DesktopStorage(home.resolve("conversations"))
     }
+    val reading = remember(storage) { storage.loadReadingPreferences() }
+    val tavern = remember(storage) { DesktopTavern(scope, storage, MacConnectionStore()) }
     DisposableEffect(tavern) {
         val desktop = if (Desktop.isDesktopSupported()) Desktop.getDesktop() else null
         val quitEvents = desktop?.takeIf { it.isSupported(Desktop.Action.APP_QUIT_HANDLER) }
@@ -361,7 +367,32 @@ fun main() = application {
         )
         MaterialTheme(colorScheme = palette) {
             Surface(Modifier.fillMaxSize(), color = palette.background, contentColor = palette.onSurface) {
-                TavernWindow(tavern, state, display.replyText, findShortcut)
+                ReadingSettingsHost(
+                    initial = reading,
+                    labels = ReadingSettingsLabels(
+                        title = tr("Reading settings", "阅读设置"),
+                        size = tr("Message text size", "消息字号"),
+                        defaultSize = tr("Default", "默认"),
+                        large = tr("Large", "大"),
+                        extraLarge = tr("Extra large", "特大"),
+                        spacing = tr("Line spacing", "行距"),
+                        standard = tr("Standard", "标准"),
+                        roomy = tr("Roomy", "宽松"),
+                        preview = tr("Preview", "预览"),
+                        sample = tr(
+                            "Rain tapped on the window. The lighthouse was still lit, so the traveler decided to wait until the tide fell before walking back along the pier.",
+                            "雨敲打着窗户，灯塔依然亮着。旅人决定等潮水退去，再沿着码头往回走。",
+                        ),
+                        save = tr("Save", "保存"),
+                        cancel = tr("Cancel", "取消"),
+                        saveError = tr("Couldn’t save reading settings. Try again.", "无法保存阅读设置，请重试。"),
+                    ),
+                    save = { preferences ->
+                        withContext(Dispatchers.IO) { storage.saveReadingPreferences(preferences) }
+                    },
+                ) {
+                    TavernWindow(tavern, state, display.replyText, findShortcut)
+                }
             }
         }
     }

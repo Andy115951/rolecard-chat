@@ -142,6 +142,7 @@ internal fun ChatOptionsMenu(
     var group by rememberSaveable { mutableStateOf<ChatOptionGroup?>(null) }
     var pendingExport by rememberSaveable { mutableStateOf<ChatOption?>(null) }
     val focus = LocalFocusManager.current
+    val reading = LocalReadingSettings.current
 
     fun openGroup(next: ChatOptionGroup) {
         expanded = false
@@ -176,11 +177,20 @@ internal fun ChatOptionsMenu(
     Box {
         TextButton(
             onClick = { expanded = true },
-            enabled = enabled || canFindMessages,
+            enabled = enabled || canFindMessages || reading != null,
             modifier = Modifier.heightIn(min = 48.dp),
         ) { Text(title) }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             OptionItem(ChatOption.FindMessages, isEnabled = canFindMessages)
+            if (reading != null) DropdownMenuItem(
+                text = { Text(reading.title) },
+                modifier = Modifier.heightIn(min = 48.dp),
+                onClick = {
+                    expanded = false
+                    focus.clearFocus()
+                    reading.open()
+                },
+            )
             if (enabled) {
                 if (hasMessages) {
                     OptionItem(ChatOption.BookmarkedMessages)

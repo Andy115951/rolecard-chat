@@ -177,6 +177,8 @@ import app.nicecard.tavern.ui.ChatFindShortcut
 import app.nicecard.tavern.ui.ChatSearchNavigation
 import app.nicecard.tavern.ui.ChatSearchNavigationLabels
 import app.nicecard.tavern.ui.ReadingPositionAction
+import app.nicecard.tavern.ui.ReadingSettingsHost
+import app.nicecard.tavern.ui.ReadingSettingsLabels
 import app.nicecard.tavern.ui.captureReadingPosition
 import app.nicecard.tavern.ui.RegisterChatFindShortcut
 import app.nicecard.tavern.ui.MessageSearchExcerpt
@@ -259,7 +261,9 @@ import app.nicecard.tavern.ui.WorldInfoRuleLabels
 import app.nicecard.tavern.ui.WorldInfoSpeakerLabels
 import app.nicecard.tavern.ui.WorldInfoSettingsLabels
 import app.nicecard.tavern.ui.WorldInfoSourceLabels
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.DateFormat
 
@@ -279,6 +283,8 @@ class MainActivity : ComponentActivity() {
             val mimeType = savedInstanceState.getString(PENDING_SHARED_MIME)
             if (uri != null) pendingSharedDocument = SharedDocument(uri, mimeType)
         }
+        val readingStore = getSharedPreferences("nicecard-reading", MODE_PRIVATE)
+        val reading = ChatReadingPreferences.decode(readingStore.getString("preferences", null))
         enableEdgeToEdge()
         setContent {
             val display = rememberChatDisplayState(
@@ -294,7 +300,33 @@ class MainActivity : ComponentActivity() {
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Box(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
-                            Tavern(state, display.replyText, tavern, findShortcut, pendingSharedDocument) { pendingSharedDocument = null }
+                            ReadingSettingsHost(
+                                initial = reading,
+                                labels = ReadingSettingsLabels(
+                                    title = stringResource(R.string.reading_settings),
+                                    size = stringResource(R.string.reading_message_size),
+                                    defaultSize = stringResource(R.string.reading_default),
+                                    large = stringResource(R.string.reading_large),
+                                    extraLarge = stringResource(R.string.reading_extra_large),
+                                    spacing = stringResource(R.string.reading_spacing),
+                                    standard = stringResource(R.string.reading_standard),
+                                    roomy = stringResource(R.string.reading_roomy),
+                                    preview = stringResource(R.string.reading_preview),
+                                    sample = stringResource(R.string.reading_sample),
+                                    save = stringResource(R.string.reading_save),
+                                    cancel = stringResource(R.string.cancel),
+                                    saveError = stringResource(R.string.reading_save_error),
+                                ),
+                                save = { preferences ->
+                                    withContext(Dispatchers.IO) {
+                                        check(readingStore.edit().putString("preferences", preferences.encode()).commit())
+                                    }
+                                },
+                            ) {
+                                Tavern(state, display.replyText, tavern, findShortcut, pendingSharedDocument) {
+                                    pendingSharedDocument = null
+                                }
+                            }
                         }
                     }
                 }
