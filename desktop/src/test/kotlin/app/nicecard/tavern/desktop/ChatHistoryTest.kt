@@ -270,17 +270,19 @@ class ChatHistoryTest {
     }
 
     @Test
-    fun textAppendingBelowTheViewportKeepsTheCurrentPartOfAStreamedReplyInPlace() {
+    fun replyHeightChangesKeepTheReadingPositionDuringStreamingAndInOlderReplies() {
         val list = LazyListState(firstVisibleItemIndex = 1, firstVisibleItemScrollOffset = 650)
         var replyHeight by mutableStateOf(2_400)
         var streaming by mutableStateOf(true)
+        var newerReply by mutableStateOf(false)
         val scene = ImageComposeScene(400, 600, coroutineContext = Dispatchers.Unconfined) {
             MaterialTheme {
                 ChatHistory(
-                    state = list, newestUserMessageIndex = 0, messageCount = if (streaming) 1 else 2, recordReadingPosition = false,
+                    state = list, newestUserMessageIndex = 0, messageCount = 2 + (if (newerReply) 1 else 0) - (if (streaming) 1 else 0), recordReadingPosition = false,
                     saveReadingPosition = {}, jumpLabel = "Jump to latest", verticalArrangement = Arrangement.spacedBy(12.dp),
-                    latestReplyKey = 1.takeUnless { streaming },
+                    latestReplyKey = (if (newerReply) 2 else 1).takeUnless { streaming },
                 ) {
+                    if (newerReply) item(key = 2) { Text("Newer fictional reply", Modifier.height(48.dp)) }
                     item(key = if (streaming) StreamingReplyKey else 1) { Box(Modifier.height(replyHeight.dp)) }
                     item(key = 0) { Text("Fictional question", Modifier.height(48.dp)) }
                 }
@@ -308,6 +310,14 @@ class ChatHistoryTest {
             draw()
             assertEquals(readingPoint, distanceFromTop())
 
+            newerReply = true
+            draw()
+            val historicalReadingPoint = distanceFromTop()
+            replyHeight -= 120
+            draw()
+            assertEquals(historicalReadingPoint, distanceFromTop())
+
+            newerReply = false
             list.requestScrollToItem(0)
             streaming = true
             draw()
@@ -315,6 +325,43 @@ class ChatHistoryTest {
             draw()
             assertEquals(0, list.firstVisibleItemIndex)
             assertFalse(list.canScrollBackward)
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test
+    fun restoringAnOlderReplyKeepsItsSavedOffsetUntilTheReaderMoves() {
+        val list = LazyListState(firstVisibleItemIndex = 2, firstVisibleItemScrollOffset = 650)
+        var historicalHeight by mutableStateOf(2_400)
+        val scene = ImageComposeScene(400, 600, coroutineContext = Dispatchers.Unconfined) {
+            MaterialTheme {
+                ChatHistory(
+                    state = list, newestUserMessageIndex = 0, messageCount = 3, recordReadingPosition = false,
+                    saveReadingPosition = {}, jumpLabel = "Jump to latest", verticalArrangement = Arrangement.spacedBy(12.dp),
+                    latestReplyKey = 2,
+                ) {
+                    item(key = 2) { Text("Newer fictional reply", Modifier.height(48.dp)) }
+                    item(key = 1) { Box(Modifier.height(historicalHeight.dp)) }
+                    item(key = 0) { Text("Fictional question", Modifier.height(48.dp)) }
+                }
+            }
+        }
+        fun draw() = repeat(5) { scene.render().close() }
+
+        try {
+            draw()
+            historicalHeight -= 160
+            draw()
+            assertEquals(2, list.firstVisibleItemIndex)
+            assertEquals(650, list.firstVisibleItemScrollOffset)
+
+            list.requestScrollToItem(2, 800)
+            draw()
+            historicalHeight += 120
+            draw()
+            assertEquals(2, list.firstVisibleItemIndex)
+            assertEquals(920, list.firstVisibleItemScrollOffset)
         } finally {
             scene.close()
         }
