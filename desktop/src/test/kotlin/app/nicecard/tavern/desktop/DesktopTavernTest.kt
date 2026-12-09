@@ -1365,6 +1365,49 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun sendsOnlyTheDraftAndChatThatWerePreviewed() = runBlocking<Unit> {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val first = store.create(ChatBackup(null, emptyList(), title = "Fictional archive"))
+        val other = store.create(ChatBackup(null, emptyList(), title = "Fictional map"))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val connection = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
+                val tavern = DesktopTavern(scope, store, TestConnections(connection))
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(first.summary.id)).join()
+                tavern.draft("Open the fictional archive.")
+                val reviewed = tavern.state.value
+                assertEquals(reviewed.draft, tavern.requestPreview(reviewed, ChatPreviewAction.Send).messages.last().content)
+
+                requireNotNull(tavern.open(other.summary.id)).join()
+                tavern.draft(reviewed.draft)
+                assertFalse(tavern.sendPreviewedDraft(reviewed.draftPreviewSource))
+
+                requireNotNull(tavern.open(first.summary.id)).join()
+                val revised = "Read the fictional archive map."
+                tavern.draft(revised)
+                assertFalse(tavern.sendPreviewedDraft(reviewed.draftPreviewSource))
+                assertEquals(0, server.requestCount)
+                assertEquals(revised, tavern.state.value.draft)
+
+                val current = tavern.state.value
+                val preview = tavern.requestPreview(current, ChatPreviewAction.Send)
+                server.enqueue(stream("The fictional map is ready."))
+                assertTrue(tavern.sendPreviewedDraft(current.draftPreviewSource))
+                val request = JSONObject(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
+                val messages = request.getJSONArray("messages")
+                assertEquals(preview.messages.map(ChatTurn::content), List(messages.length()) { messages.getJSONObject(it).getString("content") })
+                withTimeout(5_000) { tavern.state.first { it.partial == null && it.active?.backup?.turns?.size == 2 } }
+                assertEquals(1, server.requestCount)
+                assertTrue(store.open(other.summary.id).backup.turns.isEmpty())
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun persistsAndSavesMultipleImagesInAnImageOnlyDesktopDraft() = runBlocking {
         val root = temporary.newFolder().toPath()
         val storage = DesktopStorage(root.resolve("chats"))

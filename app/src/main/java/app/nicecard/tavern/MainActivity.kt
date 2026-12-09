@@ -2497,6 +2497,8 @@ private fun ConversationScreen(
                 optionsLabel = stringResource(R.string.send_options),
                 addWithoutReplyLabel = stringResource(R.string.add_without_reply),
                 addWithoutReply = { focus.clearFocus(); tavern.send(SendAction.AddWithoutReply) },
+                previewRequestLabel = stringResource(R.string.request_preview),
+                previewRequest = if (previewActions.isEmpty()) null else ({ focus.clearFocus(); requestPreviewOpen = true }),
                 draftEditorLabels = DraftEditorLabels(
                     expand = stringResource(R.string.expand_chat_draft),
                     title = stringResource(R.string.edit_chat_draft),
@@ -3030,11 +3032,16 @@ private fun ConversationScreen(
             manageContext = stringResource(R.string.manage_message_context),
             unavailable = stringResource(R.string.preview_unavailable),
             close = stringResource(R.string.preview_close),
+            send = stringResource(R.string.send),
         ),
         actions = previewActions,
         visible = !managingMessageContext,
+        source = state.draftPreviewSource,
         load = { tavern.requestPreview(state, it) },
         close = { requestPreviewOpen = false },
+        sendDraft = if (!interactive || state.modelRecovery != null) null else ({
+            if (tavern.sendPreviewedDraft(state.draftPreviewSource)) requestPreviewOpen = false
+        }),
         adjustHistory = {
             requestPreviewOpen = false
             generationHistoryFirst = false

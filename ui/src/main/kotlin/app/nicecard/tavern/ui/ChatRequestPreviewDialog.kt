@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -34,6 +35,7 @@ import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.ChatPreviewAction
 import app.nicecard.tavern.ChatImage
 import app.nicecard.tavern.ChatRequestPreview
+import app.nicecard.tavern.DraftPreviewSource
 import app.nicecard.tavern.LoreActivation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +61,7 @@ internal data class ChatRequestPreviewLabels(
     val manageContext: String,
     val unavailable: String,
     val close: String,
+    val send: String,
 )
 
 @Composable
@@ -66,8 +69,10 @@ internal fun ChatRequestPreviewDialog(
     labels: ChatRequestPreviewLabels,
     actions: List<ChatPreviewAction>,
     visible: Boolean,
+    source: DraftPreviewSource<*>,
     load: suspend (ChatPreviewAction) -> ChatRequestPreview,
     close: () -> Unit,
+    sendDraft: (() -> Unit)?,
     adjustHistory: () -> Unit,
     manageContext: (() -> Unit)?,
     imagePreview: @Composable (ChatImage) -> Unit,
@@ -76,6 +81,24 @@ internal fun ChatRequestPreviewDialog(
     var selection by rememberSaveable { mutableStateOf(actions.first()) }
     if (!visible) return
     val selected = selection.takeIf { it in actions } ?: actions.first()
+    val revision = remember(source) { Any() }
+    val preview by key(selected, revision) {
+        // Drop the previous result when any input to the request changes.
+        produceState<Result<ChatRequestPreview>?>(null) {
+            value = try {
+                Result.success(withContext(Dispatchers.Default) { load(selected) })
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Result.failure(error)
+            }
+        }
+    }
+    val data = preview?.getOrNull()
+    val send = sendDraft.takeIf { selected == ChatPreviewAction.Send }
+    val closeButton: @Composable () -> Unit = {
+        TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.close) }
+    }
     AlertDialog(
         onDismissRequest = close,
         modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(0.92f),
@@ -84,18 +107,8 @@ internal fun ChatRequestPreviewDialog(
         text = {
             key(selected) {
                 var worldInfoExpanded by remember { mutableStateOf(false) }
-                val preview by produceState<Result<ChatRequestPreview>?>(null) {
-                    value = try {
-                        Result.success(withContext(Dispatchers.Default) { load(selected) })
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (error: Exception) {
-                        Result.failure(error)
-                    }
-                }
                 LazyColumn(Modifier.heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     item { PreviewActionPicker(actions, selected, labels.action) { selection = it } }
-                    val data = preview?.getOrNull()
                     if (data == null) {
                         item {
                             if (preview == null) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -174,8 +187,12 @@ internal fun ChatRequestPreviewDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.close) }
+            if (send == null) closeButton()
+            else Button(onClick = send, enabled = data != null, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(labels.send)
+            }
         },
+        dismissButton = closeButton.takeIf { send != null },
     )
 }
 

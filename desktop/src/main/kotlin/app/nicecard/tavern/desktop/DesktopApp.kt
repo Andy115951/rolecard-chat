@@ -2126,6 +2126,8 @@ private fun ColumnScope.ChatPane(
             optionsLabel = tr("Send options", "发送选项"),
             addWithoutReplyLabel = tr("Add without reply", "仅记入会话"),
             addWithoutReply = { focus.clearFocus(); tavern.send(ReplyAction.AddWithoutReply) },
+            previewRequestLabel = tr("Request preview", "请求预览"),
+            previewRequest = if (previewActions.isEmpty()) null else ({ focus.clearFocus(); requestPreviewOpen = true }),
             draftEditorLabels = DraftEditorLabels(
                 expand = tr("Expand draft", "展开草稿"),
                 title = tr("Edit draft", "编辑草稿"),
@@ -2747,11 +2749,16 @@ private fun ColumnScope.ChatPane(
             manageContext = tr("Manage message context", "管理消息上下文"),
             unavailable = tr("Couldn’t prepare this request preview.", "无法准备此请求预览。"),
             close = tr("Close", "关闭"),
+            send = tr("Send", "发送"),
         ),
         actions = previewActions,
         visible = !managingMessageContext,
+        source = state.draftPreviewSource,
         load = { tavern.requestPreview(state, it) },
         close = { requestPreviewOpen = false },
+        sendDraft = if (!interactive || state.modelRecovery != null) null else ({
+            if (tavern.sendPreviewedDraft(state.draftPreviewSource)) requestPreviewOpen = false
+        }),
         adjustHistory = {
             requestPreviewOpen = false
             generationHistoryFirst = false

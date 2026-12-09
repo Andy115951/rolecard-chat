@@ -23,6 +23,7 @@ import app.nicecard.tavern.LoreReplyActivation
 import app.nicecard.tavern.ChatPreviewAction
 import app.nicecard.tavern.chatPreviewActions
 import app.nicecard.tavern.ChatRequestPreview
+import app.nicecard.tavern.DraftPreviewSource
 import app.nicecard.tavern.ChatDraft
 import app.nicecard.tavern.withDraftForExport
 import app.nicecard.tavern.ChatArchiveMove
@@ -279,6 +280,8 @@ internal data class DesktopState(
     val usingPreferredSpeaker: Boolean get() = temporaryReplySnapshot == null && active?.preferredReplySnapshot != null
     val modelOverride: String? get() = active?.modelOverride
     val connection: ModelConnection? get() = profiles.forChat(modelOverride)
+    val draftPreviewSource: DraftPreviewSource<DesktopSession>
+        get() = DraftPreviewSource(active, draft, draftImages, temporaryReplySnapshot, connection)
     val configurationProfile: ModelConnection? get() = if (configurationChatId == null) profiles.active else connection ?: profiles.active
 }
 
@@ -1846,6 +1849,15 @@ internal class DesktopTavern(
         }
 
     fun send(action: ReplyAction = ReplyAction.Send) = send(action, null)
+
+    fun sendPreviewedDraft(source: DraftPreviewSource<DesktopSession>): Boolean {
+        val current = state.value
+        if (preparingToClose || current.active == null || !current.canModifyChats || !current.hasDraft ||
+            current.configuring || current.modelRecovery != null || current.draftPreviewSource != source
+        ) return false
+        send(ReplyAction.Send)
+        return true
+    }
 
     fun retryFailedReply() {
         send(state.value.replyRetryAction ?: return)

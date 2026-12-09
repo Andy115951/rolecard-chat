@@ -232,6 +232,8 @@ internal data class TavernState(
     val usingPreferredSpeaker: Boolean get() = temporaryReplySnapshot == null && active?.preferredReplySnapshot != null
     val modelOverride: String? get() = active?.conversation?.modelOverride
     val connection: ModelConnection? get() = profiles.forChat(modelOverride)
+    val draftPreviewSource: DraftPreviewSource<ActiveChat>
+        get() = DraftPreviewSource(active, draft, draftImages, temporaryReplySnapshot, connection)
     val configurationProfile: ModelConnection? get() = if (connectionChatId == null) profiles.active else connection ?: profiles.active
 }
 
@@ -2395,6 +2397,15 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
 
     fun send(action: SendAction) = send(action, null)
+
+    fun sendPreviewedDraft(source: DraftPreviewSource<ActiveChat>): Boolean {
+        val current = ui.value
+        if (current.active == null || !current.canModifyChats || !current.hasDraft || current.showConnection ||
+            current.modelRecovery != null || current.draftPreviewSource != source
+        ) return false
+        send(SendAction.Send)
+        return true
+    }
 
     fun retryFailedReply() {
         send(ui.value.replyRetryAction ?: return)

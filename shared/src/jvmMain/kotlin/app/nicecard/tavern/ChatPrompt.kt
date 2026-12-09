@@ -215,6 +215,14 @@ data class ChatRequestPreview(
     val skippedByLoreBudget: Int = 0,
 )
 
+data class DraftPreviewSource<Chat>(
+    val chat: Chat?,
+    val draft: String,
+    val images: List<ChatImage>,
+    val temporarySpeaker: ReplyCharacterCard?,
+    val connection: ModelConnection?,
+)
+
 private fun List<ChatTurn>.withRecentRequestImages(): List<ChatTurn> {
     if (none { it.images.isNotEmpty() }) return this
     var remaining = MAX_REQUEST_IMAGES

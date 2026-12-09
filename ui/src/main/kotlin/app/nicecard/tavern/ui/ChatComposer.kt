@@ -117,6 +117,8 @@ fun ChatComposer(
     actionsEnabled: Boolean = true,
     draftEditorViewport: Modifier = Modifier,
     draftEditorProperties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
+    previewRequestLabel: String = "",
+    previewRequest: (() -> Unit)? = null,
 ) {
     val enabled = !working && !committingMessage
     val sendActionsEnabled = enabled && !generating && actionsEnabled
@@ -213,6 +215,8 @@ fun ChatComposer(
                 sendActionsEnabled = sendActionsEnabled,
                 expandDraftLabel = draftEditorLabels.expand,
                 expandDraft = { editingDraft = true },
+                previewRequestLabel = previewRequestLabel,
+                previewRequest = previewRequest,
                 addWithoutReply = addWithoutReply.takeIf { canSubmit },
                 draftReplyLabel = draftReplyLabel,
                 draftReply = draftReply,
@@ -293,6 +297,8 @@ private fun SendOptions(
     sendActionsEnabled: Boolean,
     expandDraftLabel: String,
     expandDraft: () -> Unit,
+    previewRequestLabel: String,
+    previewRequest: (() -> Unit)?,
     addWithoutReply: (() -> Unit)?,
     draftReplyLabel: String,
     draftReply: (() -> Unit)?,
@@ -342,6 +348,7 @@ private fun SendOptions(
             }
             Option(expandDraftLabel, expandDraft)
             if (sendActionsEnabled) {
+                if (previewRequest != null) Option(previewRequestLabel, previewRequest)
                 if (image != null) {
                     val room = image.selected.size < MAX_MESSAGE_IMAGES
                     val canAdd = room && image.addEnabled
