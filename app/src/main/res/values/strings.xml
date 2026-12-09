@@ -1114,6 +1114,8 @@
     <string name="world_trial_exclusion_budget">Blocked by the world book budget</string>
     <string name="world_trial_exclusion_placement">No insertion space or outlet</string>
     <string name="local_backup_title">Encrypted backups</string>
+    <string name="local_backup_export_version">Export this version as ZIP</string>
+    <string name="local_backup_export_details">The ZIP holds the full version, including saved chats and drafts. Anyone with the file can read it.</string>
     <string name="local_backup_automatic">Automatic backup</string>
     <string name="local_backup_summary">Back up chats, cards, and world books daily. Keep the latest %1$d versions on this device.</string>
     <string name="local_backup_history">Backup history</string>

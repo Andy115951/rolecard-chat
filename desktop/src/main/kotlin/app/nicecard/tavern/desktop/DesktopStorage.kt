@@ -110,7 +110,8 @@ internal data class DesktopSession(
 
 internal class DesktopStorage(private val root: Path, keychainService: String = DESKTOP_KEYCHAIN_SERVICE) {
     private val backupKey = MacKeychainItem("automatic-library-backup", keychainService)
-    val localBackups = LocalBackups(root.resolve("automatic-library-backups"), backupKey::getOrCreate) {
+    private val localBackupDirectory = root.resolve("automatic-library-backups")
+    val localBackups = LocalBackups(localBackupDirectory, backupKey::getOrCreate) {
         writeLibrary(it, draftFor = ::readDraft)
     }
     val openingTemplates = SavedOpeningTemplates(root.resolve("opening-templates"), ::publishedLibraries)
@@ -464,6 +465,13 @@ internal class DesktopStorage(private val root: Path, keychainService: String = 
         draftFor: ((UUID) -> ChatDraft?)? = null,
     ) {
         writeAtomically(file) { output -> require(writeLibrary(output, chatIds, draftFor)) }
+    }
+
+    fun exportBackupVersion(file: Path, source: InputStream) {
+        val absolute = file.toAbsolutePath()
+        val destination = absolute.parent.toRealPath().resolve(absolute.fileName)
+        require(!destination.startsWith(localBackupDirectory.toRealPath()))
+        writeAtomically(destination) { source.copyTo(it) }
     }
 
     suspend fun writeLibrary(

@@ -346,7 +346,9 @@ Tap an image in a conversation, the draft, or **Request preview** to enlarge it.
 
 Open **Encrypted backups** from the chat list menu. Turn on **Automatic backup** for daily versions, or choose **Back up now**. The latest five versions contain chats, unsent drafts, saved character cards, world books, reusable roles, generation presets, quick phrases, and opening templates. Select a version to see its contents before restoring it. Choose **Choose chats to restore** to find conversations by title or saved group. You can show only archived chats, check items individually, or choose **Select all results**. Changing the search or filter keeps your selections. Restored chats appear as new copies and keep their drafts and archive status. A restored branch links to its source when both chats are selected.
 
-Android schedules backups in the background when the device has enough storage and battery. On macOS, RoleCard Tavern checks for a missed backup when it opens and while it remains running. These versions stay on the same device and use its Android Keystore or macOS Keychain. For a move to another device, use the manual library ZIP export. The app encrypts the archive as it writes it. [Tink streaming encryption](https://developers.google.com/tink/streaming-aead)
+Android schedules backups in the background when the device has enough storage and battery. On macOS, RoleCard Tavern checks for a missed backup when it opens and while it remains running. These versions stay on the same device and use its Android Keystore or macOS Keychain. The app encrypts each version as it writes it. [Tink streaming encryption](https://developers.google.com/tink/streaming-aead)
+
+To move an earlier version to another device, open it in **Encrypted backups** and choose **Export this version as ZIP**. The file contains the full version, including the chats and drafts it held at the time. Anyone with that ZIP can read its contents. On the destination device, open it with **Import chat or backup**.
 
 ## Move a conversation
 

@@ -68,6 +68,44 @@ class LocalBackupsTest {
     }
 
     @Test
+    fun exportedHistoryContainsTheSelectedVersionsDraftAndLibrary() = runBlocking {
+        val directory = temporary.newFolder().toPath()
+        var key: ByteArray? = null
+        var timestamp = 100L
+        var draft = "An unsent fictional note from the shore."
+        val rules = WorldInfo.create("Fictional lighthouse rules")
+        val book = SavedWorldBooks(directory.resolve("books.json")).save(rules.name, rules).single()
+        val backups = LocalBackups(directory, { create -> keyForTest(key, create) { key = it } }, { timestamp }) { output ->
+            ChatLibrary.write(output, listOf(LibraryChat(timestamp, true)), savedWorldBooks = listOf(book)) {
+                ChatBackup(null, listOf(ChatTurn("user", "A fictional shore")), draft = ChatDraft(0, draft))
+            }
+            true
+        }
+        assertEquals(LocalBackupResult.Saved, backups.create(force = true))
+        val earlier = backups.state.value.versions.single()
+        draft = "A newer fictional note from the hill."
+        timestamp++
+        assertEquals(LocalBackupResult.Saved, backups.create(force = true))
+        val versions = backups.state.value.versions
+
+        val output = ByteArrayOutputStream()
+        backups.exportPortableZip(earlier) { it.copyTo(output) }
+        val zip = output.toByteArray()
+        val overview = zip.inputStream().use(ChatLibrary::readOverview)
+        assertEquals(1, overview.archivedCount)
+        assertEquals(1, overview.savedWorldBookCount)
+        var exported: ChatBackup? = null
+        zip.inputStream().use { source ->
+            ChatLibrary.read(source, expectedOverview = overview, verifySourceEnd = true) { _, _, backup ->
+                exported = backup
+            }
+        }
+        assertEquals("A fictional shore", exported?.turns?.single()?.content)
+        assertEquals("An unsent fictional note from the shore.", exported?.draft?.text)
+        assertEquals(versions, backups.state.value.versions)
+    }
+
+    @Test
     fun aCorruptedFinalSegmentCannotPassRestoreValidation() {
         runBlocking {
             val directory = temporary.newFolder().toPath()
@@ -90,6 +128,11 @@ class LocalBackupsTest {
             Files.write(file, ciphertext)
             val overview = backups.open(version).use(ChatLibrary::readOverview)
             assertEquals(1, overview.chatCount)
+            var destinationOpened = false
+            assertThrows(IOException::class.java) {
+                runBlocking { backups.exportPortableZip(version) { destinationOpened = true } }
+            }
+            assertFalse(destinationOpened)
             assertThrows(IOException::class.java) {
                 runBlocking { backups.open(version).use { ChatLibrary.readChatChoices(it, overview) } }
             }

@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Process
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.util.AtomicFile
 import androidx.annotation.StringRes
@@ -1113,6 +1114,23 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             setLibraryRestore(PendingLibraryRestore(null, label, overview, localVersion = version))
             onPreview()
         }
+
+    fun exportLocalBackup(uri: Uri, sourceId: String) {
+        val preview = ui.value.libraryRestore?.takeIf { it.selectionSourceId == sourceId } ?: return
+        val version = preview.localVersion ?: return
+        val started = exportWork(R.string.backup_exported) {
+            val resolver = app.contentResolver
+            try {
+                localBackups.exportPortableZip(version) { source ->
+                    requireNotNull(resolver.openOutputStream(uri, "wt")).use { source.copyTo(it) }
+                }
+            } catch (failure: Exception) {
+                runCatching { DocumentsContract.deleteDocument(resolver, uri) }
+                throw failure
+            }
+        }
+        if (started != null) setLibraryRestore(null)
+    }
 
     private fun openLibraryRestore(preview: PendingLibraryRestore) =
         preview.localVersion?.let(localBackups::open) ?: preview.migration?.file?.inputStream()

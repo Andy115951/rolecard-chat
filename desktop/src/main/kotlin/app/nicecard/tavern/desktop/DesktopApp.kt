@@ -190,6 +190,7 @@ import app.nicecard.tavern.ui.ChatSelectionLabels
 import app.nicecard.tavern.ui.LibraryExportDialog
 import app.nicecard.tavern.ui.BackgroundLibraryRestore
 import app.nicecard.tavern.ui.BackupChatSelection
+import app.nicecard.tavern.ui.BackupVersionExport
 import app.nicecard.tavern.LibraryBackupOverview
 import app.nicecard.tavern.ui.FileProgressLabel
 import app.nicecard.tavern.ui.LibraryExportLabels
@@ -1427,6 +1428,21 @@ private fun TavernWindow(
                 "Use RoleCard Tavern’s model settings to connect to a provider.",
                 "请在罗卡的模型连接中配置供应商。",
             ),
+            exportVersion = preview.localVersion?.let { version ->
+                val label = tr("Export this version as ZIP", "导出此版本为 ZIP")
+                BackupVersionExport(
+                    label = label,
+                    details = tr(
+                        "The ZIP holds the full version, including saved chats and drafts. Anyone with the file can read it.",
+                        "ZIP 包含此版本的全部资料，包括已保存的会话和草稿。拿到文件的人可以直接读取。",
+                    ),
+                    chooseDestination = {
+                        chooseFile(label, backupFileFilter(), version.portableFilename())?.let { path ->
+                            tavern.exportLocalBackup(path, sourceId)
+                        }
+                    },
+                )
+            },
             confirm = { tavern.confirmLibraryRestore(libraryItemsOnly = itemsOnly) },
             chooseChats = if (!itemsOnly && preview.overview.chatCount > 0) ({ choosingChats = true }) else null,
             libraryItemsOnly = itemsOnly,

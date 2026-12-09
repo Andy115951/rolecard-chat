@@ -1211,6 +1211,16 @@ internal class DesktopTavern(
             onPreview()
         }
 
+    fun exportLocalBackup(path: Path, sourceId: String): Job? {
+        val preview = state.value.libraryRestore?.takeIf { it.selectionSourceId == sourceId } ?: return null
+        val version = preview.localVersion ?: return null
+        val started = exportWork(tr("Chat backup saved.", "聊天备份已保存。")) {
+            localBackups.exportPortableZip(version) { source -> storage.exportBackupVersion(path, source) }
+        }
+        if (started != null) setLibraryRestore(null)
+        return started
+    }
+
     private fun openLibraryRestore(preview: PendingLibraryRestore) =
         preview.localVersion?.let(localBackups::open) ?: preview.migration?.file?.inputStream()
             ?: Files.newInputStream(requireNotNull(preview.path))

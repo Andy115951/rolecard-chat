@@ -61,6 +61,12 @@ internal data class LibraryRestoreLabels(
     val skippedImages: String,
 )
 
+internal data class BackupVersionExport(
+    val label: String,
+    val details: String,
+    val chooseDestination: () -> Unit,
+)
+
 @Composable
 internal fun LibraryRestoreDialog(
     filename: String?,
@@ -80,6 +86,7 @@ internal fun LibraryRestoreDialog(
     chooseChats: (() -> Unit)? = null,
     libraryItemsOnly: Boolean = false,
     changeLibraryItemsOnly: ((Boolean) -> Unit)? = null,
+    exportVersion: BackupVersionExport? = null,
 ) {
     val progress = task?.progress?.collectAsState()?.value
     val phase = progress?.phase
@@ -117,6 +124,20 @@ internal fun LibraryRestoreDialog(
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     filename?.let(::cleanConversationTitle)?.takeIf { it.isNotBlank() }?.let {
                         Text(it, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (!restoring && exportVersion != null) {
+                        Column {
+                            TextButton(
+                                onClick = exportVersion.chooseDestination,
+                                enabled = canConfirm,
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) { Text(exportVersion.label) }
+                            Text(
+                                exportVersion.details,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                     if (!restoring && changeLibraryItemsOnly != null) {
                         Row(

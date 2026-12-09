@@ -25,12 +25,22 @@ import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.UUID
 
 const val LOCAL_BACKUP_RETENTION = 5
 const val LOCAL_BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000L
 
-data class LocalBackupVersion(val id: String, val createdAt: Long)
+data class LocalBackupVersion(val id: String, val createdAt: Long) {
+    fun portableFilename(): String {
+        val time = Instant.ofEpochMilli(createdAt).atZone(ZoneId.systemDefault())
+        val stamp = time.format(DateTimeFormatter.ofPattern("uuuu-MM-dd-HHmmss", Locale.ROOT))
+        return "rolecard-backup-$stamp.zip"
+    }
+}
 
 enum class LocalBackupResult { Unchanged, Saved, Empty, Failed }
 
@@ -128,6 +138,18 @@ class LocalBackups(
         } catch (failure: Exception) {
             input.close()
             throw failure
+        }
+    }
+
+    suspend fun exportPortableZip(version: LocalBackupVersion, write: (InputStream) -> Unit) = withContext(Dispatchers.IO) {
+        operation.withLock {
+            // Authenticate the entire version before opening the user's destination.
+            open(version).use { source ->
+                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                while (source.read(buffer) != -1) ensureActive()
+            }
+            ensureActive()
+            open(version).use(write)
         }
     }
 

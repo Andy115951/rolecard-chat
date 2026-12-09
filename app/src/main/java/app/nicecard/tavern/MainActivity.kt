@@ -152,6 +152,7 @@ import app.nicecard.tavern.ui.ChatSelectionLabels
 import app.nicecard.tavern.ui.LibraryExportDialog
 import app.nicecard.tavern.ui.BackgroundLibraryRestore
 import app.nicecard.tavern.ui.BackupChatSelection
+import app.nicecard.tavern.ui.BackupVersionExport
 import app.nicecard.tavern.ui.FileProgressLabel
 import app.nicecard.tavern.ui.LibraryExportLabels
 import app.nicecard.tavern.ui.LibraryRestoreDialog
@@ -617,6 +618,12 @@ private fun Tavern(
             tavern.exportLibrary(uri, chatIds.takeIf { it.isNotEmpty() }?.toSet(), libraryExportDrafts)
         }
     }
+    var backupExportSourceId by rememberSaveable { mutableStateOf<String?>(null) }
+    val createBackupVersion = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        val sourceId = backupExportSourceId
+        backupExportSourceId = null
+        if (uri != null && sourceId != null) tavern.exportLocalBackup(uri, sourceId)
+    }
     fun export(
         conversation: Conversation,
         format: ChatExportFormat,
@@ -973,6 +980,16 @@ private fun Tavern(
             skippedImages = preview.migration?.skippedImages?.takeIf { !itemsOnly && preview.selectedChats == null } ?: 0,
             sourceNote = if (itemsOnly || preview.migration == null || preview.overview.chatCount == 0) null
             else stringResource(R.string.sillytavern_archive_scope),
+            exportVersion = preview.localVersion?.let { version ->
+                BackupVersionExport(
+                    label = stringResource(R.string.local_backup_export_version),
+                    details = stringResource(R.string.local_backup_export_details),
+                    chooseDestination = {
+                        backupExportSourceId = sourceId
+                        createBackupVersion.launch(version.portableFilename())
+                    },
+                )
+            },
         )
     }
     state.chatImportResult?.let { result ->
