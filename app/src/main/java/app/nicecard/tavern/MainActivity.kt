@@ -801,6 +801,7 @@ private fun Tavern(
                     when (pending.failureMessage) {
                         R.string.interrupted_reply_saved, R.string.partial_reply_rate -> R.string.choose_model_to_resume_reply
                         R.string.error_quota, R.string.partial_reply_quota -> R.string.choose_model_after_quota
+                        R.string.error_image_input -> R.string.choose_model_after_image_error
                         else -> R.string.choose_replacement_model_message
                     },
                 ),
@@ -2621,9 +2622,8 @@ private fun ConversationScreen(
         state.error?.takeUnless { it == replyContinuationStatus }?.let { error ->
             val canRetry = state.replyRetryAction?.previewAction in previewActions
             val actionLabel = when (error) {
-                R.string.error_auth, R.string.error_endpoint, R.string.error_network,
-                R.string.error_image_input -> R.string.fix_model_connection
-                R.string.error_quota, R.string.partial_reply_quota -> R.string.change_model_connection
+                R.string.error_auth, R.string.error_endpoint, R.string.error_network -> R.string.fix_model_connection
+                R.string.error_quota, R.string.partial_reply_quota, R.string.error_image_input -> R.string.change_model_connection
                 R.string.error_request_size, R.string.error_context_length -> R.string.adjust_chat_history
                 R.string.error_generation_rejected, R.string.error_output_limit -> R.string.generation_settings
                 R.string.output_limited_reply_saved, R.string.output_limited_round_stopped -> R.string.generation_settings

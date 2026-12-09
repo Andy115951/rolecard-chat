@@ -774,6 +774,7 @@
     <string name="use_model_and_continue">使用并继续</string>
     <string name="choose_model_to_resume_reply">选择一个已保存的模型接着写。这项更改只影响当前会话。</string>
     <string name="choose_model_after_quota">供应商报告余额或额度问题。请选择一个已保存的模型继续回复。</string>
+    <string name="choose_model_after_image_error">选择一个支持图片的已保存模型，重新生成这次回复。</string>
     <string name="save_continue_reply">保存并继续</string>
     <string name="error_chat_model_save">无法保存此会话的模型。</string>
     <string name="provider_deepseek">DeepSeek</string>

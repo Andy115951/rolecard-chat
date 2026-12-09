@@ -118,6 +118,7 @@ internal data class PendingSend(
     val resumingRound: Boolean,
     val failedModel: ConnectionId? = null,
     @param:StringRes val failureMessage: Int? = null,
+    val retryAction: SendAction? = null,
 )
 
 internal data class PendingLibraryRestore(
@@ -2366,6 +2367,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             it.copy(
                 showConnection = false, connectionChatId = null, pendingSend = null,
                 error = it.pendingSend?.failureMessage,
+                replyRetryAction = it.pendingSend?.retryAction,
             )
         }
     }
@@ -2893,12 +2895,15 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                                 replyError == R.string.error_context_length && savedReply ->
                                 PendingSend(id, SendAction.Continue, null, resumingRound = false)
                             replyError.isGenerationReplyError() ||
-                                replyError in listOf(R.string.error_quota, R.string.error_auth, R.string.error_endpoint) -> {
+                                replyError in listOf(
+                                    R.string.error_quota, R.string.error_auth, R.string.error_endpoint,
+                                    R.string.error_network, R.string.error_image_input,
+                                ) -> {
                                 if (round != null) pendingRoundResume(saved, unfinished)
                                 else PendingSend(id, if (sent) SendAction.Retry else action, null, resumingRound = false)
                             }
                             else -> null
-                        }?.copy(failedModel = connection?.id, failureMessage = replyError)
+                        }?.copy(failedModel = connection?.id, failureMessage = replyError, retryAction = retryAction)
                         mutable.update { current ->
                             // Replace the temporary row and show the saved reply in the same frame.
                             val showingReplyChat = current.active?.conversation?.id == id

@@ -1054,12 +1054,12 @@ private fun TavernWindow(
                                     modifier = Modifier.heightIn(min = 48.dp),
                                 ) { Text(tr("Retry reply", "重试回复")) }
                                 if (state.canRepairConnection) {
-                                    val quota = it == quotaError() || it == quotaError(replySaved = true)
+                                    val changeModel = it == quotaError() || it == quotaError(replySaved = true) || it == imageInputError()
                                     TextButton(
-                                        onClick = if (quota) tavern::changeModelForReply else tavern::repairChatConnection,
+                                        onClick = if (changeModel) tavern::changeModelForReply else tavern::repairChatConnection,
                                         modifier = Modifier.heightIn(min = 48.dp),
                                     ) {
-                                        Text(if (quota) tr("Change model connection", "更换模型连接")
+                                        Text(if (changeModel) tr("Change model connection", "更换模型连接")
                                         else tr("Fix model connection", "修复模型连接"))
                                     }
                                 }
@@ -1519,6 +1519,10 @@ private fun TavernWindow(
                     quotaError(), quotaError(replySaved = true) -> tr(
                         "The provider reported a balance or quota issue. Pick a saved model to continue this reply.",
                         "供应商报告余额或额度问题。请选择一个已保存的模型继续回复。",
+                    )
+                    imageInputError() -> tr(
+                        "Choose a saved model that accepts images to retry the reply.",
+                        "选择一个支持图片的已保存模型，重新生成这次回复。",
                     )
                     else -> tr(
                         "This chat’s model was removed. Pick a saved model to use for this chat.",

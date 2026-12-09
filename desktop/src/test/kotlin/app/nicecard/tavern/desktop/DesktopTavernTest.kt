@@ -3245,20 +3245,26 @@ class DesktopTavernTest {
 
     @Test
     fun fixingFirstReplyConnectionAndRetryingKeepOneMessageAndTheNewDraft() = runBlocking<Unit> {
-        for (failureCode in listOf(401, 404)) {
+        for (failure in listOf("auth", "endpoint", "network")) {
             val store = DesktopStorage(temporary.newFolder().toPath())
             val chat = store.create(ChatBackup(null, emptyList()))
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
                 MockWebServer().use { server ->
-                    val original = ModelConnection(server.url("/v1"), "fictional-model", "fixture-old-key")
+                    val workingAddress = server.url("/v1")
+                    val initialAddress = if (failure == "network") {
+                        MockWebServer().use { offline -> offline.url("/v1") }
+                    } else workingAddress
+                    val original = ModelConnection(initialAddress, "fictional-model", "fixture-old-key")
                     val tavern = DesktopTavern(scope, store, TestConnections(original))
                     withTimeout(5_000) { tavern.state.first { !it.busy } }
                     requireNotNull(tavern.open(chat.summary.id)).join()
                     val message = "Where is the fictional observatory?"
                     val nextDraft = "Can I bring a compass?"
                     tavern.draft(message)
-                    server.enqueue(MockResponse().setResponseCode(failureCode))
+                    if (failure != "network") server.enqueue(
+                        MockResponse().setResponseCode(if (failure == "auth") 401 else 404),
+                    )
                     tavern.send()
                     val failed = withTimeout(5_000) { tavern.state.first { it.partial == null && it.canRepairConnection } }
                     assertEquals(ReplyAction.Retry, failed.recoverableModelReply?.action)
@@ -3270,11 +3276,13 @@ class DesktopTavernTest {
                     assertEquals(original.id, tavern.state.value.configurationProfile?.id)
                     tavern.cancelConfiguration()
                     assertEquals(failed.feedback, tavern.state.value.feedback)
-                    assertEquals(1, server.requestCount)
+                    assertEquals(ReplyAction.Retry.takeIf { failure == "network" }, tavern.state.value.replyRetryAction)
+                    val initialRequests = if (failure == "network") 0 else 1
+                    assertEquals(initialRequests, server.requestCount)
 
                     tavern.repairChatConnection()
                     server.enqueue(MockResponse().setResponseCode(503))
-                    tavern.saveConnection(original.address.toString(), "fictional-fixed-model", "fixture-new-key")
+                    tavern.saveConnection(workingAddress.toString(), "fictional-fixed-model", "fixture-new-key")
                     withTimeout(5_000) { tavern.state.first { it.partial == null && it.replyRetryAction == ReplyAction.Retry } }
                     server.enqueue(stream("Follow the lanterns."))
                     tavern.retryFailedReply()
@@ -3283,8 +3291,8 @@ class DesktopTavernTest {
                     }
                     assertEquals(nextDraft, completed.draft)
                     assertEquals(listOf(message, "Follow the lanterns."), store.open(chat.summary.id).backup.turns.map(ChatTurn::content))
-                    assertEquals(3, server.requestCount)
-                    requireNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+                    assertEquals(initialRequests + 2, server.requestCount)
+                    if (initialRequests == 1) requireNotNull(server.takeRequest(2, TimeUnit.SECONDS))
                     repeat(2) {
                         val request = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS))
                         assertEquals("Bearer fixture-new-key", request.getHeader("Authorization"))
@@ -3298,6 +3306,71 @@ class DesktopTavernTest {
             } finally {
                 scope.cancel()
             }
+        }
+    }
+
+    @Test
+    fun switchingToASavedModelAfterItRejectsAnImageKeepsTheSpeakerAndDraft() = runBlocking<Unit> {
+        val root = temporary.newFolder().toPath()
+        val store = DesktopStorage(root.resolve("chats"))
+        val host = CharacterCards.create("Pip", "Guards the fictional gallery.", "")
+        val guest = ReplyCharacterCard.from(CharacterCards.create("Neri", "Catalogs fictional drawings.", ""))
+        val chat = store.create(ChatBackup(host, emptyList()).withSavedReplyCharacter(guest))
+        val id = chat.summary.id
+        val sketch = root.resolve("fictional-sketch.png")
+        assertTrue(ImageIO.write(BufferedImage(20, 14, BufferedImage.TYPE_INT_ARGB), "png", sketch.toFile()))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val original = ModelConnection(server.url("/v1"), "fictional-text-model", "")
+                val replacement = ModelConnection(server.url("/v1"), "fictional-image-model", "")
+                val connections = TestConnections(original).apply { save(replacement, makeDefault = false) }
+                val tavern = DesktopTavern(scope, store, connections)
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(id)).join()
+                requireNotNull(tavern.selectSavedReplyCharacter(id, guest.id)).join()
+                val question = "What is in this fictional sketch?"
+                val draft = "Another fictional question for later."
+                tavern.draft(question)
+                requireNotNull(tavern.attachDraftImages(id, listOf(sketch))).join()
+                val image = tavern.state.value.draftImages.single()
+                server.enqueue(MockResponse().setResponseCode(415))
+                tavern.send()
+                val failed = withTimeout(5_000) {
+                    tavern.state.first { it.partial == null && it.feedback == imageInputError() }
+                }
+                assertEquals(ReplyAction.Retry, failed.recoverableModelReply?.action)
+                assertEquals(listOf(ChatTurn("user", question, images = listOf(image))), store.open(id).backup.turns)
+
+                tavern.draft(draft)
+                tavern.changeModelForReply()
+                assertEquals(ReplyAction.Retry, tavern.state.value.modelRecovery?.action)
+                tavern.cancelModelRecovery()
+                assertEquals(imageInputError(), tavern.state.value.feedback)
+                assertEquals(1, server.requestCount)
+
+                tavern.changeModelForReply()
+                server.enqueue(stream("A fictional lantern."))
+                tavern.sendWithModel(replacement.id)
+                val replied = withTimeout(5_000) {
+                    tavern.state.first { it.partial == null && it.active?.backup?.turns?.size == 2 }
+                }
+                assertEquals(draft, replied.draft)
+                assertEquals("Neri", replied.active?.backup?.turns?.last()?.speakerName)
+                assertEquals(listOf(question, "A fictional lantern."), store.open(id).backup.turns.map(ChatTurn::content))
+                assertEquals(original.id, connections.load().active?.id)
+                assertEquals(replacement.id, replied.connection?.id)
+                assertEquals(2, server.requestCount)
+                val first = JSONObject(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
+                val second = JSONObject(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
+                val messages = second.getJSONArray("messages").toString()
+                assertEquals(messages, first.getJSONArray("messages").toString())
+                assertTrue(messages.contains("Catalogs fictional drawings."))
+                assertTrue(messages.contains("image_url"))
+                assertFalse(messages.contains(draft))
+            }
+        } finally {
+            scope.cancel()
         }
     }
 

@@ -778,6 +778,7 @@
     <string name="use_model_and_continue">Use and continue</string>
     <string name="choose_model_to_resume_reply">Choose a saved model to finish this reply. It will be used for this chat.</string>
     <string name="choose_model_after_quota">The provider reported a balance or quota issue. Pick a saved model to continue this reply.</string>
+    <string name="choose_model_after_image_error">Choose a saved model that accepts images to retry the reply.</string>
     <string name="save_continue_reply">Save and continue</string>
     <string name="error_chat_model_save">Couldn’t save this chat’s model.</string>
     <string name="provider_deepseek">DeepSeek</string>

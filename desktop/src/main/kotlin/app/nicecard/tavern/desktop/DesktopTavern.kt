@@ -168,6 +168,7 @@ internal data class PendingReply(
     val resumingRound: Boolean,
     val failedModel: ConnectionId? = null,
     val failureMessage: String? = null,
+    val retryAction: ReplyAction? = null,
 )
 
 internal data class CardSelection(
@@ -1685,6 +1686,7 @@ internal class DesktopTavern(
             it.copy(
                 configuring = false, configurationChatId = null, pending = null,
                 feedback = it.pending?.failureMessage, canRepairConnection = it.pending?.failureMessage != null,
+                replyRetryAction = it.pending?.retryAction,
             )
         }
     }
@@ -2290,20 +2292,20 @@ internal class DesktopTavern(
                     "reply_size" -> replySizeError()
                     "generation_settings" -> generationRejectedError()
                     "output_limit" -> outputLimitError()
-                    "image_input" -> tr("The model rejected the image request. Try a model that accepts images.", "模型拒绝了图片请求，请换用支持图片输入的模型。")
+                    "image_input" -> imageInputError()
                     "gemini_blocked" -> tr("Gemini blocked this reply. Edit the message and try again.", "Gemini 拒绝生成这条回复。请修改消息再试。")
                     "endpoint" -> tr("Check the service address and model ID.", "请检查服务地址和模型 ID。")
                     "network" -> tr("Couldn’t reach the model service.", "无法连接模型服务。")
                     else -> tr("The reply didn’t finish. You can retry.", "回复未完成，可以重试。")
                 }
-                replyRecoveryAllowed = discarded &&
-                    (message.isGenerationReplyError() || problem.reason in listOf("quota", "auth", "endpoint"))
+                val canRepairConnection = when (problem.reason) {
+                    "auth", "endpoint", "network", "image_input", "quota" -> true
+                    else -> false
+                }
+                replyRecoveryAllowed = discarded && (message.isGenerationReplyError() || canRepairConnection)
                 setReplyFeedback(
                     message,
-                    canRepairConnection = when (problem.reason) {
-                        "auth", "endpoint", "network", "image_input", "quota" -> true
-                        else -> false
-                    },
+                    canRepairConnection = canRepairConnection,
                     retry = action.takeIf { discarded && round == null && !savedReply && problem.canRetryWithoutChanges },
                 )
             } catch (_: ChatImageCapacityExceeded) {
@@ -2346,6 +2348,7 @@ internal class DesktopTavern(
                         }
                     }
                     val failure = replyFeedback
+                    val retry = failure?.retryAction?.let { if (sent && it == ReplyAction.Send) ReplyAction.Retry else it }
                     val pendingReplyRecovery = if (replyRecoveryAllowed && loaded.isSuccess && failure != null &&
                         (failure.canRepairConnection || failure.message.isGenerationReplyError())
                     ) {
@@ -2353,14 +2356,11 @@ internal class DesktopTavern(
                             savedReply -> PendingReply(replyChatId, ReplyAction.Continue, null, resumingRound = false)
                             round != null -> pendingRoundResume(persisted, unfinished)
                             else -> PendingReply(replyChatId, if (sent) ReplyAction.Retry else action, null, resumingRound = false)
-                        }?.copy(failedModel = connection?.id, failureMessage = failure.message)
+                        }?.copy(failedModel = connection?.id, failureMessage = failure.message, retryAction = retry)
                     } else null
                     state.update { current ->
                         val showingReplyChat = current.active?.summary?.id == replyChatId
-                        val result = replyFeedback?.let { feedback ->
-                            val retry = if (sent && feedback.retryAction == ReplyAction.Send) ReplyAction.Retry else feedback.retryAction
-                            feedback.copy(pendingReplyRecovery = pendingReplyRecovery, retryAction = retry)
-                        }
+                        val result = failure?.copy(pendingReplyRecovery = pendingReplyRecovery, retryAction = retry)
                         val switchingChats = current.busy && !addWithoutReply
                         val backgroundFeedback = if ((!showingReplyChat || switchingChats) && result != null) {
                             current.backgroundReplyFeedback + (replyChatId to result)
@@ -2904,6 +2904,11 @@ internal fun continueCharacterError() = tr(
 internal fun contextLengthError() = tr(
     "This request exceeds the model’s context window. Shorten the chat history or message, or lower the output token limit.",
     "请求超过模型的上下文上限。可缩短聊天历史或消息，或调低输出 Token 上限。",
+)
+
+internal fun imageInputError() = tr(
+    "The model rejected the image request. Try a model that accepts images.",
+    "模型拒绝了图片请求，请换用支持图片输入的模型。",
 )
 
 internal fun requestSizeError() = tr(
