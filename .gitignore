@@ -30,6 +30,7 @@ gradle-local.properties
 .gradle/
 .kotlin/
 build/
+/desktop/bin/
 captures/
 *.apk
 *.aab
