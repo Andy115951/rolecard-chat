@@ -228,6 +228,8 @@ In a conversation, choose **More → Find in chat** to search message text. Whil
 
 Open **More → Bookmarked messages** to search bookmarks by text or speaker. Select a result to jump to the message and highlight matching text. In **Add to memory**, you can search for each message in turn. The review button counts every selected message across your searches.
 
+After opening a bookmark, chapter, or story comparison result in the same chat, use **Back to reading position** to pick up where you left off, or **Keep reading here** to save the new spot. You can jump between several marked messages and still return to where you first started.
+
 While a reply is generating, open another conversation to read, search or write a draft. Use **Replying in …** to return to the original chat. Only one reply generates at a time, and the reply is saved in the chat that requested it.
 
 When you scroll up within a long reply that is still generating, the chat holds your reading position as more text arrives. At the bottom, it follows the ongoing reply.

@@ -400,8 +400,9 @@ class ChatHistoryTest {
         var partial by mutableStateOf<String?>(null)
         var messageCount by mutableStateOf(50)
         var newestUserMessageIndex by mutableStateOf(49)
-        var searchingMessages by mutableStateOf(false)
+        var pauseReadingPosition by mutableStateOf(false)
         var savedPosition: ChatReadingPosition? = null
+        var committedUserMessages = 0
         val scene = ImageComposeScene(400, 600, coroutineContext = Dispatchers.Unconfined) {
             val count = messageCount
             MaterialTheme {
@@ -410,7 +411,8 @@ class ChatHistoryTest {
                     newestUserMessageIndex = newestUserMessageIndex,
                     messageCount = count,
                     recordReadingPosition = true,
-                    searchingMessages = searchingMessages,
+                    pauseReadingPosition = pauseReadingPosition,
+                    onNewUserMessage = { committedUserMessages++ },
                     saveReadingPosition = { savedPosition = it },
                     jumpLabel = "Jump to latest",
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -469,7 +471,7 @@ class ChatHistoryTest {
             list.requestScrollToItem(18, 12)
             draw()
             val beforeSearch = requireNotNull(list.captureReadingPosition(messageCount))
-            searchingMessages = true
+            pauseReadingPosition = true
             draw()
             list.requestScrollToItem(32)
             draw()
@@ -481,28 +483,31 @@ class ChatHistoryTest {
 
             list.requestScrollToItem(messageCount - beforeSearch.messageKey.toInt(), beforeSearch.scrollOffset)
             draw()
-            searchingMessages = false
+            pauseReadingPosition = false
             draw()
             assertEquals(beforeSearch.messageKey, (firstVisibleMessage() as Int).toLong())
             assertEquals(beforeSearch.scrollOffset, list.firstVisibleItemScrollOffset)
             assertEquals(beforeSearch.copy(messageCount = messageCount), savedPosition)
 
-            searchingMessages = true
+            pauseReadingPosition = true
             draw()
             list.requestScrollToItem(23)
             draw()
             val selected = requireNotNull(list.captureReadingPosition(messageCount))
             assertTrue(selected.messageKey != beforeSearch.messageKey)
             assertEquals(beforeSearch.messageKey, savedPosition?.messageKey)
-            searchingMessages = false
+            pauseReadingPosition = false
             draw()
             assertEquals(selected, savedPosition)
+
+            assertEquals(0, committedUserMessages)
 
             // A fast response can be committed before the next render. The new user turn is still detected.
             newestUserMessageIndex = messageCount
             messageCount += 2
             draw()
             assertEquals(0, list.firstVisibleItemIndex)
+            assertEquals(1, committedUserMessages)
             assertNull(savedPosition)
         } finally {
             scene.close()

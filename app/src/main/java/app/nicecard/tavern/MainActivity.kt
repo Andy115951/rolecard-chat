@@ -189,6 +189,7 @@ import app.nicecard.tavern.ui.ChatMessageSearchDialog
 import app.nicecard.tavern.ui.ChatFindShortcut
 import app.nicecard.tavern.ui.ChatSearchNavigation
 import app.nicecard.tavern.ui.ChatSearchNavigationLabels
+import app.nicecard.tavern.ui.ReadingLocationActions
 import app.nicecard.tavern.ui.ReadingPositionAction
 import app.nicecard.tavern.ui.ReadingSettingsHost
 import app.nicecard.tavern.ui.ReadingSettingsLabels
@@ -1958,8 +1959,9 @@ private fun ConversationScreen(
     var searching by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var searchQuery by rememberSaveable(chat.conversation.id) { mutableStateOf("") }
     var activeSearch by rememberSaveable(chat.conversation.id) { mutableStateOf("") }
-    var searchStartedAtLatest by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
-    var readingBeforeSearch by rememberSaveable(chat.conversation.id) { mutableStateOf<String?>(null) }
+    var lookupStartedAtLatest by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var browsingReadingLocations by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var readingBeforeLookup by rememberSaveable(chat.conversation.id) { mutableStateOf<String?>(null) }
     var highlightedMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var searchReveal by remember(chat.conversation.id) { mutableStateOf<MessageSearchReveal?>(null) }
     val generating = state.replyingHere
@@ -1980,9 +1982,10 @@ private fun ConversationScreen(
         if (index >= 0) {
             messageList.scrollToItem(chat.messages.lastIndex - index + bottomItems)
             val term = chat.openingSearchTerm
-            readingBeforeSearch = chat.readingPosition?.encode().takeIf { term != null }
+            readingBeforeLookup = chat.readingPosition?.encode().takeIf { term != null }
             activeSearch = term.orEmpty()
-            searchStartedAtLatest = term != null && readingBeforeSearch == null
+            browsingReadingLocations = false
+            lookupStartedAtLatest = term != null && readingBeforeLookup == null
             highlightedMessageId = messageId
             searchReveal = term?.let(::MessageSearchReveal)
         }
@@ -2046,18 +2049,19 @@ private fun ConversationScreen(
         pendingReveal = null
     }
     fun closeChatSearch() {
+        browsingReadingLocations = false
         activeSearch = ""
-        searchStartedAtLatest = false
+        lookupStartedAtLatest = false
         highlightedMessageId = null
-        readingBeforeSearch = null
+        readingBeforeLookup = null
         searchReveal = null
         pendingReveal = null
     }
-    val returnPosition = remember(readingBeforeSearch) { readingBeforeSearch?.let(ChatReadingPosition::decode) }
+    val returnPosition = remember(readingBeforeLookup) { readingBeforeLookup?.let(ChatReadingPosition::decode) }
     val returnMessageIndex = remember(returnPosition, chat.messages) {
         returnPosition?.let { position -> chat.messages.indexOfFirst { it.id == position.messageKey } } ?: -1
     }
-    fun returnFromSearch(index: Int, offset: Int = 0) {
+    fun returnFromLookup(index: Int, offset: Int = 0) {
         pendingReveal = null
         searchReveal = null
         scope.launch {
@@ -2066,26 +2070,42 @@ private fun ConversationScreen(
         }
     }
     val returnToReading = when {
-        activeSearch.isEmpty() -> null
-        searchStartedAtLatest -> ReadingPositionAction(stringResource(R.string.back_to_latest_after_search)) {
-            returnFromSearch(0)
+        lookupStartedAtLatest -> ReadingPositionAction(stringResource(R.string.back_to_latest_after_search)) {
+            returnFromLookup(0)
         }
         returnPosition != null && returnMessageIndex >= 0 -> ReadingPositionAction(stringResource(R.string.return_to_reading_position)) {
-            returnFromSearch(chat.messages.lastIndex - returnMessageIndex + bottomItems, returnPosition.scrollOffset)
+            returnFromLookup(chat.messages.lastIndex - returnMessageIndex + bottomItems, returnPosition.scrollOffset)
         }
         else -> null
     }
-    fun openChatSearch() {
-        if (activeSearch.isEmpty()) {
-            searchStartedAtLatest = !messageList.canScrollBackward
-            val position = messageList.captureReadingPosition(chat.messages.size)
-            readingBeforeSearch = position?.encode()
-            if (searchStartedAtLatest || position != null) {
-                tavern.rememberReadingPosition(chat.conversation.id, position)
-            }
-        } else {
-            searchQuery = activeSearch
+    fun saveVisibleReadingPosition(): ChatReadingPosition? {
+        val position = messageList.captureReadingPosition(chat.messages.size)
+        if (!messageList.canScrollBackward || position != null) {
+            tavern.rememberReadingPosition(chat.conversation.id, position)
         }
+        return position
+    }
+    fun rememberLookupOrigin() {
+        lookupStartedAtLatest = !messageList.canScrollBackward
+        val position = saveVisibleReadingPosition()
+        readingBeforeLookup = position?.encode()
+    }
+    fun openReadingLocation(index: Int, term: String? = null) {
+        if (index !in chat.messages.indices) return
+        if (returnToReading == null || (activeSearch.isEmpty() && !browsingReadingLocations)) rememberLookupOrigin()
+        browsingReadingLocations = true
+        activeSearch = ""
+        revealMessage(index, term)
+    }
+    val readingLocationActions = returnToReading?.takeIf { browsingReadingLocations && activeSearch.isEmpty() }?.let { action ->
+        ReadingLocationActions(action, ReadingPositionAction(stringResource(R.string.keep_reading_here)) {
+            saveVisibleReadingPosition()
+            closeChatSearch()
+        })
+    }
+    fun openChatSearch() {
+        if (activeSearch.isNotEmpty()) searchQuery = activeSearch
+        else if (!browsingReadingLocations || returnToReading == null) rememberLookupOrigin()
         focus.clearFocus()
         searching = true
     }
@@ -2285,7 +2305,7 @@ private fun ConversationScreen(
                 matches = searchMatches.takeUnless { searching },
                 selectedPosition = selectedPosition,
                 canJumpToLatest = messageList.canScrollBackward,
-                showJumpToLatest = !searchStartedAtLatest,
+                showJumpToLatest = !lookupStartedAtLatest,
                 readingPositionAction = returnToReading,
                 labels = ChatSearchNavigationLabels(
                     edit = stringResource(R.string.edit_chat_search),
@@ -2311,7 +2331,10 @@ private fun ConversationScreen(
             newestUserMessageIndex = remember(chat.messages) { chat.messages.indexOfLast { it.role == "user" } },
             messageCount = chat.messages.size,
             recordReadingPosition = !state.working,
-            searchingMessages = searching || activeSearch.isNotEmpty() || !chat.openingSearchTerm.isNullOrBlank(),
+            pauseReadingPosition = searching || activeSearch.isNotEmpty() || readingLocationActions != null ||
+                !chat.openingSearchTerm.isNullOrBlank(),
+            readingLocationActions = readingLocationActions,
+            onNewUserMessage = { if (browsingReadingLocations) closeChatSearch() },
             saveReadingPosition = { tavern.rememberReadingPosition(chat.conversation.id, it) },
             jumpLabel = stringResource(R.string.jump_to_latest),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -2924,8 +2947,8 @@ private fun ConversationScreen(
             openCurrent = { messageId ->
                 compareBranchId = null
                 showBranches = false
-                closeChatSearch()
-                if (messageId != null) revealMessage(chat.messages.indexOfFirst { it.id == messageId })
+                if (messageId != null) openReadingLocation(chat.messages.indexOfFirst { it.id == messageId })
+                else closeChatSearch()
             },
             openOther = { messageId ->
                 compareBranchId = null
@@ -2958,8 +2981,7 @@ private fun ConversationScreen(
         onDismiss = { chaptersOpen = false },
         onJump = { index ->
             chaptersOpen = false
-            closeChatSearch()
-            revealMessage(index)
+            openReadingLocation(index)
         },
         onEdit = { index ->
             chaptersOpen = false
@@ -3022,8 +3044,7 @@ private fun ConversationScreen(
         close = { bookmarksOpen = false },
         select = { index, term ->
             bookmarksOpen = false
-            closeChatSearch()
-            revealMessage(index, term)
+            openReadingLocation(index, term)
         },
         memoryLabels = BookmarkMemoryLabels(
             title = stringResource(R.string.bookmarks_memory_title),

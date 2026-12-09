@@ -229,6 +229,7 @@ import app.nicecard.tavern.ui.ChatMessageSearchDialog
 import app.nicecard.tavern.ui.ChatFindShortcut
 import app.nicecard.tavern.ui.ChatSearchNavigation
 import app.nicecard.tavern.ui.ChatSearchNavigationLabels
+import app.nicecard.tavern.ui.ReadingLocationActions
 import app.nicecard.tavern.ui.ReadingPositionAction
 import app.nicecard.tavern.ui.ReadingSettingsHost
 import app.nicecard.tavern.ui.ReadingSettingsLabels
@@ -1712,8 +1713,9 @@ private fun ColumnScope.ChatPane(
     var searching by remember(active.summary.id) { mutableStateOf(false) }
     var searchQuery by remember(active.summary.id) { mutableStateOf("") }
     var activeSearch by remember(active.summary.id) { mutableStateOf("") }
-    var searchStartedAtLatest by remember(active.summary.id) { mutableStateOf(false) }
-    var readingBeforeSearch by remember(active.summary.id) { mutableStateOf<Pair<ChatReadingPosition, ChatTurn>?>(null) }
+    var lookupStartedAtLatest by remember(active.summary.id) { mutableStateOf(false) }
+    var browsingReadingLocations by remember(active.summary.id) { mutableStateOf(false) }
+    var readingBeforeLookup by remember(active.summary.id) { mutableStateOf<Pair<ChatReadingPosition, ChatTurn>?>(null) }
     var highlightedMessage by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var searchReveal by remember(active.summary.id) { mutableStateOf<MessageSearchReveal?>(null) }
     val generating = state.replyingHere
@@ -1732,11 +1734,12 @@ private fun ColumnScope.ChatPane(
         if (index in turns.indices) {
             messageList.scrollToItem(turns.lastIndex - index + bottomItems)
             val term = active.openingSearchTerm
-            readingBeforeSearch = active.validReadingPosition?.takeIf { term != null }?.let { position ->
+            readingBeforeLookup = active.validReadingPosition?.takeIf { term != null }?.let { position ->
                 turns.getOrNull(position.messageKey.toInt())?.let { turn -> position to turn }
             }
             activeSearch = term.orEmpty()
-            searchStartedAtLatest = term != null && readingBeforeSearch == null
+            browsingReadingLocations = false
+            lookupStartedAtLatest = term != null && readingBeforeLookup == null
             highlightedMessage = index
             searchReveal = term?.let(::MessageSearchReveal)
         }
@@ -1788,21 +1791,22 @@ private fun ColumnScope.ChatPane(
         pendingReveal = null
     }
     fun closeChatSearch() {
+        browsingReadingLocations = false
         activeSearch = ""
-        searchStartedAtLatest = false
+        lookupStartedAtLatest = false
         highlightedMessage = null
-        readingBeforeSearch = null
+        readingBeforeLookup = null
         searchReveal = null
         pendingReveal = null
     }
-    val returnPosition = remember(readingBeforeSearch, turns) {
-        readingBeforeSearch?.let { (position, turn) ->
+    val returnPosition = remember(readingBeforeLookup, turns) {
+        readingBeforeLookup?.let { (position, turn) ->
             position.takeIf {
                 turns.size >= position.messageCount && turns.getOrNull(position.messageKey.toInt()) == turn
             }
         }
     }
-    fun returnFromSearch(index: Int, offset: Int = 0) {
+    fun returnFromLookup(index: Int, offset: Int = 0) {
         pendingReveal = null
         searchReveal = null
         scope.launch {
@@ -1811,28 +1815,44 @@ private fun ColumnScope.ChatPane(
         }
     }
     val returnToReading = when {
-        activeSearch.isEmpty() -> null
-        searchStartedAtLatest -> ReadingPositionAction(tr("Back to latest", "回到最新消息")) {
-            returnFromSearch(0)
+        lookupStartedAtLatest -> ReadingPositionAction(tr("Back to latest", "回到最新消息")) {
+            returnFromLookup(0)
         }
         returnPosition != null -> ReadingPositionAction(tr("Back to reading position", "回到原阅读位置")) {
-            returnFromSearch(turns.lastIndex - returnPosition.messageKey.toInt() + bottomItems, returnPosition.scrollOffset)
+            returnFromLookup(turns.lastIndex - returnPosition.messageKey.toInt() + bottomItems, returnPosition.scrollOffset)
         }
         else -> null
     }
-    fun openChatSearch() {
-        if (activeSearch.isEmpty()) {
-            searchStartedAtLatest = !messageList.canScrollBackward
-            val position = messageList.captureReadingPosition(turns.size)
-            readingBeforeSearch = position?.let {
-                turns.getOrNull(it.messageKey.toInt())?.let { turn -> it to turn }
-            }
-            if (searchStartedAtLatest || position != null) {
-                tavern.rememberReadingPosition(active.summary.id, position)
-            }
-        } else {
-            searchQuery = activeSearch
+    fun saveVisibleReadingPosition(): ChatReadingPosition? {
+        val position = messageList.captureReadingPosition(turns.size)
+        if (!messageList.canScrollBackward || position != null) {
+            tavern.rememberReadingPosition(active.summary.id, position)
         }
+        return position
+    }
+    fun rememberLookupOrigin() {
+        lookupStartedAtLatest = !messageList.canScrollBackward
+        val position = saveVisibleReadingPosition()
+        readingBeforeLookup = position?.let {
+            turns.getOrNull(it.messageKey.toInt())?.let { turn -> it to turn }
+        }
+    }
+    fun openReadingLocation(index: Int, term: String? = null) {
+        if (index !in turns.indices) return
+        if (returnToReading == null || (activeSearch.isEmpty() && !browsingReadingLocations)) rememberLookupOrigin()
+        browsingReadingLocations = true
+        activeSearch = ""
+        revealMessage(index, term)
+    }
+    val readingLocationActions = returnToReading?.takeIf { browsingReadingLocations && activeSearch.isEmpty() }?.let { action ->
+        ReadingLocationActions(action, ReadingPositionAction(tr("Keep reading here", "在这里接着读")) {
+            saveVisibleReadingPosition()
+            closeChatSearch()
+        })
+    }
+    fun openChatSearch() {
+        if (activeSearch.isNotEmpty()) searchQuery = activeSearch
+        else if (!browsingReadingLocations || returnToReading == null) rememberLookupOrigin()
         focus.clearFocus()
         searching = true
     }
@@ -1993,7 +2013,7 @@ private fun ColumnScope.ChatPane(
             matches = searchMatches.takeUnless { searching },
             selectedPosition = selectedPosition,
             canJumpToLatest = messageList.canScrollBackward,
-            showJumpToLatest = !searchStartedAtLatest,
+            showJumpToLatest = !lookupStartedAtLatest,
             readingPositionAction = returnToReading,
             labels = ChatSearchNavigationLabels(
                 edit = tr("Edit chat search", "修改搜索"),
@@ -2019,7 +2039,10 @@ private fun ColumnScope.ChatPane(
         newestUserMessageIndex = remember(turns) { turns.indexOfLast { it.role == "user" } },
         messageCount = turns.size,
         recordReadingPosition = !state.busy,
-        searchingMessages = searching || activeSearch.isNotEmpty() || !active.openingSearchTerm.isNullOrBlank(),
+        pauseReadingPosition = searching || activeSearch.isNotEmpty() || readingLocationActions != null ||
+            !active.openingSearchTerm.isNullOrBlank(),
+        readingLocationActions = readingLocationActions,
+        onNewUserMessage = { if (browsingReadingLocations) closeChatSearch() },
         saveReadingPosition = { tavern.rememberReadingPosition(active.summary.id, it) },
         jumpLabel = tr("Jump to latest", "回到最新消息"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -2657,8 +2680,7 @@ private fun ColumnScope.ChatPane(
         openCurrent = { index ->
             compareBranchId = null
             showBranches = false
-            closeChatSearch()
-            if (index != null) revealMessage(index)
+            if (index != null) openReadingLocation(index) else closeChatSearch()
         },
         openOther = { index ->
             compareBranchId = null
@@ -2690,8 +2712,7 @@ private fun ColumnScope.ChatPane(
         onDismiss = { chaptersOpen = false },
         onJump = { index ->
             chaptersOpen = false
-            closeChatSearch()
-            revealMessage(index)
+            openReadingLocation(index)
         },
         onEdit = { index ->
             chaptersOpen = false
@@ -2751,8 +2772,7 @@ private fun ColumnScope.ChatPane(
         close = { bookmarksOpen = false },
         select = { index, term ->
             bookmarksOpen = false
-            closeChatSearch()
-            revealMessage(index, term)
+            openReadingLocation(index, term)
         },
         memoryLabels = BookmarkMemoryLabels(
             title = tr("Add bookmarks to memory", "从收藏加入记忆"),

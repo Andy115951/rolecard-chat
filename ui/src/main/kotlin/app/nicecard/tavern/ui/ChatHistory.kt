@@ -2,6 +2,7 @@ package app.nicecard.tavern.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -12,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -75,6 +77,8 @@ internal fun LazyListState.captureReadingPosition(messageCount: Int): ChatReadin
 private fun LazyListState.firstVisibleItem() =
     layoutInfo.visibleItemsInfo.firstOrNull { it.index == firstVisibleItemIndex }
 
+internal data class ReadingLocationActions(val returnTo: ReadingPositionAction, val keepHere: ReadingPositionAction)
+
 @Composable
 internal fun ChatHistory(
     state: LazyListState,
@@ -86,7 +90,9 @@ internal fun ChatHistory(
     verticalArrangement: Arrangement.Vertical,
     modifier: Modifier = Modifier,
     showJumpToLatest: Boolean = true,
-    searchingMessages: Boolean = false,
+    pauseReadingPosition: Boolean = false,
+    readingLocationActions: ReadingLocationActions? = null,
+    onNewUserMessage: () -> Unit = {},
     latestReplyKey: Number? = null,
     content: LazyListScope.() -> Unit,
 ) {
@@ -96,8 +102,8 @@ internal fun ChatHistory(
     val currentMessageCount by rememberUpdatedState(messageCount)
     val currentReplyKey by rememberUpdatedState(latestReplyKey)
     val savePosition by rememberUpdatedState(saveReadingPosition)
-    LaunchedEffect(state, recordReadingPosition, searchingMessages) {
-        if (!recordReadingPosition || searchingMessages) return@LaunchedEffect
+    LaunchedEffect(state, recordReadingPosition, pauseReadingPosition) {
+        if (!recordReadingPosition || pauseReadingPosition) return@LaunchedEffect
         snapshotFlow {
             if (state.isScrollInProgress) return@snapshotFlow null
             val first = state.firstVisibleItem() ?: return@snapshotFlow null
@@ -152,7 +158,10 @@ internal fun ChatHistory(
         val sentNewMessage = newestUserMessageIndex > previousUserMessageIndex
         previousUserMessageIndex = newestUserMessageIndex
         // A committed user message advances the chat. Streaming alone keeps the current reading position.
-        if (sentNewMessage) state.requestScrollToItem(0)
+        if (sentNewMessage) {
+            onNewUserMessage()
+            state.requestScrollToItem(0)
+        }
     }
     Box(modifier) {
         CompositionLocalProvider(
@@ -170,12 +179,36 @@ internal fun ChatHistory(
                 content()
             }
         }
-        if (showJumpToLatest && state.canScrollBackward) {
+        if (readingLocationActions != null) {
+            ReadingLocationBar(readingLocationActions, Modifier.align(Alignment.BottomCenter).padding(8.dp))
+        } else if (showJumpToLatest && state.canScrollBackward) {
             FilledTonalButton(
                 onClick = { scope.launch { state.scrollToItem(0) } },
                 modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp).heightIn(min = 48.dp),
             ) {
                 Text(jumpLabel)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReadingLocationBar(actions: ReadingLocationActions, modifier: Modifier = Modifier) {
+    Surface(
+        modifier,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shadowElevation = 3.dp,
+    ) {
+        FlowRow(
+            Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        ) {
+            TextButton(onClick = actions.keepHere.restore, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(actions.keepHere.label)
+            }
+            FilledTonalButton(onClick = actions.returnTo.restore, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(actions.returnTo.label)
             }
         }
     }
