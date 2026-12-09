@@ -924,6 +924,10 @@
     <string name="branch_from_message">从这里分支</string>
     <string name="choose_branch_reply">选择分支回复</string>
     <string name="current_reply_version">当前</string>
+    <string name="compare_current_reply">与当前版本对照</string>
+    <string name="show_full_reply_version">查看完整回复</string>
+    <string name="first_reply_difference">第一处文字差异</string>
+    <string name="previewed_reply_version">预览版本</string>
     <string name="previous_reply_short">上一个</string>
     <string name="next_reply_short">下一个</string>
     <string name="create_reply_branch">创建分支</string>

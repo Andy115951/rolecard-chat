@@ -928,6 +928,10 @@
     <string name="branch_from_message">Branch from here</string>
     <string name="choose_branch_reply">Choose a reply for the branch</string>
     <string name="current_reply_version">Current</string>
+    <string name="compare_current_reply">Compare with current</string>
+    <string name="show_full_reply_version">Show full reply</string>
+    <string name="first_reply_difference">First text difference</string>
+    <string name="previewed_reply_version">Previewed</string>
     <string name="previous_reply_short">Previous</string>
     <string name="next_reply_short">Next</string>
     <string name="create_reply_branch">Create branch</string>

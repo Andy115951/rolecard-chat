@@ -36,6 +36,7 @@ import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.ChatImage
 import app.nicecard.tavern.StoryComparison
 import app.nicecard.tavern.StoryComparisonMessage
+import app.nicecard.tavern.StoryTextExcerpt
 import kotlinx.coroutines.CancellationException
 
 internal data class StoryComparisonLabels(
@@ -155,23 +156,7 @@ private fun ComparisonSide(
                 Text(message.speaker, style = MaterialTheme.typography.labelMedium)
                 val difference = message.textDifference
                 if (difference != null) {
-                    val colors = MaterialTheme.colorScheme
-                    Text(
-                        buildAnnotatedString {
-                            append(difference.before)
-                            withStyle(SpanStyle(
-                                color = colors.onTertiaryContainer,
-                                background = colors.tertiaryContainer,
-                                fontWeight = FontWeight.SemiBold,
-                            )) {
-                                append(difference.changed.ifEmpty { labels.missingText })
-                            }
-                            append(difference.after)
-                        },
-                        maxLines = 5,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                    TextDifferenceExcerpt(difference, labels.missingText, maxLines = 5)
                 } else if (message.content.isNotBlank()) {
                     Text(
                         message.content.take(1600).dropLastWhile(Char::isHighSurrogate),
@@ -184,4 +169,25 @@ private fun ComparisonSide(
             }
         }
     }
+}
+
+@Composable
+internal fun TextDifferenceExcerpt(excerpt: StoryTextExcerpt, missing: String, maxLines: Int = Int.MAX_VALUE) {
+    val colors = MaterialTheme.colorScheme
+    Text(
+        buildAnnotatedString {
+            append(excerpt.before)
+            withStyle(SpanStyle(
+                color = colors.onTertiaryContainer,
+                background = colors.tertiaryContainer,
+                fontWeight = FontWeight.SemiBold,
+            )) {
+                append(excerpt.changed.ifEmpty { missing })
+            }
+            append(excerpt.after)
+        },
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+        style = MaterialTheme.typography.bodyMedium,
+    )
 }

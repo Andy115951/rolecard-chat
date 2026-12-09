@@ -3515,6 +3515,11 @@ private fun ColumnScope.ChatPane(
                     previous = tr("Previous", "上一个"),
                     next = tr("Next", "下一个"),
                     position = { selected, count -> "$selected / $count" },
+                    compare = tr("Compare with current", "与当前版本对照"),
+                    fullReply = tr("Show full reply", "查看完整回复"),
+                    firstDifference = tr("First text difference", "第一处文字差异"),
+                    previewed = tr("Previewed", "预览版本"),
+                    missingText = tr("[No text here]", "〔此处无文字〕"),
                     action = when {
                         !managingReplyVersions -> tr("Create branch", "创建分支")
                         earlier -> tr("Use in this chat", "在当前会话使用")

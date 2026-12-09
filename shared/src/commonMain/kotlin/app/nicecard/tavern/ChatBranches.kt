@@ -109,7 +109,7 @@ fun <Message, Key : Any> compareStoryTranscripts(
         return StoryComparison(shared, currentSide, otherSide)
     }
 
-    val (currentText, otherText) = storyTextExcerpts(first.content, second.content)
+    val (currentText, otherText) = textDifferenceExcerpts(first.content, second.content)
     return StoryComparison(
         shared,
         currentSide.copy(firstDifference = first.copy(textDifference = currentText)),
@@ -121,7 +121,7 @@ private const val STORY_LEADING_CONTEXT = 16
 private const val STORY_TRAILING_CONTEXT = 32
 private const val STORY_CHANGED_TEXT_LIMIT = 64
 
-private fun storyTextExcerpts(current: String, other: String): Pair<StoryTextExcerpt, StoryTextExcerpt> {
+fun textDifferenceExcerpts(current: String, other: String): Pair<StoryTextExcerpt, StoryTextExcerpt> {
     val shorterLength = minOf(current.length, other.length)
     var prefix = 0
     while (prefix < shorterLength && current[prefix] == other[prefix]) prefix++

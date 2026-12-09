@@ -80,6 +80,8 @@ In a conversation, use **Regenerate reply** to try another version of the latest
 
 Select the version count beside the latest reply to preview saved alternatives. Use **Previous** or **Next** beside the count to switch directly. For an earlier reply, open **Message actions → Reply versions** to preview, use, or branch from an alternative. Choose **Delete this version** to remove an unused alternative while keeping the selected reply.
 
+While previewing an alternative, choose **Compare with current** to see the first text difference. Use **Show full reply** to return to the complete candidate. You can then use the candidate in this chat or create a branch where available.
+
 Choose **Edit message → Save** to correct your last message in place. For an earlier message, **Save in this chat** keeps all later messages. **Save to new branch** keeps the conversation through the edited message. Both actions save locally. Choose **Send in new chat** to create a branch and request a reply in one step.
 
 To explore another path, open a message’s menu and choose **Branch from here**. The new chat includes the selected message and its preceding context. If the message has several reply versions, preview them and choose which one to use. You can continue either conversation.
