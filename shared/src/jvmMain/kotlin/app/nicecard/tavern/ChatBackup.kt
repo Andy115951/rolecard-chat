@@ -282,6 +282,7 @@ object ChatBackups {
     private const val MULTIPLE_IMAGES_VERSION = 17
     private const val ADDITIONAL_WORLD_BOOKS_VERSION = 18
     private const val DRAFT_VERSION = 19
+    private const val CHAPTER_VERSION = 20
     private const val DRAFT = "draft.txt"
     private const val IMAGES_PREFIX = "images/"
     private const val REPLY_CARDS_PREFIX = "reply-cards/"
@@ -398,6 +399,7 @@ object ChatBackups {
             require(turn.replyCharacterId == null || turn.role == "assistant" && turn.speakerName != null)
             message.put("replyCharacterId", turn.replyCharacterId)
             if (turn.bookmarked) message.put("bookmarked", true)
+            turn.chapter?.let { message.put("chapter", it.toJson()) }
             if (turn.excludedFromContext) message.put("excludedFromContext", true)
             if (turn.loreActivations.isNotEmpty()) {
                 require(turn.role == "assistant")
@@ -433,6 +435,7 @@ object ChatBackups {
         val userPersona = backup.userPersona.takeIf(String::isNotBlank)
         backup.draft?.let { requireDraft(it, backup.turns) }
         val version = when {
+            backup.turns.any { it.chapter != null } -> CHAPTER_VERSION
             backup.draft != null -> DRAFT_VERSION
             backup.additionalWorldBooks.isNotEmpty() -> ADDITIONAL_WORLD_BOOKS_VERSION
             backup.turns.any { it.images.size > 1 } -> MULTIPLE_IMAGES_VERSION
@@ -592,6 +595,7 @@ object ChatBackups {
         val turns = List(messages.length()) { index ->
             val message = messages.getJSONObject(index)
             require(!message.has("loreActivations") || version >= LORE_TIMING_VERSION)
+            require(!message.has("chapter") || version >= CHAPTER_VERSION)
             val turn = readTurn(message)
             if (version >= REPLY_VARIANTS_VERSION && message.has("alternatives")) {
                 val replies = message.getJSONArray("alternatives")
@@ -627,6 +631,7 @@ object ChatBackups {
             turn.copy(images = List(count) { position -> requireNotNull(images.remove(index to position)) })
         }
         require(images.isEmpty())
+        require(turns.any { it.chapter != null } == (version == CHAPTER_VERSION))
         if (version <= MULTIPLE_IMAGES_VERSION) {
             require(turns.any { it.images.size > 1 } == (version == MULTIPLE_IMAGES_VERSION))
         }
@@ -660,7 +665,7 @@ object ChatBackups {
         }
         val preferredReplyCharacterId = when (version) {
             PREFERRED_REPLY_CHARACTER_VERSION -> manifest.get("preferredReplyCharacterId") as String
-            in SAVED_REPLY_CHARACTERS_VERSION..DRAFT_VERSION ->
+            in SAVED_REPLY_CHARACTERS_VERSION..CHAPTER_VERSION ->
                 if (manifest.has("preferredReplyCharacterId")) manifest.get("preferredReplyCharacterId") as String else null
             else -> {
                 require(!manifest.has("preferredReplyCharacterId"))
@@ -687,7 +692,7 @@ object ChatBackups {
                 require(it == validReplyRoundOrder(it, savedReplyCharacterIds, card != null))
             }
         } else emptyList()
-        val draft = if (version == DRAFT_VERSION) {
+        val draft = if (version == DRAFT_VERSION || version == CHAPTER_VERSION && draftBytes != null) {
             requireNotNull(ChatDraft.decode(requireNotNull(draftBytes).decodeToString(throwOnInvalidSequence = true)))
                 .also { requireDraft(it, turns) }
         } else {
@@ -721,7 +726,7 @@ object ChatBackups {
             require(!has("additionalWorldBookNames"))
             return emptyList()
         }
-        if (version == DRAFT_VERSION && !has("additionalWorldBookNames")) return emptyList()
+        if (version > ADDITIONAL_WORLD_BOOKS_VERSION && !has("additionalWorldBookNames")) return emptyList()
         val names = getJSONArray("additionalWorldBookNames")
         require(names.length() in 1..MAX_ADDITIONAL_WORLD_BOOKS)
         val seen = mutableSetOf<String>()
@@ -741,7 +746,7 @@ object ChatBackups {
     private fun decodeManifest(bytes: ByteArray): JSONObject {
         val manifest = JSONObject(bytes.decodeToString(throwOnInvalidSequence = true))
         val version = manifest.get("version")
-        require(manifest.get("format") == FORMAT && version is Int && version in 1..DRAFT_VERSION)
+        require(manifest.get("format") == FORMAT && version is Int && version in 1..CHAPTER_VERSION)
         return manifest
     }
 
@@ -765,6 +770,7 @@ object ChatBackups {
             replyCharacterId = id,
             excludedFromContext = message.opt("excludedFromContext") == true,
             loreActivations = loreActivations,
+            chapter = if (message.has("chapter")) message.getJSONObject("chapter").readChatChapter() else null,
         )
     }
 

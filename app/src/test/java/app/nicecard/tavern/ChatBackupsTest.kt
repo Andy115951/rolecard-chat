@@ -83,6 +83,24 @@ class ChatBackupsTest {
     }
 
     @Test
+    fun chaptersRoundTripWithDraftsAndFollowTheirMessages() {
+        val chapter = ChatChapter("The west pier", "The lamp went out.", "Mira trusts Pip.", "Find the missing map.")
+        val before = ChatTurn("user", "Did you see the lamp?")
+        val anchor = ChatTurn("assistant", "It went out.", chapter = chapter)
+        val backup = ChatBackup(null, listOf(before, anchor))
+        assertEquals(listOf(before, anchor), roundTrip(backup).turns)
+
+        val draft = ChatDraft(0, "Let's check the pier.")
+        val book = WorldInfo.create("Fictional atlas")
+        val withDraft = backup.copy(draft = draft, additionalWorldBooks = listOf(book))
+        val restored = roundTrip(withDraft.withReplyVersion("The flame went out."))
+        assertEquals(chapter, restored.turns.last().chapter)
+        assertEquals(draft, restored.draft)
+        assertEquals(book.name, restored.additionalWorldBooks.single().name)
+        assertEquals(listOf(before), restored.withoutTurn(1).turns)
+    }
+
+    @Test
     fun bookmarksFollowTheMessageThroughBackupDeletionAndReplySelection() {
         val messages = listOf(ChatTurn("user", "Where is the old map?"), ChatTurn(
             "assistant", "Under the lantern.", "Iona", bookmarked = true,

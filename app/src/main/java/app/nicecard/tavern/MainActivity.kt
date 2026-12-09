@@ -172,6 +172,9 @@ import app.nicecard.tavern.ui.SavedRolesLabels
 import app.nicecard.tavern.ui.displayName
 import app.nicecard.tavern.ui.BookmarkMemoryLabels
 import app.nicecard.tavern.ui.BookmarkedMessagesDialog
+import app.nicecard.tavern.ui.ChapterEditorDialog
+import app.nicecard.tavern.ui.ChapterLabels
+import app.nicecard.tavern.ui.ChaptersDialog
 import app.nicecard.tavern.ui.ChatMessageSearchDialog
 import app.nicecard.tavern.ui.ChatFindShortcut
 import app.nicecard.tavern.ui.ChatSearchNavigation
@@ -1842,6 +1845,10 @@ private fun ConversationScreen(
     var worldInfoOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var memoryOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var memoryMessageIds by rememberSaveable(chat.conversation.id) { mutableStateOf(arrayListOf<Long>()) }
+    var chapterMemoryDraft by rememberSaveable(chat.conversation.id) { mutableStateOf<String?>(null) }
+    var chaptersOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var chapterMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
+    val chapterLabels = chapterLabels()
     var messageToTranslate by remember(chat.conversation.id) { mutableStateOf<String?>(null) }
     var quoteMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var replyInstructionsOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
@@ -2014,6 +2021,8 @@ private fun ConversationScreen(
             stringResource(R.string.cancel),
             stringResource(R.string.error_open_link),
         ),
+        addChapter = chapterLabels.add,
+        editChapter = chapterLabels.edit,
     )
     val configuration = LocalConfiguration.current
     val compactHeight = configuration.screenHeightDp.dp < CompactChatHeight
@@ -2085,6 +2094,7 @@ private fun ConversationScreen(
                             ChatOption.FindMessages -> openChatSearch()
                             ChatOption.StoryBranches -> { focus.clearFocus(); showBranches = true }
                             ChatOption.BookmarkedMessages -> { focus.clearFocus(); bookmarksOpen = true }
+                            ChatOption.Chapters -> { focus.clearFocus(); chaptersOpen = true }
                             ChatOption.DeleteMessages -> { focus.clearFocus(); deletingMessages = true }
                             ChatOption.MessageContext -> { focus.clearFocus(); managingMessageContext = true }
                             ChatOption.SelectReplyCharacter -> { focus.clearFocus(); selectReplyCharacter = true }
@@ -2192,6 +2202,11 @@ private fun ConversationScreen(
                         message.content,
                         own,
                         labels = messageLabels,
+                        chapterTitle = message.chapter?.title,
+                        editChapter = if (interactive) ({
+                            focus.clearFocus()
+                            chapterMessageId = message.id
+                        }) else null,
                         copy = copy.takeIf { message.content.isNotBlank() },
                         speechAction = if (own || message.content.isBlank()) null else MessageSpeechAction(
                             stringResource(if (speechState.message == message.id) R.string.stop_reading_reply else R.string.read_reply),
@@ -2709,6 +2724,44 @@ private fun ConversationScreen(
             tavern.open(branch.chat)
         },
     )
+    if (chaptersOpen) ChaptersDialog(
+        chapters = remember(chat.messages) {
+            chat.messages.mapIndexedNotNull { index, message -> message.chapter?.let { index to it } }
+        },
+        labels = chapterLabels,
+        interactive = interactive,
+        onDismiss = { chaptersOpen = false },
+        onJump = { index ->
+            chaptersOpen = false
+            closeChatSearch()
+            revealMessage(index)
+        },
+        onEdit = { index ->
+            chaptersOpen = false
+            chapterMessageId = chat.messages[index].id
+        },
+        onAddToMemory = { chapter, recap ->
+            chaptersOpen = false
+            chapterMemoryDraft = memoryDraftWithMessage(chat.conversation.memory, chapter.title, recap)
+            memoryOpen = true
+        },
+    )
+    chapterMessageId?.let { anchor ->
+        chat.messages.find { it.id == anchor }?.let { message ->
+            key(anchor) {
+                ChapterEditorDialog(
+                    before = message.chapter,
+                    labels = chapterLabels,
+                    saving = state.working,
+                    error = state.error?.takeIf { it == R.string.error_chapter_save }?.let { stringResource(it) },
+                    onDismiss = { chapterMessageId = null },
+                    onSave = { chapter -> tavern.saveMessageChapter(anchor, chapter) { chapterMessageId = null } },
+                    viewport = Modifier.windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),
+                    properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+                )
+            }
+        }
+    }
     if (bookmarksOpen) BookmarkedMessagesDialog(
         title = stringResource(R.string.bookmarked_messages),
         empty = stringResource(R.string.no_bookmarked_messages),
@@ -3029,11 +3082,15 @@ private fun ConversationScreen(
             chat.messages.filter { it.id in ids }
         }
     }
-    val notesOnly = memoryMessageIds.isNotEmpty()
-    val closeMemory = { memoryOpen = false; memoryMessageIds = arrayListOf() }
+    val notesOnly = memoryMessageIds.isNotEmpty() || chapterMemoryDraft != null
+    val closeMemory = {
+        memoryOpen = false
+        memoryMessageIds = arrayListOf()
+        chapterMemoryDraft = null
+    }
     if (memoryOpen) EditMessageDialog(
         before = chat.conversation.memory,
-        initialText = remember(chat.conversation.memory, memoryMessages, user, assistant) {
+        initialText = chapterMemoryDraft ?: remember(chat.conversation.memory, memoryMessages, user, assistant) {
             if (memoryMessages.isEmpty()) chat.conversation.memory else memoryDraftWithMessages(
                 chat.conversation.memory,
                 memoryMessages.map { message ->
@@ -3049,7 +3106,11 @@ private fun ConversationScreen(
         trimText = true,
         labels = EditMessageLabels(
             title = stringResource(R.string.conversation_memory),
-            hint = stringResource(if (memoryMessages.isEmpty()) R.string.memory_hint else R.string.memory_add_message_hint),
+            hint = stringResource(when {
+                chapterMemoryDraft != null -> R.string.chapter_memory_hint
+                notesOnly -> R.string.memory_add_message_hint
+                else -> R.string.memory_hint
+            }),
             field = stringResource(R.string.memory_notes),
             lengthWarning = stringResource(R.string.memory_limit, MAX_CONVERSATION_MEMORY_LENGTH),
             confirm = stringResource(R.string.save_chat_title),
@@ -3375,9 +3436,29 @@ private fun connectionName(profile: ModelConnection): String {
     return if (preset.hasEditableAddress) address else stringResource(preset.label())
 }
 
+@Composable
+private fun chapterLabels() = ChapterLabels(
+    chapters = stringResource(R.string.chapters),
+    add = stringResource(R.string.add_chapter),
+    edit = stringResource(R.string.edit_chapter),
+    title = stringResource(R.string.chapter_title),
+    writeRecap = stringResource(R.string.write_chapter_recap),
+    events = stringResource(R.string.chapter_events),
+    relationships = stringResource(R.string.chapter_relationships),
+    openThreads = stringResource(R.string.chapter_open_threads),
+    empty = stringResource(R.string.chapter_empty),
+    addToMemory = stringResource(R.string.chapter_add_to_memory),
+    remove = stringResource(R.string.remove_chapter),
+    confirmRemove = stringResource(R.string.confirm_remove_chapter),
+    save = stringResource(R.string.save_chat_title),
+    close = stringResource(R.string.close_models),
+    cancel = stringResource(R.string.cancel),
+)
+
 private fun chatOptionLabel(option: ChatOption, conversation: Conversation): Int = when (option) {
     ChatOption.FindMessages -> R.string.find_in_chat
     ChatOption.BookmarkedMessages -> R.string.bookmarked_messages
+    ChatOption.Chapters -> R.string.chapters
     ChatOption.DeleteMessages -> R.string.delete_selected_messages
     ChatOption.MessageContext -> R.string.manage_message_context
     ChatOption.SelectReplyCharacter -> R.string.select_reply_character

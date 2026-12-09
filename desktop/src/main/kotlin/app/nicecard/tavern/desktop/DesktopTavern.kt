@@ -9,6 +9,7 @@ import app.nicecard.tavern.InvalidDownloadedCard
 import app.nicecard.tavern.characterCardId
 import app.nicecard.tavern.CharacterDetails
 import app.nicecard.tavern.ChatBackup
+import app.nicecard.tavern.ChatChapter
 import app.nicecard.tavern.AuthorNote
 import app.nicecard.tavern.ChatPromptOverrides
 import app.nicecard.tavern.distinctBranchTitle
@@ -2110,6 +2111,18 @@ internal class DesktopTavern(
         }
     }
 
+    fun saveMessageChapter(index: Int, chapter: ChatChapter?, onSaved: () -> Unit): Job? {
+        val session = state.value.active ?: return null
+        val turn = session.backup.turns.getOrNull(index) ?: return null
+        return work(chapterSaveError()) {
+            val turns = session.backup.turns.toMutableList().apply { set(index, turn.copy(chapter = chapter)) }
+            val saved = withContext(Dispatchers.IO) { storage.save(session, session.backup.copy(turns = turns)) }
+            state.update { it.copy(active = saved) }
+            refresh()
+            onSaved()
+        }
+    }
+
     fun setMessageExcluded(index: Int, excluded: Boolean): Job? {
         val chatId = state.value.active?.summary?.id ?: return null
         return setMessagesExcluded(chatId, setOf(index), excluded)
@@ -2442,6 +2455,8 @@ internal class DesktopTavern(
         }
     }
 }
+
+internal fun chapterSaveError() = tr("Couldn’t save the chapter.", "无法保存章节。")
 
 internal fun openingTemplateStartError() = tr("Couldn’t start a chat from this template.", "无法从此模板开聊。")
 

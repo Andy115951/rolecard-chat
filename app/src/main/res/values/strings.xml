@@ -972,4 +972,18 @@
     <string name="error_open_opening_template">Couldn’t start a chat from this template.</string>
     <string name="error_remove_opening_template">Couldn’t remove the opening template.</string>
     <string name="opening_template_remove_action">Remove</string>
+    <string name="chapters">Chapters</string>
+    <string name="add_chapter">Add chapter</string>
+    <string name="edit_chapter">Edit chapter</string>
+    <string name="chapter_title">Chapter title</string>
+    <string name="write_chapter_recap">Write recap</string>
+    <string name="chapter_events">What happened</string>
+    <string name="chapter_relationships">Character relationships</string>
+    <string name="chapter_open_threads">Unresolved threads</string>
+    <string name="chapter_empty">Open a message’s actions and choose Add chapter.</string>
+    <string name="chapter_add_to_memory">Add recap to memory</string>
+    <string name="remove_chapter">Remove chapter</string>
+    <string name="confirm_remove_chapter">Remove this chapter and its recap?</string>
+    <string name="chapter_memory_hint">Review the recap and your existing notes before saving.</string>
+    <string name="error_chapter_save">Couldn’t save the chapter.</string>
 </resources>

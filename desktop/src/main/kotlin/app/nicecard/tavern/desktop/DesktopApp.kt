@@ -129,6 +129,7 @@ import app.nicecard.tavern.conversationSearchCandidates
 import app.nicecard.tavern.ConversationSearchScope
 import app.nicecard.tavern.matchesConversationGroup
 import app.nicecard.tavern.chatDraftWithQuote
+import app.nicecard.tavern.memoryDraftWithMessage
 import app.nicecard.tavern.memoryDraftWithMessages
 import app.nicecard.tavern.recentReplySpeakers
 import app.nicecard.tavern.historicalSpeakerNames
@@ -204,6 +205,9 @@ import app.nicecard.tavern.ui.SavedRolesLabels
 import app.nicecard.tavern.ui.displayName
 import app.nicecard.tavern.ui.BookmarkMemoryLabels
 import app.nicecard.tavern.ui.BookmarkedMessagesDialog
+import app.nicecard.tavern.ui.ChapterEditorDialog
+import app.nicecard.tavern.ui.ChapterLabels
+import app.nicecard.tavern.ui.ChaptersDialog
 import app.nicecard.tavern.ui.ChatMessageSearchDialog
 import app.nicecard.tavern.ui.ChatFindShortcut
 import app.nicecard.tavern.ui.ChatSearchNavigation
@@ -1522,6 +1526,10 @@ private fun ColumnScope.ChatPane(
     var worldInfoOpen by remember(active.summary.id) { mutableStateOf(false) }
     var memoryOpen by remember(active.summary.id) { mutableStateOf(false) }
     var memoryMessageIndices by remember(active.summary.id) { mutableStateOf(emptyList<Int>()) }
+    var chapterMemoryDraft by remember(active.summary.id) { mutableStateOf<String?>(null) }
+    var chaptersOpen by remember(active.summary.id) { mutableStateOf(false) }
+    var chapterMessageIndex by remember(active.summary.id) { mutableStateOf<Int?>(null) }
+    val chapterLabels = chapterLabels()
     var messageToTranslate by remember(active.summary.id) { mutableStateOf<String?>(null) }
     var quoteMessageIndex by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var replyInstructionsOpen by remember(active.summary.id) { mutableStateOf(false) }
@@ -1667,6 +1675,8 @@ private fun ColumnScope.ChatPane(
             tr("Cancel", "取消"),
             tr("Couldn’t open this link.", "无法打开这个链接。"),
         ),
+        addChapter = chapterLabels.add,
+        editChapter = chapterLabels.edit,
     )
     val portraitBytes = active.backup.originalCard?.takeIf { CharacterCards.format(it) != CardFormat.Json }
     Row(
@@ -1736,6 +1746,7 @@ private fun ColumnScope.ChatPane(
                         ChatOption.FindMessages -> openChatSearch()
                         ChatOption.StoryBranches -> { focus.clearFocus(); showBranches = true }
                         ChatOption.BookmarkedMessages -> { focus.clearFocus(); bookmarksOpen = true }
+                        ChatOption.Chapters -> { focus.clearFocus(); chaptersOpen = true }
                         ChatOption.DeleteMessages -> { focus.clearFocus(); deletingMessages = true }
                         ChatOption.MessageContext -> { focus.clearFocus(); managingMessageContext = true }
                         ChatOption.SelectReplyCharacter -> { focus.clearFocus(); selectReplyCharacter = true }
@@ -1829,6 +1840,11 @@ private fun ColumnScope.ChatPane(
             MessageBubble(
                 speaker,
                 turn.content, own, messageLabels, copy = copy.takeIf { turn.content.isNotBlank() },
+                chapterTitle = turn.chapter?.title,
+                editChapter = if (interactive) ({
+                    focus.clearFocus()
+                    chapterMessageIndex = index
+                }) else null,
                 speechAction = if (own || turn.content.isBlank()) null else MessageSpeechAction(
                     if (speechState.message == index) tr("Stop reading", "停止朗读") else tr("Read aloud", "朗读"),
                 ) { speech.toggle(index, turn.content) },
@@ -2381,6 +2397,42 @@ private fun ColumnScope.ChatPane(
             tavern.open(branch.chat.id)
         },
     )
+    if (chaptersOpen) ChaptersDialog(
+        chapters = remember(turns) {
+            turns.mapIndexedNotNull { index, turn -> turn.chapter?.let { index to it } }
+        },
+        labels = chapterLabels,
+        interactive = interactive,
+        onDismiss = { chaptersOpen = false },
+        onJump = { index ->
+            chaptersOpen = false
+            closeChatSearch()
+            revealMessage(index)
+        },
+        onEdit = { index ->
+            chaptersOpen = false
+            chapterMessageIndex = index
+        },
+        onAddToMemory = { chapter, recap ->
+            chaptersOpen = false
+            chapterMemoryDraft = memoryDraftWithMessage(active.backup.memory, chapter.title, recap)
+            memoryOpen = true
+        },
+    )
+    chapterMessageIndex?.let { anchor ->
+        turns.getOrNull(anchor)?.let { turn ->
+            key(anchor) {
+                ChapterEditorDialog(
+                    before = turn.chapter,
+                    labels = chapterLabels,
+                    saving = state.busy,
+                    error = state.feedback?.takeIf { it == chapterSaveError() },
+                    onDismiss = { chapterMessageIndex = null },
+                    onSave = { chapter -> tavern.saveMessageChapter(anchor, chapter) { chapterMessageIndex = null } },
+                )
+            }
+        }
+    }
     if (bookmarksOpen) BookmarkedMessagesDialog(
         title = tr("Bookmarked messages", "已收藏的消息"),
         empty = tr("Bookmark a message from its actions menu to find it here.", "在消息操作中点「收藏消息」，就能在这里找到它。"),
@@ -2710,11 +2762,15 @@ private fun ColumnScope.ChatPane(
         scrollable = true,
     )
     val memoryTurns = remember(turns, memoryMessageIndices) { memoryMessageIndices.mapNotNull(turns::getOrNull) }
-    val notesOnly = memoryMessageIndices.isNotEmpty()
-    val closeMemory = { memoryOpen = false; memoryMessageIndices = emptyList() }
+    val notesOnly = memoryMessageIndices.isNotEmpty() || chapterMemoryDraft != null
+    val closeMemory = {
+        memoryOpen = false
+        memoryMessageIndices = emptyList()
+        chapterMemoryDraft = null
+    }
     if (memoryOpen) EditMessageDialog(
         before = active.backup.memory,
-        initialText = remember(active.backup.memory, memoryTurns, user, assistant) {
+        initialText = chapterMemoryDraft ?: remember(active.backup.memory, memoryTurns, user, assistant) {
             if (memoryTurns.isEmpty()) active.backup.memory else memoryDraftWithMessages(
                 active.backup.memory,
                 memoryTurns.map { turn ->
@@ -2735,7 +2791,10 @@ private fun ColumnScope.ChatPane(
         trimText = true,
         labels = EditMessageLabels(
             title = tr("Conversation memory", "会话记忆"),
-            hint = if (memoryTurns.isEmpty()) tr(
+            hint = if (chapterMemoryDraft != null) tr(
+                "Review the recap and your existing notes before saving.",
+                "检查剧情回顾和原有笔记后再保存。",
+            ) else if (!notesOnly) tr(
                 "Saved notes guide future replies. To clear them, empty the field and save.",
                 "保存的笔记用于后续回复。留空并保存即可清除。",
             ) else tr(
@@ -3565,9 +3624,28 @@ private fun characterCardFilter() =
 
 private fun backupFileFilter() = FileNameExtensionFilter(tr("Chat backup (ZIP)", "聊天备份（ZIP）"), "zip")
 
+private fun chapterLabels() = ChapterLabels(
+    chapters = tr("Chapters", "章节"),
+    add = tr("Add chapter", "添加章节"),
+    edit = tr("Edit chapter", "编辑章节"),
+    title = tr("Chapter title", "章节标题"),
+    writeRecap = tr("Write recap", "写剧情回顾"),
+    events = tr("What happened", "发生的事"),
+    relationships = tr("Character relationships", "人物关系"),
+    openThreads = tr("Unresolved threads", "未解线索"),
+    empty = tr("Open a message’s actions and choose Add chapter.", "在消息操作中选择「添加章节」。"),
+    addToMemory = tr("Add recap to memory", "将回顾加入记忆"),
+    remove = tr("Remove chapter", "移除章节"),
+    confirmRemove = tr("Remove this chapter and its recap?", "移除这个章节和它的回顾？"),
+    save = tr("Save", "保存"),
+    close = tr("Close", "关闭"),
+    cancel = tr("Cancel", "取消"),
+)
+
 private fun chatOptionLabel(option: ChatOption, session: SessionSummary): String = when (option) {
     ChatOption.FindMessages -> tr("Find in chat", "查找消息")
     ChatOption.BookmarkedMessages -> tr("Bookmarked messages", "已收藏的消息")
+    ChatOption.Chapters -> tr("Chapters", "章节")
     ChatOption.DeleteMessages -> tr("Delete multiple messages", "批量删除消息")
     ChatOption.MessageContext -> tr("Manage message context", "管理消息上下文")
     ChatOption.SelectReplyCharacter -> tr("Choose next speaker", "选择下一位发言角色")

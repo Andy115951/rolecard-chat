@@ -97,13 +97,17 @@ internal data class Message(
     @ColumnInfo(defaultValue = "0") val excludedFromContext: Boolean = false,
     val loreActivationsJson: String? = null,
     val extraImages: String? = null,
+    val chapterJson: String? = null,
 ) {
     val images: List<ChatImage>
         get() = listOfNotNull(image) + extraImages?.let(::decodeChatImageList).orEmpty()
 
+    val chapter: ChatChapter? get() = chapterJson?.let(::decodeChatChapter)
+
     fun toTurn() = ChatTurn(
         role, content, speakerName, bookmarked, replyCharacterId, images, excludedFromContext,
         loreActivations = decodeLoreReplyActivations(loreActivationsJson),
+        chapter = chapter,
     )
 }
 
@@ -366,6 +370,9 @@ internal interface TavernDao {
     @Query("UPDATE Message SET bookmarked = :bookmarked WHERE conversationId = :id AND id = :messageId")
     suspend fun setMessageBookmark(id: String, messageId: Long, bookmarked: Boolean): Int
 
+    @Query("UPDATE Message SET chapterJson = :chapter WHERE conversationId = :id AND id = :messageId")
+    suspend fun setMessageChapter(id: String, messageId: Long, chapter: String?): Int
+
     @Query("UPDATE Message SET excludedFromContext = :excluded WHERE conversationId = :id AND id IN (:messageIds)")
     suspend fun setMessagesExcluded(id: String, messageIds: List<Long>, excluded: Boolean): Int
 
@@ -438,7 +445,7 @@ internal interface TavernDao {
         Conversation::class, Message::class, ReplyVariant::class, ChatWorldInfo::class,
         RestoredCardBatch::class, StoredReplyCharacter::class, ReplyCheckpoint::class, AttachedWorldBook::class,
     ],
-    version = 33,
+    version = 34,
 )
 @TypeConverters(MessageImageConverter::class)
 internal abstract class TavernDatabase : RoomDatabase() {
@@ -669,6 +676,12 @@ internal abstract class TavernDatabase : RoomDatabase() {
             }
         }
 
+        private val addChatChapters = object : Migration(33, 34) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE Message ADD COLUMN chapterJson TEXT")
+            }
+        }
+
         fun get(context: Context): TavernDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, TavernDatabase::class.java, "nicecard.db")
                 .addMigrations(
@@ -678,7 +691,7 @@ internal abstract class TavernDatabase : RoomDatabase() {
                     addMessageBookmarks, addReplyCharacters, addPreferredReplyCharacter,
                     addSavedReplyCharacters, addReplyRoundOrder, addMessageImages, addReplyCheckpoints, addMessageExclusion,
                     addAuthorNote, addPromptOverrides, addBranchSource, addChatGroup, addTokenUsage, addLoreActivations,
-                    addExtraImages, addAdvancedSampling, addAttachedWorldBooks,
+                    addExtraImages, addAdvancedSampling, addAttachedWorldBooks, addChatChapters,
                 )
                 .build().also { instance = it }
         }
@@ -921,6 +934,7 @@ internal class ChatStorage(private val context: Context) {
                         image = it.images.firstOrNull(),
                         extraImages = it.images.encodeExtraImages(),
                         loreActivationsJson = encodeLoreReplyActivations(it.loreActivations),
+                        chapterJson = it.chapter?.encode(),
                     )
                 })
                 if (backup.alternatives.isNotEmpty()) dao.insertVariants(backup.alternatives.keys.flatMap { index ->

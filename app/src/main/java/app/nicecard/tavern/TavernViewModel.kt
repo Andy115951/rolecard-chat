@@ -1554,6 +1554,21 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
+    fun saveMessageChapter(messageId: Long, chapter: ChatChapter?, onSaved: () -> Unit): Job? {
+        val chat = ui.value.active ?: return null
+        val index = chat.messages.indexOfFirst { it.id == messageId }
+        val message = chat.messages.getOrNull(index) ?: return null
+        return work(R.string.error_chapter_save) {
+            val encoded = chapter?.encode()
+            withContext(Dispatchers.IO) {
+                check(storage.dao.setMessageChapter(chat.conversation.id, messageId, encoded) == 1)
+            }
+            val messages = chat.messages.toMutableList().apply { set(index, message.copy(chapterJson = encoded)) }
+            mutable.update { current -> current.copy(active = current.active?.copy(messages = messages)) }
+            onSaved()
+        }
+    }
+
     fun setMessageExcluded(messageId: Long, excluded: Boolean) {
         val chatId = ui.value.active?.conversation?.id ?: return
         setMessagesExcluded(chatId, setOf(messageId), excluded)

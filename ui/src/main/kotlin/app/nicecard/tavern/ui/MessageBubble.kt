@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -65,6 +66,8 @@ data class MessageLabels(
     val reuseSpeaker: String,
     val delete: String,
     val link: MessageLinkLabels,
+    val addChapter: String,
+    val editChapter: String,
 )
 
 @Composable
@@ -92,11 +95,21 @@ fun MessageBubble(
     toggleContextExclusion: (() -> Unit)? = null,
     attachment: (@Composable () -> Unit)? = null,
     speechAction: MessageSpeechAction? = null,
+    chapterTitle: String? = null,
+    editChapter: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val destination = remember(content) { mutableStateOf<String?>(null) }
     val chooseLink: (String) -> Unit = remember(destination) { { url -> destination.value = url } }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (own) Alignment.End else Alignment.Start) {
+        if (chapterTitle != null) {
+            Text(
+                chapterTitle,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp).semantics { heading() },
+                style = MaterialTheme.typography.titleMedium,
+                color = scheme.primary,
+            )
+        }
         Surface(
             modifier = Modifier.fillMaxWidth(if (own) 0.82f else 0.93f),
             shape = MaterialTheme.shapes.large,
@@ -128,7 +141,7 @@ fun MessageBubble(
                     if (copy != null || edit != null || branch != null || continueReply != null ||
                         nextReply != null || reuseSpeaker != null || delete != null || replyVersions != null ||
                         addToMemory != null || quote != null || toggleBookmark != null || speechAction != null ||
-                        toggleContextExclusion != null || translate != null
+                        toggleContextExclusion != null || translate != null || editChapter != null
                     ) {
                         MessageActions(
                             labels, if (own) labels.edit else labels.editReply,
@@ -140,6 +153,8 @@ fun MessageBubble(
                             translate = translate,
                             reuseSpeaker = reuseSpeaker,
                             replyVersions = replyVersions,
+                            chapterLabel = if (chapterTitle == null) labels.addChapter else labels.editChapter,
+                            editChapter = editChapter,
                             speechAction = speechAction,
                         )
                     }
@@ -210,6 +225,8 @@ private fun MessageActions(
     reuseSpeaker: (() -> Unit)?,
     replyVersions: (() -> Unit)?,
     speechAction: MessageSpeechAction?,
+    chapterLabel: String,
+    editChapter: (() -> Unit)?,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
@@ -239,6 +256,10 @@ private fun MessageActions(
             if (toggleBookmark != null) DropdownMenuItem(
                 text = { Text(bookmarkLabel) },
                 onClick = { open = false; toggleBookmark() },
+            )
+            if (editChapter != null) DropdownMenuItem(
+                text = { Text(chapterLabel) },
+                onClick = { open = false; editChapter() },
             )
             if (toggleContextExclusion != null) DropdownMenuItem(
                 text = { Text(contextLabel) },

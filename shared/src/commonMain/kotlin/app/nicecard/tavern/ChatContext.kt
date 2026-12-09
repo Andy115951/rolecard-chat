@@ -202,6 +202,7 @@ data class ChatTurn(
     val images: List<ChatImage> = emptyList(),
     val excludedFromContext: Boolean = false,
     val loreActivations: List<LoreReplyActivation> = emptyList(),
+    val chapter: ChatChapter? = null,
 ) {
     val includedInModelHistory: Boolean
         get() = !excludedFromContext && !(role == "assistant" && content.isBlank() && images.isNotEmpty())
