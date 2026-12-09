@@ -402,7 +402,8 @@ internal class DesktopTavern(
         characters: List<LibraryCharacter<SessionSummary>>,
         opening: GroupOpeningSelection?,
         line: String,
-    ): WorldBookTrial = groupOpeningBackup(snapshot, characters, opening, snapshot.groupOpeningSettings).openingWorldBookTrial(line)
+        settings: OpeningChatSettings,
+    ): WorldBookTrial = groupOpeningBackup(snapshot, characters, opening, settings).openingWorldBookTrial(line)
 
     fun startGroupChat(
         characters: List<LibraryCharacter<SessionSummary>>,

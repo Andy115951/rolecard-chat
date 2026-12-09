@@ -893,7 +893,8 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         characters: List<LibraryCharacter<Conversation>>,
         opening: GroupOpeningSelection?,
         line: String,
-    ): WorldBookTrial = groupOpeningBackup(snapshot, characters, opening, snapshot.groupOpeningSettings).openingWorldBookTrial(line)
+        settings: OpeningChatSettings,
+    ): WorldBookTrial = groupOpeningBackup(snapshot, characters, opening, settings).openingWorldBookTrial(line)
 
     fun startGroupChat(
         characters: List<LibraryCharacter<Conversation>>,

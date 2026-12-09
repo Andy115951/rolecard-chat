@@ -3907,15 +3907,23 @@ class DesktopTavernTest {
                     openingModel.storageKey, preset.settings,
                     listOf(OpeningWorldBook.Saved(book), OpeningWorldBook.Saved(guide)), preset.name,
                 )
-                tavern.chooseGroupOpeningSettings(settings)
                 val beforeOpening = tavern.state.value
-                val withoutGreeting = tavern.groupOpeningWorldBookTrial(beforeOpening, roster, null, "Follow me.")
+                val withoutGreeting = tavern.groupOpeningWorldBookTrial(beforeOpening, roster, null, "Follow me.", settings)
                 assertTrue(withoutGreeting.entries.none { it.activation != null })
-                val withGreeting = tavern.groupOpeningWorldBookTrial(beforeOpening, roster, opening.selection, "@Night Guide: Follow me.")
+                val oneBook = tavern.groupOpeningWorldBookTrial(
+                    beforeOpening, roster, opening.selection, "@Night Guide: Follow me.",
+                    settings.copy(books = settings.books.take(1)),
+                )
+                assertEquals(listOf("Lantern"), oneBook.entries.filter { it.activation != null }.map { it.title })
+                val withGreeting = tavern.groupOpeningWorldBookTrial(
+                    beforeOpening, roster, opening.selection, "@Night Guide: Follow me.", settings,
+                )
                 assertEquals("Night Guide", withGreeting.speaker)
                 assertEquals(setOf("Lantern", "Staircase"), withGreeting.entries.filter { it.activation != null }.map { it.title }.toSet())
                 assertEquals(1, server.requestCount)
                 assertEquals(2, store.list().size)
+                assertNull(tavern.state.value.groupOpeningSettings)
+                tavern.chooseGroupOpeningSettings(settings)
                 requireNotNull(tavern.startGroupChat(roster, opening.selection, tavern.state.value.groupOpeningSettings)).join()
                 val openedWithGreeting = requireNotNull(tavern.state.value.active)
                 val reopened = store.open(openedWithGreeting.summary.id)

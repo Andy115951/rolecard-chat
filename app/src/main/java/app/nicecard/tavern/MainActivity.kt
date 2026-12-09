@@ -814,8 +814,8 @@ private fun Tavern(
                         enabled = !state.working,
                         select = tavern::chooseOpeningRole,
                     )
-                    NewChatOpeningSettings(tavern, state, selection) { line ->
-                        tavern.characterOpeningWorldBookTrial(state, selection, greeting, line)
+                    NewChatOpeningSettings(tavern, state, selection) { line, settings ->
+                        tavern.characterOpeningWorldBookTrial(state, selection.copy(openingSettings = settings), greeting, line)
                     }
                 }
             },
@@ -831,8 +831,8 @@ private fun Tavern(
                 selection, state.working, state.error, state.savedUserRoles,
                 tavern::chooseOpeningRole, tavern::dismissImport, tavern::confirmImport, tavern::saveImportedCard,
             ) { greeting ->
-                NewChatOpeningSettings(tavern, state, selection) { line ->
-                    tavern.characterOpeningWorldBookTrial(state, selection, greeting, line)
+                NewChatOpeningSettings(tavern, state, selection) { line, settings ->
+                    tavern.characterOpeningWorldBookTrial(state, selection.copy(openingSettings = settings), greeting, line)
                 }
             }
         }
@@ -1556,8 +1556,8 @@ private fun HomeScreen(
             userRole = state.userRoleLibrary.defaultRole ?: UserRole(),
             loadOpenings = tavern::previewGroupOpenings,
             openingSettings = { cards, opening ->
-                NewChatOpeningSettings(tavern, state, runTrial = if (cards.size < 2) null else ({ line ->
-                    tavern.groupOpeningWorldBookTrial(state, cards, opening, line)
+                NewChatOpeningSettings(tavern, state, runTrial = if (cards.size < 2) null else ({ line, settings ->
+                    tavern.groupOpeningWorldBookTrial(state, cards, opening, line, settings)
                 }))
             },
             create = { cards, opening ->
@@ -4395,7 +4395,7 @@ private fun NewChatOpeningSettings(
     tavern: TavernViewModel,
     state: TavernState,
     selection: CardImport? = null,
-    runTrial: (suspend (String) -> WorldBookTrial)? = null,
+    runTrial: (suspend (String, OpeningChatSettings) -> WorldBookTrial)? = null,
 ) {
     val resources = LocalContext.current.resources
     var trialLine by rememberSaveable { mutableStateOf("") }
@@ -4447,7 +4447,9 @@ private fun NewChatOpeningSettings(
         ),
         worldBooksShortcut = selection != null,
         change = if (selection == null) tavern::chooseGroupOpeningSettings else tavern::chooseOpeningSettings,
-        trial = runTrial?.let { run -> worldBookTrialControls(trialLine, { trialLine = it }) { line, _ -> run(line) } },
+        trial = if (runTrial == null) null else { settings ->
+            worldBookTrialControls(trialLine, { trialLine = it }) { line, _ -> runTrial(line, settings) }
+        },
     )
 }
 
