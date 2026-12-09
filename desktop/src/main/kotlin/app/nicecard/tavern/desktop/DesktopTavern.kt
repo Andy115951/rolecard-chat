@@ -2202,7 +2202,7 @@ internal class DesktopTavern(
                     if (savedReply || result.isBlank()) {
                         setReplyFeedback(tr("Reply stopped.", "已停止生成。"))
                     } else {
-                        savePartialReply(tr("Stopped. The text received so far was saved.", "已停止，收到的回复已保存。"))
+                        savePartialReply(stoppedReplySaved())
                     }
                 }
                 throw cancelled
@@ -2746,6 +2746,8 @@ private fun replySizeError() =
 
 internal fun messageContextError() = tr("Couldn’t update message context.", "无法更新消息上下文。")
 internal fun deleteMessagesError() = tr("Couldn’t delete the selected messages.", "无法删除所选消息。")
+
+internal fun stoppedReplySaved() = tr("Reply stopped. Text saved.", "已停止，收到的回复已保存。")
 
 internal fun recoveredReply() = tr("Recovered the reply that was in progress.", "已找回中断前保存的回复。")
 

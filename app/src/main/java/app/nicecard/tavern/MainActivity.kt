@@ -220,6 +220,7 @@ import app.nicecard.tavern.ui.CharacterNoteLabels
 import app.nicecard.tavern.ui.MessageBubble
 import app.nicecard.tavern.ui.MessageSpeechAction
 import app.nicecard.tavern.ui.ReplySpeechBar
+import app.nicecard.tavern.ui.ReplyContinuationBar
 import app.nicecard.tavern.ui.ReplyVersionDeleteLabels
 import app.nicecard.tavern.ui.ReplyVersionsDialog
 import app.nicecard.tavern.ui.ReplyVersionsLabels
@@ -2181,6 +2182,13 @@ private fun ConversationScreen(
     val latestReply = chat.latestReply.takeIf { ChatPreviewAction.Regenerate in previewActions }
     val waitingForReply = ChatPreviewAction.Retry in previewActions
     val canGenerateNext = ChatPreviewAction.Next in previewActions
+    val canContinueReply = ChatPreviewAction.Continue in previewActions && state.modelRecovery == null
+    val replyContinuationStatus = when (val status = state.error) {
+        R.string.partial_reply_saved, R.string.interrupted_reply_saved, R.string.recovered_reply,
+        R.string.partial_reply_rate -> status
+        R.string.output_limited_reply_saved, R.string.output_limited_round_stopped -> status.takeIf { canContinueReply }
+        else -> null
+    }
     fun openReplyVersions(id: Long) {
         focus.clearFocus()
         managingReplyVersions = true
@@ -2502,7 +2510,7 @@ private fun ConversationScreen(
                                 position = stringResource(R.string.reply_position, selected + 1, replies.size),
                             ),
                             enabled = interactive,
-                            continueReply = if (canRegenerate && ChatPreviewAction.Continue in previewActions) ({
+                            continueReply = if (canRegenerate && canContinueReply && replyContinuationStatus == null) ({
                                 focus.clearFocus()
                                 tavern.send(SendAction.Continue)
                             }) else null,
@@ -2528,7 +2536,18 @@ private fun ConversationScreen(
             item { Box(Modifier.size(4.dp)) }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        state.error?.let { error ->
+        if (replyContinuationStatus != null) ReplyContinuationBar(
+            message = stringResource(replyContinuationStatus),
+            continueLabel = stringResource(R.string.continue_reply),
+            warning = replyContinuationStatus == R.string.interrupted_reply_saved ||
+                replyContinuationStatus == R.string.partial_reply_rate,
+            continueReply = if (interactive && canContinueReply) ({
+                focus.clearFocus()
+                tavern.send(SendAction.Continue)
+            }) else null,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = if (compactHeight) 4.dp else 8.dp),
+        )
+        state.error?.takeUnless { it == replyContinuationStatus }?.let { error ->
             val canRetry = state.replyRetryAction?.previewAction in previewActions
             val actionLabel = when (error) {
                 R.string.error_auth, R.string.error_endpoint, R.string.error_network,
@@ -2536,10 +2555,7 @@ private fun ConversationScreen(
                 R.string.error_quota, R.string.partial_reply_quota -> R.string.change_model_connection
                 R.string.error_request_size, R.string.error_context_length -> R.string.adjust_chat_history
                 R.string.error_generation_rejected, R.string.error_output_limit -> R.string.generation_settings
-                R.string.output_limited_reply_saved, R.string.output_limited_round_stopped ->
-                    if (ChatPreviewAction.Continue in previewActions) R.string.continue_reply else R.string.generation_settings
-                R.string.interrupted_reply_saved, R.string.recovered_reply, R.string.partial_reply_rate ->
-                    R.string.continue_reply.takeIf { ChatPreviewAction.Continue in previewActions }
+                R.string.output_limited_reply_saved, R.string.output_limited_round_stopped -> R.string.generation_settings
                 R.string.local_reply_limit_saved -> when {
                     pausedRound != null -> null
                     ChatPreviewAction.Continue in previewActions -> R.string.continue_reply

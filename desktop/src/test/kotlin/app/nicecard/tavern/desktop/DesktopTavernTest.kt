@@ -6748,6 +6748,7 @@ class DesktopTavernTest {
                 tavern.draft("A separate unsent question.")
                 assertTrue(tavern.prepareToClose())
                 assertNull(tavern.state.value.partial)
+                assertEquals(stoppedReplySaved(), tavern.state.value.feedback)
                 assertEquals(
                     listOf(ChatTurn("user", originalQuestion), ChatTurn("assistant", partial)),
                     store.open(id).backup.turns,
@@ -6771,6 +6772,7 @@ class DesktopTavernTest {
                 assertEquals(listOf(ChatTurn("user", originalQuestion), ChatTurn("assistant", completed)), persisted.turns)
                 assertEquals(mapOf(1 to listOf(partial, completed)), persisted.alternatives)
                 assertEquals("A separate unsent question.", continued.draft)
+                assertNull(continued.feedback)
 
                 server.enqueue(stream(" An unfinished continuation.", finishReason = "aborted"))
                 tavern.send(ReplyAction.Continue)

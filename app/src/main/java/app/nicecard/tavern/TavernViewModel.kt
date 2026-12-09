@@ -134,8 +134,7 @@ internal data class PendingLibraryRestore(
 }
 
 internal data class ChatReplyFeedback(
-    val error: Int?,
-    val notice: Int?,
+    val error: Int,
     val retryAction: SendAction?,
     val alternateModelReply: PendingSend?,
 )
@@ -1334,7 +1333,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     active = chat.copy(openingMessageId = opening, openingSearchTerm = searchTerm),
                     modelRecovery = null,
                     error = if (recovered) R.string.recovered_reply else feedback?.error,
-                    notice = feedback?.notice,
+                    notice = null,
                     replyRetryAction = feedback?.retryAction.takeUnless { recovered },
                     alternateModelReply = feedback?.alternateModelReply.takeUnless { recovered },
                     backgroundReplyFeedback = current.backgroundReplyFeedback - id,
@@ -2626,7 +2625,6 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             var anchorMessageId: Long? = null
             var loreActivationsJson: String? = null
             var replyError: Int? = null
-            var replyNotice: Int? = null
             var retryAction: SendAction? = null
             fun setReplyError(@StringRes message: Int, retry: SendAction? = null) {
                 replyError = message
@@ -2757,7 +2755,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     if (savedReply || response.isBlank()) {
                         setReplyError(if (replacedReply == null) R.string.reply_stopped else R.string.regenerate_stopped)
                     } else {
-                        savePartialReply { replyNotice = R.string.partial_reply_saved }
+                        savePartialReply { setReplyError(R.string.partial_reply_saved) }
                     }
                 }
                 throw cancelled
@@ -2839,11 +2837,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                             // Replace the temporary row and show the saved reply in the same frame.
                             val showingReplyChat = current.active?.conversation?.id == id
                             val switchingChats = current.working && !addWithoutReply
-                            val backgroundFeedback = if ((!showingReplyChat || switchingChats) &&
-                                (replyError != null || replyNotice != null)
-                            ) {
+                            val message = replyError
+                            val backgroundFeedback = if ((!showingReplyChat || switchingChats) && message != null) {
                                 current.backgroundReplyFeedback + (
-                                    id to ChatReplyFeedback(replyError, replyNotice, retryAction, alternateModelReply)
+                                    id to ChatReplyFeedback(message, retryAction, alternateModelReply)
                                 )
                             } else current.backgroundReplyFeedback
                             val finished = (updated?.let(current::withReplyChat) ?: current).copy(
@@ -2852,7 +2849,6 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                                 streaming = false, thinking = false, committingMessage = false, partial = "",
                                 replyChat = null, replyingSpeaker = null,
                                 error = if (showingReplyChat) replyError ?: current.error else current.error,
-                                notice = if (showingReplyChat) replyNotice ?: current.notice else current.notice,
                                 replyRetryAction = if (showingReplyChat) retryAction else current.replyRetryAction,
                                 alternateModelReply = if (showingReplyChat) alternateModelReply else current.alternateModelReply,
                                 backgroundReplyFeedback = backgroundFeedback,

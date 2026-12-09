@@ -285,6 +285,7 @@ import app.nicecard.tavern.ui.HistoricalSpeakerControls
 import app.nicecard.tavern.ui.MessageBubble
 import app.nicecard.tavern.ui.MessageSpeechAction
 import app.nicecard.tavern.ui.ReplySpeechBar
+import app.nicecard.tavern.ui.ReplyContinuationBar
 import app.nicecard.tavern.ui.ReplyVersionDeleteLabels
 import app.nicecard.tavern.ui.ReplyVersionsDialog
 import app.nicecard.tavern.ui.ReplyVersionsLabels
@@ -600,6 +601,13 @@ private fun TavernWindow(
     }
     val interactive = state.canModifyChats
     val active = state.active
+    val replyContinuationStatus = state.feedback?.takeIf {
+        active != null && it in listOf(
+            stoppedReplySaved(), interruptedReplySaved(), recoveredReply(), rateLimitError(replySaved = true),
+            outputLimitedReplySaved(), outputLimitedReplySaved(roundStopped = true),
+        )
+    }
+    val conversationFeedback = state.feedback?.takeUnless { it == replyContinuationStatus }
     LaunchedEffect(active?.summary?.id) {
         if (active != null) {
             showList = false
@@ -990,7 +998,7 @@ private fun TavernWindow(
                             }
                         }
                     }
-                    if (!wide && !state.configuring && !libraryInputError) state.feedback?.let {
+                    if (!wide && !state.configuring && !libraryInputError) conversationFeedback?.let {
                         Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     DefaultModelPicker(
@@ -1017,12 +1025,13 @@ private fun TavernWindow(
                             findShortcut = findShortcut,
                             back = if (wide) null else { { showList = true } },
                             compactHeight = compactChatHeight,
+                            replyContinuationStatus = replyContinuationStatus.takeUnless { state.configuring || libraryInputError },
                         )
                     }
                     if (!wide) LibraryRestoreStatus(state, tavern)
                     if (state.exporting && !wide) FileProgressLabel(tr("Exporting…", "正在导出…"))
                     if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    state.feedback?.takeUnless { state.configuring || libraryInputError }?.let {
+                    conversationFeedback?.takeUnless { state.configuring || libraryInputError }?.let {
                         Text(
                             it, Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
                             style = MaterialTheme.typography.bodyMedium,
@@ -1034,26 +1043,15 @@ private fun TavernWindow(
                                     onClick = tavern::retryFailedReply,
                                     modifier = Modifier.heightIn(min = 48.dp),
                                 ) { Text(tr("Retry reply", "重试回复")) }
-                                when {
-                                    state.canRepairConnection -> {
-                                        val quota = it == quotaError() || it == quotaError(replySaved = true)
-                                        TextButton(
-                                            onClick = if (quota) tavern::changeModelAfterQuota else tavern::repairChatConnection,
-                                            modifier = Modifier.heightIn(min = 48.dp),
-                                        ) {
-                                            Text(if (quota) tr("Change model connection", "更换模型连接")
-                                            else tr("Fix model connection", "修复模型连接"))
-                                        }
+                                if (state.canRepairConnection) {
+                                    val quota = it == quotaError() || it == quotaError(replySaved = true)
+                                    TextButton(
+                                        onClick = if (quota) tavern::changeModelAfterQuota else tavern::repairChatConnection,
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                    ) {
+                                        Text(if (quota) tr("Change model connection", "更换模型连接")
+                                        else tr("Fix model connection", "修复模型连接"))
                                     }
-                                    (it == interruptedReplySaved() || it == recoveredReply() || it == rateLimitError(replySaved = true) ||
-                                        it == outputLimitedReplySaved() || it == outputLimitedReplySaved(roundStopped = true)) &&
-                                        ChatPreviewAction.Continue in actions ->
-                                        TextButton(
-                                            onClick = { tavern.send(ReplyAction.Continue) },
-                                            modifier = Modifier.heightIn(min = 48.dp),
-                                        ) {
-                                            Text(tr("Continue reply", "继续写"))
-                                        }
                                 }
                             }
                         }
@@ -1703,6 +1701,7 @@ private fun ColumnScope.ChatPane(
     findShortcut: ChatFindShortcut,
     back: (() -> Unit)?,
     compactHeight: Boolean,
+    replyContinuationStatus: String?,
 ) {
     val turns = active.backup.turns
     val previewActions = chatPreviewActions(turns, state.draft, state.draftImages)
@@ -1710,6 +1709,7 @@ private fun ColumnScope.ChatPane(
     val draftMention = mentions?.target(state.draft)
     val waitingForReply = ChatPreviewAction.Retry in previewActions
     val canGenerateNext = ChatPreviewAction.Next in previewActions
+    val canContinueReply = ChatPreviewAction.Continue in previewActions && state.modelRecovery == null
     val hasModelHistory = remember(turns) { turns.any { it.includedInModelHistory } }
     val interactive = state.canModifyChats
     var edit by remember(active.summary.id) { mutableStateOf<Int?>(null) }
@@ -2215,7 +2215,7 @@ private fun ColumnScope.ChatPane(
                 position = "${selected + 1} / ${replies.size}",
             ),
             enabled = interactive,
-            continueReply = if (canGenerate && ChatPreviewAction.Continue in previewActions) ({
+            continueReply = if (canContinueReply && replyContinuationStatus == null) ({
                 focus.clearFocus()
                 tavern.send(ReplyAction.Continue)
             }) else null,
@@ -2236,6 +2236,16 @@ private fun ColumnScope.ChatPane(
             Text(if (!state.hasDraft) tr("Generate reply", "生成回复") else tr("Reply to last message", "回复上一条消息"))
         }
     }
+    if (replyContinuationStatus != null) ReplyContinuationBar(
+        message = replyContinuationStatus,
+        continueLabel = tr("Continue reply", "继续写"),
+        warning = replyContinuationStatus == interruptedReplySaved() || replyContinuationStatus == rateLimitError(replySaved = true),
+        continueReply = if (interactive && canContinueReply) ({
+            focus.clearFocus()
+            tavern.send(ReplyAction.Continue)
+        }) else null,
+        modifier = Modifier.padding(vertical = 4.dp),
+    )
     if (pausedRound != null) {
         key(active.summary.id, pausedRound) {
             PausedReplyRound(

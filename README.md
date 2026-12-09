@@ -88,7 +88,7 @@ Use **Edit reply** in the assistant message menu to save a correction. Editing t
 
 Choose **Message actions → Delete message** and confirm to remove a single message and all its saved versions. To remove several at once, choose **More → Delete multiple messages**. Search by speaker or message text and select the rows you want, then review the total and confirm. The other messages and your draft stay in the conversation.
 
-**Stop** saves the reply text already received. Choose **Continue reply** beside the latest model response to extend it. The original and extended replies are available as alternatives in the same message. Any unsent draft stays in the composer.
+**Stop** saves the reply text already received. To extend a saved partial reply, choose **Continue reply** in the status above the composer. The original and extended replies are available as alternatives in the same message. Any unsent draft stays in the composer.
 
 If a model reaches its output limit after returning text, the app saves the text and shows **Continue reply** beside the notice. The continuation uses the same speaker. A multi-character round ends at the reply that hit the limit. [OpenAI finish reasons](https://developers.openai.com/api/reference/resources/chat/subresources/methods/create) · [Claude stop reasons](https://platform.claude.com/docs/en/api/messages/create) · [Gemini finish reasons](https://aistudio.google.com/api-reference/generate-content#Resource:Candidate)
 

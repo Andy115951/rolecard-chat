@@ -88,7 +88,7 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 要删除单条消息，选择「消息操作 → 删除消息」并确认。要一次删多条，在「更多 → 批量删除消息」里按发言人或正文搜索，勾选后核对总数并确认。所选消息及其候选回复会被删除，其余消息和当前草稿仍保留。
 
-点「停止」会保留已收到的回复文字。想接着生成，可以点最新模型回复旁的「继续写」。原版和续写版会保存在同一条消息下，未发送的草稿会留在输入框里。
+点「停止」会保留已收到的回复文字。想接着生成，可以点输入框上方提示里的「继续写」。原版和续写版会保存在同一条消息下，未发送的草稿会留在输入框里。
 
 如果模型返回了部分正文后达到输出上限，应用会保存收到的内容，并在提示旁提供「继续写」。续写仍由原发言角色完成。多人轮流回复时，本轮会在达到上限的那条回复处结束。 [OpenAI 结束原因](https://developers.openai.com/api/reference/resources/chat/subresources/methods/create) · [Claude 停止原因](https://platform.claude.com/docs/en/api/messages/create) · [Gemini 结束原因](https://aistudio.google.com/api-reference/generate-content#Resource:Candidate)
 
