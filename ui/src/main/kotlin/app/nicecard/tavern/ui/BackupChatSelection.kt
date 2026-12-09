@@ -4,7 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import app.nicecard.tavern.LibraryRestoreChat
+import app.nicecard.tavern.LibraryRestoreChoices
+import app.nicecard.tavern.LibraryRestoreSelection
 import kotlinx.coroutines.CancellationException
 
 @Composable
@@ -14,11 +15,11 @@ internal fun BackupChatSelection(
     untitled: String,
     loading: String,
     failureMessage: String,
-    load: suspend () -> List<LibraryRestoreChat>,
-    restore: (Set<Int>) -> Unit,
+    load: suspend () -> LibraryRestoreChoices,
+    restore: (LibraryRestoreSelection) -> Unit,
     close: () -> Unit,
 ) {
-    val result by produceState<Result<List<LibraryRestoreChat>>?>(null, sourceId) {
+    val result by produceState<Result<LibraryRestoreChoices>?>(null, sourceId) {
         value = try {
             Result.success(load())
         } catch (failure: Exception) {
@@ -27,7 +28,7 @@ internal fun BackupChatSelection(
         }
     }
     val chats = remember(result, untitled) {
-        result?.getOrNull().orEmpty().map { chat ->
+        result?.getOrNull()?.chats.orEmpty().map { chat ->
             ChatSelectionItem(
                 id = chat.position.toString(),
                 title = chat.title.ifBlank { untitled },
@@ -42,7 +43,11 @@ internal fun BackupChatSelection(
         labels = labels,
         loading = loading.takeIf { result == null },
         error = failureMessage.takeIf { result?.isFailure == true },
-        applySelection = { ids -> restore(ids.mapTo(mutableSetOf(), String::toInt)) },
+        applySelection = { ids ->
+            result?.getOrNull()?.let { choices ->
+                restore(LibraryRestoreSelection(sourceId, ids.mapTo(mutableSetOf(), String::toInt), choices.sourceHash))
+            }
+        },
         close = close,
     )
 }

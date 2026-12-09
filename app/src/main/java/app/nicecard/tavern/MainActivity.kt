@@ -871,7 +871,7 @@ private fun Tavern(
         val chooseTitle = stringResource(if (fromSillyTavern) R.string.backup_choose_import_chats else R.string.backup_choose_chats)
         val selectedAction = if (fromSillyTavern) R.string.backup_import_selected else R.string.backup_restore_selected
         var choosingChats by rememberSaveable(sourceId) { mutableStateOf(false) }
-        if (choosingChats && sourceId != null) BackupChatSelection(
+        if (choosingChats) BackupChatSelection(
             sourceId = sourceId,
             labels = ChatSelectionLabels(
                 title = chooseTitle,
@@ -881,15 +881,15 @@ private fun Tavern(
                 archived = stringResource(R.string.view_archived),
                 action = { count -> stringResource(selectedAction, count) },
                 close = stringResource(R.string.back),
-                detail = if (fromSillyTavern) stringResource(R.string.backup_import_selected_detail) else null,
+                detail = stringResource(if (fromSillyTavern) R.string.backup_import_selected_detail else R.string.backup_restore_selected_detail),
             ),
             untitled = stringResource(R.string.plain_chat),
             loading = stringResource(R.string.backup_loading_chats),
             failureMessage = stringResource(R.string.backup_chat_list_error),
             load = { tavern.readLibraryRestoreChats(preview) },
-            restore = { chats ->
+            restore = { selection ->
                 choosingChats = false
-                tavern.confirmLibraryRestore(chats, sourceId)
+                tavern.confirmLibraryRestore(selection)
             },
             close = { choosingChats = false },
         ) else LibraryRestoreDialog(
@@ -929,7 +929,7 @@ private fun Tavern(
             error = if (state.libraryRestoreFailed) stringResource(R.string.error_library_restore) else null,
             cancel = tavern::dismissLibraryRestore,
             confirm = { tavern.confirmLibraryRestore() },
-            chooseChats = if (sourceId != null && preview.overview.chatCount > 0) ({ choosingChats = true }) else null,
+            chooseChats = if (preview.overview.chatCount > 0) ({ choosingChats = true }) else null,
             skippedFiles = preview.migration?.skippedFiles?.takeIf { preview.selectedChats == null } ?: 0,
             importedImages = preview.migration?.importedImages?.takeIf { preview.selectedChats == null } ?: 0,
             skippedImages = preview.migration?.skippedImages?.takeIf { preview.selectedChats == null } ?: 0,

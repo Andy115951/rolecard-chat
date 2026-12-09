@@ -1267,7 +1267,7 @@ private fun TavernWindow(
             else tr("Restore selected ($count)", "恢复所选（$count）")
         }
         var choosingChats by remember(sourceId) { mutableStateOf(false) }
-        if (choosingChats && sourceId != null) BackupChatSelection(
+        if (choosingChats) BackupChatSelection(
             sourceId = sourceId,
             labels = ChatSelectionLabels(
                 title = chooseTitle,
@@ -1280,15 +1280,18 @@ private fun TavernWindow(
                 detail = if (fromSillyTavern) tr(
                     "Selected chats carry their linked cards, world books, and speakers. Import the full backup to add standalone library items.",
                     "所选会话会带上关联的角色卡、世界书和发言角色。需要独立资料库条目时，可以导入整份备份。",
-                ) else null,
+                ) else tr(
+                    "Restore the full backup to also add standalone character cards, world books, and other library items.",
+                    "要同时恢复独立的角色卡、世界书和其他资料库条目，请恢复整份备份。",
+                ),
             ),
             untitled = tr("New chat", "新会话"),
             loading = tr("Reading backup chat titles…", "正在读取备份中的会话标题…"),
             failureMessage = tr("Couldn’t read the chats in this backup.", "无法读取这份备份中的会话。"),
             load = { tavern.readLibraryRestoreChats(preview) },
-            restore = { chats ->
+            restore = { selection ->
                 choosingChats = false
-                tavern.confirmLibraryRestore(chats, sourceId)
+                tavern.confirmLibraryRestore(selection)
             },
             close = { choosingChats = false },
         ) else LibraryRestoreDialog(
@@ -1337,7 +1340,7 @@ private fun TavernWindow(
                 "请在罗卡的模型连接中配置供应商。",
             ),
             confirm = { tavern.confirmLibraryRestore() },
-            chooseChats = if (sourceId != null && preview.overview.chatCount > 0) ({ choosingChats = true }) else null,
+            chooseChats = if (preview.overview.chatCount > 0) ({ choosingChats = true }) else null,
         )
     }
     state.chatImportResult?.let { result ->

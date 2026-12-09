@@ -44,6 +44,7 @@ import app.nicecard.tavern.ConnectionId
 import app.nicecard.tavern.ConnectionProfiles
 import app.nicecard.tavern.GenerationPreset
 import app.nicecard.tavern.GenerationSettings
+import app.nicecard.tavern.LibraryRestoreSelection
 import app.nicecard.tavern.LoreSpeakerFilter
 import app.nicecard.tavern.LoreSpeakerMode
 import app.nicecard.tavern.SillyTavernBackup
@@ -1682,14 +1683,14 @@ class DesktopTavernTest {
             withTimeout(5_000) { selectiveTavern.state.first { !it.busy } }
             requireNotNull(selectiveTavern.importConversation(archive)).join()
             val selectivePreview = requireNotNull(selectiveTavern.state.value.libraryRestore)
-            val sourceId = requireNotNull(selectivePreview.selectionSourceId)
             val choices = selectiveTavern.readLibraryRestoreChats(selectivePreview)
-            assertEquals(setOf("Night watch", "Old notes", "Night team · Evening round"), choices.map { it.title }.toSet())
-            val selected = setOf(choices.single { it.title == "Night team · Evening round" }.position)
-            assertNull(selectiveTavern.confirmLibraryRestore(selected, "different-backup"))
-            assertNull(selectiveTavern.confirmLibraryRestore(setOf(choices.size), sourceId))
+            assertEquals(setOf("Night watch", "Old notes", "Night team · Evening round"), choices.chats.map { it.title }.toSet())
+            val selected = setOf(choices.chats.single { it.title == "Night team · Evening round" }.position)
+            val selection = LibraryRestoreSelection(selectivePreview.selectionSourceId, selected, choices.sourceHash)
+            assertNull(selectiveTavern.confirmLibraryRestore(selection.copy(sourceId = "different-backup")))
+            assertNull(selectiveTavern.confirmLibraryRestore(selection.copy(positions = setOf(choices.chats.size))))
             assertTrue(selectedStore.list().isEmpty())
-            requireNotNull(selectiveTavern.confirmLibraryRestore(selected, sourceId)).join()
+            requireNotNull(selectiveTavern.confirmLibraryRestore(selection)).join()
             assertFalse(requireNotNull(selectivePreview.migration).file.exists())
             val selectedChat = selectedStore.list().single()
             assertEquals("Night team · Evening round", selectedChat.title)
@@ -2109,6 +2110,64 @@ class DesktopTavernTest {
             assertFalse(maps.id in latestIds)
             assertEquals("Maps", target.open(latestIds.single()).summary.title)
             assertEquals(latestIds, DesktopStorage(root.resolve("target")).lastRestoredChatIds())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun restoresOnlySelectedChatsFromTheReviewedLibraryZip() = runBlocking<Unit> {
+        val root = temporary.newFolder().toPath()
+        val archive = root.resolve("fictional-library.zip")
+        val card = CharacterCards.create("Iona", "Keeps fictional maps.", "")
+        val draft = ChatDraft(0, "An unsent fictional line.")
+        val main = ChatBackup(null, listOf(ChatTurn("user", "The fictional atlas.")), title = "Atlas")
+        val branch = ChatBackup(
+            card, listOf(ChatTurn("user", "The blue fictional atlas.")), title = "Blue atlas", draft = draft,
+        )
+        val skipped = ChatBackup(null, listOf(ChatTurn("user", "A fictional guide.")), title = "Guide")
+        val records = listOf(LibraryChat(100, false), LibraryChat(200, true, branchSourceIndex = 0), LibraryChat(300, false))
+        suspend fun write(chats: List<ChatBackup>) {
+            Files.newOutputStream(archive).use { output ->
+                ChatLibrary.write(output, records, savedCardCount = 1, cardAt = { card }) { chats[it] }
+            }
+        }
+        write(listOf(main, branch, skipped))
+
+        val target = DesktopStorage(root.resolve("target"))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, target, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            requireNotNull(tavern.importConversation(archive)).join()
+            val firstPreview = requireNotNull(tavern.state.value.libraryRestore)
+            val choices = tavern.readLibraryRestoreChats(firstPreview)
+            assertEquals(listOf("Atlas", "Blue atlas", "Guide"), choices.chats.map { it.title })
+            val wanted = choices.chats.filter { it.title != "Guide" }.mapTo(mutableSetOf()) { it.position }
+            val oldSelection = LibraryRestoreSelection(firstPreview.selectionSourceId, wanted, choices.sourceHash)
+
+            // The index and selected entries still match. Even a change after the last selected entry rejects this restore.
+            write(listOf(main, branch, skipped.copy(turns = listOf(ChatTurn("user", "A changed fictional guide.")))))
+            requireNotNull(tavern.confirmLibraryRestore(oldSelection)).join()
+            assertNull(tavern.state.value.libraryRestore)
+            assertEquals(tr("This backup changed. Open it again to choose chats.", "备份文件已变化，请重新打开并选择会话。"), tavern.state.value.fileNotice)
+            assertTrue(target.list().isEmpty())
+            assertTrue(target.lastRestoredChatIds().isEmpty())
+
+            requireNotNull(tavern.importConversation(archive)).join()
+            val refreshed = requireNotNull(tavern.state.value.libraryRestore)
+            val refreshedChoices = tavern.readLibraryRestoreChats(refreshed)
+            assertNull(tavern.confirmLibraryRestore(oldSelection))
+            val selection = LibraryRestoreSelection(refreshed.selectionSourceId, wanted, refreshedChoices.sourceHash)
+            requireNotNull(tavern.confirmLibraryRestore(selection)).join()
+            val restored = target.list().associateBy { it.title }
+            assertEquals(setOf("Atlas", "Blue atlas"), restored.keys)
+            val restoredBranch = restored.getValue("Blue atlas")
+            assertTrue(restoredBranch.isArchived)
+            assertEquals(restored.getValue("Atlas").id, restoredBranch.branchSourceId)
+            assertArrayEquals(card, target.open(restoredBranch.id).backup.originalCard)
+            assertEquals(draft, target.readDraft(restoredBranch.id))
+            assertTrue(target.savedCharacters.ids().isEmpty())
         } finally {
             scope.cancel()
         }

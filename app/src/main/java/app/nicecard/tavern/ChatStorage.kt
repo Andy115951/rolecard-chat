@@ -1077,6 +1077,7 @@ internal class ChatStorage(private val context: Context) {
         task: LibraryRestoreTask? = null,
         verifySourceEnd: Boolean = false,
         selectedChats: Set<Int>? = null,
+        expectedSourceHash: String? = null,
     ): Set<String> = withContext(NonCancellable) {
         val importedCards = mutableListOf<File>()
         val importedDrafts = mutableListOf<String>()
@@ -1100,6 +1101,7 @@ internal class ChatStorage(private val context: Context) {
                     expectedOverview = overview,
                     verifySourceEnd = verifySourceEnd,
                     selectedChats = selectedChats,
+                    expectedSourceHash = expectedSourceHash,
                     restoreTemplate = { id, template ->
                         restoreTemplate(id, template)
                         task?.entryProcessed()

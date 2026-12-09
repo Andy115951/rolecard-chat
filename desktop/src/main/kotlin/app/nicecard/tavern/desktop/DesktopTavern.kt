@@ -81,6 +81,8 @@ import app.nicecard.tavern.LibraryBackupOverview
 import app.nicecard.tavern.LocalBackupVersion
 import app.nicecard.tavern.LibraryRestoreCancelled
 import app.nicecard.tavern.LibraryRestoreNotice
+import app.nicecard.tavern.LibraryRestoreSelection
+import app.nicecard.tavern.LibraryRestoreSourceChanged
 import app.nicecard.tavern.LibraryRestoreTask
 import app.nicecard.tavern.LibraryCharacter
 import app.nicecard.tavern.ModelEndpoint
@@ -182,9 +184,10 @@ internal data class PendingLibraryRestore(
     val migration: PreparedSillyTavernBackup? = null,
     val localVersion: LocalBackupVersion? = null,
     val label: String? = null,
-    val selectedChats: Set<Int>? = null,
+    val selection: LibraryRestoreSelection? = null,
+    val selectionSourceId: String = UUID.randomUUID().toString(),
 ) {
-    val selectionSourceId: String? get() = localVersion?.id ?: migration?.file?.name
+    val selectedChats: Set<Int>? get() = selection?.positions
 }
 
 internal data class DesktopReplyFeedback(
@@ -1153,16 +1156,15 @@ internal class DesktopTavern(
             ?: Files.newInputStream(requireNotNull(preview.path))
 
     suspend fun readLibraryRestoreChats(preview: PendingLibraryRestore) = withContext(Dispatchers.IO) {
-        require(preview.selectionSourceId != null)
-        openLibraryRestore(preview).use { ChatLibrary.readChatChoices(it, preview.overview) }
+        openLibraryRestore(preview).use { ChatLibrary.readRestoreChoices(it, preview.overview) }
     }
 
-    fun confirmLibraryRestore(selection: Set<Int>? = null, sourceId: String? = null): Job? {
+    fun confirmLibraryRestore(selection: LibraryRestoreSelection? = null): Job? {
         if (preparingToClose || !state.value.canModifyChats) return null
         val pending = state.value.libraryRestore ?: return null
-        if (selection != null && (sourceId == null || pending.selectionSourceId != sourceId || selection.isEmpty() ||
-                selection.any { it !in 0 until pending.overview.chatCount })) return null
-        val preview = if (selection == null) pending else pending.copy(selectedChats = selection.toSet())
+        if (selection != null && (pending.selectionSourceId != selection.sourceId || selection.positions.isEmpty() ||
+                selection.positions.any { it !in 0 until pending.overview.chatCount })) return null
+        val preview = if (selection == null) pending else pending.copy(selection = selection.copy(positions = selection.positions.toSet()))
         val task = LibraryRestoreTask(preview.overview, selective = preview.selectedChats != null)
         state.update {
             it.copy(
@@ -1177,12 +1179,18 @@ internal class DesktopTavern(
                         storage.restoreLibrary(
                             it, preview.overview, task, verifySourceEnd = preview.localVersion != null || preview.selectedChats != null,
                             selectedChats = preview.selectedChats,
+                            expectedSourceHash = preview.selection?.sourceHash,
                         )
                     }
                 }
                 finishLibraryRestore(preview, restoredIds)
             } catch (_: LibraryRestoreCancelled) {
                 task.markCancelled()
+            } catch (_: LibraryRestoreSourceChanged) {
+                setLibraryRestore(null)
+                state.update {
+                    it.copy(fileNotice = tr("This backup changed. Open it again to choose chats.", "备份文件已变化，请重新打开并选择会话。"))
+                }
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
                 if (state.value.libraryRestore != null) {

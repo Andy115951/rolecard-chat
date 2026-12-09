@@ -874,6 +874,7 @@
     <string name="restoring_library">Restoring backup…</string>
     <string name="restore_library_action">Restore</string>
     <string name="error_library_restore">Couldn’t restore the library backup. Check the file and try again.</string>
+    <string name="library_restore_source_changed">This backup changed. Open it again to choose chats.</string>
     <string name="card_exported">Character card saved.</string>
     <string name="error_import_history">Couldn’t import this file. Choose a RoleCard Tavern or SillyTavern backup ZIP, or a SillyTavern JSONL file up to 8 MB.</string>
     <string name="error_import_sillytavern_history">Couldn’t import this chat. Choose a SillyTavern JSONL file up to 8 MB.</string>
@@ -1085,6 +1086,7 @@
     <string name="backup_choose_import_chats">Choose chats to import</string>
     <string name="backup_import_selected">Import selected (%1$d)</string>
     <string name="backup_import_selected_detail">Selected chats carry their linked cards, world books, and speakers. Import the full backup to add standalone library items.</string>
+    <string name="backup_restore_selected_detail">Restore the full backup to also add standalone character cards, world books, and other library items.</string>
     <string name="backup_loading_chats">Reading backup chat titles…</string>
     <string name="backup_chat_list_error">Couldn’t read the chats in this backup.</string>
     <string name="backup_restore_selected">Restore selected (%1$d)</string>

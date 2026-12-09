@@ -368,6 +368,8 @@ Whole-library exports also include saved world books. On restore, books with the
 
 Choose **Export library backup → Choose chats to export** to pack several specific chats, including archived chats, into one ZIP. Search by title to find chats. Selections stay checked when the search changes. The ZIP contains the selected chats and their attached cards and chat settings. Restore it through **Import chat or backup**.
 
+Open a RoleCard Tavern library ZIP through **Import chat or backup**, then choose **Choose chats to restore** to bring over just the chats you need. Each chat keeps its attached settings, its archived status, and any draft included in the ZIP. Related branches stay linked when restored together. Choose **Restore** on the main preview to also bring over standalone library items.
+
 **Import chat or backup** also opens SillyTavern solo and group JSONL files up to 8 MB, preserving message order and reply alternatives. To continue with a character, choose **Import SillyTavern chat** in the menu beside its card in **Characters**. You can also choose **More → Import and export → Import SillyTavern chat** in a character conversation. Each file creates a new conversation using the selected card and the filename as the title. Standalone JSONL import skips system rows and attachments.
 
 A standalone JSONL import keeps the player name from the file. If the file names a world book that is already saved in RoleCard Tavern, the new chat gets its own copy. When you import from an existing character chat, its configured player name and primary world book take precedence.

@@ -126,9 +126,10 @@ internal data class PendingLibraryRestore(
     val overview: LibraryBackupOverview,
     val migration: PreparedSillyTavernBackup? = null,
     val localVersion: LocalBackupVersion? = null,
-    val selectedChats: Set<Int>? = null,
+    val selection: LibraryRestoreSelection? = null,
+    val selectionSourceId: String = UUID.randomUUID().toString(),
 ) {
-    val selectionSourceId: String? get() = localVersion?.id ?: migration?.file?.name
+    val selectedChats: Set<Int>? get() = selection?.positions
 }
 
 internal data class ChatReplyFeedback(
@@ -1054,16 +1055,15 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             ?: openHistory(requireNotNull(preview.uri))
 
     suspend fun readLibraryRestoreChats(preview: PendingLibraryRestore) = withContext(Dispatchers.IO) {
-        require(preview.selectionSourceId != null)
-        openLibraryRestore(preview).use { ChatLibrary.readChatChoices(it, preview.overview) }
+        openLibraryRestore(preview).use { ChatLibrary.readRestoreChoices(it, preview.overview) }
     }
 
-    fun confirmLibraryRestore(selection: Set<Int>? = null, sourceId: String? = null) {
+    fun confirmLibraryRestore(selection: LibraryRestoreSelection? = null) {
         if (!ui.value.canModifyChats) return
         val pending = ui.value.libraryRestore ?: return
-        if (selection != null && (sourceId == null || pending.selectionSourceId != sourceId || selection.isEmpty() ||
-                selection.any { it !in 0 until pending.overview.chatCount })) return
-        val preview = if (selection == null) pending else pending.copy(selectedChats = selection.toSet())
+        if (selection != null && (pending.selectionSourceId != selection.sourceId || selection.positions.isEmpty() ||
+                selection.positions.any { it !in 0 until pending.overview.chatCount })) return
+        val preview = if (selection == null) pending else pending.copy(selection = selection.copy(positions = selection.positions.toSet()))
         val task = LibraryRestoreTask(preview.overview, selective = preview.selectedChats != null)
         mutable.update {
             it.copy(
@@ -1078,12 +1078,16 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         storage.restoreLibrary(
                             it, preview.overview, task, verifySourceEnd = preview.localVersion != null || preview.selectedChats != null,
                             selectedChats = preview.selectedChats,
+                            expectedSourceHash = preview.selection?.sourceHash,
                         )
                     }
                 }
                 finishLibraryRestore(preview, restoredIds)
             } catch (_: LibraryRestoreCancelled) {
                 task.markCancelled()
+            } catch (_: LibraryRestoreSourceChanged) {
+                setLibraryRestore(null)
+                mutable.update { it.copy(fileNotice = R.string.library_restore_source_changed) }
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
                 if (ui.value.libraryRestore != null) {

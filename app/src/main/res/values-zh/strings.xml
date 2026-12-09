@@ -870,6 +870,7 @@
     <string name="restoring_library">正在恢复备份…</string>
     <string name="restore_library_action">恢复</string>
     <string name="error_library_restore">无法恢复整库备份。请检查文件后重试。</string>
+    <string name="library_restore_source_changed">备份文件已变化，请重新打开并选择会话。</string>
     <string name="card_exported">角色卡已保存。</string>
     <string name="error_import_history">无法导入。请选择罗卡或酒馆的 ZIP 备份，或不超过 8 MB 的酒馆 JSONL 文件。</string>
     <string name="error_import_sillytavern_history">无法导入。请选择不超过 8 MB 的酒馆 JSONL 文件。</string>
@@ -1080,6 +1081,7 @@
     <string name="backup_choose_import_chats">选择要导入的会话</string>
     <string name="backup_import_selected">导入所选（%1$d）</string>
     <string name="backup_import_selected_detail">所选会话会带上关联的角色卡、世界书和发言角色。需要独立资料库条目时，可以导入整份备份。</string>
+    <string name="backup_restore_selected_detail">要同时恢复独立的角色卡、世界书和其他资料库条目，请恢复整份备份。</string>
     <string name="backup_loading_chats">正在读取备份中的会话标题…</string>
     <string name="backup_chat_list_error">无法读取这份备份中的会话。</string>
     <string name="backup_restore_selected">恢复所选（%1$d）</string>

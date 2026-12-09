@@ -10,11 +10,14 @@ import java.io.DataOutputStream
 import java.io.FilterInputStream
 import java.io.InputStream
 import java.io.OutputStream
+import java.security.DigestInputStream
+import java.security.MessageDigest
 import java.util.UUID
 import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import kotlin.io.encoding.Base64
 
 data class LibraryChat(
     val updatedAt: Long,
@@ -36,6 +39,12 @@ data class LibraryBackupOverview(
 )
 
 data class LibraryRestoreChat(val position: Int, val title: String, val record: LibraryChat)
+
+data class LibraryRestoreChoices(val chats: List<LibraryRestoreChat>, val sourceHash: String)
+
+data class LibraryRestoreSelection(val sourceId: String, val positions: Set<Int>, val sourceHash: String)
+
+class LibraryRestoreSourceChanged : IllegalStateException("Backup changed after its chats were listed")
 
 data class RestoredLibrary(
     val chatCount: Int,
@@ -100,6 +109,12 @@ object ChatLibrary {
             source.drain(buffer)
             choices
         }
+
+    suspend fun readRestoreChoices(source: InputStream, expectedOverview: LibraryBackupOverview): LibraryRestoreChoices {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val chats = readChatChoices(DigestInputStream(source, digest), expectedOverview)
+        return LibraryRestoreChoices(chats, Base64.encode(digest.digest()))
+    }
 
     fun matches(input: BufferedInputStream): Boolean {
         input.mark(ZIP_HEADER_BYTES)
@@ -236,9 +251,13 @@ object ChatLibrary {
         verifySourceEnd: Boolean = false,
         restoreTemplate: suspend (UUID, OpeningTemplate) -> Unit = { _, _ -> error("Opening templates are unsupported") },
         selectedChats: Set<Int>? = null,
+        expectedSourceHash: String? = null,
         restore: suspend (Int, LibraryChat, ChatBackup) -> Unit,
-    ): RestoredLibrary =
-        ZipInputStream(source).use { zip ->
+    ): RestoredLibrary {
+        require(expectedSourceHash == null || selectedChats != null)
+        val digest = expectedSourceHash?.let { MessageDigest.getInstance("SHA-256") }
+        val checkedSource = digest?.let { DigestInputStream(source, it) } ?: source
+        return ZipInputStream(checkedSource).use { zip ->
             val index = readIndex(zip)
             val overview = index.overview()
             require(expectedOverview == null || overview == expectedOverview)
@@ -263,7 +282,8 @@ object ChatLibrary {
             }
             if (selectedChats != null) {
                 // Finish reading the source before allowing the caller to publish selected chats.
-                source.drain(buffer)
+                checkedSource.drain(buffer)
+                if (digest != null && Base64.encode(digest.digest()) != expectedSourceHash) throw LibraryRestoreSourceChanged()
                 return@use RestoredLibrary(selectedChats.size, UserRoleLibrary(), emptyList(), emptyList(), emptyList())
             }
             repeat(index.savedCardCount) { position ->
@@ -307,6 +327,7 @@ object ChatLibrary {
             if (verifySourceEnd) source.drain(buffer)
             RestoredLibrary(overview.chatCount, roles, presets, books, phrases)
         }
+    }
 
     private fun readIndex(zip: ZipInputStream): Index {
         require(zip.nextEntry?.name == INDEX)
