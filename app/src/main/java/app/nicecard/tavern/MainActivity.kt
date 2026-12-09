@@ -2723,6 +2723,8 @@ private fun ConversationScreen(
             }
         }
         if (interactive) state.nextSpeaker?.let { speaker ->
+            val speakerName = roundSpeakers.firstOrNull { it.key == state.nextReplySnapshot?.id }?.displayName
+                ?: speaker.chatName
             ReplyCharacterBar(
                 selectedLabel = stringResource(
                     when {
@@ -2730,7 +2732,7 @@ private fun ConversationScreen(
                         state.usingPreferredSpeaker -> R.string.preferred_reply_character
                         else -> R.string.next_reply_character
                     },
-                    speaker.chatName,
+                    speakerName,
                 ),
                 optionsLabel = stringResource(R.string.reply_character_options),
                 keepLabel = if (state.usingPreferredSpeaker) null else stringResource(R.string.keep_reply_character),
@@ -2826,7 +2828,7 @@ private fun ConversationScreen(
                         label = stringResource(
                             if (state.hasDraft) R.string.send_in_saved_order else R.string.reply_in_saved_order,
                         ),
-                        speakers = speakers.joinToString(" → ") { it.name },
+                        speakers = speakers.joinToString(" → ", transform = ReplyRoundSpeaker::displayName),
                         start = {
                             focus.clearFocus()
                             tavern.replyRound(chat.conversation.id, speakers.map(ReplyRoundSpeaker::key))

@@ -2363,11 +2363,13 @@ private fun ColumnScope.ChatPane(
         }
     }
     if (interactive) state.nextSpeaker?.let { speaker ->
+        val speakerName = roundSpeakers.firstOrNull { it.key == state.nextReplySnapshot?.id }?.displayName
+            ?: speaker.chatName
         ReplyCharacterBar(
             selectedLabel = when {
-                draftMention != null -> tr("Default speaker · ${speaker.chatName}", "默认发言 · ${speaker.chatName}")
-                state.usingPreferredSpeaker -> tr("Current speaker · ${speaker.chatName}", "当前发言 · ${speaker.chatName}")
-                else -> tr("Next reply · ${speaker.chatName}", "下一位发言 · ${speaker.chatName}")
+                draftMention != null -> tr("Default speaker · $speakerName", "默认发言 · $speakerName")
+                state.usingPreferredSpeaker -> tr("Current speaker · $speakerName", "当前发言 · $speakerName")
+                else -> tr("Next reply · $speakerName", "下一位发言 · $speakerName")
             },
             optionsLabel = tr("Options", "发言设置"),
             keepLabel = if (state.usingPreferredSpeaker) null else tr("Keep this speaker", "保持此角色发言"),
@@ -2464,7 +2466,7 @@ private fun ColumnScope.ChatPane(
                 SavedReplyRoundAction(
                     label = if (state.hasDraft) tr("Send and reply in saved order", "发送并按已保存顺序回复")
                     else tr("Reply in saved order", "按已保存顺序回复"),
-                    speakers = speakers.joinToString(" → ") { it.name },
+                    speakers = speakers.joinToString(" → ", transform = ReplyRoundSpeaker::displayName),
                     start = {
                         focus.clearFocus()
                         tavern.replyRound(active.summary.id, speakers.map(ReplyRoundSpeaker::key))

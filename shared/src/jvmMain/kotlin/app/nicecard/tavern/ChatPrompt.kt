@@ -17,16 +17,42 @@ class ReplyCharacterCard private constructor(val metadata: ByteArray, val card: 
 
 private const val ORIGINAL_ROUND_SPEAKER_KEY = "original-character"
 
-data class ReplyRoundSpeaker(val card: CharacterCard, val snapshot: ReplyCharacterCard? = null) {
+data class ReplyRoundSpeaker(
+    val card: CharacterCard,
+    val snapshot: ReplyCharacterCard? = null,
+    val displayName: String = cleanConversationTitle(card.chatName),
+) {
     val key: String get() = snapshot?.id ?: ORIGINAL_ROUND_SPEAKER_KEY
     val name: String get() = cleanConversationTitle(card.chatName)
 }
 
-fun replyRoundOptions(card: CharacterCard?, savedSpeakers: List<ReplyCharacterCard>): List<ReplyRoundSpeaker> = buildList {
-    if (card != null) add(ReplyRoundSpeaker(card))
-    for (snapshot in savedSpeakers) {
-        if (snapshot.card != card) add(ReplyRoundSpeaker(snapshot.card, snapshot))
+fun replyRoundOptions(card: CharacterCard?, savedSpeakers: List<ReplyCharacterCard>): List<ReplyRoundSpeaker> {
+    val speakers = buildList {
+        if (card != null) add(ReplyRoundSpeaker(card))
+        for (snapshot in savedSpeakers) {
+            if (snapshot.card != card) add(ReplyRoundSpeaker(snapshot.card, snapshot))
+        }
     }
+    val nicknames = speakers.groupingBy { speakerNameKey(it.name) }.eachCount()
+    if (nicknames.size == speakers.size) return speakers
+
+    val names = speakers.associate { speaker ->
+        val fullName = cleanConversationTitle(speaker.card.name).ifBlank { speaker.name }
+        speaker.key to if (nicknames.getValue(speakerNameKey(speaker.name)) > 1) fullName else speaker.name
+    }
+    val collisions = names.values.groupingBy(::speakerNameKey).eachCount()
+    val occupied = collisions.keys.toMutableSet()
+    // Assign suffixes by card key so reordering a round keeps the same labels.
+    val displayNames = speakers.sortedBy(ReplyRoundSpeaker::key).associate { speaker ->
+        val name = names.getValue(speaker.key)
+        val label = if (collisions.getValue(speakerNameKey(name)) == 1) name else {
+            generateSequence(1) { it + 1 }
+                .map { numberedCopyName(name, " ($it)") }
+                .first { occupied.add(speakerNameKey(it)) }
+        }
+        speaker.key to label
+    }
+    return speakers.map { it.copy(displayName = displayNames.getValue(it.key)) }
 }
 
 fun chooseReplyRound(speakers: List<ReplyRoundSpeaker>, keys: List<String>): List<ReplyRoundSpeaker>? {

@@ -2158,7 +2158,7 @@ internal class DesktopTavern(
             it.copy(
                 unfinishedReplyRounds = it.unfinishedReplyRounds - replyChatId,
                 busy = addWithoutReply, partial = if (addWithoutReply) null else "",
-                committingMessage = commitsDraft, replyingSpeaker = round?.first()?.name ?: speakerName,
+                committingMessage = commitsDraft, replyingSpeaker = round?.first()?.displayName ?: speakerName,
                 replyChat = session.takeUnless { addWithoutReply },
                 feedback = null, canRepairConnection = false, replyRetryAction = null, pendingReplyRecovery = null,
             )
@@ -2252,7 +2252,9 @@ internal class DesktopTavern(
                         savedReply = false
                         replySnapshot = participant.snapshot ?: originalSnapshot
                         replyName = participant.name
-                        state.update { it.withReplyChat(session).copy(partial = "", thinking = false, replyingSpeaker = replyName) }
+                        state.update {
+                            it.withReplyChat(session).copy(partial = "", thinking = false, replyingSpeaker = participant.displayName)
+                        }
                     }
                     val prepared = withContext(Dispatchers.Default) {
                         session.prompt().prepareRequest(

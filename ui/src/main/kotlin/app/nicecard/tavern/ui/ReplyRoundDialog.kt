@@ -82,7 +82,7 @@ internal fun PausedReplyRound(
     var confirmingEnd by rememberSaveable { mutableStateOf(false) }
     Column(modifier.fillMaxWidth()) {
         Text(
-            speakers?.joinToString(" → ") { it.name }?.let(labels.remaining) ?: labels.unavailable,
+            speakers?.joinToString(" → ", transform = ReplyRoundSpeaker::displayName)?.let(labels.remaining) ?: labels.unavailable,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -194,13 +194,15 @@ internal fun ReplyRoundDialog(
                                 Checkbox(checked, onCheckedChange = null, enabled = !busy)
                                 Column {
                                     Text(
-                                        if (checked) "${index + 1}. ${speaker.name}" else speaker.name,
+                                        if (checked) "${index + 1}. ${speaker.displayName}" else speaker.displayName,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )
+                                    val alternateName =
+                                        if (speaker.displayName == speaker.name) speaker.card.name else speaker.name
                                     val detail = listOfNotNull(
                                         labels.originalCharacter.takeIf { speaker.snapshot == null },
-                                        speaker.card.name.takeIf { it != speaker.card.chatName },
+                                        alternateName.takeIf { it != speaker.displayName },
                                         speaker.card.description.trim().lineSequence().firstOrNull()
                                             ?.take(160)?.takeIf(String::isNotBlank),
                                     ).joinToString(" · ")
@@ -214,10 +216,10 @@ internal fun ReplyRoundDialog(
                                 }
                             }
                             if (checked) {
-                                MoveSpeakerButton("↑", labels.moveEarlier(speaker.name), !busy && index > 0) {
+                                MoveSpeakerButton("↑", labels.moveEarlier(speaker.displayName), !busy && index > 0) {
                                     move(index, index - 1)
                                 }
-                                MoveSpeakerButton("↓", labels.moveLater(speaker.name), !busy && index < selected.lastIndex) {
+                                MoveSpeakerButton("↓", labels.moveLater(speaker.displayName), !busy && index < selected.lastIndex) {
                                     move(index, index + 1)
                                 }
                             }

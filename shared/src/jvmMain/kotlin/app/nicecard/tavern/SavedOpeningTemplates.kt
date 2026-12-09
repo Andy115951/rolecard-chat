@@ -78,7 +78,7 @@ class SavedOpeningTemplates(
         val snapshots = characterIds.map { ReplyCharacterCard.from(setup.replyCharacterCards.getValue(it)) }
         val speakers = replyRoundOptions(card, snapshots)
         val round = chooseReplyRound(speakers, setup.replyRoundOrder).orEmpty()
-        val names = (round + speakers).distinctBy(ReplyRoundSpeaker::key).map(ReplyRoundSpeaker::name)
+        val names = (round + speakers).distinctBy(ReplyRoundSpeaker::key).map(ReplyRoundSpeaker::displayName)
         return OpeningTemplateDetails(
             characters = names,
             playerRole = UserRole(setup.userName, setup.userPersona),

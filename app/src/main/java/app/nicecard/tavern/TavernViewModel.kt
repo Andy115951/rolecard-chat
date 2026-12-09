@@ -2712,7 +2712,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             it.copy(
                 unfinishedReplyRounds = it.unfinishedReplyRounds - id,
                 working = addWithoutReply, streaming = !addWithoutReply, committingMessage = commitsDraft, partial = "",
-                replyingSpeaker = round?.first()?.name ?: speakerName, error = null, notice = null,
+                replyingSpeaker = round?.first()?.displayName ?: speakerName, error = null, notice = null,
                 replyChat = active.takeUnless { addWithoutReply },
                 replyRetryAction = null, pendingReplyRecovery = null,
             )
@@ -2812,7 +2812,8 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         replySnapshot = participant.snapshot ?: originalSnapshot
                         replyName = participant.name
                         mutable.update {
-                            it.withReplyChat(roundChat.copy(messages = messages)).copy(partial = "", thinking = false, replyingSpeaker = replyName)
+                            it.withReplyChat(roundChat.copy(messages = messages))
+                                .copy(partial = "", thinking = false, replyingSpeaker = participant.displayName)
                         }
                     }
                     anchorMessageId = messages.last().id

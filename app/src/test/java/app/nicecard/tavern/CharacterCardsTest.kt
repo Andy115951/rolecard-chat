@@ -18,6 +18,34 @@ import java.util.zip.CRC32
 
 class CharacterCardsTest {
     @Test
+    fun aRoundKeepsDistinctDisplayNamesWhenTheRosterIsReorderedOrResumed() {
+        fun card(name: String, nickname: String, description: String): ReplyCharacterCard {
+            val model = JSONObject(CharacterCards.create(name, description, "").decodeToString())
+                .put("spec", "chara_card_v3").put("spec_version", "3.0")
+            model.getJSONObject("data").put("nickname", nickname)
+            return ReplyCharacterCard.from(model.toString().encodeToByteArray())
+        }
+        val amber = card("Amber Cartographer", "Guide", "Charts the fictional amber coast.")
+        val indigo = card("Indigo Navigator", "Guide", "Tracks the fictional indigo current.")
+        val otherIndigo = card("Indigo Navigator", "Guide", "Lives in the fictional east tower.")
+        val existingSuffix = card("Indigo Navigator (1)", "Indigo Navigator (1)", "Studies a fictional map.")
+        val roster = listOf(amber, indigo, otherIndigo, existingSuffix)
+        val options = replyRoundOptions(null, roster)
+        val names = options.associate { it.key to it.displayName }
+        assertEquals("Amber Cartographer", names[amber.id])
+        assertEquals("Indigo Navigator (1)", names[existingSuffix.id])
+        assertEquals(setOf("Indigo Navigator (2)", "Indigo Navigator (3)"), setOf(names[indigo.id], names[otherIndigo.id]))
+        assertEquals(names, replyRoundOptions(null, roster.reversed()).associate { it.key to it.displayName })
+        assertEquals(listOf("Guide", "Guide", "Guide", "Indigo Navigator (1)"), options.map(ReplyRoundSpeaker::name))
+
+        val round = requireNotNull(chooseReplyRound(options, listOf(indigo.id, amber.id, otherIndigo.id)))
+        val latest = ChatTurn("assistant", "The fictional map is ready.", "Guide", replyCharacterId = indigo.id)
+        val paused = requireNotNull(UnfinishedReplyRound.fromSavedHistory(round, 1, 2, latest))
+        val remaining = requireNotNull(paused.remainingSpeakers(2, latest, options))
+        assertEquals(listOf(names[amber.id], names[otherIndigo.id]), remaining.map(ReplyRoundSpeaker::displayName))
+    }
+
+    @Test
     fun matchesOnlyUnambiguousSpeakerMentionsAndPreservesTheDraft() {
         fun speaker(name: String, nickname: String): ReplyCharacterCard {
             val card = JSONObject(CharacterCards.create(name, "Fictional speaker", "").decodeToString())
