@@ -1363,6 +1363,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         storage.findConversationMessages(ids, term)
     }
 
+    suspend fun findConversationMessageMatches(id: String, term: String) = withContext(Dispatchers.IO) {
+        storage.findConversationMessageMatches(id, term)
+    }
+
     suspend fun compareStoryBranch(current: ActiveChat, otherId: String): StoryComparison<Long> = withContext(Dispatchers.IO) {
         val live = ui.value.replyChat?.takeIf { it.conversation.id == otherId }
         val target = live?.conversation ?: requireNotNull(storage.dao.conversation(otherId))

@@ -187,6 +187,9 @@ internal class DesktopStorage(private val root: Path, keychainService: String = 
         }
     }
 
+    suspend fun findConversationMessageMatches(id: UUID, term: String) =
+        ChatBackups.findMessages(archive(id).toFile(), term)
+
     fun open(id: UUID): DesktopSession {
         val backup = readArchive(id)
         return DesktopSession(

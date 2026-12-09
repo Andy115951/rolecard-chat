@@ -489,6 +489,10 @@ internal class DesktopTavern(
         storage.findConversationMessages(ids, term)
     }
 
+    suspend fun findConversationMessageMatches(id: UUID, term: String) = withContext(Dispatchers.IO) {
+        storage.findConversationMessageMatches(id, term)
+    }
+
     suspend fun compareStoryBranch(current: DesktopSession, other: UUID): StoryComparison<Int> = withContext(Dispatchers.IO) {
         val target = state.value.replyChat?.takeIf { it.summary.id == other } ?: storage.open(other)
         fun DesktopSession.speakerNames() = StorySpeakerNames(

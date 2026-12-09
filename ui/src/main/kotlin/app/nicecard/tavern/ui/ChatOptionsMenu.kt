@@ -51,16 +51,18 @@ internal fun ConversationActionsMenu(
     onMoveToGroup: () -> Unit,
     onTogglePin: () -> Unit,
     onToggleArchive: () -> Unit,
+    matchingMessages: ConversationMenuAction? = null,
 ) {
     ConversationOverflowMenu(
         description,
         enabled,
-        listOf(
-            ConversationMenuAction(label(ChatOption.Rename), onRename),
-            ConversationMenuAction(groupLabel, onMoveToGroup),
-            ConversationMenuAction(label(ChatOption.TogglePin), onTogglePin),
-            ConversationMenuAction(label(ChatOption.ToggleArchive), onToggleArchive),
-        ),
+        buildList {
+            matchingMessages?.let(::add)
+            add(ConversationMenuAction(label(ChatOption.Rename), onRename))
+            add(ConversationMenuAction(groupLabel, onMoveToGroup))
+            add(ConversationMenuAction(label(ChatOption.TogglePin), onTogglePin))
+            add(ConversationMenuAction(label(ChatOption.ToggleArchive), onToggleArchive))
+        },
     )
 }
 

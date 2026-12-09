@@ -271,6 +271,7 @@ import app.nicecard.tavern.ui.ChatGroupLabels
 import app.nicecard.tavern.ui.ChatGroupToolsDialog
 import app.nicecard.tavern.ui.MoveToChatGroupDialog
 import app.nicecard.tavern.ui.ConversationSearchField
+import app.nicecard.tavern.ui.ConversationSearchMatchesDialog
 import app.nicecard.tavern.ui.ConversationSearchScopePicker
 import app.nicecard.tavern.ui.ConfirmRemovalDialog
 import app.nicecard.tavern.ui.ConnectionRemovalLabels
@@ -527,6 +528,7 @@ private fun TavernWindow(
     var searchScope by remember { mutableStateOf(ConversationSearchScope.All) }
     var archivedOnly by remember { mutableStateOf(false) }
     var draftsOnly by remember { mutableStateOf(false) }
+    var matchesChatId by remember { mutableStateOf<UUID?>(null) }
     val term = search.trim()
     val searching = term.isNotEmpty()
     val scopedChats = remember(state.sessions, archivedOnly, searching, selectedGroup) {
@@ -1019,6 +1021,9 @@ private fun TavernWindow(
                                     onMoveToGroup = { moveToGroupId = session.id },
                                     onTogglePin = { tavern.setPinned(!session.isPinned, session) },
                                     onToggleArchive = { tavern.setArchived(!session.isArchived, session) },
+                                    matchingMessages = messageMatch?.let {
+                                        ConversationMenuAction(tr("View matching messages", "查看匹配消息")) { matchesChatId = session.id }
+                                    },
                                 )
                             }
                         }
@@ -1089,6 +1094,30 @@ private fun TavernWindow(
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+    }
+    matchesChatId?.let { id ->
+        conversations.firstOrNull { it.id == id && term.isNotEmpty() }?.let { session ->
+            key(id, term) {
+                val you = tr("You", "你")
+                val assistant = tr("Assistant", "助手")
+                ConversationSearchMatchesDialog(
+                    title = tr("View matching messages", "查看匹配消息"),
+                    conversation = sessionTitle(session),
+                    noMatches = tr("No matching messages.", "没有匹配的消息。"),
+                    error = tr("Couldn’t search this chat.", "无法搜索此会话。"),
+                    closeLabel = tr("Close", "关闭"),
+                    load = { tavern.findConversationMessageMatches(id, term) },
+                    speaker = { it.speaker ?: if (it.role == "user") you else assistant },
+                    select = { index ->
+                        if (tavern.open(id, index, term) != null) {
+                            if (id == active?.summary?.id) showList = false
+                            matchesChatId = null
+                        }
+                    },
+                    close = { matchesChatId = null },
+                )
+            }
+        }
     }
     if (templatesOpen) OpeningTemplatesDialog(
         modelSearchLabels = savedModelSearchLabels(),

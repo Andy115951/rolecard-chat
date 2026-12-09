@@ -397,15 +397,24 @@ object ChatBackups {
         }
     }
 
-    suspend fun findMessage(file: File, term: String): ChatMessageMatch? {
+    suspend fun findMessage(file: File, term: String): ChatMessageMatch? =
+        findMessages(file, term, limit = 1).firstOrNull()?.match
+
+    suspend fun findMessages(
+        file: File, term: String, limit: Int = Int.MAX_VALUE,
+    ): List<ConversationMessageHit<Int>> {
+        if (term.isEmpty()) return emptyList()
         val messages = ZipFile(file).use { readMessages(it.manifest()) }
         val context = currentCoroutineContext()
-        for (index in messages.length() - 1 downTo 0) {
-            context.ensureActive()
-            val turn = readTurn(messages.getJSONObject(index))
-            matchChatMessage(index, turn.content, term)?.let { return it }
+        return buildList {
+            for (index in messages.length() - 1 downTo 0) {
+                context.ensureActive()
+                val turn = readTurn(messages.getJSONObject(index))
+                val match = matchChatMessage(index, turn.content, term) ?: continue
+                add(ConversationMessageHit(match, turn.role, turn.speakerName))
+                if (size == limit) break
+            }
         }
-        return null
     }
 
     /** Reads the draft anchor without loading card bytes or attachments. */

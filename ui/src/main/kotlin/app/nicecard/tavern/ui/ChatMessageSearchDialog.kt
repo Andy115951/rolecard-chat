@@ -52,6 +52,7 @@ import app.nicecard.tavern.BookmarkSearchResult
 import app.nicecard.tavern.BookmarkedMessage
 import app.nicecard.tavern.ChatImage
 import app.nicecard.tavern.ChatMessageMatch
+import app.nicecard.tavern.ConversationMessageHit
 import app.nicecard.tavern.MAX_MEMORY_SOURCE_LENGTH
 import app.nicecard.tavern.MessageSearchMatch
 import app.nicecard.tavern.findBookmarkedMessages
@@ -446,6 +447,53 @@ private fun BookmarkExcerpt(message: String) {
         style = MaterialTheme.typography.bodyMedium,
         maxLines = 3,
         overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+internal fun <Key : Any> ConversationSearchMatchesDialog(
+    title: String,
+    conversation: String,
+    noMatches: String,
+    error: String,
+    closeLabel: String,
+    load: suspend () -> List<ConversationMessageHit<Key>>,
+    speaker: (ConversationMessageHit<Key>) -> String,
+    select: (Key) -> Unit,
+    close: () -> Unit,
+) {
+    val result by produceState<Result<List<ConversationMessageHit<Key>>>?>(null) {
+        value = try {
+            Result.success(load())
+        } catch (failure: Exception) {
+            if (failure is CancellationException) throw failure
+            Result.failure(failure)
+        }
+    }
+    val matches = result?.getOrNull()
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(conversation, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+                when {
+                    result == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    matches == null -> Text(error, color = MaterialTheme.colorScheme.error)
+                    matches.isEmpty() -> Text(noMatches, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    else -> LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                        items(matches, key = { it.match.messageIndex }) { hit ->
+                            MessageLocationItem(speaker(hit), { select(hit.match.messageIndex) }) {
+                                MessageSearchExcerpt(hit.match, maxLines = 3)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text(closeLabel) }
+        },
     )
 }
 

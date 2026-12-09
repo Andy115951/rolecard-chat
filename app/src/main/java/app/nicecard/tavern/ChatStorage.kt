@@ -41,6 +41,8 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.UUID
 
+internal data class SearchMessageRow(val id: Long, val content: String, val role: String, val speakerName: String?)
+
 @Entity
 internal data class Conversation(
     @PrimaryKey val id: String,
@@ -287,11 +289,11 @@ internal interface TavernDao {
     suspend fun lastUserTurnIndex(id: String): Int
 
     @Query("""
-        SELECT * FROM Message
+        SELECT id, content, role, speakerName FROM Message
         WHERE conversationId = :id AND id <= :atOrBefore
         ORDER BY id DESC LIMIT :count
     """)
-    suspend fun messageSearchPage(id: String, atOrBefore: Long, count: Int): List<Message>
+    suspend fun messageSearchPage(id: String, atOrBefore: Long, count: Int): List<SearchMessageRow>
 
     @Query("SELECT * FROM ReplyVariant WHERE messageId IN (SELECT id FROM Message WHERE conversationId = :id) ORDER BY id")
     suspend fun variants(id: String): List<ReplyVariant>
@@ -721,21 +723,31 @@ internal class ChatStorage(private val context: Context) {
 
     suspend fun findConversationMessages(ids: List<String>, term: String): Map<String, MessageSearchMatch<Long>> {
         if (term.isEmpty()) return emptyMap()
-        val context = currentCoroutineContext()
         return buildMap {
             for (id in ids) {
-                var atOrBefore = Long.MAX_VALUE
-                while (true) {
-                    context.ensureActive()
-                    val page = dao.messageSearchPage(id, atOrBefore, count = 16)
-                    val match = page.firstNotNullOfOrNull { matchChatMessage(it.id, it.content, term) }
-                    if (match != null) {
-                        put(id, match)
-                        break
-                    }
-                    if (page.size < 16) break
-                    atOrBefore = page.last().id - 1
+                findConversationMessageMatches(id, term, limit = 1).firstOrNull()?.let { put(id, it.match) }
+            }
+        }
+    }
+
+    suspend fun findConversationMessageMatches(
+        id: String, term: String, limit: Int = Int.MAX_VALUE,
+    ): List<ConversationMessageHit<Long>> {
+        if (term.isEmpty()) return emptyList()
+        val context = currentCoroutineContext()
+        val pageSize = 16
+        return buildList {
+            var atOrBefore = Long.MAX_VALUE
+            while (true) {
+                context.ensureActive()
+                val page = dao.messageSearchPage(id, atOrBefore, count = pageSize)
+                for (message in page) {
+                    val match = matchChatMessage(message.id, message.content, term) ?: continue
+                    add(ConversationMessageHit(match, message.role, message.speakerName))
+                    if (size == limit) return@buildList
                 }
+                if (page.size < pageSize) break
+                atOrBefore = page.last().id - 1
             }
         }
     }

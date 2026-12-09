@@ -257,6 +257,7 @@ import app.nicecard.tavern.ui.ChatGroupLabels
 import app.nicecard.tavern.ui.ChatGroupToolsDialog
 import app.nicecard.tavern.ui.MoveToChatGroupDialog
 import app.nicecard.tavern.ui.ConversationSearchField
+import app.nicecard.tavern.ui.ConversationSearchMatchesDialog
 import app.nicecard.tavern.ui.ConversationSearchScopePicker
 import app.nicecard.tavern.ui.ConfirmRemovalDialog
 import app.nicecard.tavern.ui.ConnectionRemovalLabels
@@ -1222,6 +1223,7 @@ private fun HomeScreen(
     results: Result<Map<String, MessageSearchMatch<Long>>>?,
 ) {
     var renameId by rememberSaveable { mutableStateOf<String?>(null) }
+    var matchesChatId by rememberSaveable { mutableStateOf<String?>(null) }
     var moveToGroupId by rememberSaveable { mutableStateOf<String?>(null) }
     var groupToolsOpen by rememberSaveable { mutableStateOf(false) }
     val groupLabels = chatGroupLabels()
@@ -1533,10 +1535,34 @@ private fun HomeScreen(
                                 onMoveToGroup = { moveToGroupId = recent.id },
                                 onTogglePin = { tavern.setPinned(!recent.isPinned, recent) },
                                 onToggleArchive = { tavern.setArchived(!recent.isArchived, recent) },
+                                matchingMessages = messageMatch?.let {
+                                    ConversationMenuAction(stringResource(R.string.view_conversation_matches)) { matchesChatId = recent.id }
+                                },
                             )
                         }
                     }
                 }
+            }
+        }
+    }
+    matchesChatId?.let { id ->
+        conversations.firstOrNull { it.id == id && term.isNotEmpty() }?.let { chat ->
+            key(id, term) {
+                val player = chat.userName.ifBlank { stringResource(R.string.you) }
+                val assistant = stringResource(R.string.assistant)
+                ConversationSearchMatchesDialog(
+                    title = stringResource(R.string.view_conversation_matches),
+                    conversation = conversationTitle(chat),
+                    noMatches = stringResource(R.string.no_matching_messages),
+                    error = stringResource(R.string.error_search_chats),
+                    closeLabel = stringResource(R.string.close_models),
+                    load = { tavern.findConversationMessageMatches(id, term) },
+                    speaker = { it.speaker ?: if (it.role == "user") player else assistant },
+                    select = { messageId ->
+                        if (tavern.open(chat, messageId, term) != null) matchesChatId = null
+                    },
+                    close = { matchesChatId = null },
+                )
             }
         }
     }

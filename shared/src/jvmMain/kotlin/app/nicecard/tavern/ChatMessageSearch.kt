@@ -12,6 +12,12 @@ data class MessageSearchMatch<T>(
 
 typealias ChatMessageMatch = MessageSearchMatch<Int>
 
+data class ConversationMessageHit<Key>(
+    val match: MessageSearchMatch<Key>,
+    val role: String,
+    val speaker: String?,
+)
+
 enum class ConversationSearchScope {
     All, Titles, Messages;
 

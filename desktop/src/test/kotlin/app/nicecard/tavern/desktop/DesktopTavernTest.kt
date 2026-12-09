@@ -2385,6 +2385,17 @@ class DesktopTavernTest {
             val match = requireNotNull(matches[active.summary.id])
             assertEquals(2, match.messageIndex)
             assertEquals("CAFÉ", match.matchedText)
+
+            val allMatches = tavern.findConversationMessageMatches(active.summary.id, "café")
+            assertEquals(listOf(2, 0), allMatches.map { it.match.messageIndex })
+            assertEquals(listOf("CAFÉ", "café"), allMatches.map { it.match.matchedText })
+            assertTrue(allMatches.all { it.role == "user" })
+            val older = allMatches.last().match
+            requireNotNull(tavern.open(active.summary.id, older.messageIndex, "café")).join()
+            val olderOpening = requireNotNull(tavern.state.value.active?.openingMessage)
+            assertEquals(0, olderOpening.key)
+            assertEquals("café", olderOpening.searchTerm)
+            assertTrue(olderOpening.temporary)
             val archiveScope = candidates(true, true)
             assertEquals(listOf(archived.summary.id), archiveScope)
             val archivedMatch = tavern.findConversationMessages(archiveScope, "café").getValue(archived.summary.id)
