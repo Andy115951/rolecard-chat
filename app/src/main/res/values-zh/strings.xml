@@ -1025,7 +1025,6 @@
     <string name="opening_template_missing_saved_model">本机还没有保存模板里的模型。</string>
     <string name="opening_template_connect_later">稍后连接模型</string>
     <string name="opening_template_characters">角色</string>
-    <string name="opening_template_player">玩家身份</string>
     <string name="opening_template_books">已挂载的世界书</string>
     <string name="opening_template_rename">重命名模板</string>
     <string name="error_rename_opening_template">无法重命名开局模板。</string>

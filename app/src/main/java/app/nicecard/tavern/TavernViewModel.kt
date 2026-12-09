@@ -675,7 +675,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     suspend fun listOpeningTemplates() = withContext(Dispatchers.IO) { storage.openingTemplates.list() }
 
-    suspend fun readOpeningTemplateDetails(id: UUID) = withContext(Dispatchers.IO) { storage.openingTemplates.details(id) }
+    suspend fun readOpeningTemplateDetails(id: UUID, roleOverride: UserRole? = null) = withContext(Dispatchers.IO) {
+        storage.openingTemplates.details(id, roleOverride)
+    }
 
     suspend fun renameOpeningTemplate(id: UUID, name: String) = withContext(Dispatchers.IO) {
         storage.openingTemplates.rename(id, name)
@@ -695,6 +697,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         id: UUID,
         requested: OpeningTemplateLaunchModel?,
         opening: GroupOpeningSelection?,
+        roleOverride: UserRole?,
         onModelUnavailable: () -> Unit,
         onOpened: () -> Unit,
     ) = work(R.string.error_open_opening_template) {
@@ -707,7 +710,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             onModelUnavailable()
             return@work
         }
-        val setup = withContext(Dispatchers.IO) { template.setup.withTemplateGroupOpening(opening) }
+        val setup = withContext(Dispatchers.IO) {
+            template.setup.withUserRole(roleOverride).withTemplateGroupOpening(opening)
+        }
         openFreshSetup(setup, card, model.modelOverride)
         onOpened()
     }

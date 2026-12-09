@@ -1521,7 +1521,8 @@ private fun HomeScreen(
             details = stringResource(R.string.opening_template_details),
             characters = stringResource(R.string.opening_template_characters),
             freeChat = stringResource(R.string.plain_chat),
-            player = stringResource(R.string.opening_template_player),
+            player = { role -> templateContext.getString(R.string.opening_user_role, role.displayName) },
+            editRole = stringResource(R.string.edit_opening_role),
             books = stringResource(R.string.opening_template_books),
             model = stringResource(R.string.opening_settings_model),
             followDefault = stringResource(R.string.follow_default_model),
@@ -1543,6 +1544,8 @@ private fun HomeScreen(
             removeError = stringResource(R.string.error_remove_opening_template),
         ),
         groupOpeningLabels = groupOpeningLabels(),
+        roleLabels = openingRoleLabels(),
+        savedRoles = state.savedUserRoles,
         busy = state.working,
         launchError = state.error?.takeIf { it == R.string.error_open_opening_template }?.let { stringResource(it) },
         profiles = state.profiles,
@@ -1550,8 +1553,8 @@ private fun HomeScreen(
         details = tavern::readOpeningTemplateDetails,
         rename = tavern::renameOpeningTemplate,
         remove = tavern::removeOpeningTemplate,
-        start = { id, model, opening, unavailable ->
-            tavern.startFromOpeningTemplate(id, model, opening, unavailable) { templatesOpen = false }
+        start = { id, model, opening, role, unavailable ->
+            tavern.startFromOpeningTemplate(id, model, opening, role, unavailable) { templatesOpen = false }
         },
         connectionName = { connectionName(it) },
         close = { templatesOpen = false },

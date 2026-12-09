@@ -89,7 +89,7 @@ class SavedOpeningTemplatesTest {
         assertTrue(template.setup.memory.isEmpty())
         assertNull(template.setup.draft)
         assertEquals(
-            OpeningTemplateDetails(listOf("Iona", "Arden"), "Traveler", listOf("Harbor", "Tides"), "demo-model"),
+            OpeningTemplateDetails(listOf("Iona", "Arden"), UserRole("Traveler", "Fictional adventurer"), listOf("Harbor", "Tides"), "demo-model"),
             reopened.details(item.id),
         )
     }

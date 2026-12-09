@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -45,6 +46,11 @@ internal data class UserRoleLabels(
     val confirmRemove: String,
     val removeExplanation: String,
     val duplicateRole: String,
+)
+
+internal val userRoleSaver = listSaver<UserRole?, String>(
+    save = { role -> role?.let { listOf(it.name, it.description) }.orEmpty() },
+    restore = { fields -> if (fields.size == 2) UserRole(fields[0], fields[1]) else null },
 )
 
 @Composable

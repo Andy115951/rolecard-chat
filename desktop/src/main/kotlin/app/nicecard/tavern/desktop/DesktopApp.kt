@@ -1079,7 +1079,8 @@ private fun TavernWindow(
             details = tr("View setup", "查看配置"),
             characters = tr("Characters", "角色"),
             freeChat = tr("Free chat", "自由聊天"),
-            player = tr("Player role", "玩家身份"),
+            player = ::openingRoleLabel,
+            editRole = tr("Edit role", "编辑身份"),
             books = tr("Attached world books", "已挂载的世界书"),
             model = tr("Model", "模型"),
             followDefault = tr("Use default model", "跟随默认模型"),
@@ -1101,6 +1102,8 @@ private fun TavernWindow(
             removeError = tr("Couldn’t remove the opening template.", "无法移除开局模板。"),
         ),
         groupOpeningLabels = groupOpeningLabels(),
+        roleLabels = openingRoleLabels(),
+        savedRoles = state.savedUserRoles,
         busy = state.busy,
         launchError = state.feedback?.takeIf { it == openingTemplateStartError() },
         profiles = state.profiles,
@@ -1108,8 +1111,8 @@ private fun TavernWindow(
         details = tavern::readOpeningTemplateDetails,
         rename = tavern::renameOpeningTemplate,
         remove = tavern::removeOpeningTemplate,
-        start = { id, model, opening, unavailable ->
-            tavern.startFromOpeningTemplate(id, model, opening, unavailable) {
+        start = { id, model, opening, role, unavailable ->
+            tavern.startFromOpeningTemplate(id, model, opening, role, unavailable) {
                 templatesOpen = false
                 showNewChat()
             }

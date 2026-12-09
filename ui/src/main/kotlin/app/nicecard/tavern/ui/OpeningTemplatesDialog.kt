@@ -38,6 +38,7 @@ import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.OpeningTemplateDetails
 import app.nicecard.tavern.OpeningTemplateLaunchModel
 import app.nicecard.tavern.OpeningTemplateSummary
+import app.nicecard.tavern.UserRole
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -54,7 +55,8 @@ internal data class OpeningTemplateLabels(
     val details: String,
     val characters: String,
     val freeChat: String,
-    val player: String,
+    val player: (UserRole) -> String,
+    val editRole: String,
     val books: String,
     val model: String,
     val followDefault: String,
@@ -80,21 +82,30 @@ private data class OpeningTemplateModelPrompt(
     val template: OpeningTemplateSummary,
     val unavailable: Boolean,
     val opening: GroupOpeningSelection?,
+    val roleOverride: UserRole?,
 )
 
 @Composable
 internal fun OpeningTemplatesDialog(
     labels: OpeningTemplateLabels,
     groupOpeningLabels: GroupOpeningLabels,
+    roleLabels: UserRoleLabels,
+    savedRoles: List<UserRole>,
     modelSearchLabels: SavedModelSearchLabels,
     busy: Boolean,
     launchError: String?,
     profiles: ConnectionProfiles,
     load: suspend () -> List<OpeningTemplateSummary>,
-    details: suspend (UUID) -> OpeningTemplateDetails,
+    details: suspend (UUID, UserRole?) -> OpeningTemplateDetails,
     rename: suspend (UUID, String) -> String,
     remove: suspend (UUID) -> Unit,
-    start: (id: UUID, model: OpeningTemplateLaunchModel?, opening: GroupOpeningSelection?, onModelUnavailable: () -> Unit) -> Unit,
+    start: (
+        id: UUID,
+        model: OpeningTemplateLaunchModel?,
+        opening: GroupOpeningSelection?,
+        roleOverride: UserRole?,
+        onModelUnavailable: () -> Unit,
+    ) -> Unit,
     connectionName: @Composable (ModelConnection) -> String,
     close: () -> Unit,
 ) {
@@ -105,6 +116,7 @@ internal fun OpeningTemplatesDialog(
     var pending by remember { mutableStateOf<OpeningTemplateSummary?>(null) }
     var previewId by rememberSaveable { mutableStateOf<String?>(null) }
     var chosenOpening by rememberGroupOpening()
+    var roleOverride by rememberSaveable(stateSaver = userRoleSaver) { mutableStateOf<UserRole?>(null) }
     var modelPrompt by remember { mutableStateOf<OpeningTemplateModelPrompt?>(null) }
     var renaming by remember { mutableStateOf<OpeningTemplateSummary?>(null) }
     var savingName by remember { mutableStateOf(false) }
@@ -124,9 +136,10 @@ internal fun OpeningTemplatesDialog(
         template: OpeningTemplateSummary,
         requested: OpeningTemplateLaunchModel? = null,
         opening: GroupOpeningSelection? = null,
+        role: UserRole? = null,
     ) {
-        start(template.id, requested, opening) {
-            modelPrompt = OpeningTemplateModelPrompt(template, unavailable = true, opening = opening)
+        start(template.id, requested, opening, role) {
+            modelPrompt = OpeningTemplateModelPrompt(template, unavailable = true, opening = opening, roleOverride = role)
         }
     }
     modelPrompt?.let { prompt ->
@@ -134,7 +147,7 @@ internal fun OpeningTemplatesDialog(
             var attempted by remember { mutableStateOf(false) }
             fun open(modelOverride: String?) {
                 attempted = true
-                startTemplate(prompt.template, OpeningTemplateLaunchModel(modelOverride), prompt.opening)
+                startTemplate(prompt.template, OpeningTemplateLaunchModel(modelOverride), prompt.opening, prompt.roleOverride)
             }
             ModelRecoveryDialog(
                 models = profiles.entries,
@@ -166,11 +179,15 @@ internal fun OpeningTemplatesDialog(
             launchError = launchError,
             load = details,
             groupOpeningLabels = groupOpeningLabels,
+            roleLabels = roleLabels,
+            savedRoles = savedRoles,
+            roleOverride = roleOverride,
+            applyRole = { roleOverride = it },
             opening = chosenOpening,
             applyOpening = { chosenOpening = it },
-            start = { startTemplate(template, opening = chosenOpening) },
-            chooseModel = {
-                modelPrompt = OpeningTemplateModelPrompt(template, unavailable = false, opening = chosenOpening)
+            start = { opening -> startTemplate(template, opening = opening, role = roleOverride) },
+            chooseModel = { opening ->
+                modelPrompt = OpeningTemplateModelPrompt(template, unavailable = false, opening = opening, roleOverride = roleOverride)
             },
             close = { previewId = null },
         )
@@ -251,6 +268,7 @@ internal fun OpeningTemplatesDialog(
                                 actions = listOf(
                                     ConversationMenuAction(labels.details) {
                                         chosenOpening = null
+                                        roleOverride = null
                                         previewId = template.id.toString()
                                     },
                                     ConversationMenuAction(labels.rename) {
@@ -302,29 +320,37 @@ private fun OpeningTemplatePreview(
     profiles: ConnectionProfiles,
     busy: Boolean,
     launchError: String?,
-    load: suspend (UUID) -> OpeningTemplateDetails,
+    load: suspend (UUID, UserRole?) -> OpeningTemplateDetails,
     groupOpeningLabels: GroupOpeningLabels,
+    roleLabels: UserRoleLabels,
+    savedRoles: List<UserRole>,
+    roleOverride: UserRole?,
+    applyRole: (UserRole?) -> Unit,
     opening: GroupOpeningSelection?,
     applyOpening: (GroupOpeningSelection?) -> Unit,
-    start: () -> Unit,
-    chooseModel: () -> Unit,
+    start: (GroupOpeningSelection?) -> Unit,
+    chooseModel: (GroupOpeningSelection?) -> Unit,
     close: () -> Unit,
 ) {
-    val result by produceState<Result<OpeningTemplateDetails>?>(null, template.id) {
-        value = try {
-            Result.success(load(template.id))
-        } catch (failure: Exception) {
-            if (failure is CancellationException) throw failure
-            Result.failure(failure)
+    val result by key(template.id, roleOverride) {
+        produceState<Result<OpeningTemplateDetails>?>(null) {
+            value = try {
+                Result.success(load(template.id, roleOverride))
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                Result.failure(failure)
+            }
         }
     }
     val info = result?.getOrNull()
     var startAttempted by remember(template.id) { mutableStateOf(false) }
     var choosingOpening by rememberSaveable(template.id.toString()) { mutableStateOf(false) }
     val openings = info?.groupOpenings.orEmpty()
+    val openingSpeaker = openings.firstOrNull { speaker -> speaker.openings.any { it.selection == opening } }
+    val selectedOpening = opening.takeIf { openingSpeaker != null }
     if (choosingOpening && openings.isNotEmpty()) {
         GroupOpeningDialog(
-            initial = opening,
+            initial = selectedOpening,
             labels = groupOpeningLabels,
             load = { openings },
             apply = {
@@ -354,16 +380,25 @@ private fun OpeningTemplatePreview(
                     if (info.characters.isEmpty()) Text(labels.freeChat)
                     else TemplateDetail(labels.characters, info.characters)
                     if (openings.isNotEmpty()) {
-                        val selected = openings.firstOrNull { speaker -> speaker.openings.any { it.selection == opening } }
                         TextButton(onClick = { choosingOpening = true }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text(selected?.speakerName?.let(groupOpeningLabels.chosen) ?: groupOpeningLabels.choose)
+                            Text(openingSpeaker?.speakerName?.let(groupOpeningLabels.chosen) ?: groupOpeningLabels.choose)
                         }
                     }
-                    if (info.playerName.isNotBlank()) TemplateDetail(labels.player, listOf(info.playerName))
+                    val role = roleOverride ?: info.playerRole
+                    OpeningRolePicker(
+                        savedRoles = savedRoles,
+                        initialRole = info.playerRole,
+                        currentRole = role,
+                        label = labels.player(role),
+                        editLabel = labels.editRole,
+                        labels = roleLabels,
+                        enabled = !busy,
+                        select = { applyRole(it.takeUnless { it == info.playerRole }) },
+                    )
                     if (info.worldBooks.isNotEmpty()) TemplateDetail(labels.books, info.worldBooks)
                     TemplateDetail(labels.model, listOf(selection))
                     if (profiles.entries.isNotEmpty()) {
-                        TextButton(onClick = chooseModel, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
+                        TextButton(onClick = { chooseModel(selectedOpening) }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text(labels.chooseModel)
                         }
                     }
@@ -372,7 +407,7 @@ private fun OpeningTemplatePreview(
         },
         confirmButton = {
             TextButton(
-                onClick = { startAttempted = true; start() },
+                onClick = { startAttempted = true; start(selectedOpening) },
                 enabled = !busy && info != null,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) { Text(labels.startChat) }

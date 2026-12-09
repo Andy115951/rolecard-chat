@@ -1030,7 +1030,6 @@
     <string name="opening_template_missing_saved_model">The template’s model isn’t saved on this device.</string>
     <string name="opening_template_connect_later">Connect a model later</string>
     <string name="opening_template_characters">Characters</string>
-    <string name="opening_template_player">Player role</string>
     <string name="opening_template_books">Attached world books</string>
     <string name="opening_template_rename">Rename template</string>
     <string name="error_rename_opening_template">Couldn’t rename the opening template.</string>

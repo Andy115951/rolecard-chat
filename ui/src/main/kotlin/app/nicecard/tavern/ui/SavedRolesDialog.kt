@@ -15,7 +15,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -34,11 +33,6 @@ internal data class SavedRolesLabels(
     val clearDefault: String,
 )
 
-private val roleSaver = listSaver<UserRole?, String>(
-    save = { role -> role?.let { listOf(it.name, it.description) }.orEmpty() },
-    restore = { fields -> if (fields.size == 2) UserRole(fields[0], fields[1]) else null },
-)
-
 @Composable
 internal fun SavedRolesDialog(
     labels: SavedRolesLabels,
@@ -52,7 +46,7 @@ internal fun SavedRolesDialog(
     setDefault: (UserRole?, () -> Unit) -> Unit,
 ) {
     val roles = library.roles
-    var editing by rememberSaveable(stateSaver = roleSaver) { mutableStateOf<UserRole?>(null) }
+    var editing by rememberSaveable(stateSaver = userRoleSaver) { mutableStateOf<UserRole?>(null) }
     val original = editing
     if (original != null) {
         val closeEditor = { editing = null }

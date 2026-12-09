@@ -22,7 +22,7 @@ data class OpeningTemplateLaunchModel(val modelOverride: String?)
 
 data class OpeningTemplateDetails(
     val characters: List<String>,
-    val playerName: String,
+    val playerRole: UserRole,
     val worldBooks: List<String>,
     val modelOverride: String?,
     val groupOpenings: List<GroupOpeningSpeaker> = emptyList(),
@@ -64,7 +64,7 @@ class SavedOpeningTemplates(
 
     fun read(id: UUID): OpeningTemplate = open(existingPath(id)).use(::readOpeningTemplate)
 
-    fun details(id: UUID): OpeningTemplateDetails {
+    fun details(id: UUID, roleOverride: UserRole? = null): OpeningTemplateDetails {
         val template = read(id)
         val setup = template.setup
         val card = setup.originalCard?.let(CharacterCards::read)
@@ -75,7 +75,13 @@ class SavedOpeningTemplates(
         val names = (round + speakers).distinctBy(ReplyRoundSpeaker::key).map(ReplyRoundSpeaker::name)
         val books = listOfNotNull(setup.worldInfo?.name) +
             setup.additionalWorldBooks.map(WorldInfo::name)
-        return OpeningTemplateDetails(names, setup.userName, books, template.modelOverride, setup.templateGroupOpenings(snapshots))
+        return OpeningTemplateDetails(
+            characters = names,
+            playerRole = UserRole(setup.userName, setup.userPersona),
+            worldBooks = books,
+            modelOverride = template.modelOverride,
+            groupOpenings = setup.withUserRole(roleOverride).templateGroupOpenings(snapshots),
+        )
     }
 
     @Synchronized

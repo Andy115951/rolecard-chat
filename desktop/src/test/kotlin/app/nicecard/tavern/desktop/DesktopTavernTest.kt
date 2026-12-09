@@ -4155,34 +4155,42 @@ class DesktopTavernTest {
                 val templateOpening = details.groupOpenings.single { it.speakerName == "Night Guide" }
                     .openings.single { it.groupOnly }
                 assertEquals(opening.text, templateOpening.text)
+                val roleOverride = UserRole("Sable", "A fictional navigator.")
+                val alternateDetails = tavern.readOpeningTemplateDetails(template.id, roleOverride)
+                val alternateOpening = alternateDetails.groupOpenings.single { it.speakerName == "Night Guide" }
+                    .openings.single { it.groupOnly }
+                assertEquals(details.playerRole, alternateDetails.playerRole)
+                assertEquals(templateOpening.selection, alternateOpening.selection)
+                assertEquals(opening.text.replace("Mira", "Sable"), alternateOpening.text)
                 val reopenedTavern = DesktopTavern(scope, store, TestConnections(connection))
                 withTimeout(5_000) { reopenedTavern.state.first { !it.busy } }
                 var needsModel = false
                 requireNotNull(reopenedTavern.startFromOpeningTemplate(
-                    template.id, null, templateOpening.selection, { needsModel = true }, { error("Unexpected opening") },
+                    template.id, null, alternateOpening.selection, roleOverride, { needsModel = true }, { error("Unexpected opening") },
                 )).join()
                 assertTrue(needsModel)
                 assertNull(reopenedTavern.state.value.active)
                 requireNotNull(reopenedTavern.startFromOpeningTemplate(
-                    template.id, OpeningTemplateLaunchModel(connection.storageKey), templateOpening.selection,
+                    template.id, OpeningTemplateLaunchModel(connection.storageKey), alternateOpening.selection, roleOverride,
                     { error("Expected a saved model") }, {},
                 )).join()
                 val started = requireNotNull(reopenedTavern.state.value.active)
                 val clonedGroup = store.open(started.summary.id)
-                assertEquals(listOf(storedOpening.turns.first()), clonedGroup.backup.turns)
+                assertEquals(listOf(storedOpening.turns.first().copy(content = alternateOpening.text)), clonedGroup.backup.turns)
+                assertEquals(roleOverride.name, clonedGroup.backup.userName)
+                assertEquals(roleOverride.description, clonedGroup.backup.userPersona)
+                assertEquals(details, reopenedTavern.readOpeningTemplateDetails(template.id))
                 assertEquals(storedOpening.replyRoundOrder, clonedGroup.backup.replyRoundOrder)
                 assertEquals(storedOpening.preferredReplyCharacterId, clonedGroup.backup.preferredReplyCharacterId)
                 assertEquals(connection.storageKey, clonedGroup.modelOverride)
                 assertEquals(finished.turns, store.open(openedWithGreeting.summary.id).backup.turns)
-                reopenedTavern.changeUserRole("Sable", "A fictional navigator.") {}
-                withTimeout(5_000) { reopenedTavern.state.first { !it.busy && it.active?.backup?.userName == "Sable" } }
                 reopenedTavern.draft("Fictional draft stays in this conversation.")
                 var updatedTemplate = false
                 requireNotNull(reopenedTavern.updateOpeningTemplate(template.id) { updatedTemplate = true }).join()
                 assertTrue(updatedTemplate)
                 assertEquals(listOf(template), reopenedTavern.listOpeningTemplates())
                 val updatedSetup = reopenedTavern.readOpeningTemplateDetails(template.id)
-                assertEquals("Sable", updatedSetup.playerName)
+                assertEquals(roleOverride, updatedSetup.playerRole)
                 assertEquals(connection.storageKey, updatedSetup.modelOverride)
                 val updatedOpening = updatedSetup.groupOpenings.single { it.speakerName == "Night Guide" }
                     .openings.single { it.groupOnly }
