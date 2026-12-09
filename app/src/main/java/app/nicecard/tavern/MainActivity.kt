@@ -2915,7 +2915,6 @@ private fun ConversationScreen(
                 shared = { resources.getQuantityString(R.plurals.story_compare_shared, it, it) },
                 same = stringResource(R.string.story_compare_same),
                 end = stringResource(R.string.story_compare_end),
-                images = { resources.getQuantityString(R.plurals.story_compare_images, it, it) },
                 openCurrent = stringResource(R.string.story_compare_open_current),
                 openOther = stringResource(R.string.story_compare_open_other),
                 back = stringResource(R.string.back),
@@ -2935,6 +2934,15 @@ private fun ConversationScreen(
                 compareBranchId = null
                 showBranches = false
                 tavern.open(comparison.chat, revealMessageId = messageId)
+            },
+            imagePreviews = { images ->
+                MessageImagePreviews(
+                    images, height = 88.dp,
+                    label = { index -> stringResource(R.string.chat_image_position, index + 1) },
+                    decode = ::decodeChatThumbnail,
+                    openLabel = openImageLabel,
+                    onOpen = { viewedImage = it },
+                )
             },
         )
     }

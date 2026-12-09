@@ -2645,7 +2645,6 @@ private fun ColumnScope.ChatPane(
             shared = { tr(if (it == 1) "The first message matches" else "$it shared opening messages", "开头有 $it 条相同消息") },
             same = tr("Both branches have the same messages.", "两条分支的消息目前相同。"),
             end = tr("This branch ends here.", "这条分支到这里结束。"),
-            images = { tr(if (it == 1) "1 image" else "$it images", "$it 张图片") },
             openCurrent = tr("Jump in current", "在当前会话定位"),
             openOther = tr("Open other here", "打开另一条到这里"),
             back = tr("Back", "返回"),
@@ -2665,6 +2664,15 @@ private fun ColumnScope.ChatPane(
             compareBranchId = null
             showBranches = false
             tavern.open(comparison.chat.id, revealMessageIndex = index)
+        },
+        imagePreviews = { images ->
+            MessageImagePreviews(
+                images, height = 88.dp,
+                label = { index -> tr("Attached image ${index + 1}", "已添加的图片 ${index + 1}") },
+                decode = ::decodeChatThumbnail,
+                openLabel = openImageLabel,
+                onOpen = { viewedImage = it },
+            )
         },
     )
     fun reviewChapterMemory(chapter: ChatChapter) {

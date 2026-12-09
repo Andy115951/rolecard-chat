@@ -911,9 +911,6 @@
     <plurals name="story_compare_shared">
         <item quantity="other">开头有 %1$d 条相同消息</item>
     </plurals>
-    <plurals name="story_compare_images">
-        <item quantity="other">%1$d 张图片</item>
-    </plurals>
     <string name="branch_title">分支 · %1$s</string>
     <string name="error_branch_chat">无法从这条消息创建分支。</string>
     <string name="message_actions">消息操作</string>

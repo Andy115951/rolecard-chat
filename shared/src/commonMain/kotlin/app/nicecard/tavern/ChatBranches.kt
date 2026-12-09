@@ -65,7 +65,7 @@ data class StorySpeakerNames(val user: String, val assistant: String) {
 data class StoryComparisonMessage(
     val content: String,
     val speaker: String,
-    val imageCount: Int,
+    val images: List<ChatImage>,
 )
 
 data class StoryComparisonSide<Key : Any>(

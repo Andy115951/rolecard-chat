@@ -78,7 +78,7 @@ To explore another path, open a message’s menu and choose **Branch from here**
 
 Open **More → Story branches** to jump to any conversation in the same story, including branches made from other branches. The main story and the current conversation appear first when available. Each branch shows where it started if the source chat is still in the library. Archived chats keep their archive label. The list appears once a related chat exists, and each conversation keeps its own draft. A library ZIP preserves links between chats included together. Restoring those links requires library format version 7.
 
-In **Story branches**, choose **Compare** next to another chat to see the first message where the two transcripts differ. Open either chat from there to continue reading or writing. The comparison uses the current messages, including any edits made after diverging.
+In **Story branches**, choose **Compare** next to another chat to see the first message where the two transcripts differ. Select an attached image to enlarge it and close the preview to return to the comparison. Open either chat from there to continue reading or writing. The comparison uses the current messages, including any edits made after diverging.
 
 Use **Edit reply** in the assistant message menu to save a correction. Editing the latest reply creates another version in the current chat. For an earlier reply, **Save in this chat** adds a new version and keeps later messages. **Save to new branch** starts a branch at the corrected reply. Both edits are saved locally.
 

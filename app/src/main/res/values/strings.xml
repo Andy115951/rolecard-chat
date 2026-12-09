@@ -916,10 +916,6 @@
         <item quantity="one">The first message matches</item>
         <item quantity="other">%1$d shared opening messages</item>
     </plurals>
-    <plurals name="story_compare_images">
-        <item quantity="one">1 image</item>
-        <item quantity="other">%1$d images</item>
-    </plurals>
     <string name="branch_title">Branch · %1$s</string>
     <string name="error_branch_chat">Couldn’t create a branch from this message.</string>
     <string name="message_actions">Message actions</string>

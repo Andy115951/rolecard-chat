@@ -20,6 +20,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -28,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import app.nicecard.tavern.ChatImage
 import app.nicecard.tavern.StoryComparison
 import app.nicecard.tavern.StoryComparisonMessage
 import kotlinx.coroutines.CancellationException
@@ -37,7 +39,6 @@ internal data class StoryComparisonLabels(
     val shared: (Int) -> String,
     val same: String,
     val end: String,
-    val images: (Int) -> String,
     val openCurrent: String,
     val openOther: String,
     val back: String,
@@ -55,6 +56,7 @@ internal fun <Key : Any> StoryComparisonDialog(
     close: () -> Unit,
     openCurrent: (Key?) -> Unit,
     openOther: (Key?) -> Unit,
+    imagePreviews: @Composable (List<ChatImage>) -> Unit,
 ) {
     val result by produceState<Result<StoryComparison<Key>>?>(null) {
         value = try {
@@ -88,16 +90,16 @@ internal fun <Key : Any> StoryComparisonDialog(
                             if (maxWidth >= 520.dp) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     ComparisonSide(currentTitle, comparison.current.firstDifference, labels,
-                                        showEnd = !same, modifier = Modifier.weight(1f))
+                                        showEnd = !same, imagePreviews = imagePreviews, modifier = Modifier.weight(1f))
                                     ComparisonSide(otherTitle, comparison.other.firstDifference, labels,
-                                        showEnd = !same, modifier = Modifier.weight(1f))
+                                        showEnd = !same, imagePreviews = imagePreviews, modifier = Modifier.weight(1f))
                                 }
                             } else {
                                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                     ComparisonSide(currentTitle, comparison.current.firstDifference, labels,
-                                        showEnd = !same)
+                                        showEnd = !same, imagePreviews = imagePreviews)
                                     ComparisonSide(otherTitle, comparison.other.firstDifference, labels,
-                                        showEnd = !same)
+                                        showEnd = !same, imagePreviews = imagePreviews)
                                 }
                             }
                         }
@@ -106,8 +108,12 @@ internal fun <Key : Any> StoryComparisonDialog(
             }
         },
         confirmButton = {
-            result?.getOrNull()?.let { comparison ->
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                result?.getOrNull()?.let { comparison ->
                     TextButton(
                         onClick = { openCurrent(comparison.current.openAt) },
                         enabled = enabled,
@@ -119,10 +125,8 @@ internal fun <Key : Any> StoryComparisonDialog(
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(labels.openOther) }
                 }
+                TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.back) }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.back) }
         },
     )
 }
@@ -133,6 +137,7 @@ private fun ComparisonSide(
     message: StoryComparisonMessage?,
     labels: StoryComparisonLabels,
     showEnd: Boolean,
+    imagePreviews: @Composable (List<ChatImage>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(modifier.fillMaxWidth(), MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant) {
@@ -149,7 +154,7 @@ private fun ComparisonSide(
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                if (message.imageCount > 0) Text(labels.images(message.imageCount), style = MaterialTheme.typography.bodySmall)
+                if (message.images.isNotEmpty()) imagePreviews(message.images)
             }
         }
     }

@@ -1232,7 +1232,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             targetCard?.name ?: app.getString(R.string.assistant),
         )
         fun Message.preview(names: StorySpeakerNames) =
-            StoryComparisonMessage(content, names.resolve(role, speakerName), images.size)
+            StoryComparisonMessage(content, names.resolve(role, speakerName), images)
 
         compareStoryTranscripts(
             current.messages, targetMessages,

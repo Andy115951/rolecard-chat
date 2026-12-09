@@ -449,7 +449,7 @@ internal class DesktopTavern(
             card?.name ?: tr("Assistant", "助手"),
         )
         fun ChatTurn.preview(names: StorySpeakerNames) =
-            StoryComparisonMessage(content, names.resolve(role, speakerName), images.size)
+            StoryComparisonMessage(content, names.resolve(role, speakerName), images)
 
         val currentNames = current.speakerNames()
         val targetNames = target.speakerNames()

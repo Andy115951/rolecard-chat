@@ -71,7 +71,7 @@ class ChatBranchesTest {
     fun comparesUnevenTranscriptsAtTheLastSharedMessageOrTheFirstDifference() {
         val first = "A fictional bridge"
         val longer = listOf(first, "A fictional stairway")
-        val preview = { content: String -> StoryComparisonMessage(content, "Cal", 0) }
+        val preview = { content: String -> StoryComparisonMessage(content, "Cal", emptyList()) }
         val compare = compareStoryTranscripts(
             listOf(first), longer, String::equals, preview, preview, { index, _ -> index },
         )
