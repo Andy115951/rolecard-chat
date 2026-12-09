@@ -899,6 +899,21 @@
     <string name="story_branch_mainline">主线</string>
     <string name="story_branch_current">当前会话</string>
     <string name="story_branch_from">源自「%1$s」</string>
+    <string name="story_compare">对照</string>
+    <string name="story_compare_with">对照「%1$s」</string>
+    <string name="story_compare_title">对照剧情分支</string>
+    <string name="story_compare_same">两条分支的消息目前相同。</string>
+    <string name="story_compare_end">这条分支到这里结束。</string>
+    <string name="story_compare_open_current">在当前会话定位</string>
+    <string name="story_compare_open_other">打开另一条到这里</string>
+    <string name="story_compare_loading">正在对照消息…</string>
+    <string name="story_compare_failed">无法对照这两条会话。</string>
+    <plurals name="story_compare_shared">
+        <item quantity="other">开头有 %1$d 条相同消息</item>
+    </plurals>
+    <plurals name="story_compare_images">
+        <item quantity="other">%1$d 张图片</item>
+    </plurals>
     <string name="branch_title">分支 · %1$s</string>
     <string name="error_branch_chat">无法从这条消息创建分支。</string>
     <string name="message_actions">消息操作</string>

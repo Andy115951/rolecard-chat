@@ -69,6 +69,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
@@ -266,6 +267,8 @@ import app.nicecard.tavern.ui.CardLinkLabels
 import app.nicecard.tavern.ui.ChatPickerDialog
 import app.nicecard.tavern.ui.ChatPickerRow
 import app.nicecard.tavern.ui.ChatPickerSearch
+import app.nicecard.tavern.ui.StoryComparisonDialog
+import app.nicecard.tavern.ui.StoryComparisonLabels
 import app.nicecard.tavern.ui.CharacterLibraryPicker
 import app.nicecard.tavern.ui.CharacterListLabels
 import app.nicecard.tavern.ui.CharacterFilterLabels
@@ -1661,6 +1664,7 @@ private fun ColumnScope.ChatPane(
     var managingMessageContext by remember(active.summary.id) { mutableStateOf(false) }
     var deletingMessage by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var showBranches by remember(active.summary.id) { mutableStateOf(false) }
+    var compareBranchId by remember(active.summary.id) { mutableStateOf<UUID?>(null) }
     val branches = remember(active.summary, state.sessions) {
         storyBranches(active.summary, state.sessions, SessionSummary::id, SessionSummary::branchSourceId)
     }
@@ -2600,7 +2604,8 @@ private fun ColumnScope.ChatPane(
             revealMessage(index, activeSearch)
         },
     )
-    if (showBranches) ChatPickerDialog(
+    val comparison = branches.firstOrNull { it.chat.id == compareBranchId }
+    if (showBranches && comparison == null) ChatPickerDialog(
         title = tr("Story branches", "剧情分支"),
         chats = branches,
         enabled = interactive,
@@ -2620,6 +2625,48 @@ private fun ColumnScope.ChatPane(
         open = { branch ->
             showBranches = false
             tavern.open(branch.chat.id)
+        },
+        trailingAction = { branch ->
+            if (!branch.isCurrent) {
+                val actionLabel = tr("Compare with ${sessionTitle(branch.chat)}", "对照「${sessionTitle(branch.chat)}」")
+                TextButton(
+                    onClick = { compareBranchId = branch.chat.id },
+                    enabled = interactive,
+                    modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = actionLabel },
+                ) { Text(tr("Compare", "对照")) }
+            }
+        },
+    )
+    if (showBranches && comparison != null) StoryComparisonDialog(
+        currentTitle = sessionTitle(active.summary),
+        otherTitle = sessionTitle(comparison.chat),
+        labels = StoryComparisonLabels(
+            title = tr("Compare branches", "对照剧情分支"),
+            shared = { tr(if (it == 1) "The first message matches" else "$it shared opening messages", "开头有 $it 条相同消息") },
+            same = tr("Both branches have the same messages.", "两条分支的消息目前相同。"),
+            end = tr("This branch ends here.", "这条分支到这里结束。"),
+            user = user,
+            assistant = assistant,
+            images = { tr(if (it == 1) "1 image" else "$it images", "$it 张图片") },
+            openCurrent = tr("Jump in current", "在当前会话定位"),
+            openOther = tr("Open other here", "打开另一条到这里"),
+            back = tr("Back", "返回"),
+            loading = tr("Comparing messages…", "正在对照消息…"),
+            failed = tr("Couldn’t compare these chats.", "无法对照这两条会话。"),
+        ),
+        enabled = interactive,
+        load = { tavern.compareStoryBranch(turns, comparison.chat.id) },
+        close = { compareBranchId = null },
+        openCurrent = { index ->
+            compareBranchId = null
+            showBranches = false
+            closeChatSearch()
+            if (index != null) revealMessage(index)
+        },
+        openOther = { index ->
+            compareBranchId = null
+            showBranches = false
+            tavern.open(comparison.chat.id, revealMessageIndex = index)
         },
     )
     fun reviewChapterMemory(chapter: ChatChapter) {

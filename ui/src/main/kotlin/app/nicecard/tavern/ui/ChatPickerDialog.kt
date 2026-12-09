@@ -3,6 +3,7 @@ package app.nicecard.tavern.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
@@ -22,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -52,6 +54,7 @@ internal fun <T> ChatPickerDialog(
     close: () -> Unit,
     open: (T) -> Unit,
     search: ChatPickerSearch<T>? = null,
+    trailingAction: (@Composable (T) -> Unit)? = null,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val term = query.trim()
@@ -88,28 +91,31 @@ internal fun <T> ChatPickerDialog(
                                 } else {
                                     Modifier
                                 }
-                                DropdownMenuItem(
-                                    text = {
-                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            Text(
-                                                summary.title,
-                                                color = if (summary.current) colors.onSecondaryContainer
-                                                    else LocalContentColor.current,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            Text(
-                                                summary.detail,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = if (summary.current) colors.onSecondaryContainer
-                                                    else colors.onSurfaceVariant,
-                                            )
-                                        }
-                                    },
-                                    enabled = enabled,
-                                    onClick = { if (summary.current) close() else open(chat) },
-                                    modifier = Modifier.heightIn(min = 48.dp).then(currentStyle),
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Text(
+                                                    summary.title,
+                                                    color = if (summary.current) colors.onSecondaryContainer
+                                                        else LocalContentColor.current,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Text(
+                                                    summary.detail,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = if (summary.current) colors.onSecondaryContainer
+                                                        else colors.onSurfaceVariant,
+                                                )
+                                            }
+                                        },
+                                        enabled = enabled,
+                                        onClick = { if (summary.current) close() else open(chat) },
+                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).then(currentStyle),
+                                    )
+                                    trailingAction?.invoke(chat)
+                                }
                             }
                         }
                     }

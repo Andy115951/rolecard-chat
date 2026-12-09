@@ -95,6 +95,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
@@ -253,6 +254,8 @@ import app.nicecard.tavern.ui.CardLinkLabels
 import app.nicecard.tavern.ui.ChatPickerDialog
 import app.nicecard.tavern.ui.ChatPickerRow
 import app.nicecard.tavern.ui.ChatPickerSearch
+import app.nicecard.tavern.ui.StoryComparisonDialog
+import app.nicecard.tavern.ui.StoryComparisonLabels
 import app.nicecard.tavern.ui.CharacterLibraryPicker
 import app.nicecard.tavern.ui.CharacterListLabels
 import app.nicecard.tavern.ui.CharacterFilterLabels
@@ -1920,6 +1923,7 @@ private fun ConversationScreen(
     var deletingMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var branchingMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var showBranches by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var compareBranchId by rememberSaveable(chat.conversation.id) { mutableStateOf<String?>(null) }
     val branches = remember(chat.conversation, state.conversations) {
         storyBranches(chat.conversation, state.conversations, Conversation::id, Conversation::branchSourceId)
     }
@@ -2868,7 +2872,8 @@ private fun ConversationScreen(
             revealMessage(index, activeSearch)
         },
     )
-    if (showBranches) ChatPickerDialog(
+    val comparison = branches.firstOrNull { it.chat.id == compareBranchId }
+    if (showBranches && comparison == null) ChatPickerDialog(
         title = stringResource(R.string.story_branches),
         chats = branches,
         enabled = interactive,
@@ -2889,7 +2894,52 @@ private fun ConversationScreen(
             showBranches = false
             tavern.open(branch.chat)
         },
+        trailingAction = { branch ->
+            if (!branch.isCurrent) {
+                val actionLabel = stringResource(R.string.story_compare_with, conversationTitle(branch.chat))
+                TextButton(
+                    onClick = { compareBranchId = branch.chat.id },
+                    enabled = interactive,
+                    modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = actionLabel },
+                ) { Text(stringResource(R.string.story_compare)) }
+            }
+        },
     )
+    if (showBranches && comparison != null) {
+        val resources = LocalContext.current.resources
+        StoryComparisonDialog(
+            currentTitle = title,
+            otherTitle = conversationTitle(comparison.chat),
+            labels = StoryComparisonLabels(
+                title = stringResource(R.string.story_compare_title),
+                shared = { resources.getQuantityString(R.plurals.story_compare_shared, it, it) },
+                same = stringResource(R.string.story_compare_same),
+                end = stringResource(R.string.story_compare_end),
+                user = user,
+                assistant = assistant,
+                images = { resources.getQuantityString(R.plurals.story_compare_images, it, it) },
+                openCurrent = stringResource(R.string.story_compare_open_current),
+                openOther = stringResource(R.string.story_compare_open_other),
+                back = stringResource(R.string.back),
+                loading = stringResource(R.string.story_compare_loading),
+                failed = stringResource(R.string.story_compare_failed),
+            ),
+            enabled = interactive,
+            load = { tavern.compareStoryBranch(chat.messages, comparison.chat) },
+            close = { compareBranchId = null },
+            openCurrent = { messageId ->
+                compareBranchId = null
+                showBranches = false
+                closeChatSearch()
+                if (messageId != null) revealMessage(chat.messages.indexOfFirst { it.id == messageId })
+            },
+            openOther = { messageId ->
+                compareBranchId = null
+                showBranches = false
+                tavern.open(comparison.chat, revealMessageId = messageId)
+            },
+        )
+    }
     fun reviewChapterMemory(chapter: ChatChapter) {
         chapterMemoryDraft = memoryDraftWithMessage(
             chat.conversation.memory, chapter.title, chapterLabels.memoryRecap(chapter),

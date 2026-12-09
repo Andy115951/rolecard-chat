@@ -1218,6 +1218,20 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         storage.findConversationMessages(ids, term)
     }
 
+    suspend fun compareStoryBranch(current: List<Message>, other: Conversation): StoryComparison<Long> = withContext(Dispatchers.IO) {
+        val target = ui.value.replyChat?.takeIf { it.conversation.id == other.id }?.messages
+            ?: storage.dao.messages(other.id)
+        compareStoryTranscripts(
+            current, target,
+            sameMessage = { first, second ->
+                first.role == second.role && first.content == second.content && first.speakerName == second.speakerName &&
+                    first.image == second.image && first.extraImages.orEmpty() == second.extraImages.orEmpty()
+            },
+            preview = { StoryComparisonMessage(it.content, it.speakerName, it.role == "user", it.images.size) },
+            keyOf = { _, message -> message.id },
+        )
+    }
+
     fun open(conversation: Conversation, revealMessageId: Long? = null, searchTerm: String? = null) =
         work(R.string.error_storage, navigation = true) {
             val id = conversation.id

@@ -68,6 +68,27 @@ class ChatBranchesTest {
     }
 
     @Test
+    fun comparesUnevenTranscriptsAtTheLastSharedMessageOrTheFirstDifference() {
+        val first = "A fictional bridge"
+        val longer = listOf(first, "A fictional stairway")
+        val compare = compareStoryTranscripts(
+            listOf(first), longer, String::equals, { StoryComparisonMessage(it, null, false, 0) }, { index, _ -> index },
+        )
+        assertEquals(1, compare.sharedMessages)
+        assertEquals(null, compare.current.firstDifference)
+        assertEquals(0, compare.current.openAt)
+        assertEquals(longer.last(), compare.other.firstDifference?.content)
+        assertEquals(1, compare.other.openAt)
+        val empty = compareStoryTranscripts(
+            emptyList(), longer, String::equals, { StoryComparisonMessage(it, null, false, 0) }, { index, _ -> index },
+        )
+        assertEquals(0, empty.sharedMessages)
+        assertEquals(null, empty.current.openAt)
+        assertEquals(first, empty.other.firstDifference?.content)
+        assertEquals(0, empty.other.openAt)
+    }
+
+    @Test
     fun distinguishesBranchTitlesEvenWithLongSourceTitles() {
         assertEquals("Garden", distinctBranchTitle("Garden", emptyList()))
         assertEquals("Garden (3)", distinctBranchTitle("Garden", listOf("garden", "Garden (2)")))

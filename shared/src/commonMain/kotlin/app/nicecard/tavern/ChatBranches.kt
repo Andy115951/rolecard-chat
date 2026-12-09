@@ -56,3 +56,42 @@ fun distinctBranchTitle(title: String, siblingTitles: List<String>): String {
         cleanConversationTitle(base.take(MAX_CONVERSATION_TITLE_LENGTH - suffix.length)) + suffix
     }.first { it.lowercase() !in used }
 }
+
+data class StoryComparisonMessage(
+    val content: String,
+    val speaker: String?,
+    val isUser: Boolean,
+    val imageCount: Int,
+)
+
+data class StoryComparisonSide<Key : Any>(
+    val firstDifference: StoryComparisonMessage?,
+    val openAt: Key?,
+)
+
+data class StoryComparison<Key : Any>(
+    val sharedMessages: Int,
+    val current: StoryComparisonSide<Key>,
+    val other: StoryComparisonSide<Key>,
+)
+
+fun <Message, Key : Any> compareStoryTranscripts(
+    current: List<Message>,
+    other: List<Message>,
+    sameMessage: (Message, Message) -> Boolean,
+    preview: (Message) -> StoryComparisonMessage,
+    keyOf: (Int, Message) -> Key,
+): StoryComparison<Key> {
+    val sharedLimit = minOf(current.size, other.size)
+    var shared = 0
+    while (shared < sharedLimit && sameMessage(current[shared], other[shared])) shared++
+
+    fun side(messages: List<Message>): StoryComparisonSide<Key> {
+        val openingIndex = minOf(shared, messages.lastIndex)
+        return StoryComparisonSide(
+            messages.getOrNull(shared)?.let(preview),
+            messages.getOrNull(openingIndex)?.let { keyOf(openingIndex, it) },
+        )
+    }
+    return StoryComparison(shared, side(current), side(other))
+}

@@ -311,8 +311,17 @@ class DesktopTavernTest {
                 assertFalse(request.contains(turns[1].content))
                 assertFalse(request.contains(turns[3].content))
 
-                tavern.open(source.summary.id)?.join()
+                val comparison = tavern.compareStoryBranch(branch.backup.turns, source.summary.id)
+                assertEquals(1, comparison.sharedMessages)
+                assertEquals(selected, comparison.current.firstDifference?.content)
+                assertEquals(turns[1].content, comparison.other.firstDifference?.content)
+                assertEquals(1, comparison.current.openAt)
+                assertEquals(1, comparison.other.openAt)
+                assertEquals(branch.summary.id, tavern.state.value.active?.summary?.id)
+
+                tavern.open(source.summary.id, revealMessageIndex = comparison.other.openAt)?.join()
                 val original = requireNotNull(tavern.state.value.active)
+                assertEquals(1, original.openingMessageIndex)
                 assertTrue(original.summary.isArchived)
                 assertEquals("Garden", original.summary.title)
                 assertEquals(turns, original.backup.turns)

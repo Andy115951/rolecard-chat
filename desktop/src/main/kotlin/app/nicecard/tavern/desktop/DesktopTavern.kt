@@ -41,6 +41,9 @@ import app.nicecard.tavern.PreparedSillyTavernBackup
 import app.nicecard.tavern.SillyTavernBackup
 import app.nicecard.tavern.ChatLibrary
 import app.nicecard.tavern.ChatTurn
+import app.nicecard.tavern.StoryComparison
+import app.nicecard.tavern.StoryComparisonMessage
+import app.nicecard.tavern.compareStoryTranscripts
 import app.nicecard.tavern.withoutReplyVersion
 import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.ConnectionId
@@ -436,6 +439,19 @@ internal class DesktopTavern(
 
     suspend fun findConversationMessages(ids: List<UUID>, term: String) = withContext(Dispatchers.IO) {
         storage.findConversationMessages(ids, term)
+    }
+
+    suspend fun compareStoryBranch(current: List<ChatTurn>, other: UUID): StoryComparison<Int> = withContext(Dispatchers.IO) {
+        val target = state.value.replyChat?.takeIf { it.summary.id == other } ?: storage.open(other)
+        compareStoryTranscripts(
+            current, target.backup.turns,
+            sameMessage = { first, second ->
+                first.role == second.role && first.content == second.content && first.speakerName == second.speakerName &&
+                    first.images == second.images
+            },
+            preview = { StoryComparisonMessage(it.content, it.speakerName, it.role == "user", it.images.size) },
+            keyOf = { index, _ -> index },
+        )
     }
 
     fun open(id: UUID, revealMessageIndex: Int? = null, searchTerm: String? = null) =

@@ -903,6 +903,23 @@
     <string name="story_branch_mainline">Main story</string>
     <string name="story_branch_current">Current chat</string>
     <string name="story_branch_from">From %1$s</string>
+    <string name="story_compare">Compare</string>
+    <string name="story_compare_with">Compare with %1$s</string>
+    <string name="story_compare_title">Compare branches</string>
+    <string name="story_compare_same">Both branches have the same messages.</string>
+    <string name="story_compare_end">This branch ends here.</string>
+    <string name="story_compare_open_current">Jump in current</string>
+    <string name="story_compare_open_other">Open other here</string>
+    <string name="story_compare_loading">Comparing messages…</string>
+    <string name="story_compare_failed">Couldn’t compare these chats.</string>
+    <plurals name="story_compare_shared">
+        <item quantity="one">The first message matches</item>
+        <item quantity="other">%1$d shared opening messages</item>
+    </plurals>
+    <plurals name="story_compare_images">
+        <item quantity="one">1 image</item>
+        <item quantity="other">%1$d images</item>
+    </plurals>
     <string name="branch_title">Branch · %1$s</string>
     <string name="error_branch_chat">Couldn’t create a branch from this message.</string>
     <string name="message_actions">Message actions</string>
