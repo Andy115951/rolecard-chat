@@ -300,6 +300,7 @@ import app.nicecard.tavern.WorldBookTrial
 import app.nicecard.tavern.ui.WorldInfoDialog
 import app.nicecard.tavern.LoreTrialExclusion
 import app.nicecard.tavern.ui.SavedWorldBookControls
+import app.nicecard.tavern.ui.SavedWorldBookDialog
 import app.nicecard.tavern.ui.SavedWorldBookLabels
 import app.nicecard.tavern.ui.EmbeddedWorldInfoControls
 import app.nicecard.tavern.ui.EmbeddedWorldInfoLabels
@@ -462,6 +463,7 @@ private fun TavernWindow(
     findShortcut: ChatFindShortcut,
 ) {
     var characterLibraryOpen by remember { mutableStateOf(false) }
+    var savedWorldBooksOpen by remember { mutableStateOf(false) }
     var newGroupOpen by remember { mutableStateOf(false) }
     val closeGroup = {
         newGroupOpen = false
@@ -615,6 +617,9 @@ private fun TavernWindow(
             add(importHistory)
         }
         if (restoredChats.isNotEmpty()) add(ConversationMenuAction(restoredChatsTitle) { restoredChatsOpen = true })
+        if (state.hasSavedWorldBooks) {
+            add(ConversationMenuAction(tr("Saved world books", "已保存的世界书")) { savedWorldBooksOpen = true })
+        }
         if (state.sessions.isNotEmpty() || state.hasSavedCharacters || state.savedUserRoles.isNotEmpty() ||
             state.hasSavedGenerationPresets || state.hasSavedWorldBooks || state.savedQuickPhrases.isNotEmpty() ||
             state.hasSavedOpeningTemplates
@@ -1190,6 +1195,27 @@ private fun TavernWindow(
             close = { libraryExportOpen = false },
         )
     }
+    if (savedWorldBooksOpen) SavedWorldBookDialog(
+        world = null,
+        attachedNames = emptyList(),
+        labels = worldInfoLabels(),
+        controls = SavedWorldBookControls(
+            load = tavern::loadSavedWorldBooks,
+            remove = { book, done -> tavern.removeWorldBook(book, done) },
+            setDefault = { book, done -> tavern.setDefaultWorldBook(book, done) },
+            startChat = { book, done ->
+                tavern.newChat(book) {
+                    showNewChat()
+                    done()
+                }
+            },
+            error = state.feedback?.takeIf { it == savedWorldBooksError() || it == newChatError() },
+        ),
+        busy = !state.canModifyChats,
+        done = { savedWorldBooksOpen = false },
+        close = { savedWorldBooksOpen = false },
+        closeLabel = tr("Close", "关闭"),
+    )
     if (restoredChatsOpen) ChatPickerDialog(
         title = restoredChatsTitle,
         chats = restoredChats,
@@ -4002,6 +4028,7 @@ private fun worldInfoLabels() = WorldInfoLabels(
         replaceSaved = tr("Replace saved copy", "替换已保存的副本"),
         saveHint = tr("Save a copy for use in other chats.", "保存一份副本，供其他会话使用。"),
         apply = tr("Use in this chat", "用于此会话"),
+        startChat = tr("Start chat with this book", "用这本世界书开聊"),
         attach = tr("Add as another book", "作为另一本添加"),
         refreshAttachment = tr("Update this chat’s copy", "更新此会话的副本"),
         confirmRefreshAttachment = tr("Replace this chat’s copy?", "替换此会话的副本？"),

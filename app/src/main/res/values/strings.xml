@@ -224,6 +224,7 @@
     <string name="world_book_attachment_scope">Changes apply to this chat’s copy.</string>
     <string name="world_book_back_to_list">Back to world info</string>
     <string name="saved_world_book_apply">Use in this chat</string>
+    <string name="saved_world_book_start_chat">Start chat with this book</string>
     <string name="saved_world_book_default">Default for new chats</string>
     <string name="saved_world_book_set_default">Set as default for new chats</string>
     <string name="saved_world_book_clear_default">Clear default for new chats</string>

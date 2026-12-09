@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +51,7 @@ internal data class SavedWorldBookLabels(
     val replaceSaved: String,
     val saveHint: String,
     val apply: String,
+    val startChat: String,
     val attach: String,
     val refreshAttachment: String,
     val confirmRefreshAttachment: String,
@@ -67,12 +69,13 @@ internal data class SavedWorldBookLabels(
 
 internal data class SavedWorldBookControls(
     val load: suspend () -> List<SavedWorldBook>,
-    val save: (String, SavedWorldBook?, () -> Unit) -> Unit,
     val remove: (SavedWorldBook, () -> Unit) -> Unit,
     val setDefault: (SavedWorldBook?, () -> Unit) -> Unit,
-    val apply: (SavedWorldBook, Boolean, () -> Unit) -> Unit,
-    val attach: (SavedWorldBook, () -> Unit) -> Unit,
     val error: String?,
+    val save: ((String, SavedWorldBook?, () -> Unit) -> Unit)? = null,
+    val apply: ((SavedWorldBook, Boolean, () -> Unit) -> Unit)? = null,
+    val attach: ((SavedWorldBook, () -> Unit) -> Unit)? = null,
+    val startChat: ((SavedWorldBook, () -> Unit) -> Unit)? = null,
 )
 
 @Composable
@@ -84,6 +87,7 @@ internal fun SavedWorldBookDialog(
     busy: Boolean,
     done: () -> Unit,
     close: () -> Unit,
+    closeLabel: String = labels.source.back,
 ) {
     val text = labels.savedBooks
     var revision by rememberSaveable { mutableIntStateOf(0) }
@@ -117,7 +121,7 @@ internal fun SavedWorldBookDialog(
         )
         return
     }
-    if (refreshingAttachment && selected != null) {
+    if (refreshingAttachment && selected != null && controls.attach != null) {
         ConfirmRemovalDialog(
             itemName = selected.name, heading = text.confirmRefreshAttachment, message = text.refreshAttachmentMessage,
             removeLabel = text.refreshAttachment, dismissLabel = labels.entry.cancel,
@@ -162,7 +166,7 @@ internal fun SavedWorldBookDialog(
                         Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()),
                     ) {
                         if (world != null) Text(labels.source.mergeDescription)
-                        if (world != null || attachedNames.isNotEmpty()) {
+                        if (controls.attach != null && (world != null || attachedNames.isNotEmpty())) {
                             val attached = attachedNames.any { it.equals(selected.name, ignoreCase = true) }
                             val hasRoom = attached || attachedNames.size < MAX_ADDITIONAL_WORLD_BOOKS
                             TextButton(
@@ -225,7 +229,7 @@ internal fun SavedWorldBookDialog(
         confirmButton = {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 when {
-                    namingBook -> TextButton(
+                    namingBook && controls.save != null -> TextButton(
                         onClick = {
                             controls.save(cleanName, previous) {
                                 naming = false
@@ -237,7 +241,12 @@ internal fun SavedWorldBookDialog(
                         enabled = cleanName.isNotEmpty() && books != null && !busy,
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(if (previous == null) labels.entry.save else text.replaceSaved) }
-                    selected != null -> {
+                    selected != null && controls.startChat != null -> Button(
+                        onClick = { controls.startChat(selected, done) },
+                        enabled = !busy,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(text.startChat) }
+                    selected != null && controls.apply != null -> {
                         TextButton(
                             onClick = { controls.apply(selected, false, done) },
                             enabled = !busy, modifier = Modifier.heightIn(min = 48.dp),
@@ -247,7 +256,7 @@ internal fun SavedWorldBookDialog(
                             enabled = !busy, modifier = Modifier.heightIn(min = 48.dp),
                         ) { Text(labels.source.merge) }
                     }
-                    world != null && books != null -> TextButton(
+                    world != null && books != null && controls.save != null -> TextButton(
                         onClick = { name = world.name; naming = true; saved = false },
                         enabled = !busy, modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(text.saveCurrent) }
@@ -256,7 +265,7 @@ internal fun SavedWorldBookDialog(
         },
         dismissButton = {
             TextButton(onClick = dismiss, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(if (namingBook || selected != null) labels.entry.cancel else labels.source.back)
+                Text(if (namingBook || selected != null) labels.entry.cancel else closeLabel)
             }
         },
     )

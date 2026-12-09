@@ -365,14 +365,17 @@ internal class DesktopTavern(
         }
     }
 
-    fun newChat() = work(tr("Couldn’t start a chat.", "无法新建会话。")) {
-        val current = state.value
-        openNew(withContext(Dispatchers.IO) {
-            val backup = ChatBackup(
-                null, emptyList(), worldInfo = current.defaultWorldBook?.open(), generationSettings = current.newChatGeneration,
-            ).withUserRole(current.userRoleLibrary.defaultRole)
-            storage.create(backup)
-        })
+    fun newChat(book: SavedWorldBook? = null, onOpened: () -> Unit = {}): Job? {
+        return work(newChatError()) {
+            val current = state.value
+            openNew(withContext(Dispatchers.IO) {
+                val world = (book ?: current.defaultWorldBook)?.open()
+                val backup = ChatBackup(null, emptyList(), worldInfo = world, generationSettings = current.newChatGeneration)
+                    .withUserRole(current.userRoleLibrary.defaultRole)
+                storage.create(backup)
+            })
+            onOpened()
+        }
     }
 
     suspend fun previewGroupOpenings(characters: List<LibraryCharacter<SessionSummary>>, userRole: UserRole) =
@@ -2590,6 +2593,8 @@ internal class DesktopTavern(
 }
 
 internal fun chapterSaveError() = tr("Couldn’t save the chapter.", "无法保存章节。")
+
+internal fun newChatError() = tr("Couldn’t start a chat.", "无法新建会话。")
 
 internal fun openingTemplateStartError() = tr("Couldn’t start a chat from this template.", "无法从此模板开聊。")
 

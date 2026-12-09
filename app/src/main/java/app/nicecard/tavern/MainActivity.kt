@@ -264,6 +264,7 @@ import app.nicecard.tavern.ui.WorldBookTrialControls
 import app.nicecard.tavern.ui.WorldBookTrialLabels
 import app.nicecard.tavern.ui.WorldInfoDialog
 import app.nicecard.tavern.ui.SavedWorldBookControls
+import app.nicecard.tavern.ui.SavedWorldBookDialog
 import app.nicecard.tavern.ui.SavedWorldBookLabels
 import app.nicecard.tavern.ui.EmbeddedWorldInfoControls
 import app.nicecard.tavern.ui.EmbeddedWorldInfoLabels
@@ -1085,6 +1086,7 @@ private fun HomeScreen(
     var groupToolsOpen by rememberSaveable { mutableStateOf(false) }
     val groupLabels = chatGroupLabels()
     var characterLibraryOpen by rememberSaveable { mutableStateOf(false) }
+    var savedWorldBooksOpen by rememberSaveable { mutableStateOf(false) }
     var newGroupOpen by rememberSaveable { mutableStateOf(false) }
     var templatesOpen by rememberSaveable { mutableStateOf(false) }
     val showNewGroup = {
@@ -1119,6 +1121,9 @@ private fun HomeScreen(
                 }
                 openRestoredChats?.let {
                     add(ConversationMenuAction(stringResource(R.string.library_restored_chats), it))
+                }
+                if (state.hasSavedWorldBooks) {
+                    add(ConversationMenuAction(stringResource(R.string.saved_world_books)) { savedWorldBooksOpen = true })
                 }
                 if (canExportLibrary) add(ConversationMenuAction(stringResource(R.string.export_library)) {
                     if (emptyHome) exportLibrary(null, false) else libraryExportOpen = true
@@ -1537,6 +1542,23 @@ private fun HomeScreen(
             characterLibraryOpen = false
         }
     }
+    if (savedWorldBooksOpen) SavedWorldBookDialog(
+        world = null,
+        attachedNames = emptyList(),
+        labels = worldInfoLabels(),
+        controls = SavedWorldBookControls(
+            load = tavern::loadSavedWorldBooks,
+            remove = { book, done -> tavern.removeWorldBook(book, done) },
+            setDefault = { book, done -> tavern.setDefaultWorldBook(book, done) },
+            startChat = tavern::startPlainChat,
+            error = state.error?.takeIf { it == R.string.error_saved_world_books || it == R.string.error_storage }
+                ?.let { stringResource(it) },
+        ),
+        busy = !state.canModifyChats,
+        done = { savedWorldBooksOpen = false },
+        close = { savedWorldBooksOpen = false },
+        closeLabel = stringResource(R.string.close_models),
+    )
     if (groupToolsOpen) {
         val fallback = stringResource(R.string.plain_chat)
         ChatGroupToolsDialog(
@@ -3709,6 +3731,7 @@ private fun worldInfoLabels(): WorldInfoLabels {
             replaceSaved = stringResource(R.string.saved_world_book_replace),
             saveHint = stringResource(R.string.saved_world_book_save_hint),
             apply = stringResource(R.string.saved_world_book_apply),
+            startChat = stringResource(R.string.saved_world_book_start_chat),
             attach = stringResource(R.string.world_book_attach),
             refreshAttachment = stringResource(R.string.world_book_refresh_attachment),
             confirmRefreshAttachment = stringResource(R.string.world_book_confirm_refresh_attachment),

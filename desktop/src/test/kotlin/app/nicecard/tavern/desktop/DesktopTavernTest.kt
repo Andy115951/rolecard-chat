@@ -2206,7 +2206,7 @@ class DesktopTavernTest {
     }
 
     @Test
-    fun newChatDefaultsCopySavedWorldBooksAndRespectOpeningChoices() = runBlocking<Unit> {
+    fun freeCharacterAndGroupOpeningsCanOverrideTheDefaultWorldBook() = runBlocking<Unit> {
         val storage = DesktopStorage(temporary.newFolder().toPath())
         val world = WorldInfo.create("Fictional atlas").withEntry(null, WorldInfoEntryDetails(
             "Ferry", listOf("ferry"), "A fictional ferry follows the moon.", true, false,
@@ -2230,6 +2230,18 @@ class DesktopTavernTest {
             val preview = tavern.requestPreview(tavern.state.value.copy(draft = "ferry"), ChatPreviewAction.Send)
             assertEquals("Ferry", preview.worldInfo?.single()?.title)
             assertNull(storage.open(older.summary.id).backup.worldInfo)
+
+            val tower = WorldInfo.create("Fictional tower").withEntry(null, WorldInfoEntryDetails(
+                "Tower bell", listOf("tower"), "The fictional tower bell is silver.", true, false,
+            ))
+            val selected = storage.savedWorldBooks.save("Tower", tower).single { it.name == "Tower" }
+            requireNotNull(tavern.newChat(selected)).join()
+            val fromBook = requireNotNull(tavern.state.value.active)
+            assertTrue(fromBook.backup.turns.isEmpty())
+            val selectedPreview = tavern.requestPreview(tavern.state.value.copy(draft = "tower ferry"), ChatPreviewAction.Send)
+            assertEquals("Tower bell", selectedPreview.worldInfo?.single()?.title)
+            assertEquals("Atlas", tavern.state.value.defaultWorldBook?.name)
+            assertArrayEquals(tower.original, storage.open(fromBook.summary.id).backup.worldInfo?.original)
 
             val roster = tavern.listCharacters()
             val character = roster.first()

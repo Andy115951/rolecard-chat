@@ -851,13 +851,14 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     fun characterOpeningWorldBookTrial(snapshot: TavernState, imported: CardImport, greeting: Int?, line: String): WorldBookTrial =
         characterOpeningBackup(imported, greeting, snapshot).openingWorldBookTrial(line, imported.card)
 
-    fun startPlainChat() {
+    fun startPlainChat(book: SavedWorldBook? = null, onOpened: () -> Unit = {}) {
         work(R.string.error_storage) {
             val current = ui.value
-            val world = withContext(Dispatchers.IO) { current.defaultWorldBook?.open() }
+            val world = withContext(Dispatchers.IO) { (book ?: current.defaultWorldBook)?.open() }
             val backup = ChatBackup(null, emptyList(), worldInfo = world, generationSettings = current.newChatGeneration)
                 .withUserRole(current.userRoleLibrary.defaultRole)
             openCreatedChat(backup, null)
+            onOpened()
         }
     }
 

@@ -222,6 +222,7 @@
     <string name="world_book_attachment_scope">改动仅应用于此会话的副本。</string>
     <string name="world_book_back_to_list">返回世界书</string>
     <string name="saved_world_book_apply">用于此会话</string>
+    <string name="saved_world_book_start_chat">用这本世界书开聊</string>
     <string name="saved_world_book_default">新会话默认</string>
     <string name="saved_world_book_set_default">设为新会话默认</string>
     <string name="saved_world_book_clear_default">取消新会话默认</string>
