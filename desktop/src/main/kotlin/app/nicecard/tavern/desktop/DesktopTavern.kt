@@ -33,6 +33,7 @@ import app.nicecard.tavern.PendingDraftImages
 import app.nicecard.tavern.QuickPhrase
 import app.nicecard.tavern.ChatImage
 import app.nicecard.tavern.ChatImageCapacityExceeded
+import app.nicecard.tavern.ChatOpeningMessage
 import app.nicecard.tavern.ChatReadingPosition
 import app.nicecard.tavern.ChatImportResult
 import app.nicecard.tavern.ChatImports
@@ -293,11 +294,9 @@ internal data class DesktopState(
     fun withReplyChat(updated: DesktopSession): DesktopState {
         val opened = active?.takeIf { it.summary.id == updated.summary.id }
         val view = opened ?: replyChat ?: updated
-        val chat = updated.copy(readingPosition = view.readingPosition, openingMessageIndex = null, openingSearchTerm = null)
+        val chat = updated.copy(readingPosition = view.readingPosition, openingMessage = null)
         return copy(
-            active = if (opened == null) active else chat.copy(
-                openingMessageIndex = opened.openingMessageIndex, openingSearchTerm = opened.openingSearchTerm,
-            ),
+            active = if (opened == null) active else chat.copy(openingMessage = opened.openingMessage),
             replyChat = chat.takeIf { partial != null },
         )
     }
@@ -527,12 +526,13 @@ internal class DesktopTavern(
             } else null
             state.update { current ->
                 val chat = current.replyChat?.takeIf { it.summary.id == id } ?: savedChat
-                val opening = revealMessageIndex ?: chat.backup.turns.lastIndex.takeIf {
-                    recovered && chat.validReadingPosition == null
-                }
+                val explicit = revealMessageIndex?.takeIf { it in chat.backup.turns.indices }
+                val opening = explicit?.let { ChatOpeningMessage(it, temporary = true, searchTerm = searchTerm) }
+                    ?: chat.backup.turns.lastIndex.takeIf { recovered && chat.validReadingPosition == null }
+                        ?.let { ChatOpeningMessage(it) }
                 val result = current.backgroundReplyFeedback[id]
                 current.copy(
-                    active = chat.copy(openingMessageIndex = opening, openingSearchTerm = searchTerm),
+                    active = chat.copy(openingMessage = opening),
                     modelRecovery = null,
                     feedback = if (recovered) recoveredReply() else result?.message,
                     canRepairConnection = !recovered && result?.canRepairConnection == true,
@@ -547,10 +547,10 @@ internal class DesktopTavern(
             if (recovered) refresh()
         }
 
-    fun clearOpeningMessage(chatId: UUID, messageIndex: Int) = state.update { current ->
+    fun clearOpeningMessage(chatId: UUID, opening: ChatOpeningMessage<Int>) = state.update { current ->
         val chat = current.active
-        if (chat?.summary?.id == chatId && chat.openingMessageIndex == messageIndex) {
-            current.copy(active = chat.copy(openingMessageIndex = null, openingSearchTerm = null))
+        if (chat?.summary?.id == chatId && chat.openingMessage === opening) {
+            current.copy(active = chat.copy(openingMessage = null))
         } else current
     }
 

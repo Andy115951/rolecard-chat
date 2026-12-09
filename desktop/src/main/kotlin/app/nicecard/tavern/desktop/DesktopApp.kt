@@ -1810,27 +1810,28 @@ private fun ColumnScope.ChatPane(
     val messageList = key(active.summary.id) {
         val initial = remember {
             val saved = active.validReadingPosition
-            val index = active.openingMessageIndex ?: saved?.messageKey?.toInt()
+            val index = active.openingMessage?.key ?: saved?.messageKey?.toInt()
             if (index == null || index !in turns.indices) 0 to 0
-            else (turns.lastIndex - index + bottomItems) to (saved?.scrollOffset?.takeIf { active.openingMessageIndex == null } ?: 0)
+            else (turns.lastIndex - index + bottomItems) to (saved?.scrollOffset?.takeIf { active.openingMessage == null } ?: 0)
         }
         rememberLazyListState(initial.first, initial.second)
     }
-    LaunchedEffect(active.summary.id, active.openingMessageIndex) {
-        val index = active.openingMessageIndex ?: return@LaunchedEffect
+    LaunchedEffect(active.summary.id, active.openingMessage) {
+        val opening = active.openingMessage ?: return@LaunchedEffect
+        val index = opening.key
         if (index in turns.indices) {
             messageList.scrollToItem(turns.lastIndex - index + bottomItems)
-            val term = active.openingSearchTerm
-            readingBeforeLookup = active.validReadingPosition?.takeIf { term != null }?.let { position ->
+            val term = opening.searchTerm?.trim()?.takeIf { it.isNotEmpty() }
+            readingBeforeLookup = active.validReadingPosition?.takeIf { opening.temporary }?.let { position ->
                 turns.getOrNull(position.messageKey.toInt())?.let { turn -> position to turn }
             }
             activeSearch = term.orEmpty()
-            browsingReadingLocations = false
-            lookupStartedAtLatest = term != null && readingBeforeLookup == null
+            browsingReadingLocations = opening.temporary && term == null
+            lookupStartedAtLatest = opening.temporary && readingBeforeLookup == null
             highlightedMessage = index
             searchReveal = term?.let(::MessageSearchReveal)
         }
-        tavern.clearOpeningMessage(active.summary.id, index)
+        tavern.clearOpeningMessage(active.summary.id, opening)
     }
     val focus = LocalFocusManager.current
     val composerFocus = remember { FocusRequester() }
@@ -2128,9 +2129,14 @@ private fun ColumnScope.ChatPane(
         messageCount = turns.size,
         recordReadingPosition = !state.busy,
         pauseReadingPosition = searching || activeSearch.isNotEmpty() || readingLocationActions != null ||
-            !active.openingSearchTerm.isNullOrBlank(),
+            active.openingMessage?.temporary == true,
         readingLocationActions = readingLocationActions,
-        onNewUserMessage = { if (browsingReadingLocations) closeChatSearch() },
+        onNewUserMessage = {
+            if (browsingReadingLocations || activeSearch.isNotEmpty()) {
+                closeChatSearch()
+                tavern.rememberReadingPosition(active.summary.id, null)
+            }
+        },
         saveReadingPosition = { tavern.rememberReadingPosition(active.summary.id, it) },
         jumpLabel = tr("Jump to latest", "回到最新消息"),
         verticalArrangement = Arrangement.spacedBy(10.dp),

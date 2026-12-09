@@ -2053,27 +2053,30 @@ private fun ConversationScreen(
     val messageList = key(chat.conversation.id) {
         val initial = remember {
             val saved = chat.readingPosition
-            val messageId = chat.openingMessageId ?: saved?.messageKey
+            val messageId = chat.openingMessage?.key ?: saved?.messageKey
             val index = chat.messages.indexOfFirst { it.id == messageId }
             if (index < 0) 0 to 0
-            else (chat.messages.lastIndex - index + bottomItems) to (saved?.scrollOffset?.takeIf { chat.openingMessageId == null } ?: 0)
+            else (chat.messages.lastIndex - index + bottomItems) to (saved?.scrollOffset?.takeIf { chat.openingMessage == null } ?: 0)
         }
         rememberLazyListState(initial.first, initial.second)
     }
-    LaunchedEffect(chat.conversation.id, chat.openingMessageId) {
-        val messageId = chat.openingMessageId ?: return@LaunchedEffect
+    LaunchedEffect(chat.conversation.id, chat.openingMessage) {
+        val opening = chat.openingMessage ?: return@LaunchedEffect
+        val messageId = opening.key
         val index = chat.messages.indexOfFirst { it.id == messageId }
         if (index >= 0) {
             messageList.scrollToItem(chat.messages.lastIndex - index + bottomItems)
-            val term = chat.openingSearchTerm
-            readingBeforeLookup = chat.readingPosition?.encode().takeIf { term != null }
+            val term = opening.searchTerm?.trim()?.takeIf { it.isNotEmpty() }
+            readingBeforeLookup = chat.readingPosition?.takeIf { position ->
+                opening.temporary && chat.messages.any { it.id == position.messageKey }
+            }?.encode()
             activeSearch = term.orEmpty()
-            browsingReadingLocations = false
-            lookupStartedAtLatest = term != null && readingBeforeLookup == null
+            browsingReadingLocations = opening.temporary && term == null
+            lookupStartedAtLatest = opening.temporary && readingBeforeLookup == null
             highlightedMessageId = messageId
             searchReveal = term?.let(::MessageSearchReveal)
         }
-        tavern.clearOpeningMessage(chat.conversation.id, messageId)
+        tavern.clearOpeningMessage(chat.conversation.id, opening)
     }
     val context = LocalContext.current
     val focus = LocalFocusManager.current
@@ -2424,9 +2427,14 @@ private fun ConversationScreen(
             messageCount = chat.messages.size,
             recordReadingPosition = !state.working,
             pauseReadingPosition = searching || activeSearch.isNotEmpty() || readingLocationActions != null ||
-                !chat.openingSearchTerm.isNullOrBlank(),
+                chat.openingMessage?.temporary == true,
             readingLocationActions = readingLocationActions,
-            onNewUserMessage = { if (browsingReadingLocations) closeChatSearch() },
+            onNewUserMessage = {
+                if (browsingReadingLocations || activeSearch.isNotEmpty()) {
+                    closeChatSearch()
+                    tavern.rememberReadingPosition(chat.conversation.id, null)
+                }
+            },
             saveReadingPosition = { tavern.rememberReadingPosition(chat.conversation.id, it) },
             jumpLabel = stringResource(R.string.jump_to_latest),
             verticalArrangement = Arrangement.spacedBy(12.dp),

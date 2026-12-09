@@ -109,6 +109,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -325,7 +326,7 @@ class DesktopTavernTest {
 
                 tavern.open(source.summary.id, revealMessageIndex = comparison.other.openAt)?.join()
                 val original = requireNotNull(tavern.state.value.active)
-                assertEquals(1, original.openingMessageIndex)
+                assertEquals(1, original.openingMessage?.key)
                 assertTrue(original.summary.isArchived)
                 assertEquals("Garden", original.summary.title)
                 assertEquals(turns, original.backup.turns)
@@ -2242,13 +2243,19 @@ class DesktopTavernTest {
             val archivedMatch = tavern.findConversationMessages(archiveScope, "café").getValue(archived.summary.id)
             requireNotNull(tavern.open(archived.summary.id, archivedMatch.messageIndex)).join()
             assertEquals(true, tavern.state.value.active?.summary?.isArchived)
-            assertEquals(0, tavern.state.value.active?.openingMessageIndex)
+            assertEquals(0, tavern.state.value.active?.openingMessage?.key)
             assertTrue(tavern.findConversationMessages(listOf(other.summary.id), "café").isEmpty())
 
             tavern.open(active.summary.id, match.messageIndex)?.join()
-            assertEquals(2, tavern.state.value.active?.openingMessageIndex)
-            tavern.clearOpeningMessage(active.summary.id, match.messageIndex)
-            assertNull(tavern.state.value.active?.openingMessageIndex)
+            val firstOpening = requireNotNull(tavern.state.value.active?.openingMessage)
+            assertEquals(2, firstOpening.key)
+            assertTrue(firstOpening.temporary)
+            requireNotNull(tavern.open(active.summary.id, match.messageIndex, "café")).join()
+            val nextOpening = requireNotNull(tavern.state.value.active?.openingMessage)
+            tavern.clearOpeningMessage(active.summary.id, firstOpening)
+            assertSame(nextOpening, tavern.state.value.active?.openingMessage)
+            tavern.clearOpeningMessage(active.summary.id, nextOpening)
+            assertNull(tavern.state.value.active?.openingMessage)
         } finally {
             scope.cancel()
         }
@@ -6946,7 +6953,7 @@ class DesktopTavernTest {
             requireNotNull(tavern.open(id)).join()
             val recovered = requireNotNull(tavern.state.value.active)
             assertEquals(recoveredReply(), tavern.state.value.feedback)
-            assertNull(recovered.openingMessageIndex)
+            assertNull(recovered.openingMessage?.key)
             assertEquals(fragment.content, recovered.backup.turns.last().content)
             val updatedPosition = position.copy(messageCount = turns.size + 1)
             assertEquals(updatedPosition, recovered.validReadingPosition)
@@ -6956,9 +6963,24 @@ class DesktopTavernTest {
             requireNotNull(tavern.open(id, revealMessageIndex = 1, searchTerm = "spiral stairs")).join()
             val openedFromSearch = requireNotNull(tavern.state.value.active)
             assertEquals(recoveredReply(), tavern.state.value.feedback)
-            assertEquals(1, openedFromSearch.openingMessageIndex)
-            assertEquals("spiral stairs", openedFromSearch.openingSearchTerm)
-            assertEquals(position.copy(messageCount = turns.size + 2), openedFromSearch.validReadingPosition)
+            assertEquals(1, openedFromSearch.openingMessage?.key)
+            assertEquals("spiral stairs", openedFromSearch.openingMessage?.searchTerm)
+            assertTrue(requireNotNull(openedFromSearch.openingMessage).temporary)
+            val saved = position.copy(messageCount = turns.size + 2)
+            assertEquals(saved, openedFromSearch.validReadingPosition)
+
+            requireNotNull(tavern.open(id, revealMessageIndex = 2)).join()
+            val openedFromBranch = requireNotNull(tavern.state.value.active)
+            val branchJump = requireNotNull(openedFromBranch.openingMessage)
+            assertEquals(2, branchJump.key)
+            assertTrue(branchJump.temporary)
+            assertNull(branchJump.searchTerm)
+            assertEquals(saved, openedFromBranch.validReadingPosition)
+            assertEquals(saved, storage.open(id).validReadingPosition)
+
+            requireNotNull(tavern.open(id, revealMessageIndex = turns.size + 10)).join()
+            assertNull(tavern.state.value.active?.openingMessage)
+            assertEquals(saved, tavern.state.value.active?.validReadingPosition)
         } finally {
             scope.cancel()
         }
@@ -7007,7 +7029,8 @@ class DesktopTavernTest {
                 requireNotNull(reopened.open(id)).join()
                 val recovered = requireNotNull(reopened.state.value.active)
                 assertEquals(recoveredReply(), reopened.state.value.feedback)
-                assertEquals(1, recovered.openingMessageIndex)
+                assertEquals(1, recovered.openingMessage?.key)
+                assertFalse(requireNotNull(recovered.openingMessage).temporary)
                 assertEquals(
                     listOf(ChatTurn("user", question), ChatTurn("assistant", expected, "Iona", replyCharacterId = guest.id)),
                     recovered.backup.turns,

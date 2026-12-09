@@ -7,6 +7,7 @@ import app.nicecard.tavern.cleanConversationGroup
 import app.nicecard.tavern.ChatImage
 import app.nicecard.tavern.ChatTokenUsage
 import app.nicecard.tavern.ReplyUsageRecord
+import app.nicecard.tavern.ChatOpeningMessage
 import app.nicecard.tavern.ChatReadingPosition
 import app.nicecard.tavern.ChatReadingPreferences
 import app.nicecard.tavern.ChatBackups
@@ -79,10 +80,9 @@ internal data class DesktopSession(
     val backup: ChatBackup,
     val card: CharacterCard?,
     val modelOverride: String? = null,
-    val openingMessageIndex: Int? = null,
+    val openingMessage: ChatOpeningMessage<Int>? = null,
     val readingPosition: ChatReadingPosition? = null,
     val tokenUsage: ChatTokenUsage = ChatTokenUsage(),
-    val openingSearchTerm: String? = null,
 ) {
     val lastUserIndex: Int get() = backup.turns.indexOfLast { it.role == "user" }
 
