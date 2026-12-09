@@ -3123,6 +3123,9 @@ private fun ColumnScope.ChatPane(
         showHistoryFirst = generationHistoryFirst == true,
         onDismiss = { generationHistoryFirst = null },
         onSave = { settings -> tavern.changeGenerationSettings(settings) { generationHistoryFirst = null } },
+        onSaveAndRetry = if (state.generationReplyRecovery?.action?.previewAction in previewActions) ({ settings ->
+            tavern.changeGenerationSettings(settings, retryFailedReply = true) { generationHistoryFirst = null }
+        }) else null,
     )
     if (tokenUsageOpen) ChatTokenUsageDialog(
         usage = active.tokenUsage,
@@ -3626,6 +3629,7 @@ private fun generationSettingsLabels(forNewChats: Boolean, connection: ModelConn
         tr("Enter a whole number from $min to $max.", "请输入 $min 到 $max 之间的整数。")
     },
     save = tr("Save", "保存"),
+    saveAndRetry = tr("Save and retry", "保存并重试"),
     cancel = tr("Cancel", "取消"),
     advancedSampling = AdvancedSamplingLabels(
         show = tr("Advanced sampling", "高级采样"),

@@ -819,6 +819,7 @@
     <string name="error_quota">请检查供应商余额或额度。</string>
     <string name="error_endpoint">未找到接口或模型。请检查服务地址和模型 ID。</string>
     <string name="error_context_length">请求超过模型的上下文上限。可缩短聊天历史或消息，或调低输出 Token 上限。</string>
+    <string name="save_and_retry_reply">保存并重试</string>
     <string name="adjust_chat_history">调整聊天历史</string>
     <string name="error_request_size">请求超过服务的大小上限。可以缩短聊天历史范围，或缩短消息。</string>
     <string name="error_rate">服务限制了请求频率，请稍后重试。</string>

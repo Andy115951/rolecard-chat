@@ -823,6 +823,7 @@
     <string name="error_quota">Check your provider balance or quota.</string>
     <string name="error_endpoint">The service or model was not found. Check the API address and model ID.</string>
     <string name="error_context_length">This request exceeds the model’s context window. Shorten the chat history or message, or lower the output token limit.</string>
+    <string name="save_and_retry_reply">Save and retry</string>
     <string name="adjust_chat_history">Adjust chat history</string>
     <string name="error_request_size">This request exceeds the service’s size limit. Choose a shorter chat history or shorten the message.</string>
     <string name="error_rate">The service is limiting requests. Try again later.</string>

@@ -3385,6 +3385,9 @@ private fun ConversationScreen(
         showHistoryFirst = generationHistoryFirst == true,
         onDismiss = { generationHistoryFirst = null },
         onSave = { settings -> tavern.changeGenerationSettings(settings) { generationHistoryFirst = null } },
+        onSaveAndRetry = if (state.generationReplyRecovery?.action?.previewAction in previewActions) ({ settings ->
+            tavern.changeGenerationSettings(settings, retryFailedReply = true) { generationHistoryFirst = null }
+        }) else null,
     )
     if (tokenUsageOpen) {
         val usage = remember(chat.conversation.tokenUsageJson) { ChatTokenUsage.decode(chat.conversation.tokenUsageJson) }
@@ -4285,6 +4288,7 @@ private fun generationSettingsLabels(forNewChats: Boolean, connection: ModelConn
         R.string.generation_history_characters_range, HistoryLength.MIN_CUSTOM_CHARACTERS, HistoryLength.MAX_CUSTOM_CHARACTERS,
     ),
     save = stringResource(R.string.save_chat_title),
+    saveAndRetry = stringResource(R.string.save_and_retry_reply),
     cancel = stringResource(R.string.cancel),
     advancedSampling = AdvancedSamplingLabels(
         show = stringResource(R.string.generation_sampling_show),

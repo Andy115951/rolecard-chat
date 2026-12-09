@@ -197,7 +197,7 @@ internal data class DesktopReplyFeedback(
     val message: String,
     val canRepairConnection: Boolean,
     val retryAction: ReplyAction?,
-    val alternateModelReply: PendingReply? = null,
+    val pendingReplyRecovery: PendingReply? = null,
 )
 
 internal data class DesktopState(
@@ -229,7 +229,7 @@ internal data class DesktopState(
     val replyChat: DesktopSession? = null,
     val backgroundReplyFeedback: Map<UUID, DesktopReplyFeedback> = emptyMap(),
     val replyRetryAction: ReplyAction? = null,
-    val alternateModelReply: PendingReply? = null,
+    val pendingReplyRecovery: PendingReply? = null,
     val unfinishedReplyRounds: Map<UUID, UnfinishedReplyRound> = emptyMap(),
     val draft: String = "",
     val draftImages: List<ChatImage> = emptyList(),
@@ -262,9 +262,13 @@ internal data class DesktopState(
     val addingDraftImagesHere: Boolean get() = pendingDraftImages?.chatId?.let { it == active?.summary?.id } == true
     val canModifyChats: Boolean get() = canSwitchChats && partial == null && !writingBackup && !addingDraftImagesHere
     val hasDraft: Boolean get() = draft.isNotBlank() || draftImages.isNotEmpty()
+    private val recoveryInCurrentChat: PendingReply?
+        get() = pendingReplyRecovery?.takeIf { it.chatId == active?.summary?.id && it.failedModel == connection?.id }
     val recoverableModelReply: PendingReply?
-        get() = alternateModelReply?.takeIf {
-            it.chatId == active?.summary?.id && it.failedModel == connection?.id && it.failureMessage == feedback
+        get() = recoveryInCurrentChat?.takeIf { it.failureMessage == feedback && !it.failureMessage.isGenerationReplyError() }
+    val generationReplyRecovery: PendingReply?
+        get() = recoveryInCurrentChat?.takeIf {
+            it.failureMessage.isGenerationReplyError() && (feedback == it.failureMessage || feedback == generationSaveError())
         }
     val canContinueWithAnotherModel: Boolean
         get() = recoverableModelReply?.let { pending ->
@@ -533,7 +537,7 @@ internal class DesktopTavern(
                     feedback = if (recovered) recoveredReply() else result?.message,
                     canRepairConnection = !recovered && result?.canRepairConnection == true,
                     replyRetryAction = result?.retryAction.takeUnless { recovered },
-                    alternateModelReply = result?.alternateModelReply.takeUnless { recovered },
+                    pendingReplyRecovery = result?.pendingReplyRecovery.takeUnless { recovered },
                     backgroundReplyFeedback = current.backgroundReplyFeedback - id,
                     unfinishedReplyRounds = if (savedRound != null && id !in current.unfinishedReplyRounds) {
                         current.unfinishedReplyRounds + (id to savedRound)
@@ -1507,14 +1511,27 @@ internal class DesktopTavern(
         }
     }
 
-    fun changeGenerationSettings(settings: GenerationSettings, onSaved: () -> Unit) {
-        val session = state.value.active ?: return
+    fun changeGenerationSettings(settings: GenerationSettings, retryFailedReply: Boolean = false, onSaved: () -> Unit) {
+        val current = state.value
+        val session = current.active ?: return
         if (session.backup.generationSettings == settings) return
+        val recovery = current.generationReplyRecovery
+        val retry = if (retryFailedReply) recovery ?: return else null
         work(generationSaveError()) {
+            state.update { it.copy(pendingReplyRecovery = recovery, feedback = current.feedback.takeIf { recovery != null }) }
             val saved = withContext(Dispatchers.IO) { storage.save(session, session.backup.copy(generationSettings = settings)) }
-            state.update { it.copy(active = saved) }
+            state.update { it.copy(active = saved, feedback = null, pendingReplyRecovery = null) }
             refresh()
             onSaved()
+        }?.invokeOnCompletion { cause ->
+            val pending = retry ?: return@invokeOnCompletion
+            val updated = state.value
+            val saved = updated.active?.takeIf { it.summary.id == pending.chatId }
+            if (cause == null && updated.feedback == null && saved?.backup?.generationSettings == settings &&
+                updated.connection?.id == pending.failedModel
+            ) {
+                send(pending.action, pending.round, resumingRound = pending.resumingRound)
+            }
         }
     }
 
@@ -2002,7 +2019,7 @@ internal class DesktopTavern(
                 it.copy(
                     unfinishedReplyRounds = it.unfinishedReplyRounds - chatId,
                     backgroundReplyFeedback = it.backgroundReplyFeedback - chatId,
-                    alternateModelReply = null,
+                    pendingReplyRecovery = null,
                     fileNotice = tr("Round ended.", "本轮发言已结束。"),
                 )
             }
@@ -2098,7 +2115,7 @@ internal class DesktopTavern(
                 busy = addWithoutReply, partial = if (addWithoutReply) null else "",
                 committingMessage = commitsDraft, replyingSpeaker = round?.first()?.name ?: speakerName,
                 replyChat = session.takeUnless { addWithoutReply },
-                feedback = null, canRepairConnection = false, replyRetryAction = null, alternateModelReply = null,
+                feedback = null, canRepairConnection = false, replyRetryAction = null, pendingReplyRecovery = null,
             )
         }
         replySaveFailed = false
@@ -2109,7 +2126,7 @@ internal class DesktopTavern(
             var leavingCheckpointForRecovery = false
             val result = StringBuilder()
             var replyFeedback: DesktopReplyFeedback? = null
-            var connectionRecoveryAllowed = false
+            var replyRecoveryAllowed = false
             fun setReplyFeedback(message: String, canRepairConnection: Boolean = false, retry: ReplyAction? = null) {
                 replyFeedback = DesktopReplyFeedback(message, canRepairConnection, retry)
             }
@@ -2251,11 +2268,10 @@ internal class DesktopTavern(
                     }
                     val canChangeModel = problem.reason != "context_length" && problem.reason != "reply_text_limit"
                     savePartialReply(notice, canRepairConnection = canChangeModel)
-                    connectionRecoveryAllowed = canChangeModel && savedReply
+                    replyRecoveryAllowed = savedReply && (canChangeModel || notice.isGenerationReplyError())
                     return@launch
                 }
                 val discarded = discardCheckpoint().isSuccess
-                connectionRecoveryAllowed = discarded && problem.reason in listOf("quota", "auth", "endpoint")
                 val message = when (problem.reason) {
                     "auth" -> tr("Check the API key and model access.", "请检查 API Key 和模型权限。")
                     "quota" -> quotaError()
@@ -2271,6 +2287,8 @@ internal class DesktopTavern(
                     "network" -> tr("Couldn’t reach the model service.", "无法连接模型服务。")
                     else -> tr("The reply didn’t finish. You can retry.", "回复未完成，可以重试。")
                 }
+                replyRecoveryAllowed = discarded &&
+                    (message.isGenerationReplyError() || problem.reason in listOf("quota", "auth", "endpoint"))
                 setReplyFeedback(
                     message,
                     canRepairConnection = when (problem.reason) {
@@ -2318,18 +2336,21 @@ internal class DesktopTavern(
                             writeReadingPosition(replyChatId, position.copy(messageCount = count))
                         }
                     }
-                    val alternateModelReply = if (connectionRecoveryAllowed && loaded.isSuccess && replyFeedback?.canRepairConnection == true) {
+                    val failure = replyFeedback
+                    val pendingReplyRecovery = if (replyRecoveryAllowed && loaded.isSuccess && failure != null &&
+                        (failure.canRepairConnection || failure.message.isGenerationReplyError())
+                    ) {
                         when {
                             savedReply -> PendingReply(replyChatId, ReplyAction.Continue, null, resumingRound = false)
                             round != null -> pendingRoundResume(persisted, unfinished)
                             else -> PendingReply(replyChatId, if (sent) ReplyAction.Retry else action, null, resumingRound = false)
-                        }?.copy(failedModel = connection?.id, failureMessage = replyFeedback?.message)
+                        }?.copy(failedModel = connection?.id, failureMessage = failure.message)
                     } else null
                     state.update { current ->
                         val showingReplyChat = current.active?.summary?.id == replyChatId
                         val result = replyFeedback?.let { feedback ->
                             val retry = if (sent && feedback.retryAction == ReplyAction.Send) ReplyAction.Retry else feedback.retryAction
-                            feedback.copy(alternateModelReply = alternateModelReply, retryAction = retry)
+                            feedback.copy(pendingReplyRecovery = pendingReplyRecovery, retryAction = retry)
                         }
                         val switchingChats = current.busy && !addWithoutReply
                         val backgroundFeedback = if ((!showingReplyChat || switchingChats) && result != null) {
@@ -2344,7 +2365,7 @@ internal class DesktopTavern(
                             replyingSpeaker = null,
                             feedback = if (showingReplyChat && result != null) result.message else current.feedback,
                             replyRetryAction = if (showingReplyChat) result?.retryAction else current.replyRetryAction,
-                            alternateModelReply = if (showingReplyChat) result?.alternateModelReply else current.alternateModelReply,
+                            pendingReplyRecovery = if (showingReplyChat) result?.pendingReplyRecovery else current.pendingReplyRecovery,
                             canRepairConnection = if (showingReplyChat && result != null) {
                                 result.canRepairConnection
                             } else current.canRepairConnection,
@@ -2890,6 +2911,9 @@ internal fun outputLimitError() = tr(
     "The model reached the output limit before returning text. Increase the limit or use model defaults.",
     "模型达到输出上限时还未返回正文。请提高上限，或使用模型默认值。",
 )
+
+private fun String?.isGenerationReplyError() =
+    this == contextLengthError() || this == requestSizeError() || this == generationRejectedError() || this == outputLimitError()
 
 internal fun chatModelSaveError() = tr("Couldn’t save this chat’s model.", "无法保存此会话的模型。")
 

@@ -3194,7 +3194,7 @@ class DesktopTavernTest {
                     server.enqueue(MockResponse().setResponseCode(failureCode))
                     tavern.send()
                     val failed = withTimeout(5_000) { tavern.state.first { it.partial == null && it.canRepairConnection } }
-                    assertEquals(ReplyAction.Retry, failed.alternateModelReply?.action)
+                    assertEquals(ReplyAction.Retry, failed.recoverableModelReply?.action)
                     assertEquals(listOf(ChatTurn("user", message)), store.open(chat.summary.id).backup.turns)
 
                     tavern.draft(nextDraft)
@@ -5025,17 +5025,19 @@ class DesktopTavernTest {
                 assertEquals(text, rejectedMessages.getJSONObject(0).getString("content"))
 
                 val shortHistory = GenerationSettings(historyLength = HistoryLength.Short)
-                tavern.changeGenerationSettings(shortHistory) {}
-                withTimeout(5_000) {
-                    tavern.state.first { !it.busy && it.active?.backup?.generationSettings == shortHistory }
-                }
+                assertEquals(ReplyAction.Retry, failed.generationReplyRecovery?.action)
+                tavern.draft("An unsent follow-up.")
                 server.enqueue(stream("Received both ends."))
-                tavern.send(ReplyAction.Retry)
+                tavern.changeGenerationSettings(shortHistory, retryFailedReply = true) {}
                 withTimeout(5_000) {
                     tavern.state.first { it.partial == null && it.active?.backup?.turns?.size == 2 }
                 }
                 val retried = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS))
-                assertEquals(text, JSONObject(retried.body.readUtf8()).getJSONArray("messages").getJSONObject(0).getString("content"))
+                val requestMessages = JSONObject(retried.body.readUtf8()).getJSONArray("messages")
+                assertEquals(text, requestMessages.getJSONObject(0).getString("content"))
+                assertFalse(requestMessages.toString().contains("An unsent follow-up."))
+                assertEquals("An unsent follow-up.", tavern.state.value.draft)
+                assertEquals(shortHistory, store.open(imported.summary.id).backup.generationSettings)
                 assertEquals(
                     listOf(ChatTurn("user", text), ChatTurn("assistant", "Received both ends.")),
                     store.open(imported.summary.id).backup.turns,
@@ -5043,6 +5045,64 @@ class DesktopTavernTest {
             }
         } finally {
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun generationSettingsRetryFinishesTheSameSpeakerAfterAContextError() = runBlocking<Unit> {
+        for (hasPartial in listOf(false, true)) {
+            val store = DesktopStorage(temporary.newFolder().toPath())
+            val host = CharacterCards.create("Mira", "Tracks the fictional tides.", "")
+            val guest = ReplyCharacterCard.from(CharacterCards.create("Quill", "Draws a fictional chart.", ""))
+            val chat = store.create(ChatBackup(host, emptyList()).withSavedReplyCharacter(guest))
+            val id = chat.summary.id
+            val hostKey = replyRoundOptions(chat.card, chat.savedReplyCharacters).first().key
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                MockWebServer().use { server ->
+                    val connection = ModelConnection(server.url("/v1"), "fictional-navigator", "")
+                    val tavern = DesktopTavern(scope, store, TestConnections(connection))
+                    withTimeout(5_000) { tavern.state.first { !it.busy } }
+                    requireNotNull(tavern.open(id)).join()
+
+                    val contextError = """{"error":{"code":"context_length_exceeded"}}"""
+                    val reply = if (hasPartial) MockResponse().addHeader("Content-Type", "text/event-stream").setBody(
+                        """data: {"choices":[{"delta":{"content":"The chart"}}]}""" + "\n\ndata: $contextError\n\n",
+                    ) else MockResponse().setResponseCode(400).setBody(contextError)
+                    server.enqueue(reply)
+                    tavern.draft("Where do we dock?")
+                    tavern.replyRound(id, listOf(guest.id, hostKey))
+                    val failed = withTimeout(5_000) { tavern.state.first { it.partial == null && it.feedback == contextLengthError() } }
+                    assertEquals(if (hasPartial) ReplyAction.Continue else ReplyAction.Retry, failed.generationReplyRecovery?.action)
+
+                    tavern.draft("Do not send this draft.")
+                    server.enqueue(stream(if (hasPartial) " shows the harbor." else "The chart shows the harbor."))
+                    server.enqueue(stream("The tide is turning."))
+                    val settings = GenerationSettings(maxOutputTokens = 512, historyLength = HistoryLength.Short)
+                    tavern.changeGenerationSettings(settings, retryFailedReply = true) {}
+                    withTimeout(5_000) {
+                        tavern.state.first {
+                            it.partial == null && it.active?.backup?.turns?.getOrNull(1)?.content == "The chart shows the harbor."
+                        }
+                    }
+                    if (hasPartial) tavern.resumeReplyRound(id)
+                    withTimeout(5_000) { tavern.state.first { it.partial == null && it.active?.backup?.turns?.size == 3 } }
+
+                    val turns = store.open(id).backup.turns
+                    assertEquals(listOf(null, "Quill", "Mira"), turns.map(ChatTurn::speakerName))
+                    assertEquals(listOf("Where do we dock?", "The chart shows the harbor.", "The tide is turning."), turns.map(ChatTurn::content))
+                    assertEquals("Do not send this draft.", tavern.state.value.draft)
+                    assertEquals(3, server.requestCount)
+                    requireNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+                    repeat(2) {
+                        val request = JSONObject(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
+                        assertEquals(512, request.getInt("max_tokens"))
+                        assertFalse(request.getJSONArray("messages").toString().contains("Do not send this draft."))
+                    }
+                }
+            } finally {
+                scope.cancel()
+            }
         }
     }
 

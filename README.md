@@ -108,7 +108,7 @@ If Android closes the app during generation, reopen the conversation to recover 
 
 On macOS, closing the window or quitting during generation stops the request and saves the text received so far. After a force quit, reopen the conversation to recover the last locally saved text and choose **Continue reply**.
 
-If a request exceeds the model’s context window, choose **Adjust chat history**. Select a shorter range for the chat or lower the output token limit, then retry. Your saved messages stay in the conversation.
+If a request exceeds the model’s context window, choose **Adjust chat history**. Select a shorter range for the chat or lower the output token limit, then choose **Save and retry** to resume the same action with the updated settings. Choose **Save** to apply the changes without making a request. The chat keeps its saved messages and your unsent draft.
 
 While a provider streams reasoning before an answer, the chat shows **Model is thinking…**. You can stop the request at any point. The conversation saves the visible reply.
 

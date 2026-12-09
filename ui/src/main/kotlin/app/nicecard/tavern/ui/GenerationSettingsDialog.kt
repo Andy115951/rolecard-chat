@@ -13,6 +13,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -58,6 +59,7 @@ internal data class GenerationSettingsLabels(
     val historyCharacters: String,
     val historyCharactersRange: String,
     val save: String,
+    val saveAndRetry: String,
     val cancel: String,
     val advancedSampling: AdvancedSamplingLabels,
     val deepSeekThinking: DeepSeekThinkingLabels? = null,
@@ -94,6 +96,7 @@ internal fun GenerationSettingsDialog(
     onDismiss: () -> Unit,
     onSave: (GenerationSettings) -> Unit,
     showHistoryFirst: Boolean = false,
+    onSaveAndRetry: ((GenerationSettings) -> Unit)? = null,
 ) {
     var temperature by rememberSaveable(initial) { mutableStateOf(initial.temperature?.toString().orEmpty()) }
     var maxOutputTokens by rememberSaveable(initial) { mutableStateOf(initial.maxOutputTokens?.toString().orEmpty()) }
@@ -247,10 +250,15 @@ internal fun GenerationSettingsDialog(
             }
         },
         confirmButton = {
+            val canSave = !saving && updated != null && updated != initial
             TextButton(
-                onClick = { updated?.let(onSave) }, enabled = !saving && updated != null && updated != initial,
+                onClick = { updated?.let(onSave) }, enabled = canSave,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) { Text(labels.save) }
+            if (onSaveAndRetry != null) Button(
+                onClick = { updated?.let(onSaveAndRetry) }, enabled = canSave,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(labels.saveAndRetry) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.cancel) }
