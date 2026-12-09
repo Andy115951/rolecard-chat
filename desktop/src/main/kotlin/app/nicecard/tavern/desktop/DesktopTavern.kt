@@ -262,6 +262,15 @@ internal data class DesktopState(
     val addingDraftImagesHere: Boolean get() = pendingDraftImages?.chatId?.let { it == active?.summary?.id } == true
     val canModifyChats: Boolean get() = canSwitchChats && partial == null && !writingBackup && !addingDraftImagesHere
     val hasDraft: Boolean get() = draft.isNotBlank() || draftImages.isNotEmpty()
+    val recoverableModelReply: PendingReply?
+        get() = alternateModelReply?.takeIf {
+            it.chatId == active?.summary?.id && it.failedModel == connection?.id && it.failureMessage == feedback
+        }
+    val canContinueWithAnotherModel: Boolean
+        get() = recoverableModelReply?.let { pending ->
+            pending.action == ReplyAction.Continue && profiles.entries.any { it.id != pending.failedModel }
+        } == true
+
     fun withDraft(id: UUID, draft: ChatDraft?): DesktopState {
         val present = draft?.hasContent == true
         val revised = when {
@@ -1618,7 +1627,7 @@ internal class DesktopTavern(
         openConfiguration(id)
     }
 
-    fun changeModelAfterQuota() = recoverModelConnection(offerSavedModels = true)
+    fun changeModelForReply() = recoverModelConnection(offerSavedModels = true)
 
     fun repairChatConnection() = recoverModelConnection(offerSavedModels = false)
 
@@ -1626,9 +1635,8 @@ internal class DesktopTavern(
         val current = state.value
         val chat = current.active ?: return
         if (!current.canModifyChats) return
-        val pending = current.alternateModelReply?.takeIf {
-            it.chatId == chat.summary.id && it.failedModel == current.connection?.id && it.failureMessage == current.feedback &&
-                it.action.previewAction in chatPreviewActions(chat.backup.turns, current.draft, current.draftImages)
+        val pending = current.recoverableModelReply?.takeIf {
+            it.action.previewAction in chatPreviewActions(chat.backup.turns, current.draft, current.draftImages)
         }
         if (offerSavedModels && pending != null && current.profiles.entries.any { it.id != pending.failedModel }) {
             state.update { it.copy(modelRecovery = pending) }
@@ -2241,8 +2249,9 @@ internal class DesktopTavern(
                         "rate" -> rateLimitError(replySaved = true)
                         else -> interruptedReplySaved()
                     }
-                    savePartialReply(notice, canRepairConnection = problem.reason == "quota")
-                    connectionRecoveryAllowed = problem.reason == "quota" && savedReply
+                    val canChangeModel = problem.reason != "context_length" && problem.reason != "reply_text_limit"
+                    savePartialReply(notice, canRepairConnection = canChangeModel)
+                    connectionRecoveryAllowed = canChangeModel && savedReply
                     return@launch
                 }
                 val discarded = discardCheckpoint().isSuccess

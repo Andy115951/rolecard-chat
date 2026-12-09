@@ -3260,7 +3260,7 @@ class DesktopTavernTest {
                     assertEquals(listOf(ChatTurn("user", question)), store.open(chat.summary.id).backup.turns)
 
                     tavern.draft("A fictional follow-up.")
-                    tavern.changeModelAfterQuota()
+                    tavern.changeModelForReply()
                     if (replacementSaved) {
                         assertEquals(ReplyAction.Retry, tavern.state.value.modelRecovery?.action)
                         assertFalse(tavern.state.value.configuring)
@@ -3276,7 +3276,7 @@ class DesktopTavernTest {
                     assertEquals(original.id, tavern.state.value.connection?.id)
                     assertEquals(1, server.requestCount)
 
-                    tavern.changeModelAfterQuota()
+                    tavern.changeModelForReply()
                     server.enqueue(stream("Follow the map."))
                     if (replacementSaved) tavern.sendWithModel(replacement.id)
                     else tavern.saveConnection(replacement.address.toString(), replacement.model, "")
@@ -3302,8 +3302,14 @@ class DesktopTavernTest {
     }
 
     @Test
-    fun changingModelsAfterAGroupQuotaLimitKeepsCompletedSpeakersAndPartialText() = runBlocking<Unit> {
-        for (hasPartial in listOf(false, true)) {
+    fun changingModelsAfterAnInterruptedGroupReplyKeepsCompletedSpeakersAndPartialText() = runBlocking<Unit> {
+        for (failure in listOf("quota", "partial_quota", "partial_rate", "interrupted")) {
+            val hasPartial = failure != "quota"
+            val notice = when (failure) {
+                "interrupted" -> interruptedReplySaved()
+                "partial_rate" -> rateLimitError(replySaved = true)
+                else -> quotaError(hasPartial)
+            }
             val store = DesktopStorage(temporary.newFolder().toPath())
             val host = CharacterCards.create("Pip", "Guards the fictional observatory.", "")
             val guest = ReplyCharacterCard.from(CharacterCards.create("Neri", "Draws a fictional map.", ""))
@@ -3323,20 +3329,32 @@ class DesktopTavernTest {
                     server.enqueue(stream("Here is the map."))
                     val quota = """{"error":{"code":"insufficient_quota"}}"""
                     val partial = "The observatory"
+                    val errorEvent = when (failure) {
+                        "interrupted" -> ""
+                        "partial_rate" -> """data: {"error":{"code":"rate_limit_exceeded"}}""" + "\n\n"
+                        else -> "data: $quota\n\n"
+                    }
                     val error = if (hasPartial) MockResponse().addHeader("Content-Type", "text/event-stream").setBody(
-                        """data: {"choices":[{"delta":{"content":"$partial"}}]}""" + "\n\ndata: $quota\n\n",
+                        """data: {"choices":[{"delta":{"content":"$partial"}}]}""" + "\n\n" + errorEvent,
                     ) else MockResponse().setResponseCode(429).setBody(quota)
                     server.enqueue(error)
                     tavern.draft("Where should we go?")
                     tavern.replyRound(id, listOf(guest.id, hostKey, third.id))
-                    withTimeout(5_000) { tavern.state.first { it.partial == null && it.feedback == quotaError(hasPartial) } }
+                    val paused = withTimeout(5_000) { tavern.state.first { it.partial == null && it.feedback == notice } }
+                    assertEquals(hasPartial, paused.canContinueWithAnotherModel)
+                    tavern.draft("An unsent line")
                     val before = store.open(id).backup.turns
                     assertEquals(if (hasPartial) listOf(null, "Neri", "Pip") else listOf(null, "Neri"),
                         before.map(ChatTurn::speakerName))
 
-                    tavern.changeModelAfterQuota()
+                    tavern.changeModelForReply()
                     val expectedAction = if (hasPartial) ReplyAction.Continue else ReplyAction.Next
                     assertEquals(expectedAction, tavern.state.value.modelRecovery?.action)
+                    tavern.cancelModelRecovery()
+                    assertEquals(notice, tavern.state.value.feedback)
+                    assertEquals(exhausted.id, tavern.state.value.connection?.id)
+                    assertEquals(2, server.requestCount)
+                    tavern.changeModelForReply()
                     server.enqueue(stream(if (hasPartial) " is open." else "The observatory is open."))
                     server.enqueue(stream("I will lead the way."))
                     tavern.sendWithModel(replacement.id)
@@ -3347,6 +3365,9 @@ class DesktopTavernTest {
                     withTimeout(5_000) { tavern.state.first { it.partial == null && it.active?.backup?.turns?.size == 4 } }
 
                     val after = store.open(id).backup.turns
+                    assertEquals("An unsent line", tavern.state.value.draft)
+                    assertEquals(exhausted.id, tavern.state.value.profiles.active?.id)
+                    assertEquals(replacement.storageKey, store.open(id).modelOverride)
                     assertEquals(listOf(null, "Neri", "Pip", "Tess"), after.map(ChatTurn::speakerName))
                     assertEquals(before.take(2), after.take(2))
                     assertEquals("I will lead the way.", after.last().content)

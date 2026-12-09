@@ -1051,7 +1051,7 @@ private fun TavernWindow(
                                 if (state.canRepairConnection) {
                                     val quota = it == quotaError() || it == quotaError(replySaved = true)
                                     TextButton(
-                                        onClick = if (quota) tavern::changeModelAfterQuota else tavern::repairChatConnection,
+                                        onClick = if (quota) tavern::changeModelForReply else tavern::repairChatConnection,
                                         modifier = Modifier.heightIn(min = 48.dp),
                                     ) {
                                         Text(if (quota) tr("Change model connection", "更换模型连接")
@@ -1489,13 +1489,20 @@ private fun TavernWindow(
                 models = state.profiles.entries.filterNot { it.id == pending.failedModel },
                 title = tr("Choose another model", "选择其他模型"),
                 searchLabels = savedModelSearchLabels(),
-                message = if (pending.failedModel == null) tr(
-                    "This chat’s model was removed. Pick a saved model to use for this chat.",
-                    "此会话的模型已被移除。请选择一个已保存的模型供当前会话使用。",
-                ) else tr(
-                    "The provider reported a balance or quota issue. Pick a saved model to continue this reply.",
-                    "供应商报告余额或额度问题。请选择一个已保存的模型继续回复。",
-                ),
+                message = when (pending.failureMessage) {
+                    interruptedReplySaved(), rateLimitError(replySaved = true) -> tr(
+                        "Choose a saved model to finish this reply. It will be used for this chat.",
+                        "选择一个已保存的模型接着写。这项更改只影响当前会话。",
+                    )
+                    quotaError(), quotaError(replySaved = true) -> tr(
+                        "The provider reported a balance or quota issue. Pick a saved model to continue this reply.",
+                        "供应商报告余额或额度问题。请选择一个已保存的模型继续回复。",
+                    )
+                    else -> tr(
+                        "This chat’s model was removed. Pick a saved model to use for this chat.",
+                        "此会话的模型已被移除。请选择一个已保存的模型供当前会话使用。",
+                    )
+                },
                 confirm = tr("Use and continue", "使用并继续"),
                 cancel = tr("Cancel", "取消"),
                 enabled = state.canModifyChats,
@@ -2270,6 +2277,11 @@ private fun ColumnScope.ChatPane(
         continueReply = if (interactive && canContinueReply) ({
             focus.clearFocus()
             tavern.send(ReplyAction.Continue)
+        }) else null,
+        switchModelLabel = tr("Switch model and continue", "换模型继续"),
+        switchModel = if (interactive && canContinueReply && state.canContinueWithAnotherModel) ({
+            focus.clearFocus()
+            tavern.changeModelForReply()
         }) else null,
         modifier = Modifier.padding(vertical = 4.dp),
     )

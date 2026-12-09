@@ -98,7 +98,7 @@ If a model reaches its output limit after returning text, the app saves the text
 
 Open **More → Chat settings → Token usage** to see the latest completed reply request and the reported totals for the current chat. Each total adds the counts the provider returned for that field. The dialog shows how many completed requests reported usage, including continuations and regenerations. Recording starts with new replies, and the figures stay on the current device. [OpenAI streaming usage](https://developers.openai.com/cookbook/examples/how_to_stream_completions) · [Claude streaming usage](https://platform.claude.com/docs/en/build-with-claude/streaming) · [Gemini usage metadata](https://aistudio.google.com/api-reference/generate-content#Resource:UsageMetadata)
 
-If the connection drops while a reply is streaming, the app saves the text received so far. Choose **Continue reply** in the interruption message to resume. If the connection drops before the reply starts, use **Generate reply**.
+If the connection drops while a reply is streaming, the app saves the text received so far. Choose **Continue reply** in the interruption message to resume. If the service disconnects or limits requests during a reply and you have another saved model, choose **Switch model and continue**. Confirm a model to continue the saved reply with the same speaker. The new model applies to this chat and your unsent draft stays in the composer. If the connection drops before the reply starts, use **Generate reply**.
 
 If continuing, regenerating, or requesting the next reply fails temporarily, choose **Retry reply** beside the error to repeat that action. The saved reply and your unsent draft stay in the chat.
 

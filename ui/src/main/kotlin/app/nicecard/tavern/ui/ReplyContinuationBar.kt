@@ -2,6 +2,8 @@ package app.nicecard.tavern.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -27,6 +29,8 @@ internal fun ReplyContinuationBar(
     continueLabel: String,
     warning: Boolean,
     continueReply: (() -> Unit)?,
+    switchModelLabel: String,
+    switchModel: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -36,22 +40,38 @@ internal fun ReplyContinuationBar(
         color = if (warning) colors.errorContainer else colors.surfaceVariant,
         contentColor = if (warning) colors.onErrorContainer else colors.onSurfaceVariant,
     ) {
-        BoxWithConstraints {
-            val actionWidth = maxWidth * 0.45f
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    message,
-                    Modifier.weight(1f).padding(vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                if (continueReply != null) TextButton(
-                    onClick = continueReply,
-                    modifier = Modifier.widthIn(max = actionWidth).heightIn(min = 48.dp),
-                ) { Text(continueLabel, textAlign = TextAlign.Center) }
+        val notice: @Composable (Modifier) -> Unit = { modifier ->
+            Text(
+                message,
+                modifier.padding(vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        val padding = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
+        if (switchModel == null) {
+            BoxWithConstraints {
+                val actionWidth = maxWidth * 0.45f
+                Row(padding, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    notice(Modifier.weight(1f))
+                    if (continueReply != null) TextButton(
+                        onClick = continueReply,
+                        modifier = Modifier.widthIn(max = actionWidth).heightIn(min = 48.dp),
+                    ) { Text(continueLabel, textAlign = TextAlign.Center) }
+                }
+            }
+        } else {
+            Column(padding) {
+                notice(Modifier.fillMaxWidth())
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                    if (continueReply != null) TextButton(
+                        onClick = continueReply,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(continueLabel) }
+                    TextButton(
+                        onClick = switchModel,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(switchModelLabel) }
+                }
             }
         }
     }

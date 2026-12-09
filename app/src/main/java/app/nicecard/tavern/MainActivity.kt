@@ -792,8 +792,11 @@ private fun Tavern(
                 title = stringResource(R.string.choose_replacement_model),
                 searchLabels = savedModelSearchLabels(),
                 message = stringResource(
-                    if (pending.failedModel == null) R.string.choose_replacement_model_message
-                    else R.string.choose_model_after_quota,
+                    when (pending.failureMessage) {
+                        R.string.interrupted_reply_saved, R.string.partial_reply_rate -> R.string.choose_model_to_resume_reply
+                        R.string.error_quota, R.string.partial_reply_quota -> R.string.choose_model_after_quota
+                        else -> R.string.choose_replacement_model_message
+                    },
                 ),
                 confirm = stringResource(R.string.use_model_and_continue),
                 cancel = stringResource(R.string.cancel),
@@ -2576,6 +2579,11 @@ private fun ConversationScreen(
                 focus.clearFocus()
                 tavern.send(SendAction.Continue)
             }) else null,
+            switchModelLabel = stringResource(R.string.switch_model_and_continue),
+            switchModel = if (interactive && canContinueReply && state.canContinueWithAnotherModel) ({
+                focus.clearFocus()
+                tavern.changeModelForReply()
+            }) else null,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = if (compactHeight) 4.dp else 8.dp),
         )
         state.error?.takeUnless { it == replyContinuationStatus }?.let { error ->
@@ -2613,7 +2621,7 @@ private fun ConversationScreen(
                                     R.string.generate_next_reply -> tavern.send(SendAction.Next)
                                     R.string.adjust_chat_history -> generationHistoryFirst = true
                                     R.string.generation_settings -> generationHistoryFirst = false
-                                    R.string.change_model_connection -> tavern.changeModelAfterQuota()
+                                    R.string.change_model_connection -> tavern.changeModelForReply()
                                     else -> tavern.repairChatConnection()
                                 }
                             },

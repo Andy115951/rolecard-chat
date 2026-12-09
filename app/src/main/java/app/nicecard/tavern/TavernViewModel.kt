@@ -202,6 +202,15 @@ internal data class TavernState(
     val addingDraftImagesHere: Boolean get() = pendingDraftImages?.chatId?.let { it == active?.conversation?.id } == true
     val canModifyChats: Boolean get() = canSwitchChats && !streaming && !writingBackup && !addingDraftImagesHere
     val hasDraft: Boolean get() = draft.isNotBlank() || draftImages.isNotEmpty()
+    val recoverableModelReply: PendingSend?
+        get() = alternateModelReply?.takeIf {
+            it.chatId == active?.conversation?.id && it.failedModel == connection?.id && it.failureMessage == error
+        }
+    val canContinueWithAnotherModel: Boolean
+        get() = recoverableModelReply?.let { pending ->
+            pending.action == SendAction.Continue && profiles.entries.any { it.id != pending.failedModel }
+        } == true
+
     fun withDraft(id: String, draft: ChatDraft?): TavernState {
         val present = draft?.hasContent == true
         val revised = when {
@@ -2294,7 +2303,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         openConnection(id)
     }
 
-    fun changeModelAfterQuota() = recoverModelConnection(offerSavedModels = true)
+    fun changeModelForReply() = recoverModelConnection(offerSavedModels = true)
 
     fun repairChatConnection() = recoverModelConnection(offerSavedModels = false)
 
@@ -2302,9 +2311,8 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val current = ui.value
         val chat = current.active ?: return
         if (!current.canModifyChats) return
-        val pending = current.alternateModelReply?.takeIf {
-            it.chatId == chat.conversation.id && it.failedModel == current.connection?.id && it.failureMessage == current.error &&
-                it.action.previewAction in chatPreviewActions(chat.messages.map(Message::toTurn), current.draft, current.draftImages)
+        val pending = current.recoverableModelReply?.takeIf {
+            it.action.previewAction in chatPreviewActions(chat.messages.map(Message::toTurn), current.draft, current.draftImages)
         }
         if (offerSavedModels && pending != null && current.profiles.entries.any { it.id != pending.failedModel }) {
             mutable.update { it.copy(modelRecovery = pending) }
@@ -2848,7 +2856,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         val saved = updated
                         val alternateModelReply = when {
                             saved == null -> null
-                            replyError == R.string.partial_reply_quota ->
+                            replyError == R.string.partial_reply_quota ||
+                                replyError == R.string.partial_reply_rate ||
+                                replyError == R.string.interrupted_reply_saved ->
                                 PendingSend(id, SendAction.Continue, null, resumingRound = false)
                             replyError in listOf(R.string.error_quota, R.string.error_auth, R.string.error_endpoint) -> {
                                 if (round != null) pendingRoundResume(saved, unfinished)

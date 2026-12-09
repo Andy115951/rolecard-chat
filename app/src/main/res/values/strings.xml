@@ -727,6 +727,7 @@
     <string name="local_reply_limit_saved">The reply reached the app’s length limit. Text saved up to the limit.</string>
     <string name="output_limited_round_stopped">The reply reached the output limit. Text saved. This round is paused.</string>
     <string name="partial_reply_quota">The service reported a balance or quota issue. Text saved.</string>
+    <string name="switch_model_and_continue">Switch model and continue</string>
     <string name="partial_reply_rate">The service is limiting requests. Text saved. Try again later.</string>
     <string name="interrupted_reply_saved">Connection lost. Text saved.</string>
     <string name="continue_reply">Continue reply</string>
@@ -771,6 +772,7 @@
     <string name="choose_replacement_model">Choose another model</string>
     <string name="choose_replacement_model_message">This chat’s model was removed. Pick a saved model to use for this chat.</string>
     <string name="use_model_and_continue">Use and continue</string>
+    <string name="choose_model_to_resume_reply">Choose a saved model to finish this reply. It will be used for this chat.</string>
     <string name="choose_model_after_quota">The provider reported a balance or quota issue. Pick a saved model to continue this reply.</string>
     <string name="save_continue_reply">Save and continue</string>
     <string name="error_chat_model_save">Couldn’t save this chat’s model.</string>
