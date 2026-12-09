@@ -240,7 +240,7 @@ data class ChatRequestPreview(
     val skippedByLoreBudget: Int = 0,
 )
 
-data class DraftPreviewSource<Chat>(
+data class RequestPreviewSource<Chat>(
     val chat: Chat?,
     val draft: String,
     val images: List<ChatImage>,

@@ -1414,25 +1414,94 @@ class DesktopTavernTest {
 
                 requireNotNull(tavern.open(other.summary.id)).join()
                 tavern.draft(reviewed.draft)
-                assertFalse(tavern.sendPreviewedDraft(reviewed.draftPreviewSource))
+                assertFalse(tavern.sendPreviewedRequest(ChatPreviewAction.Send, reviewed.requestPreviewSource))
 
                 requireNotNull(tavern.open(first.summary.id)).join()
                 val revised = "Read the fictional archive map."
                 tavern.draft(revised)
-                assertFalse(tavern.sendPreviewedDraft(reviewed.draftPreviewSource))
+                assertFalse(tavern.sendPreviewedRequest(ChatPreviewAction.Send, reviewed.requestPreviewSource))
                 assertEquals(0, server.requestCount)
                 assertEquals(revised, tavern.state.value.draft)
 
                 val current = tavern.state.value
                 val preview = tavern.requestPreview(current, ChatPreviewAction.Send)
                 server.enqueue(stream("The fictional map is ready."))
-                assertTrue(tavern.sendPreviewedDraft(current.draftPreviewSource))
+                assertTrue(tavern.sendPreviewedRequest(ChatPreviewAction.Send, current.requestPreviewSource))
                 val request = JSONObject(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
                 val messages = request.getJSONArray("messages")
                 assertEquals(preview.messages.map(ChatTurn::content), List(messages.length()) { messages.getJSONObject(it).getString("content") })
                 withTimeout(5_000) { tavern.state.first { it.partial == null && it.active?.backup?.turns?.size == 2 } }
                 assertEquals(1, server.requestCount)
                 assertTrue(store.open(other.summary.id).backup.turns.isEmpty())
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun runsTheReviewedReplyActionWithoutSendingTheDraft() = runBlocking<Unit> {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val draft = "An unsent fictional question about the courtyard."
+        val question = ChatTurn("user", "Where is the fictional atlas?")
+        val original = ChatTurn("assistant", "The atlas is beside the lamp.")
+        val actions = listOf(ChatPreviewAction.Retry, ChatPreviewAction.Next, ChatPreviewAction.Regenerate, ChatPreviewAction.Continue)
+        try {
+            MockWebServer().use { server ->
+                val connection = ModelConnection(server.url("/v1"), "fixture-review-model", "synthetic-test-key")
+                val tavern = DesktopTavern(scope, store, TestConnections(connection))
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                for (action in actions) {
+                    val waiting = action == ChatPreviewAction.Retry
+                    val history = if (waiting) listOf(question) else listOf(question, original)
+                    val chat = store.create(ChatBackup(null, history))
+                    requireNotNull(tavern.open(chat.summary.id)).join()
+                    tavern.draft(draft)
+
+                    val stale = tavern.state.value
+                    assertEquals(action, tavern.requestPreview(stale, action).action)
+                    val instruction = "Write in short sentences."
+                    tavern.changeReplyInstructions(instruction) {}
+                    val snapshot = withTimeout(5_000) {
+                        tavern.state.first { !it.busy && it.active?.backup?.replyInstructions == instruction }
+                    }
+                    val completedRequests = server.requestCount
+                    assertFalse(tavern.sendPreviewedRequest(action, stale.requestPreviewSource))
+                    val unavailable = if (waiting) ChatPreviewAction.Continue else ChatPreviewAction.Retry
+                    assertFalse(tavern.sendPreviewedRequest(unavailable, snapshot.requestPreviewSource))
+                    assertEquals(completedRequests, server.requestCount)
+
+                    val preview = tavern.requestPreview(snapshot, action)
+                    assertTrue(preview.messages.none { it.content.contains(draft) })
+                    val answer = "The lamp has a paper shade."
+                    server.enqueue(stream(answer))
+                    assertTrue(tavern.sendPreviewedRequest(action, snapshot.requestPreviewSource))
+                    val payload = JSONObject(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
+                    val messages = payload.getJSONArray("messages")
+                    assertEquals(connection.model, payload.getString("model"))
+                    assertEquals(preview.messages.map { it.role to it.content }, List(messages.length()) {
+                        val turn = messages.getJSONObject(it)
+                        turn.getString("role") to turn.getString("content")
+                    })
+
+                    val finished = withTimeout(5_000) {
+                        tavern.state.first { it.partial == null && it.active?.backup?.turns?.last()?.content?.endsWith(answer) == true }
+                    }
+                    assertEquals(draft, finished.draft)
+                    val saved = store.open(chat.summary.id).backup
+                    assertEquals(listOf(question), saved.turns.filter { it.role == "user" })
+                    when (action) {
+                        ChatPreviewAction.Continue -> {
+                            assertTrue(saved.turns.last().content.startsWith(original.content))
+                            assertEquals(original.content, saved.alternatives[1]?.first())
+                        }
+                        ChatPreviewAction.Regenerate -> assertEquals(listOf(original.content, answer), saved.alternatives[1])
+                        ChatPreviewAction.Next -> assertEquals(history, saved.turns.dropLast(1))
+                        else -> assertEquals(answer, saved.turns.last().content)
+                    }
+                }
+                assertEquals(actions.size, server.requestCount)
             }
         } finally {
             scope.cancel()

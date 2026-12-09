@@ -2857,14 +2857,15 @@ private fun ColumnScope.ChatPane(
             unavailable = tr("Couldn’t prepare this request preview.", "无法准备此请求预览。"),
             close = tr("Close", "关闭"),
             send = tr("Send", "发送"),
+            keepsDraft = tr("Your unsent draft stays in the composer.", "未发送的草稿会留在输入框里。"),
         ),
         actions = previewActions,
         visible = !managingMessageContext,
-        source = state.draftPreviewSource,
+        source = state.requestPreviewSource,
         load = { tavern.requestPreview(state, it) },
         close = { requestPreviewOpen = false },
-        sendDraft = if (!interactive || state.modelRecovery != null) null else ({
-            if (tavern.sendPreviewedDraft(state.draftPreviewSource)) requestPreviewOpen = false
+        submit = if (!interactive || state.modelRecovery != null) null else ({ action, source ->
+            if (tavern.sendPreviewedRequest(action, source)) requestPreviewOpen = false
         }),
         adjustHistory = {
             requestPreviewOpen = false

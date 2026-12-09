@@ -305,6 +305,7 @@
     <string name="token_usage_close">关闭</string>
     <string name="request_preview">请求预览</string>
     <string name="preview_send_draft">发送草稿</string>
+    <string name="preview_keeps_draft">未发送的草稿会留在输入框里。</string>
     <string name="preview_unavailable">无法准备此请求预览。</string>
     <string name="preview_role_system">系统</string>
     <string name="preview_role_user">用户</string>

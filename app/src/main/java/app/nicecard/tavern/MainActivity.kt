@@ -3143,14 +3143,15 @@ private fun ConversationScreen(
             unavailable = stringResource(R.string.preview_unavailable),
             close = stringResource(R.string.preview_close),
             send = stringResource(R.string.send),
+            keepsDraft = stringResource(R.string.preview_keeps_draft),
         ),
         actions = previewActions,
         visible = !managingMessageContext,
-        source = state.draftPreviewSource,
+        source = state.requestPreviewSource,
         load = { tavern.requestPreview(state, it) },
         close = { requestPreviewOpen = false },
-        sendDraft = if (!interactive || state.modelRecovery != null) null else ({
-            if (tavern.sendPreviewedDraft(state.draftPreviewSource)) requestPreviewOpen = false
+        submit = if (!interactive || state.modelRecovery != null) null else ({ action, source ->
+            if (tavern.sendPreviewedRequest(action, source)) requestPreviewOpen = false
         }),
         adjustHistory = {
             requestPreviewOpen = false

@@ -23,7 +23,7 @@ import app.nicecard.tavern.LoreReplyActivation
 import app.nicecard.tavern.ChatPreviewAction
 import app.nicecard.tavern.chatPreviewActions
 import app.nicecard.tavern.ChatRequestPreview
-import app.nicecard.tavern.DraftPreviewSource
+import app.nicecard.tavern.RequestPreviewSource
 import app.nicecard.tavern.ChatDraft
 import app.nicecard.tavern.withDraftForExport
 import app.nicecard.tavern.ChatArchiveMove
@@ -286,8 +286,8 @@ internal data class DesktopState(
     val usingPreferredSpeaker: Boolean get() = temporaryReplySnapshot == null && active?.preferredReplySnapshot != null
     val modelOverride: String? get() = active?.modelOverride
     val connection: ModelConnection? get() = profiles.forChat(modelOverride)
-    val draftPreviewSource: DraftPreviewSource<DesktopSession>
-        get() = DraftPreviewSource(active, draft, draftImages, temporaryReplySnapshot, connection)
+    val requestPreviewSource: RequestPreviewSource<DesktopSession>
+        get() = RequestPreviewSource(active, draft, draftImages, temporaryReplySnapshot, connection)
     val configurationProfile: ModelConnection? get() = if (configurationChatId == null) profiles.active else connection ?: profiles.active
 }
 
@@ -1900,15 +1900,13 @@ internal class DesktopTavern(
             onSaved()
         }
 
-    fun send(action: ReplyAction = ReplyAction.Send) = send(action, null)
+    fun send(action: ReplyAction = ReplyAction.Send) {
+        send(action, null)
+    }
 
-    fun sendPreviewedDraft(source: DraftPreviewSource<DesktopSession>): Boolean {
-        val current = state.value
-        if (preparingToClose || current.active == null || !current.canModifyChats || !current.hasDraft ||
-            current.configuring || current.modelRecovery != null || current.draftPreviewSource != source
-        ) return false
-        send(ReplyAction.Send)
-        return true
+    fun sendPreviewedRequest(action: ChatPreviewAction, source: RequestPreviewSource<DesktopSession>): Boolean {
+        val requested = ReplyAction.entries.firstOrNull { it.previewAction == action } ?: return false
+        return send(requested, null, reviewed = source)
     }
 
     fun retryFailedReply() {
@@ -1920,16 +1918,22 @@ internal class DesktopTavern(
             storage.save(chat, chat.backup.copy(replyRoundOrder = keys))
         }
 
-    private fun send(action: ReplyAction, round: List<ReplyRoundSpeaker>?, resumingRound: Boolean = false) {
+    private fun send(
+        action: ReplyAction,
+        round: List<ReplyRoundSpeaker>?,
+        resumingRound: Boolean = false,
+        reviewed: RequestPreviewSource<DesktopSession>? = null,
+    ): Boolean {
         val before = state.value
-        var session = before.active ?: return
-        if (preparingToClose || !before.canModifyChats || before.modelRecovery != null) return
+        var session = before.active ?: return false
+        if (preparingToClose || !before.canModifyChats || before.modelRecovery != null) return false
+        if (reviewed != null && (before.configuring || before.requestPreviewSource != reviewed)) return false
         val turns = session.backup.turns
         val message = before.draft.trim()
         val addWithoutReply = action == ReplyAction.AddWithoutReply
         val commitsDraft = action == ReplyAction.Send || addWithoutReply
-        if (commitsDraft && !before.hasDraft) return
-        if (!commitsDraft && action.previewAction !in chatPreviewActions(turns, "")) return
+        if (commitsDraft && !before.hasDraft) return false
+        if (!commitsDraft && action.previewAction !in chatPreviewActions(turns, "")) return false
         val replacesReply = action == ReplyAction.Regenerate || action == ReplyAction.Continue
         val previousText = if (action == ReplyAction.Continue) turns.last().content else null
         val connection = before.connection
@@ -1943,7 +1947,7 @@ internal class DesktopTavern(
                 before.modelOverride != null || round != null -> openConfiguration(session.summary.id, pending)
                 else -> openConfiguration(null, pending)
             }
-            return
+            return true
         }
 
         val nextSnapshot = action.previewAction?.takeIf {
@@ -2228,6 +2232,7 @@ internal class DesktopTavern(
                 }
             }
         }
+        return true
     }
 
     fun stop() { request?.cancel(ReplyStopped()) }

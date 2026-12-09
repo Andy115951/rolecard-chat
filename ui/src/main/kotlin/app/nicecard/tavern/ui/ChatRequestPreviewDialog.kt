@@ -35,7 +35,7 @@ import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.ChatPreviewAction
 import app.nicecard.tavern.ChatImage
 import app.nicecard.tavern.ChatRequestPreview
-import app.nicecard.tavern.DraftPreviewSource
+import app.nicecard.tavern.RequestPreviewSource
 import app.nicecard.tavern.LoreActivation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -62,17 +62,18 @@ internal data class ChatRequestPreviewLabels(
     val unavailable: String,
     val close: String,
     val send: String,
+    val keepsDraft: String,
 )
 
 @Composable
-internal fun ChatRequestPreviewDialog(
+internal fun <Chat> ChatRequestPreviewDialog(
     labels: ChatRequestPreviewLabels,
     actions: List<ChatPreviewAction>,
     visible: Boolean,
-    source: DraftPreviewSource<*>,
+    source: RequestPreviewSource<Chat>,
     load: suspend (ChatPreviewAction) -> ChatRequestPreview,
     close: () -> Unit,
-    sendDraft: (() -> Unit)?,
+    submit: ((ChatPreviewAction, RequestPreviewSource<Chat>) -> Unit)?,
     adjustHistory: () -> Unit,
     manageContext: (() -> Unit)?,
     imagePreview: @Composable (ChatImage) -> Unit,
@@ -95,7 +96,7 @@ internal fun ChatRequestPreviewDialog(
         }
     }
     val data = preview?.getOrNull()
-    val send = sendDraft.takeIf { selected == ChatPreviewAction.Send }
+    val keepsDraft = selected != ChatPreviewAction.Send && (source.draft.isNotBlank() || source.images.isNotEmpty())
     val closeButton: @Composable () -> Unit = {
         TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.close) }
     }
@@ -108,7 +109,16 @@ internal fun ChatRequestPreviewDialog(
             key(selected) {
                 var worldInfoExpanded by remember { mutableStateOf(false) }
                 LazyColumn(Modifier.heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    item { PreviewActionPicker(actions, selected, labels.action) { selection = it } }
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            PreviewActionPicker(actions, selected, labels.action) { selection = it }
+                            if (keepsDraft) Text(
+                                labels.keepsDraft,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
                     if (data == null) {
                         item {
                             if (preview == null) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -187,12 +197,16 @@ internal fun ChatRequestPreviewDialog(
             }
         },
         confirmButton = {
-            if (send == null) closeButton()
-            else Button(onClick = send, enabled = data != null, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(labels.send)
+            if (submit == null) closeButton()
+            else Button(
+                onClick = { submit(selected, source) },
+                enabled = data?.action == selected,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(if (selected == ChatPreviewAction.Send) labels.send else labels.action(selected))
             }
         },
-        dismissButton = closeButton.takeIf { send != null },
+        dismissButton = closeButton.takeIf { submit != null },
     )
 }
 

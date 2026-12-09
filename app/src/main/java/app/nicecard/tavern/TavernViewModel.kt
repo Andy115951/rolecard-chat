@@ -236,8 +236,8 @@ internal data class TavernState(
     val usingPreferredSpeaker: Boolean get() = temporaryReplySnapshot == null && active?.preferredReplySnapshot != null
     val modelOverride: String? get() = active?.conversation?.modelOverride
     val connection: ModelConnection? get() = profiles.forChat(modelOverride)
-    val draftPreviewSource: DraftPreviewSource<ActiveChat>
-        get() = DraftPreviewSource(active, draft, draftImages, temporaryReplySnapshot, connection)
+    val requestPreviewSource: RequestPreviewSource<ActiveChat>
+        get() = RequestPreviewSource(active, draft, draftImages, temporaryReplySnapshot, connection)
     val configurationProfile: ModelConnection? get() = if (connectionChatId == null) profiles.active else connection ?: profiles.active
 }
 
@@ -2442,15 +2442,13 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             onSaved()
         }
 
-    fun send(action: SendAction) = send(action, null)
+    fun send(action: SendAction) {
+        send(action, null)
+    }
 
-    fun sendPreviewedDraft(source: DraftPreviewSource<ActiveChat>): Boolean {
-        val current = ui.value
-        if (current.active == null || !current.canModifyChats || !current.hasDraft || current.showConnection ||
-            current.modelRecovery != null || current.draftPreviewSource != source
-        ) return false
-        send(SendAction.Send)
-        return true
+    fun sendPreviewedRequest(action: ChatPreviewAction, source: RequestPreviewSource<ActiveChat>): Boolean {
+        val requested = SendAction.entries.firstOrNull { it.previewAction == action } ?: return false
+        return send(requested, null, reviewed = source)
     }
 
     fun retryFailedReply() {
@@ -2464,17 +2462,23 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         return chat.copy(conversation = chat.conversation.copy(replyRoundOrder = encoded))
     }
 
-    private fun send(action: SendAction, round: List<ReplyRoundSpeaker>?, resumingRound: Boolean = false) {
+    private fun send(
+        action: SendAction,
+        round: List<ReplyRoundSpeaker>?,
+        resumingRound: Boolean = false,
+        reviewed: RequestPreviewSource<ActiveChat>? = null,
+    ): Boolean {
         val state = ui.value
-        val active = state.active ?: return
-        if (!state.canModifyChats || state.modelRecovery != null) return
+        val active = state.active ?: return false
+        if (!state.canModifyChats || state.modelRecovery != null) return false
+        if (reviewed != null && (state.showConnection || state.requestPreviewSource != reviewed)) return false
         val draft = state.draft.trim()
         val addWithoutReply = action == SendAction.AddWithoutReply
         val commitsDraft = action == SendAction.Send || addWithoutReply
-        if (commitsDraft && !state.hasDraft) return
-        if (!commitsDraft && action.previewAction !in chatPreviewActions(active.messages.map(Message::toTurn), "")) return
+        if (commitsDraft && !state.hasDraft) return false
+        if (!commitsDraft && action.previewAction !in chatPreviewActions(active.messages.map(Message::toTurn), "")) return false
         val replacedReply = when (action) {
-            SendAction.Regenerate, SendAction.Continue -> active.latestReply ?: return
+            SendAction.Regenerate, SendAction.Continue -> active.latestReply ?: return false
             else -> null
         }
         val previousText = if (action == SendAction.Continue) requireNotNull(replacedReply).content else null
@@ -2489,7 +2493,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 state.modelOverride != null || round != null -> openConnection(active.conversation.id, pending)
                 else -> openConnection(null, pending)
             }
-            return
+            return true
         }
 
         val nextSnapshot = action.previewAction?.takeIf {
@@ -2769,6 +2773,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 }
             }
         }
+        return true
     }
 
     private suspend fun refreshConversations() {
