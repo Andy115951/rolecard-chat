@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -67,6 +68,26 @@ fun ConversationSearchField(
             { TextButton(onClick = { onQueryChange("") }, enabled = enabled) { Text(clearLabel) } }
         },
     )
+}
+
+@Composable
+internal fun <Key : Any> rememberChatsWithReadingPositions(
+    ids: Set<Key>,
+    activeId: Key?,
+    activeHasPosition: Boolean,
+    load: suspend (Set<Key>) -> Set<Key>,
+): Set<Key> {
+    val saved by produceState(emptySet<Key>(), ids, activeId) {
+        value = load(ids)
+    }
+    return remember(saved, activeId, activeHasPosition) {
+        when {
+            activeId == null -> saved
+            activeHasPosition && activeId !in saved -> saved + activeId
+            !activeHasPosition && activeId in saved -> saved - activeId
+            else -> saved
+        }
+    }
 }
 
 @Composable

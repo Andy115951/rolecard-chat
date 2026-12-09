@@ -1363,6 +1363,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         storage.findConversationMessages(ids, term)
     }
 
+    suspend fun chatsWithReadingPositions(ids: Set<String>): Set<String> = withContext(Dispatchers.IO) {
+        ids.filterTo(mutableSetOf()) { id -> storage.loadReadingPosition(id) != null }
+    }
+
     suspend fun findConversationMessageMatches(id: String, term: String) = withContext(Dispatchers.IO) {
         storage.findConversationMessageMatches(id, term)
     }

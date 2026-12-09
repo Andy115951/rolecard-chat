@@ -273,6 +273,7 @@ import app.nicecard.tavern.ui.MoveToChatGroupDialog
 import app.nicecard.tavern.ui.ConversationSearchField
 import app.nicecard.tavern.ui.ConversationSearchMatchesDialog
 import app.nicecard.tavern.ui.ConversationSearchScopePicker
+import app.nicecard.tavern.ui.rememberChatsWithReadingPositions
 import app.nicecard.tavern.ui.ConfirmRemovalDialog
 import app.nicecard.tavern.ui.ConnectionRemovalLabels
 import app.nicecard.tavern.ui.RemoveSavedConnection
@@ -528,6 +529,11 @@ private fun TavernWindow(
     var searchScope by remember { mutableStateOf(ConversationSearchScope.All) }
     var archivedOnly by remember { mutableStateOf(false) }
     var draftsOnly by remember { mutableStateOf(false) }
+    var readingOnly by remember { mutableStateOf(false) }
+    val readingIds = remember(state.sessions) { state.sessions.mapTo(mutableSetOf(), SessionSummary::id) }
+    val readingChats = rememberChatsWithReadingPositions(
+        readingIds, state.active?.summary?.id, state.active?.validReadingPosition != null, tavern::chatsWithReadingPositions,
+    )
     var matchesChatId by remember { mutableStateOf<UUID?>(null) }
     val term = search.trim()
     val searching = term.isNotEmpty()
@@ -536,8 +542,9 @@ private fun TavernWindow(
             state.sessions, archivedOnly, searching, SessionSummary::isArchived, SessionSummary::isPinned,
         ).filter { matchesConversationGroup(it.chatGroup, selectedGroup) }
     }
-    val conversations = remember(scopedChats, draftsOnly, state.draftChats) {
-        if (draftsOnly) scopedChats.filter { it.id in state.draftChats } else scopedChats
+    val conversations = remember(scopedChats, draftsOnly, state.draftChats, readingOnly, readingChats) {
+        if (!draftsOnly && !readingOnly) scopedChats
+        else scopedChats.filter { (!draftsOnly || it.id in state.draftChats) && (!readingOnly || it.id in readingChats) }
     }
     val ids = remember(conversations) { conversations.map { it.id } }
     val results = conversationMessageMatches(searchScope.messageQuery(term), ids, conversations, tavern::findConversationMessages)
@@ -545,8 +552,8 @@ private fun TavernWindow(
     val matching = remember(conversations, messageMatches, term, searchScope) {
         conversations.filter { searchScope.matches(sessionTitle(it), term, it.id in messageMatches) }
     }
-    val filtering = searching || selectedGroup != null || draftsOnly
-    val conversationList = key(term, searchScope, archivedOnly, selectedGroup, draftsOnly) { rememberLazyListState() }
+    val filtering = searching || selectedGroup != null || draftsOnly || readingOnly
+    val conversationList = key(term, searchScope, archivedOnly, selectedGroup, draftsOnly, readingOnly) { rememberLazyListState() }
     var showCreateCharacter by remember { mutableStateOf(false) }
     var restoredChatsOpen by remember { mutableStateOf(false) }
     val restoredChats = remember(state.sessions, state.lastRestoredChatIds) {
@@ -934,6 +941,12 @@ private fun TavernWindow(
                             label = { Text(tr("Has draft", "有草稿")) },
                             enabled = state.canSwitchChats,
                         )
+                        if (readingOnly || scopedChats.any { it.id in readingChats }) FilterChip(
+                            selected = readingOnly,
+                            onClick = { readingOnly = !readingOnly },
+                            label = { Text(tr("Resume reading", "继续阅读")) },
+                            enabled = state.canSwitchChats,
+                        )
                     }
                     LazyColumn(
                         Modifier.weight(1f),
@@ -946,6 +959,8 @@ private fun TavernWindow(
                         }
                         if (state.sessions.isNotEmpty() && matching.isEmpty() && results?.isSuccess == true) item {
                             val message = when {
+                                readingOnly && conversations.isEmpty() ->
+                                    tr("No chats with saved reading positions in this view.", "当前没有保存阅读位置的会话。")
                                 draftsOnly && conversations.isEmpty() -> tr("No chats with drafts in this view.", "当前没有带草稿的会话。")
                                 selectedGroup != null && !searching -> tr("No chats for this filter.", "当前分组筛选下没有会话。")
                                 conversations.isNotEmpty() || selectedGroup != null ->
@@ -987,6 +1002,11 @@ private fun TavernWindow(
                                             Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             if (session.id in state.draftChats) Text(
                                                 tr("Has draft", "有草稿"),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                            if (!readingOnly && session.id in readingChats) Text(
+                                                tr("Reading position saved", "有阅读进度"),
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = MaterialTheme.colorScheme.primary,
                                             )

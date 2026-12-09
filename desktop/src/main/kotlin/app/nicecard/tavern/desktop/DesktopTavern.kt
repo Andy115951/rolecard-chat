@@ -489,6 +489,11 @@ internal class DesktopTavern(
         storage.findConversationMessages(ids, term)
     }
 
+    suspend fun chatsWithReadingPositions(ids: Set<UUID>): Set<UUID> {
+        readingPositionWrite?.join()
+        return withContext(Dispatchers.IO) { storage.chatsWithReadingPositions(ids) }
+    }
+
     suspend fun findConversationMessageMatches(id: UUID, term: String) = withContext(Dispatchers.IO) {
         storage.findConversationMessageMatches(id, term)
     }

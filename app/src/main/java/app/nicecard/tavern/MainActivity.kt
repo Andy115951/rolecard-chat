@@ -259,6 +259,7 @@ import app.nicecard.tavern.ui.MoveToChatGroupDialog
 import app.nicecard.tavern.ui.ConversationSearchField
 import app.nicecard.tavern.ui.ConversationSearchMatchesDialog
 import app.nicecard.tavern.ui.ConversationSearchScopePicker
+import app.nicecard.tavern.ui.rememberChatsWithReadingPositions
 import app.nicecard.tavern.ui.ConfirmRemovalDialog
 import app.nicecard.tavern.ui.ConnectionRemovalLabels
 import app.nicecard.tavern.ui.RemoveSavedConnection
@@ -546,6 +547,11 @@ private fun Tavern(
     var searchScope by rememberSaveable { mutableStateOf(ConversationSearchScope.All) }
     var archivedOnly by rememberSaveable { mutableStateOf(false) }
     var draftsOnly by rememberSaveable { mutableStateOf(false) }
+    var readingOnly by rememberSaveable { mutableStateOf(false) }
+    val readingIds = remember(state.conversations) { state.conversations.mapTo(mutableSetOf(), Conversation::id) }
+    val readingChats = rememberChatsWithReadingPositions(
+        readingIds, state.active?.conversation?.id, state.active?.readingPosition != null, tavern::chatsWithReadingPositions,
+    )
     var groupFilter by rememberSaveable { mutableStateOf<String?>(null) }
     val groups = remember(state.conversations) { conversationGroupNames(state.conversations.map(Conversation::chatGroup)) }
     val selectedGroup = groupFilter?.takeIf { it.isEmpty() || groups.any { group -> matchesConversationGroup(group, it) } }
@@ -559,12 +565,13 @@ private fun Tavern(
             state.conversations, archivedOnly, searching, Conversation::isArchived, Conversation::isPinned,
         ).filter { matchesConversationGroup(it.chatGroup, selectedGroup) }
     }
-    val conversations = remember(scopedChats, draftsOnly, state.draftChats) {
-        if (draftsOnly) scopedChats.filter { it.id in state.draftChats } else scopedChats
+    val conversations = remember(scopedChats, draftsOnly, state.draftChats, readingOnly, readingChats) {
+        if (!draftsOnly && !readingOnly) scopedChats
+        else scopedChats.filter { (!draftsOnly || it.id in state.draftChats) && (!readingOnly || it.id in readingChats) }
     }
     val ids = remember(conversations) { conversations.map { it.id } }
     val results = conversationMessageMatches(searchScope.messageQuery(term), ids, conversations, tavern::findConversationMessages)
-    val conversationList = key(term, searchScope, archivedOnly, selectedGroup, draftsOnly) { rememberLazyListState() }
+    val conversationList = key(term, searchScope, archivedOnly, selectedGroup, draftsOnly, readingOnly) { rememberLazyListState() }
     var showCreateCharacter by rememberSaveable { mutableStateOf(false) }
     var restoredChatsOpen by rememberSaveable { mutableStateOf(false) }
     val restoredChats = remember(state.conversations, state.lastRestoredChatIds) {
@@ -786,6 +793,9 @@ private fun Tavern(
                 { groupFilter = it },
                 draftsOnly,
                 { draftsOnly = it },
+                readingOnly,
+                { readingOnly = it },
+                readingChats,
                 { showCreateCharacter = true },
                 pickCard = { picker.launch(cardTypes) },
                 pickHistory = { pickHistory() },
@@ -1207,6 +1217,9 @@ private fun HomeScreen(
     changeGroupFilter: (String?) -> Unit,
     draftsOnly: Boolean,
     changeDraftFilter: (Boolean) -> Unit,
+    readingOnly: Boolean,
+    changeReadingFilter: (Boolean) -> Unit,
+    readingChats: Set<String>,
     createCharacter: () -> Unit,
     pickCard: () -> Unit,
     pickHistory: () -> Unit,
@@ -1255,7 +1268,7 @@ private fun HomeScreen(
     val matching = remember(conversations, messageMatches, term, searchScope, fallback) {
         conversations.filter { searchScope.matches(it.title.ifBlank { fallback }, term, it.id in messageMatches) }
     }
-    val filtering = searching || selectedGroup != null || draftsOnly
+    val filtering = searching || selectedGroup != null || draftsOnly || readingOnly
     val canBatchArchive = results?.isSuccess == true && matching.any { it.isArchived == archivedOnly }
     val moreActions: @Composable () -> Unit = {
         ConversationOverflowMenu(
@@ -1452,6 +1465,12 @@ private fun HomeScreen(
                             label = { Text(stringResource(R.string.chats_with_drafts)) },
                             enabled = state.canSwitchChats,
                         )
+                        if (readingOnly || scopedChats.any { it.id in readingChats }) FilterChip(
+                            selected = readingOnly,
+                            onClick = { changeReadingFilter(!readingOnly) },
+                            label = { Text(stringResource(R.string.chats_to_resume)) },
+                            enabled = state.canSwitchChats,
+                        )
                     }
                 }
                 if (results == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
@@ -1460,6 +1479,7 @@ private fun HomeScreen(
                 }
                 if (matching.isEmpty() && results?.isSuccess == true) item {
                     val emptyText = when {
+                        readingOnly && conversations.isEmpty() -> R.string.no_chats_to_resume
                         draftsOnly && conversations.isEmpty() -> R.string.no_chats_with_drafts
                         selectedGroup != null && !searching -> R.string.no_chats_for_group
                         conversations.isNotEmpty() || selectedGroup != null -> R.string.no_matching_chats
@@ -1502,6 +1522,11 @@ private fun HomeScreen(
                                     Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     if (recent.id in state.draftChats) Text(
                                         stringResource(R.string.chats_with_drafts),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    if (!readingOnly && recent.id in readingChats) Text(
+                                        stringResource(R.string.chat_has_reading_position),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.primary,
                                     )
