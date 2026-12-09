@@ -12,8 +12,8 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
 import okhttp3.Callback
@@ -256,43 +256,45 @@ class ModelClient(
         collectUsage: Boolean,
         keepReplyChars: Int? = null,
     ): Flow<ReplyUpdate> = flow {
-        // Serializing the history and inline images can be expensive on the UI thread.
         val protocol = config.protocol
         val effective = generation.copy(
             temperature = generation.temperature.takeIf { protocol == ModelProtocol.OpenAI },
             deepSeekThinking = generation.deepSeekThinking.takeIf { config.supportsDeepSeekThinking } ?: DeepSeekThinking.Default,
             advancedSampling = generation.advancedSampling.takeIf { protocol == ModelProtocol.OpenAI } ?: AdvancedSampling(),
         )
-        val data = when (protocol) {
-            ModelProtocol.Claude -> claudeRequest(config, turns, effective.maxOutputTokens)
-            ModelProtocol.Gemini -> geminiRequest(turns, effective.maxOutputTokens)
-            ModelProtocol.OpenAI -> JSONObject()
-                .put("model", config.model)
-                .put("stream", config.streamReplies)
-                .put("messages", requestMessages(turns))
-                .apply {
-                    if (config.streamReplies && collectUsage && config.address.isHttps &&
-                        config.address.host == "api.openai.com" && config.address.port == 443
-                    ) {
-                        put("stream_options", JSONObject().put("include_usage", true))
+        // Serializing the history and inline images can be expensive on the UI thread.
+        val (request, hasImages) = withContext(Dispatchers.Default) {
+            val data = when (protocol) {
+                ModelProtocol.Claude -> claudeRequest(config, turns, effective.maxOutputTokens)
+                ModelProtocol.Gemini -> geminiRequest(turns, effective.maxOutputTokens)
+                ModelProtocol.OpenAI -> JSONObject()
+                    .put("model", config.model)
+                    .put("stream", config.streamReplies)
+                    .put("messages", requestMessages(turns))
+                    .apply {
+                        if (config.streamReplies && collectUsage && config.address.isHttps &&
+                            config.address.host == "api.openai.com" && config.address.port == 443
+                        ) {
+                            put("stream_options", JSONObject().put("include_usage", true))
+                        }
+                        effective.deepSeekThinking.storedId?.let { put("thinking", JSONObject().put("type", it)) }
+                        effective.temperature?.let { put("temperature", it) }
+                        val sampling = effective.advancedSampling
+                        put("top_p", sampling.topP)
+                        put("frequency_penalty", sampling.frequencyPenalty)
+                        put("presence_penalty", sampling.presencePenalty)
+                        effective.maxOutputTokens?.let { limit ->
+                            val key = if (config.address.host == "api.openai.com") "max_completion_tokens" else "max_tokens"
+                            put(key, limit)
+                        }
                     }
-                    effective.deepSeekThinking.storedId?.let { put("thinking", JSONObject().put("type", it)) }
-                    effective.temperature?.let { put("temperature", it) }
-                    val sampling = effective.advancedSampling
-                    put("top_p", sampling.topP)
-                    put("frequency_penalty", sampling.frequencyPenalty)
-                    put("presence_penalty", sampling.presencePenalty)
-                    effective.maxOutputTokens?.let { limit ->
-                        val key = if (config.address.host == "api.openai.com") "max_completion_tokens" else "max_tokens"
-                        put(key, limit)
-                    }
-                }
+            }
+            val prepared = Request.Builder().url(config.chatUrl)
+                .authenticateModel(protocol, config.apiKey)
+                .header("Accept", if (config.streamReplies) "text/event-stream" else "application/json")
+                .post(data.toString().toRequestBody("application/json".toMediaType())).build()
+            prepared to turns.any { it.images.isNotEmpty() }
         }
-        val request = Request.Builder().url(config.chatUrl)
-            .authenticateModel(protocol, config.apiKey)
-            .header("Accept", if (config.streamReplies) "text/event-stream" else "application/json")
-            .post(data.toString().toRequestBody("application/json".toMediaType())).build()
-        val hasImages = turns.any { it.images.isNotEmpty() }
         currentCoroutineContext().ensureActive()
         val replies = execute<ReplyUpdate>(request, waitForFullReply = !config.streamReplies) { response, emit ->
             if (protocol == ModelProtocol.Gemini && !response.isSuccessful) {
@@ -320,8 +322,9 @@ class ModelClient(
                 ModelProtocol.OpenAI -> readReply(source, json, rejectTruncation, collectUsage, publish)
             }
         }.buffer(Channel.UNLIMITED)
+        // Drain the callback channel before reporting its error so chat can save every received delta.
         emitAll(replies)
-    }.flowOn(Dispatchers.Default)
+    }
 
     private fun requestMessages(turns: List<ChatTurn>): JSONArray =
         JSONArray(modelRequestTurns(turns).map { JSONObject().put("role", it.role).put("content", openAiContent(it)) })

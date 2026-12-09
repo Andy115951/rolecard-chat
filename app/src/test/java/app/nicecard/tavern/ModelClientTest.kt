@@ -2,6 +2,8 @@ package app.nicecard.tavern
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -87,6 +89,31 @@ class ModelClientTest {
                     assertEquals(preset.name, listOf(ReplyUpdate.Text(text.take(12))), kept)
                 }
             }
+        }
+    }
+
+    @Test
+    fun queuedDeltasReachASlowChatCollectorBeforeTheInterruptionError() = runBlocking<Unit> {
+        MockWebServer().use { server ->
+            val chunks = listOf("The fictional ", "archive ", "is open.")
+            val events = chunks.joinToString("") { chunk ->
+                """data: {"choices":[{"delta":{"content":${JSONObject.quote(chunk)}}}]}""" + "\n\n"
+            }
+            val config = ModelConnection(server.url("/v1"), "fixture-model", "")
+            val turns = listOf(ChatTurn("user", "Describe the fictional archive."))
+            val received = mutableListOf<ReplyUpdate>()
+            server.enqueue(MockResponse().addHeader("Content-Type", "text/event-stream").setBody(events))
+            val failure = runCatching {
+                withTimeout(5_000) {
+                    ModelClient().replyUpdates(config, turns).collect { update ->
+                        if (received.isEmpty()) delay(100)
+                        received += update
+                    }
+                }
+            }.exceptionOrNull() as ModelError
+            assertEquals("stream", failure.reason)
+            assertTrue(failure.canSavePartialReply)
+            assertEquals(chunks.map { ReplyUpdate.Text(it) }, received)
         }
     }
 
