@@ -215,6 +215,9 @@
     <string name="saved_world_book_saved">World book saved.</string>
     <string name="saved_world_book_imported">Saved as %1$s.</string>
     <string name="saved_world_book_already_saved">Already saved as %1$s.</string>
+    <string name="saved_world_books_import_summary">Added %1$d · Already saved %2$d · Skipped %3$d</string>
+    <string name="saved_world_books_import_skipped">Skipped files: %1$s</string>
+    <string name="saved_world_books_import_full">Some books did not fit in the library.</string>
     <string name="error_import_saved_world_book">Couldn’t import this world book. Check that the library has room and the World Info JSON is at most 512 KB.</string>
     <string name="saved_world_book_replace">Replace saved copy</string>
     <string name="saved_world_book_save_hint">Save a copy for use in other chats.</string>

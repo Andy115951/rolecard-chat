@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -33,13 +34,47 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
-import app.nicecard.tavern.ImportedWorldBook
+import app.nicecard.tavern.WorldBookImportResult
 import app.nicecard.tavern.MAX_ADDITIONAL_WORLD_BOOKS
 import app.nicecard.tavern.MAX_CONVERSATION_TITLE_LENGTH
 import app.nicecard.tavern.SavedWorldBook
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.cleanConversationTitle
 import kotlinx.coroutines.CancellationException
+
+internal data class WorldBookImportLabels(
+    val imported: @Composable (String) -> String,
+    val alreadySaved: @Composable (String) -> String,
+    val summary: @Composable (Int, Int, Int) -> String,
+    val skippedFiles: @Composable (String) -> String,
+    val libraryFull: String,
+)
+
+@Composable
+internal fun WorldBookImportFeedback(
+    result: WorldBookImportResult,
+    labels: WorldBookImportLabels,
+    limited: String,
+) {
+    val single = result.imported.singleOrNull()?.takeIf { result.skipped.isEmpty() }
+    val added = result.imported.count { it.added }
+    val names = result.skipped.asSequence().mapNotNull { it.filename }.take(3).joinToString()
+    Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+        Text(
+            if (single != null) {
+                if (single.added) labels.imported(single.book.name) else labels.alreadySaved(single.book.name)
+            } else labels.summary(added, result.imported.size - added, result.skipped.size),
+        )
+        if (names.isNotEmpty()) Text(
+            labels.skippedFiles(names),
+            style = MaterialTheme.typography.bodySmall,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (result.skipped.any { it.libraryFull }) Text(labels.libraryFull, style = MaterialTheme.typography.bodySmall)
+        if (result.imported.any { it.limited }) Text(limited, style = MaterialTheme.typography.bodySmall)
+    }
+}
 
 internal data class SavedWorldBookLabels(
     val title: String,
@@ -49,8 +84,7 @@ internal data class SavedWorldBookLabels(
     val saveCurrent: String,
     val name: String,
     val saved: String,
-    val imported: @Composable (String) -> String,
-    val alreadySaved: @Composable (String) -> String,
+    val importResult: WorldBookImportLabels,
     val replaceSaved: String,
     val saveHint: String,
     val apply: String,
@@ -79,7 +113,7 @@ internal data class SavedWorldBookControls(
     val apply: ((SavedWorldBook, Boolean, () -> Unit) -> Unit)? = null,
     val attach: ((SavedWorldBook, () -> Unit) -> Unit)? = null,
     val startChat: ((SavedWorldBook, () -> Unit) -> Unit)? = null,
-    val importPicker: (@Composable ((ImportedWorldBook) -> Unit) -> (() -> Unit))? = null,
+    val importPicker: (@Composable ((WorldBookImportResult) -> Unit) -> (() -> Unit))? = null,
 )
 
 @Composable
@@ -102,13 +136,10 @@ internal fun SavedWorldBookDialog(
     var removing by rememberSaveable { mutableStateOf(false) }
     var refreshingAttachment by rememberSaveable { mutableStateOf(false) }
     var saved by rememberSaveable { mutableStateOf(false) }
-    var importedName by rememberSaveable { mutableStateOf<String?>(null) }
-    var importedNew by rememberSaveable { mutableStateOf(false) }
-    var importedLimited by rememberSaveable { mutableStateOf(false) }
+    var importResult by remember { mutableStateOf<WorldBookImportResult?>(null) }
     val pickImport = controls.importPicker?.invoke { imported ->
-        importedName = imported.book.name
-        importedNew = imported.added
-        importedLimited = imported.limited
+        importResult = imported
+        saved = false
         search = ""
         revision++
     }
@@ -207,36 +238,36 @@ internal fun SavedWorldBookDialog(
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) { Text(text.removeSaved) }
                     }
-                    else -> {
-                        if (books.isNotEmpty() || search.isNotEmpty()) {
+                    else -> LazyColumn(
+                        Modifier.fillMaxWidth().heightIn(max = 340.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (books.isNotEmpty() || search.isNotEmpty()) item {
                             ConversationSearchField(search, { search = it }, text.search, labels.clear)
                         }
-                        if (saved) Text(text.saved, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                        if (!busy && controls.error == null) importedName?.let { name ->
-                            Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-                                Text(if (importedNew) text.imported(name) else text.alreadySaved(name))
-                                if (importedLimited) Text(labels.limited, style = MaterialTheme.typography.bodySmall)
-                            }
+                        if (saved) item {
+                            Text(text.saved, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                        }
+                        if (!busy && controls.error == null) importResult?.let { result ->
+                            item { WorldBookImportFeedback(result, text.importResult, labels.limited) }
                         }
                         when {
-                            books.isEmpty() -> Text(text.empty)
-                            matches.isEmpty() -> Text(text.noMatches)
-                            else -> LazyColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp)) {
-                                items(matches, key = { it.name }) { book ->
-                                    DropdownMenuItem(
-                                        text = {
-                                            Column {
-                                                Text(book.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                                if (book.defaultForNewChats) {
-                                                    Text(text.defaultBook, style = MaterialTheme.typography.bodySmall)
-                                                }
+                            books.isEmpty() -> item { Text(text.empty) }
+                            matches.isEmpty() -> item { Text(text.noMatches) }
+                            else -> items(matches, key = { it.name }) { book ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text(book.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            if (book.defaultForNewChats) {
+                                                Text(text.defaultBook, style = MaterialTheme.typography.bodySmall)
                                             }
-                                        },
-                                        onClick = { selectedName = book.name; saved = false },
-                                        enabled = !busy,
-                                        modifier = Modifier.heightIn(min = 48.dp),
-                                    )
-                                }
+                                        }
+                                    },
+                                    onClick = { selectedName = book.name; saved = false },
+                                    enabled = !busy,
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                )
                             }
                         }
                     }

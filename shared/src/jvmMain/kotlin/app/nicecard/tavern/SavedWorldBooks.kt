@@ -1,5 +1,7 @@
 package app.nicecard.tavern
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import org.json.JSONObject
 import java.io.InputStream
 import java.nio.file.Path
@@ -26,16 +28,23 @@ data class ImportedWorldBook(
     val book: SavedWorldBook,
     val added: Boolean,
     val limited: Boolean,
+)
+
+data class SkippedWorldBook(val filename: String?, val libraryFull: Boolean = false)
+
+data class WorldBookImportResult(
+    val imported: List<ImportedWorldBook>,
+    val skipped: List<SkippedWorldBook>,
     val books: List<SavedWorldBook>,
 )
 
+private fun SavedWorldBook.toJson() = JSONObject().put("name", name).put("document", document).apply {
+    if (defaultForNewChats) put("defaultForNewChats", true)
+}
+
 internal fun encodeSavedWorldBooks(snapshot: SavedListSnapshot<SavedWorldBook>): ByteArray {
     require(snapshot.entries.size <= MAX_SAVED_WORLD_BOOKS && snapshot.entries.count { it.defaultForNewChats } <= 1)
-    return snapshot.encode("books", MAX_SAVED_WORLD_BOOK_BYTES) {
-        JSONObject().put("name", it.name).put("document", it.document).apply {
-            if (it.defaultForNewChats) put("defaultForNewChats", true)
-        }
-    }
+    return snapshot.encode("books", MAX_SAVED_WORLD_BOOK_BYTES, SavedWorldBook::toJson)
 }
 
 internal fun readSavedWorldBooks(source: InputStream): SavedListSnapshot<SavedWorldBook> {
@@ -81,20 +90,56 @@ class SavedWorldBooks(path: Path, restoredFolders: () -> List<Path> = { emptyLis
             if (previous == book) books else listOf(book) + books.filterNot { it == previous }
         }
 
-    fun importSillyTavern(source: InputStream, filename: String?): ImportedWorldBook {
-        val world = WorldInfo.read(source.readBounded(WorldInfo.MAX_FILE_BYTES), filename.orEmpty().substringBeforeLast('.'))
-        val imported = SavedWorldBook(world.name, world.original.decodeToString(throwOnInvalidSequence = true))
-        var resolved = imported
-        var added = false
+    suspend fun <T> importSillyTavern(
+        files: List<T>,
+        filename: (T) -> String?,
+        open: (T) -> InputStream,
+    ): WorldBookImportResult {
+        val context = currentCoroutineContext()
+        val imported = mutableListOf<ImportedWorldBook>()
+        val skipped = mutableListOf<SkippedWorldBook>()
         val books = store.update { current ->
-            val merged = mergeNamedCopies(
-                current, listOf(imported), SavedWorldBook::name, SavedWorldBook::document,
-                onResolved = { _, saved -> resolved = saved },
-            ) { book, name -> book.copy(name = name) }
-            added = merged.size > current.size
-            if (added) listOf(resolved) + current else current
+            val accepted = current.toMutableList()
+            // Reserve space for the revision and JSON separators alongside the individual entries.
+            val envelope = encodeSavedWorldBooks(SavedListSnapshot(emptyList(), Long.MAX_VALUE)).size
+            var payloadBytes = current.sumOf { it.toJson().toString().encodeToByteArray().size }
+            for (file in files) {
+                context.ensureActive()
+                var name: String? = null
+                val world = try {
+                    name = filename(file)
+                    open(file).use {
+                        WorldInfo.read(it.readBounded(WorldInfo.MAX_FILE_BYTES), name.orEmpty().substringBeforeLast('.'))
+                    }
+                } catch (failure: Exception) {
+                    if (failure is CancellationException) throw failure
+                    skipped += SkippedWorldBook(name)
+                    continue
+                }
+                val candidate = SavedWorldBook(world.name, world.original.decodeToString(throwOnInvalidSequence = true))
+                var resolved = candidate
+                val merged = mergeNamedCopies(
+                    accepted, listOf(candidate), SavedWorldBook::name, SavedWorldBook::document,
+                    onResolved = { _, saved -> resolved = saved },
+                ) { book, revised -> book.copy(name = revised) }
+                val added = merged.size > accepted.size
+                if (added) {
+                    val newBytes = resolved.toJson().toString().encodeToByteArray().size
+                    if (accepted.size >= MAX_SAVED_WORLD_BOOKS ||
+                        envelope + payloadBytes + newBytes + accepted.size > MAX_SAVED_WORLD_BOOK_BYTES
+                    ) {
+                        skipped += SkippedWorldBook(name, libraryFull = true)
+                        continue
+                    }
+                    accepted.add(0, resolved)
+                    payloadBytes += newBytes
+                }
+                imported += ImportedWorldBook(resolved, added, world.limited)
+            }
+            context.ensureActive()
+            accepted.toList()
         }
-        return ImportedWorldBook(resolved, added, world.limited, books)
+        return WorldBookImportResult(imported.toList(), skipped.toList(), books)
     }
 
     fun remove(book: SavedWorldBook): List<SavedWorldBook> = store.update {

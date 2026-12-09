@@ -36,7 +36,7 @@ import app.nicecard.tavern.ChatImageCapacityExceeded
 import app.nicecard.tavern.ChatReadingPosition
 import app.nicecard.tavern.ChatImportResult
 import app.nicecard.tavern.ChatImports
-import app.nicecard.tavern.ImportedWorldBook
+import app.nicecard.tavern.WorldBookImportResult
 import app.nicecard.tavern.PreparedSillyTavernBackup
 import app.nicecard.tavern.SillyTavernBackup
 import app.nicecard.tavern.ChatLibrary
@@ -687,9 +687,9 @@ internal class DesktopTavern(
         }
     }
 
-    fun importSavedWorldBook(path: Path, onImported: (ImportedWorldBook) -> Unit) = work(savedWorldBookImportError()) {
+    fun importSavedWorldBooks(files: List<Path>, onImported: (WorldBookImportResult) -> Unit) = work(savedWorldBookImportError()) {
         val imported = withContext(Dispatchers.IO) {
-            Files.newInputStream(path).use { storage.savedWorldBooks.importSillyTavern(it, path.fileName.toString()) }
+            storage.savedWorldBooks.importSillyTavern(files, { it.fileName?.toString() }, { Files.newInputStream(it) })
         }
         updateSavedWorldBooks(imported.books)
         onImported(imported)

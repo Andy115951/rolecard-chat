@@ -108,7 +108,7 @@ import app.nicecard.tavern.LoreActivation
 import app.nicecard.tavern.ConnectionInputError
 import app.nicecard.tavern.ConnectionTest
 import app.nicecard.tavern.HistoryLength
-import app.nicecard.tavern.ImportedWorldBook
+import app.nicecard.tavern.WorldBookImportResult
 import app.nicecard.tavern.DeepSeekThinking
 import app.nicecard.tavern.CharacterNote
 import app.nicecard.tavern.LoreRole
@@ -324,6 +324,7 @@ import app.nicecard.tavern.LoreTrialExclusion
 import app.nicecard.tavern.ui.SavedWorldBookControls
 import app.nicecard.tavern.ui.SavedWorldBookDialog
 import app.nicecard.tavern.ui.SavedWorldBookLabels
+import app.nicecard.tavern.ui.WorldBookImportLabels
 import app.nicecard.tavern.ui.EmbeddedWorldInfoControls
 import app.nicecard.tavern.ui.EmbeddedWorldInfoLabels
 import app.nicecard.tavern.ui.WorldInfoEntryLabels
@@ -4070,8 +4071,7 @@ private fun NewChatOpeningSettings(
         loadBooks = tavern::loadSavedWorldBooks,
         bookImporter = OpeningBookImporter(
             label = worldLabels.importFile,
-            imported = worldLabels.savedBooks.imported,
-            existing = worldLabels.savedBooks.alreadySaved,
+            labels = worldLabels.savedBooks.importResult,
             limited = worldLabels.limited,
             error = state.feedback?.takeIf { it == savedWorldBookImportError() },
             picker = { savedWorldBookImportPicker(tavern, it) },
@@ -4090,11 +4090,23 @@ private fun NewChatOpeningSettings(
     )
 }
 
-private fun savedWorldBookImportPicker(tavern: DesktopTavern, imported: (ImportedWorldBook) -> Unit): () -> Unit = {
-    chooseFile(
+private fun worldBookImportLabels() = WorldBookImportLabels(
+    imported = { tr("Saved as $it.", "已保存为「$it」。") },
+    alreadySaved = { tr("Already saved as $it.", "这本书已保存为「$it」。") },
+    summary = { added, existing, skipped ->
+        tr("Added $added · Already saved $existing · Skipped $skipped", "新增 $added 本 · 已有 $existing 本 · 跳过 $skipped 份")
+    },
+    skippedFiles = { tr("Skipped files: $it", "跳过的文件：$it") },
+    libraryFull = tr("Some books did not fit in the library.", "世界书库空间不足，部分文件未保存。"),
+)
+
+private fun savedWorldBookImportPicker(tavern: DesktopTavern, imported: (WorldBookImportResult) -> Unit): () -> Unit = {
+    val files = choosePaths(
         tr("Import world info", "导入世界书"),
         FileNameExtensionFilter(tr("World info (JSON)", "世界书（JSON）"), "json"),
-    )?.let { tavern.importSavedWorldBook(it, imported) }
+        multiple = true,
+    )
+    if (files.isNotEmpty()) tavern.importSavedWorldBooks(files, imported)
 }
 
 @Composable
@@ -4449,8 +4461,7 @@ private fun worldInfoLabels() = WorldInfoLabels(
         saveCurrent = tr("Save this book", "保存当前世界书"),
         name = tr("Book name", "世界书名称"),
         saved = tr("World book saved.", "世界书已保存。"),
-        imported = { tr("Saved as $it.", "已保存为「$it」。") },
-        alreadySaved = { tr("Already saved as $it.", "这本书已保存为「$it」。") },
+        importResult = worldBookImportLabels(),
         replaceSaved = tr("Replace saved copy", "替换已保存的副本"),
         saveHint = tr("Save a copy for use in other chats.", "保存一份副本，供其他会话使用。"),
         apply = tr("Use in this chat", "用于此会话"),

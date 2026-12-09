@@ -74,6 +74,7 @@ import app.nicecard.tavern.LocalBackupResult
 import app.nicecard.tavern.LocalBackups
 import app.nicecard.tavern.UserRole
 import app.nicecard.tavern.WorldInfo
+import app.nicecard.tavern.SavedWorldBook
 import app.nicecard.tavern.LoreActivation
 import app.nicecard.tavern.WorldInfoEntryDetails
 import app.nicecard.tavern.WorldInfoSettings
@@ -732,6 +733,10 @@ class DesktopTavernTest {
             temperature = 0.45, maxOutputTokens = 750, advancedSampling = AdvancedSampling(topP = 0.9),
         ))
         val worldBookFile = Files.write(root.resolve("Atlas.json"), atlas.original)
+        val harborBook = WorldInfo.create("Fictional harbor").withEntry(null, WorldInfoEntryDetails(
+            "White tower", listOf("quay"), "A white tower watches the fictional quay.", true, false,
+        ))
+        val harborFile = Files.write(root.resolve("Harbor.json"), harborBook.original)
         store.savedGenerationPresets.save(preset)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
@@ -746,10 +751,13 @@ class DesktopTavernTest {
                 val character = tavern.listCharacters().single()
                 val savedPreset = tavern.loadGenerationPresets().single()
                 requireNotNull(tavern.newChatWithCharacter(character, showSetup = true)).join()
-                requireNotNull(tavern.importSavedWorldBook(worldBookFile) {}).join()
-                val book = tavern.loadSavedWorldBooks().single()
+                var books = emptyList<SavedWorldBook>()
+                requireNotNull(tavern.importSavedWorldBooks(listOf(worldBookFile, harborFile)) { result ->
+                    books = result.imported.map { it.book }
+                }).join()
+                assertEquals(listOf("Atlas", "Harbor"), books.map { it.name })
                 val selected = OpeningChatSettings(
-                    model.storageKey, savedPreset.settings, listOf(OpeningWorldBook.Saved(book)), savedPreset.name,
+                    model.storageKey, savedPreset.settings, books.map { OpeningWorldBook.Saved(it) }, savedPreset.name,
                 )
 
                 tavern.chooseOpeningSettings(selected)
@@ -757,7 +765,7 @@ class DesktopTavernTest {
                 assertEquals(source.summary.id, tavern.state.value.active?.summary?.id)
                 assertEquals("Keep the source draft.", tavern.state.value.draft)
                 assertEquals(1, store.list().size)
-                assertEquals(listOf(book), tavern.loadSavedWorldBooks())
+                assertEquals(books.toSet(), tavern.loadSavedWorldBooks().toSet())
                 assertEquals(0, server.requestCount)
 
                 requireNotNull(tavern.newChatWithCharacter(character, showSetup = true)).join()
@@ -771,6 +779,7 @@ class DesktopTavernTest {
                 assertEquals(preset.settings, opened.backup.generationSettings)
                 assertEquals("Atlas", opened.backup.worldInfo?.name)
                 assertArrayEquals(atlas.original, opened.backup.worldInfo?.original)
+                assertArrayEquals(harborBook.original, opened.backup.additionalWorldBooks.single().original)
                 assertTrue(opened.backup.turns.isEmpty())
                 assertEquals(default.id, tavern.state.value.profiles.active?.id)
                 assertEquals(GenerationSettings(), tavern.state.value.newChatGeneration)
@@ -787,9 +796,9 @@ class DesktopTavernTest {
                 assertFalse(request.has("frequency_penalty"))
                 assertFalse(request.has("presence_penalty"))
                 assertEquals(750, request.getInt("max_tokens"))
-                assertTrue(request.getJSONArray("messages").getJSONObject(0).getString("content").contains(
-                    "The fictional quay has a green lamp.",
-                ))
+                val prompt = request.getJSONArray("messages").getJSONObject(0).getString("content")
+                assertTrue(prompt.contains("The fictional quay has a green lamp."))
+                assertTrue(prompt.contains("A white tower watches the fictional quay."))
                 assertNull(store.open(source.summary.id).backup.worldInfo)
             }
         } finally {
@@ -2593,7 +2602,7 @@ class DesktopTavernTest {
     }
 
     @Test
-    fun importsStandaloneWorldBooksWithoutReplacingTheDefaultOrDuplicatingANumberedCopy() {
+    fun importsStandaloneWorldBooksWithoutReplacingTheDefaultOrDuplicatingANumberedCopy() = runBlocking<Unit> {
         val directory = temporary.newFolder().toPath()
         val books = DesktopStorage(directory).savedWorldBooks
         val original = WorldInfo.create("Fictional coast")
@@ -2603,24 +2612,45 @@ class DesktopTavernTest {
         val fixture = """{
             "entries":{"0":{"key":["beacon"],"comment":"Fictional beacon","content":"A fictional beacon on the hill."}}
         }""".trimIndent().encodeToByteArray()
-        val imported = books.importSillyTavern(fixture.inputStream(), "Atlas.json")
-        assertTrue(imported.added)
-        assertFalse(imported.limited)
-        assertEquals("Atlas (2)", imported.book.name)
-        assertEquals("ATLAS", imported.books.single { it.defaultForNewChats }.name)
-        assertArrayEquals(original.original, imported.books.single { it.defaultForNewChats }.open().original)
+        val other = WorldInfo.create("Fictional harbor").original
+        val files = listOf(
+            "Atlas.json" to fixture,
+            "Invalid.json" to "{}".encodeToByteArray(),
+            "Oversized.json" to ByteArray(WorldInfo.MAX_FILE_BYTES + 1),
+            "Harbor.json" to other,
+            "Atlas.json" to fixture,
+        )
+        val batch = books.importSillyTavern(files, { it.first }, { it.second.inputStream() })
+        assertEquals(listOf("Atlas (2)", "Harbor", "Atlas (2)"), batch.imported.map { it.book.name })
+        assertEquals(listOf(true, true, false), batch.imported.map { it.added })
+        assertTrue(batch.imported.none { it.limited })
+        assertEquals(listOf("Invalid.json", "Oversized.json"), batch.skipped.map { it.filename })
+        assertTrue(batch.skipped.none { it.libraryFull })
+        assertEquals("ATLAS", batch.books.single { it.defaultForNewChats }.name)
+        assertArrayEquals(original.original, batch.books.single { it.defaultForNewChats }.open().original)
 
         val reopened = DesktopStorage(directory).savedWorldBooks
-        val repeated = reopened.importSillyTavern(fixture.inputStream(), "Atlas.json")
-        assertFalse(repeated.added)
-        assertEquals(imported.book, repeated.book)
-        assertEquals(imported.books, repeated.books)
-        assertEquals("Fictional beacon", repeated.book.open().entries.single().details.title)
+        val repeated = reopened.importSillyTavern(files, { it.first }, { it.second.inputStream() })
+        assertTrue(repeated.imported.none { it.added })
+        assertEquals(batch.books, repeated.books)
+        assertEquals("Fictional beacon", repeated.imported.first().book.open().entries.single().details.title)
+        assertEquals(batch.books, reopened.load())
+    }
 
-        assertThrows(org.json.JSONException::class.java) {
-            reopened.importSillyTavern("{}".byteInputStream(), "Atlas.json")
-        }
-        assertEquals(imported.books, reopened.load())
+    @Test
+    fun savesTheBooksThatFitAndReusesDuplicatesEvenWhenTheWorldBookLibraryIsFull() = runBlocking<Unit> {
+        val books = DesktopStorage(temporary.newFolder().toPath()).savedWorldBooks
+        val book = WorldInfo.create("Fictional chart").original
+        val files = (1..129).map { "Fictional chart $it.json" } + "Fictional chart 1.json"
+        val batch = books.importSillyTavern(files, { it }, { book.inputStream() })
+
+        assertEquals(128, batch.imported.count { it.added })
+        assertEquals(128, batch.books.size)
+        assertEquals("Fictional chart 129.json", batch.skipped.single().filename)
+        assertTrue(batch.skipped.single().libraryFull)
+        assertEquals("Fictional chart 1", batch.imported.last().book.name)
+        assertFalse(batch.imported.last().added)
+        assertEquals(batch.books, books.load())
     }
 
     @Test

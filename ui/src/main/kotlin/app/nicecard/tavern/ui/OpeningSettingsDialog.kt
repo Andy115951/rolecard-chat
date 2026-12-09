@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.ConnectionProfiles
 import app.nicecard.tavern.GenerationPreset
-import app.nicecard.tavern.ImportedWorldBook
+import app.nicecard.tavern.WorldBookImportResult
 import app.nicecard.tavern.MAX_ADDITIONAL_WORLD_BOOKS
 import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.OpeningChatSettings
@@ -78,11 +78,10 @@ internal data class OpeningSettingsLabels(
 
 internal data class OpeningBookImporter(
     val label: String,
-    val imported: @Composable (String) -> String,
-    val existing: @Composable (String) -> String,
+    val labels: WorldBookImportLabels,
     val limited: String,
     val error: String?,
-    val picker: @Composable ((ImportedWorldBook) -> Unit) -> (() -> Unit),
+    val picker: @Composable ((WorldBookImportResult) -> Unit) -> (() -> Unit),
 )
 
 internal data class OpeningSettingsEdit(
@@ -275,7 +274,7 @@ private fun OpeningWorldBookPicker(
 ) {
     val result by loadOpeningChoices(load)
     var keys by rememberSaveable { mutableStateOf(current.books.map(OpeningWorldBook::key).toTypedArray()) }
-    var imported by remember { mutableStateOf<ImportedWorldBook?>(null) }
+    var imported by remember { mutableStateOf<WorldBookImportResult?>(null) }
     var searchRevision by rememberSaveable { mutableIntStateOf(0) }
     var testing by rememberSaveable { mutableStateOf(false) }
     val pickerState = rememberSaveableStateHolder()
@@ -289,8 +288,14 @@ private fun OpeningWorldBookPicker(
         keys.size < limit && selected.none { it.name.equals(book.name, ignoreCase = true) }
 
     val pickImport = importer.picker { result ->
-        val book = OpeningWorldBook.Saved(result.book)
-        if (canSelect(book)) keys = keys + book.key
+        val selection = selected.toMutableList()
+        for (entry in result.imported) {
+            if (selection.size == limit) break
+            if (selection.none { it.name.equals(entry.book.name, ignoreCase = true) }) {
+                selection += OpeningWorldBook.Saved(entry.book)
+            }
+        }
+        keys = selection.map(OpeningWorldBook::key).toTypedArray()
         imported = result
         searchRevision++
     }
@@ -333,7 +338,7 @@ private fun OpeningWorldBookPicker(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(
                         onClick = pickImport,
-                        enabled = enabled && selectionReady && keys.size < limit,
+                        enabled = enabled && selectionReady,
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(importer.label) }
                     if (trialControls != null) TextButton(
@@ -346,10 +351,7 @@ private fun OpeningWorldBookPicker(
                 if (error != null) {
                     Text(error, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
                 } else if (enabled) imported?.let {
-                    Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-                        Text(if (it.added) importer.imported(it.book.name) else importer.existing(it.book.name))
-                        if (it.limited) Text(importer.limited, style = MaterialTheme.typography.bodySmall)
-                    }
+                    WorldBookImportFeedback(it, importer.labels, importer.limited)
                 }
             },
         )

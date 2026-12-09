@@ -284,6 +284,7 @@ import app.nicecard.tavern.ui.WorldInfoDialog
 import app.nicecard.tavern.ui.SavedWorldBookControls
 import app.nicecard.tavern.ui.SavedWorldBookDialog
 import app.nicecard.tavern.ui.SavedWorldBookLabels
+import app.nicecard.tavern.ui.WorldBookImportLabels
 import app.nicecard.tavern.ui.EmbeddedWorldInfoControls
 import app.nicecard.tavern.ui.EmbeddedWorldInfoLabels
 import app.nicecard.tavern.ui.WorldInfoEntryLabels
@@ -4006,8 +4007,7 @@ private fun worldInfoLabels(): WorldInfoLabels {
             saveCurrent = stringResource(R.string.saved_world_book_save_current),
             name = stringResource(R.string.saved_world_book_name),
             saved = stringResource(R.string.saved_world_book_saved),
-            imported = { stringResource(R.string.saved_world_book_imported, it) },
-            alreadySaved = { stringResource(R.string.saved_world_book_already_saved, it) },
+            importResult = worldBookImportLabels(),
             replaceSaved = stringResource(R.string.saved_world_book_replace),
             saveHint = stringResource(R.string.saved_world_book_save_hint),
             apply = stringResource(R.string.saved_world_book_apply),
@@ -4706,8 +4706,7 @@ private fun NewChatOpeningSettings(
         loadBooks = tavern::loadSavedWorldBooks,
         bookImporter = OpeningBookImporter(
             label = stringResource(R.string.world_info_import),
-            imported = { stringResource(R.string.saved_world_book_imported, it) },
-            existing = { stringResource(R.string.saved_world_book_already_saved, it) },
+            labels = worldBookImportLabels(),
             limited = stringResource(R.string.world_info_limited),
             error = state.error?.takeIf { it == R.string.error_import_saved_world_book }?.let { stringResource(it) },
             picker = { savedWorldBookImportPicker(tavern, it) },
@@ -4727,9 +4726,18 @@ private fun NewChatOpeningSettings(
 }
 
 @Composable
-private fun savedWorldBookImportPicker(tavern: TavernViewModel, imported: (ImportedWorldBook) -> Unit): () -> Unit {
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) tavern.importSavedWorldBook(uri, imported)
+private fun worldBookImportLabels() = WorldBookImportLabels(
+    imported = { stringResource(R.string.saved_world_book_imported, it) },
+    alreadySaved = { stringResource(R.string.saved_world_book_already_saved, it) },
+    summary = { added, existing, skipped -> stringResource(R.string.saved_world_books_import_summary, added, existing, skipped) },
+    skippedFiles = { stringResource(R.string.saved_world_books_import_skipped, it) },
+    libraryFull = stringResource(R.string.saved_world_books_import_full),
+)
+
+@Composable
+private fun savedWorldBookImportPicker(tavern: TavernViewModel, imported: (WorldBookImportResult) -> Unit): () -> Unit {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) tavern.importSavedWorldBooks(uris, imported)
     }
     return { picker.launch(arrayOf("*/*")) }
 }
