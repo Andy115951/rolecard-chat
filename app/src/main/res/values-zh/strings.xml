@@ -738,6 +738,8 @@
     <string name="connection_model_options">模型选项</string>
     <string name="model_provider">供应商</string>
     <string name="saved_connections">已保存的模型</string>
+    <string name="search_saved_models">搜索已保存的模型</string>
+    <string name="no_matching_saved_models">没有匹配项。试试模型 ID、供应商名称或服务地址。</string>
     <string name="remove_connection">移除已保存的模型</string>
     <string name="confirm_remove_connection">移除此模型？</string>
     <string name="remove_model_no_key">此模型将从已保存的连接中移除。</string>

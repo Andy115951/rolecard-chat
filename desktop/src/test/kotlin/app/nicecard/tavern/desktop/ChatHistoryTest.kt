@@ -29,6 +29,7 @@ import app.nicecard.tavern.ui.ChatHeaderIdentity
 import app.nicecard.tavern.ui.ChatHistory
 import app.nicecard.tavern.ui.ChatMarkdownCache
 import app.nicecard.tavern.ui.ChatModelLabels
+import app.nicecard.tavern.ui.SavedModelSearchLabels
 import app.nicecard.tavern.ui.ChatModelPicker
 import app.nicecard.tavern.ui.DraftEditorLabels
 import app.nicecard.tavern.ui.StreamingMessageText
@@ -71,6 +72,7 @@ class ChatHistoryTest {
                             profiles = ConnectionProfiles(),
                             modelOverride = null,
                             labels = ChatModelLabels("Model connection", "Chat model", "Use default", "Current", "Unavailable"),
+                            searchLabels = SavedModelSearchLabels("Saved models", "Search saved models", "Clear", "No matches", "Close"),
                             enabled = true, connectionName = { it.model }, select = {},
                             openSettings = {}, openChatSettings = {}, modifier = pickerModifier,
                         )

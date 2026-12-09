@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
@@ -26,49 +27,151 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.ConnectionProfiles
 import app.nicecard.tavern.ConnectionId
 import app.nicecard.tavern.ModelConnection
 
+internal data class SavedModelSearchLabels(
+    val title: String,
+    val field: String,
+    val clear: String,
+    val noMatches: String,
+    val close: String,
+)
+
+private const val SEARCHABLE_MODEL_COUNT = 5
+
+private data class NamedModel(val connection: ModelConnection, val provider: String)
+
 @Composable
-fun SavedConnections(
+private fun matchingSavedModels(
+    models: List<ModelConnection>,
+    query: String,
+    connectionName: @Composable (ModelConnection) -> String,
+): List<NamedModel> {
+    val search = query.trim()
+    return models.mapNotNull { profile ->
+        val provider = connectionName(profile)
+        if (profile.model.contains(search, ignoreCase = true) ||
+            provider.contains(search, ignoreCase = true) ||
+            profile.address.toString().contains(search, ignoreCase = true)
+        ) NamedModel(profile, provider) else null
+    }
+}
+
+@Composable
+private fun SavedModelMenu(
+    open: Boolean,
+    models: List<ModelConnection>,
+    enabled: Boolean,
+    searchLabels: SavedModelSearchLabels,
+    connectionName: @Composable (ModelConnection) -> String,
+    close: () -> Unit,
+    select: (ModelConnection) -> Unit,
+    currentLabel: String = "",
+    selected: ConnectionId? = null,
+    followDefault: (@Composable () -> Unit)? = null,
+    settings: (@Composable () -> Unit)? = null,
+) {
+    fun pick(profile: ModelConnection) {
+        close()
+        select(profile)
+    }
+
+    if (models.size < SEARCHABLE_MODEL_COUNT) {
+        DropdownMenu(expanded = open, onDismissRequest = close) {
+            followDefault?.invoke()
+            for (profile in models) {
+                ModelChoice(enabled, profile.id == selected, currentLabel, { pick(profile) }) {
+                    ModelMenuText(connectionName(profile), profile.model)
+                }
+            }
+            if (settings != null) {
+                HorizontalDivider()
+                settings()
+            }
+        }
+    } else if (open) {
+        var query by rememberSaveable { mutableStateOf("") }
+        val matches = matchingSavedModels(models, query, connectionName)
+        AlertDialog(
+            onDismissRequest = close,
+            modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(0.92f),
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            title = { Text(searchLabels.title) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val focus = LocalFocusManager.current
+                    ConversationSearchField(
+                        query, { query = it }, searchLabels.field, searchLabels.clear,
+                        enabled = enabled,
+                        onSearch = { focus.clearFocus() },
+                    )
+                    followDefault?.invoke()
+                    key(query.trim()) {
+                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 324.dp).weight(1f, fill = false).selectableGroup()) {
+                            if (matches.isEmpty()) item {
+                                Text(
+                                    searchLabels.noMatches,
+                                    modifier = Modifier.padding(vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            items(matches, key = { it.connection.storageKey }) { (profile, provider) ->
+                                ModelChoice(enabled, profile.id == selected, currentLabel, { pick(profile) }) {
+                                    ModelMenuText(profile.model, provider)
+                                }
+                            }
+                        }
+                    }
+                    if (settings != null) {
+                        HorizontalDivider()
+                        settings()
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text(searchLabels.close) }
+            },
+        )
+    }
+}
+
+@Composable
+internal fun SavedConnections(
     profiles: ConnectionProfiles,
-    label: String,
+    searchLabels: SavedModelSearchLabels,
     enabled: Boolean,
     connectionName: @Composable (ModelConnection) -> String,
     select: (ModelConnection) -> Unit,
 ) {
     if (profiles.entries.isEmpty()) return
-    var open by remember { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf(false) }
     Box {
         TextButton(
             onClick = { open = true },
             enabled = enabled,
             modifier = Modifier.heightIn(min = 48.dp),
-        ) { Text(label) }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            for (profile in profiles.entries) {
-                DropdownMenuItem(
-                    text = { ModelMenuText(connectionName(profile), profile.model) },
-                    enabled = enabled,
-                    onClick = { open = false; select(profile) },
-                )
-            }
-        }
+        ) { Text(searchLabels.title) }
+        SavedModelMenu(open, profiles.entries, enabled, searchLabels, connectionName, { open = false }, select)
     }
 }
 
@@ -79,6 +182,7 @@ internal fun DefaultModelPicker(
     settings: String,
     current: String,
     defaultLabel: String,
+    searchLabels: SavedModelSearchLabels,
     enabled: Boolean,
     connectionName: @Composable (ModelConnection) -> String,
     select: (ConnectionId) -> Unit,
@@ -86,7 +190,7 @@ internal fun DefaultModelPicker(
     modifier: Modifier = Modifier,
 ) {
     val active = profiles.active
-    var open by remember { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf(false) }
     Box(modifier) {
         TextButton(
             onClick = { if (active == null) openSettings() else open = true },
@@ -113,22 +217,20 @@ internal fun DefaultModelPicker(
                 ExposedDropdownMenuDefaults.TrailingIcon(expanded = open)
             }
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            for (profile in profiles.entries) {
-                ModelChoice(
+        SavedModelMenu(
+            open, profiles.entries, enabled, searchLabels, connectionName,
+            close = { open = false },
+            select = { select(it.id) },
+            currentLabel = current,
+            selected = active?.id,
+            settings = {
+                DropdownMenuItem(
+                    text = { Text(settings) },
                     enabled = enabled,
-                    selected = active?.id == profile.id,
-                    currentLabel = current,
-                    choose = { open = false; select(profile.id) },
-                ) { ModelMenuText(connectionName(profile), profile.model) }
-            }
-            HorizontalDivider()
-            DropdownMenuItem(
-                text = { Text(settings) },
-                enabled = enabled,
-                onClick = { open = false; openSettings() },
-            )
-        }
+                    onClick = { open = false; openSettings() },
+                )
+            },
+        )
     }
 }
 
@@ -176,6 +278,7 @@ internal fun ChatModelPicker(
     profiles: ConnectionProfiles,
     modelOverride: String?,
     labels: ChatModelLabels,
+    searchLabels: SavedModelSearchLabels,
     enabled: Boolean,
     connectionName: @Composable (ModelConnection) -> String,
     select: (ConnectionId?) -> Unit,
@@ -186,12 +289,7 @@ internal fun ChatModelPicker(
     val canChoose = profiles.entries.isNotEmpty() || modelOverride != null
     val connection = profiles.forChat(modelOverride)
     val label = connection?.model ?: if (modelOverride == null) labels.settings else labels.unavailable
-    var open by remember { mutableStateOf(false) }
-
-    @Composable
-    fun Choice(id: ConnectionId?, isCurrent: Boolean, text: @Composable () -> Unit) {
-        ModelChoice(enabled, isCurrent, labels.current, { open = false; select(id) }, text)
-    }
+    var open by rememberSaveable { mutableStateOf(false) }
 
     Box(modifier) {
         TextButton(
@@ -203,27 +301,30 @@ internal fun ChatModelPicker(
             Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             if (canChoose) ExposedDropdownMenuDefaults.TrailingIcon(expanded = open)
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            Choice(null, isCurrent = modelOverride == null) {
-                ModelMenuText(labels.followDefault, profiles.active?.model)
-            }
-            for (profile in profiles.entries) {
-                Choice(profile.id, isCurrent = profile.storageKey == modelOverride) {
-                    ModelMenuText(connectionName(profile), profile.model)
+        SavedModelMenu(
+            open, profiles.entries, enabled, searchLabels, connectionName,
+            close = { open = false },
+            select = { select(it.id) },
+            currentLabel = labels.current,
+            selected = connection?.id.takeIf { modelOverride != null },
+            followDefault = {
+                ModelChoice(enabled, modelOverride == null, labels.current, { open = false; select(null) }) {
+                    ModelMenuText(labels.followDefault, profiles.active?.model)
                 }
-            }
-            HorizontalDivider()
-            DropdownMenuItem(
-                text = { Text(labels.settingsForChat) },
-                enabled = enabled,
-                onClick = { open = false; openChatSettings() },
-            )
-            DropdownMenuItem(
-                text = { Text(labels.settings) },
-                enabled = enabled,
-                onClick = { open = false; openSettings() },
-            )
-        }
+            },
+            settings = {
+                DropdownMenuItem(
+                    text = { Text(labels.settingsForChat) },
+                    enabled = enabled,
+                    onClick = { open = false; openChatSettings() },
+                )
+                DropdownMenuItem(
+                    text = { Text(labels.settings) },
+                    enabled = enabled,
+                    onClick = { open = false; openSettings() },
+                )
+            },
+        )
     }
 }
 
@@ -235,6 +336,7 @@ private const val DEFAULT_RECOVERY_MODEL_KEY = "follow-default"
 internal fun ModelRecoveryDialog(
     models: List<ModelConnection>,
     title: String,
+    searchLabels: SavedModelSearchLabels,
     message: String?,
     confirm: String,
     cancel: String,
@@ -248,28 +350,45 @@ internal fun ModelRecoveryDialog(
     var selectedKey by rememberSaveable {
         mutableStateOf<String?>(DEFAULT_RECOVERY_MODEL_KEY.takeIf { defaultChoice != null && models.isEmpty() })
     }
+    var query by rememberSaveable { mutableStateOf("") }
+    val canSearch = models.size >= SEARCHABLE_MODEL_COUNT || query.isNotEmpty()
+    val matches = matchingSavedModels(models, query, connectionName)
     val useDefault = defaultChoice != null && selectedKey == DEFAULT_RECOVERY_MODEL_KEY
-    val selection = models.firstOrNull { it.storageKey == selectedKey }
+    val selection = matches.firstOrNull { it.connection.storageKey == selectedKey }?.connection
     AlertDialog(
         onDismissRequest = { if (enabled) dismiss() },
         title = { Text(title) },
         text = {
-            LazyColumn(
-                Modifier.fillMaxWidth().heightIn(max = 280.dp).selectableGroup(),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                if (message != null) item { Text(message, modifier = Modifier.padding(bottom = 8.dp)) }
-                if (error != null) item { Text(error, color = MaterialTheme.colorScheme.error) }
-                if (defaultChoice != null) {
-                    item(key = DEFAULT_RECOVERY_MODEL_KEY) {
-                        ModelRecoveryChoiceRow(defaultChoice.label, defaultChoice.model, useDefault, enabled) {
-                            selectedKey = DEFAULT_RECOVERY_MODEL_KEY
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val focus = LocalFocusManager.current
+                if (canSearch) ConversationSearchField(
+                    query, { query = it }, searchLabels.field, searchLabels.clear, enabled = enabled,
+                    onSearch = { focus.clearFocus() },
+                )
+                key(query.trim()) {
+                    LazyColumn(
+                        Modifier.fillMaxWidth().heightIn(max = 280.dp).selectableGroup(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (message != null) item { Text(message, modifier = Modifier.padding(bottom = 8.dp)) }
+                        if (error != null) item { Text(error, color = MaterialTheme.colorScheme.error) }
+                        if (defaultChoice != null) item(key = DEFAULT_RECOVERY_MODEL_KEY) {
+                            ModelRecoveryChoiceRow(defaultChoice.label, defaultChoice.model, useDefault, enabled) {
+                                selectedKey = DEFAULT_RECOVERY_MODEL_KEY
+                            }
                         }
-                    }
-                }
-                items(models, key = { it.storageKey }) { profile ->
-                    ModelRecoveryChoiceRow(profile.model, connectionName(profile), profile.id == selection?.id, enabled) {
-                        selectedKey = profile.storageKey
+                        if (matches.isEmpty() && query.isNotBlank()) item {
+                            Text(
+                                searchLabels.noMatches,
+                                modifier = Modifier.padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        items(matches, key = { it.connection.storageKey }) { (profile, provider) ->
+                            ModelRecoveryChoiceRow(profile.model, provider, profile.id == selection?.id, enabled) {
+                                selectedKey = profile.storageKey
+                            }
+                        }
                     }
                 }
             }

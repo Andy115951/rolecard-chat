@@ -313,6 +313,7 @@ import app.nicecard.tavern.ui.OpeningTemplatesDialog
 import app.nicecard.tavern.ui.SaveOpeningTemplateDialog
 import app.nicecard.tavern.ui.SaveOpeningTemplateLabels
 import app.nicecard.tavern.ui.SavedConnections
+import app.nicecard.tavern.ui.SavedModelSearchLabels
 import app.nicecard.tavern.ui.WorldBookTrialControls
 import app.nicecard.tavern.ui.WorldBookTrialLabels
 import app.nicecard.tavern.WorldBookTrial
@@ -1006,6 +1007,7 @@ private fun TavernWindow(
                         settings = tr("Model connection", "模型连接"),
                         current = tr("Current", "当前"),
                         defaultLabel = tr("Default model", "默认模型"),
+                        searchLabels = savedModelSearchLabels(),
                         enabled = interactive,
                         connectionName = { connectionName(it) },
                         select = tavern::selectDefaultModel,
@@ -1062,6 +1064,7 @@ private fun TavernWindow(
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
     if (templatesOpen) OpeningTemplatesDialog(
+        modelSearchLabels = savedModelSearchLabels(),
         labels = OpeningTemplateLabels(
             title = tr("Opening templates", "开局模板"),
             empty = tr("Save a template from a chat’s settings to see it here.", "在会话设置中保存开局模板后，可在这里使用。"),
@@ -1464,6 +1467,7 @@ private fun TavernWindow(
             ModelRecoveryDialog(
                 models = state.profiles.entries.filterNot { it.id == pending.failedModel },
                 title = tr("Choose another model", "选择其他模型"),
+                searchLabels = savedModelSearchLabels(),
                 message = if (pending.failedModel == null) tr(
                     "This chat’s model was removed. Pick a saved model to use for this chat.",
                     "此会话的模型已被移除。请选择一个已保存的模型供当前会话使用。",
@@ -1976,6 +1980,7 @@ private fun ColumnScope.ChatPane(
                         current = tr("Current", "当前使用"),
                         unavailable = tr("Model unavailable", "模型不可用"),
                     ),
+                    searchLabels = savedModelSearchLabels(),
                     enabled = interactive,
                     connectionName = { connectionName(it) },
                     select = tavern::selectChatModel,
@@ -3714,7 +3719,7 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                 }
                 SavedConnections(
                     profiles = state.profiles,
-                    label = tr("Saved models", "已保存的模型"),
+                    searchLabels = savedModelSearchLabels(),
                     enabled = !state.busy,
                     connectionName = { connectionName(it) },
                     select = { profile ->
@@ -4160,6 +4165,14 @@ private fun openingRoleLabel(role: UserRole) = tr("My role · ${role.displayName
 private fun messageLengthWarning() = tr(
     "A message can be up to $MAX_CHAT_DRAFT_LENGTH characters. Shorten it or send it in parts.",
     "每条消息最多 ${MAX_CHAT_DRAFT_LENGTH} 个字符，请缩短或分几条发送。",
+)
+
+private fun savedModelSearchLabels() = SavedModelSearchLabels(
+    title = tr("Saved models", "已保存的模型"),
+    field = tr("Search saved models", "搜索已保存的模型"),
+    clear = tr("Clear", "清除"),
+    noMatches = tr("No matches. Try a model ID, provider, or address.", "没有匹配项。试试模型 ID、供应商名称或服务地址。"),
+    close = tr("Close", "关闭"),
 )
 
 private fun connectionName(profile: ModelConnection): String {

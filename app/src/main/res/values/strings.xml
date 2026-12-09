@@ -742,6 +742,8 @@
     <string name="connection_model_options">Model options</string>
     <string name="model_provider">Provider</string>
     <string name="saved_connections">Saved models</string>
+    <string name="search_saved_models">Search saved models</string>
+    <string name="no_matching_saved_models">No matches. Try a model ID, provider, or address.</string>
     <string name="remove_connection">Remove saved model</string>
     <string name="confirm_remove_connection">Remove this model?</string>
     <string name="remove_model_no_key">This model will be removed from saved connections.</string>

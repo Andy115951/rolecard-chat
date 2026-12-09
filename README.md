@@ -54,6 +54,8 @@ You can save multiple model IDs under one HTTPS address. In **Model connection**
 
 Open **Default model** in the chat list to choose another saved model. New chats and chats following the app default use the selected model. Choose **Model connection** in the same menu to manage your connections.
 
+When a picker has at least five saved models, search by model ID, provider name, or service address. This works when switching the default or chat model, opening a saved connection, and choosing a model for a template or a reply that needs another model.
+
 Select the model name under a chat’s title to choose a model for that conversation or **Use default model**. A new chat follows the default. A branch inherits the selected model. The selection is stored on this device. If a chat’s selected model was removed, choose a saved model when prompted and confirm to continue the reply. If no models are saved, set up a connection to continue.
 
 Use **Model connection for this chat** in the model menu to set up the current conversation. Connection errors offer **Fix model connection**, which opens the settings for the chat’s model. **Save for this chat** keeps the app’s existing default model. If the provider reports a balance or quota issue, **Change model connection** lets you pick another saved model and confirm to continue the reply. If there is no other saved model, configure a connection and choose **Save and continue**. Choose **Generate reply** to request a reply to the message you already sent.

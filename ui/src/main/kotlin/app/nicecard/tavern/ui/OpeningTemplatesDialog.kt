@@ -86,6 +86,7 @@ private data class OpeningTemplateModelPrompt(
 internal fun OpeningTemplatesDialog(
     labels: OpeningTemplateLabels,
     groupOpeningLabels: GroupOpeningLabels,
+    modelSearchLabels: SavedModelSearchLabels,
     busy: Boolean,
     launchError: String?,
     profiles: ConnectionProfiles,
@@ -138,6 +139,7 @@ internal fun OpeningTemplatesDialog(
             ModelRecoveryDialog(
                 models = profiles.entries,
                 title = labels.modelForChat,
+                searchLabels = modelSearchLabels,
                 message = labels.missingSavedModel.takeIf { prompt.unavailable },
                 confirm = labels.startChat,
                 cancel = labels.cancel,

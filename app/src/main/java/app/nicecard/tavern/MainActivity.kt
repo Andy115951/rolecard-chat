@@ -275,6 +275,7 @@ import app.nicecard.tavern.ui.OpeningTemplatesDialog
 import app.nicecard.tavern.ui.SaveOpeningTemplateDialog
 import app.nicecard.tavern.ui.SaveOpeningTemplateLabels
 import app.nicecard.tavern.ui.SavedConnections
+import app.nicecard.tavern.ui.SavedModelSearchLabels
 import app.nicecard.tavern.ui.WorldBookTrialControls
 import app.nicecard.tavern.ui.WorldBookTrialLabels
 import app.nicecard.tavern.ui.WorldInfoDialog
@@ -787,6 +788,7 @@ private fun Tavern(
             ModelRecoveryDialog(
                 models = state.profiles.entries.filterNot { it.id == pending.failedModel },
                 title = stringResource(R.string.choose_replacement_model),
+                searchLabels = savedModelSearchLabels(),
                 message = stringResource(
                     if (pending.failedModel == null) R.string.choose_replacement_model_message
                     else R.string.choose_model_after_quota,
@@ -1203,6 +1205,7 @@ private fun HomeScreen(
                 settings = stringResource(R.string.model_settings),
                 current = stringResource(R.string.active_connection),
                 defaultLabel = stringResource(R.string.app_default_model),
+                searchLabels = savedModelSearchLabels(),
                 enabled = interactive,
                 connectionName = { connectionName(it) },
                 select = tavern::selectDefaultModel,
@@ -1491,6 +1494,7 @@ private fun HomeScreen(
     }
     val templateContext = LocalContext.current
     if (templatesOpen) OpeningTemplatesDialog(
+        modelSearchLabels = savedModelSearchLabels(),
         labels = OpeningTemplateLabels(
             title = stringResource(R.string.opening_templates),
             empty = stringResource(R.string.opening_templates_empty),
@@ -2259,6 +2263,7 @@ private fun ConversationScreen(
                             current = stringResource(R.string.active_connection),
                             unavailable = stringResource(R.string.chat_model_unavailable),
                         ),
+                        searchLabels = savedModelSearchLabels(),
                         enabled = interactive,
                         connectionName = { connectionName(it) },
                         select = tavern::selectChatModel,
@@ -3759,6 +3764,15 @@ private fun ConversationScreen(
 }
 
 @Composable
+private fun savedModelSearchLabels() = SavedModelSearchLabels(
+    title = stringResource(R.string.saved_connections),
+    field = stringResource(R.string.search_saved_models),
+    clear = stringResource(R.string.clear_search),
+    noMatches = stringResource(R.string.no_matching_saved_models),
+    close = stringResource(R.string.close_models),
+)
+
+@Composable
 private fun connectionName(profile: ModelConnection): String {
     val address = profile.address.toString()
     val preset = ModelPreset.forAddress(address)
@@ -4377,7 +4391,7 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
             }
             SavedConnections(
                 profiles = state.profiles,
-                label = stringResource(R.string.saved_connections),
+                searchLabels = savedModelSearchLabels(),
                 enabled = !state.working,
                 connectionName = { connectionName(it) },
                 select = { profile ->
