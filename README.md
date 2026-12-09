@@ -314,7 +314,7 @@ In a chat, open **More → Reading settings**. Preview three message text sizes 
 
 ### Chapters and recaps
 
-Open **Message actions → Add chapter** on a saved message. Give the chapter a title and optionally add what happened, how the characters relate, and any unresolved threads. Open **More → Chapters** to review your notes and select a chapter title to jump to its message. Choose **Add recap to memory** to review the recap alongside your existing notes before saving it as context for future replies.
+Open **Message actions → Add chapter** on a saved message. Give the chapter a title and optionally add what happened, how the characters relate, and any unresolved threads. Open **More → Chapters** to browse the chapter list or search chapter titles and recap notes. Select a title to jump to its message, or choose **View recap** to read the notes. **Edit chapter** and **Add recap to memory** open from the list and return you to it with your search intact. Review the recap alongside your existing memory before saving it as context for future replies.
 
 Choose **Draft recap** in the chapter editor to summarize the text from the chapter marker up to the next chapter. This uses the chat’s selected model. Long chapters use the most recent text, and messages excluded from model context are skipped. Review or edit the three suggested fields, or restore your notes from before drafting. Choose **Save** to store the recap. **Save chapter and review memory** also opens the memory editor with the recap and your existing notes. Choose **Save** in that editor to use the updated memory in future replies.
 

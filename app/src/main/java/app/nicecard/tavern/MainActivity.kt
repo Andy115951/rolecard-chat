@@ -3073,19 +3073,14 @@ private fun ConversationScreen(
         },
         labels = chapterLabels,
         interactive = interactive,
+        visible = chapterMessageId == null && !memoryOpen,
         onDismiss = { chaptersOpen = false },
         onJump = { index ->
             chaptersOpen = false
             openReadingLocation(index)
         },
-        onEdit = { index ->
-            chaptersOpen = false
-            chapterMessageId = chat.messages[index].id
-        },
-        onAddToMemory = { chapter ->
-            chaptersOpen = false
-            reviewChapterMemory(chapter)
-        },
+        onEdit = { index -> chapterMessageId = chat.messages[index].id },
+        onAddToMemory = ::reviewChapterMemory,
     )
     chapterMessageId?.let { anchor ->
         val index = chat.messages.indexOfFirst { it.id == anchor }
@@ -3822,6 +3817,11 @@ private fun chapterLabels() = ChapterLabels(
     relationships = stringResource(R.string.chapter_relationships),
     openThreads = stringResource(R.string.chapter_open_threads),
     empty = stringResource(R.string.chapter_empty),
+    search = stringResource(R.string.chapter_search),
+    clearSearch = stringResource(R.string.clear_search),
+    noMatches = stringResource(R.string.chapter_no_matches),
+    showRecap = stringResource(R.string.chapter_show_recap),
+    hideRecap = stringResource(R.string.chapter_hide_recap),
     addToMemory = stringResource(R.string.chapter_add_to_memory),
     saveAndReviewMemory = stringResource(R.string.chapter_save_and_review_memory),
     remove = stringResource(R.string.remove_chapter),

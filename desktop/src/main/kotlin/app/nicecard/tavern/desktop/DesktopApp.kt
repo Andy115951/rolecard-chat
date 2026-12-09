@@ -2798,19 +2798,14 @@ private fun ColumnScope.ChatPane(
         },
         labels = chapterLabels,
         interactive = interactive,
+        visible = chapterMessageIndex == null && !memoryOpen,
         onDismiss = { chaptersOpen = false },
         onJump = { index ->
             chaptersOpen = false
             openReadingLocation(index)
         },
-        onEdit = { index ->
-            chaptersOpen = false
-            chapterMessageIndex = index
-        },
-        onAddToMemory = { chapter ->
-            chaptersOpen = false
-            reviewChapterMemory(chapter)
-        },
+        onEdit = { index -> chapterMessageIndex = index },
+        onAddToMemory = ::reviewChapterMemory,
     )
     chapterMessageIndex?.let { anchor ->
         turns.getOrNull(anchor)?.let { turn ->
@@ -4254,6 +4249,11 @@ private fun chapterLabels() = ChapterLabels(
     relationships = tr("Character relationships", "人物关系"),
     openThreads = tr("Unresolved threads", "未解线索"),
     empty = tr("Open a message’s actions and choose Add chapter.", "在消息操作中选择「添加章节」。"),
+    search = tr("Search chapters and recaps", "搜索章节和回顾"),
+    clearSearch = tr("Clear", "清除"),
+    noMatches = tr("No chapters match. Try another word or phrase.", "没有匹配的章节，试试其他关键词。"),
+    showRecap = tr("View recap", "查看回顾"),
+    hideRecap = tr("Hide recap", "收起回顾"),
     addToMemory = tr("Add recap to memory", "将回顾加入记忆"),
     saveAndReviewMemory = tr("Save chapter and review memory", "保存章节并预览记忆"),
     remove = tr("Remove chapter", "移除章节"),

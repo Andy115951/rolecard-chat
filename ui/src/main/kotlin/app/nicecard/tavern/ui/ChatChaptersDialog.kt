@@ -3,11 +3,14 @@ package app.nicecard.tavern.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -24,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -33,10 +37,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.ChapterRecap
 import app.nicecard.tavern.ChatChapter
+import app.nicecard.tavern.ChatMessageMatch
 import app.nicecard.tavern.MAX_CHAPTER_NOTE_LENGTH
 import app.nicecard.tavern.MAX_CONVERSATION_TITLE_LENGTH
 import app.nicecard.tavern.ModelError
 import app.nicecard.tavern.cleanConversationTitle
+import app.nicecard.tavern.matchChatMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -60,6 +66,11 @@ internal data class ChapterLabels(
     val relationships: String,
     val openThreads: String,
     val empty: String,
+    val search: String,
+    val clearSearch: String,
+    val noMatches: String,
+    val showRecap: String,
+    val hideRecap: String,
     val addToMemory: String,
     val saveAndReviewMemory: String,
     val remove: String,
@@ -261,45 +272,112 @@ private fun ChapterNoteField(value: String, update: (String) -> Unit, label: Str
     )
 }
 
+private data class ChapterSearchResult(val index: Int, val chapter: ChatChapter, val excerpt: ChatMessageMatch?)
+
 @Composable
 internal fun ChaptersDialog(
     chapters: List<Pair<Int, ChatChapter>>,
     labels: ChapterLabels,
     interactive: Boolean,
+    visible: Boolean,
     onDismiss: () -> Unit,
     onJump: (Int) -> Unit,
     onEdit: (Int) -> Unit,
     onAddToMemory: (ChatChapter) -> Unit,
 ) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var expandedChapter by rememberSaveable { mutableStateOf<Int?>(null) }
+    val listState = rememberLazyListState()
+    if (!visible) return
+
+    val term = query.trim()
+    val results = remember(chapters, term, labels) {
+        chapters.mapNotNull { (index, chapter) ->
+            if (term.isEmpty()) ChapterSearchResult(index, chapter, excerpt = null)
+            else {
+                val excerpt = labels.notes(chapter).firstNotNullOfOrNull { (_, value) ->
+                    matchChatMessage(index, value, term)
+                }
+                if (excerpt != null || chapter.title.contains(term, ignoreCase = true)) {
+                    ChapterSearchResult(index, chapter, excerpt)
+                } else null
+            }
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.92f),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
         title = { Text(labels.chapters) },
         text = {
+            val focus = LocalFocusManager.current
             if (chapters.isEmpty()) Text(labels.empty)
-            else LazyColumn(Modifier.heightIn(max = 384.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(chapters, key = { (index, _) -> index }) { (index, chapter) ->
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val notes = labels.notes(chapter)
-                        TextButton(onClick = { onJump(index) }) {
-                            Text(chapter.title, style = MaterialTheme.typography.titleMedium)
-                        }
-                        for ((label, value) in notes) {
-                            Column {
-                                Text(label, style = MaterialTheme.typography.labelMedium)
-                                Text(value, style = MaterialTheme.typography.bodyMedium)
+            else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ConversationSearchField(
+                    query, {
+                        query = it
+                        listState.requestScrollToItem(0)
+                    }, labels.search, labels.clearSearch,
+                )
+                if (results.isEmpty()) {
+                    Text(labels.noMatches, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                } else LazyColumn(
+                    Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 384.dp),
+                    state = listState,
+                ) {
+                    items(results, key = ChapterSearchResult::index) { (index, chapter, excerpt) ->
+                        val expanded = expandedChapter == index && chapter.hasNotes
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(
+                                    onClick = { onJump(index) },
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                                ) {
+                                    Text(
+                                        chapter.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                                if (chapter.hasNotes) {
+                                    TextButton(
+                                        onClick = {
+                                            focus.clearFocus()
+                                            expandedChapter = index.takeUnless { expanded }
+                                        },
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                    ) { Text(if (expanded) labels.hideRecap else labels.showRecap) }
+                                } else if (interactive) {
+                                    TextButton(onClick = { onEdit(index) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                                        Text(labels.edit)
+                                    }
+                                }
                             }
+                            if (expanded) {
+                                for ((label, value) in labels.notes(chapter)) {
+                                    Column {
+                                        Text(label, style = MaterialTheme.typography.labelMedium)
+                                        Text(value, style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                }
+                                if (interactive) FlowRow {
+                                    TextButton(onClick = { onEdit(index) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                                        Text(labels.edit)
+                                    }
+                                    TextButton(onClick = { onAddToMemory(chapter) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                                        Text(labels.addToMemory)
+                                    }
+                                }
+                            } else excerpt?.let { MessageSearchExcerpt(it) }
+                            if (index != results.last().index) HorizontalDivider()
                         }
-                        if (interactive) FlowRow {
-                            TextButton(onClick = { onEdit(index) }) { Text(labels.edit) }
-                            if (notes.isNotEmpty()) TextButton(onClick = { onAddToMemory(chapter) }) {
-                                Text(labels.addToMemory)
-                            }
-                        }
-                        if (index != chapters.last().first) HorizontalDivider()
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(labels.close) } },
+        confirmButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.close) }
+        },
     )
 }
