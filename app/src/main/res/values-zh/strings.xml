@@ -963,6 +963,16 @@
     <string name="opening_template_saved">开局模板已保存。</string>
     <string name="opening_templates_empty">在会话设置中保存开局模板后，可在这里使用。</string>
     <string name="opening_template_start">使用「%1$s」</string>
+    <string name="opening_template_search">搜索模板</string>
+    <string name="opening_template_no_matches">没有匹配的开局模板。</string>
+    <string name="opening_template_actions">「%1$s」的操作</string>
+    <string name="opening_template_details">查看配置</string>
+    <string name="opening_template_characters">角色</string>
+    <string name="opening_template_player">玩家身份</string>
+    <string name="opening_template_books">已挂载的世界书</string>
+    <string name="opening_template_rename">重命名模板</string>
+    <string name="error_rename_opening_template">无法重命名开局模板。</string>
+    <string name="error_opening_template_details">无法读取此模板的配置。</string>
     <string name="opening_template_remove">移除模板？</string>
     <string name="opening_template_remove_message">用这个模板创建的会话可以继续使用。</string>
     <string name="error_opening_templates">无法读取开局模板。</string>

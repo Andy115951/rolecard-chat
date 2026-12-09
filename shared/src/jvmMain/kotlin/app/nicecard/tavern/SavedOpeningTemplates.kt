@@ -13,6 +13,13 @@ data class OpeningTemplateSummary(val id: UUID, val name: String)
 
 data class OpeningTemplate(val setup: ChatBackup, val modelOverride: String?)
 
+data class OpeningTemplateDetails(
+    val characters: List<String>,
+    val playerName: String,
+    val worldBooks: List<String>,
+    val modelOverride: String?,
+)
+
 class SavedOpeningTemplates(
     private val directory: Path,
     private val restoredFolders: () -> List<Path> = { emptyList() },
@@ -34,13 +41,44 @@ class SavedOpeningTemplates(
     fun save(name: String, setup: ChatBackup, modelOverride: String?) {
         val base = cleanConversationTitle(name)
         require(base.isNotBlank())
-        val names = TreeSet(String.CASE_INSENSITIVE_ORDER)
-        list().mapTo(names, OpeningTemplateSummary::name)
-        store(directory, UUID.randomUUID(), OpeningTemplate(setup.copy(title = uniqueName(base, names)), modelOverride))
+        val title = uniqueName(base, existingNames())
+        store(directory, UUID.randomUUID(), OpeningTemplate(setup.copy(title = title), modelOverride))
     }
 
     fun read(id: UUID): OpeningTemplate = open(existingPath(id)).use(::readOpeningTemplate)
 
+    fun details(id: UUID): OpeningTemplateDetails {
+        val template = read(id)
+        val setup = template.setup
+        val card = setup.originalCard?.let(CharacterCards::read)
+        val characterIds = setup.savedReplyCharacterIds + listOfNotNull(setup.preferredReplyCharacterId)
+        val speakers = replyRoundOptions(card, characterIds.map { ReplyCharacterCard.from(setup.replyCharacterCards.getValue(it)) })
+        val round = chooseReplyRound(speakers, setup.replyRoundOrder).orEmpty()
+        val names = (round + speakers).distinctBy(ReplyRoundSpeaker::key).map(ReplyRoundSpeaker::name)
+        val books = listOfNotNull(setup.worldInfo?.name) +
+            setup.additionalWorldBooks.map(WorldInfo::name)
+        return OpeningTemplateDetails(names, setup.userName, books, template.modelOverride)
+    }
+
+    @Synchronized
+    fun rename(id: UUID, name: String): String {
+        val base = cleanConversationTitle(name)
+        require(base.isNotBlank())
+        val title = uniqueName(base, existingNames(excluding = id))
+        val target = existingPath(id)
+        if (open(target).use { it.readTemplateName() } == title) return title
+        // Keep the model selection and nested setup ZIP exactly as stored.
+        writeTemplateFile(target, replace = true) { output ->
+            open(target).use { input ->
+                input.readTemplateName()
+                output.writeTemplateName(title)
+                input.copyTo(output)
+            }
+        }
+        return title
+    }
+
+    @Synchronized
     fun remove(id: UUID) {
         Files.deleteIfExists(existingPath(id))
     }
@@ -66,21 +104,28 @@ class SavedOpeningTemplates(
         return directories().map { it.resolve(file) }.firstOrNull { Files.isRegularFile(it) } ?: directory.resolve(file)
     }
 
+    private fun existingNames(excluding: UUID? = null): Set<String> = list().asSequence()
+        .filter { it.id != excluding }.map(OpeningTemplateSummary::name).toCollection(TreeSet(String.CASE_INSENSITIVE_ORDER))
+
     private fun uniqueName(base: String, names: Set<String>): String =
         if (base !in names) base else generateSequence(2) { it + 1 }
             .map { numberedCopyName(base, " ($it)") }
             .first { it !in names }
 
-    private fun store(folder: Path, id: UUID, template: OpeningTemplate) {
+    private fun store(folder: Path, id: UUID, template: OpeningTemplate) =
+        writeTemplateFile(folder.resolve("$id.template")) { writeOpeningTemplate(it, template) }
+
+    private fun writeTemplateFile(target: Path, replace: Boolean = false, write: (DataOutputStream) -> Unit) {
+        val folder = target.parent
         Files.createDirectories(folder)
         val temporary = Files.createTempFile(folder, ".opening-", ".tmp")
+        val options = if (replace) arrayOf(StandardCopyOption.REPLACE_EXISTING) else emptyArray()
         try {
-            DataOutputStream(Files.newOutputStream(temporary).buffered()).use { writeOpeningTemplate(it, template) }
-            val target = folder.resolve("$id.template")
+            DataOutputStream(Files.newOutputStream(temporary).buffered()).use(write)
             try {
-                Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE)
+                Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, *options)
             } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(temporary, target)
+                Files.move(temporary, target, *options)
             }
         } finally {
             Files.deleteIfExists(temporary)
@@ -91,8 +136,7 @@ class SavedOpeningTemplates(
 }
 
 internal fun writeOpeningTemplate(output: DataOutputStream, template: OpeningTemplate) {
-    output.writeInt(1)
-    output.writeUTF(requireNotNull(template.setup.title))
+    output.writeTemplateName(requireNotNull(template.setup.title))
     output.writeUTF(template.modelOverride.orEmpty())
     ChatBackups.write(output, template.setup.freshSetup())
 }
@@ -101,6 +145,11 @@ internal fun readOpeningTemplate(input: DataInputStream): OpeningTemplate {
     val name = input.readTemplateName()
     val model = input.readUTF().ifEmpty { null }
     return OpeningTemplate(ChatBackups.read(input).freshSetup().copy(title = name), model)
+}
+
+private fun DataOutputStream.writeTemplateName(name: String) {
+    writeInt(1)
+    writeUTF(name)
 }
 
 private fun DataInputStream.readTemplateName(): String {

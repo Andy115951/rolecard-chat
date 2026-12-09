@@ -966,6 +966,16 @@
     <string name="opening_template_saved">Opening template saved.</string>
     <string name="opening_templates_empty">Save a template from a chat’s settings to see it here.</string>
     <string name="opening_template_start">Use %1$s</string>
+    <string name="opening_template_search">Search templates</string>
+    <string name="opening_template_no_matches">No templates match your search.</string>
+    <string name="opening_template_actions">Actions for %1$s</string>
+    <string name="opening_template_details">View setup</string>
+    <string name="opening_template_characters">Characters</string>
+    <string name="opening_template_player">Player role</string>
+    <string name="opening_template_books">Attached world books</string>
+    <string name="opening_template_rename">Rename template</string>
+    <string name="error_rename_opening_template">Couldn’t rename the opening template.</string>
+    <string name="error_opening_template_details">Couldn’t load this template’s setup.</string>
     <string name="opening_template_remove">Remove template?</string>
     <string name="opening_template_remove_message">Chats created from this template will still be available.</string>
     <string name="error_opening_templates">Couldn’t load opening templates.</string>

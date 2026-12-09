@@ -282,6 +282,8 @@ Desktop chat files live in the app’s Application Support folder. The connectio
 
 In a chat, choose **More → Chat settings → Save as opening template** and give the setup a name. From the chat list, open **Opening templates** to start a new chat with the saved cast, player role, world books, generation settings, and model selection. Character chats use the usual opening selection when the card offers more than one greeting. Full-library ZIPs and local encrypted backups include opening templates. On restore, the same template is kept once and other templates with the same name get numbered names. ZIPs that include templates require library format version 9 support. Set up any needed models in **Model connection** on your new device.
 
+Search by name when the template list grows. Open a template’s menu and choose **View setup** to see its characters, player role, attached world books, and model. The same menu lets you rename it. Future backups use the new name, and restoring the same template keeps the name already on the device.
+
 ### Reading settings
 
 In a chat, open **More → Reading settings**. Preview three message text sizes and two line spacings, then choose **Save** to apply your choices to all chats on this device. They apply to sent messages and model replies, including Markdown and replies that are still streaming.

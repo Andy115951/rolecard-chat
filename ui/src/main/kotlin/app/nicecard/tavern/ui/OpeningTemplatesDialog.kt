@@ -1,14 +1,20 @@
 package app.nicecard.tavern.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -18,11 +24,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import app.nicecard.tavern.ConnectionProfiles
+import app.nicecard.tavern.OpeningTemplateDetails
 import app.nicecard.tavern.OpeningTemplateSummary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -31,12 +41,30 @@ import java.util.UUID
 internal data class OpeningTemplateLabels(
     val title: String,
     val empty: String,
+    val search: String,
+    val noMatches: String,
     val close: String,
     val start: (String) -> String,
+    val startChat: String,
+    val actions: (String) -> String,
+    val details: String,
+    val characters: String,
+    val freeChat: String,
+    val player: String,
+    val books: String,
+    val model: String,
+    val followDefault: String,
+    val unavailableModel: String,
+    val rename: String,
+    val name: String,
+    val renameError: String,
+    val save: String,
+    val cancel: String,
     val remove: String,
     val removeTitle: String,
     val removeMessage: String,
     val loadError: String,
+    val detailsError: String,
     val removeError: String,
 )
 
@@ -45,15 +73,24 @@ internal fun OpeningTemplatesDialog(
     labels: OpeningTemplateLabels,
     busy: Boolean,
     launchError: String?,
+    profiles: ConnectionProfiles,
     load: suspend () -> List<OpeningTemplateSummary>,
+    details: suspend (UUID) -> OpeningTemplateDetails,
+    rename: suspend (UUID, String) -> String,
     remove: suspend (UUID) -> Unit,
     start: (UUID) -> Unit,
     close: () -> Unit,
 ) {
+    var query by rememberSaveable { mutableStateOf("") }
     var revision by remember { mutableIntStateOf(0) }
     var removing by remember { mutableStateOf(false) }
     var removeFailed by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<OpeningTemplateSummary?>(null) }
+    var preview by remember { mutableStateOf<OpeningTemplateSummary?>(null) }
+    var renaming by remember { mutableStateOf<OpeningTemplateSummary?>(null) }
+    var savingName by remember { mutableStateOf(false) }
+    var renameError by remember { mutableStateOf<String?>(null) }
+    val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val loaded by produceState<Result<List<OpeningTemplateSummary>>?>(null, revision) {
         value = try {
@@ -63,37 +100,102 @@ internal fun OpeningTemplatesDialog(
             Result.failure(failure)
         }
     }
-    val locked = busy || removing
+    val locked = busy || removing || savingName
+    preview?.let { template ->
+        OpeningTemplatePreview(
+            template = template,
+            labels = labels,
+            profiles = profiles,
+            busy = busy,
+            launchError = launchError,
+            load = details,
+            start = { start(template.id) },
+            close = { preview = null },
+        )
+        return
+    }
+    renaming?.let { template ->
+        EditChatLabelDialog(
+            initialValue = template.name,
+            heading = labels.rename,
+            fieldLabel = labels.name,
+            saveLabel = labels.save,
+            dismissLabel = labels.cancel,
+            saving = savingName,
+            error = renameError,
+            onDismiss = { renaming = null },
+            onSave = { name ->
+                savingName = true
+                renameError = null
+                scope.launch {
+                    try {
+                        val finalName = rename(template.id, name)
+                        if (!finalName.contains(query.trim(), ignoreCase = true)) query = ""
+                        revision++
+                        renaming = null
+                    } catch (failure: Exception) {
+                        if (failure is CancellationException) throw failure
+                        renameError = labels.renameError
+                    } finally {
+                        savingName = false
+                    }
+                }
+            },
+        )
+        return
+    }
     AlertDialog(
         onDismissRequest = { if (!locked) close() },
         title = { Text(labels.title) },
         text = {
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 340.dp)) {
-                if (locked || loaded == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (locked || loaded == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                 val error = when {
                     loaded?.isFailure == true -> labels.loadError
                     removeFailed -> labels.removeError
                     else -> launchError
                 }
-                if (error != null) item { Text(error, color = MaterialTheme.colorScheme.error) }
+                if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
                 val templates = loaded?.getOrNull()
-                if (templates?.isEmpty() == true) item { Text(labels.empty) }
-                items(templates.orEmpty(), key = { it.id.toString() }) { template ->
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        TextButton(
-                            onClick = { removeFailed = false; start(template.id) },
-                            enabled = !locked,
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                        ) { Text(labels.start(template.name), maxLines = 2, overflow = TextOverflow.Ellipsis) }
-                        TextButton(
-                            onClick = { pending = template },
-                            enabled = !locked,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) { Text(labels.remove) }
+                if (templates?.isEmpty() == true) Text(labels.empty)
+                if (templates != null && (templates.size > 4 || query.isNotEmpty())) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(labels.search) },
+                        enabled = !locked,
+                        singleLine = true,
+                    )
+                }
+                val term = query.trim()
+                val matches = templates.orEmpty().filter { it.name.contains(term, ignoreCase = true) }
+                if (term.isNotEmpty() && templates?.isNotEmpty() == true && matches.isEmpty()) Text(labels.noMatches)
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 340.dp), state = listState) {
+                    items(matches, key = { it.id.toString() }) { template ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TextButton(
+                                onClick = { removeFailed = false; start(template.id) },
+                                enabled = !locked,
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            ) { Text(labels.start(template.name), maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                            ConversationOverflowMenu(
+                                description = labels.actions(template.name),
+                                enabled = !locked,
+                                actions = listOf(
+                                    ConversationMenuAction(labels.details) { preview = template },
+                                    ConversationMenuAction(labels.rename) {
+                                        renameError = null
+                                        renaming = template
+                                    },
+                                    ConversationMenuAction(labels.remove) { pending = template },
+                                ),
+                            )
+                        }
                     }
                 }
             }
@@ -125,5 +227,71 @@ internal fun OpeningTemplatesDialog(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun OpeningTemplatePreview(
+    template: OpeningTemplateSummary,
+    labels: OpeningTemplateLabels,
+    profiles: ConnectionProfiles,
+    busy: Boolean,
+    launchError: String?,
+    load: suspend (UUID) -> OpeningTemplateDetails,
+    start: () -> Unit,
+    close: () -> Unit,
+) {
+    val result by produceState<Result<OpeningTemplateDetails>?>(null, template.id) {
+        value = try {
+            Result.success(load(template.id))
+        } catch (failure: Exception) {
+            if (failure is CancellationException) throw failure
+            Result.failure(failure)
+        }
+    }
+    val info = result?.getOrNull()
+    var startAttempted by remember(template.id) { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = { if (!busy) close() },
+        modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        title = { Text(template.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (busy || result == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                val error = if (result?.isFailure == true) labels.detailsError else launchError.takeIf { startAttempted }
+                if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
+                if (info != null) {
+                    val model = profiles.forChat(info.modelOverride)?.model
+                    val selection = when {
+                        info.modelOverride == null -> listOfNotNull(labels.followDefault, model).joinToString(" · ")
+                        else -> model ?: labels.unavailableModel
+                    }
+                    if (info.characters.isEmpty()) Text(labels.freeChat)
+                    else TemplateDetail(labels.characters, info.characters)
+                    if (info.playerName.isNotBlank()) TemplateDetail(labels.player, listOf(info.playerName))
+                    if (info.worldBooks.isNotEmpty()) TemplateDetail(labels.books, info.worldBooks)
+                    TemplateDetail(labels.model, listOf(selection))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { startAttempted = true; start() },
+                enabled = !busy && info != null,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(labels.startChat) }
+        },
+        dismissButton = {
+            TextButton(onClick = close, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.close) }
+        },
+    )
+}
+
+@Composable
+private fun TemplateDetail(label: String, values: List<String>) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        for (value in values) Text(value, style = MaterialTheme.typography.bodyMedium)
     }
 }

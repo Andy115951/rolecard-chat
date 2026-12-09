@@ -629,6 +629,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     suspend fun listOpeningTemplates() = withContext(Dispatchers.IO) { storage.openingTemplates.list() }
 
+    suspend fun readOpeningTemplateDetails(id: UUID) = withContext(Dispatchers.IO) { storage.openingTemplates.details(id) }
+
+    suspend fun renameOpeningTemplate(id: UUID, name: String) = withContext(Dispatchers.IO) {
+        storage.openingTemplates.rename(id, name)
+    }
+
     suspend fun removeOpeningTemplate(id: UUID) {
         withContext(Dispatchers.IO) { storage.openingTemplates.remove(id) }
         refreshOpeningTemplateAvailability()

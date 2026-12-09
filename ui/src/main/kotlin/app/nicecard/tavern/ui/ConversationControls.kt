@@ -136,21 +136,26 @@ fun EditChatLabelDialog(
     allowEmpty: Boolean = false,
     hint: String? = null,
     clearLabel: String? = null,
+    saving: Boolean = false,
+    error: String? = null,
 ) {
     var input by remember(initialValue) { mutableStateOf(cleanConversationTitle(initialValue)) }
     val label = cleanConversationTitle(input)
-    val canSave = (allowEmpty || label.isNotEmpty()) && label != initialValue
+    val canSave = !saving && (allowEmpty || label.isNotEmpty()) && label != initialValue
+    val supporting = error ?: hint
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!saving) onDismiss() },
         title = { Text(heading) },
         text = {
             OutlinedTextField(
                 value = input,
                 onValueChange = { if (it.length <= MAX_CONVERSATION_TITLE_LENGTH) input = it },
                 label = { Text(fieldLabel) },
-                supportingText = if (hint == null) null else { { Text(hint) } },
+                supportingText = if (supporting == null) null else { { Text(supporting) } },
+                isError = error != null,
+                enabled = !saving,
                 trailingIcon = if (clearLabel != null && input.isNotEmpty()) {
-                    { TextButton(onClick = { input = "" }) { Text(clearLabel) } }
+                    { TextButton(onClick = { input = "" }, enabled = !saving) { Text(clearLabel) } }
                 } else null,
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -159,7 +164,7 @@ fun EditChatLabelDialog(
             )
         },
         confirmButton = { TextButton(onClick = { onSave(label) }, enabled = canSave) { Text(saveLabel) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(dismissLabel) } },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !saving) { Text(dismissLabel) } },
     )
 }
 
