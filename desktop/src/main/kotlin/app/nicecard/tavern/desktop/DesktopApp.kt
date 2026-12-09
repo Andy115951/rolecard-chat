@@ -88,6 +88,7 @@ import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.renderDescription
 import app.nicecard.tavern.CardImportStatus
 import app.nicecard.tavern.ChatBackups
+import app.nicecard.tavern.ChatChapter
 import app.nicecard.tavern.ChatExportFormat
 import app.nicecard.tavern.ChatExports
 import app.nicecard.tavern.ChatGeneration
@@ -2550,6 +2551,12 @@ private fun ColumnScope.ChatPane(
             tavern.open(branch.chat.id)
         },
     )
+    fun reviewChapterMemory(chapter: ChatChapter) {
+        chapterMemoryDraft = memoryDraftWithMessage(
+            active.backup.memory, chapter.title, chapterLabels.memoryRecap(chapter),
+        )
+        memoryOpen = true
+    }
     if (chaptersOpen) ChaptersDialog(
         chapters = remember(turns) {
             turns.mapIndexedNotNull { index, turn -> turn.chapter?.let { index to it } }
@@ -2566,10 +2573,9 @@ private fun ColumnScope.ChatPane(
             chaptersOpen = false
             chapterMessageIndex = index
         },
-        onAddToMemory = { chapter, recap ->
+        onAddToMemory = { chapter ->
             chaptersOpen = false
-            chapterMemoryDraft = memoryDraftWithMessage(active.backup.memory, chapter.title, recap)
-            memoryOpen = true
+            reviewChapterMemory(chapter)
         },
     )
     chapterMessageIndex?.let { anchor ->
@@ -2589,6 +2595,12 @@ private fun ColumnScope.ChatPane(
                     error = state.feedback?.takeIf { it == chapterSaveError() },
                     onDismiss = { chapterMessageIndex = null },
                     onSave = { chapter -> tavern.saveMessageChapter(anchor, chapter) { chapterMessageIndex = null } },
+                    onSaveAndReviewMemory = { chapter ->
+                        tavern.saveMessageChapter(anchor, chapter) {
+                            chapterMessageIndex = null
+                            reviewChapterMemory(chapter)
+                        }
+                    },
                 )
             }
         }
@@ -3872,6 +3884,7 @@ private fun chapterLabels() = ChapterLabels(
     openThreads = tr("Unresolved threads", "未解线索"),
     empty = tr("Open a message’s actions and choose Add chapter.", "在消息操作中选择「添加章节」。"),
     addToMemory = tr("Add recap to memory", "将回顾加入记忆"),
+    saveAndReviewMemory = tr("Save chapter and review memory", "保存章节并预览记忆"),
     remove = tr("Remove chapter", "移除章节"),
     confirmRemove = tr("Remove this chapter and its recap?", "移除这个章节和它的回顾？"),
     save = tr("Save", "保存"),

@@ -13,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -60,6 +61,7 @@ internal data class ChapterLabels(
     val openThreads: String,
     val empty: String,
     val addToMemory: String,
+    val saveAndReviewMemory: String,
     val remove: String,
     val confirmRemove: String,
     val save: String,
@@ -71,6 +73,9 @@ internal data class ChapterLabels(
         relationships to chapter.relationships,
         openThreads to chapter.openThreads,
     ).filter { (_, value) -> value.isNotBlank() }
+
+    fun memoryRecap(chapter: ChatChapter): String =
+        notes(chapter).joinToString("\n\n") { (label, value) -> "$label\n$value" }
 }
 
 internal data class ChapterRecapDraftAction(
@@ -87,6 +92,7 @@ internal fun ChapterEditorDialog(
     error: String?,
     onDismiss: () -> Unit,
     onSave: (ChatChapter?) -> Unit,
+    onSaveAndReviewMemory: (ChatChapter) -> Unit,
     draftAction: ChapterRecapDraftAction? = null,
     viewport: Modifier = Modifier,
     properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
@@ -104,7 +110,9 @@ internal fun ChapterEditorDialog(
     var previousRecap by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
     val drafting = draftRequest != null
     val editable = !saving && !drafting
-    val cleanedTitle = cleanConversationTitle(title)
+    val chapter = cleanConversationTitle(title).takeIf(String::isNotEmpty)?.let {
+        ChatChapter(it, events.trim(), relationships.trim(), openThreads.trim())
+    }
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         modifier = viewport.widthIn(max = 480.dp).fillMaxWidth(0.9f),
@@ -197,6 +205,11 @@ internal fun ChapterEditorDialog(
                     ChapterNoteField(events, { events = it }, labels.events, editable)
                     ChapterNoteField(relationships, { relationships = it }, labels.relationships, editable)
                     ChapterNoteField(openThreads, { openThreads = it }, labels.openThreads, editable)
+                    if (chapter?.hasNotes == true) OutlinedButton(
+                        onClick = { onSaveAndReviewMemory(chapter) },
+                        enabled = editable,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(labels.saveAndReviewMemory) }
                 }
                 if (before != null) {
                     TextButton(onClick = { removing = true }, enabled = editable) {
@@ -208,11 +221,9 @@ internal fun ChapterEditorDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = cleanedTitle.isNotEmpty() && editable,
+                enabled = chapter != null && editable,
                 modifier = Modifier.heightIn(min = 48.dp),
-                onClick = {
-                    onSave(ChatChapter(cleanedTitle, events.trim(), relationships.trim(), openThreads.trim()))
-                },
+                onClick = { chapter?.let(onSave) },
             ) { Text(labels.save) }
         },
         dismissButton = {
@@ -258,7 +269,7 @@ internal fun ChaptersDialog(
     onDismiss: () -> Unit,
     onJump: (Int) -> Unit,
     onEdit: (Int) -> Unit,
-    onAddToMemory: (ChatChapter, String) -> Unit,
+    onAddToMemory: (ChatChapter) -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -280,10 +291,9 @@ internal fun ChaptersDialog(
                         }
                         if (interactive) FlowRow {
                             TextButton(onClick = { onEdit(index) }) { Text(labels.edit) }
-                            if (notes.isNotEmpty()) TextButton(onClick = {
-                                val recap = notes.joinToString("\n\n") { (label, value) -> "$label\n$value" }
-                                onAddToMemory(chapter, recap)
-                            }) { Text(labels.addToMemory) }
+                            if (notes.isNotEmpty()) TextButton(onClick = { onAddToMemory(chapter) }) {
+                                Text(labels.addToMemory)
+                            }
                         }
                         if (index != chapters.last().first) HorizontalDivider()
                     }

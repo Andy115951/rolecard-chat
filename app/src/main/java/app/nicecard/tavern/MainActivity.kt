@@ -2827,6 +2827,12 @@ private fun ConversationScreen(
             tavern.open(branch.chat)
         },
     )
+    fun reviewChapterMemory(chapter: ChatChapter) {
+        chapterMemoryDraft = memoryDraftWithMessage(
+            chat.conversation.memory, chapter.title, chapterLabels.memoryRecap(chapter),
+        )
+        memoryOpen = true
+    }
     if (chaptersOpen) ChaptersDialog(
         chapters = remember(chat.messages) {
             chat.messages.mapIndexedNotNull { index, message -> message.chapter?.let { index to it } }
@@ -2843,10 +2849,9 @@ private fun ConversationScreen(
             chaptersOpen = false
             chapterMessageId = chat.messages[index].id
         },
-        onAddToMemory = { chapter, recap ->
+        onAddToMemory = { chapter ->
             chaptersOpen = false
-            chapterMemoryDraft = memoryDraftWithMessage(chat.conversation.memory, chapter.title, recap)
-            memoryOpen = true
+            reviewChapterMemory(chapter)
         },
     )
     chapterMessageId?.let { anchor ->
@@ -2867,6 +2872,12 @@ private fun ConversationScreen(
                     error = state.error?.takeIf { it == R.string.error_chapter_save }?.let { stringResource(it) },
                     onDismiss = { chapterMessageId = null },
                     onSave = { chapter -> tavern.saveMessageChapter(anchor, chapter) { chapterMessageId = null } },
+                    onSaveAndReviewMemory = { chapter ->
+                        tavern.saveMessageChapter(anchor, chapter) {
+                            chapterMessageId = null
+                            reviewChapterMemory(chapter)
+                        }
+                    },
                     viewport = Modifier.windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),
                     properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
                 )
@@ -3576,6 +3587,7 @@ private fun chapterLabels() = ChapterLabels(
     openThreads = stringResource(R.string.chapter_open_threads),
     empty = stringResource(R.string.chapter_empty),
     addToMemory = stringResource(R.string.chapter_add_to_memory),
+    saveAndReviewMemory = stringResource(R.string.chapter_save_and_review_memory),
     remove = stringResource(R.string.remove_chapter),
     confirmRemove = stringResource(R.string.confirm_remove_chapter),
     save = stringResource(R.string.save_chat_title),
