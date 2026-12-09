@@ -131,6 +131,7 @@ internal data class PendingLibraryRestore(
     val selection: LibraryRestoreSelection? = null,
     val libraryItemsOnly: Boolean = false,
     val selectionSourceId: String = UUID.randomUUID().toString(),
+    val itemInventory: LibraryItemInventory? = null,
 ) {
     val selectedChats: Set<Int>? get() = selection?.positions
 }
@@ -1145,6 +1146,20 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         openLibraryRestore(preview).use { ChatLibrary.readRestoreChoices(it, preview.overview) }
     }
 
+    suspend fun readLibraryRestoreItems(preview: PendingLibraryRestore): LibraryItemInventory {
+        preview.itemInventory?.let { return it }
+        val inventory = withContext(Dispatchers.IO) {
+            openLibraryRestore(preview).use { ChatLibrary.readItemInventory(it, preview.overview) }
+        }
+        mutable.update { current ->
+            val open = current.libraryRestore
+            if (open?.selectionSourceId == preview.selectionSourceId && !current.restoringLibrary) {
+                current.copy(libraryRestore = open.copy(itemInventory = inventory))
+            } else current
+        }
+        return inventory
+    }
+
     fun confirmLibraryRestore(
         selection: LibraryRestoreSelection? = null,
         libraryItemsOnly: Boolean? = null,
@@ -1172,7 +1187,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         storage.restoreLibrary(
                             it, preview.overview, task, verifySourceEnd = preview.localVersion != null || preview.selectedChats != null,
                             selectedChats = preview.selectedChats,
-                            expectedSourceHash = preview.selection?.sourceHash,
+                            expectedSourceHash = preview.selection?.sourceHash ?: preview.itemInventory?.sourceHash,
                             libraryItemsOnly = preview.libraryItemsOnly,
                         )
                     }
@@ -1182,7 +1197,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 task.markCancelled()
             } catch (_: LibraryRestoreSourceChanged) {
                 setLibraryRestore(null)
-                mutable.update { it.copy(fileNotice = R.string.library_restore_source_changed) }
+                val notice = if (preview.selection != null) R.string.library_restore_source_changed
+                else R.string.library_inventory_source_changed
+                mutable.update { it.copy(fileNotice = notice) }
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
                 if (ui.value.libraryRestore != null) {

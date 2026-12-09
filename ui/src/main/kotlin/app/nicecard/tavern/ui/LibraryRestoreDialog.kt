@@ -55,6 +55,7 @@ internal data class LibraryRestoreLabels(
     val runInBackground: String,
     val cancel: String,
     val chooseChats: String,
+    val viewItems: String,
     val onlyLibraryItems: String,
     val skippedFiles: String,
     val images: String,
@@ -87,6 +88,7 @@ internal fun LibraryRestoreDialog(
     libraryItemsOnly: Boolean = false,
     changeLibraryItemsOnly: ((Boolean) -> Unit)? = null,
     exportVersion: BackupVersionExport? = null,
+    viewItems: (() -> Unit)? = null,
 ) {
     val progress = task?.progress?.collectAsState()?.value
     val phase = progress?.phase
@@ -163,6 +165,13 @@ internal fun LibraryRestoreDialog(
                         ) { Text(labels.chooseChats) }
                     }
                     if (overview.archivedCount > 0) RestoreCount(labels.archived, overview.archivedCount)
+                    if (!restoring && viewItems != null) {
+                        TextButton(
+                            onClick = viewItems,
+                            enabled = canConfirm,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(labels.viewItems) }
+                    }
                     if (overview.savedCardCount > 0) RestoreCount(labels.cards, overview.savedCardCount)
                     if (importedImages > 0) RestoreCount(labels.images, importedImages)
                     if (skippedImages > 0) RestoreCount(labels.skippedImages, skippedImages)

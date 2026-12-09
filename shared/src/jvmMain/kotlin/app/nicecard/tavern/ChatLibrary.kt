@@ -50,7 +50,11 @@ data class LibraryRestoreChoices(val chats: List<LibraryRestoreChat>, val source
 
 data class LibraryRestoreSelection(val sourceId: String, val positions: Set<Int>, val sourceHash: String)
 
-class LibraryRestoreSourceChanged : IllegalStateException("Backup changed after its chats were listed")
+enum class LibraryItemKind { CharacterCard, WorldBook, OpeningTemplate, UserRole, GenerationPreset, QuickPhrase }
+
+data class LibraryItemInventory(val names: Map<LibraryItemKind, List<String>>, val sourceHash: String)
+
+class LibraryRestoreSourceChanged : IllegalStateException("Backup changed after it was reviewed")
 
 data class RestoredLibrary(
     val chatCount: Int,
@@ -120,6 +124,35 @@ object ChatLibrary {
         val digest = MessageDigest.getInstance("SHA-256")
         val chats = readChatChoices(DigestInputStream(source, digest), expectedOverview)
         return LibraryRestoreChoices(chats, Base64.encode(digest.digest()))
+    }
+
+    suspend fun readItemInventory(source: InputStream, expectedOverview: LibraryBackupOverview): LibraryItemInventory {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val cards = mutableListOf<String>()
+        val templates = mutableListOf<String>()
+        val context = currentCoroutineContext()
+        val items = read(
+            DigestInputStream(source, digest),
+            expectedOverview = expectedOverview,
+            libraryItemsOnly = true,
+            restoreCard = { bytes, _ ->
+                context.ensureActive()
+                cards.add(CharacterCards.read(bytes).name)
+            },
+            restoreTemplate = { _, template ->
+                context.ensureActive()
+                templates.add(requireNotNull(template.setup.title))
+            },
+        ) { _, _, _ -> error("Library previews cannot read chats") }
+        val names = mapOf(
+            LibraryItemKind.CharacterCard to cards,
+            LibraryItemKind.WorldBook to items.savedWorldBooks.map(SavedWorldBook::name),
+            LibraryItemKind.OpeningTemplate to templates,
+            LibraryItemKind.UserRole to items.userRoleLibrary.roles.map(UserRole::name),
+            LibraryItemKind.GenerationPreset to items.generationPresets.map(GenerationPreset::name),
+            LibraryItemKind.QuickPhrase to items.quickPhrases.map(QuickPhrase::name),
+        ).filterValues { it.isNotEmpty() }.mapValues { (_, group) -> group.sortedWith(String.CASE_INSENSITIVE_ORDER) }
+        return LibraryItemInventory(names, Base64.encode(digest.digest()))
     }
 
     fun matches(input: BufferedInputStream): Boolean {
@@ -261,13 +294,13 @@ object ChatLibrary {
         libraryItemsOnly: Boolean = false,
         restore: suspend (Int, LibraryChat, ChatBackup) -> Unit,
     ): RestoredLibrary {
-        require(expectedSourceHash == null || selectedChats != null)
         require(!libraryItemsOnly || selectedChats == null)
         val digest = expectedSourceHash?.let { MessageDigest.getInstance("SHA-256") }
         val checkedSource = digest?.let { DigestInputStream(source, it) } ?: source
         return ZipInputStream(checkedSource).use { zip ->
             val index = readIndex(zip)
             val overview = index.overview()
+            if (digest != null && expectedOverview != null && overview != expectedOverview) throw LibraryRestoreSourceChanged()
             require(expectedOverview == null || overview == expectedOverview)
             val lastSelected = selectedChats?.let { selection ->
                 require(verifySourceEnd && selection.isNotEmpty() && selection.all { it in index.chats.indices })
@@ -332,7 +365,8 @@ object ChatLibrary {
             }
             require(zip.nextEntry == null)
             // ZIP parsing can finish before the last encrypted segment has been read.
-            if (verifySourceEnd || libraryItemsOnly) source.drain(buffer)
+            if (verifySourceEnd || libraryItemsOnly || digest != null) checkedSource.drain(buffer)
+            if (digest != null && Base64.encode(digest.digest()) != expectedSourceHash) throw LibraryRestoreSourceChanged()
             RestoredLibrary(if (libraryItemsOnly) 0 else overview.chatCount, roles, presets, books, phrases)
         }
     }

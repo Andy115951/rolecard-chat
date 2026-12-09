@@ -11,6 +11,7 @@ import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.nio.file.Files
+import java.util.UUID
 
 class LocalBackupsTest {
     @get:Rule val temporary = TemporaryFolder()
@@ -75,8 +76,19 @@ class LocalBackupsTest {
         var draft = "An unsent fictional note from the shore."
         val rules = WorldInfo.create("Fictional lighthouse rules")
         val book = SavedWorldBooks(directory.resolve("books.json")).save(rules.name, rules).single()
+        val card = CharacterCards.create("Fictional lighthouse keeper", "Keeps a fictional log.", "")
+        val templateId = UUID.randomUUID()
+        val template = OpeningTemplate(ChatBackup(null, emptyList(), title = "Fictional lighthouse visit"), null)
         val backups = LocalBackups(directory, { create -> keyForTest(key, create) { key = it } }, { timestamp }) { output ->
-            ChatLibrary.write(output, listOf(LibraryChat(timestamp, true)), savedWorldBooks = listOf(book)) {
+            ChatLibrary.write(
+                output, listOf(LibraryChat(timestamp, true)),
+                savedCardCount = 1, cardAt = { card },
+                savedWorldBooks = listOf(book),
+                userRoleLibrary = UserRoleLibrary(listOf(UserRole("Fictional navigator", "Reads the fictional map."))),
+                generationPresets = listOf(GenerationPreset("Fictional low tide", GenerationSettings(temperature = 0.6))),
+                quickPhrases = listOf(QuickPhrase("Fictional tide check", "What is the next tide?")),
+                openingTemplateIds = listOf(templateId), openingTemplateAt = { template },
+            ) {
                 ChatBackup(null, listOf(ChatTurn("user", "A fictional shore")), draft = ChatDraft(0, draft))
             }
             true
@@ -94,9 +106,25 @@ class LocalBackupsTest {
         val overview = zip.inputStream().use(ChatLibrary::readOverview)
         assertEquals(1, overview.archivedCount)
         assertEquals(1, overview.savedWorldBookCount)
+        val inventory = backups.open(earlier).use { ChatLibrary.readItemInventory(it, overview) }
+        assertEquals(
+            mapOf(
+                LibraryItemKind.CharacterCard to listOf("Fictional lighthouse keeper"),
+                LibraryItemKind.WorldBook to listOf(book.name),
+                LibraryItemKind.OpeningTemplate to listOf("Fictional lighthouse visit"),
+                LibraryItemKind.UserRole to listOf("Fictional navigator"),
+                LibraryItemKind.GenerationPreset to listOf("Fictional low tide"),
+                LibraryItemKind.QuickPhrase to listOf("Fictional tide check"),
+            ),
+            inventory.names,
+        )
+        assertEquals(inventory, zip.inputStream().use { ChatLibrary.readItemInventory(it, overview) })
         var exported: ChatBackup? = null
         zip.inputStream().use { source ->
-            ChatLibrary.read(source, expectedOverview = overview, verifySourceEnd = true) { _, _, backup ->
+            ChatLibrary.read(
+                source, restoreCard = { _, _ -> }, restoreTemplate = { _, _ -> },
+                expectedOverview = overview, expectedSourceHash = inventory.sourceHash,
+            ) { _, _, backup ->
                 exported = backup
             }
         }

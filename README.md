@@ -382,6 +382,8 @@ Choose **More → Import and export → Export HTML (with images)** to save one 
 
 Choose **Export library backup → Export entire library** to save chats, independently saved cards, reusable roles, and generation presets in one ZIP. On another device, open it with **Import chat or backup**, review what is included, and choose **Restore**. Chats restore as new copies with their pinned status, archive status, and activity time. Saved cards, roles, and presets merge into the existing library. Identical copies are kept once. Presets with the same name and different settings get numbered names. A backup that includes presets requires a build with library format version 4 support. **Include unsent drafts and images** also works for full-library and selected-chat ZIPs.
 
+In a ZIP or encrypted backup preview, choose **View library items** to search for independently saved cards, world books, opening templates, roles, generation presets, and quick phrases. Choose **Back** to return to the restore options. If the file changes after you review it, open the backup again to review the new contents.
+
 You can switch chats, search saved messages, and write text drafts while RoleCard Tavern exports a chat or a library backup. Send messages and edit saved content after the export finishes.
 
 After you confirm a RoleCard Tavern library restore or a SillyTavern account backup import, the app shows how many chats, character cards, and opening templates it has processed. Choose **Run in background** to browse chats, find messages, and write drafts. Tap the status button to reopen the progress dialog. You can cancel before it saves to the library and retry with the same backup. Sending and editing saved content resume once the restore ends.

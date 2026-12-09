@@ -152,6 +152,8 @@ import app.nicecard.tavern.ui.ChatSelectionLabels
 import app.nicecard.tavern.ui.LibraryExportDialog
 import app.nicecard.tavern.ui.BackgroundLibraryRestore
 import app.nicecard.tavern.ui.BackupChatSelection
+import app.nicecard.tavern.ui.BackupLibraryItemLabels
+import app.nicecard.tavern.ui.BackupLibraryItems
 import app.nicecard.tavern.ui.BackupVersionExport
 import app.nicecard.tavern.ui.FileProgressLabel
 import app.nicecard.tavern.ui.LibraryExportLabels
@@ -896,6 +898,7 @@ private fun Tavern(
         val chooseTitle = stringResource(if (fromSillyTavern) R.string.backup_choose_import_chats else R.string.backup_choose_chats)
         val selectedAction = if (fromSillyTavern) R.string.backup_import_selected else R.string.backup_restore_selected
         var choosingChats by rememberSaveable(sourceId) { mutableStateOf(false) }
+        var viewingItems by rememberSaveable(sourceId) { mutableStateOf(false) }
         var libraryItemsOnly by rememberSaveable(sourceId) { mutableStateOf(preview.libraryItemsOnly) }
         val itemsOnly = if (state.restoringLibrary) preview.libraryItemsOnly else libraryItemsOnly
         if (choosingChats) BackupChatSelection(
@@ -924,6 +927,30 @@ private fun Tavern(
                 tavern.confirmLibraryRestore(selection)
             },
             close = { choosingChats = false },
+        ) else if (viewingItems) BackupLibraryItems(
+            sourceId = sourceId,
+            labels = BackupLibraryItemLabels(
+                title = stringResource(R.string.backup_view_library_items),
+                search = stringResource(R.string.backup_search_library_items),
+                clear = stringResource(R.string.clear_search),
+                noMatches = stringResource(R.string.backup_no_matching_items),
+                unnamed = stringResource(R.string.backup_unnamed_item),
+                loading = stringResource(R.string.backup_loading_items),
+                failure = stringResource(R.string.backup_item_list_error),
+                back = stringResource(R.string.back),
+                category = { kind ->
+                    stringResource(when (kind) {
+                        LibraryItemKind.CharacterCard -> R.string.restore_library_cards
+                        LibraryItemKind.WorldBook -> R.string.saved_world_books
+                        LibraryItemKind.OpeningTemplate -> R.string.opening_templates
+                        LibraryItemKind.UserRole -> R.string.saved_roles
+                        LibraryItemKind.GenerationPreset -> R.string.generation_presets
+                        LibraryItemKind.QuickPhrase -> R.string.quick_phrases
+                    })
+                },
+            ),
+            load = { tavern.readLibraryRestoreItems(preview) },
+            close = { viewingItems = false },
         ) else LibraryRestoreDialog(
             filename = preview.filename,
             overview = when {
@@ -960,6 +987,7 @@ private fun Tavern(
                     else -> stringResource(R.string.restore_library_action)
                 },
                 chooseChats = chooseTitle,
+                viewItems = stringResource(R.string.backup_view_library_items),
                 onlyLibraryItems = stringResource(if (fromSillyTavern) R.string.backup_import_only_items else R.string.backup_restore_only_items),
                 runInBackground = stringResource(R.string.library_restore_background),
                 cancel = stringResource(R.string.cancel),
@@ -972,6 +1000,7 @@ private fun Tavern(
             cancel = tavern::dismissLibraryRestore,
             confirm = { tavern.confirmLibraryRestore(libraryItemsOnly = itemsOnly) },
             chooseChats = if (!itemsOnly && preview.overview.chatCount > 0) ({ choosingChats = true }) else null,
+            viewItems = if (preview.selectedChats == null && preview.overview.hasLibraryItems) ({ viewingItems = true }) else null,
             libraryItemsOnly = itemsOnly,
             changeLibraryItemsOnly = if (preview.selectedChats == null && preview.overview.chatCount > 0 &&
                 preview.overview.hasLibraryItems

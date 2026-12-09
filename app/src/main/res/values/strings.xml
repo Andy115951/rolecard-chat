@@ -898,6 +898,13 @@
     <string name="restore_library_action">Restore</string>
     <string name="error_library_restore">Couldn’t restore the library backup. Check the file and try again.</string>
     <string name="library_restore_source_changed">This backup changed. Open it again to choose chats.</string>
+    <string name="library_inventory_source_changed">This backup changed. Open it again to review its contents.</string>
+    <string name="backup_view_library_items">View library items</string>
+    <string name="backup_search_library_items">Search library items</string>
+    <string name="backup_no_matching_items">No library items match.</string>
+    <string name="backup_unnamed_item">Unnamed item</string>
+    <string name="backup_loading_items">Reading library items…</string>
+    <string name="backup_item_list_error">Couldn’t read the library items in this backup.</string>
     <string name="card_exported">Character card saved.</string>
     <string name="error_import_history">Couldn’t import this file. Choose a RoleCard Tavern or SillyTavern backup ZIP, or a SillyTavern JSONL file up to 8 MB.</string>
     <string name="error_import_sillytavern_history">Couldn’t import this chat. Choose a SillyTavern JSONL file up to 8 MB.</string>

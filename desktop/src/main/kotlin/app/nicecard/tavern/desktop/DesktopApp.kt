@@ -190,8 +190,11 @@ import app.nicecard.tavern.ui.ChatSelectionLabels
 import app.nicecard.tavern.ui.LibraryExportDialog
 import app.nicecard.tavern.ui.BackgroundLibraryRestore
 import app.nicecard.tavern.ui.BackupChatSelection
+import app.nicecard.tavern.ui.BackupLibraryItemLabels
+import app.nicecard.tavern.ui.BackupLibraryItems
 import app.nicecard.tavern.ui.BackupVersionExport
 import app.nicecard.tavern.LibraryBackupOverview
+import app.nicecard.tavern.LibraryItemKind
 import app.nicecard.tavern.ui.FileProgressLabel
 import app.nicecard.tavern.ui.LibraryExportLabels
 import app.nicecard.tavern.ui.LibraryRestoreDialog
@@ -1345,6 +1348,7 @@ private fun TavernWindow(
             else tr("Restore selected ($count)", "恢复所选（$count）")
         }
         var choosingChats by remember(sourceId) { mutableStateOf(false) }
+        var viewingItems by remember(sourceId) { mutableStateOf(false) }
         var libraryItemsOnly by remember(sourceId) { mutableStateOf(preview.libraryItemsOnly) }
         val itemsOnly = if (state.restoringLibrary) preview.libraryItemsOnly else libraryItemsOnly
         if (choosingChats) BackupChatSelection(
@@ -1379,6 +1383,30 @@ private fun TavernWindow(
                 tavern.confirmLibraryRestore(selection)
             },
             close = { choosingChats = false },
+        ) else if (viewingItems) BackupLibraryItems(
+            sourceId = sourceId,
+            labels = BackupLibraryItemLabels(
+                title = tr("View library items", "查看资料"),
+                search = tr("Search library items", "搜索资料"),
+                clear = tr("Clear", "清除"),
+                noMatches = tr("No library items match.", "没有匹配的资料。"),
+                unnamed = tr("Unnamed item", "未命名资料"),
+                loading = tr("Reading library items…", "正在读取备份中的资料…"),
+                failure = tr("Couldn’t read the library items in this backup.", "无法读取这份备份中的资料。"),
+                back = tr("Back", "返回"),
+                category = { kind ->
+                    when (kind) {
+                        LibraryItemKind.CharacterCard -> tr("Saved character cards", "已保存的角色卡")
+                        LibraryItemKind.WorldBook -> tr("Saved world books", "已保存的世界书")
+                        LibraryItemKind.OpeningTemplate -> tr("Opening templates", "开局模板")
+                        LibraryItemKind.UserRole -> tr("Saved roles", "常用身份")
+                        LibraryItemKind.GenerationPreset -> tr("Generation presets", "生成预设")
+                        LibraryItemKind.QuickPhrase -> tr("Quick phrases", "常用短语")
+                    }
+                },
+            ),
+            load = { tavern.readLibraryRestoreItems(preview) },
+            close = { viewingItems = false },
         ) else LibraryRestoreDialog(
             filename = preview.label ?: preview.path?.fileName?.toString(),
             overview = when {
@@ -1414,6 +1442,7 @@ private fun TavernWindow(
                     else -> tr("Restore", "恢复")
                 },
                 chooseChats = chooseTitle,
+                viewItems = tr("View library items", "查看资料"),
                 onlyLibraryItems = if (fromSillyTavern) tr("Only import library items", "仅导入资料")
                     else tr("Only restore library items", "仅恢复资料"),
                 skippedFiles = tr("Skipped files", "跳过的文件"),
@@ -1452,6 +1481,7 @@ private fun TavernWindow(
             },
             confirm = { tavern.confirmLibraryRestore(libraryItemsOnly = itemsOnly) },
             chooseChats = if (!itemsOnly && preview.overview.chatCount > 0) ({ choosingChats = true }) else null,
+            viewItems = if (preview.selectedChats == null && preview.overview.hasLibraryItems) ({ viewingItems = true }) else null,
             libraryItemsOnly = itemsOnly,
             changeLibraryItemsOnly = if (preview.selectedChats == null && preview.overview.chatCount > 0 &&
                 preview.overview.hasLibraryItems

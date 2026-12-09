@@ -67,6 +67,7 @@ import app.nicecard.tavern.OpeningChatSettings
 import app.nicecard.tavern.OpeningWorldBook
 import app.nicecard.tavern.UnfinishedReplyRound
 import app.nicecard.tavern.LibraryBackupOverview
+import app.nicecard.tavern.LibraryItemKind
 import app.nicecard.tavern.LibraryRestoreCancelled
 import app.nicecard.tavern.LibraryRestorePhase
 import app.nicecard.tavern.LibraryRestoreTask
@@ -2115,6 +2116,30 @@ class DesktopTavernTest {
             assertNull(tavern.state.value.libraryRestore)
             assertEquals("Keep this fictional draft.", tavern.state.value.draft)
             assertEquals(listOf(original.summary), target.list())
+
+            requireNotNull(tavern.importConversation(archive)).join()
+            val reviewed = requireNotNull(tavern.state.value.libraryRestore)
+            val inventory = tavern.readLibraryRestoreItems(reviewed)
+            assertEquals(
+                mapOf(LibraryItemKind.CharacterCard to listOf("Iona"), LibraryItemKind.UserRole to listOf("Mira")),
+                inventory.names,
+            )
+            assertEquals(inventory, tavern.state.value.libraryRestore?.itemInventory)
+            assertTrue(target.savedCharacters.ids().isEmpty())
+            assertTrue(target.savedUserRoles.load().roles.isEmpty())
+
+            source.savedUserRoles.save(UserRole("Fictional stowaway", "A changed backup."))
+            source.exportLibrary(archive, draftFor = source::readDraft)
+            assertEquals(reviewed.overview, Files.newInputStream(archive).use(ChatLibrary::readOverview))
+            requireNotNull(tavern.confirmLibraryRestore(libraryItemsOnly = true)).join()
+            assertEquals(
+                tr("This backup changed. Open it again to review its contents.", "备份文件已变化，请重新打开查看内容。"),
+                tavern.state.value.fileNotice,
+            )
+            assertEquals(listOf(original.summary), target.list())
+            assertTrue(target.savedCharacters.ids().isEmpty())
+            assertTrue(target.savedUserRoles.load().roles.isEmpty())
+            Files.write(archive, originalArchive)
 
             requireNotNull(tavern.importConversation(archive)).join()
             Files.newOutputStream(archive).use { ChatLibrary.write(it, listOf(LibraryChat(9000, false))) { freeChat } }

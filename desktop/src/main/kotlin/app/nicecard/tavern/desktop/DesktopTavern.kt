@@ -79,6 +79,7 @@ import app.nicecard.tavern.loadGroupOpeningPreviews
 import app.nicecard.tavern.prepareGroupChat
 import app.nicecard.tavern.openingWorldBookTrial
 import app.nicecard.tavern.LibraryBackupOverview
+import app.nicecard.tavern.LibraryItemInventory
 import app.nicecard.tavern.LocalBackupVersion
 import app.nicecard.tavern.LibraryRestoreCancelled
 import app.nicecard.tavern.LibraryRestoreNotice
@@ -194,6 +195,7 @@ internal data class PendingLibraryRestore(
     val selection: LibraryRestoreSelection? = null,
     val libraryItemsOnly: Boolean = false,
     val selectionSourceId: String = UUID.randomUUID().toString(),
+    val itemInventory: LibraryItemInventory? = null,
 ) {
     val selectedChats: Set<Int>? get() = selection?.positions
 }
@@ -1241,6 +1243,20 @@ internal class DesktopTavern(
         openLibraryRestore(preview).use { ChatLibrary.readRestoreChoices(it, preview.overview) }
     }
 
+    suspend fun readLibraryRestoreItems(preview: PendingLibraryRestore): LibraryItemInventory {
+        preview.itemInventory?.let { return it }
+        val inventory = withContext(Dispatchers.IO) {
+            openLibraryRestore(preview).use { ChatLibrary.readItemInventory(it, preview.overview) }
+        }
+        state.update { current ->
+            val open = current.libraryRestore
+            if (open?.selectionSourceId == preview.selectionSourceId && !current.restoringLibrary) {
+                current.copy(libraryRestore = open.copy(itemInventory = inventory))
+            } else current
+        }
+        return inventory
+    }
+
     fun confirmLibraryRestore(
         selection: LibraryRestoreSelection? = null,
         libraryItemsOnly: Boolean? = null,
@@ -1268,7 +1284,7 @@ internal class DesktopTavern(
                         storage.restoreLibrary(
                             it, preview.overview, task, verifySourceEnd = preview.localVersion != null || preview.selectedChats != null,
                             selectedChats = preview.selectedChats,
-                            expectedSourceHash = preview.selection?.sourceHash,
+                            expectedSourceHash = preview.selection?.sourceHash ?: preview.itemInventory?.sourceHash,
                             libraryItemsOnly = preview.libraryItemsOnly,
                         )
                     }
@@ -1278,9 +1294,12 @@ internal class DesktopTavern(
                 task.markCancelled()
             } catch (_: LibraryRestoreSourceChanged) {
                 setLibraryRestore(null)
-                state.update {
-                    it.copy(fileNotice = tr("This backup changed. Open it again to choose chats.", "备份文件已变化，请重新打开并选择会话。"))
-                }
+                val notice = if (preview.selection != null) tr(
+                    "This backup changed. Open it again to choose chats.", "备份文件已变化，请重新打开并选择会话。",
+                ) else tr(
+                    "This backup changed. Open it again to review its contents.", "备份文件已变化，请重新打开查看内容。",
+                )
+                state.update { it.copy(fileNotice = notice) }
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
                 if (state.value.libraryRestore != null) {
