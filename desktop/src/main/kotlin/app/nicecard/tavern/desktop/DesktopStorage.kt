@@ -80,6 +80,7 @@ internal data class DesktopSession(
     val openingMessageIndex: Int? = null,
     val readingPosition: ChatReadingPosition? = null,
     val tokenUsage: ChatTokenUsage = ChatTokenUsage(),
+    val openingSearchTerm: String? = null,
 ) {
     val lastUserIndex: Int get() = backup.turns.indexOfLast { it.role == "user" }
 

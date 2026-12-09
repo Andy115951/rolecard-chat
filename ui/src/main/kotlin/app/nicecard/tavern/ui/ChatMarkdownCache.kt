@@ -38,11 +38,11 @@ internal class ChatMarkdownCache {
 }
 
 @Composable
-internal fun rememberMessageBlocks(content: String): List<MessageBlock> {
+internal fun rememberMessageBlocks(content: String): List<MessageBlock>? {
     val cache = LocalChatMarkdownCache.current
     return key(content, cache) {
         val cached = remember { cache?.get(content) }
-        cached ?: produceState(listOf<MessageBlock>(MessageBlock.Text(content))) {
+        cached ?: produceState<List<MessageBlock>?>(null) {
             value = withContext(Dispatchers.Default) {
                 try {
                     cache?.get(content) ?: MessageMarkdown.render(content).also { cache?.put(content, it) }

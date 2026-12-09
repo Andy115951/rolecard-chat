@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import app.nicecard.tavern.ChatReadingPosition
 import app.nicecard.tavern.ConnectionProfiles
 import app.nicecard.tavern.MessageBlock
+import app.nicecard.tavern.MessageMarkdown
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ChatHeaderIdentity
 import app.nicecard.tavern.ui.ChatHistory
@@ -34,6 +35,7 @@ import app.nicecard.tavern.ui.StreamingMessageText
 import app.nicecard.tavern.ui.StreamingReplyKey
 import app.nicecard.tavern.ui.captureReadingPosition
 import app.nicecard.tavern.ui.rememberChatDisplayState
+import app.nicecard.tavern.ui.locateMessageSearchHit
 import app.nicecard.tavern.ui.rememberMessageBlocks
 import app.nicecard.tavern.ui.streamingTextSections
 import kotlinx.coroutines.Dispatchers
@@ -118,7 +120,7 @@ class ChatHistoryTest {
                 ) {
                     items(90, key = { 89 - it }) { index ->
                         if (index == 2) {
-                            val blocks = rememberMessageBlocks(reply)
+                            val blocks = rememberMessageBlocks(reply) ?: listOf(MessageBlock.Text(reply))
                             Text((blocks.single() as MessageBlock.Text).content)
                             SideEffect { seen.add(blocks) }
                         } else Text("Fictional message $index", Modifier.height(48.dp))
@@ -235,6 +237,25 @@ class ChatHistoryTest {
         } finally {
             scene.close()
         }
+    }
+
+    @Test
+    fun locatesVisibleSearchTextAndKeepsHiddenMarkdownMatchesInSourceOrder() {
+        val content = "Intro.\n\n## A **silver bell**\n\n" +
+            "[Map](https://example.com/bridge)\n\nA bridge is nearby.\n\n" +
+            "```text\nFictional coordinates\n```"
+        val rendered = MessageMarkdown.render(content)
+        val heading = requireNotNull(locateMessageSearchHit(content, rendered, "SILVER BELL"))
+        assertEquals(1, heading.blockIndex)
+        assertEquals("silver bell", (rendered[1] as MessageBlock.Text).content.substring(heading.range))
+
+        val code = requireNotNull(locateMessageSearchHit(content, rendered, "coordinates"))
+        assertEquals("coordinates", (rendered[requireNotNull(code.blockIndex)] as MessageBlock.CodeSnippet).content.substring(code.range))
+
+        val hidden = requireNotNull(locateMessageSearchHit(content, rendered, "bridge"))
+        assertNull(hidden.blockIndex)
+        assertEquals(content.indexOf("bridge"), hidden.range.first)
+        assertEquals("bridge", content.substring(hidden.range))
     }
 
     @Test

@@ -40,6 +40,7 @@ internal data class ActiveChat(
     val preferredReplySnapshot: ReplyCharacterCard? = null,
     val savedReplyCharacters: List<ReplyCharacterCard> = emptyList(),
     val additionalWorldBooks: List<WorldInfo> = emptyList(),
+    val openingSearchTerm: String? = null,
 ) {
     val alternatives = replyVariants.mapValues { (_, replies) -> replies.map { it.content } }
     val replyRoundOrder: List<String> get() = decodeReplyRoundOrder(conversation.replyRoundOrder)
@@ -213,9 +214,11 @@ internal data class TavernState(
     fun withReplyChat(updated: ActiveChat): TavernState {
         val opened = active?.takeIf { it.conversation.id == updated.conversation.id }
         val view = opened ?: replyChat ?: updated
-        val chat = updated.copy(readingPosition = view.readingPosition, openingMessageId = null)
+        val chat = updated.copy(readingPosition = view.readingPosition, openingMessageId = null, openingSearchTerm = null)
         return copy(
-            active = if (opened == null) active else chat.copy(openingMessageId = opened.openingMessageId),
+            active = if (opened == null) active else chat.copy(
+                openingMessageId = opened.openingMessageId, openingSearchTerm = opened.openingSearchTerm,
+            ),
             replyChat = chat.takeIf { streaming },
         )
     }
@@ -1187,7 +1190,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         storage.findConversationMessages(ids, term)
     }
 
-    fun open(conversation: Conversation, revealMessageId: Long? = null) =
+    fun open(conversation: Conversation, revealMessageId: Long? = null, searchTerm: String? = null) =
         work(R.string.error_storage, navigation = true) {
             val id = conversation.id
             if (ui.value.writingBackup && withContext(Dispatchers.IO) { storage.dao.replyCheckpoint(id) != null } &&
@@ -1218,7 +1221,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 val opening = revealMessageId ?: chat.lastAssistantMessage?.id.takeIf { recovered }
                 val feedback = current.backgroundReplyFeedback[id]
                 current.copy(
-                    active = chat.copy(openingMessageId = opening),
+                    active = chat.copy(openingMessageId = opening, openingSearchTerm = searchTerm),
                     modelRecovery = null,
                     error = if (recovered) R.string.recovered_reply else feedback?.error,
                     notice = feedback?.notice,
@@ -1236,7 +1239,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     fun clearOpeningMessage(chatId: String, messageId: Long) = mutable.update { current ->
         val chat = current.active
         if (chat?.conversation?.id == chatId && chat.openingMessageId == messageId) {
-            current.copy(active = chat.copy(openingMessageId = null))
+            current.copy(active = chat.copy(openingMessageId = null, openingSearchTerm = null))
         } else current
     }
 

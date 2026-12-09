@@ -277,6 +277,7 @@ import app.nicecard.tavern.ui.ReplyVersionsDialog
 import app.nicecard.tavern.ui.ReplyVersionsLabels
 import app.nicecard.tavern.ui.ReplyVersionPager
 import app.nicecard.tavern.ui.MessageLabels
+import app.nicecard.tavern.ui.MessageSearchReveal
 import app.nicecard.tavern.ui.MessageTranslationDialog
 import app.nicecard.tavern.ui.MessageTranslationLabels
 import app.nicecard.tavern.ui.MessageLinkLabels
@@ -901,7 +902,7 @@ private fun TavernWindow(
                                 FilledTonalButton(
                                     onClick = {
                                         if (session.id == active?.summary?.id) showList = false
-                                        tavern.open(session.id, messageMatch?.messageIndex)
+                                        tavern.open(session.id, messageMatch?.messageIndex, term.takeIf { messageMatch != null })
                                     },
                                     enabled = state.canSwitchChats,
                                     modifier = Modifier.weight(1f),
@@ -1669,6 +1670,7 @@ private fun ColumnScope.ChatPane(
     var searchStartedAtLatest by remember(active.summary.id) { mutableStateOf(false) }
     var readingBeforeSearch by remember(active.summary.id) { mutableStateOf<Pair<ChatReadingPosition, ChatTurn>?>(null) }
     var highlightedMessage by remember(active.summary.id) { mutableStateOf<Int?>(null) }
+    var searchReveal by remember(active.summary.id) { mutableStateOf<MessageSearchReveal?>(null) }
     val generating = state.replyingHere
     val bottomItems = if (generating) 2 else 1
     val messageList = key(active.summary.id) {
@@ -1686,10 +1688,14 @@ private fun ColumnScope.ChatPane(
         val index = active.openingMessageIndex ?: return@LaunchedEffect
         if (index in turns.indices) {
             messageList.scrollToItem(turns.lastIndex - index + bottomItems)
-            readingBeforeSearch = null
-            activeSearch = ""
-            searchStartedAtLatest = false
+            val term = active.openingSearchTerm
+            readingBeforeSearch = active.readingPosition?.takeIf { term != null }?.let { position ->
+                turns.getOrNull(position.messageKey.toInt())?.let { turn -> position to turn }
+            }
+            activeSearch = term.orEmpty()
+            searchStartedAtLatest = term != null && readingBeforeSearch == null
             highlightedMessage = index
+            searchReveal = term?.let(::MessageSearchReveal)
         }
         tavern.clearOpeningMessage(active.summary.id, index)
     }
@@ -1718,15 +1724,19 @@ private fun ColumnScope.ChatPane(
     LaunchedEffect(speech, turns) {
         speech.stopIfChanged { index -> turns.getOrNull(index)?.content }
     }
-    var pendingReveal by remember(active.summary.id) { mutableStateOf<Int?>(null) }
-    fun revealMessage(index: Int) {
+    var pendingReveal by remember(active.summary.id) { mutableStateOf<Pair<Int, MessageSearchReveal?>?>(null) }
+    fun revealMessage(index: Int, term: String? = null) {
         if (index !in turns.indices) return
         highlightedMessage = index
-        pendingReveal = index
+        searchReveal = null
+        pendingReveal = index to term?.let(::MessageSearchReveal)
     }
     LaunchedEffect(messageList, pendingReveal, turns.size, generating) {
-        val index = pendingReveal ?: return@LaunchedEffect
-        if (index in turns.indices) messageList.scrollToItem(turns.lastIndex - index + bottomItems)
+        val (index, reveal) = pendingReveal ?: return@LaunchedEffect
+        if (index in turns.indices) {
+            messageList.scrollToItem(turns.lastIndex - index + bottomItems)
+            searchReveal = reveal
+        }
         pendingReveal = null
     }
     fun closeChatSearch() {
@@ -1734,6 +1744,8 @@ private fun ColumnScope.ChatPane(
         searchStartedAtLatest = false
         highlightedMessage = null
         readingBeforeSearch = null
+        searchReveal = null
+        pendingReveal = null
     }
     val returnPosition = remember(readingBeforeSearch, turns) {
         readingBeforeSearch?.let { (position, turn) ->
@@ -1744,6 +1756,7 @@ private fun ColumnScope.ChatPane(
     }
     fun returnFromSearch(index: Int, offset: Int = 0) {
         pendingReveal = null
+        searchReveal = null
         scope.launch {
             messageList.scrollToItem(index, offset)
             closeChatSearch()
@@ -1813,6 +1826,7 @@ private fun ColumnScope.ChatPane(
         ),
         addChapter = chapterLabels.add,
         editChapter = chapterLabels.edit,
+        searchSource = tr("Match in Markdown source", "匹配 Markdown 原文"),
     )
     val portraitBytes = active.backup.originalCard?.takeIf { CharacterCards.format(it) != CardFormat.Json }
     Row(
@@ -1941,9 +1955,13 @@ private fun ColumnScope.ChatPane(
                 close = tr("Close chat search", "关闭搜索"),
             ),
             edit = ::openChatSearch,
-            jumpToLatest = { scope.launch { messageList.scrollToItem(0) } },
+            jumpToLatest = {
+                searchReveal = null
+                pendingReveal = null
+                scope.launch { messageList.scrollToItem(0) }
+            },
             close = ::closeChatSearch,
-            select = ::revealMessage,
+            select = { index -> revealMessage(index, activeSearch) },
         )
     }
     ChatHistory(
@@ -2001,6 +2019,7 @@ private fun ColumnScope.ChatPane(
                     edit = index
                 }) else null,
                 searchResultLabel = if (highlightedMessage == index) tr("Selected message", "已定位的消息") else null,
+                searchReveal = searchReveal.takeIf { highlightedMessage == index },
                 branch = if (interactive) ({
                     focus.clearFocus()
                     managingReplyVersions = false
@@ -2526,7 +2545,7 @@ private fun ColumnScope.ChatPane(
         select = { index ->
             activeSearch = searchQuery.trim()
             searching = false
-            revealMessage(index)
+            revealMessage(index, activeSearch)
         },
     )
     if (showBranches) ChatPickerDialog(

@@ -119,6 +119,7 @@
     <string name="newer_search_match">较新的匹配</string>
     <string name="close_chat_search">关闭搜索</string>
     <string name="search_result">已定位的消息</string>
+    <string name="search_markdown_source">匹配 Markdown 原文</string>
     <string name="no_matching_messages">没有匹配的消息。试试其他词句。</string>
     <string name="clear_search">清除</string>
     <string name="no_matching_chats">没有匹配的会话，试试其他关键词。</string>

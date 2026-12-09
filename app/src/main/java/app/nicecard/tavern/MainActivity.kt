@@ -217,6 +217,7 @@ import app.nicecard.tavern.ui.ReplyVersionsDialog
 import app.nicecard.tavern.ui.ReplyVersionsLabels
 import app.nicecard.tavern.ui.ReplyVersionPager
 import app.nicecard.tavern.ui.MessageLabels
+import app.nicecard.tavern.ui.MessageSearchReveal
 import app.nicecard.tavern.ui.MessageTranslationDialog
 import app.nicecard.tavern.ui.MessageTranslationLabels
 import app.nicecard.tavern.ui.MessageLinkLabels
@@ -1328,7 +1329,9 @@ private fun HomeScreen(
                                     .clickable(
                                         enabled = state.canSwitchChats,
                                         role = Role.Button,
-                                        onClick = { tavern.open(recent, messageMatch?.messageIndex) },
+                                        onClick = {
+                                            tavern.open(recent, messageMatch?.messageIndex, search.trim().takeIf { messageMatch != null })
+                                        },
                                     )
                                     .padding(start = 16.dp, top = 16.dp, bottom = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -1932,6 +1935,7 @@ private fun ConversationScreen(
     var searchStartedAtLatest by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var readingBeforeSearch by rememberSaveable(chat.conversation.id) { mutableStateOf<String?>(null) }
     var highlightedMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
+    var searchReveal by remember(chat.conversation.id) { mutableStateOf<MessageSearchReveal?>(null) }
     val generating = state.replyingHere
     val bottomItems = if (generating) 2 else 1
     val messageList = key(chat.conversation.id) {
@@ -1949,10 +1953,12 @@ private fun ConversationScreen(
         val index = chat.messages.indexOfFirst { it.id == messageId }
         if (index >= 0) {
             messageList.scrollToItem(chat.messages.lastIndex - index + bottomItems)
-            readingBeforeSearch = null
-            activeSearch = ""
-            searchStartedAtLatest = false
+            val term = chat.openingSearchTerm
+            readingBeforeSearch = chat.readingPosition?.encode().takeIf { term != null }
+            activeSearch = term.orEmpty()
+            searchStartedAtLatest = term != null && readingBeforeSearch == null
             highlightedMessageId = messageId
+            searchReveal = term?.let(::MessageSearchReveal)
         }
         tavern.clearOpeningMessage(chat.conversation.id, messageId)
     }
@@ -1997,16 +2003,20 @@ private fun ConversationScreen(
     LaunchedEffect(speech, chat.messages) {
         speech.stopIfChanged { id -> chat.messages.firstOrNull { it.id == id }?.content }
     }
-    var pendingReveal by remember(chat.conversation.id) { mutableStateOf<Long?>(null) }
-    fun revealMessage(index: Int) {
+    var pendingReveal by remember(chat.conversation.id) { mutableStateOf<Pair<Long, MessageSearchReveal?>?>(null) }
+    fun revealMessage(index: Int, term: String? = null) {
         val id = chat.messages.getOrNull(index)?.id ?: return
         highlightedMessageId = id
-        pendingReveal = id
+        searchReveal = null
+        pendingReveal = id to term?.let(::MessageSearchReveal)
     }
     LaunchedEffect(messageList, pendingReveal, chat.messages.size, generating) {
-        val id = pendingReveal ?: return@LaunchedEffect
+        val (id, reveal) = pendingReveal ?: return@LaunchedEffect
         val index = chat.messages.indexOfFirst { it.id == id }
-        if (index >= 0) messageList.scrollToItem(chat.messages.lastIndex - index + bottomItems)
+        if (index >= 0) {
+            messageList.scrollToItem(chat.messages.lastIndex - index + bottomItems)
+            searchReveal = reveal
+        }
         pendingReveal = null
     }
     fun closeChatSearch() {
@@ -2014,6 +2024,8 @@ private fun ConversationScreen(
         searchStartedAtLatest = false
         highlightedMessageId = null
         readingBeforeSearch = null
+        searchReveal = null
+        pendingReveal = null
     }
     val returnPosition = remember(readingBeforeSearch) { readingBeforeSearch?.let(ChatReadingPosition::decode) }
     val returnMessageIndex = remember(returnPosition, chat.messages) {
@@ -2021,6 +2033,7 @@ private fun ConversationScreen(
     }
     fun returnFromSearch(index: Int, offset: Int = 0) {
         pendingReveal = null
+        searchReveal = null
         scope.launch {
             messageList.scrollToItem(index, offset)
             closeChatSearch()
@@ -2107,6 +2120,7 @@ private fun ConversationScreen(
         ),
         addChapter = chapterLabels.add,
         editChapter = chapterLabels.edit,
+        searchSource = stringResource(R.string.search_markdown_source),
     )
     val configuration = LocalConfiguration.current
     val compactHeight = configuration.screenHeightDp.dp < CompactChatHeight
@@ -2250,9 +2264,13 @@ private fun ConversationScreen(
                     close = stringResource(R.string.close_chat_search),
                 ),
                 edit = ::openChatSearch,
-                jumpToLatest = { scope.launch { messageList.scrollToItem(0) } },
+                jumpToLatest = {
+                    searchReveal = null
+                    pendingReveal = null
+                    scope.launch { messageList.scrollToItem(0) }
+                },
                 close = ::closeChatSearch,
-                select = ::revealMessage,
+                select = { index -> revealMessage(index, activeSearch) },
             )
         }
         ChatHistory(
@@ -2312,6 +2330,7 @@ private fun ConversationScreen(
                             editingId = message.id
                         }) else null,
                         searchResultLabel = if (highlightedMessageId == message.id) stringResource(R.string.search_result) else null,
+                        searchReveal = searchReveal.takeIf { highlightedMessageId == message.id },
                         branch = if (interactive) ({
                             focus.clearFocus()
                             managingReplyVersions = false
@@ -2802,7 +2821,7 @@ private fun ConversationScreen(
         select = { index ->
             activeSearch = searchQuery.trim()
             searching = false
-            revealMessage(index)
+            revealMessage(index, activeSearch)
         },
     )
     if (showBranches) ChatPickerDialog(

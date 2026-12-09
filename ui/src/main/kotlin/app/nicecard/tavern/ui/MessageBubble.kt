@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -68,10 +69,11 @@ data class MessageLabels(
     val link: MessageLinkLabels,
     val addChapter: String,
     val editChapter: String,
+    val searchSource: String,
 )
 
 @Composable
-fun MessageBubble(
+internal fun MessageBubble(
     speaker: String,
     content: String,
     own: Boolean,
@@ -80,6 +82,7 @@ fun MessageBubble(
     edit: (() -> Unit)? = null,
     streaming: Boolean = false,
     searchResultLabel: String? = null,
+    searchReveal: MessageSearchReveal? = null,
     branch: (() -> Unit)? = null,
     replyVersions: (() -> Unit)? = null,
     continueReply: (() -> Unit)? = null,
@@ -168,8 +171,14 @@ fun MessageBubble(
                 } else if (content.isNotEmpty()) {
                     SelectionContainer {
                         val reading = LocalReadingSettings.current?.preferences ?: ChatReadingPreferences()
-                        if (own) Text(content, style = reading.style(MaterialTheme.typography.bodyLarge))
-                        else FormattedReply(content, copy, labels.copyCode, chooseLink, reading)
+                        if (own) {
+                            val style = reading.style(MaterialTheme.typography.bodyLarge)
+                            val match = remember(content, searchReveal) { searchReveal?.matchIn(content) }
+                            if (match == null) Text(content, style = style)
+                            else SearchResultText(AnnotatedString(content), match, requireNotNull(searchReveal), style)
+                        } else {
+                            FormattedReply(content, copy, labels.copyCode, chooseLink, reading, searchReveal, labels.searchSource)
+                        }
                     }
                 }
             }
@@ -323,30 +332,48 @@ internal fun FormattedReply(
     copyLabel: String = "",
     chooseLink: ((String) -> Unit)? = null,
     reading: ChatReadingPreferences = ChatReadingPreferences(),
+    searchReveal: MessageSearchReveal? = null,
+    searchSource: String = "",
 ) {
-    val blocks = rememberMessageBlocks(content)
+    val formatted = rememberMessageBlocks(content)
+    val blocks = formatted ?: remember(content) { listOf(MessageBlock.Text(content)) }
+    val target = remember(formatted, content, searchReveal) {
+        if (formatted == null || searchReveal == null) null
+        else locateMessageSearchHit(content, formatted, searchReveal.term)
+    }
+    if (target != null && target.blockIndex == null && searchReveal != null) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(searchSource, style = MaterialTheme.typography.labelMedium)
+            SearchResultText(
+                AnnotatedString(content), target.range, searchReveal, reading.style(MaterialTheme.typography.bodyLarge),
+            )
+        }
+        return
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (block in blocks) when (block) {
-            is MessageBlock.Text -> StyledMessageText(block, chooseLink, reading)
-            is MessageBlock.CodeSnippet -> Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column {
-                    if (copy != null) TextButton(
-                        onClick = { copy(block.content) },
-                        modifier = Modifier.align(Alignment.End),
-                    ) { Text(copyLabel) }
-                    Text(
-                        block.content,
-                        modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
-                        style = reading.style(MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace)),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+        for ((index, block) in blocks.withIndex()) {
+            val match = target?.takeIf { it.blockIndex == index }?.range
+            when (block) {
+                is MessageBlock.Text -> StyledMessageText(block, chooseLink, reading, match, searchReveal)
+                is MessageBlock.CodeSnippet -> Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column {
+                        if (copy != null) TextButton(
+                            onClick = { copy(block.content) },
+                            modifier = Modifier.align(Alignment.End),
+                        ) { Text(copyLabel) }
+                        val style = reading.style(MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace))
+                        val code = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp)
+                        if (match == null || searchReveal == null) Text(block.content, modifier = code, style = style)
+                        else SearchResultText(AnnotatedString(block.content), match, searchReveal, style, code)
+                    }
                 }
+                MessageBlock.Divider -> HorizontalDivider()
             }
-            MessageBlock.Divider -> HorizontalDivider()
         }
     }
 }
@@ -356,6 +383,8 @@ private fun StyledMessageText(
     block: MessageBlock.Text,
     chooseLink: ((String) -> Unit)?,
     reading: ChatReadingPreferences,
+    match: IntRange?,
+    searchReveal: MessageSearchReveal?,
 ) {
     val scheme = MaterialTheme.colorScheme
     val text = remember(block, scheme, chooseLink) {
@@ -384,5 +413,6 @@ private fun StyledMessageText(
         }
     }
     val style = if (block.heading) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge
-    Text(text, style = reading.style(style))
+    if (match == null || searchReveal == null) Text(text, style = reading.style(style))
+    else SearchResultText(text, match, searchReveal, reading.style(style))
 }

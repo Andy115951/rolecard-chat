@@ -264,9 +264,11 @@ internal data class DesktopState(
     fun withReplyChat(updated: DesktopSession): DesktopState {
         val opened = active?.takeIf { it.summary.id == updated.summary.id }
         val view = opened ?: replyChat ?: updated
-        val chat = updated.copy(readingPosition = view.readingPosition, openingMessageIndex = null)
+        val chat = updated.copy(readingPosition = view.readingPosition, openingMessageIndex = null, openingSearchTerm = null)
         return copy(
-            active = if (opened == null) active else chat.copy(openingMessageIndex = opened.openingMessageIndex),
+            active = if (opened == null) active else chat.copy(
+                openingMessageIndex = opened.openingMessageIndex, openingSearchTerm = opened.openingSearchTerm,
+            ),
             replyChat = chat.takeIf { partial != null },
         )
     }
@@ -432,7 +434,7 @@ internal class DesktopTavern(
         storage.findConversationMessages(ids, term)
     }
 
-    fun open(id: UUID, revealMessageIndex: Int? = null) =
+    fun open(id: UUID, revealMessageIndex: Int? = null, searchTerm: String? = null) =
         work(tr("Couldn’t open this chat.", "无法打开此会话。"), navigation = true) {
             readingPositionWrite?.join()
             if (state.value.writingBackup && withContext(Dispatchers.IO) { storage.hasReplyCheckpoint(id) } &&
@@ -461,7 +463,7 @@ internal class DesktopTavern(
                 val opening = revealMessageIndex ?: chat.backup.turns.lastIndex.takeIf { recovered }
                 val result = current.backgroundReplyFeedback[id]
                 current.copy(
-                    active = chat.copy(openingMessageIndex = opening),
+                    active = chat.copy(openingMessageIndex = opening, openingSearchTerm = searchTerm),
                     modelRecovery = null,
                     feedback = if (recovered) recoveredReply() else result?.message,
                     canRepairConnection = !recovered && result?.canRepairConnection == true,
@@ -479,7 +481,7 @@ internal class DesktopTavern(
     fun clearOpeningMessage(chatId: UUID, messageIndex: Int) = state.update { current ->
         val chat = current.active
         if (chat?.summary?.id == chatId && chat.openingMessageIndex == messageIndex) {
-            current.copy(active = chat.copy(openingMessageIndex = null))
+            current.copy(active = chat.copy(openingMessageIndex = null, openingSearchTerm = null))
         } else current
     }
 

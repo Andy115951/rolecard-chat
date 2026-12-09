@@ -119,6 +119,7 @@
     <string name="newer_search_match">Newer match</string>
     <string name="close_chat_search">Close chat search</string>
     <string name="search_result">Selected message</string>
+    <string name="search_markdown_source">Match in Markdown source</string>
     <string name="no_matching_messages">No messages match. Try another word or phrase.</string>
     <string name="clear_search">Clear</string>
     <string name="no_matching_chats">No matching chats. Try another word or phrase.</string>
