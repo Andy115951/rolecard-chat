@@ -31,7 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 
-internal data class ChatPickerRow(val title: String, val detail: String, val current: Boolean = false)
+internal data class ChatPickerRow(val title: String, val detail: String? = null, val current: Boolean = false)
 
 internal data class ChatPickerSearch<T>(
     val label: String,
@@ -102,7 +102,7 @@ internal fun <T> ChatPickerDialog(
                                                     maxLines = 2,
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
-                                                Text(
+                                                if (summary.detail != null) Text(
                                                     summary.detail,
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = if (summary.current) colors.onSecondaryContainer

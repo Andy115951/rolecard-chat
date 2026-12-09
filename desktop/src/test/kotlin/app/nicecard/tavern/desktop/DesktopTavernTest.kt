@@ -4119,6 +4119,21 @@ class DesktopTavernTest {
                 assertEquals(storedOpening.preferredReplyCharacterId, clonedGroup.backup.preferredReplyCharacterId)
                 assertEquals(connection.storageKey, clonedGroup.modelOverride)
                 assertEquals(finished.turns, store.open(openedWithGreeting.summary.id).backup.turns)
+                reopenedTavern.changeUserRole("Sable", "A fictional navigator.") {}
+                withTimeout(5_000) { reopenedTavern.state.first { !it.busy && it.active?.backup?.userName == "Sable" } }
+                reopenedTavern.draft("Fictional draft stays in this conversation.")
+                var updatedTemplate = false
+                requireNotNull(reopenedTavern.updateOpeningTemplate(template.id) { updatedTemplate = true }).join()
+                assertTrue(updatedTemplate)
+                assertEquals(listOf(template), reopenedTavern.listOpeningTemplates())
+                val updatedSetup = reopenedTavern.readOpeningTemplateDetails(template.id)
+                assertEquals("Sable", updatedSetup.playerName)
+                assertEquals(connection.storageKey, updatedSetup.modelOverride)
+                val updatedOpening = updatedSetup.groupOpenings.single { it.speakerName == "Night Guide" }
+                    .openings.single { it.groupOnly }
+                assertEquals(storedOpening.turns.first().content.replace("Mira", "Sable"), updatedOpening.text)
+                assertEquals(clonedGroup.backup.turns, store.open(started.summary.id).backup.turns)
+                assertEquals("Fictional draft stays in this conversation.", reopenedTavern.state.value.draft)
                 assertEquals(2, server.requestCount)
             }
         } finally {

@@ -794,13 +794,26 @@ internal class DesktopTavern(
         }
     }
 
-    fun saveOpeningTemplate(name: String): Job? {
+    fun saveOpeningTemplate(name: String, onSaved: () -> Unit = {}): Job? =
+        writeOpeningTemplate(tr("Opening template saved.", "开局模板已保存。"), onSaved) { setup, model ->
+            storage.openingTemplates.save(name, setup, model)
+        }
+
+    fun updateOpeningTemplate(id: UUID, onSaved: () -> Unit): Job? =
+        writeOpeningTemplate(tr("Opening template updated.", "开局模板已更新。"), onSaved) { setup, model ->
+            storage.openingTemplates.update(id, setup, model)
+        }
+
+    private fun writeOpeningTemplate(
+        notice: String,
+        onSaved: () -> Unit,
+        write: (ChatBackup, String?) -> Unit,
+    ): Job? {
         val source = state.value.active ?: return null
-        return work(tr("Couldn’t save the opening template.", "无法保存开局模板。")) {
-            withContext(Dispatchers.IO) {
-                storage.openingTemplates.save(name, source.backup, source.modelOverride)
-            }
-            state.update { it.copy(hasSavedOpeningTemplates = true, fileNotice = tr("Opening template saved.", "开局模板已保存。")) }
+        return work(openingTemplateSaveError()) {
+            withContext(Dispatchers.IO) { write(source.backup, source.modelOverride) }
+            state.update { it.copy(hasSavedOpeningTemplates = true, fileNotice = notice) }
+            onSaved()
         }
     }
 
@@ -2693,6 +2706,8 @@ internal class DesktopTavern(
 internal fun chapterSaveError() = tr("Couldn’t save the chapter.", "无法保存章节。")
 
 internal fun newChatError() = tr("Couldn’t start a chat.", "无法新建会话。")
+
+internal fun openingTemplateSaveError() = tr("Couldn’t save the opening template.", "无法保存开局模板。")
 
 internal fun openingTemplateStartError() = tr("Couldn’t start a chat from this template.", "无法从此模板开聊。")
 

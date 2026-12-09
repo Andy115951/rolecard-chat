@@ -53,6 +53,15 @@ class SavedOpeningTemplates(
         store(directory, UUID.randomUUID(), OpeningTemplate(setup.copy(title = title), modelOverride))
     }
 
+    @Synchronized
+    fun update(id: UUID, setup: ChatBackup, modelOverride: String?) {
+        val target = existingPath(id)
+        val title = open(target).use { it.readTemplateName() }
+        writeTemplateFile(target, replace = true) {
+            writeOpeningTemplate(it, OpeningTemplate(setup.copy(title = title), modelOverride))
+        }
+    }
+
     fun read(id: UUID): OpeningTemplate = open(existingPath(id)).use(::readOpeningTemplate)
 
     fun details(id: UUID): OpeningTemplateDetails {

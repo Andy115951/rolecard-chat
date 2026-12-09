@@ -266,6 +266,8 @@ import app.nicecard.tavern.ui.HistoricalSpeakerControls
 import app.nicecard.tavern.ui.EditChatLabelDialog
 import app.nicecard.tavern.ui.OpeningTemplateLabels
 import app.nicecard.tavern.ui.OpeningTemplatesDialog
+import app.nicecard.tavern.ui.SaveOpeningTemplateDialog
+import app.nicecard.tavern.ui.SaveOpeningTemplateLabels
 import app.nicecard.tavern.ui.SavedConnections
 import app.nicecard.tavern.ui.WorldBookTrialControls
 import app.nicecard.tavern.ui.WorldBookTrialLabels
@@ -3437,15 +3439,31 @@ private fun ConversationScreen(
             )
         },
     )
-    if (savingTemplate) EditChatLabelDialog(
-        initialValue = "",
-        heading = stringResource(R.string.save_opening_template),
-        fieldLabel = stringResource(R.string.opening_template_name),
-        saveLabel = stringResource(R.string.reading_save),
-        dismissLabel = stringResource(R.string.cancel),
-        hint = stringResource(R.string.opening_template_hint),
-        onDismiss = { savingTemplate = false },
-        onSave = { name -> if (tavern.saveOpeningTemplate(name) != null) savingTemplate = false },
+    if (savingTemplate) SaveOpeningTemplateDialog(
+        labels = SaveOpeningTemplateLabels(
+            title = stringResource(R.string.save_opening_template),
+            name = stringResource(R.string.opening_template_name),
+            hint = stringResource(R.string.opening_template_hint),
+            save = stringResource(R.string.reading_save),
+            cancel = stringResource(R.string.cancel),
+            back = stringResource(R.string.back),
+            chooseExisting = stringResource(R.string.opening_template_choose_existing),
+            search = stringResource(R.string.opening_template_search),
+            clearSearch = stringResource(R.string.clear_search),
+            empty = stringResource(R.string.opening_template_update_empty),
+            noMatches = stringResource(R.string.opening_template_no_matches),
+            loadError = stringResource(R.string.error_opening_templates),
+            confirm = stringResource(R.string.opening_template_update_confirm),
+            replace = stringResource(R.string.opening_template_update_apply),
+            replaceMessage = stringResource(R.string.opening_template_update_message),
+        ),
+        hasTemplates = state.hasSavedOpeningTemplates,
+        busy = state.working,
+        error = if (state.error == R.string.error_save_opening_template) stringResource(R.string.error_save_opening_template) else null,
+        load = tavern::listOpeningTemplates,
+        save = { name, close -> tavern.saveOpeningTemplate(name, close) },
+        update = { id, close -> tavern.updateOpeningTemplate(id, close) },
+        close = { savingTemplate = false },
     )
     if (renaming) RenameChatDialog(
         title = chat.conversation.title,

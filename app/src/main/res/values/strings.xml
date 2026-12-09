@@ -997,6 +997,12 @@
     <string name="opening_template_name">Template name</string>
     <string name="opening_template_hint">Reuse this chat’s setup when starting another story.</string>
     <string name="opening_template_saved">Opening template saved.</string>
+    <string name="opening_template_choose_existing">Update an existing template</string>
+    <string name="opening_template_update_empty">No opening templates to update.</string>
+    <string name="opening_template_update_confirm">Replace this template’s setup?</string>
+    <string name="opening_template_update_apply">Replace setup</string>
+    <string name="opening_template_update_message">Future chats opened under this template name will use the current chat’s settings.</string>
+    <string name="opening_template_updated">Opening template updated.</string>
     <string name="opening_templates_empty">Save a template from a chat’s settings to see it here.</string>
     <string name="opening_template_start">Use %1$s</string>
     <string name="opening_template_search">Search templates</string>

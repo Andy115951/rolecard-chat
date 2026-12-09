@@ -992,6 +992,12 @@
     <string name="opening_template_name">模板名称</string>
     <string name="opening_template_hint">保存这套会话设置，下次开聊时复用。</string>
     <string name="opening_template_saved">开局模板已保存。</string>
+    <string name="opening_template_choose_existing">更新已有模板</string>
+    <string name="opening_template_update_empty">没有可更新的开局模板。</string>
+    <string name="opening_template_update_confirm">替换这个模板的开局设置？</string>
+    <string name="opening_template_update_apply">替换设置</string>
+    <string name="opening_template_update_message">以后用这个模板开聊时，会采用当前会话的设置。</string>
+    <string name="opening_template_updated">开局模板已更新。</string>
     <string name="opening_templates_empty">在会话设置中保存开局模板后，可在这里使用。</string>
     <string name="opening_template_start">使用「%1$s」</string>
     <string name="opening_template_search">搜索模板</string>

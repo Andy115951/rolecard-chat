@@ -303,6 +303,8 @@ import app.nicecard.tavern.ui.rememberChatMessageMatches
 import app.nicecard.tavern.ui.EditChatLabelDialog
 import app.nicecard.tavern.ui.OpeningTemplateLabels
 import app.nicecard.tavern.ui.OpeningTemplatesDialog
+import app.nicecard.tavern.ui.SaveOpeningTemplateDialog
+import app.nicecard.tavern.ui.SaveOpeningTemplateLabels
 import app.nicecard.tavern.ui.SavedConnections
 import app.nicecard.tavern.ui.WorldBookTrialControls
 import app.nicecard.tavern.ui.WorldBookTrialLabels
@@ -3203,15 +3205,34 @@ private fun ColumnScope.ChatPane(
             )
         },
     )
-    if (savingTemplate) EditChatLabelDialog(
-        initialValue = "",
-        heading = tr("Save as opening template", "保存为开局模板"),
-        fieldLabel = tr("Template name", "模板名称"),
-        saveLabel = tr("Save", "保存"),
-        dismissLabel = tr("Cancel", "取消"),
-        hint = tr("Reuse this chat’s setup when starting another story.", "保存这套会话设置，下次开聊时复用。"),
-        onDismiss = { savingTemplate = false },
-        onSave = { name -> if (tavern.saveOpeningTemplate(name) != null) savingTemplate = false },
+    if (savingTemplate) SaveOpeningTemplateDialog(
+        labels = SaveOpeningTemplateLabels(
+            title = tr("Save as opening template", "保存为开局模板"),
+            name = tr("Template name", "模板名称"),
+            hint = tr("Reuse this chat’s setup when starting another story.", "保存这套会话设置，下次开聊时复用。"),
+            save = tr("Save", "保存"),
+            cancel = tr("Cancel", "取消"),
+            back = tr("Back", "返回"),
+            chooseExisting = tr("Update an existing template", "更新已有模板"),
+            search = tr("Search templates", "搜索模板"),
+            clearSearch = tr("Clear search", "清除搜索"),
+            empty = tr("No opening templates to update.", "没有可更新的开局模板。"),
+            noMatches = tr("No templates match your search.", "没有匹配的开局模板。"),
+            loadError = tr("Couldn’t load opening templates.", "无法读取开局模板。"),
+            confirm = tr("Replace this template’s setup?", "替换这个模板的开局设置？"),
+            replace = tr("Replace setup", "替换设置"),
+            replaceMessage = tr(
+                "Future chats opened under this template name will use the current chat’s settings.",
+                "以后用这个模板开聊时，会采用当前会话的设置。",
+            ),
+        ),
+        hasTemplates = state.hasSavedOpeningTemplates,
+        busy = state.busy,
+        error = state.feedback?.takeIf { it == openingTemplateSaveError() },
+        load = tavern::listOpeningTemplates,
+        save = { name, close -> tavern.saveOpeningTemplate(name, close) },
+        update = { id, close -> tavern.updateOpeningTemplate(id, close) },
+        close = { savingTemplate = false },
     )
     if (renaming) RenameChatDialog(
         title = active.summary.title,

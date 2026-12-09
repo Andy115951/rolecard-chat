@@ -11,6 +11,7 @@ import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.util.UUID
 
 class SavedOpeningTemplatesTest {
@@ -126,6 +127,46 @@ class SavedOpeningTemplatesTest {
         val renamed = reopened.read(restoredId)
         assertEquals("Arden", renamed.setup.userName)
         assertEquals("sample-restored-model", renamed.modelOverride)
+    }
+
+    @Test
+    fun replacesARestoredTemplateWithoutDuplicatingItOrChangingItsName() {
+        val root = folder.root.toPath()
+        val batch = root.resolve("restored")
+        val local = root.resolve("opening-templates")
+        val store = SavedOpeningTemplates(local) { listOf(batch) }
+        val id = UUID.randomUUID()
+        val old = OpeningTemplate(ChatBackup(null, emptyList(), title = "Harbor", userName = "Mira"), "fixture-model")
+        store.restoredTemplateWriter { batch }(id, old)
+        val setup = ChatBackup(
+            originalCard = null,
+            turns = listOf(ChatTurn("user", "Fictional log entry")),
+            title = "Current chat title",
+            userName = "Arden",
+            worldInfo = WorldInfo.read("""{"entries":{}}""".encodeToByteArray(), "Tides"),
+            draft = ChatDraft(0, "Fictional draft"),
+            memory = "Fictional memory",
+        )
+
+        assertThrows(IllegalArgumentException::class.java) {
+            store.update(id, setup.copy(savedReplyCharacterIds = setOf("missing-snapshot")), null)
+        }
+        assertEquals(old, store.read(id))
+        store.update(id, setup, null)
+
+        val reopened = SavedOpeningTemplates(local) { listOf(batch) }
+        assertEquals(listOf(OpeningTemplateSummary(id, "Harbor")), reopened.list())
+        assertTrue(Files.notExists(local.resolve("$id.template")))
+        val updated = reopened.read(id)
+        assertEquals("Harbor", updated.setup.title)
+        assertEquals("Arden", updated.setup.userName)
+        assertEquals("Tides", updated.setup.worldInfo?.name)
+        assertNull(updated.modelOverride)
+        assertTrue(updated.setup.turns.isEmpty())
+        assertTrue(updated.setup.memory.isEmpty())
+        assertNull(updated.setup.draft)
+        assertThrows(NoSuchFileException::class.java) { store.update(UUID.randomUUID(), setup, null) }
+        assertEquals(listOf(OpeningTemplateSummary(id, "Harbor")), reopened.list())
     }
 
     @Test

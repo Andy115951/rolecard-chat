@@ -639,14 +639,29 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
-    fun saveOpeningTemplate(name: String): Job? {
+    fun saveOpeningTemplate(name: String, onSaved: () -> Unit = {}): Job? =
+        writeOpeningTemplate(R.string.opening_template_saved, onSaved) { setup, model ->
+            storage.openingTemplates.save(name, setup, model)
+        }
+
+    fun updateOpeningTemplate(id: UUID, onSaved: () -> Unit): Job? =
+        writeOpeningTemplate(R.string.opening_template_updated, onSaved) { setup, model ->
+            storage.openingTemplates.update(id, setup, model)
+        }
+
+    private fun writeOpeningTemplate(
+        @StringRes notice: Int,
+        onSaved: () -> Unit,
+        write: (ChatBackup, String?) -> Unit,
+    ): Job? {
         val chat = ui.value.active ?: return null
         return work(R.string.error_save_opening_template) {
             withContext(Dispatchers.IO) {
                 val setup = chat.toBackup(readCardBytes(chat.conversation), included = emptyList())
-                storage.openingTemplates.save(name, setup, chat.conversation.modelOverride)
+                write(setup, chat.conversation.modelOverride)
             }
-            mutable.update { it.copy(hasSavedOpeningTemplates = true, notice = R.string.opening_template_saved) }
+            mutable.update { it.copy(hasSavedOpeningTemplates = true, notice = notice) }
+            onSaved()
         }
     }
 

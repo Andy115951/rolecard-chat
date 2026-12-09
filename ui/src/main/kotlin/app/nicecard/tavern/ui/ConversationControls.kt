@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
@@ -138,8 +139,9 @@ fun EditChatLabelDialog(
     clearLabel: String? = null,
     saving: Boolean = false,
     error: String? = null,
+    additionalContent: (@Composable () -> Unit)? = null,
 ) {
-    var input by remember(initialValue) { mutableStateOf(cleanConversationTitle(initialValue)) }
+    var input by rememberSaveable(initialValue) { mutableStateOf(cleanConversationTitle(initialValue)) }
     val label = cleanConversationTitle(input)
     val canSave = !saving && (allowEmpty || label.isNotEmpty()) && label != initialValue
     val supporting = error ?: hint
@@ -147,21 +149,24 @@ fun EditChatLabelDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         title = { Text(heading) },
         text = {
-            OutlinedTextField(
-                value = input,
-                onValueChange = { if (it.length <= MAX_CONVERSATION_TITLE_LENGTH) input = it },
-                label = { Text(fieldLabel) },
-                supportingText = if (supporting == null) null else { { Text(supporting) } },
-                isError = error != null,
-                enabled = !saving,
-                trailingIcon = if (clearLabel != null && input.isNotEmpty()) {
-                    { TextButton(onClick = { input = "" }, enabled = !saving) { Text(clearLabel) } }
-                } else null,
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { if (canSave) onSave(label) }),
-            )
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { if (it.length <= MAX_CONVERSATION_TITLE_LENGTH) input = it },
+                    label = { Text(fieldLabel) },
+                    supportingText = if (supporting == null) null else { { Text(supporting) } },
+                    isError = error != null,
+                    enabled = !saving,
+                    trailingIcon = if (clearLabel != null && input.isNotEmpty()) {
+                        { TextButton(onClick = { input = "" }, enabled = !saving) { Text(clearLabel) } }
+                    } else null,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { if (canSave) onSave(label) }),
+                )
+                additionalContent?.invoke()
+            }
         },
         confirmButton = { TextButton(onClick = { onSave(label) }, enabled = canSave) { Text(saveLabel) } },
         dismissButton = { TextButton(onClick = onDismiss, enabled = !saving) { Text(dismissLabel) } },
