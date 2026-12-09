@@ -1028,4 +1028,8 @@
     <string name="local_backup_saved">Encrypted backup saved.</string>
     <string name="error_local_backup">Couldn’t access encrypted backups.</string>
     <string name="local_backup_now">Back up now</string>
+    <string name="choose_connection_provider">Choose a provider</string>
+    <string name="choose_connection_hint">Use a service you already have access to, or connect to a local server.</string>
+    <string name="connection_pending_draft">Your draft will send after you save the connection.</string>
+    <string name="connection_key_cleared">Enter the API key for the new address.</string>
 </resources>

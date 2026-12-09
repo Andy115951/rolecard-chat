@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -22,10 +23,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,7 +81,13 @@ internal fun ConnectionFormFields(
     changeAddress: (String) -> Unit,
     changeModel: (String) -> Unit,
     changeKey: (String) -> Unit,
+    sendAfterSaving: Boolean,
+    onDone: () -> Unit,
 ) {
+    val focus = LocalFocusManager.current
+    val nextField = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Next) })
+    val submitAction = if (sendAfterSaving) ImeAction.Send else ImeAction.Done
+    val submit = KeyboardActions(onDone = { onDone() }, onSend = { onDone() })
     @Composable
     fun support(field: ConnectionField, hint: String? = null): (@Composable () -> Unit)? {
         val error = validation.error?.takeIf { it.field == field }
@@ -99,7 +109,8 @@ internal fun ConnectionFormFields(
         singleLine = true,
         label = { Text(addressLabel) },
         placeholder = { Text(addressPlaceholder) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+        keyboardActions = nextField,
         isError = validation.error?.field == ConnectionField.Address,
         supportingText = support(ConnectionField.Address),
     )
@@ -111,7 +122,11 @@ internal fun ConnectionFormFields(
         singleLine = true,
         label = { Text(keyLabel) },
         visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Password,
+            imeAction = if (showModel) ImeAction.Next else submitAction,
+        ),
+        keyboardActions = if (showModel) nextField else submit,
         isError = validation.error?.field == ConnectionField.ApiKey,
         supportingText = support(ConnectionField.ApiKey, keyHint),
     )
@@ -122,6 +137,8 @@ internal fun ConnectionFormFields(
         enabled = enabled,
         singleLine = true,
         label = { Text(modelLabel) },
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = submitAction),
+        keyboardActions = submit,
         isError = validation.error?.field == ConnectionField.Model,
         supportingText = support(ConnectionField.Model),
     )

@@ -30,7 +30,7 @@ Choose **New group chat** on the home screen to add two or more cards from your 
 
 Before starting the group, open **Chat settings** to choose a saved model, generation preset, or world book for its first request. Starting the group directly uses the app defaults.
 
-For your first connection with a built-in provider, choose the provider, enter your API key, and save. Open **Model options** to edit the suggested model, discover other models, or adjust streaming. You can test the connection from the main form.
+For your first connection with a built-in provider, pick it from the provider list, enter your API key, and save. If you already wrote a message, choose **Save and send** to save the connection and send that draft. Open **Model options** to edit the suggested model, discover other models, or adjust streaming. You can test the connection from the main form. Changing an editable server address clears a key entered for the previous address.
 
 To use a model running on the same device, start a compatible local server and choose **Model connection → Local server**. The default is Ollama at `http://127.0.0.1:11434/v1`. For LM Studio, use `http://127.0.0.1:1234/v1` or the address shown in LM Studio. Use **Find models** or enter a model ID, then test and save. Fill in the API key if the local server uses authentication. For a server on another device, use its HTTPS address. [Ollama OpenAI compatibility](https://docs.ollama.com/api/openai-compatibility#local-server-usage) · [LM Studio OpenAI compatibility](https://lmstudio.ai/docs/developer/openai-compat)
 

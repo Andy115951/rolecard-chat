@@ -195,6 +195,7 @@ import app.nicecard.tavern.ui.ChatModelPicker
 import app.nicecard.tavern.ui.ModelRecoveryDialog
 import app.nicecard.tavern.ui.DefaultModelPicker
 import app.nicecard.tavern.ui.ConnectionFormFields
+import app.nicecard.tavern.ui.FirstConnectionProviders
 import app.nicecard.tavern.ui.ConnectionModelOptions
 import app.nicecard.tavern.ui.ConnectionStreamingToggle
 import app.nicecard.tavern.ui.ConnectionTestControls
@@ -3939,6 +3940,8 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
     var address by rememberSaveable { mutableStateOf(saved?.address?.toString() ?: firstProvider.address) }
     var model by rememberSaveable { mutableStateOf(saved?.model ?: firstProvider.model) }
     var apiKey by remember { mutableStateOf("") }
+    var selectedFirstProvider by rememberSaveable { mutableStateOf(false) }
+    var keyCleared by remember { mutableStateOf(false) }
     var streamingOverride by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val streamReplies = streamingOverride ?: state.profiles.forModel(address, model)?.streamReplies ?: true
     var menuOpen by remember { mutableStateOf(false) }
@@ -3954,6 +3957,42 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
     val checking = state.connectionTest == ConnectionTest.Checking
     var modelOptionsOpen by rememberSaveable { mutableStateOf(false) }
     val showModelOptions = modelOptionsOpen || state.profiles.entries.isNotEmpty() || provider.hasEditableAddress
+    fun chooseProvider(option: ModelPreset) {
+        if (provider != option) {
+            resetValidation()
+            provider = option
+            val existing = state.profiles.forPreset(option)
+            address = existing?.address?.toString() ?: option.address
+            model = existing?.model ?: option.model
+            apiKey = ""
+            keyCleared = false
+            streamingOverride = null
+        }
+        selectedFirstProvider = true
+    }
+    val save: () -> Unit = {
+        if (!state.working && !checking && validateModel()) tavern.saveConnection(address, model, apiKey, streamReplies)
+    }
+    if (state.profiles.entries.isEmpty() && !selectedFirstProvider) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            TextButton(onClick = tavern::dismissConnection, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.back))
+            }
+            Text(
+                stringResource(R.string.choose_connection_provider),
+                style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Serif),
+            )
+            Text(stringResource(R.string.choose_connection_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FirstConnectionProviders(
+                name = { stringResource(it.label()) },
+                choose = ::chooseProvider,
+            )
+        }
+        return
+    }
     DisposableEffect(tavern) {
         onDispose(tavern::resetConnectionTest)
     }
@@ -3972,7 +4011,14 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                 stringResource(if (forChat) R.string.chat_connection_settings else R.string.model_settings),
                 style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Serif),
             )
-            Text(stringResource(if (forChat) R.string.chat_connection_hint else R.string.connection_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                stringResource(when {
+                    state.pendingSend?.action == SendAction.Send -> R.string.connection_pending_draft
+                    forChat -> R.string.chat_connection_hint
+                    else -> R.string.connection_hint
+                }),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             ExposedDropdownMenuBox(
                 expanded = menuOpen,
                 onExpandedChange = { menuOpen = it },
@@ -3997,15 +4043,7 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                             text = { Text(stringResource(option.label())) },
                             onClick = {
                                 menuOpen = false
-                                if (provider != option) {
-                                    resetValidation()
-                                    provider = option
-                                    val existing = state.profiles.forPreset(option)
-                                    address = existing?.address?.toString() ?: option.address
-                                    model = existing?.model ?: option.model
-                                    apiKey = ""
-                                    streamingOverride = null
-                                }
+                                chooseProvider(option)
                             },
                             modifier = Modifier.heightIn(min = 48.dp),
                         )
@@ -4023,6 +4061,7 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                     provider = ModelPreset.forAddress(address)
                     model = profile.model
                     apiKey = ""
+                    keyCleared = false
                     streamingOverride = null
                 },
             )
@@ -4040,19 +4079,29 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                 keyLabel = stringResource(if (localAddress) R.string.local_api_key else R.string.api_key),
                 keyHint = existingKey?.let {
                     stringResource(if (apiKey.isBlank()) R.string.saved_api_key else R.string.replace_api_key)
-                } ?: when (provider) {
-                    ModelPreset.Anthropic -> stringResource(R.string.provider_anthropic_key_hint)
-                    ModelPreset.Gemini -> stringResource(R.string.provider_gemini_key_hint)
+                } ?: when {
+                    keyCleared -> stringResource(R.string.connection_key_cleared)
+                    provider == ModelPreset.Anthropic -> stringResource(R.string.provider_anthropic_key_hint)
+                    provider == ModelPreset.Gemini -> stringResource(R.string.provider_gemini_key_hint)
                     else -> null
                 },
                 errorText = { stringResource(it.message()) },
                 changeAddress = {
-                    if (localAddress != ModelEndpoint.isLocalAddress(it)) apiKey = ""
+                    if (apiKey.isNotEmpty() && !ModelEndpoint.sameAddress(address, it)) {
+                        apiKey = ""
+                        keyCleared = true
+                    }
                     address = it
                     resetValidation()
                 },
                 changeModel = { model = it; resetValidation() },
-                changeKey = { apiKey = it; resetValidation() },
+                changeKey = {
+                    apiKey = it
+                    keyCleared = false
+                    resetValidation()
+                },
+                sendAfterSaving = state.pendingSend != null,
+                onDone = save,
             )
             RemoveSavedConnection(
                 profiles = state.profiles,
@@ -4119,7 +4168,7 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
             )
         }
         Button(
-            onClick = { if (validateModel()) tavern.saveConnection(address, model, apiKey, streamReplies) },
+            onClick = save,
             enabled = !state.working && !checking,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         ) {

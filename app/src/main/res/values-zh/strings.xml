@@ -1025,4 +1025,8 @@
     <string name="local_backup_saved">加密备份已保存。</string>
     <string name="error_local_backup">无法访问加密备份。</string>
     <string name="local_backup_now">立即备份</string>
+    <string name="choose_connection_provider">选择模型供应商</string>
+    <string name="choose_connection_hint">选择已有账号的供应商，也可以连接本机服务。</string>
+    <string name="connection_pending_draft">保存连接后会发出刚才那条消息。</string>
+    <string name="connection_key_cleared">请填写新地址使用的 API Key。</string>
 </resources>

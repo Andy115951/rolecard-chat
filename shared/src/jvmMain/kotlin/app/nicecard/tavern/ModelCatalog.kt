@@ -40,6 +40,11 @@ class ModelEndpoint(val address: HttpUrl, val apiKey: String) {
     companion object {
         fun isLocalAddress(address: String): Boolean = validatedAddress(address)?.isLocalModelAddress == true
 
+        fun sameAddress(first: String, second: String): Boolean {
+            val parsed = validatedAddress(first) ?: return false
+            return parsed == validatedAddress(second)
+        }
+
         fun inputError(address: String, apiKey: String, saved: ModelConnection? = null): ConnectionInputError? {
             val url = validatedAddress(address) ?: return ConnectionInputError.Address
             return keyError(url, effectiveKey(url, apiKey, saved))

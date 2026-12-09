@@ -228,6 +228,7 @@ import app.nicecard.tavern.ui.ChatModelPicker
 import app.nicecard.tavern.ui.ModelRecoveryDialog
 import app.nicecard.tavern.ui.DefaultModelPicker
 import app.nicecard.tavern.ui.ConnectionFormFields
+import app.nicecard.tavern.ui.FirstConnectionProviders
 import app.nicecard.tavern.ui.ConnectionModelOptions
 import app.nicecard.tavern.ui.ConnectionStreamingToggle
 import app.nicecard.tavern.ui.ConnectionTestControls
@@ -3238,6 +3239,8 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
     var address by remember { mutableStateOf(saved?.address?.toString() ?: preset.address) }
     var model by remember { mutableStateOf(saved?.model ?: preset.model) }
     var key by remember { mutableStateOf("") }
+    var selectedFirstProvider by remember { mutableStateOf(false) }
+    var keyCleared by remember { mutableStateOf(false) }
     var streamingOverride by remember { mutableStateOf<Boolean?>(null) }
     val streamReplies = streamingOverride ?: state.profiles.forModel(address, model)?.streamReplies ?: true
     var menu by remember { mutableStateOf(false) }
@@ -3253,13 +3256,51 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
         tavern.resetConnectionTest()
     }
     fun validateModel() = validation.show(ModelConnection.inputError(address, model, key, existingKey))
+    fun chooseProvider(option: ModelPreset) {
+        if (preset != option) {
+            resetValidation()
+            preset = option
+            val existing = state.profiles.forPreset(option)
+            address = existing?.address?.toString() ?: option.address
+            model = existing?.model ?: option.model
+            key = ""
+            keyCleared = false
+            streamingOverride = null
+        }
+        selectedFirstProvider = true
+    }
+    val save: () -> Unit = {
+        if (!state.busy && !checking && validateModel()) tavern.saveConnection(address, model, key, streamReplies)
+    }
+    if (state.profiles.entries.isEmpty() && !selectedFirstProvider) {
+        AlertDialog(
+            onDismissRequest = tavern::cancelConfiguration,
+            modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.92f),
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            title = { Text(tr("Choose a provider", "选择模型供应商")) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        tr("Use a service you already have access to, or connect to a local server.", "选择已有账号的供应商，也可以连接本机服务。"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FirstConnectionProviders(name = { providerName(it) }, choose = ::chooseProvider)
+                }
+            },
+            confirmButton = { TextButton(onClick = tavern::cancelConfiguration) { Text(tr("Cancel", "取消")) } },
+        )
+        return
+    }
     AlertDialog(
         onDismissRequest = { if (!state.busy) tavern.cancelConfiguration() },
         title = { Text(if (forChat) tr("Model connection for this chat", "此会话的模型连接") else tr("Model connection", "模型连接")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    if (forChat) tr(
+                    if (state.pending?.action == ReplyAction.Send) tr(
+                        "Your draft will send after you save the connection.",
+                        "保存连接后会发出刚才那条消息。",
+                    ) else if (forChat) tr(
                         "Choose a model for the current chat. Models at the same address share an API key.",
                         "为当前会话选择模型。相同地址下的模型共用一份 API Key。",
                     ) else tr(
@@ -3274,15 +3315,7 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         ModelPreset.entries.forEach { option ->
                             DropdownMenuItem(text = { Text(providerName(option)) }, onClick = {
-                                if (preset != option) {
-                                    resetValidation()
-                                    preset = option
-                                    val existing = state.profiles.forPreset(option)
-                                    address = existing?.address?.toString() ?: option.address
-                                    model = existing?.model ?: option.model
-                                    key = ""
-                                    streamingOverride = null
-                                }
+                                chooseProvider(option)
                                 menu = false
                             })
                         }
@@ -3299,6 +3332,7 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                         preset = ModelPreset.forAddress(address)
                         model = profile.model
                         key = ""
+                        keyCleared = false
                         streamingOverride = null
                     },
                 )
@@ -3323,19 +3357,29 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                             "Saving a new key updates all models at this address.",
                             "保存新密钥时，该地址下所有模型都会更新。",
                         )
-                    } ?: when (preset) {
-                        ModelPreset.Anthropic -> tr("Use an API key from Claude Console.", "使用在 Claude Console 创建的 API Key。")
-                        ModelPreset.Gemini -> tr("Use an API key from Google AI Studio.", "使用在 Google AI Studio 创建的 API Key。")
+                    } ?: when {
+                        keyCleared -> tr("Enter the API key for the new address.", "请填写新地址使用的 API Key。")
+                        preset == ModelPreset.Anthropic -> tr("Use an API key from Claude Console.", "使用在 Claude Console 创建的 API Key。")
+                        preset == ModelPreset.Gemini -> tr("Use an API key from Google AI Studio.", "使用在 Google AI Studio 创建的 API Key。")
                         else -> null
                     },
                     errorText = { it.message() },
                     changeAddress = {
-                        if (localAddress != ModelEndpoint.isLocalAddress(it)) key = ""
+                        if (key.isNotEmpty() && !ModelEndpoint.sameAddress(address, it)) {
+                            key = ""
+                            keyCleared = true
+                        }
                         address = it
                         resetValidation()
                     },
                     changeModel = { model = it; resetValidation() },
-                    changeKey = { key = it; resetValidation() },
+                    changeKey = {
+                        key = it
+                        keyCleared = false
+                        resetValidation()
+                    },
+                    sendAfterSaving = state.pending != null,
+                    onDone = save,
                 )
                 RemoveSavedConnection(
                     profiles = state.profiles,
@@ -3414,7 +3458,7 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
         },
         confirmButton = {
             Button(
-                onClick = { if (validateModel()) tavern.saveConnection(address, model, key, streamReplies) },
+                onClick = save,
                 enabled = !state.busy && !checking,
             ) {
                 Text(when {

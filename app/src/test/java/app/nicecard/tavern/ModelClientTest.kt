@@ -31,6 +31,15 @@ import java.util.concurrent.atomic.AtomicReference
 
 class ModelClientTest {
     @Test
+    fun onlyTheSameValidatedEndpointKeepsATypedKeyDuringAddressEdits() {
+        assertTrue(ModelEndpoint.sameAddress("https://API.example.test:443/v1", " https://api.example.test/v1 "))
+        assertFalse(ModelEndpoint.sameAddress("https://api.example.test/v1", "https://other.example.test/v1"))
+        assertFalse(ModelEndpoint.sameAddress("https://api.example.test/v1", "https://api.example.test/other"))
+        assertFalse(ModelEndpoint.sameAddress("http://127.0.0.1:11434/v1", "http://127.0.0.1:1234/v1"))
+        assertFalse(ModelEndpoint.sameAddress("https://api.example.test/v1?token=example", "https://api.example.test/v1?token=example"))
+    }
+
+    @Test
     fun reportsTheOutputLimitAfterVisibleTextInStreamsAndJsonFallbacks() = runBlocking {
         val text = "A fictional lantern begins to glow"
         val encoded = JSONObject.quote(text)
