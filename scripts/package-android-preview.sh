@@ -24,30 +24,5 @@ fi
     ./gradlew :app:testReleaseUnitTest :app:assembleRelease "$@"
 )
 
-unsigned_apk="$project_dir/app/build/outputs/apk/release/app-release-unsigned.apk"
-badging=$("$build_tools/aapt" dump badging "$unsigned_apk")
-version=$(sed -n "s/^package: name='app\.nicecard\.tavern'.*versionName='\([0-9][0-9.]*-preview\)'.*/\1/p" <<< "$badging")
-if [[ -z "$version" || "$badging" == *application-debuggable* ]]; then
-    printf 'Expected a non-debuggable RoleCard Tavern preview APK.\n' >&2
-    exit 1
-fi
-
-out_dir="$project_dir/.local/builds"
-mkdir -p "$out_dir"
-staging=$(mktemp -d "$out_dir/.android-preview.XXXXXX")
-trap 'rm -rf -- "$staging"' EXIT
-apk_name="rolecard-tavern-android-$version.apk"
-
-signing_args=(--ks "$keystore" --ks-key-alias "$key_alias")
-if [[ -n "${NICECARD_ANDROID_KEYSTORE_PASSWORD:-}" ]]; then
-    signing_args+=(--ks-pass env:NICECARD_ANDROID_KEYSTORE_PASSWORD)
-fi
-if [[ -n "${NICECARD_ANDROID_KEY_PASSWORD:-}" ]]; then
-    signing_args+=(--key-pass env:NICECARD_ANDROID_KEY_PASSWORD)
-fi
-
-"$build_tools/apksigner" sign "${signing_args[@]}" --out "$staging/$apk_name" "$unsigned_apk"
-"$build_tools/apksigner" verify --verbose "$staging/$apk_name"
-(cd "$staging" && shasum -a 256 "$apk_name" > "$apk_name.sha256")
-mv -f "$staging/$apk_name" "$staging/$apk_name.sha256" "$out_dir"
-printf '%s\n' "$out_dir/$apk_name" "$out_dir/$apk_name.sha256"
+exec bash "$project_dir/scripts/sign-android-preview.sh" \
+    "$project_dir/app/build/outputs/apk/release/app-release-unsigned.apk" "$keystore" "$key_alias"

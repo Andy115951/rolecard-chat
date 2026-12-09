@@ -530,7 +530,7 @@ h1 em { color: var(--amber); font-style: normal; }
   background: radial-gradient(ellipse at 100% 0%, #56373e, #302327 77%);
 }
 .download-panel p { max-width: 52ch; margin-top: 13px; color: var(--night-muted); }
-.download-panel .button { margin-top: 24px; }
+.download-actions { display: flex; flex-wrap: wrap; gap: 10px 13px; margin-top: 24px; }
 .device-list { margin: 0; padding: 0; }
 .device-list div { padding: 13px 0 17px; border-bottom: 1px solid #725459; }
 .device-list div:first-child { border-top: 1px solid #725459; }

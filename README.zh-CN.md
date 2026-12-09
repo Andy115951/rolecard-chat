@@ -10,6 +10,8 @@
 
 ## 下载测试版
 
+公开的 Android 签名预览 APK 会列在发布页。Android 8.0 或以上版本可以从下载目录打开 APK 安装。 [Android 预览发布页](https://github.com/Andy115951/rolecard-chat/releases)
+
 登录 GitHub，打开一次主分支或手动触发的成功 **Verify previews** 构建，在 **Artifacts** 区域下载 Android 或 Mac 的 ZIP。解压后可找到安装包及安装说明。构建产物保留 14 天。 [查看构建记录](https://github.com/Andy115951/rolecard-chat/actions/workflows/verify-previews.yml) · [安装说明](docs/PREVIEW-INSTALL.zh-CN.md)
 
 ## 第一个里程碑

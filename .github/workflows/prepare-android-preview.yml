@@ -1,0 +1,143 @@
+name: Prepare Android preview release
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: android-preview-release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: Build and sign the Android preview
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.sign.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+        with:
+          cache-provider: basic
+      - name: Ensure Android SDK 36 and Build Tools 36.0.0
+        run: |
+          if [[ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" ||
+                ! -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+          fi
+
+      - name: Test and build the unsigned release APK
+        run: |
+          ./gradlew --no-daemon --max-workers=2 \
+            '-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8' \
+            -Pkotlin.compiler.execution.strategy=in-process \
+            :app:testReleaseUnitTest :app:assembleRelease
+
+      - name: Sign and verify against the configured certificate
+        id: sign
+        env:
+          NICECARD_ANDROID_PREVIEW_KEYSTORE_BASE64: ${{ secrets.NICECARD_ANDROID_PREVIEW_KEYSTORE_BASE64 }}
+          NICECARD_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.NICECARD_ANDROID_KEYSTORE_PASSWORD }}
+          NICECARD_ANDROID_KEY_PASSWORD: ${{ secrets.NICECARD_ANDROID_KEY_PASSWORD }}
+          NICECARD_ANDROID_PREVIEW_KEY_ALIAS: ${{ vars.NICECARD_ANDROID_PREVIEW_KEY_ALIAS }}
+          NICECARD_ANDROID_PREVIEW_CERT_SHA256: ${{ vars.NICECARD_ANDROID_PREVIEW_CERT_SHA256 }}
+        run: |
+          if [[ -z "$NICECARD_ANDROID_PREVIEW_KEYSTORE_BASE64" || -z "$NICECARD_ANDROID_KEYSTORE_PASSWORD" ||
+                -z "$NICECARD_ANDROID_KEY_PASSWORD" || -z "$NICECARD_ANDROID_PREVIEW_KEY_ALIAS" ||
+                -z "$NICECARD_ANDROID_PREVIEW_CERT_SHA256" ]]; then
+            printf 'Configure the Android preview signing secrets and variables first.\n' >&2
+            exit 1
+          fi
+          umask 077
+          signing_dir=$(mktemp -d "$RUNNER_TEMP/rolecard-preview-signing.XXXXXX")
+          trap 'rm -rf -- "$signing_dir"' EXIT
+          printf '%s' "$NICECARD_ANDROID_PREVIEW_KEYSTORE_BASE64" | base64 --decode > "$signing_dir/preview.p12"
+          unset NICECARD_ANDROID_PREVIEW_KEYSTORE_BASE64
+          bash scripts/sign-android-preview.sh \
+            app/build/outputs/apk/release/app-release-unsigned.apk \
+            "$signing_dir/preview.p12" "$NICECARD_ANDROID_PREVIEW_KEY_ALIAS"
+          shopt -s nullglob
+          apks=(.local/builds/rolecard-tavern-android-*-preview.apk)
+          if [[ "${#apks[@]}" != 1 ]]; then
+            printf 'Expected exactly one signed Android preview APK.\n' >&2
+            exit 1
+          fi
+          out="$RUNNER_TEMP/rolecard-android-preview-release"
+          mkdir "$out"
+          cp "${apks[0]}" "${apks[0]}.sha256" docs/PREVIEW-INSTALL.md docs/PREVIEW-INSTALL.zh-CN.md "$out/"
+          file=$(basename "${apks[0]}")
+          (cd "$out" && shasum -a 256 -c "$file.sha256")
+          version=${file#rolecard-tavern-android-}
+          printf 'tag=v%s\n' "${version%.apk}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload verified release assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rolecard-android-preview-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/rolecard-android-preview-release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  draft:
+    name: Create the draft GitHub prerelease
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rolecard-android-preview-${{ github.run_id }}-${{ github.run_attempt }}
+          path: release-assets
+      - name: Verify and attach the APK to a draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-preview$ ]]; then
+            printf 'Expected a versioned Android preview tag.\n' >&2
+            exit 1
+          fi
+          apk="rolecard-tavern-android-${TAG#v}.apk"
+          (cd release-assets && shasum -a 256 -c "$apk.sha256")
+          test -s "release-assets/$apk"
+          test -s release-assets/PREVIEW-INSTALL.md
+          test -s release-assets/PREVIEW-INSTALL.zh-CN.md
+          existing_ref=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "refs/tags/$TAG")
+          if [[ -n "$existing_ref" ]] || gh release view "$TAG" >/dev/null 2>&1; then
+            printf 'A tag or release already uses %s. Review the existing release first.\n' "$TAG" >&2
+            exit 1
+          fi
+          notes="$RUNNER_TEMP/android-preview-notes.md"
+          cat > "$notes" <<'EOF'
+          ## Android preview
+
+          Download the APK for Android 8.0 or later. The attached installation notes cover APK installation, checksum verification, and updating from other builds.
+
+          ## Android 预览版
+
+          下载 APK，在 Android 8.0 或更高版本上安装。附件中的中文安装说明涵盖安装、校验文件和从其他版本升级。
+          EOF
+          gh release create "$TAG" \
+            "release-assets/$apk" "release-assets/$apk.sha256" \
+            release-assets/PREVIEW-INSTALL.md release-assets/PREVIEW-INSTALL.zh-CN.md \
+            --target "$GITHUB_SHA" --title "RoleCard Tavern ${TAG#v}" \
+            --draft --prerelease --notes-file "$notes"

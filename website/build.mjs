@@ -39,10 +39,10 @@ const copy = {
       ['archive', '本地档案', '保存在设备上的会话、草稿和角色卡，支持搜索、分支和导出备份。'],
     ],
     downloadTitle: '在你的设备上开聊。',
-    downloadIntro: 'Android 和 Mac 已有开发预览，公开安装包尚未发布。后续版本会通过 GitHub Releases 提供。',
+    downloadIntro: '公开的 Android 安装包会列在发布页。开发测试版可以从构建记录下载。',
     android: 'Android', androidText: 'Android 8.0 及以上',
     mac: 'macOS', macText: 'Apple 芯片 Mac',
-    releases: '查看发布页', aboutTitle: '使用前了解一下',
+    releases: '查看 Android 发布', testBuilds: '查看测试构建', aboutTitle: '使用前了解一下',
     faq: [
       ['需要什么才能让模型回复？', '准备一个你有权使用的模型 API。你可以选择内置供应商，或输入自己的服务地址、模型 ID 和 API 密钥。模型费用和用量按所选供应商的规则计算。'],
       ['聊天记录保存在哪里？', '聊天记录和草稿保存在设备上。生成回复时，应用会把请求所需的上下文发送给你配置的模型服务。官网的对话示例使用虚构内容。'],
@@ -72,10 +72,10 @@ const copy = {
       ['archive', 'Local history', 'Keep chats, drafts, and cards on your device. Search your history, branch a conversation, or export a backup.'],
     ],
     downloadTitle: 'Start on your device.',
-    downloadIntro: 'Android and Mac are in development preview. Public installers will be available through GitHub Releases.',
+    downloadIntro: 'Public Android installers appear on GitHub Releases. Development builds are available from the build runs.',
     android: 'Android', androidText: 'Android 8.0 or later',
     mac: 'macOS', macText: 'Apple silicon Mac',
-    releases: 'View releases', aboutTitle: 'Before you start',
+    releases: 'Android releases', testBuilds: 'Test builds', aboutTitle: 'Before you start',
     faq: [
       ['What do I need for model replies?', 'You need access to a model API. Choose a built-in provider or enter your own service address, model ID, and API key. Your provider handles usage and billing.'],
       ['Where are my conversations stored?', 'Chats and drafts are stored on your device. When you ask for a reply, the app sends the context needed for that request to your configured model provider. This website uses fictional chats for its examples.'],
@@ -181,7 +181,10 @@ function render(t) {
         <div>
           <h2 id="get-title">${e(t.downloadTitle)}</h2>
           <p>${e(t.downloadIntro)}</p>
-          <a class="button primary" href="${project}/releases">${e(t.releases)} <span aria-hidden="true">↗</span></a>
+          <div class="download-actions">
+            <a class="button primary" href="${project}/releases">${e(t.releases)} <span aria-hidden="true">↗</span></a>
+            <a class="button quiet" href="${project}/actions/workflows/verify-previews.yml">${e(t.testBuilds)}</a>
+          </div>
         </div>
         <dl class="device-list">
           <div><dt>${e(t.android)}</dt><dd>${e(t.androidText)}</dd></div>

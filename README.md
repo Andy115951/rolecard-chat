@@ -10,6 +10,8 @@ RoleCard Tavern (罗卡) is an independent roleplay chat app for Android and App
 
 ## Download a test build
 
+Public, signed Android preview APKs are listed on the release page when published. Install the APK from your downloads on Android 8.0 or later. [Android preview releases](https://github.com/Andy115951/rolecard-chat/releases)
+
 Sign in to GitHub, open a successful main-branch or manually triggered **Verify previews** run, and download the Android or Mac ZIP under **Artifacts**. Extract the installer and read the included installation notes. Artifacts are kept for 14 days. [Verify previews runs](https://github.com/Andy115951/rolecard-chat/actions/workflows/verify-previews.yml) · [Installation notes](docs/PREVIEW-INSTALL.md)
 
 ## First milestone
