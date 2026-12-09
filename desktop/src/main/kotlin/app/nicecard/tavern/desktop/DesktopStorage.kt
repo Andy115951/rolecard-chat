@@ -503,6 +503,7 @@ internal class DesktopStorage(private val root: Path) {
         overview: LibraryBackupOverview? = null,
         task: LibraryRestoreTask? = null,
         verifySourceEnd: Boolean = false,
+        selectedChats: Set<Int>? = null,
     ): Set<UUID> {
         Files.createDirectories(root)
         val staging = Files.createTempDirectory(root, ".library-restore-")
@@ -521,6 +522,7 @@ internal class DesktopStorage(private val root: Path) {
                 },
                 expectedOverview = overview,
                 verifySourceEnd = verifySourceEnd,
+                selectedChats = selectedChats,
                 restoreTemplate = { id, template ->
                     currentCoroutineContext().ensureActive()
                     restoreTemplate(id, template)

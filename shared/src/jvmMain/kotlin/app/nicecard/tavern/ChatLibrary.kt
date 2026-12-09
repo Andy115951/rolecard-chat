@@ -1,5 +1,7 @@
 package app.nicecard.tavern
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedInputStream
@@ -32,6 +34,8 @@ data class LibraryBackupOverview(
     val quickPhraseCount: Int = 0,
     val openingTemplateCount: Int = 0,
 )
+
+data class LibraryRestoreChat(val position: Int, val title: String, val record: LibraryChat)
 
 data class RestoredLibrary(
     val chatCount: Int,
@@ -81,6 +85,21 @@ object ChatLibrary {
 
     fun readOverview(source: InputStream): LibraryBackupOverview =
         ZipInputStream(source).use { readIndex(it).overview() }
+
+    suspend fun readChatChoices(source: InputStream, expectedOverview: LibraryBackupOverview): List<LibraryRestoreChat> =
+        ZipInputStream(source).use { zip ->
+            val index = readIndex(zip)
+            require(index.overview() == expectedOverview)
+            val buffer = ByteArray(8192)
+            val choices = index.chats.mapIndexed { position, chat ->
+                val input = zip.openChat(position)
+                val title = ChatBackups.readLibraryTitle(input)
+                input.drain(buffer)
+                LibraryRestoreChat(position, title, chat)
+            }
+            source.drain(buffer)
+            choices
+        }
 
     fun matches(input: BufferedInputStream): Boolean {
         input.mark(ZIP_HEADER_BYTES)
@@ -216,22 +235,36 @@ object ChatLibrary {
         expectedOverview: LibraryBackupOverview? = null,
         verifySourceEnd: Boolean = false,
         restoreTemplate: suspend (UUID, OpeningTemplate) -> Unit = { _, _ -> error("Opening templates are unsupported") },
+        selectedChats: Set<Int>? = null,
         restore: suspend (Int, LibraryChat, ChatBackup) -> Unit,
     ): RestoredLibrary =
         ZipInputStream(source).use { zip ->
             val index = readIndex(zip)
             val overview = index.overview()
             require(expectedOverview == null || overview == expectedOverview)
+            val lastSelected = selectedChats?.let { selection ->
+                require(verifySourceEnd && selection.isNotEmpty() && selection.all { it in index.chats.indices })
+                selection.max()
+            }
             val buffer = ByteArray(8192)
-            index.chats.forEachIndexed { position, chat ->
-                val entry = requireNotNull(zip.nextEntry)
-                require(entry.name == chatEntry(position) && entry.size in -1L..MAX_CHAT_ZIP_BYTES.toLong())
-                val input = EntryInput(zip, MAX_CHAT_ZIP_BYTES)
-                val backup = ChatBackups.read(input)
-                // The inner ZIP reader can stop at its central directory. Read the
-                // rest of the outer entry to enforce the limit and check its CRC.
-                while (input.read(buffer) != -1) Unit
-                restore(position, chat, backup)
+            for (position in 0..(lastSelected ?: index.chats.lastIndex)) {
+                val input = zip.openChat(position)
+                val included = selectedChats == null || position in selectedChats
+                val backup = if (included) ChatBackups.read(input) else null
+                // Finish the outer entry to enforce its limit and check its CRC.
+                input.drain(buffer)
+                if (backup != null) {
+                    val chat = index.chats[position]
+                    val record = if (selectedChats == null) chat else chat.copy(
+                        branchSourceIndex = chat.branchSourceIndex?.takeIf { it in selectedChats },
+                    )
+                    restore(position, record, backup)
+                }
+            }
+            if (selectedChats != null) {
+                // Consume the whole ciphertext before allowing the caller to publish selected chats.
+                source.drain(buffer)
+                return@use RestoredLibrary(selectedChats.size, UserRoleLibrary(), emptyList(), emptyList(), emptyList())
             }
             repeat(index.savedCardCount) { position ->
                 val entry = requireNotNull(zip.nextEntry)
@@ -271,7 +304,7 @@ object ChatLibrary {
             }
             require(zip.nextEntry == null)
             // ZIP parsing can finish before the last encrypted segment has been read.
-            if (verifySourceEnd) while (source.read(buffer) != -1) Unit
+            if (verifySourceEnd) source.drain(buffer)
             RestoredLibrary(overview.chatCount, roles, presets, books, phrases)
         }
 
@@ -360,6 +393,19 @@ object ChatLibrary {
             }
             path.forEach { checked[it] = true }
         }
+    }
+
+    private fun ZipInputStream.openChat(position: Int): EntryInput {
+        val entry = requireNotNull(nextEntry)
+        require(entry.name == chatEntry(position) && entry.size in -1L..MAX_CHAT_ZIP_BYTES.toLong())
+        return EntryInput(this, MAX_CHAT_ZIP_BYTES)
+    }
+
+    private suspend fun InputStream.drain(buffer: ByteArray) {
+        val context = currentCoroutineContext()
+        do {
+            context.ensureActive()
+        } while (read(buffer) != -1)
     }
 
     private fun chatEntry(position: Int): String = "chats/" + (position + 1) + ".zip"

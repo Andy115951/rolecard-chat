@@ -322,7 +322,7 @@ Tap an image in a conversation, the draft, or **Request preview** to enlarge it.
 
 ## Local encrypted backups
 
-Open **Encrypted backups** from the chat list menu. Turn on **Automatic backup** for daily versions, or choose **Back up now**. The latest five versions contain chats, unsent drafts, saved character cards, world books, reusable roles, generation presets, quick phrases, and opening templates. Select a version to see its contents before restoring it. Restored chats appear as new copies.
+Open **Encrypted backups** from the chat list menu. Turn on **Automatic backup** for daily versions, or choose **Back up now**. The latest five versions contain chats, unsent drafts, saved character cards, world books, reusable roles, generation presets, quick phrases, and opening templates. Select a version to see its contents before restoring it. Choose **Choose chats to restore** to search by title and restore only the checked conversations. Restored chats appear as new copies and keep their drafts and archive status. A restored branch links to its source when both chats are selected.
 
 Android schedules backups in the background when the device has enough storage and battery. On macOS, RoleCard Tavern checks for a missed backup when it opens and while it remains running. These versions stay on the same device and use its Android Keystore or macOS Keychain. For a move to another device, use the manual library ZIP export. The app encrypts the archive as it writes it. [Tink streaming encryption](https://developers.google.com/tink/streaming-aead)
 

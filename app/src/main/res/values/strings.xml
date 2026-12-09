@@ -1066,6 +1066,10 @@
     <string name="local_backup_automatic">Automatic backup</string>
     <string name="local_backup_summary">Back up chats, cards, and world books daily. Keep the latest %1$d versions on this device.</string>
     <string name="local_backup_history">Backup history</string>
+    <string name="backup_choose_chats">Choose chats to restore</string>
+    <string name="backup_loading_chats">Reading backup chat titles…</string>
+    <string name="backup_chat_list_error">Couldn’t read the chats in this backup.</string>
+    <string name="backup_restore_selected">Restore selected (%1$d)</string>
     <string name="local_backup_empty">No backups yet.</string>
     <string name="local_backup_nothing">There’s nothing to back up yet.</string>
     <string name="local_backup_saving">Saving encrypted backup…</string>

@@ -64,6 +64,7 @@ internal fun ChatSelectionDialog(
     close: () -> Unit,
     busy: Boolean = false,
     error: String? = null,
+    loading: String? = null,
 ) {
     var selectedIds by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -86,7 +87,8 @@ internal fun ChatSelectionDialog(
                     Modifier.semantics { heading() },
                     style = MaterialTheme.typography.titleLarge,
                 )
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (busy || loading != null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (loading != null) Text(loading, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 error?.let {
                     Text(
                         it,
@@ -95,7 +97,7 @@ internal fun ChatSelectionDialog(
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
-                LazyColumn(
+                if (loading == null && (error == null || chats.isNotEmpty())) LazyColumn(
                     modifier = Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 360.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -136,7 +138,7 @@ internal fun ChatSelectionDialog(
                     }
                     TextButton(
                         onClick = { applySelection(selected.toList()) },
-                        enabled = !busy && selected.isNotEmpty(),
+                        enabled = !busy && loading == null && selected.isNotEmpty(),
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(labels.action(selected.size)) }
                 }

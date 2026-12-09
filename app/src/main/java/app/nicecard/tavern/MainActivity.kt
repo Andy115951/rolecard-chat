@@ -149,6 +149,7 @@ import app.nicecard.tavern.ui.ChatSelectionItem
 import app.nicecard.tavern.ui.ChatSelectionLabels
 import app.nicecard.tavern.ui.LibraryExportDialog
 import app.nicecard.tavern.ui.BackgroundLibraryRestore
+import app.nicecard.tavern.ui.BackupChatSelection
 import app.nicecard.tavern.ui.FileProgressLabel
 import app.nicecard.tavern.ui.LibraryExportLabels
 import app.nicecard.tavern.ui.LibraryRestoreDialog
@@ -857,9 +858,31 @@ private fun Tavern(
         )
     }
     state.libraryRestore?.takeUnless { state.libraryRestoreHidden }?.let { preview ->
-        LibraryRestoreDialog(
+        val version = preview.localVersion
+        var choosingChats by rememberSaveable(version?.id) { mutableStateOf(false) }
+        if (choosingChats && version != null) BackupChatSelection(
+            versionId = version.id,
+            labels = ChatSelectionLabels(
+                title = stringResource(R.string.backup_choose_chats),
+                search = stringResource(R.string.search_chat_titles),
+                clear = stringResource(R.string.clear_search),
+                noMatches = stringResource(R.string.no_matching_chats),
+                archived = stringResource(R.string.view_archived),
+                action = { count -> stringResource(R.string.backup_restore_selected, count) },
+                close = stringResource(R.string.back),
+            ),
+            untitled = stringResource(R.string.plain_chat),
+            loading = stringResource(R.string.backup_loading_chats),
+            failureMessage = stringResource(R.string.backup_chat_list_error),
+            load = { tavern.readLocalBackupChats(version, preview.overview) },
+            restore = { chats ->
+                choosingChats = false
+                tavern.confirmLibraryRestore(chats)
+            },
+            close = { choosingChats = false },
+        ) else LibraryRestoreDialog(
             filename = preview.filename,
-            overview = preview.overview,
+            overview = preview.selectedChats?.let { LibraryBackupOverview(it.size, 0, 0, false) } ?: preview.overview,
             labels = LibraryRestoreLabels(
                 title = stringResource(if (preview.migration == null) R.string.restore_library_title else R.string.import_sillytavern_archive),
                 chats = stringResource(R.string.view_chats),
@@ -881,7 +904,9 @@ private fun Tavern(
                 cancelling = stringResource(R.string.library_restore_cancelling),
                 saving = stringResource(R.string.library_restore_saving),
                 cancelled = stringResource(R.string.library_restore_cancelled),
-                restore = stringResource(if (preview.migration == null) R.string.restore_library_action else R.string.import_sillytavern_archive_action),
+                restore = preview.selectedChats?.let { stringResource(R.string.backup_restore_selected, it.size) }
+                    ?: stringResource(if (preview.migration == null) R.string.restore_library_action else R.string.import_sillytavern_archive_action),
+                chooseChats = stringResource(R.string.backup_choose_chats),
                 runInBackground = stringResource(R.string.library_restore_background),
                 cancel = stringResource(R.string.cancel),
             ),
@@ -891,7 +916,8 @@ private fun Tavern(
             background = { tavern.showLibraryRestore(false) },
             error = if (state.libraryRestoreFailed) stringResource(R.string.error_library_restore) else null,
             cancel = tavern::dismissLibraryRestore,
-            confirm = tavern::confirmLibraryRestore,
+            confirm = { tavern.confirmLibraryRestore() },
+            chooseChats = if (version != null && preview.overview.chatCount > 0) ({ choosingChats = true }) else null,
             skippedFiles = preview.migration?.skippedFiles ?: 0,
             importedImages = preview.migration?.importedImages ?: 0,
             skippedImages = preview.migration?.skippedImages ?: 0,

@@ -185,6 +185,8 @@ import app.nicecard.tavern.ui.ChatSelectionItem
 import app.nicecard.tavern.ui.ChatSelectionLabels
 import app.nicecard.tavern.ui.LibraryExportDialog
 import app.nicecard.tavern.ui.BackgroundLibraryRestore
+import app.nicecard.tavern.ui.BackupChatSelection
+import app.nicecard.tavern.LibraryBackupOverview
 import app.nicecard.tavern.ui.FileProgressLabel
 import app.nicecard.tavern.ui.LibraryExportLabels
 import app.nicecard.tavern.ui.LibraryRestoreDialog
@@ -1247,9 +1249,31 @@ private fun TavernWindow(
         ),
     )
     state.libraryRestore?.takeUnless { state.libraryRestoreHidden }?.let { preview ->
-        LibraryRestoreDialog(
+        val version = preview.localVersion
+        var choosingChats by remember(version?.id) { mutableStateOf(false) }
+        if (choosingChats && version != null) BackupChatSelection(
+            versionId = version.id,
+            labels = ChatSelectionLabels(
+                title = tr("Choose chats to restore", "选择要恢复的会话"),
+                search = tr("Search chat titles", "搜索会话标题"),
+                clear = tr("Clear", "清除"),
+                noMatches = tr("No matching chats. Try another word or phrase.", "没有匹配的会话，试试其他关键词。"),
+                archived = tr("Archived", "已归档"),
+                action = { count -> tr("Restore selected ($count)", "恢复所选（$count）") },
+                close = tr("Back", "返回"),
+            ),
+            untitled = tr("New chat", "新会话"),
+            loading = tr("Reading backup chat titles…", "正在读取备份中的会话标题…"),
+            failureMessage = tr("Couldn’t read the chats in this backup.", "无法读取这份备份中的会话。"),
+            load = { tavern.readLocalBackupChats(version, preview.overview) },
+            restore = { chats ->
+                choosingChats = false
+                tavern.confirmLibraryRestore(chats)
+            },
+            close = { choosingChats = false },
+        ) else LibraryRestoreDialog(
             filename = preview.label ?: preview.path?.fileName?.toString(),
-            overview = preview.overview,
+            overview = preview.selectedChats?.let { LibraryBackupOverview(it.size, 0, 0, false) } ?: preview.overview,
             labels = LibraryRestoreLabels(
                 title = if (preview.migration == null) tr("Restore library backup", "恢复整库备份")
                 else tr("Import SillyTavern backup", "导入酒馆备份"),
@@ -1270,7 +1294,9 @@ private fun TavernWindow(
                 cancelling = tr("Cancelling…", "正在取消…"),
                 saving = tr("Saving to your library…", "正在写入资料库…"),
                 cancelled = tr("Cancelled. You can try again.", "已取消，可以重试。"),
-                restore = if (preview.migration == null) tr("Restore", "恢复") else tr("Import", "导入"),
+                restore = preview.selectedChats?.let { tr("Restore selected (${it.size})", "恢复所选（${it.size}）") }
+                    ?: if (preview.migration == null) tr("Restore", "恢复") else tr("Import", "导入"),
+                chooseChats = tr("Choose chats to restore", "选择要恢复的会话"),
                 skippedFiles = tr("Skipped files", "跳过的文件"),
                 images = tr("Chat images", "聊天图片"),
                 skippedImages = tr("Skipped chat images", "跳过的聊天图片"),
@@ -1291,6 +1317,7 @@ private fun TavernWindow(
                 "请在罗卡的模型连接中配置供应商。",
             ),
             confirm = { tavern.confirmLibraryRestore() },
+            chooseChats = if (version != null && preview.overview.chatCount > 0) ({ choosingChats = true }) else null,
         )
     }
     state.chatImportResult?.let { result ->

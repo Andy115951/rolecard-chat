@@ -1062,6 +1062,10 @@
     <string name="local_backup_automatic">自动备份</string>
     <string name="local_backup_summary">每天备份会话、角色卡和世界书，在这台设备上保留最近 %1$d 份。</string>
     <string name="local_backup_history">备份历史</string>
+    <string name="backup_choose_chats">选择要恢复的会话</string>
+    <string name="backup_loading_chats">正在读取备份中的会话标题…</string>
+    <string name="backup_chat_list_error">无法读取这份备份中的会话。</string>
+    <string name="backup_restore_selected">恢复所选（%1$d）</string>
     <string name="local_backup_empty">还没有备份。</string>
     <string name="local_backup_nothing">资料库还没有可备份的内容。</string>
     <string name="local_backup_saving">正在保存加密备份…</string>

@@ -362,6 +362,14 @@ object ChatBackups {
         }
     }
 
+    internal fun readLibraryTitle(source: InputStream): String =
+        ZipInputStream(source).use { zip ->
+            val entry = requireNotNull(zip.nextEntry)
+            require(entry.name == MANIFEST && entry.size in -1L..MAX_METADATA.toLong())
+            val manifest = decodeManifest(zip.readBounded(MAX_METADATA))
+            cleanConversationTitle((manifest.opt("title") as? String).orEmpty())
+        }
+
     fun readOriginalCard(file: File, portraitOnly: Boolean = false): ByteArray? = ZipFile(file).use { zip ->
         val cards = cardEntries.mapNotNull(zip::getEntry)
         require(cards.size <= 1)

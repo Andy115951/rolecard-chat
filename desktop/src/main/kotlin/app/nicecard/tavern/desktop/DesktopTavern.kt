@@ -177,6 +177,7 @@ internal data class PendingLibraryRestore(
     val migration: PreparedSillyTavernBackup? = null,
     val localVersion: LocalBackupVersion? = null,
     val label: String? = null,
+    val selectedChats: Set<Int>? = null,
 )
 
 internal data class DesktopReplyFeedback(
@@ -1103,17 +1104,33 @@ internal class DesktopTavern(
             onPreview()
         }
 
-    fun confirmLibraryRestore(): Job? {
+    suspend fun readLocalBackupChats(version: LocalBackupVersion, overview: LibraryBackupOverview) =
+        withContext(Dispatchers.IO) { localBackups.open(version).use { ChatLibrary.readChatChoices(it, overview) } }
+
+    fun confirmLibraryRestore(selection: Set<Int>? = null): Job? {
         if (preparingToClose || !state.value.canModifyChats) return null
-        val preview = state.value.libraryRestore ?: return null
-        val task = LibraryRestoreTask(preview.overview)
-        state.update { it.copy(restoringLibrary = true, libraryRestoreTask = task, libraryRestoreFailed = false, fileNotice = null) }
+        val pending = state.value.libraryRestore ?: return null
+        if (selection != null && (pending.localVersion == null || selection.isEmpty() ||
+                selection.any { it !in 0 until pending.overview.chatCount })) return null
+        val preview = if (selection == null) pending else pending.copy(selectedChats = selection.toSet())
+        val task = LibraryRestoreTask(preview.overview, selective = preview.selectedChats != null)
+        state.update {
+            it.copy(
+                libraryRestore = preview, restoringLibrary = true, libraryRestoreTask = task,
+                libraryRestoreFailed = false, fileNotice = null,
+            )
+        }
         return scope.launch {
             try {
                 val restoredIds = withContext(Dispatchers.IO) {
                     val source = preview.localVersion?.let(localBackups::open)
                         ?: Files.newInputStream(preview.migration?.file?.toPath() ?: requireNotNull(preview.path))
-                    source.use { storage.restoreLibrary(it, preview.overview, task, verifySourceEnd = preview.localVersion != null) }
+                    source.use {
+                        storage.restoreLibrary(
+                            it, preview.overview, task, verifySourceEnd = preview.localVersion != null,
+                            selectedChats = preview.selectedChats,
+                        )
+                    }
                 }
                 finishLibraryRestore(preview, restoredIds)
             } catch (_: LibraryRestoreCancelled) {
@@ -1140,6 +1157,7 @@ internal class DesktopTavern(
                 storage.chatsWithDrafts(state.value.sessions.filter { it.id in restoredIds })
             }
             state.update { it.copy(draftChats = it.draftChats + restoredDrafts) }
+            if (preview.selectedChats != null) return
             if (preview.overview.generationPresetCount > 0) loadGenerationPresets()
             if (preview.overview.savedWorldBookCount > 0) loadSavedWorldBooks()
             if (preview.overview.quickPhraseCount > 0) loadQuickPhrases()

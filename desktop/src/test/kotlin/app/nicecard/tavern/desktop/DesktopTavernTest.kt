@@ -1276,7 +1276,13 @@ class DesktopTavernTest {
         val root = temporary.newFolder().toPath()
         val source = DesktopStorage(root.resolve("source"))
         val turn = ChatTurn("user", "Turn toward the fictional harbor.")
-        val conversation = source.create(ChatBackup(null, listOf(turn), title = "Harbor notes"))
+        val mainline = source.create(ChatBackup(null, listOf(ChatTurn("user", "The fictional gate is open.")), title = "Gate notes"))
+        val conversation = source.create(
+            ChatBackup(null, listOf(turn), title = "Harbor notes"),
+            LibraryChat(1000, archived = true, pinned = true, group = "Fictional voyage"),
+            branchSourceId = mainline.summary.id,
+        )
+        source.savedCharacters.save(CharacterCards.create("Fictional ferryman", "Waits by a fictional harbor.", "Welcome."))
         val draft = ChatDraft(0, "A fictional continuation")
         source.writeDraft(conversation.summary.id, draft)
         var keyset: ByteArray? = null
@@ -1288,11 +1294,34 @@ class DesktopTavernTest {
         assertEquals(LocalBackupResult.Saved, backups.create(force = true))
         val newest = backups.state.value.versions.single()
         val overview = backups.open(newest).use(ChatLibrary::readOverview)
-        assertEquals(1, overview.chatCount)
+        assertEquals(2, overview.chatCount)
+        assertEquals(1, overview.savedCardCount)
+        val choices = backups.open(newest).use { ChatLibrary.readChatChoices(it, overview) }
+        assertEquals(setOf("Gate notes", "Harbor notes"), choices.map { it.title }.toSet())
+        val harbor = choices.single { it.title == "Harbor notes" }
+        assertTrue(harbor.record.archived)
+
         val destination = DesktopStorage(root.resolve("restored"))
-        val restored = backups.open(newest).use { destination.restoreLibrary(it, overview, verifySourceEnd = true) }.single()
+        val restored = backups.open(newest).use {
+            destination.restoreLibrary(it, overview, verifySourceEnd = true, selectedChats = setOf(harbor.position))
+        }.single()
         assertEquals(listOf(turn), destination.open(restored).backup.turns)
         assertEquals(draft, destination.readDraft(restored))
+        val summary = destination.list().single()
+        assertTrue(summary.isArchived)
+        assertTrue(summary.isPinned)
+        assertEquals("Fictional voyage", summary.chatGroup)
+        assertNull(summary.branchSourceId)
+        assertTrue(destination.savedCharacters.ids().isEmpty())
+
+        val complete = DesktopStorage(root.resolve("complete"))
+        val restoredPair = backups.open(newest).use {
+            complete.restoreLibrary(it, overview, verifySourceEnd = true, selectedChats = choices.map { choice -> choice.position }.toSet())
+        }
+        assertEquals(2, restoredPair.size)
+        val restoredTitles = complete.list().associateBy { it.title }
+        assertEquals(restoredTitles.getValue("Gate notes").id, restoredTitles.getValue("Harbor notes").branchSourceId)
+        assertTrue(complete.savedCharacters.ids().isEmpty())
     }
 
     @Test

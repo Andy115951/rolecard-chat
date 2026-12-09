@@ -88,11 +88,17 @@ class LocalBackupsTest {
             val ciphertext = Files.readAllBytes(file)
             ciphertext[ciphertext.lastIndex] = (ciphertext.last().toInt() xor 1).toByte()
             Files.write(file, ciphertext)
-            assertEquals(1, backups.open(version).use(ChatLibrary::readOverview).chatCount)
+            val overview = backups.open(version).use(ChatLibrary::readOverview)
+            assertEquals(1, overview.chatCount)
             assertThrows(IOException::class.java) {
-                runBlocking {
-                    backups.open(version).use { input ->
-                        ChatLibrary.read(input, verifySourceEnd = true) { _, _, _ -> }
+                runBlocking { backups.open(version).use { ChatLibrary.readChatChoices(it, overview) } }
+            }
+            for (selection in listOf(null, setOf(0))) {
+                assertThrows(IOException::class.java) {
+                    runBlocking {
+                        backups.open(version).use { input ->
+                            ChatLibrary.read(input, verifySourceEnd = true, selectedChats = selection) { _, _, _ -> }
+                        }
                     }
                 }
             }
