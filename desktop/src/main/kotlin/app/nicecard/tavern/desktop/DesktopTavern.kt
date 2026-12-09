@@ -2379,10 +2379,11 @@ internal class DesktopTavern(
                     "gemini_blocked" -> tr("Gemini blocked this reply. Edit the message and try again.", "Gemini 拒绝生成这条回复。请修改消息再试。")
                     "endpoint" -> tr("Check the service address and model ID.", "请检查服务地址和模型 ID。")
                     "network" -> tr("Couldn’t reach the model service.", "无法连接模型服务。")
+                    "stream_unsupported" -> streamUnsupportedError()
                     else -> tr("The reply didn’t finish. You can retry.", "回复未完成，可以重试。")
                 }
                 val canRepairConnection = when (problem.reason) {
-                    "auth", "endpoint", "network", "image_input", "quota" -> true
+                    "auth", "endpoint", "network", "image_input", "quota", "stream_unsupported" -> true
                     else -> false
                 }
                 replyRecoveryAllowed = discarded && (message.isGenerationReplyError() || canRepairConnection)
@@ -3008,6 +3009,9 @@ internal fun contextLengthError() = tr(
     "This request exceeds the model’s context window. Shorten the chat history or message, or lower the output token limit.",
     "请求超过模型的上下文上限。可缩短聊天历史或消息，或调低输出 Token 上限。",
 )
+
+internal fun streamUnsupportedError() =
+    tr("The service rejected streaming. Try a complete reply.", "服务不接受流式请求，可以改用整段回复。")
 
 internal fun imageInputError() = tr(
     "The model rejected the image request. Try a model that accepts images.",

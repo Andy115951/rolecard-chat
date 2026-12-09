@@ -32,10 +32,16 @@ internal fun limitReplyText(keepChars: Int?, emit: (ReplyUpdate) -> Unit): (Repl
 }
 
 internal fun Response.readModelError(): JSONObject? = runCatching {
-    val source = body?.source() ?: return@runCatching null
-    if (source.request(MAX_MODEL_ERROR_SIZE + 1)) return@runCatching null
-    JSONObject(source.readUtf8()).optJSONObject("error")
+    val preview = peekBody(MAX_MODEL_ERROR_SIZE + 1)
+    if (preview.contentLength() > MAX_MODEL_ERROR_SIZE) return@runCatching null
+    JSONObject(preview.string()).optJSONObject("error")
 }.getOrNull()
+
+internal fun JSONObject.rejectsStreaming(): Boolean {
+    if (opt("param") == "stream" || opt("code") in setOf("stream_not_supported", "streaming_not_supported")) return true
+    val message = (opt("message") as? String)?.lowercase() ?: return false
+    return listOf("streaming is not supported", "streaming not supported", "does not support streaming").any(message::contains)
+}
 
 internal fun JSONObject.quotaOrRateLimit(): String? {
     if (optJSONObject("metadata")?.opt("reason") == "in_flight_budget_exhausted") return "rate"

@@ -43,6 +43,36 @@ class ModelClientTest {
     }
 
     @Test
+    fun distinguishesExplicitStreamRejectionFromOtherRequestErrors() = runBlocking<Unit> {
+        MockWebServer().use { server ->
+            val address = server.url("/v1")
+            val model = "fictional-archive"
+            val turns = listOf(ChatTurn("user", "Describe the fictional archive."))
+            val client = ModelClient()
+            val responses = listOf(
+                Triple(400, """{"error":{"param":"stream","message":"Invalid option."}}""", "stream_unsupported"),
+                Triple(422, """{"error":{"message":"Streaming is not supported by this model."}}""", "stream_unsupported"),
+                Triple(501, """{"error":{"code":"streaming_not_supported"}}""", "stream_unsupported"),
+                Triple(400, """{"error":{"param":"temperature","message":"Invalid option."}}""", "server"),
+            )
+            for ((status, body, reason) in responses) {
+                server.enqueue(MockResponse().setResponseCode(status).setBody(body))
+                val streaming = ModelConnection(address, model, "", streamReplies = true)
+                val failure = runCatching { client.replyUpdates(streaming, turns).toList() }.exceptionOrNull() as ModelError
+                assertEquals(reason, failure.reason)
+                if (reason == "stream_unsupported") {
+                    assertFalse(failure.canRetryWithoutChanges)
+                    assertFalse(failure.canSavePartialReply)
+                }
+            }
+            server.enqueue(MockResponse().setResponseCode(400).setBody(responses.first().second))
+            val complete = ModelConnection(address, model, "", streamReplies = false)
+            val failure = runCatching { client.replyUpdates(complete, turns).toList() }.exceptionOrNull() as ModelError
+            assertEquals("server", failure.reason)
+        }
+    }
+
+    @Test
     fun reportsTheOutputLimitAfterVisibleTextInStreamsAndJsonFallbacks() = runBlocking {
         val text = "A fictional lantern begins to glow"
         val encoded = JSONObject.quote(text)

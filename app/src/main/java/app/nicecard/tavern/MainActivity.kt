@@ -2706,6 +2706,7 @@ private fun ConversationScreen(
             val canRetry = state.replyRetryAction?.previewAction in previewActions
             val actionLabel = when (error) {
                 R.string.error_auth, R.string.error_endpoint, R.string.error_network -> R.string.fix_model_connection
+                R.string.error_stream_unsupported -> R.string.use_complete_reply
                 R.string.error_quota, R.string.partial_reply_quota, R.string.error_image_input -> R.string.change_model_connection
                 R.string.error_request_size, R.string.error_context_length -> R.string.adjust_chat_history
                 R.string.error_generation_rejected, R.string.error_output_limit -> R.string.generation_settings
@@ -4491,7 +4492,9 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
     var apiKey by remember { mutableStateOf("") }
     var selectedFirstProvider by rememberSaveable { mutableStateOf(false) }
     var keyCleared by remember { mutableStateOf(false) }
-    var streamingOverride by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var streamingOverride by rememberSaveable {
+        mutableStateOf(false.takeIf { state.pendingSend?.failureMessage == R.string.error_stream_unsupported })
+    }
     val streamReplies = streamingOverride ?: state.profiles.forModel(address, model)?.streamReplies ?: true
     var menuOpen by remember { mutableStateOf(false) }
     var defaultsOpen by rememberSaveable { mutableStateOf(false) }

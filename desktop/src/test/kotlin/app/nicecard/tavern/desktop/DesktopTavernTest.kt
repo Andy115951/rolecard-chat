@@ -3531,6 +3531,62 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun switchingToCompleteRepliesRetriesTheSavedMessageAndKeepsTheNewDraft() = runBlocking<Unit> {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val session = store.create(ChatBackup(null, emptyList()))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val address = server.url("/v1")
+                val connection = ModelConnection(address, "fictional-archive", "")
+                val connections = TestConnections(connection)
+                val tavern = DesktopTavern(scope, store, connections)
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(session.summary.id)).join()
+                val original = "Where is the fictional archive?"
+                val draft = "Can I bring a compass?"
+                tavern.draft(original)
+                server.enqueue(MockResponse().setResponseCode(400)
+                    .setBody("""{"error":{"param":"stream","message":"Use complete replies."}}"""))
+                tavern.send()
+                val failed = withTimeout(5_000) { tavern.state.first { it.replyChat == null && it.canRepairConnection } }
+                assertEquals(streamUnsupportedError(), failed.feedback)
+                assertNull(failed.replyRetryAction)
+                assertEquals(ReplyAction.Retry, failed.recoverableModelReply?.action)
+                assertEquals(listOf(original), store.open(session.summary.id).backup.turns.map(ChatTurn::content))
+
+                tavern.draft(draft)
+                tavern.repairChatConnection()
+                assertEquals(streamUnsupportedError(), tavern.state.value.pending?.failureMessage)
+                tavern.cancelConfiguration()
+                assertEquals(1, server.requestCount)
+                assertEquals(0, connections.saves)
+                assertEquals(draft, tavern.state.value.draft)
+
+                tavern.repairChatConnection()
+                server.enqueue(MockResponse().setHeader("Content-Type", "application/json")
+                    .setBody("""{"choices":[{"message":{"content":"The fictional archive is beside the garden."}}]}"""))
+                tavern.saveConnection(address.toString(), connection.model, "", streamReplies = false)
+                val finished = withTimeout(5_000) {
+                    tavern.state.first { it.replyChat == null && it.active?.backup?.turns?.size == 2 }
+                }
+                assertEquals(draft, finished.draft)
+                assertFalse(requireNotNull(connections.load().active).streamReplies)
+                assertEquals(2, server.requestCount)
+                for (streaming in listOf(true, false)) {
+                    val request = JSONObject(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
+                    assertEquals(streaming, request.getBoolean("stream"))
+                    val messages = request.getJSONArray("messages")
+                    assertEquals(original, messages.getJSONObject(messages.length() - 1).getString("content"))
+                    assertFalse(messages.toString().contains(draft))
+                }
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun switchingToASavedModelAfterItRejectsAnImageKeepsTheSpeakerAndDraft() = runBlocking<Unit> {
         val root = temporary.newFolder().toPath()
         val store = DesktopStorage(root.resolve("chats"))

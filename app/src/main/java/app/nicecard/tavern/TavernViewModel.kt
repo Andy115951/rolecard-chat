@@ -2934,6 +2934,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         "rate" -> R.string.error_rate
                         "empty" -> R.string.error_empty
                         "network" -> R.string.error_network
+                        "stream_unsupported" -> R.string.error_stream_unsupported
                         else -> R.string.error_reply
                     }
                     val retry = if (round == null && !savedReply && failure.canRetryWithoutChanges) {
@@ -2981,7 +2982,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                             replyError.isGenerationReplyError() ||
                                 replyError in listOf(
                                     R.string.error_quota, R.string.error_auth, R.string.error_endpoint,
-                                    R.string.error_network, R.string.error_image_input,
+                                    R.string.error_network, R.string.error_image_input, R.string.error_stream_unsupported,
                                 ) -> {
                                 if (round != null) pendingRoundResume(saved, unfinished)
                                 else PendingSend(id, if (sent) SendAction.Retry else action, null, resumingRound = false)

@@ -297,12 +297,16 @@ class ModelClient(
         }
         currentCoroutineContext().ensureActive()
         val replies = execute<ReplyUpdate>(request, waitForFullReply = !config.streamReplies) { response, emit ->
+            val requestError = response.takeIf { it.code in setOf(400, 413, 422, 501) }?.readModelError()
+            if (config.streamReplies && response.code != 413 && requestError?.rejectsStreaming() == true) {
+                throw ModelError("stream_unsupported")
+            }
             if (protocol == ModelProtocol.Gemini && !response.isSuccessful) {
                 val failure = geminiHttpError(response, generationChanged = !effective.usesModelDefaults)
                 if (hasImages && failure.reason == "server" && response.code in imageRequestErrors) throw ModelError("image_input")
                 throw failure
             }
-            if (response.code in setOf(400, 413, 422) && response.readModelError()?.exceedsContextWindow(protocol) == true) {
+            if (response.code != 501 && requestError?.exceedsContextWindow(protocol) == true) {
                 throw ModelError("context_length")
             }
             if (hasImages && effective.usesModelDefaults && response.code in imageRequestErrors) throw ModelError("image_input")

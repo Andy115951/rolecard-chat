@@ -1075,8 +1075,11 @@ private fun TavernWindow(
                                         onClick = if (changeModel) tavern::changeModelForReply else tavern::repairChatConnection,
                                         modifier = Modifier.heightIn(min = 48.dp),
                                     ) {
-                                        Text(if (changeModel) tr("Change model connection", "更换模型连接")
-                                        else tr("Fix model connection", "修复模型连接"))
+                                        Text(when {
+                                            it == streamUnsupportedError() -> tr("Use complete replies", "改用整段回复")
+                                            changeModel -> tr("Change model connection", "更换模型连接")
+                                            else -> tr("Fix model connection", "修复模型连接")
+                                        })
                                     }
                                 }
                             }
@@ -3814,7 +3817,9 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
     var key by remember { mutableStateOf("") }
     var selectedFirstProvider by remember { mutableStateOf(false) }
     var keyCleared by remember { mutableStateOf(false) }
-    var streamingOverride by remember { mutableStateOf<Boolean?>(null) }
+    var streamingOverride by remember {
+        mutableStateOf(false.takeIf { state.pending?.failureMessage == streamUnsupportedError() })
+    }
     val streamReplies = streamingOverride ?: state.profiles.forModel(address, model)?.streamReplies ?: true
     var menu by remember { mutableStateOf(false) }
     var defaultsOpen by remember { mutableStateOf(false) }
