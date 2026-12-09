@@ -19,7 +19,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -78,7 +78,7 @@ private fun LazyListState.firstVisibleItem() =
 @Composable
 internal fun ChatHistory(
     state: LazyListState,
-    sendingOrReplying: Boolean,
+    newestUserMessageIndex: Int,
     messageCount: Int,
     recordReadingPosition: Boolean,
     saveReadingPosition: (ChatReadingPosition?) -> Unit,
@@ -133,11 +133,12 @@ internal fun ChatHistory(
             }
         }
     }
-    var wasReplying by remember(state) { mutableStateOf(sendingOrReplying) }
-    LaunchedEffect(state, sendingOrReplying) {
-        val justStarted = sendingOrReplying && !wasReplying
-        wasReplying = sendingOrReplying
-        if (justStarted) state.scrollToItem(0)
+    var previousUserMessageIndex by remember(state) { mutableIntStateOf(newestUserMessageIndex) }
+    LaunchedEffect(state, newestUserMessageIndex) {
+        val sentNewMessage = newestUserMessageIndex > previousUserMessageIndex
+        previousUserMessageIndex = newestUserMessageIndex
+        // A committed user message advances the chat. Streaming alone keeps the current reading position.
+        if (sentNewMessage) state.requestScrollToItem(0)
     }
     Box(modifier) {
         CompositionLocalProvider(

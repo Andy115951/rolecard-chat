@@ -1902,7 +1902,7 @@ private fun ColumnScope.ChatPane(
         state = messageList,
         showJumpToLatest = activeSearch.isEmpty(),
         latestReplyKey = turns.lastIndex.takeIf { turns.lastOrNull()?.role == "assistant" },
-        sendingOrReplying = generating || state.committingMessage,
+        newestUserMessageIndex = remember(turns) { turns.indexOfLast { it.role == "user" } },
         messageCount = turns.size,
         recordReadingPosition = !state.busy,
         searchingMessages = searching || activeSearch.isNotEmpty(),

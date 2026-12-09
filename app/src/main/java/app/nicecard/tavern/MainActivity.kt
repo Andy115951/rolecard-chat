@@ -2218,7 +2218,7 @@ private fun ConversationScreen(
             state = messageList,
             showJumpToLatest = activeSearch.isEmpty(),
             latestReplyKey = chat.messages.lastOrNull()?.takeIf { it.role == "assistant" }?.id,
-            sendingOrReplying = generating || state.committingMessage,
+            newestUserMessageIndex = remember(chat.messages) { chat.messages.indexOfLast { it.role == "user" } },
             messageCount = chat.messages.size,
             recordReadingPosition = !state.working,
             searchingMessages = searching || activeSearch.isNotEmpty(),

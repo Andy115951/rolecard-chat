@@ -113,7 +113,7 @@ class ChatHistoryTest {
         val scene = ImageComposeScene(400, 600, coroutineContext = Dispatchers.Unconfined) {
             MaterialTheme {
                 ChatHistory(
-                    state = list, sendingOrReplying = false, messageCount = 90, recordReadingPosition = false,
+                    state = list, newestUserMessageIndex = 88, messageCount = 90, recordReadingPosition = false,
                     saveReadingPosition = {}, jumpLabel = "Jump to latest", verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(90, key = { 89 - it }) { index ->
@@ -194,7 +194,7 @@ class ChatHistoryTest {
             MaterialTheme {
                 ChatHistory(
                     state = list,
-                    sendingOrReplying = screen.reply != null,
+                    newestUserMessageIndex = 39,
                     messageCount = 40,
                     recordReadingPosition = false,
                     saveReadingPosition = {},
@@ -277,7 +277,7 @@ class ChatHistoryTest {
         val scene = ImageComposeScene(400, 600, coroutineContext = Dispatchers.Unconfined) {
             MaterialTheme {
                 ChatHistory(
-                    state = list, sendingOrReplying = streaming, messageCount = if (streaming) 1 else 2, recordReadingPosition = false,
+                    state = list, newestUserMessageIndex = 0, messageCount = if (streaming) 1 else 2, recordReadingPosition = false,
                     saveReadingPosition = {}, jumpLabel = "Jump to latest", verticalArrangement = Arrangement.spacedBy(12.dp),
                     latestReplyKey = 1.takeUnless { streaming },
                 ) {
@@ -321,10 +321,11 @@ class ChatHistoryTest {
     }
 
     @Test
-    fun startingAReplyReturnsToLatestAndLaterUpdatesPreserveTheReadingPosition() {
+    fun preservesReadingWhileRepliesGenerateAndFollowsNewlySentMessages() {
         val list = LazyListState(firstVisibleItemIndex = 20)
         var partial by mutableStateOf<String?>(null)
         var messageCount by mutableStateOf(50)
+        var newestUserMessageIndex by mutableStateOf(49)
         var searchingMessages by mutableStateOf(false)
         var savedPosition: ChatReadingPosition? = null
         val scene = ImageComposeScene(400, 600, coroutineContext = Dispatchers.Unconfined) {
@@ -332,7 +333,7 @@ class ChatHistoryTest {
             MaterialTheme {
                 ChatHistory(
                     state = list,
-                    sendingOrReplying = partial != null,
+                    newestUserMessageIndex = newestUserMessageIndex,
                     messageCount = count,
                     recordReadingPosition = true,
                     searchingMessages = searchingMessages,
@@ -359,9 +360,10 @@ class ChatHistoryTest {
         try {
             draw()
             assertEquals(20, list.firstVisibleItemIndex)
+            val beforeReply = firstVisibleMessage()
             partial = "A reply begins."
             draw()
-            assertEquals(0, list.firstVisibleItemIndex)
+            assertEquals(beforeReply, firstVisibleMessage())
 
             list.requestScrollToItem(18, 12)
             draw()
@@ -421,6 +423,13 @@ class ChatHistoryTest {
             searchingMessages = false
             draw()
             assertEquals(selected, savedPosition)
+
+            // A fast response can be committed before the next render. The new user turn is still detected.
+            newestUserMessageIndex = messageCount
+            messageCount += 2
+            draw()
+            assertEquals(0, list.firstVisibleItemIndex)
+            assertNull(savedPosition)
         } finally {
             scene.close()
         }

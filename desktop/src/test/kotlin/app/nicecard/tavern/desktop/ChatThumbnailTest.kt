@@ -41,7 +41,7 @@ class ChatThumbnailTest {
         val scene = ImageComposeScene(400, 600, coroutineContext = Dispatchers.Unconfined) {
             MaterialTheme {
                 ChatHistory(
-                    state = list, sendingOrReplying = false, messageCount = 90, recordReadingPosition = false,
+                    state = list, newestUserMessageIndex = 88, messageCount = 90, recordReadingPosition = false,
                     saveReadingPosition = {}, jumpLabel = "Jump to latest", verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(90, key = { 89 - it }) { index ->
