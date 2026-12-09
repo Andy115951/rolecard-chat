@@ -106,8 +106,9 @@ internal data class DesktopSession(
     ) = backup.toChatPrompt(promptCard, primary, attachments)
 }
 
-internal class DesktopStorage(private val root: Path) {
-    val localBackups = LocalBackups(root.resolve("automatic-library-backups"), MacKeychainItem("automatic-library-backup")::getOrCreate) {
+internal class DesktopStorage(private val root: Path, keychainService: String = DESKTOP_KEYCHAIN_SERVICE) {
+    private val backupKey = MacKeychainItem("automatic-library-backup", keychainService)
+    val localBackups = LocalBackups(root.resolve("automatic-library-backups"), backupKey::getOrCreate) {
         writeLibrary(it, draftFor = ::readDraft)
     }
     val openingTemplates = SavedOpeningTemplates(root.resolve("opening-templates"), ::publishedLibraries)

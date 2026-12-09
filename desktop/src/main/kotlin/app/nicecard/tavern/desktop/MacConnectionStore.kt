@@ -9,6 +9,8 @@ import com.sun.jna.Pointer
 import com.sun.jna.ptr.IntByReference
 import com.sun.jna.ptr.PointerByReference
 
+internal const val DESKTOP_KEYCHAIN_SERVICE = "app.nicecard.tavern.desktop"
+
 internal interface DesktopConnectionStore {
     fun load(): ConnectionProfiles
     fun save(connection: ModelConnection, makeDefault: Boolean = true): ConnectionProfiles
@@ -36,8 +38,8 @@ private interface CoreFoundation : Library {
     fun CFRelease(value: Pointer)
 }
 
-internal class MacConnectionStore : DesktopConnectionStore {
-    private val item = MacKeychainItem("model-connection")
+internal class MacConnectionStore(keychainService: String = DESKTOP_KEYCHAIN_SERVICE) : DesktopConnectionStore {
+    private val item = MacKeychainItem("model-connection", keychainService)
 
     @Synchronized
     override fun load(): ConnectionProfiles {
@@ -68,10 +70,10 @@ internal class MacConnectionStore : DesktopConnectionStore {
     }
 }
 
-internal class MacKeychainItem(account: String) {
+internal class MacKeychainItem(account: String, keychainService: String = DESKTOP_KEYCHAIN_SERVICE) {
     private val security by lazy { Native.load("/System/Library/Frameworks/Security.framework/Security", SecurityFramework::class.java) }
     private val core by lazy { Native.load("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", CoreFoundation::class.java) }
-    private val service = "app.nicecard.tavern.desktop".encodeToByteArray()
+    private val service = keychainService.encodeToByteArray()
     private val account = account.encodeToByteArray()
 
     fun read(): ByteArray? = useKeychain(::read)

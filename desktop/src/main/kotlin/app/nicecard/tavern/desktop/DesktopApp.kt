@@ -339,15 +339,24 @@ import javax.swing.JFileChooser
 import javax.swing.JOptionPane
 import javax.swing.filechooser.FileNameExtensionFilter
 
-fun main() = application {
-    val scope = rememberCoroutineScope()
-    val storage = remember {
-        // Reuse the existing library under the previous application name.
-        val home = Path.of(System.getProperty("user.home"), "Library", "Application Support", "NiceCard Tavern")
-        DesktopStorage(home.resolve("conversations"))
+fun main(args: Array<String>) {
+    // Reuse the installed library under the previous application name.
+    val installedLibrary = Path.of(
+        System.getProperty("user.home"), "Library", "Application Support", "NiceCard Tavern", "conversations",
+    )
+    val preview = LocalDesktopPreview.fromArguments(args, installedLibrary)
+    if (preview == null) {
+        launchTavern(installedLibrary, DESKTOP_KEYCHAIN_SERVICE)
+    } else if (!preview.run { launchTavern(preview.library, preview.keychainService) }) {
+        System.err.println("This local preview is already running.")
     }
+}
+
+private fun launchTavern(library: Path, keychainService: String) = application {
+    val scope = rememberCoroutineScope()
+    val storage = remember { DesktopStorage(library, keychainService) }
     val reading = remember(storage) { storage.loadReadingPreferences() }
-    val tavern = remember(storage) { DesktopTavern(scope, storage, MacConnectionStore()) }
+    val tavern = remember(storage) { DesktopTavern(scope, storage, MacConnectionStore(keychainService)) }
     LaunchedEffect(tavern) {
         while (true) {
             tavern.checkLocalBackups()

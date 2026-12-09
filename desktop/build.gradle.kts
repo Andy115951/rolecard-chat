@@ -41,8 +41,10 @@ compose.desktop {
 
 tasks.register<Exec>("runLocal") {
     group = "application"
-    description = "Builds and launches the macOS app hidden in the Dock."
+    description = "Builds and launches an isolated macOS preview without taking focus."
     dependsOn("createDistributable")
     val bundle = layout.buildDirectory.dir("compose/binaries/main/app/$desktopPackageName.app")
-    commandLine("/usr/bin/open", "-g", "-j", bundle.get().asFile.absolutePath)
+    val preview = rootProject.layout.projectDirectory.dir(".local/macos-preview")
+    commandLine("/usr/bin/open", "-g", "-j", "-n", bundle.get().asFile.absolutePath,
+        "--args", "--local-preview", preview.asFile.absolutePath)
 }
