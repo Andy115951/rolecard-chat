@@ -4667,13 +4667,17 @@ class DesktopTavernTest {
         val recentCard = CharacterCards.create("Arden", "Draws fictional maps.", "Welcome to the tower.")
         store.savedCharacters.save(savedCard)
         val world = WorldInfo.create("Tower lore")
+        val referenced = WorldInfo.create("Moon Atlas").withEntry(null, WorldInfoEntryDetails(
+            "Silver compass", listOf("atlas"), "The fictional atlas has a silver compass.", true, false,
+        ))
+        store.savedWorldBooks.save(referenced.name, referenced)
         val source = store.create(
             ChatBackup(recentCard, listOf(ChatTurn("assistant", "The tower is open.")),
                 userName = "Mira", userPersona = "A fictional visitor.", worldInfo = world),
             LibraryChat(1000, archived = true),
         )
         val file = Files.writeString(root.resolve("Old maps.jsonl"), """
-            {"chat_metadata":{}}
+            {"user_name":"Quill","character_name":"Archivist","chat_metadata":{"world_info":"moon atlas"}}
             {"is_user":true,"mes":"Where is the atlas?"}
             {"name":"Archivist","is_user":false,"mes":"Upstairs.","swipe_id":1,"swipes":["On the desk.","Upstairs."]}
         """.trimIndent())
@@ -4696,7 +4700,11 @@ class DesktopTavernTest {
             assertEquals(listOf(ChatTurn("user", "Where is the atlas?"), ChatTurn("assistant", "Upstairs.")), imported.backup.turns)
             assertEquals(listOf("On the desk.", "Upstairs."), imported.backup.alternatives[1])
             assertEquals(2, store.list().size)
-            assertNull(imported.backup.worldInfo)
+            assertEquals("Quill", imported.backup.userName)
+            assertEquals("Moon Atlas", imported.backup.worldInfo?.name)
+            assertArrayEquals(referenced.original, imported.backup.worldInfo?.original)
+            val prompt = imported.prompt().preview(imported.backup.turns, "I look at the atlas.")
+            assertTrue(prompt.messages.any { it.content.contains("The fictional atlas has a silver compass.") })
 
             tavern.draft("Keep the draft in the first import.")
             requireNotNull(tavern.importLibraryHistory(file, cards.single { !it.saved })).join()
@@ -4712,6 +4720,17 @@ class DesktopTavernTest {
             assertEquals(source.backup.turns, store.open(source.summary.id).backup.turns)
             requireNotNull(tavern.open(imported.summary.id)).join()
             assertEquals("Keep the draft in the first import.", tavern.state.value.draft)
+
+            val missingBook = Files.writeString(root.resolve("Unlinked maps.jsonl"),
+                Files.readString(file).replace("moon atlas", "missing atlas"))
+            requireNotNull(tavern.importConversations(listOf(file, missingBook))).join()
+            assertEquals(2, tavern.state.value.chatImportResult?.added)
+            val batch = store.list().filter { it.id !in setOf(source.summary.id, imported.summary.id, recentImport.summary.id) }
+                .associate { it.title to store.open(it.id).backup }
+            assertEquals(setOf("Old maps", "Unlinked maps"), batch.keys)
+            assertEquals("Moon Atlas", batch.getValue("Old maps").worldInfo?.name)
+            assertNull(batch.getValue("Unlinked maps").worldInfo)
+            assertTrue(batch.values.all { it.userName == "Quill" && it.originalCard == null })
         } finally {
             scope.cancel()
         }

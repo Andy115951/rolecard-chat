@@ -26,8 +26,12 @@ internal data class ImportedSillyTavernChat(
 object ChatImports {
     private const val MAX_JSONL_BYTES = 8 * 1024 * 1024
 
-    fun read(source: InputStream, filename: String?): ChatBackup = source.buffered().use { input ->
-        if (isZip(input)) ChatBackups.read(input) else readSillyTavern(input, filename)
+    fun read(
+        source: InputStream,
+        filename: String?,
+        findWorldBook: (String) -> WorldInfo? = { null },
+    ): ChatBackup = source.buffered().use { input ->
+        if (isZip(input)) ChatBackups.read(input) else readSillyTavern(input, filename, findWorldBook = findWorldBook)
     }
 
     fun isZip(input: BufferedInputStream): Boolean {
@@ -38,20 +42,37 @@ object ChatImports {
         return zip
     }
 
-    fun readForCharacter(source: InputStream, filename: String?, character: ChatBackup): ChatBackup =
-        readSillyTavern(source, filename, requireNotNull(character.originalCard)).copy(
-            userName = character.userName,
-            worldInfo = character.worldInfo,
-            additionalWorldBooks = character.additionalWorldBooks,
-            userPersona = character.userPersona,
-            replyInstructions = character.replyInstructions,
+    fun readForCharacter(
+        source: InputStream,
+        filename: String?,
+        character: ChatBackup,
+        findWorldBook: (String) -> WorldInfo? = { null },
+    ): ChatBackup = readSillyTavernRecord(source, filename, requireNotNull(character.originalCard))
+        .standaloneChat(character, findWorldBook)
+
+    private fun ImportedSillyTavernChat.standaloneChat(
+        character: ChatBackup?,
+        findWorldBook: (String) -> WorldInfo?,
+    ): ChatBackup {
+        val attachments = character?.additionalWorldBooks.orEmpty()
+        val world = character?.worldInfo ?: bookName?.let(::cleanConversationTitle)
+            ?.takeIf { name -> name.isNotBlank() && attachments.none { it.name.equals(name, ignoreCase = true) } }
+            ?.let(findWorldBook)
+        return backup.copy(
+            userName = character?.userName?.ifBlank { userName } ?: userName,
+            worldInfo = world,
+            additionalWorldBooks = attachments,
+            userPersona = character?.userPersona.orEmpty(),
+            replyInstructions = character?.replyInstructions.orEmpty(),
         )
+    }
 
     suspend fun <T> importChats(
         files: List<T>,
         character: ChatBackup?,
         filename: (T) -> String?,
         open: (T) -> InputStream,
+        findWorldBook: (String) -> WorldInfo? = { null },
         save: suspend (ChatBackup) -> Unit,
     ): ChatImportResult {
         var added = 0
@@ -63,8 +84,8 @@ object ChatImports {
                 open(file).buffered().use { input ->
                     when {
                         ChatLibrary.matches(input) -> null
-                        character != null -> readForCharacter(input, name, character)
-                        else -> read(input, name)
+                        character != null -> readForCharacter(input, name, character, findWorldBook)
+                        else -> read(input, name, findWorldBook)
                     }
                 }
             } catch (failure: Exception) {
@@ -94,8 +115,12 @@ object ChatImports {
         val avatar: String?,
     )
 
-    fun readSillyTavern(source: InputStream, filename: String?, originalCard: ByteArray? = null): ChatBackup =
-        readSillyTavernRecord(source, filename, originalCard).backup
+    fun readSillyTavern(
+        source: InputStream,
+        filename: String?,
+        originalCard: ByteArray? = null,
+        findWorldBook: (String) -> WorldInfo? = { null },
+    ): ChatBackup = readSillyTavernRecord(source, filename, originalCard).standaloneChat(null, findWorldBook)
 
     internal fun readSillyTavernRecord(
         source: InputStream,

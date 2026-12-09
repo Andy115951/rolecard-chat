@@ -1034,7 +1034,9 @@ internal class DesktopTavern(
                 val importedDrafts = mutableSetOf<UUID>()
                 val result = withContext(Dispatchers.IO) {
                     val source = readCharacterSource?.invoke()
-                    ChatImports.importChats(files, source, { it.fileName?.toString() }, { Files.newInputStream(it) }) { backup ->
+                    ChatImports.importChats(
+                        files, source, { it.fileName?.toString() }, { Files.newInputStream(it) }, storage.savedWorldBooks.chatImportLookup(),
+                    ) { backup ->
                         val chat = storage.create(backup)
                         if (backup.draft != null) importedDrafts.add(chat.summary.id)
                     }
@@ -1053,9 +1055,10 @@ internal class DesktopTavern(
                     }
                     val tryMigration = readCharacterSource == null && ChatImports.isZip(input)
                     val source = readCharacterSource?.invoke()
+                    val findWorldBook = storage.savedWorldBooks.chatImportLookup()
                     try {
-                        if (source == null) ChatImports.read(input, name)
-                        else ChatImports.readForCharacter(input, name, source)
+                        if (source == null) ChatImports.read(input, name, findWorldBook)
+                        else ChatImports.readForCharacter(input, name, source, findWorldBook)
                     } catch (failure: Exception) {
                         if (failure is CancellationException || !tryMigration) throw failure
                         val migration = SillyTavernBackup.prepare(path.toFile(), encodeImage = ::encodeSelectedChatImage) ?: throw failure

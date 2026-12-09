@@ -722,6 +722,7 @@ class ChatBackupsTest {
         val input = requireNotNull(javaClass.getResourceAsStream("/moon-chart-history.jsonl")).readBytes()
         val recovered = ChatImports.read(input.inputStream(), "Moon chart.JSONL")
         assertEquals("Moon chart", recovered.title)
+        assertEquals("Visitor", recovered.userName)
         assertNull(recovered.originalCard)
         assertEquals(
             listOf(

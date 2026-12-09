@@ -4,6 +4,7 @@ import org.json.JSONObject
 import java.io.InputStream
 import java.nio.file.Path
 import java.util.TreeSet
+import kotlin.coroutines.cancellation.CancellationException
 
 internal const val MAX_SAVED_WORLD_BOOKS = 128
 internal const val MAX_SAVED_WORLD_BOOK_BYTES = 16 * 1024 * 1024
@@ -56,6 +57,19 @@ class SavedWorldBooks(path: Path, restoredFolders: () -> List<Path> = { emptyLis
     private val store = SavedListStore(path, restoredFolders, ::readSavedWorldBooks, ::encodeSavedWorldBooks)
 
     fun load(): List<SavedWorldBook> = store.load()
+
+    fun chatImportLookup(): (String) -> WorldInfo? {
+        val books by lazy {
+            try {
+                load()
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                // The referenced book is optional when importing a transcript.
+                emptyList()
+            }
+        }
+        return { name -> books.firstOrNull { it.name.equals(name, ignoreCase = true) }?.open() }
+    }
 
     fun save(name: String, world: WorldInfo, replacing: SavedWorldBook? = null): List<SavedWorldBook> =
         store.update { books ->

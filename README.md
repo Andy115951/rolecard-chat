@@ -368,6 +368,8 @@ Choose **Export library backup → Choose chats to export** to pack several spec
 
 **Import chat or backup** also opens SillyTavern solo and group JSONL files up to 8 MB, preserving message order and reply alternatives. To continue with a character, choose **Import SillyTavern chat** in the menu beside its card in **Characters**. You can also choose **More → Import and export → Import SillyTavern chat** in a character conversation. Each file creates a new conversation using the selected card and the filename as the title. Standalone JSONL import skips system rows and attachments.
 
+A standalone JSONL import keeps the player name from the file. If the file names a world book that is already saved in RoleCard Tavern, the new chat gets its own copy. When you import from an existing character chat, its configured player name and primary world book take precedence.
+
 If the SillyTavern chat has a saved summary, the JSONL and account ZIP imports put it in **More → Chat settings → Conversation memory**. You can edit it there before continuing. RoleCard Tavern keeps up to 4,000 characters of the summary. This uses the summary already in the file. [SillyTavern Summarize](https://docs.sillytavern.app/extensions/summarize/)
 
 A group transcript opens as a conversation with its original speaker names and selected replies. You can read it as imported or continue with one selected character card. The card guides new replies, and the model receives the historical speaker labels. [SillyTavern chat files](https://docs.sillytavern.app/usage/core-concepts/chatfilemanagement/#export-as-jsonl)

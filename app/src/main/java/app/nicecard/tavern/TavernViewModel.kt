@@ -931,7 +931,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 val importedDrafts = mutableSetOf<String>()
                 val result = withContext(Dispatchers.IO) {
                     val character = if (withCharacter) readImportCharacter(cardConversationId, libraryCardId) else null
-                    ChatImports.importChats(files, character, ::documentName, ::openHistory) { backup ->
+                    ChatImports.importChats(
+                        files, character, ::documentName, ::openHistory, storage.savedWorldBooks.chatImportLookup(),
+                    ) { backup ->
                         val card = backup.originalCard?.let(CharacterCards::read)
                         withContext(NonCancellable) {
                             val chat = storage.create(backup, card)
@@ -979,10 +981,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     return@withContext null
                 }
                 val tryMigration = !withCharacter && ChatImports.isZip(input)
+                val findWorldBook = storage.savedWorldBooks.chatImportLookup()
                 val backup = try {
                     if (withCharacter) {
-                        ChatImports.readForCharacter(input, name, readImportCharacter(cardConversationId, libraryCardId))
-                    } else ChatImports.read(input, name)
+                        val character = readImportCharacter(cardConversationId, libraryCardId)
+                        ChatImports.readForCharacter(input, name, character, findWorldBook)
+                    } else ChatImports.read(input, name, findWorldBook)
                 } catch (failure: Exception) {
                     if (failure is CancellationException || !tryMigration) throw failure
                     check(migrationCache.isDirectory || migrationCache.mkdirs())
