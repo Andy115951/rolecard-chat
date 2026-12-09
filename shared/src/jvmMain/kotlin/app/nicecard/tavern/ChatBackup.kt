@@ -87,6 +87,9 @@ fun ChatBackup.withOpening(card: CharacterCard, greeting: Int?, role: UserRole):
     return withUserRole(role).copy(turns = opening?.let { listOf(ChatTurn("assistant", it)) }.orEmpty())
 }
 
+fun ChatBackup.withOpeningSettings(settings: OpeningChatSettings?, defaultBook: SavedWorldBook?): ChatBackup =
+    settings?.applyTo(this) ?: defaultBook?.let { copy(worldInfo = it.open()) } ?: this
+
 sealed interface OpeningWorldBook {
     val name: String
     val key: String

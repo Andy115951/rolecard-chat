@@ -71,6 +71,7 @@ import app.nicecard.tavern.GroupChatSetupError
 import app.nicecard.tavern.GroupOpeningSelection
 import app.nicecard.tavern.loadGroupOpeningPreviews
 import app.nicecard.tavern.prepareGroupChat
+import app.nicecard.tavern.openingWorldBookTrial
 import app.nicecard.tavern.LibraryBackupOverview
 import app.nicecard.tavern.LocalBackupVersion
 import app.nicecard.tavern.LibraryRestoreCancelled
@@ -93,6 +94,7 @@ import app.nicecard.tavern.EmbeddedLoreEdit
 import app.nicecard.tavern.WorldInfoSettings
 import app.nicecard.tavern.freshSetup
 import app.nicecard.tavern.withOpening
+import app.nicecard.tavern.withOpeningSettings
 import app.nicecard.tavern.editAdditionalWorldBook
 import app.nicecard.tavern.withAdditionalWorldBook
 import app.nicecard.tavern.withUserRole
@@ -376,6 +378,25 @@ internal class DesktopTavern(
     suspend fun previewGroupOpenings(characters: List<LibraryCharacter<SessionSummary>>, userRole: UserRole) =
         withContext(Dispatchers.IO) { loadGroupOpeningPreviews(characters, userRole, ::readLibraryCardBytes) }
 
+    private suspend fun groupOpeningBackup(
+        snapshot: DesktopState,
+        characters: List<LibraryCharacter<SessionSummary>>,
+        opening: GroupOpeningSelection?,
+        settings: OpeningChatSettings?,
+    ): ChatBackup = withContext(Dispatchers.IO) {
+        prepareGroupChat(
+            characters, snapshot.newChatGeneration, snapshot.userRoleLibrary.defaultRole ?: UserRole(),
+            opening, ::readLibraryCardBytes,
+        ).withOpeningSettings(settings, snapshot.defaultWorldBook)
+    }
+
+    suspend fun groupOpeningWorldBookTrial(
+        snapshot: DesktopState,
+        characters: List<LibraryCharacter<SessionSummary>>,
+        opening: GroupOpeningSelection?,
+        line: String,
+    ): WorldBookTrial = groupOpeningBackup(snapshot, characters, opening, snapshot.groupOpeningSettings).openingWorldBookTrial(line)
+
     fun startGroupChat(
         characters: List<LibraryCharacter<SessionSummary>>,
         opening: GroupOpeningSelection? = null,
@@ -388,13 +409,8 @@ internal class DesktopTavern(
                 return@work
             }
             val session = try {
+                val backup = groupOpeningBackup(state.value, characters, opening, settings)
                 withContext(Dispatchers.IO) {
-                    val current = state.value
-                    val group = prepareGroupChat(
-                        characters, current.newChatGeneration, current.userRoleLibrary.defaultRole ?: UserRole(),
-                        opening, ::readLibraryCardBytes,
-                    )
-                    val backup = settings?.applyTo(group) ?: group.copy(worldInfo = current.defaultWorldBook?.open())
                     storage.create(backup, modelOverride = settings?.modelOverride)
                 }
             } catch (failure: GroupChatSetupError) {
@@ -940,19 +956,21 @@ internal class DesktopTavern(
 
     private suspend fun createCharacterChat(selection: CardSelection, greeting: Int?) {
         val current = state.value
-        val setup = selection.setup ?: ChatBackup(selection.bytes, emptyList(), generationSettings = current.newChatGeneration)
         val settings = selection.openingSettings
         val model = if (settings == null) selection.modelOverride else settings.modelOverride
         openNew(withContext(Dispatchers.IO) {
-            val configured = when {
-                settings != null -> settings.applyTo(setup)
-                selection.setup == null -> setup.copy(worldInfo = current.defaultWorldBook?.open())
-                else -> setup
-            }
-            val backup = configured.withOpening(selection.card, greeting, selection.openingRole)
-            storage.create(backup, modelOverride = model)
+            storage.create(characterOpeningBackup(selection, greeting, current), modelOverride = model)
         })
     }
+
+    private fun characterOpeningBackup(selection: CardSelection, greeting: Int?, snapshot: DesktopState): ChatBackup {
+        val setup = selection.setup ?: ChatBackup(selection.bytes, emptyList(), generationSettings = snapshot.newChatGeneration)
+        return setup.withOpeningSettings(selection.openingSettings, snapshot.defaultWorldBook.takeIf { selection.setup == null })
+            .withOpening(selection.card, greeting, selection.openingRole)
+    }
+
+    fun characterOpeningWorldBookTrial(snapshot: DesktopState, selection: CardSelection, greeting: Int?, line: String): WorldBookTrial =
+        characterOpeningBackup(selection, greeting, snapshot).openingWorldBookTrial(line, selection.card)
 
     fun importConversation(path: Path, withCurrentCard: Boolean = false, onOpened: () -> Unit = {}): Job? =
         importConversations(listOf(path), withCurrentCard, onOpened)

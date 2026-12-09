@@ -797,7 +797,7 @@ private fun Tavern(
             onDismiss = { showCreateCharacter = false },
             choosingFrom = state.imported?.card,
             openingRole = state.imported?.openingRole ?: UserRole(),
-            openingOptions = {
+            openingOptions = { greeting ->
                 state.imported?.let { selection ->
                     OpeningRolePicker(
                         savedRoles = state.savedUserRoles,
@@ -809,7 +809,9 @@ private fun Tavern(
                         enabled = !state.working,
                         select = tavern::chooseOpeningRole,
                     )
-                    NewChatOpeningSettings(tavern, state, selection)
+                    NewChatOpeningSettings(tavern, state, selection) { line ->
+                        tavern.characterOpeningWorldBookTrial(state, selection, greeting, line)
+                    }
                 }
             },
             onBackToEdit = tavern::dismissImport,
@@ -823,7 +825,11 @@ private fun Tavern(
             ImportDialog(
                 selection, state.working, state.error, state.savedUserRoles,
                 tavern::chooseOpeningRole, tavern::dismissImport, tavern::confirmImport, tavern::saveImportedCard,
-            ) { NewChatOpeningSettings(tavern, state, selection) }
+            ) { greeting ->
+                NewChatOpeningSettings(tavern, state, selection) { line ->
+                    tavern.characterOpeningWorldBookTrial(state, selection, greeting, line)
+                }
+            }
         }
     }
     if (restoredChatsOpen) {
@@ -1515,7 +1521,11 @@ private fun HomeScreen(
             openLibrary = { closeGroup(); characterLibraryOpen = true },
             userRole = state.userRoleLibrary.defaultRole ?: UserRole(),
             loadOpenings = tavern::previewGroupOpenings,
-            openingSettings = { NewChatOpeningSettings(tavern, state) },
+            openingSettings = { cards, opening ->
+                NewChatOpeningSettings(tavern, state, runTrial = if (cards.size < 2) null else ({ line ->
+                    tavern.groupOpeningWorldBookTrial(state, cards, opening, line)
+                }))
+            },
             create = { cards, opening ->
                 tavern.startGroupChat(cards, opening, state.groupOpeningSettings, onOpened = closeGroup)
             },
@@ -3232,13 +3242,10 @@ private fun ConversationScreen(
         ),
     )
     if (worldInfoOpen) WorldInfoDialog(
-        trial = WorldBookTrialControls(
-            labels = worldBookTrialLabels(),
+        trial = worldBookTrialControls(
             line = worldTrialLine,
             changeLine = { worldTrialLine = it },
             run = { line, edit -> tavern.worldBookTrial(state, line, edit) },
-            viewport = Modifier.windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ),
         primaryWorld = chat.worldInfo,
         labels = worldInfoLabels(),
@@ -4304,8 +4311,14 @@ private fun ConnectionTest.message(): Int = when (this) {
 }
 
 @Composable
-private fun NewChatOpeningSettings(tavern: TavernViewModel, state: TavernState, selection: CardImport? = null) {
+private fun NewChatOpeningSettings(
+    tavern: TavernViewModel,
+    state: TavernState,
+    selection: CardImport? = null,
+    runTrial: (suspend (String) -> WorldBookTrial)? = null,
+) {
     val resources = LocalContext.current.resources
+    var trialLine by rememberSaveable { mutableStateOf("") }
     val initial = OpeningChatSettings(
         modelOverride = selection?.modelOverride,
         generation = selection?.setup?.generationSettings ?: state.newChatGeneration,
@@ -4345,8 +4358,23 @@ private fun NewChatOpeningSettings(tavern: TavernViewModel, state: TavernState, 
         loadPresets = tavern::loadGenerationPresets,
         loadBooks = tavern::loadSavedWorldBooks,
         change = if (selection == null) tavern::chooseGroupOpeningSettings else tavern::chooseOpeningSettings,
+        trial = runTrial?.let { run -> worldBookTrialControls(trialLine, { trialLine = it }) { line, _ -> run(line) } },
     )
 }
+
+@Composable
+private fun worldBookTrialControls(
+    line: String,
+    changeLine: (String) -> Unit,
+    run: suspend (String, WorldBookTrialEdit?) -> WorldBookTrial,
+) = WorldBookTrialControls(
+    labels = worldBookTrialLabels(),
+    line = line,
+    changeLine = changeLine,
+    run = run,
+    viewport = Modifier.windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),
+    properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+)
 
 @Composable
 private fun ImportDialog(
@@ -4358,7 +4386,7 @@ private fun ImportDialog(
     onDismiss: () -> Unit,
     onConfirm: (Int?) -> Unit,
     onSaveCard: () -> Unit,
-    openingSettings: @Composable () -> Unit,
+    openingSettings: @Composable (Int?) -> Unit,
 ) {
     val card = imported.card
     var selected by rememberSaveable(imported.bytes) { mutableStateOf<Int?>(0) }
@@ -4404,7 +4432,7 @@ private fun ImportDialog(
                     enabled = !working,
                     select = chooseRole,
                 )
-                openingSettings()
+                openingSettings(selected)
                 CharacterOpenings(
                     card = card, selected = selected, enabled = !working,
                     openingLabel = { stringResource(R.string.greeting_option, it) },

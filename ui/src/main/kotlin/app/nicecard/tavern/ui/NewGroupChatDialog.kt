@@ -64,7 +64,7 @@ internal fun <T : Any> NewGroupChatDialog(
     loadPortrait: (LibraryCharacter<T>) -> ImageBitmap?,
     sourceLabel: @Composable (T) -> String,
     openLibrary: () -> Unit,
-    openingSettings: @Composable () -> Unit,
+    openingSettings: @Composable (List<LibraryCharacter<T>>, GroupOpeningSelection?) -> Unit,
     create: (List<LibraryCharacter<T>>, GroupOpeningSelection?) -> Unit,
     close: () -> Unit,
 ) {
@@ -110,7 +110,7 @@ internal fun <T : Any> NewGroupChatDialog(
                         Modifier.weight(1f).semantics { heading() },
                         style = MaterialTheme.typography.titleLarge,
                     )
-                    openingSettings()
+                    openingSettings(selected, opening.takeIf { opener != null })
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (submitted && error != null) Text(

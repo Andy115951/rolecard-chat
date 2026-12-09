@@ -835,18 +835,21 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     private suspend fun createChat(imported: CardImport, greeting: Int?) {
         val current = ui.value
-        val setup = imported.setup ?: ChatBackup(imported.bytes, emptyList(), generationSettings = current.newChatGeneration)
         val settings = imported.openingSettings
         val backup = withContext(Dispatchers.IO) {
-            val configured = when {
-                settings != null -> settings.applyTo(setup)
-                imported.setup == null -> setup.copy(worldInfo = current.defaultWorldBook?.open())
-                else -> setup
-            }
-            configured.withOpening(imported.card, greeting, imported.openingRole)
+            characterOpeningBackup(imported, greeting, current)
         }
         openCreatedChat(backup, imported.card, if (settings == null) imported.modelOverride else settings.modelOverride)
     }
+
+    private fun characterOpeningBackup(imported: CardImport, greeting: Int?, snapshot: TavernState): ChatBackup {
+        val setup = imported.setup ?: ChatBackup(imported.bytes, emptyList(), generationSettings = snapshot.newChatGeneration)
+        return setup.withOpeningSettings(imported.openingSettings, snapshot.defaultWorldBook.takeIf { imported.setup == null })
+            .withOpening(imported.card, greeting, imported.openingRole)
+    }
+
+    fun characterOpeningWorldBookTrial(snapshot: TavernState, imported: CardImport, greeting: Int?, line: String): WorldBookTrial =
+        characterOpeningBackup(imported, greeting, snapshot).openingWorldBookTrial(line, imported.card)
 
     fun startPlainChat() {
         work(R.string.error_storage) {
@@ -861,6 +864,25 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     suspend fun previewGroupOpenings(characters: List<LibraryCharacter<Conversation>>, userRole: UserRole) =
         withContext(Dispatchers.IO) { loadGroupOpeningPreviews(characters, userRole, ::readLibraryCardBytes) }
 
+    private suspend fun groupOpeningBackup(
+        snapshot: TavernState,
+        characters: List<LibraryCharacter<Conversation>>,
+        opening: GroupOpeningSelection?,
+        settings: OpeningChatSettings?,
+    ): ChatBackup = withContext(Dispatchers.IO) {
+        prepareGroupChat(
+            characters, snapshot.newChatGeneration, snapshot.userRoleLibrary.defaultRole ?: UserRole(),
+            opening, ::readLibraryCardBytes,
+        ).withOpeningSettings(settings, snapshot.defaultWorldBook)
+    }
+
+    suspend fun groupOpeningWorldBookTrial(
+        snapshot: TavernState,
+        characters: List<LibraryCharacter<Conversation>>,
+        opening: GroupOpeningSelection?,
+        line: String,
+    ): WorldBookTrial = groupOpeningBackup(snapshot, characters, opening, snapshot.groupOpeningSettings).openingWorldBookTrial(line)
+
     fun startGroupChat(
         characters: List<LibraryCharacter<Conversation>>,
         opening: GroupOpeningSelection?,
@@ -869,14 +891,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     ) =
         work(R.string.error_group_chat) {
             val backup = try {
-                val current = ui.value
-                withContext(Dispatchers.IO) {
-                    val group = prepareGroupChat(
-                        characters, current.newChatGeneration, current.userRoleLibrary.defaultRole ?: UserRole(),
-                        opening, ::readLibraryCardBytes,
-                    )
-                    settings?.applyTo(group) ?: group.copy(worldInfo = current.defaultWorldBook?.open())
-                }
+                groupOpeningBackup(ui.value, characters, opening, settings)
             } catch (failure: GroupChatSetupError) {
                 setError(when (failure.reason) {
                     GroupChatSetupError.Reason.DuplicateSpeakers -> R.string.error_group_duplicate_speakers

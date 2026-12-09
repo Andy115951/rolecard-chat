@@ -85,7 +85,7 @@ fun CharacterDialog(
     initialAlternateGreetings: List<String> = emptyList(),
     choosingFrom: CharacterCard? = null,
     openingRole: UserRole = UserRole(),
-    openingOptions: (@Composable () -> Unit)? = null,
+    openingOptions: (@Composable (Int?) -> Unit)? = null,
     onBackToEdit: () -> Unit = {},
     onStartChat: (Int?) -> Unit = {},
     onSave: (CharacterDetails, List<String>?) -> Unit,
@@ -154,7 +154,7 @@ fun CharacterDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (choosingFrom != null) {
-                    openingOptions?.invoke()
+                    openingOptions?.invoke(selected)
                     CharacterOpenings(
                         card = choosingFrom,
                         selected = selected,

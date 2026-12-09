@@ -62,7 +62,7 @@ internal data class WorldBookTrialControls(
     val labels: WorldBookTrialLabels,
     val line: String,
     val changeLine: (String) -> Unit,
-    val run: (String, WorldBookTrialEdit?) -> WorldBookTrial,
+    val run: suspend (String, WorldBookTrialEdit?) -> WorldBookTrial,
     val viewport: Modifier = Modifier,
     val properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
 )

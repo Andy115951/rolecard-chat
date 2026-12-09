@@ -68,7 +68,7 @@ internal data class OpeningSettingsLabels(
     val cancel: String,
 )
 
-private enum class OpeningSettingsPage { Overview, Model, Preset, World }
+private enum class OpeningSettingsPage { Overview, Model, Preset, World, Trial }
 
 private data class OpeningChoice(
     val key: String,
@@ -90,6 +90,7 @@ internal fun OpeningSettingsButton(
     loadPresets: suspend () -> List<GenerationPreset>,
     loadBooks: suspend () -> List<SavedWorldBook>,
     change: (OpeningChatSettings) -> Unit,
+    trial: WorldBookTrialControls? = null,
 ) {
     var page by rememberSaveable { mutableStateOf<OpeningSettingsPage?>(null) }
     TextButton(
@@ -140,6 +141,13 @@ internal fun OpeningSettingsButton(
                 confirmButton = {
                     TextButton(onClick = { page = null }, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.back) }
                 },
+                dismissButton = {
+                    if (trial != null) TextButton(
+                        onClick = { page = OpeningSettingsPage.Trial },
+                        enabled = enabled,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(trial.labels.title) }
+                },
             )
         }
         OpeningSettingsPage.Model -> {
@@ -176,6 +184,7 @@ internal fun OpeningSettingsButton(
                 apply(current.copy(books = it))
             }
         }
+        OpeningSettingsPage.Trial -> if (trial != null) WorldBookTrialDialog(trial, onDismiss = back)
     }
 }
 

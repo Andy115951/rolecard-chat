@@ -5,7 +5,6 @@ import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.ChatBackup
 import app.nicecard.tavern.cleanConversationGroup
 import app.nicecard.tavern.ChatImage
-import app.nicecard.tavern.ChatPrompt
 import app.nicecard.tavern.ChatTokenUsage
 import app.nicecard.tavern.ReplyUsageRecord
 import app.nicecard.tavern.ChatReadingPosition
@@ -36,7 +35,7 @@ import app.nicecard.tavern.SavedWorldBooks
 import app.nicecard.tavern.SpeakerMentions
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.WorldInfoSource
-import app.nicecard.tavern.forPromptAlongside
+import app.nicecard.tavern.toChatPrompt
 import app.nicecard.tavern.MAX_ENCODED_CHAT_DRAFT_BYTES
 import app.nicecard.tavern.withDraftForExport
 import app.nicecard.tavern.MAX_MESSAGE_IMAGES
@@ -98,19 +97,7 @@ internal data class DesktopSession(
         primary: WorldInfo? = backup.worldInfo,
         attachments: List<WorldInfo> = backup.additionalWorldBooks,
         promptCard: CharacterCard? = card,
-    ) = ChatPrompt(
-        card = promptCard,
-        userName = backup.userName,
-        worldInfo = primary?.lore,
-        worldInfoName = primary?.name,
-        memory = backup.memory,
-        userPersona = backup.userPersona,
-        historyLength = backup.generationSettings.historyLength,
-        replyInstructions = backup.replyInstructions,
-        authorNote = backup.authorNote,
-        promptOverrides = backup.promptOverrides,
-        additionalWorldBooks = attachments.forPromptAlongside(primary),
-    )
+    ) = backup.toChatPrompt(promptCard, primary, attachments)
 }
 
 internal class DesktopStorage(private val root: Path) {

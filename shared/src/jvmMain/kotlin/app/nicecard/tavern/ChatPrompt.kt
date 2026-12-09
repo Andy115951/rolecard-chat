@@ -176,6 +176,31 @@ class ChatPrompt(
     }
 }
 
+fun ChatBackup.toChatPrompt(
+    card: CharacterCard?,
+    primary: WorldInfo? = worldInfo,
+    attachments: List<WorldInfo> = additionalWorldBooks,
+): ChatPrompt = ChatPrompt(
+    card = card,
+    userName = userName,
+    worldInfo = primary?.lore,
+    worldInfoName = primary?.name,
+    memory = memory,
+    userPersona = userPersona,
+    historyLength = generationSettings.historyLength,
+    replyInstructions = replyInstructions,
+    authorNote = authorNote,
+    promptOverrides = promptOverrides,
+    additionalWorldBooks = attachments.forPromptAlongside(primary),
+)
+
+fun ChatBackup.openingWorldBookTrial(line: String, card: CharacterCard? = null): WorldBookTrial {
+    val speakers = savedReplyCharacterIds.map { ReplyCharacterCard.from(replyCharacterCards.getValue(it)) }
+    val speaker = SpeakerMentions(speakers).target(line)?.card
+        ?: preferredReplyCharacterId?.let { ReplyCharacterCard.from(replyCharacterCards.getValue(it)).card }
+    return toChatPrompt(card).worldBookTrial(turns, line, speaker)
+}
+
 enum class ChatPreviewAction(val generation: ChatGeneration = ChatGeneration.Normal) {
     Send,
     Retry,

@@ -297,6 +297,7 @@ import app.nicecard.tavern.ui.OpeningTemplatesDialog
 import app.nicecard.tavern.ui.SavedConnections
 import app.nicecard.tavern.ui.WorldBookTrialControls
 import app.nicecard.tavern.ui.WorldBookTrialLabels
+import app.nicecard.tavern.WorldBookTrial
 import app.nicecard.tavern.ui.WorldInfoDialog
 import app.nicecard.tavern.LoreTrialExclusion
 import app.nicecard.tavern.ui.SavedWorldBookControls
@@ -1110,7 +1111,11 @@ private fun TavernWindow(
         openLibrary = { closeGroup(); characterLibraryOpen = true },
         userRole = state.userRoleLibrary.defaultRole ?: UserRole(),
         loadOpenings = tavern::previewGroupOpenings,
-        openingSettings = { NewChatOpeningSettings(tavern, state) },
+        openingSettings = { cards, opening ->
+            NewChatOpeningSettings(tavern, state, runTrial = if (cards.size < 2) null else ({ line ->
+                tavern.groupOpeningWorldBookTrial(state, cards, opening, line)
+            }))
+        },
         create = { cards, opening ->
             tavern.startGroupChat(cards, opening, state.groupOpeningSettings) {
                 closeGroup()
@@ -1352,7 +1357,7 @@ private fun TavernWindow(
             onDismiss = { showCreateCharacter = false },
             choosingFrom = state.cardSelection?.card,
             openingRole = state.cardSelection?.openingRole ?: UserRole(),
-            openingOptions = {
+            openingOptions = { greeting ->
                 state.cardSelection?.let { selection ->
                     OpeningRolePicker(
                         savedRoles = state.savedUserRoles,
@@ -1364,7 +1369,9 @@ private fun TavernWindow(
                         enabled = !state.busy,
                         select = tavern::chooseOpeningRole,
                     )
-                    NewChatOpeningSettings(tavern, state, selection)
+                    NewChatOpeningSettings(tavern, state, selection) { line ->
+                        tavern.characterOpeningWorldBookTrial(state, selection, greeting, line)
+                    }
                 }
             },
             onBackToEdit = tavern::dismissCardSelection,
@@ -1378,7 +1385,11 @@ private fun TavernWindow(
             CardDialog(
                 selection, state.busy, state.feedback, state.savedUserRoles,
                 tavern::chooseOpeningRole, tavern::dismissCardSelection, tavern::confirmCard, { tavern.saveImportedCard() },
-            ) { NewChatOpeningSettings(tavern, state, selection) }
+            ) { greeting ->
+                NewChatOpeningSettings(tavern, state, selection) { line ->
+                    tavern.characterOpeningWorldBookTrial(state, selection, greeting, line)
+                }
+            }
         }
     }
 }
@@ -3631,7 +3642,13 @@ private fun ConnectionTest.message(): String = when (this) {
 }
 
 @Composable
-private fun NewChatOpeningSettings(tavern: DesktopTavern, state: DesktopState, selection: CardSelection? = null) {
+private fun NewChatOpeningSettings(
+    tavern: DesktopTavern,
+    state: DesktopState,
+    selection: CardSelection? = null,
+    runTrial: (suspend (String) -> WorldBookTrial)? = null,
+) {
+    var trialLine by remember { mutableStateOf("") }
     val initial = OpeningChatSettings(
         modelOverride = selection?.modelOverride,
         generation = selection?.setup?.generationSettings ?: state.newChatGeneration,
@@ -3673,6 +3690,9 @@ private fun NewChatOpeningSettings(tavern: DesktopTavern, state: DesktopState, s
         loadPresets = tavern::loadGenerationPresets,
         loadBooks = tavern::loadSavedWorldBooks,
         change = if (selection == null) tavern::chooseGroupOpeningSettings else tavern::chooseOpeningSettings,
+        trial = runTrial?.let { run ->
+            WorldBookTrialControls(worldBookTrialLabels(), trialLine, { trialLine = it }, { line, _ -> run(line) })
+        },
     )
 }
 
@@ -3686,7 +3706,7 @@ private fun CardDialog(
     close: () -> Unit,
     confirm: (Int?) -> Unit,
     saveCard: () -> Unit,
-    openingSettings: @Composable () -> Unit,
+    openingSettings: @Composable (Int?) -> Unit,
 ) {
     var selected by remember(selection.bytes) { mutableStateOf<Int?>(0) }
     val portrait = selection.bytes.takeIf { CharacterCards.format(it) != CardFormat.Json }
@@ -3727,7 +3747,7 @@ private fun CardDialog(
                     enabled = !busy,
                     select = chooseRole,
                 )
-                openingSettings()
+                openingSettings(selected)
                 CharacterOpenings(
                     card = card, selected = selected, enabled = !busy,
                     openingLabel = { tr("Opening $it", "开场白 $it") },

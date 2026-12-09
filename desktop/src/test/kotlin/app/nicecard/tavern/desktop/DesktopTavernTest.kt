@@ -3706,6 +3706,13 @@ class DesktopTavernTest {
                     listOf(OpeningWorldBook.Saved(book), OpeningWorldBook.Saved(guide)), preset.name,
                 )
                 tavern.chooseGroupOpeningSettings(settings)
+                val beforeOpening = tavern.state.value
+                val withoutGreeting = tavern.groupOpeningWorldBookTrial(beforeOpening, roster, null, "Follow me.")
+                assertTrue(withoutGreeting.entries.none { it.activation != null })
+                val withGreeting = tavern.groupOpeningWorldBookTrial(beforeOpening, roster, opening.selection, "@Night Guide: Follow me.")
+                assertEquals("Night Guide", withGreeting.speaker)
+                assertEquals(setOf("Lantern", "Staircase"), withGreeting.entries.filter { it.activation != null }.map { it.title }.toSet())
+                assertEquals(1, server.requestCount)
                 assertEquals(2, store.list().size)
                 requireNotNull(tavern.startGroupChat(roster, opening.selection, tavern.state.value.groupOpeningSettings)).join()
                 val openedWithGreeting = requireNotNull(tavern.state.value.active)
