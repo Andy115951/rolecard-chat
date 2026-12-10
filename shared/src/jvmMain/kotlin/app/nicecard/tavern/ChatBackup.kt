@@ -400,11 +400,11 @@ object ChatBackups {
         }
     }
 
-    suspend fun findMessage(file: File, term: String): ChatMessageMatch? =
-        findMessages(file, term, limit = 1).firstOrNull()?.match
+    suspend fun findMessage(file: File, term: String, bookmarkedOnly: Boolean = false): ChatMessageMatch? =
+        findMessages(file, term, limit = 1, bookmarkedOnly = bookmarkedOnly).firstOrNull()?.match
 
     suspend fun findMessages(
-        file: File, term: String, limit: Int = Int.MAX_VALUE,
+        file: File, term: String, limit: Int = Int.MAX_VALUE, bookmarkedOnly: Boolean = false,
     ): List<ConversationMessageHit<Int>> {
         if (term.isEmpty()) return emptyList()
         val messages = ZipFile(file).use { readMessages(it.manifest()) }
@@ -412,7 +412,9 @@ object ChatBackups {
         return buildList {
             for (index in messages.length() - 1 downTo 0) {
                 context.ensureActive()
-                val turn = readTurn(messages.getJSONObject(index))
+                val entry = messages.getJSONObject(index)
+                if (bookmarkedOnly && !entry.optBoolean("bookmarked")) continue
+                val turn = readTurn(entry)
                 val match = matchChatMessage(index, turn.content, term) ?: continue
                 add(ConversationMessageHit(match, turn.role, turn.speakerName))
                 if (size == limit) break

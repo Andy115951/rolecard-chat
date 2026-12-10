@@ -571,7 +571,7 @@ private fun Tavern(
         else scopedChats.filter { (!draftsOnly || it.id in state.draftChats) && (!readingOnly || it.id in readingChats) }
     }
     val ids = remember(conversations) { conversations.map { it.id } }
-    val results = conversationMessageMatches(searchScope.messageQuery(term), ids, conversations, tavern::findConversationMessages)
+    val results = conversationMessageMatches(term, searchScope, ids, conversations, tavern::findConversationMessages)
     val conversationList = key(term, searchScope, archivedOnly, selectedGroup, draftsOnly, readingOnly) { rememberLazyListState() }
     var showCreateCharacter by rememberSaveable { mutableStateOf(false) }
     var restoredChatsOpen by rememberSaveable { mutableStateOf(false) }
@@ -1448,6 +1448,7 @@ private fun HomeScreen(
                                     ConversationSearchScope.All -> R.string.chat_search_scope_all
                                     ConversationSearchScope.Titles -> R.string.chat_search_scope_titles
                                     ConversationSearchScope.Messages -> R.string.chat_search_scope_messages
+                                    ConversationSearchScope.Bookmarks -> R.string.chat_search_scope_bookmarks
                                 })
                             },
                             enabled = state.canSwitchChats,
@@ -1511,7 +1512,10 @@ private fun HomeScreen(
                                         enabled = state.canSwitchChats,
                                         role = Role.Button,
                                         onClick = {
-                                            tavern.open(recent, messageMatch?.messageIndex, search.trim().takeIf { messageMatch != null })
+                                            tavern.open(
+                                                recent, messageMatch?.messageIndex, search.trim().takeIf { messageMatch != null },
+                                                bookmarkedOnly = searchScope.bookmarkedOnly,
+                                            )
                                         },
                                     )
                                     .padding(start = 16.dp, top = 16.dp, bottom = 16.dp),
@@ -1573,7 +1577,7 @@ private fun HomeScreen(
     }
     matchesChatId?.let { id ->
         conversations.firstOrNull { it.id == id && term.isNotEmpty() }?.let { chat ->
-            key(id, term) {
+            key(id, term, searchScope) {
                 val player = chat.userName.ifBlank { stringResource(R.string.you) }
                 val assistant = stringResource(R.string.assistant)
                 ConversationSearchMatchesDialog(
@@ -1582,10 +1586,10 @@ private fun HomeScreen(
                     noMatches = stringResource(R.string.no_matching_messages),
                     error = stringResource(R.string.error_search_chats),
                     closeLabel = stringResource(R.string.close_models),
-                    load = { tavern.findConversationMessageMatches(id, term) },
+                    load = { tavern.findConversationMessageMatches(id, term, searchScope.bookmarkedOnly) },
                     speaker = { it.speaker ?: if (it.role == "user") player else assistant },
                     select = { messageId ->
-                        if (tavern.open(chat, messageId, term) != null) matchesChatId = null
+                        if (tavern.open(chat, messageId, term, bookmarkedOnly = searchScope.bookmarkedOnly) != null) matchesChatId = null
                     },
                     close = { matchesChatId = null },
                 )
@@ -2200,6 +2204,7 @@ private fun ConversationScreen(
     var searching by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var searchQuery by rememberSaveable(chat.conversation.id) { mutableStateOf("") }
     var activeSearch by rememberSaveable(chat.conversation.id) { mutableStateOf("") }
+    var activeSearchBookmarkedOnly by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var lookupStartedAtLatest by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var browsingReadingLocations by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var readingBeforeLookup by rememberSaveable(chat.conversation.id) { mutableStateOf<String?>(null) }
@@ -2228,6 +2233,7 @@ private fun ConversationScreen(
                 opening.temporary && chat.messages.any { it.id == position.messageKey }
             }?.encode()
             activeSearch = term.orEmpty()
+            activeSearchBookmarkedOnly = opening.bookmarkedOnly
             browsingReadingLocations = opening.temporary && term == null
             lookupStartedAtLatest = opening.temporary && readingBeforeLookup == null
             highlightedMessageId = messageId
@@ -2357,7 +2363,10 @@ private fun ConversationScreen(
     RegisterChatFindShortcut(findShortcut, enabled = canFindMessages && !searching, open = ::openChatSearch)
     val searchTerm = if (searching) searchQuery else activeSearch
     val searchableMessages = if (searchTerm.isNotBlank()) {
-        remember(chat.messages) { chat.messages.map { it.content } }
+        val bookmarkedOnly = !searching && activeSearchBookmarkedOnly
+        remember(chat.messages, bookmarkedOnly) {
+            chat.messages.map { if (!bookmarkedOnly || it.bookmarked) it.content else "" }
+        }
     } else emptyList()
     val searchMatches = rememberChatMessageMatches(searchableMessages, searchTerm)
     val turns = remember(chat.messages) { chat.messages.map(Message::toTurn) }
@@ -3184,6 +3193,7 @@ private fun ConversationScreen(
         close = { searching = false },
         select = { index ->
             activeSearch = searchQuery.trim()
+            activeSearchBookmarkedOnly = false
             searching = false
             revealMessage(index, activeSearch)
         },

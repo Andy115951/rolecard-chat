@@ -29,4 +29,5 @@ class ChatOpeningMessage<Key>(
     val key: Key,
     val temporary: Boolean = false,
     val searchTerm: String? = null,
+    val bookmarkedOnly: Boolean = false,
 )

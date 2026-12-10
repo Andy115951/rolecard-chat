@@ -53,6 +53,7 @@ import app.nicecard.tavern.BookmarkedMessage
 import app.nicecard.tavern.ChatImage
 import app.nicecard.tavern.ChatMessageMatch
 import app.nicecard.tavern.ConversationMessageHit
+import app.nicecard.tavern.ConversationSearchScope
 import app.nicecard.tavern.MAX_MEMORY_SOURCE_LENGTH
 import app.nicecard.tavern.MessageSearchMatch
 import app.nicecard.tavern.findBookmarkedMessages
@@ -531,17 +532,19 @@ internal fun MessageSearchExcerpt(match: MessageSearchMatch<*>, maxLines: Int = 
 @Composable
 internal fun <I, M> conversationMessageMatches(
     term: String,
+    scope: ConversationSearchScope,
     ids: List<I>,
     revision: Any? = null,
-    search: suspend (List<I>, String) -> Map<I, MessageSearchMatch<M>>,
+    search: suspend (List<I>, String, Boolean) -> Map<I, MessageSearchMatch<M>>,
 ): Result<Map<I, MessageSearchMatch<M>>>? {
-    if (term.isEmpty() || ids.isEmpty()) return Result.success(emptyMap())
+    val query = scope.messageQuery(term)
+    if (query.isEmpty() || ids.isEmpty()) return Result.success(emptyMap())
     val candidates = remember(ids) { ids.toSet() }
-    return key(term, candidates) {
+    return key(query, scope, candidates) {
         val result by produceState<Result<Map<I, MessageSearchMatch<M>>>?>(null, revision) {
             delay(200)
             value = try {
-                Result.success(search(ids, term))
+                Result.success(search(ids, query, scope.bookmarkedOnly))
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
                 Result.failure(failure)

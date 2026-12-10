@@ -484,8 +484,8 @@ internal class DesktopTavern(
             onOpened()
         }
 
-    suspend fun findConversationMessages(ids: List<UUID>, term: String) = withContext(Dispatchers.IO) {
-        storage.findConversationMessages(ids, term)
+    suspend fun findConversationMessages(ids: List<UUID>, term: String, bookmarkedOnly: Boolean = false) = withContext(Dispatchers.IO) {
+        storage.findConversationMessages(ids, term, bookmarkedOnly)
     }
 
     suspend fun chatsWithReadingPositions(ids: Set<UUID>): Set<UUID> {
@@ -493,8 +493,8 @@ internal class DesktopTavern(
         return withContext(Dispatchers.IO) { storage.chatsWithReadingPositions(ids) }
     }
 
-    suspend fun findConversationMessageMatches(id: UUID, term: String) = withContext(Dispatchers.IO) {
-        storage.findConversationMessageMatches(id, term)
+    suspend fun findConversationMessageMatches(id: UUID, term: String, bookmarkedOnly: Boolean = false) = withContext(Dispatchers.IO) {
+        storage.findConversationMessageMatches(id, term, bookmarkedOnly = bookmarkedOnly)
     }
 
     suspend fun compareStoryBranch(current: DesktopSession, other: UUID): StoryComparison<Int> = withContext(Dispatchers.IO) {
@@ -521,7 +521,9 @@ internal class DesktopTavern(
         )
     }
 
-    fun open(id: UUID, revealMessageIndex: Int? = null, searchTerm: String? = null) =
+    fun open(
+        id: UUID, revealMessageIndex: Int? = null, searchTerm: String? = null, bookmarkedOnly: Boolean = false,
+    ) =
         work(tr("Couldn’t open this chat.", "无法打开此会话。"), navigation = true) {
             readingPositionWrite?.join()
             if (state.value.writingBackup && withContext(Dispatchers.IO) { storage.hasReplyCheckpoint(id) } &&
@@ -548,7 +550,7 @@ internal class DesktopTavern(
             state.update { current ->
                 val chat = current.replyChat?.takeIf { it.summary.id == id } ?: savedChat
                 val explicit = revealMessageIndex?.takeIf { it in chat.backup.turns.indices }
-                val opening = explicit?.let { ChatOpeningMessage(it, temporary = true, searchTerm = searchTerm) }
+                val opening = explicit?.let { ChatOpeningMessage(it, temporary = true, searchTerm = searchTerm, bookmarkedOnly = bookmarkedOnly) }
                     ?: chat.backup.turns.lastIndex.takeIf { recovered && chat.validReadingPosition == null }
                         ?.let { ChatOpeningMessage(it) }
                 val result = current.backgroundReplyFeedback[id]

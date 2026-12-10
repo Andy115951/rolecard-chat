@@ -2360,7 +2360,7 @@ class DesktopTavernTest {
     fun findsTheNewestMessageInEachVisibleChatAndOpensTheMatch() = runBlocking {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val active = store.create(ChatBackup(null, listOf(
-            ChatTurn("user", "Un café near the Atlas."),
+            ChatTurn("user", "Un café near the Atlas.", bookmarked = true),
             ChatTurn("assistant", "The moon atlas is open."),
             ChatTurn("user", "Meet at the CAFÉ after dusk."),
             ChatTurn("assistant", "The gate is closed."),
@@ -2391,6 +2391,13 @@ class DesktopTavernTest {
             assertEquals(listOf(2, 0), allMatches.map { it.match.messageIndex })
             assertEquals(listOf("CAFÉ", "café"), allMatches.map { it.match.matchedText })
             assertTrue(allMatches.all { it.role == "user" })
+            val bookmarked = tavern.findConversationMessages(mixed, "café", bookmarkedOnly = true)
+            assertEquals(setOf(active.summary.id), bookmarked.keys)
+            assertEquals(0, bookmarked.getValue(active.summary.id).messageIndex)
+            assertEquals(listOf(0), tavern.findConversationMessageMatches(active.summary.id, "café", bookmarkedOnly = true)
+                .map { it.match.messageIndex })
+            requireNotNull(tavern.open(active.summary.id, 0, "café", bookmarkedOnly = true)).join()
+            assertEquals(true, tavern.state.value.active?.openingMessage?.bookmarkedOnly)
             val older = allMatches.last().match
             requireNotNull(tavern.open(active.summary.id, older.messageIndex, "café")).join()
             val olderOpening = requireNotNull(tavern.state.value.active?.openingMessage)

@@ -290,10 +290,10 @@ internal interface TavernDao {
 
     @Query("""
         SELECT id, content, role, speakerName FROM Message
-        WHERE conversationId = :id AND id <= :atOrBefore
+        WHERE conversationId = :id AND id <= :atOrBefore AND (:bookmarkedOnly = 0 OR bookmarked = 1)
         ORDER BY id DESC LIMIT :count
     """)
-    suspend fun messageSearchPage(id: String, atOrBefore: Long, count: Int): List<SearchMessageRow>
+    suspend fun messageSearchPage(id: String, atOrBefore: Long, count: Int, bookmarkedOnly: Boolean): List<SearchMessageRow>
 
     @Query("SELECT * FROM ReplyVariant WHERE messageId IN (SELECT id FROM Message WHERE conversationId = :id) ORDER BY id")
     suspend fun variants(id: String): List<ReplyVariant>
@@ -721,17 +721,17 @@ internal class ChatStorage(private val context: Context) {
     val savedUserRoles = SavedUserRoles(context.filesDir.toPath().resolve("user-roles.json")) { restoredCardFolders }
     val dao = db.dao()
 
-    suspend fun findConversationMessages(ids: List<String>, term: String): Map<String, MessageSearchMatch<Long>> {
+    suspend fun findConversationMessages(ids: List<String>, term: String, bookmarkedOnly: Boolean = false): Map<String, MessageSearchMatch<Long>> {
         if (term.isEmpty()) return emptyMap()
         return buildMap {
             for (id in ids) {
-                findConversationMessageMatches(id, term, limit = 1).firstOrNull()?.let { put(id, it.match) }
+                findConversationMessageMatches(id, term, limit = 1, bookmarkedOnly = bookmarkedOnly).firstOrNull()?.let { put(id, it.match) }
             }
         }
     }
 
     suspend fun findConversationMessageMatches(
-        id: String, term: String, limit: Int = Int.MAX_VALUE,
+        id: String, term: String, limit: Int = Int.MAX_VALUE, bookmarkedOnly: Boolean = false,
     ): List<ConversationMessageHit<Long>> {
         if (term.isEmpty()) return emptyList()
         val context = currentCoroutineContext()
@@ -740,7 +740,7 @@ internal class ChatStorage(private val context: Context) {
             var atOrBefore = Long.MAX_VALUE
             while (true) {
                 context.ensureActive()
-                val page = dao.messageSearchPage(id, atOrBefore, count = pageSize)
+                val page = dao.messageSearchPage(id, atOrBefore, count = pageSize, bookmarkedOnly = bookmarkedOnly)
                 for (message in page) {
                     val match = matchChatMessage(message.id, message.content, term) ?: continue
                     add(ConversationMessageHit(match, message.role, message.speakerName))

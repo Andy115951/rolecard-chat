@@ -171,14 +171,14 @@ internal class DesktopStorage(private val root: Path, keychainService: String = 
         }.sortedByDescending { it.updatedAt }
     }
 
-    suspend fun findConversationMessages(ids: List<UUID>, term: String): Map<UUID, MessageSearchMatch<Int>> {
+    suspend fun findConversationMessages(ids: List<UUID>, term: String, bookmarkedOnly: Boolean = false): Map<UUID, MessageSearchMatch<Int>> {
         if (term.isEmpty()) return emptyMap()
         val context = currentCoroutineContext()
         return buildMap {
             for (id in ids) {
                 context.ensureActive()
                 val match = try {
-                    ChatBackups.findMessage(archive(id).toFile(), term)
+                    ChatBackups.findMessage(archive(id).toFile(), term, bookmarkedOnly)
                 } catch (_: NoSuchFileException) {
                     continue
                 }
@@ -187,8 +187,8 @@ internal class DesktopStorage(private val root: Path, keychainService: String = 
         }
     }
 
-    suspend fun findConversationMessageMatches(id: UUID, term: String) =
-        ChatBackups.findMessages(archive(id).toFile(), term)
+    suspend fun findConversationMessageMatches(id: UUID, term: String, bookmarkedOnly: Boolean = false) =
+        ChatBackups.findMessages(archive(id).toFile(), term, bookmarkedOnly = bookmarkedOnly)
 
     fun open(id: UUID): DesktopSession {
         val backup = readArchive(id)

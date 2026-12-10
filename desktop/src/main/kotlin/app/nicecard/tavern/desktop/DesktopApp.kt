@@ -549,7 +549,7 @@ private fun TavernWindow(
         else scopedChats.filter { (!draftsOnly || it.id in state.draftChats) && (!readingOnly || it.id in readingChats) }
     }
     val ids = remember(conversations) { conversations.map { it.id } }
-    val results = conversationMessageMatches(searchScope.messageQuery(term), ids, conversations, tavern::findConversationMessages)
+    val results = conversationMessageMatches(term, searchScope, ids, conversations, tavern::findConversationMessages)
     val messageMatches = results?.getOrNull().orEmpty()
     val matching = remember(conversations, messageMatches, term, searchScope) {
         conversations.filter { searchScope.matches(sessionTitle(it), term, it.id in messageMatches) }
@@ -923,6 +923,7 @@ private fun TavernWindow(
                                     ConversationSearchScope.All -> tr("Titles and messages", "标题和正文")
                                     ConversationSearchScope.Titles -> tr("Chat titles", "会话标题")
                                     ConversationSearchScope.Messages -> tr("Message text", "消息正文")
+                                    ConversationSearchScope.Bookmarks -> tr("Bookmarked messages", "收藏消息")
                                 }
                             },
                             enabled = state.canSwitchChats,
@@ -986,7 +987,10 @@ private fun TavernWindow(
                                 FilledTonalButton(
                                     onClick = {
                                         if (session.id == active?.summary?.id) showList = false
-                                        tavern.open(session.id, messageMatch?.messageIndex, term.takeIf { messageMatch != null })
+                                        tavern.open(
+                                            session.id, messageMatch?.messageIndex, term.takeIf { messageMatch != null },
+                                            bookmarkedOnly = searchScope.bookmarkedOnly,
+                                        )
                                     },
                                     enabled = state.canSwitchChats,
                                     modifier = Modifier.weight(1f),
@@ -1119,7 +1123,7 @@ private fun TavernWindow(
     }
     matchesChatId?.let { id ->
         conversations.firstOrNull { it.id == id && term.isNotEmpty() }?.let { session ->
-            key(id, term) {
+            key(id, term, searchScope) {
                 val you = tr("You", "你")
                 val assistant = tr("Assistant", "助手")
                 ConversationSearchMatchesDialog(
@@ -1128,10 +1132,10 @@ private fun TavernWindow(
                     noMatches = tr("No matching messages.", "没有匹配的消息。"),
                     error = tr("Couldn’t search this chat.", "无法搜索此会话。"),
                     closeLabel = tr("Close", "关闭"),
-                    load = { tavern.findConversationMessageMatches(id, term) },
+                    load = { tavern.findConversationMessageMatches(id, term, searchScope.bookmarkedOnly) },
                     speaker = { it.speaker ?: if (it.role == "user") you else assistant },
                     select = { index ->
-                        if (tavern.open(id, index, term) != null) {
+                        if (tavern.open(id, index, term, bookmarkedOnly = searchScope.bookmarkedOnly) != null) {
                             if (id == active?.summary?.id) showList = false
                             matchesChatId = null
                         }
@@ -1954,6 +1958,7 @@ private fun ColumnScope.ChatPane(
     var searching by remember(active.summary.id) { mutableStateOf(false) }
     var searchQuery by remember(active.summary.id) { mutableStateOf("") }
     var activeSearch by remember(active.summary.id) { mutableStateOf("") }
+    var activeSearchBookmarkedOnly by remember(active.summary.id) { mutableStateOf(false) }
     var lookupStartedAtLatest by remember(active.summary.id) { mutableStateOf(false) }
     var browsingReadingLocations by remember(active.summary.id) { mutableStateOf(false) }
     var readingBeforeLookup by remember(active.summary.id) { mutableStateOf<Pair<ChatReadingPosition, ChatTurn>?>(null) }
@@ -1980,6 +1985,7 @@ private fun ColumnScope.ChatPane(
                 turns.getOrNull(position.messageKey.toInt())?.let { turn -> position to turn }
             }
             activeSearch = term.orEmpty()
+            activeSearchBookmarkedOnly = opening.bookmarkedOnly
             browsingReadingLocations = opening.temporary && term == null
             lookupStartedAtLatest = opening.temporary && readingBeforeLookup == null
             highlightedMessage = index
@@ -2108,7 +2114,10 @@ private fun ColumnScope.ChatPane(
     RegisterChatFindShortcut(findShortcut, enabled = canFindMessages && !state.configuring && !searching, open = ::openChatSearch)
     val searchTerm = if (searching) searchQuery else activeSearch
     val searchableMessages = if (searchTerm.isNotBlank()) {
-        remember(turns) { turns.map { it.content } }
+        val bookmarkedOnly = !searching && activeSearchBookmarkedOnly
+        remember(turns, bookmarkedOnly) {
+            turns.map { if (!bookmarkedOnly || it.bookmarked) it.content else "" }
+        }
     } else emptyList()
     val searchMatches = rememberChatMessageMatches(searchableMessages, searchTerm)
     val assistant = active.card?.name ?: tr("Assistant", "助手")
@@ -2909,6 +2918,7 @@ private fun ColumnScope.ChatPane(
         close = { searching = false },
         select = { index ->
             activeSearch = searchQuery.trim()
+            activeSearchBookmarkedOnly = false
             searching = false
             revealMessage(index, activeSearch)
         },

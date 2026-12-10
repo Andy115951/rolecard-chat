@@ -19,14 +19,16 @@ data class ConversationMessageHit<Key>(
 )
 
 enum class ConversationSearchScope {
-    All, Titles, Messages;
+    All, Titles, Messages, Bookmarks;
+
+    val bookmarkedOnly: Boolean get() = this == Bookmarks
 
     fun messageQuery(term: String): String = if (this == Titles) "" else term
 
     fun matches(title: String, term: String, hasMessageMatch: Boolean): Boolean =
         term.isEmpty() ||
             (this != Titles && hasMessageMatch) ||
-            (this != Messages && title.contains(term, ignoreCase = true))
+            ((this == All || this == Titles) && title.contains(term, ignoreCase = true))
 }
 
 fun <T> conversationSearchCandidates(

@@ -1364,16 +1364,16 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         refreshConversations()
     }
 
-    suspend fun findConversationMessages(ids: List<String>, term: String) = withContext(Dispatchers.IO) {
-        storage.findConversationMessages(ids, term)
+    suspend fun findConversationMessages(ids: List<String>, term: String, bookmarkedOnly: Boolean = false) = withContext(Dispatchers.IO) {
+        storage.findConversationMessages(ids, term, bookmarkedOnly)
     }
 
     suspend fun chatsWithReadingPositions(ids: Set<String>): Set<String> = withContext(Dispatchers.IO) {
         ids.filterTo(mutableSetOf()) { id -> storage.loadReadingPosition(id) != null }
     }
 
-    suspend fun findConversationMessageMatches(id: String, term: String) = withContext(Dispatchers.IO) {
-        storage.findConversationMessageMatches(id, term)
+    suspend fun findConversationMessageMatches(id: String, term: String, bookmarkedOnly: Boolean = false) = withContext(Dispatchers.IO) {
+        storage.findConversationMessageMatches(id, term, bookmarkedOnly = bookmarkedOnly)
     }
 
     suspend fun compareStoryBranch(current: ActiveChat, otherId: String): StoryComparison<Long> = withContext(Dispatchers.IO) {
@@ -1405,7 +1405,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         )
     }
 
-    fun open(conversation: Conversation, revealMessageId: Long? = null, searchTerm: String? = null) =
+    fun open(
+        conversation: Conversation, revealMessageId: Long? = null, searchTerm: String? = null, bookmarkedOnly: Boolean = false,
+    ) =
         work(R.string.error_storage, navigation = true) {
             val id = conversation.id
             if (ui.value.writingBackup && withContext(Dispatchers.IO) { storage.dao.replyCheckpoint(id) != null } &&
@@ -1436,7 +1438,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 val readingKey = chat.readingPosition?.messageKey
                 val showRecoveredReply = recovered && chat.messages.none { it.id == readingKey }
                 val explicit = revealMessageId?.takeIf { target -> chat.messages.any { it.id == target } }
-                val opening = explicit?.let { ChatOpeningMessage(it, temporary = true, searchTerm = searchTerm) }
+                val opening = explicit?.let { ChatOpeningMessage(it, temporary = true, searchTerm = searchTerm, bookmarkedOnly = bookmarkedOnly) }
                     ?: chat.lastAssistantMessage?.id?.takeIf { showRecoveredReply }?.let { ChatOpeningMessage(it) }
                 val feedback = current.backgroundReplyFeedback[id]
                 current.copy(

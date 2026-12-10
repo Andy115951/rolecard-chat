@@ -19,6 +19,8 @@ class ChatMessageSearchTest {
         assertEquals(chats.dropLast(1), results(ConversationSearchScope.All))
         assertEquals(titleHits.toList(), results(ConversationSearchScope.Titles))
         assertEquals(messageHits.toList(), results(ConversationSearchScope.Messages))
+        assertEquals(messageHits.toList(), results(ConversationSearchScope.Bookmarks))
+        assertEquals(chats, results(ConversationSearchScope.Bookmarks, ""))
         assertEquals(chats, results(ConversationSearchScope.Messages, ""))
         assertEquals("", ConversationSearchScope.Titles.messageQuery(term))
         assertEquals(term, ConversationSearchScope.Messages.messageQuery(term))
