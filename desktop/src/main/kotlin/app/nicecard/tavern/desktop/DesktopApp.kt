@@ -1154,6 +1154,7 @@ private fun TavernWindow(
             actions = { name -> tr("Actions for $name", "「${name}」的操作") },
             details = tr("View setup", "查看配置"),
             editSetup = tr("Edit setup", "编辑配置"),
+            defaultOpening = tr("Default opening", "默认开场白"),
             setupSaved = tr("Opening template updated.", "开局模板已更新。"),
             setupSaveError = openingTemplateSaveError(),
             characters = tr("Characters", "角色"),

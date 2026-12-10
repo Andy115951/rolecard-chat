@@ -1675,6 +1675,7 @@ private fun HomeScreen(
             actions = { name -> templateContext.getString(R.string.opening_template_actions, name) },
             details = stringResource(R.string.opening_template_details),
             editSetup = stringResource(R.string.opening_template_edit_setup),
+            defaultOpening = stringResource(R.string.opening_template_default_opening),
             setupSaved = stringResource(R.string.opening_template_updated),
             setupSaveError = stringResource(R.string.error_save_opening_template),
             characters = stringResource(R.string.opening_template_characters),

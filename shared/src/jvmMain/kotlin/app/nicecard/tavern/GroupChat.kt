@@ -69,12 +69,12 @@ internal fun ChatBackup.templateGroupOpenings(snapshots: List<ReplyCharacterCard
 fun ChatBackup.withTemplateGroupOpening(opening: GroupOpeningSelection?): ChatBackup {
     if (opening == null) return this
     val roster = templateGroupRoster(savedReplyCharacterIds.map { ReplyCharacterCard.from(replyCharacterCards.getValue(it)) })
-    val speaker = requireNotNull(roster.firstOrNull { it.id == opening.cardContentId })
-    val greeting = requireNotNull(speaker.card.groupGreetings().getOrNull(opening.index))
+    val speaker = roster.firstOrNull { it.id == opening.cardContentId } ?: return this
+    val greeting = speaker.card.groupGreetings().getOrNull(opening.index) ?: return this
     val text = speaker.card.renderGroupOpening(
         greeting, UserRole(userName, userPersona), roster.groupNames(), promptOverrides.scenario,
     )
-    require(text.isNotBlank())
+    if (text.isBlank()) return this
     return copy(turns = listOf(ChatTurn("assistant", text, normalizedSpeaker(speaker.card.chatName), replyCharacterId = speaker.id)))
 }
 

@@ -11,18 +11,31 @@ import java.util.UUID
 
 data class OpeningTemplateSummary(val id: UUID, val name: String)
 
-data class OpeningTemplate(val setup: ChatBackup, val modelOverride: String?) {
+data class OpeningTemplate(
+    val setup: ChatBackup,
+    val modelOverride: String?,
+    val defaultOpening: GroupOpeningSelection? = null,
+) {
     fun launchModel(profiles: ConnectionProfiles, requested: OpeningTemplateLaunchModel?): OpeningTemplateLaunchModel? {
         val selected = requested ?: OpeningTemplateLaunchModel(modelOverride)
         return selected.takeIf { it.modelOverride == null || profiles.forChat(it.modelOverride) != null }
+    }
+
+    fun launchSetup(choices: OpeningTemplateChoices): ChatBackup {
+        val opening = if (choices.opening == null) defaultOpening else choices.opening.selection
+        return setup.withOpeningSettings(choices.settings, defaultBook = null)
+            .withUserRole(choices.roleOverride).withTemplateGroupOpening(opening)
     }
 }
 
 data class OpeningTemplateLaunchModel(val modelOverride: String?)
 
+// A missing override uses the saved opening. A choice with no selection starts without a greeting.
+data class OpeningTemplateGreeting(val selection: GroupOpeningSelection?)
+
 data class OpeningTemplateChoices(
     val model: OpeningTemplateLaunchModel? = null,
-    val opening: GroupOpeningSelection? = null,
+    val opening: OpeningTemplateGreeting? = null,
     val roleOverride: UserRole? = null,
     val settings: OpeningChatSettings? = null,
 )
@@ -32,6 +45,7 @@ data class OpeningTemplateDetails(
     val playerRole: UserRole,
     val settings: OpeningChatSettings,
     val groupOpenings: List<GroupOpeningSpeaker> = emptyList(),
+    val defaultOpening: GroupOpeningSelection? = null,
 )
 
 class SavedOpeningTemplates(
@@ -62,17 +76,22 @@ class SavedOpeningTemplates(
     @Synchronized
     fun update(id: UUID, setup: ChatBackup, modelOverride: String?) {
         val target = existingPath(id)
-        val title = open(target).use { it.readTemplateName() }
-        replace(target, OpeningTemplate(setup.copy(title = title), modelOverride))
+        val current = open(target).use(::readOpeningTemplate)
+        val updated = setup.freshSetup().copy(title = current.setup.title)
+        val opening = current.defaultOpening?.takeIf { updated.withTemplateGroupOpening(it).turns.isNotEmpty() }
+        replace(target, OpeningTemplate(updated, modelOverride, opening))
     }
 
     @Synchronized
-    fun editSetup(id: UUID, role: UserRole?, settings: OpeningChatSettings?) {
+    fun editSetup(
+        id: UUID, role: UserRole?, settings: OpeningChatSettings?, greeting: OpeningTemplateGreeting? = null,
+    ) {
         val target = existingPath(id)
         val current = open(target).use(::readOpeningTemplate)
         val setup = current.setup.withUserRole(role).withOpeningSettings(settings, defaultBook = null)
         val model = if (settings == null) current.modelOverride else settings.modelOverride
-        replace(target, OpeningTemplate(setup, model))
+        val opening = if (greeting == null) current.defaultOpening else greeting.selection
+        replace(target, OpeningTemplate(setup, model, opening))
     }
 
     fun read(id: UUID): OpeningTemplate = open(existingPath(id)).use(::readOpeningTemplate)
@@ -91,6 +110,7 @@ class SavedOpeningTemplates(
             playerRole = UserRole(setup.userName, setup.userPersona),
             settings = OpeningChatSettings(template.modelOverride, setup.generationSettings, setup.openingWorldBooks(null)),
             groupOpenings = setup.withUserRole(roleOverride).templateGroupOpenings(snapshots),
+            defaultOpening = template.defaultOpening,
         )
     }
 
@@ -175,13 +195,14 @@ class SavedOpeningTemplates(
 internal fun writeOpeningTemplate(output: DataOutputStream, template: OpeningTemplate) {
     output.writeTemplateName(requireNotNull(template.setup.title))
     output.writeUTF(template.modelOverride.orEmpty())
-    ChatBackups.write(output, template.setup.freshSetup())
+    ChatBackups.writeTemplateSetup(output, template.setup.freshSetup(), template.defaultOpening)
 }
 
 internal fun readOpeningTemplate(input: DataInputStream): OpeningTemplate {
     val name = input.readTemplateName()
     val model = input.readUTF().ifEmpty { null }
-    return OpeningTemplate(ChatBackups.read(input).freshSetup().copy(title = name), model)
+    val (setup, opening) = ChatBackups.readTemplateSetup(input)
+    return OpeningTemplate(setup.freshSetup().copy(title = name), model, opening)
 }
 
 private fun DataOutputStream.writeTemplateName(name: String) {

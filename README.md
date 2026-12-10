@@ -310,7 +310,7 @@ Open **Chat settings** in a template preview to swap or remove world books and c
 
 Open **Choose model** in the template preview to select a model for this chat. If the template’s model is unavailable on this device, RoleCard Tavern opens the same chooser before starting. You can also follow the default model or start the chat and connect a model later. This choice applies to the new chat.
 
-In a group template, open **View setup → Choose an opening** to preview greetings from the saved cast, including group-only greetings. Apply an opening and start the chat to keep the speaker’s name on that first message. The template’s default speaker and reply order still apply. Using the template directly opens an empty group chat.
+In a group template, open **View setup → Choose an opening** to preview greetings from the saved cast, including group-only greetings. Apply an opening and start the chat to keep the speaker’s name on that first message. The template’s default speaker and reply order still apply. To use a greeting every time, open **Edit setup → Default opening** and save it for the template. In **View setup**, choose a different greeting or **I’ll write the first message** for one chat. A template without a default opens an empty group chat.
 
 Use **Edit setup** from the template’s menu to update its saved role, world books, generation settings, or model. Choose **Save** to use the changes the next time you start a chat with that template.
 

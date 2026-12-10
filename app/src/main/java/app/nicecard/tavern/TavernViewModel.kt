@@ -716,8 +716,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         storage.openingTemplates.details(id, roleOverride)
     }
 
-    suspend fun editOpeningTemplateSetup(id: UUID, role: UserRole?, settings: OpeningChatSettings?) = withContext(Dispatchers.IO) {
-        storage.openingTemplates.editSetup(id, role, settings)
+    suspend fun editOpeningTemplateSetup(
+        id: UUID, role: UserRole?, settings: OpeningChatSettings?, greeting: OpeningTemplateGreeting?,
+    ) = withContext(Dispatchers.IO) {
+        storage.openingTemplates.editSetup(id, role, settings, greeting)
     }
 
     suspend fun renameOpeningTemplate(id: UUID, name: String) = withContext(Dispatchers.IO) {
@@ -750,8 +752,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             return@work
         }
         val setup = withContext(Dispatchers.IO) {
-            template.setup.withOpeningSettings(choices.settings, defaultBook = null)
-                .withUserRole(choices.roleOverride).withTemplateGroupOpening(choices.opening)
+            template.launchSetup(choices)
         }
         openFreshSetup(setup, card, model.modelOverride)
         onOpened()

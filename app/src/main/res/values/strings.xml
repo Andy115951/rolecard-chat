@@ -1069,6 +1069,7 @@
     <string name="opening_template_actions">Actions for %1$s</string>
     <string name="opening_template_details">View setup</string>
     <string name="opening_template_edit_setup">Edit setup</string>
+    <string name="opening_template_default_opening">Default opening</string>
     <string name="opening_template_choose_model">Choose model</string>
     <string name="opening_template_model_for_chat">Model for this chat</string>
     <string name="opening_template_missing_saved_model">The template’s model isn’t saved on this device.</string>

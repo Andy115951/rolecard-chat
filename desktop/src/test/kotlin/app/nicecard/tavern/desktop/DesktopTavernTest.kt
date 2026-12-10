@@ -49,6 +49,7 @@ import app.nicecard.tavern.LibraryRestoreSelection
 import app.nicecard.tavern.LoreSpeakerFilter
 import app.nicecard.tavern.LoreSpeakerMode
 import app.nicecard.tavern.OpeningTemplateChoices
+import app.nicecard.tavern.OpeningTemplateGreeting
 import app.nicecard.tavern.OpeningTemplateLaunchModel
 import app.nicecard.tavern.SillyTavernBackup
 import app.nicecard.tavern.InvalidSillyTavernGenerationPreset
@@ -4619,7 +4620,9 @@ class DesktopTavernTest {
                     books = listOf(OpeningWorldBook.Saved(guide)),
                 )
                 val choices = OpeningTemplateChoices(
-                    opening = alternateOpening.selection, roleOverride = roleOverride, settings = temporarySettings,
+                    opening = OpeningTemplateGreeting(alternateOpening.selection),
+                    roleOverride = roleOverride,
+                    settings = temporarySettings,
                 )
                 var needsModel = false
                 requireNotNull(reopenedTavern.startFromOpeningTemplate(

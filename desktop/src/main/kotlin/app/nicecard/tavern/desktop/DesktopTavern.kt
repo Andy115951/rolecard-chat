@@ -58,6 +58,7 @@ import app.nicecard.tavern.MAX_USER_PERSONA_LENGTH
 import app.nicecard.tavern.ModelClient
 import app.nicecard.tavern.ModelCatalog
 import app.nicecard.tavern.OpeningTemplateChoices
+import app.nicecard.tavern.OpeningTemplateGreeting
 import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.OpeningChatSettings
 import app.nicecard.tavern.NextReplyCharacter
@@ -107,10 +108,8 @@ import app.nicecard.tavern.freshSetup
 import app.nicecard.tavern.withOpening
 import app.nicecard.tavern.withOpeningSettings
 import app.nicecard.tavern.freeChatSetup
-import app.nicecard.tavern.withTemplateGroupOpening
 import app.nicecard.tavern.editAdditionalWorldBook
 import app.nicecard.tavern.withAdditionalWorldBook
-import app.nicecard.tavern.withUserRole
 import app.nicecard.tavern.withSavedReplyCharacter
 import app.nicecard.tavern.withoutSavedReplyCharacter
 import app.nicecard.tavern.cleanConversationTitle
@@ -885,8 +884,10 @@ internal class DesktopTavern(
         storage.openingTemplates.details(id, roleOverride)
     }
 
-    suspend fun editOpeningTemplateSetup(id: UUID, role: UserRole?, settings: OpeningChatSettings?) = withContext(Dispatchers.IO) {
-        storage.openingTemplates.editSetup(id, role, settings)
+    suspend fun editOpeningTemplateSetup(
+        id: UUID, role: UserRole?, settings: OpeningChatSettings?, greeting: OpeningTemplateGreeting?,
+    ) = withContext(Dispatchers.IO) {
+        storage.openingTemplates.editSetup(id, role, settings, greeting)
     }
 
     suspend fun renameOpeningTemplate(id: UUID, name: String) = withContext(Dispatchers.IO) {
@@ -920,8 +921,7 @@ internal class DesktopTavern(
             return@work
         }
         val setup = withContext(Dispatchers.IO) {
-            template.setup.withOpeningSettings(choices.settings, defaultBook = null)
-                .withUserRole(choices.roleOverride).withTemplateGroupOpening(choices.opening)
+            template.launchSetup(choices)
         }
         openFreshSetup(setup, card, model.modelOverride)
         onOpened()

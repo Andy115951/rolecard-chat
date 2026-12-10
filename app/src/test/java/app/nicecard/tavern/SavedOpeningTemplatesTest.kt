@@ -13,6 +13,7 @@ import java.io.DataInputStream
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.util.UUID
+import kotlinx.coroutines.runBlocking
 
 class SavedOpeningTemplatesTest {
     @get:Rule val folder = TemporaryFolder()
@@ -208,6 +209,52 @@ class SavedOpeningTemplatesTest {
         assertEquals(initial.replyRoundOrder, edited.setup.replyRoundOrder)
         assertEquals(initial.replyInstructions, edited.setup.replyInstructions)
         assertTrue(Files.notExists(root.resolve("opening-templates/$id.template")))
+    }
+
+    @Test
+    fun storesAGroupOpeningWithTheTemplateAndAllowsASingleChatToSkipIt() = runBlocking {
+        val navigator = ReplyCharacterCard.from(CharacterCards.create("Arden", "Draws fictional maps.", ""))
+        val keeper = ReplyCharacterCard.from(CharacterCards.create("Iona", "Keeps a fictional lighthouse.", "Welcome, {{user}}."))
+        val setup = ChatBackup(null, emptyList(), userName = "Traveler")
+            .withSavedReplyCharacter(navigator).withSavedReplyCharacter(keeper)
+            .withPreferredReplyCharacter(navigator)
+            .copy(replyRoundOrder = listOf(navigator.id, keeper.id))
+        val store = SavedOpeningTemplates(folder.root.toPath().resolve("opening-templates"))
+        store.save("Fictional harbor", setup, null)
+        val id = store.list().single().id
+        assertTrue(store.read(id).launchSetup(OpeningTemplateChoices()).turns.isEmpty())
+
+        val opening = store.details(id).groupOpenings.single { it.speakerName == "Iona" }.openings.single().selection
+        store.editSetup(id, null, null, OpeningTemplateGreeting(opening))
+        store.editSetup(id, UserRole("Mariner"), null)
+        val saved = store.read(id)
+        assertTrue(saved.setup.turns.isEmpty())
+        assertEquals(opening, store.details(id).defaultOpening)
+        assertEquals("Welcome, Mariner.", saved.launchSetup(OpeningTemplateChoices()).turns.single().content)
+        val temporary = saved.launchSetup(OpeningTemplateChoices(roleOverride = UserRole("Visitor")))
+        assertEquals("Welcome, Visitor.", temporary.turns.single().content)
+        assertEquals(keeper.id, temporary.turns.single().replyCharacterId)
+        assertEquals(navigator.id, temporary.preferredReplyCharacterId)
+        assertEquals(setup.replyRoundOrder, temporary.replyRoundOrder)
+        assertTrue(saved.launchSetup(OpeningTemplateChoices(opening = OpeningTemplateGreeting(null))).turns.isEmpty())
+        assertEquals(opening, store.read(id).defaultOpening)
+
+        val library = ByteArrayOutputStream()
+        ChatLibrary.write(library, emptyList(), openingTemplateIds = listOf(id), openingTemplateAt = store::read) {
+            error("No conversations expected")
+        }
+        var restored: OpeningTemplate? = null
+        ChatLibrary.read(library.toByteArray().inputStream(), restoreTemplate = { restoredId, template ->
+            assertEquals(id, restoredId)
+            restored = template
+        }) { _, _, _ -> error("No conversations expected") }
+        assertEquals(opening, requireNotNull(restored).defaultOpening)
+        assertEquals("Welcome, Mariner.", requireNotNull(restored).launchSetup(OpeningTemplateChoices()).turns.single().content)
+
+        store.update(id, setup, null)
+        assertEquals(opening, store.read(id).defaultOpening)
+        store.editSetup(id, null, null, OpeningTemplateGreeting(null))
+        assertNull(store.read(id).defaultOpening)
     }
 
     @Test

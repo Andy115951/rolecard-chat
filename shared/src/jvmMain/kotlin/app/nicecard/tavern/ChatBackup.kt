@@ -342,6 +342,7 @@ object ChatBackups {
     private const val IMAGES_PREFIX = "images/"
     private const val REPLY_CARDS_PREFIX = "reply-cards/"
     private const val MANIFEST = "conversation.json"
+    private const val TEMPLATE_OPENING = "templateDefaultOpening"
     private const val PNG = "card.png"
     private const val JSON = "card.json"
     private const val CHARX = "card.charx"
@@ -356,14 +357,16 @@ object ChatBackups {
     const val MAX_TURN_CHARS = 256 * 1024
     private val roles = setOf("user", "assistant")
 
-    fun write(destination: OutputStream, backup: ChatBackup) {
+    fun write(destination: OutputStream, backup: ChatBackup) = writeTemplateSetup(destination, backup, null)
+
+    internal fun writeTemplateSetup(destination: OutputStream, backup: ChatBackup, opening: GroupOpeningSelection?) {
         val card = backup.originalCard
         require(card == null || card.size <= CharacterCards.MAX_FILE_BYTES)
         val filename = cardFilename(card)
         val replyCards = backup.withReferencedReplyCards().replyCharacterCards
         require(replyCards.keys == backup.usedReplyCharacterIds())
         validateReplyCards(replyCards)
-        val metadata = encodeManifest(backup, filename)
+        val metadata = encodeManifest(backup, filename, opening)
         ZipOutputStream(destination).use { zip ->
             zip.entry(MANIFEST, metadata)
             backup.draft?.let { zip.entry(DRAFT, it.encode().encodeToByteArray(throwOnInvalidSequence = true)) }
@@ -447,7 +450,9 @@ object ChatBackups {
     private fun cardFilename(card: ByteArray?): String? =
         card?.let { "card.${CharacterCards.format(it).extension}" }
 
-    private fun encodeManifest(backup: ChatBackup, filename: String?): ByteArray {
+    private fun encodeManifest(
+        backup: ChatBackup, filename: String?, templateOpening: GroupOpeningSelection? = null,
+    ): ByteArray {
         require(backup.memory.length <= MAX_CONVERSATION_MEMORY_LENGTH)
         require(backup.userPersona.length <= MAX_USER_PERSONA_LENGTH)
         require(backup.replyInstructions.length <= MAX_REPLY_INSTRUCTIONS_LENGTH)
@@ -534,6 +539,9 @@ object ChatBackups {
             .put("card", filename ?: JSONObject.NULL)
             .put("messages", turns)
             .apply {
+                templateOpening?.let {
+                    put(TEMPLATE_OPENING, JSONObject().put("speaker", it.cardContentId).put("index", it.index))
+                }
                 backup.preferredReplyCharacterId?.let { put("preferredReplyCharacterId", it) }
                 if (backup.savedReplyCharacterIds.isNotEmpty()) {
                     put("savedReplyCharacterIds", JSONArray(backup.savedReplyCharacterIds.sorted()))
@@ -570,7 +578,21 @@ object ChatBackups {
         return metadata
     }
 
-    fun read(source: InputStream): ChatBackup {
+    fun read(source: InputStream): ChatBackup = read(source) {}
+
+    internal fun readTemplateSetup(source: InputStream): Pair<ChatBackup, GroupOpeningSelection?> {
+        var opening: GroupOpeningSelection? = null
+        val setup = read(source) { manifest ->
+            manifest.optJSONObject(TEMPLATE_OPENING)?.let { saved ->
+                val speaker = (saved.opt("speaker") as? String)?.takeIf(replyCharacterIdPattern::matches)
+                val index = (saved.opt("index") as? Int)?.takeIf { it >= 0 }
+                if (speaker != null && index != null) opening = GroupOpeningSelection(speaker, index)
+            }
+        }
+        return setup to opening
+    }
+
+    private fun read(source: InputStream, readTemplateOpening: (JSONObject) -> Unit): ChatBackup {
         val entries = mutableMapOf<String, ByteArray>()
         val replyCards = mutableMapOf<String, ByteArray>()
         var replyCardBytes = 0
@@ -624,6 +646,7 @@ object ChatBackups {
         }
 
         val manifest = decodeManifest(entries.getValue(MANIFEST))
+        readTemplateOpening(manifest)
         val version = manifest.getInt("version")
         val draftBytes = entries.remove(DRAFT)
         val worldInfo = if (version == WORLD_INFO_VERSION || (version >= MEMORY_VERSION && manifest.has("worldInfoName"))) {
