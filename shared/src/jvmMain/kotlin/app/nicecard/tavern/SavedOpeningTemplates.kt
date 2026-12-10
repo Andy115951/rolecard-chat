@@ -63,9 +63,16 @@ class SavedOpeningTemplates(
     fun update(id: UUID, setup: ChatBackup, modelOverride: String?) {
         val target = existingPath(id)
         val title = open(target).use { it.readTemplateName() }
-        writeTemplateFile(target, replace = true) {
-            writeOpeningTemplate(it, OpeningTemplate(setup.copy(title = title), modelOverride))
-        }
+        replace(target, OpeningTemplate(setup.copy(title = title), modelOverride))
+    }
+
+    @Synchronized
+    fun editSetup(id: UUID, role: UserRole?, settings: OpeningChatSettings?) {
+        val target = existingPath(id)
+        val current = open(target).use(::readOpeningTemplate)
+        val setup = current.setup.withUserRole(role).withOpeningSettings(settings, defaultBook = null)
+        val model = if (settings == null) current.modelOverride else settings.modelOverride
+        replace(target, OpeningTemplate(setup, model))
     }
 
     fun read(id: UUID): OpeningTemplate = open(existingPath(id)).use(::readOpeningTemplate)
@@ -141,6 +148,9 @@ class SavedOpeningTemplates(
 
     private fun store(folder: Path, id: UUID, template: OpeningTemplate) =
         writeTemplateFile(folder.resolve("$id.template")) { writeOpeningTemplate(it, template) }
+
+    private fun replace(target: Path, template: OpeningTemplate) =
+        writeTemplateFile(target, replace = true) { writeOpeningTemplate(it, template) }
 
     private fun writeTemplateFile(target: Path, replace: Boolean = false, write: (DataOutputStream) -> Unit) {
         val folder = target.parent

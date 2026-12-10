@@ -172,6 +172,45 @@ class SavedOpeningTemplatesTest {
     }
 
     @Test
+    fun editsSavedTemplateSettingsInPlaceAndKeepsTheGroupSetup() {
+        val root = folder.root.toPath()
+        val batch = root.resolve("restored")
+        val store = SavedOpeningTemplates(root.resolve("opening-templates")) { listOf(batch) }
+        val navigator = ReplyCharacterCard.from(CharacterCards.create("Arden", "Draws fictional maps.", ""))
+        val keeper = ReplyCharacterCard.from(CharacterCards.create("Iona", "Keeps a fictional lighthouse.", ""))
+        val harbor = WorldInfo.read("""{"entries":{}}""".encodeToByteArray(), "Fictional harbor")
+        val initial = ChatBackup(null, emptyList(), title = "Fictional voyage", userName = "Traveler", worldInfo = harbor)
+            .withSavedReplyCharacter(navigator)
+            .withSavedReplyCharacter(keeper)
+            .withPreferredReplyCharacter(keeper)
+            .copy(replyRoundOrder = listOf(keeper.id, navigator.id), replyInstructions = "Keep replies brief.")
+        val id = UUID.randomUUID()
+        store.restoredTemplateWriter { batch }(id, OpeningTemplate(initial, "fixture-model"))
+
+        val narrator = UserRole("Navigator", "Charts the fictional islands.")
+        val generation = GenerationSettings(temperature = 0.4)
+        val settings = OpeningChatSettings(null, generation, emptyList())
+        store.editSetup(id, narrator, null)
+        val roleOnly = store.read(id)
+        assertEquals("fixture-model", roleOnly.modelOverride)
+        assertEquals(harbor.name, roleOnly.setup.worldInfo?.name)
+
+        store.editSetup(id, null, settings)
+        val reopened = SavedOpeningTemplates(root.resolve("opening-templates")) { listOf(batch) }
+        assertEquals(listOf(OpeningTemplateSummary(id, "Fictional voyage")), reopened.list())
+        assertEquals(narrator, reopened.details(id).playerRole)
+        val edited = reopened.read(id)
+        assertNull(edited.modelOverride)
+        assertNull(edited.setup.worldInfo)
+        assertEquals(generation, edited.setup.generationSettings)
+        assertEquals(initial.savedReplyCharacterIds, edited.setup.savedReplyCharacterIds)
+        assertEquals(initial.preferredReplyCharacterId, edited.setup.preferredReplyCharacterId)
+        assertEquals(initial.replyRoundOrder, edited.setup.replyRoundOrder)
+        assertEquals(initial.replyInstructions, edited.setup.replyInstructions)
+        assertTrue(Files.notExists(root.resolve("opening-templates/$id.template")))
+    }
+
+    @Test
     fun anUnavailableTemplateModelRequiresAChoiceForOnlyTheNewChat() {
         val first = requireNotNull(ModelConnection.parse("https://fixture.example/v1", "fixture-default", "synthetic-key"))
         val second = requireNotNull(ModelConnection.parse("https://fixture.example/v1", "fixture-alternate", "synthetic-key"))

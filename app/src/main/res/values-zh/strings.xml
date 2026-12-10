@@ -1063,6 +1063,7 @@
     <string name="opening_template_no_matches">没有匹配的开局模板。</string>
     <string name="opening_template_actions">「%1$s」的操作</string>
     <string name="opening_template_details">查看配置</string>
+    <string name="opening_template_edit_setup">编辑配置</string>
     <string name="opening_template_choose_model">选择模型</string>
     <string name="opening_template_model_for_chat">本次会话的模型</string>
     <string name="opening_template_missing_saved_model">本机还没有保存模板里的模型。</string>

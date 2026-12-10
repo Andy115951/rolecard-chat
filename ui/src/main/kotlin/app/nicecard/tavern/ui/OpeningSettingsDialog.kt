@@ -87,6 +87,8 @@ internal data class OpeningBookImporter(
 internal data class OpeningSettingsEdit(
     val initial: OpeningChatSettings,
     val current: OpeningChatSettings,
+    val showModel: Boolean,
+    val enabled: Boolean,
     val change: (OpeningChatSettings) -> Unit,
 )
 

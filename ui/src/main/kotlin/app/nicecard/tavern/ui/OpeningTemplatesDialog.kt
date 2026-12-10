@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -29,6 +30,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
@@ -56,6 +60,9 @@ internal data class OpeningTemplateLabels(
     val startChat: String,
     val actions: (String) -> String,
     val details: String,
+    val editSetup: String,
+    val setupSaved: String,
+    val setupSaveError: String,
     val characters: String,
     val freeChat: String,
     val player: (UserRole) -> String,
@@ -103,6 +110,7 @@ internal fun OpeningTemplatesDialog(
     settingsOverride: OpeningChatSettings?,
     changeSettings: (OpeningChatSettings?) -> Unit,
     editSettings: @Composable (OpeningSettingsEdit) -> Unit,
+    saveSetup: suspend (UUID, UserRole?, OpeningChatSettings?) -> Unit,
     rename: suspend (UUID, String) -> String,
     remove: suspend (UUID) -> Unit,
     start: (id: UUID, choices: OpeningTemplateChoices, onModelUnavailable: () -> Unit) -> Unit,
@@ -115,6 +123,10 @@ internal fun OpeningTemplatesDialog(
     var removeFailed by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<OpeningTemplateSummary?>(null) }
     var previewId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingSetup by rememberSaveable { mutableStateOf(false) }
+    var savingSetup by remember { mutableStateOf(false) }
+    var setupSaveFailed by remember { mutableStateOf(false) }
+    var setupSaved by remember { mutableStateOf(false) }
     var chosenOpening by rememberGroupOpening()
     var roleOverride by rememberSaveable(stateSaver = userRoleSaver) { mutableStateOf<UserRole?>(null) }
     var modelPrompt by remember { mutableStateOf<OpeningTemplateModelPrompt?>(null) }
@@ -131,7 +143,37 @@ internal fun OpeningTemplatesDialog(
             Result.failure(failure)
         }
     }
-    val locked = busy || removing || savingName
+    val locked = busy || removing || savingName || savingSetup
+    fun openSetup(template: OpeningTemplateSummary, edit: Boolean) {
+        chosenOpening = null
+        roleOverride = null
+        changeSettings(null)
+        setupSaved = false
+        setupSaveFailed = false
+        editingSetup = edit
+        previewId = template.id.toString()
+    }
+    fun closeSetup() {
+        changeSettings(null)
+        previewId = null
+    }
+    fun saveEditedSetup(id: UUID, role: UserRole?, settings: OpeningChatSettings?) {
+        if (savingSetup) return
+        savingSetup = true
+        setupSaveFailed = false
+        scope.launch {
+            try {
+                saveSetup(id, role, settings)
+                setupSaved = true
+                closeSetup()
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                setupSaveFailed = true
+            } finally {
+                savingSetup = false
+            }
+        }
+    }
     fun startTemplate(
         template: OpeningTemplateSummary,
         choices: OpeningTemplateChoices = OpeningTemplateChoices(),
@@ -173,8 +215,8 @@ internal fun OpeningTemplatesDialog(
             template = template,
             labels = labels,
             profiles = profiles,
-            busy = busy,
-            launchError = launchError,
+            busy = locked,
+            error = if (editingSetup) labels.setupSaveError.takeIf { setupSaveFailed } else launchError,
             load = details,
             groupOpeningLabels = groupOpeningLabels,
             roleLabels = roleLabels,
@@ -188,7 +230,8 @@ internal fun OpeningTemplatesDialog(
             applyOpening = { chosenOpening = it },
             start = { choices -> startTemplate(template, choices) },
             chooseModel = { choices -> modelPrompt = OpeningTemplateModelPrompt(template, unavailable = false, choices = choices) },
-            close = { changeSettings(null); previewId = null },
+            save = if (editingSetup) { role, settings -> saveEditedSetup(template.id, role, settings) } else null,
+            close = ::closeSetup,
         )
         return
     }
@@ -234,6 +277,7 @@ internal fun OpeningTemplatesDialog(
                     else -> launchError
                 }
                 if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
+                if (setupSaved) Text(labels.setupSaved, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 val templates = loaded?.getOrNull()
                 if (templates?.isEmpty() == true) Text(labels.empty)
                 if (templates != null && (templates.size > 4 || query.isNotEmpty())) {
@@ -265,12 +309,8 @@ internal fun OpeningTemplatesDialog(
                                 description = labels.actions(template.name),
                                 enabled = !locked,
                                 actions = listOf(
-                                    ConversationMenuAction(labels.details) {
-                                        chosenOpening = null
-                                        roleOverride = null
-                                        changeSettings(null)
-                                        previewId = template.id.toString()
-                                    },
+                                    ConversationMenuAction(labels.details) { openSetup(template, edit = false) },
+                                    ConversationMenuAction(labels.editSetup) { openSetup(template, edit = true) },
                                     ConversationMenuAction(labels.rename) {
                                         renameError = null
                                         renaming = template
@@ -319,7 +359,7 @@ private fun OpeningTemplatePreview(
     labels: OpeningTemplateLabels,
     profiles: ConnectionProfiles,
     busy: Boolean,
-    launchError: String?,
+    error: String?,
     load: suspend (UUID, UserRole?) -> OpeningTemplateDetails,
     groupOpeningLabels: GroupOpeningLabels,
     roleLabels: UserRoleLabels,
@@ -333,12 +373,15 @@ private fun OpeningTemplatePreview(
     applyOpening: (GroupOpeningSelection?) -> Unit,
     start: (OpeningTemplateChoices) -> Unit,
     chooseModel: (OpeningTemplateChoices) -> Unit,
+    save: ((UserRole?, OpeningChatSettings?) -> Unit)?,
     close: () -> Unit,
 ) {
-    val result by key(template.id, roleOverride) {
+    val editing = save != null
+    val openingRole = roleOverride.takeUnless { editing }
+    val result by key(template.id, openingRole) {
         produceState<Result<OpeningTemplateDetails>?>(null) {
             value = try {
-                Result.success(load(template.id, roleOverride))
+                Result.success(load(template.id, openingRole))
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
                 Result.failure(failure)
@@ -348,7 +391,7 @@ private fun OpeningTemplatePreview(
     val info = result?.getOrNull()
     var startAttempted by remember(template.id) { mutableStateOf(false) }
     var choosingOpening by rememberSaveable(template.id.toString()) { mutableStateOf(false) }
-    val openings = info?.groupOpenings.orEmpty()
+    val openings = if (editing) emptyList() else info?.groupOpenings.orEmpty()
     val openingSpeaker = openings.firstOrNull { speaker -> speaker.openings.any { it.selection == opening } }
     val selectedOpening = opening.takeIf { openingSpeaker != null }
     val choices = OpeningTemplateChoices(opening = selectedOpening, roleOverride = roleOverride, settings = settingsOverride)
@@ -369,16 +412,25 @@ private fun OpeningTemplatePreview(
         onDismissRequest = { if (!busy) close() },
         modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f),
         properties = DialogProperties(usePlatformDefaultWidth = false),
-        title = { Text(template.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        title = {
+            Text(
+                if (editing) "${labels.editSetup} · ${template.name}" else template.name,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (busy || result == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-                val error = if (result?.isFailure == true) labels.detailsError else launchError.takeIf { startAttempted }
-                if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
+                val message = if (result?.isFailure == true) labels.detailsError else error.takeIf { editing || startAttempted }
+                if (message != null) Text(
+                    message, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error,
+                )
                 if (info != null) {
-                    val model = profiles.forChat(info.settings.modelOverride)?.model
+                    val settings = settingsOverride ?: info.settings
+                    val model = profiles.forChat(settings.modelOverride)?.model
                     val selection = when {
-                        info.settings.modelOverride == null -> listOfNotNull(labels.followDefault, model).joinToString(" · ")
+                        settings.modelOverride == null -> listOfNotNull(labels.followDefault, model).joinToString(" · ")
                         else -> model ?: labels.unavailableModel
                     }
                     if (info.characters.isEmpty()) Text(labels.freeChat)
@@ -399,12 +451,11 @@ private fun OpeningTemplatePreview(
                         enabled = !busy,
                         select = { applyRole(it.takeUnless { it == info.playerRole }) },
                     )
-                    val settings = settingsOverride ?: info.settings
                     if (settings.books.isNotEmpty()) TemplateDetail(labels.books, settings.books.map(OpeningWorldBook::name))
                     settings.presetName?.let { TemplateDetail(labels.presets, listOf(it)) }
-                    editSettings(OpeningSettingsEdit(info.settings, settings, changeSettings))
+                    editSettings(OpeningSettingsEdit(info.settings, settings, showModel = editing, enabled = !busy, change = changeSettings))
                     TemplateDetail(labels.model, listOf(selection))
-                    if (profiles.entries.isNotEmpty()) {
+                    if (!editing && profiles.entries.isNotEmpty()) {
                         TextButton(onClick = { chooseModel(choices) }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text(labels.chooseModel)
                         }
@@ -413,14 +464,21 @@ private fun OpeningTemplatePreview(
             }
         },
         confirmButton = {
-            TextButton(
+            if (save != null) Button(
+                onClick = { save(roleOverride, settingsOverride) },
+                enabled = !busy && info != null && (roleOverride != null || settingsOverride?.let { it != info.settings } == true),
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(labels.save) }
+            else TextButton(
                 onClick = { startAttempted = true; start(choices) },
                 enabled = !busy && info != null,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) { Text(labels.startChat) }
         },
         dismissButton = {
-            TextButton(onClick = close, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.close) }
+            TextButton(onClick = close, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(if (editing) labels.cancel else labels.close)
+            }
         },
     )
 }

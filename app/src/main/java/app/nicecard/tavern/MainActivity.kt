@@ -1674,6 +1674,9 @@ private fun HomeScreen(
             startChat = stringResource(R.string.start_chat),
             actions = { name -> templateContext.getString(R.string.opening_template_actions, name) },
             details = stringResource(R.string.opening_template_details),
+            editSetup = stringResource(R.string.opening_template_edit_setup),
+            setupSaved = stringResource(R.string.opening_template_updated),
+            setupSaveError = stringResource(R.string.error_save_opening_template),
             characters = stringResource(R.string.opening_template_characters),
             freeChat = stringResource(R.string.plain_chat),
             player = { role -> templateContext.getString(R.string.opening_user_role, role.displayName) },
@@ -1710,6 +1713,7 @@ private fun HomeScreen(
         settingsOverride = state.templateOpeningSettings,
         changeSettings = tavern::chooseTemplateOpeningSettings,
         editSettings = { edit -> NewChatOpeningSettings(tavern, state, edit = edit) },
+        saveSetup = tavern::editOpeningTemplateSetup,
         rename = tavern::renameOpeningTemplate,
         remove = tavern::removeOpeningTemplate,
         start = { id, choices, unavailable ->
@@ -4926,7 +4930,7 @@ private fun NewChatOpeningSettings(
             apply = stringResource(R.string.apply_opening_role),
             cancel = stringResource(R.string.cancel),
         ),
-        enabled = if (launch == null) !state.working else state.canModifyChats,
+        enabled = (if (launch == null) !state.working else state.canModifyChats) && edit?.enabled != false,
         connectionName = { connectionName(it) },
         loadPresets = tavern::loadGenerationPresets,
         loadBooks = tavern::loadSavedWorldBooks,
@@ -4938,7 +4942,7 @@ private fun NewChatOpeningSettings(
             picker = { savedWorldBookImportPicker(tavern, it) },
         ),
         worldBooksShortcut = selection != null,
-        showModel = edit == null,
+        showModel = edit?.showModel ?: true,
         change = edit?.change ?: when {
             selection != null -> tavern::chooseOpeningSettings
             launch != null -> tavern::chooseFreeOpeningSettings

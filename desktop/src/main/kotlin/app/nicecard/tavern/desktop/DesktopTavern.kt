@@ -885,6 +885,10 @@ internal class DesktopTavern(
         storage.openingTemplates.details(id, roleOverride)
     }
 
+    suspend fun editOpeningTemplateSetup(id: UUID, role: UserRole?, settings: OpeningChatSettings?) = withContext(Dispatchers.IO) {
+        storage.openingTemplates.editSetup(id, role, settings)
+    }
+
     suspend fun renameOpeningTemplate(id: UUID, name: String) = withContext(Dispatchers.IO) {
         storage.openingTemplates.rename(id, name)
     }

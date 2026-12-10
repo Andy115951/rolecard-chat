@@ -1153,6 +1153,9 @@ private fun TavernWindow(
             startChat = tr("Start chat", "开始聊天"),
             actions = { name -> tr("Actions for $name", "「${name}」的操作") },
             details = tr("View setup", "查看配置"),
+            editSetup = tr("Edit setup", "编辑配置"),
+            setupSaved = tr("Opening template updated.", "开局模板已更新。"),
+            setupSaveError = openingTemplateSaveError(),
             characters = tr("Characters", "角色"),
             freeChat = tr("Free chat", "自由聊天"),
             player = ::openingRoleLabel,
@@ -1189,6 +1192,7 @@ private fun TavernWindow(
         settingsOverride = state.templateOpeningSettings,
         changeSettings = tavern::chooseTemplateOpeningSettings,
         editSettings = { edit -> NewChatOpeningSettings(tavern, state, edit = edit) },
+        saveSetup = tavern::editOpeningTemplateSetup,
         rename = tavern::renameOpeningTemplate,
         remove = tavern::removeOpeningTemplate,
         start = { id, choices, unavailable ->
@@ -4275,7 +4279,7 @@ private fun NewChatOpeningSettings(
             apply = tr("Apply", "应用"),
             cancel = tr("Cancel", "取消"),
         ),
-        enabled = if (launch == null) !state.busy else state.canModifyChats,
+        enabled = (if (launch == null) !state.busy else state.canModifyChats) && edit?.enabled != false,
         connectionName = { connectionName(it) },
         loadPresets = tavern::loadGenerationPresets,
         loadBooks = tavern::loadSavedWorldBooks,
@@ -4287,7 +4291,7 @@ private fun NewChatOpeningSettings(
             picker = { savedWorldBookImportPicker(tavern, it) },
         ),
         worldBooksShortcut = selection != null,
-        showModel = edit == null,
+        showModel = edit?.showModel ?: true,
         change = edit?.change ?: when {
             selection != null -> tavern::chooseOpeningSettings
             launch != null -> tavern::chooseFreeOpeningSettings
