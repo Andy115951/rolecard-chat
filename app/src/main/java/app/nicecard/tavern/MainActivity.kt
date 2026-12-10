@@ -215,7 +215,8 @@ import app.nicecard.tavern.ui.ConnectionFormFields
 import app.nicecard.tavern.ui.FirstConnectionProviders
 import app.nicecard.tavern.ui.ConnectionModelOptions
 import app.nicecard.tavern.ui.ConnectionStreamingToggle
-import app.nicecard.tavern.ui.ConnectionTestControls
+import app.nicecard.tavern.ui.ConnectionActions
+import app.nicecard.tavern.ui.ConnectionTestResult
 import app.nicecard.tavern.ui.CharacterDialog
 import app.nicecard.tavern.ui.CharacterAvatar
 import app.nicecard.tavern.ui.CharacterCardInfoDialog
@@ -4780,9 +4781,7 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                 )
             }
             state.error?.let { InlineError(it) }
-            ConnectionTestControls(
-                buttonLabel = stringResource(if (checking) R.string.connection_testing else R.string.test_connection),
-                hint = stringResource(R.string.connection_test_hint),
+            ConnectionTestResult(
                 result = when {
                     state.connectionTest == ConnectionTest.Passed && !streamReplies ->
                         stringResource(R.string.connection_test_full_reply_passed)
@@ -4790,7 +4789,6 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                 },
                 failed = state.connectionTest != ConnectionTest.Passed,
                 enabled = !state.working && !checking,
-                onTest = { if (validateModel()) tavern.testConnection(address, model, apiKey, streamReplies) },
                 testWithoutStreamingLabel = stringResource(R.string.test_without_streaming),
                 onTestWithoutStreaming = if (state.connectionTest == ConnectionTest.Reply && streamReplies) ({
                     if (validateModel()) {
@@ -4801,20 +4799,20 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                 }) else null,
             )
         }
-        Button(
-            onClick = save,
-            enabled = !state.working && !checking,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        ) {
-            val label = when {
+        ConnectionActions(
+            hint = stringResource(R.string.connection_test_hint),
+            testLabel = stringResource(if (checking) R.string.connection_testing else R.string.test_connection),
+            saveLabel = stringResource(when {
                 state.pendingSend?.round != null -> R.string.save_start_replies
                 state.pendingSend?.failedModel != null -> R.string.save_continue_reply
                 state.pendingSend != null -> R.string.save_send
                 forChat -> R.string.save_chat_connection
                 else -> R.string.save
-            }
-            Text(stringResource(label))
-        }
+            }),
+            enabled = !state.working && !checking,
+            onTest = { if (validateModel()) tavern.testConnection(address, model, apiKey, streamReplies) },
+            onSave = save,
+        )
         if (state.working) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
     if (defaultsOpen) GenerationSettingsDialog(

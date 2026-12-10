@@ -255,7 +255,8 @@ import app.nicecard.tavern.ui.ConnectionFormFields
 import app.nicecard.tavern.ui.FirstConnectionProviders
 import app.nicecard.tavern.ui.ConnectionModelOptions
 import app.nicecard.tavern.ui.ConnectionStreamingToggle
-import app.nicecard.tavern.ui.ConnectionTestControls
+import app.nicecard.tavern.ui.ConnectionActions
+import app.nicecard.tavern.ui.ConnectionTestResult
 import app.nicecard.tavern.ui.CharacterDialog
 import app.nicecard.tavern.ui.CharacterAvatar
 import app.nicecard.tavern.ui.CharacterCardInfoDialog
@@ -4098,12 +4099,7 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                     )
                 }
                 state.feedback?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                ConnectionTestControls(
-                    buttonLabel = if (checking) tr("Testing…", "正在测试…") else tr("Test connection", "测试连接"),
-                    hint = tr(
-                        "Sends a short test message and may use provider credits.",
-                        "会发送一条短测试消息，可能消耗供应商额度。",
-                    ),
+                ConnectionTestResult(
                     result = when {
                         state.connectionTest == ConnectionTest.Passed && !streamReplies ->
                             tr("The model returned a complete reply with streaming off.", "已关闭流式，模型返回了完整回复。")
@@ -4111,7 +4107,6 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                     },
                     failed = state.connectionTest != ConnectionTest.Passed,
                     enabled = !state.busy && !checking,
-                    onTest = { if (validateModel()) tavern.testConnection(address, model, key, streamReplies) },
                     testWithoutStreamingLabel = tr("Test without streaming", "关闭流式并测试"),
                     onTestWithoutStreaming = if (state.connectionTest == ConnectionTest.Reply && streamReplies) ({
                         if (validateModel()) {
@@ -4124,20 +4119,31 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
             }
         },
         confirmButton = {
-            Button(
-                onClick = save,
-                enabled = !state.busy && !checking,
-            ) {
-                Text(when {
+            ConnectionActions(
+                hint = tr(
+                    "Sends a short test message and may use provider credits.",
+                    "会发送一条短测试消息，可能消耗供应商额度。",
+                ),
+                testLabel = if (checking) tr("Testing…", "正在测试…") else tr("Test connection", "测试连接"),
+                saveLabel = when {
                     state.pending?.round != null -> tr("Save and start replies", "保存并开始回复")
                     state.pending?.failedModel != null -> tr("Save and continue", "保存并继续")
                     state.pending != null -> tr("Save and send", "保存并发送")
                     forChat -> tr("Save for this chat", "保存到此会话")
                     else -> tr("Save connection", "保存连接")
-                })
-            }
+                },
+                enabled = !state.busy && !checking,
+                onTest = { if (validateModel()) tavern.testConnection(address, model, key, streamReplies) },
+                onSave = save,
+                dismiss = {
+                    TextButton(
+                        onClick = tavern::cancelConfiguration,
+                        enabled = !state.busy,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(tr("Cancel", "取消")) }
+                },
+            )
         },
-        dismissButton = { TextButton(onClick = tavern::cancelConfiguration, enabled = !state.busy) { Text(tr("Cancel", "取消")) } },
     )
     if (defaultsOpen) GenerationSettingsDialog(
         initial = state.newChatGeneration,
