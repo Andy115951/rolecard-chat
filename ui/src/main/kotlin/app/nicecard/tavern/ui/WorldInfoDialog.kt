@@ -323,6 +323,8 @@ internal fun WorldInfoDialog(
             world.settings, labels, saving, error,
             close = { editingSettings = false },
             save = { settings -> saveSettings(settings, attachedName) { editingSettings = false } },
+            trial = trial,
+            trialEdit = { WorldBookTrialEdit.Book.Settings(attachedName, it) },
         )
         return
     }
@@ -335,7 +337,7 @@ internal fun WorldInfoDialog(
             onSave = { details -> saveEntry(entryId, details, attachedName, finish) },
             onRemove = { id -> removeEntry(id, attachedName, finish) },
             trial = trial,
-            trialEdit = { details -> WorldBookTrialEdit.Book(attachedName, entryId, details) },
+            trialEdit = { details -> WorldBookTrialEdit.Book.Entry(attachedName, entryId, details) },
         )
         return
     }
@@ -510,6 +512,8 @@ internal fun WorldInfoSettingsDialog(
     error: String?,
     close: () -> Unit,
     save: (WorldInfoSettings) -> Unit,
+    trial: WorldBookTrialControls?,
+    trialEdit: (WorldInfoSettings) -> WorldBookTrialEdit,
 ) {
     var depth by rememberSaveable(settings.scanDepth) { mutableStateOf(settings.scanDepth.toString()) }
     var recursive by rememberSaveable(settings.recursive) { mutableStateOf(settings.recursive) }
@@ -520,12 +524,18 @@ internal fun WorldInfoSettingsDialog(
     val updated = if (parsedDepth != null && parsedBudget != null) {
         WorldInfoSettings(parsedDepth, recursive, parsedBudget)
     } else null
+    var trying by rememberSaveable { mutableStateOf(false) }
+    if (trying && trial != null && updated != null) {
+        WorldBookTrialDialog(trial, trialEdit(updated)) { trying = false }
+        return
+    }
     AlertDialog(
         onDismissRequest = { if (!saving) close() },
         modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f),
         properties = DialogProperties(usePlatformDefaultWidth = false),
         title = { Text(labels.book.title) },
         text = {
+            val focus = LocalFocusManager.current
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     depth, { depth = it }, Modifier.fillMaxWidth(), enabled = !saving, singleLine = true,
@@ -539,6 +549,10 @@ internal fun WorldInfoSettingsDialog(
                     budget, labels.book.tokenBudget, labels.book.tokenBudgetHint,
                     parsedBudget == null, labels.book.invalidTokenBudget, saving,
                 )
+                TrialEntryButton(trial?.labels?.title, !saving && updated != null) {
+                    focus.clearFocus()
+                    trying = true
+                }
                 if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }

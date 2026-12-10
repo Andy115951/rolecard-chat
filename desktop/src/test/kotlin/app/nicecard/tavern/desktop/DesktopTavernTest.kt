@@ -82,6 +82,8 @@ import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.SavedWorldBook
 import app.nicecard.tavern.SavedMessageTranslation
 import app.nicecard.tavern.LoreActivation
+import app.nicecard.tavern.LoreTrialExclusion
+import app.nicecard.tavern.WorldBookTrialEdit
 import app.nicecard.tavern.WorldInfoEntryDetails
 import app.nicecard.tavern.WorldInfoSettings
 import app.nicecard.tavern.WorldInfoEntryRules
@@ -6319,6 +6321,20 @@ class DesktopTavernTest {
                     tavern.attachWorldBook(savedBooks.getValue(name)) {}
                     withTimeout(5_000) { tavern.state.first { !it.busy } }
                 }
+                val snapshot = tavern.state.value
+                val coastTrial = tavern.worldBookTrial(
+                    snapshot, question, WorldBookTrialEdit.Book.Settings(coast.name, coast.settings.copy(tokenBudget = 1)),
+                ).entries.associateBy { it.title }
+                assertEquals(LoreTrialExclusion.Budget, coastTrial.getValue("Coast note").exclusion)
+                assertNotNull(coastTrial.getValue("Atlas note").activation)
+                assertNotNull(coastTrial.getValue("Hill note").activation)
+                val atlasTrial = tavern.worldBookTrial(
+                    snapshot, question, WorldBookTrialEdit.Book.Settings(null, primary.settings.copy(tokenBudget = 1)),
+                ).entries.associateBy { it.title }
+                assertEquals(LoreTrialExclusion.Budget, atlasTrial.getValue("Atlas note").exclusion)
+                assertNotNull(atlasTrial.getValue("Coast note").activation)
+                assertEquals(coast.settings, store.readWorldInfo(start.summary.id, coast.name)?.settings)
+                assertEquals(primary.settings, store.readWorldInfo(start.summary.id, null)?.settings)
                 assertEquals(0, server.requestCount)
                 assertEquals(question, tavern.state.value.draft)
 

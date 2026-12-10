@@ -53,12 +53,28 @@ const val MAX_WORLD_BOOK_TRIAL_LINE = 2_000
 data class WorldBookTrial(val speaker: String?, val entries: List<LoreTrialEntry>)
 
 sealed interface WorldBookTrialEdit {
-    data class Book(val name: String?, val id: String?, val details: WorldInfoEntryDetails) : WorldBookTrialEdit {
+    sealed interface Book : WorldBookTrialEdit {
+        val name: String?
+
+        fun apply(book: WorldInfo): WorldInfo
+
         fun primary(world: WorldInfo?, defaultName: String): WorldInfo? =
-            if (name == null) (world ?: WorldInfo.create(defaultName)).withEntry(id, details) else world
+            if (name == null) apply(world ?: WorldInfo.create(defaultName)) else world
 
         fun attachments(books: List<WorldInfo>): List<WorldInfo> =
-            name?.let { books.editAdditionalWorldBook(it) { world -> world.withEntry(id, details) } } ?: books
+            name?.let { books.editAdditionalWorldBook(it, ::apply) } ?: books
+
+        data class Entry(
+            override val name: String?,
+            val id: String?,
+            val details: WorldInfoEntryDetails,
+        ) : Book {
+            override fun apply(book: WorldInfo): WorldInfo = book.withEntry(id, details)
+        }
+
+        data class Settings(override val name: String?, val settings: WorldInfoSettings) : Book {
+            override fun apply(book: WorldInfo): WorldInfo = book.withSettings(settings)
+        }
     }
 
     data class Embedded(val edit: EmbeddedLoreEdit) : WorldBookTrialEdit

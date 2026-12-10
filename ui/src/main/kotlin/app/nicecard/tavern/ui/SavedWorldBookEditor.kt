@@ -62,7 +62,7 @@ internal fun SavedWorldBookEditor(
     val error = controls.error ?: labels.savedBooks.unavailable.takeIf { loaded?.isFailure == true }
     val trial = controls.trial(sample, { sample = it }) { line, edit ->
         val savedBook = requireNotNull(world)
-        val testedBook = (edit as? WorldBookTrialEdit.Book)?.primary(savedBook, savedBook.name) ?: savedBook
+        val testedBook = (edit as? WorldBookTrialEdit.Book)?.apply(savedBook) ?: savedBook
         ChatBackup(null, emptyList(), worldInfo = testedBook).openingWorldBookTrial(line)
     }.copy(contextLabel = labels.savedBooks.trialScope)
     if (world != null) {
@@ -80,6 +80,8 @@ internal fun SavedWorldBookEditor(
                         saved = true
                     }
                 },
+                trial = trial,
+                trialEdit = { WorldBookTrialEdit.Book.Settings(null, it) },
             )
             return
         }
@@ -94,7 +96,7 @@ internal fun SavedWorldBookEditor(
                 onSave = { details -> update({ it.withEntry(entryId, details) }, finish) },
                 onRemove = { id -> update({ it.withoutEntry(id) }, finish) },
                 trial = trial,
-                trialEdit = { details -> WorldBookTrialEdit.Book(null, entryId, details) },
+                trialEdit = { details -> WorldBookTrialEdit.Book.Entry(null, entryId, details) },
             )
             return
         }

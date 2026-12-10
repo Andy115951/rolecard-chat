@@ -152,6 +152,8 @@ internal fun EmbeddedWorldInfoDialog(
             error = controls.error,
             close = { settingsOpen = false },
             save = { controls.edit(EmbeddedLoreEdit.SetBookSettings(it)) { settingsOpen = false } },
+            trial = trial,
+            trialEdit = { WorldBookTrialEdit.Embedded(EmbeddedLoreEdit.SetBookSettings(it)) },
         )
         return
     }
