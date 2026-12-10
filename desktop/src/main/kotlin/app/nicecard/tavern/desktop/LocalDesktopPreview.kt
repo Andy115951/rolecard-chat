@@ -30,8 +30,12 @@ internal class LocalDesktopPreview private constructor(
     companion object {
         fun fromArguments(arguments: Array<String>, installedLibrary: Path): LocalDesktopPreview? {
             val option = arguments.indexOf("--local-preview")
-            if (option < 0) return null
-            val argument = arguments.getOrNull(option + 1)
+            val argument = if (option < 0) {
+                val profileFile = System.getProperty("rolecard.localPreviewFile") ?: return null
+                Files.readString(Path.of(profileFile))
+            } else {
+                arguments.getOrNull(option + 1)
+            }
             require(!argument.isNullOrBlank()) { "Provide a path for --local-preview." }
             val requested = Path.of(argument).normalize()
             require(requested.isAbsolute) { "The local preview directory must be an absolute path." }

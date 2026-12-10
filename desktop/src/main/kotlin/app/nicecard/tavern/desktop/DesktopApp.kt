@@ -371,12 +371,12 @@ fun main(args: Array<String>) {
     val preview = LocalDesktopPreview.fromArguments(args, installedLibrary)
     if (preview == null) {
         launchTavern(installedLibrary, DESKTOP_KEYCHAIN_SERVICE)
-    } else if (!preview.run { launchTavern(preview.library, preview.keychainService) }) {
+    } else if (!preview.run { launchTavern(preview.library, preview.keychainService, localPreview = true) }) {
         System.err.println("This local preview is already running.")
     }
 }
 
-private fun launchTavern(library: Path, keychainService: String) = application {
+private fun launchTavern(library: Path, keychainService: String, localPreview: Boolean = false) = application {
     val scope = rememberCoroutineScope()
     val storage = remember { DesktopStorage(library, keychainService) }
     val reading = remember(storage) { storage.loadReadingPreferences() }
@@ -400,7 +400,8 @@ private fun launchTavern(library: Path, keychainService: String) = application {
     val findShortcut = remember { ChatFindShortcut() }
     Window(
         onCloseRequest = { scope.launch { if (tavern.prepareToClose()) exitApplication() } },
-        title = tr("RoleCard Tavern", "罗卡"),
+        title = if (localPreview) tr("RoleCard Tavern · Local Preview", "罗卡 · 本地预览")
+            else tr("RoleCard Tavern", "罗卡"),
         state = rememberWindowState(width = 1040.dp, height = 720.dp),
         onPreviewKeyEvent = { event ->
             event.type == KeyEventType.KeyDown && event.key == Key.F &&

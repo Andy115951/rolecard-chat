@@ -294,7 +294,7 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 ## 运行 macOS 预览版
 
-在 Apple 芯片 Mac 上安装完整的 JDK 21，再运行 `./gradlew :desktop:runLocal`。预览版会隐藏启动，当前窗口保持焦点。需要使用时，点击 Dock 上的罗卡图标。当前代码副本的预览数据保存在 `.local/macos-preview`，钥匙串条目也独立保存。要继续使用已有会话和模型连接，可以直接打开安装版。交互调试可用 `./gradlew :desktop:run`，只构建应用包可用 `./gradlew :desktop:createDistributable`。
+在 Apple 芯片 Mac 上安装完整的 JDK 21，再运行 `./gradlew :desktop:runLocal`。**RoleCard Preview** 会隐藏启动，当前窗口保持焦点。需要使用时，点击 Dock 上的 **RoleCard Preview**。从 Dock 重新打开时，预览版也会继续使用当前代码副本的 `.local/macos-preview` 和独立的钥匙串条目。要继续使用已有会话和模型连接，可以直接打开安装版。交互调试可用 `./gradlew :desktop:run`，只构建应用包可用 `./gradlew :desktop:createDistributable`。
 
 桌面聊天文件保存在应用的 Application Support 目录，连接配置使用 macOS 钥匙串。Android 与 macOS 可以用同一种 ZIP 备份迁移会话。
 

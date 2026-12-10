@@ -294,7 +294,7 @@ The preview shows the history limit, how many older messages were omitted, and w
 
 ## Run the macOS preview
 
-On Apple silicon macOS, install a full JDK 21 and run `./gradlew :desktop:runLocal`. The task starts a hidden preview so your current window keeps focus. Click RoleCard Tavern in the Dock to show it. The preview uses `.local/macos-preview` and its own Keychain entries for this checkout. Launch the installed app to use its existing chats and connections. Run `./gradlew :desktop:run` for interactive debugging, or `./gradlew :desktop:createDistributable` to build the app bundle without launching it.
+On Apple silicon macOS, install a full JDK 21 and run `./gradlew :desktop:runLocal`. The task starts **RoleCard Preview** hidden so your current window keeps focus. Click **RoleCard Preview** in the Dock to show it. The preview uses `.local/macos-preview` and its own Keychain entries for this checkout, including when you reopen it from the Dock. Launch the installed app to use its existing chats and connections. Run `./gradlew :desktop:run` for interactive debugging, or `./gradlew :desktop:createDistributable` to build the app bundle without launching it.
 
 Desktop chat files live in the app’s Application Support folder. The connection is stored in macOS Keychain. The same ZIP backup format moves conversations between Android and macOS.
 

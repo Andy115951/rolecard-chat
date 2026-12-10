@@ -39,12 +39,24 @@ compose.desktop {
     }
 }
 
+val localPreviewDirectory = rootProject.layout.projectDirectory.dir(".local/macos-preview")
+val localPreviewOutput = layout.buildDirectory.dir("local-preview")
+val localPreviewBundle = localPreviewOutput.map { it.dir("RoleCard Preview.app") }
+val prepareLocalPreview = tasks.register<Exec>("prepareLocalPreview") {
+    val sourceBundle = layout.buildDirectory.dir("compose/binaries/main/app/$desktopPackageName.app")
+    val script = rootProject.layout.projectDirectory.file("scripts/prepare-local-macos-preview.sh")
+    dependsOn("createDistributable")
+    inputs.dir(sourceBundle)
+    inputs.file(script)
+    inputs.property("previewDirectory", localPreviewDirectory.asFile.path)
+    outputs.dir(localPreviewOutput)
+    commandLine("/bin/bash", script.asFile.path, sourceBundle.get().asFile.path,
+        localPreviewBundle.get().asFile.path, localPreviewDirectory.asFile.path)
+}
+
 tasks.register<Exec>("runLocal") {
     group = "application"
     description = "Builds and launches an isolated macOS preview without taking focus."
-    dependsOn("createDistributable")
-    val bundle = layout.buildDirectory.dir("compose/binaries/main/app/$desktopPackageName.app")
-    val preview = rootProject.layout.projectDirectory.dir(".local/macos-preview")
-    commandLine("/usr/bin/open", "-g", "-j", "-n", bundle.get().asFile.absolutePath,
-        "--args", "--local-preview", preview.asFile.absolutePath)
+    dependsOn(prepareLocalPreview)
+    commandLine("/usr/bin/open", "-g", "-j", "-n", localPreviewBundle.get().asFile.path)
 }
