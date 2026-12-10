@@ -1451,9 +1451,14 @@ private fun TavernWindow(
                 searchTitlesOrGroups = tr("Search chat titles or groups", "搜索会话标题或分组"),
                 onlyArchived = tr("Only archived", "仅看已归档"),
                 selectedOutsideResults = { count -> tr("$count selected outside these results", "另有 $count 条已选会话在当前结果之外") },
+                messageCount = { count ->
+                    val number = NumberFormat.getIntegerInstance().format(count)
+                    tr(if (count == 1) "$number message" else "$number messages", "$number 条消息")
+                },
             ),
             untitled = tr("New chat", "新会话"),
-            loading = tr("Reading backup chat titles…", "正在读取备份中的会话标题…"),
+            pictureMessage = tr("Picture message", "图片消息"),
+            loading = tr("Reading backup chats…", "正在读取备份中的会话…"),
             failureMessage = tr("Couldn’t read the chats in this backup.", "无法读取这份备份中的会话。"),
             load = { tavern.readLibraryRestoreChats(preview) },
             restore = { selection ->

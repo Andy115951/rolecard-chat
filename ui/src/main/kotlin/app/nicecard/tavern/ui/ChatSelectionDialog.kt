@@ -44,6 +44,8 @@ internal data class ChatSelectionItem(
     val updatedAt: Long,
     val archived: Boolean,
     val group: String? = null,
+    val messageCount: Int? = null,
+    val lastMessage: String? = null,
 )
 
 internal data class ChatSelectionLabels(
@@ -60,6 +62,7 @@ internal data class ChatSelectionLabels(
     val searchTitlesOrGroups: String? = null,
     val onlyArchived: String? = null,
     val selectedOutsideResults: (@Composable (Int) -> String)? = null,
+    val messageCount: (@Composable (Int) -> String)? = null,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -184,11 +187,21 @@ internal fun ChatSelectionDialog(
                             Column {
                                 Text(chat.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 val date = dates.format(chat.updatedAt)
+                                val count = chat.messageCount?.let { labels.messageCount?.invoke(it) }
                                 Text(
-                                    listOfNotNull(date, labels.archived.takeIf { chat.archived }, chat.group).joinToString(" · "),
+                                    listOfNotNull(date, count, labels.archived.takeIf { chat.archived }, chat.group).joinToString(" · "),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                                chat.lastMessage?.let { message ->
+                                    Text(
+                                        message,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
                     }

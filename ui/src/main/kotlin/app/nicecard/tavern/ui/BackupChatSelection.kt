@@ -13,6 +13,7 @@ internal fun BackupChatSelection(
     sourceId: String,
     labels: ChatSelectionLabels,
     untitled: String,
+    pictureMessage: String,
     loading: String,
     failureMessage: String,
     load: suspend () -> LibraryRestoreChoices,
@@ -27,14 +28,16 @@ internal fun BackupChatSelection(
             Result.failure(failure)
         }
     }
-    val chats = remember(result, untitled) {
+    val chats = remember(result, untitled, pictureMessage) {
         result?.getOrNull()?.chats.orEmpty().map { chat ->
             ChatSelectionItem(
                 id = chat.position.toString(),
-                title = chat.title.ifBlank { untitled },
+                title = chat.preview.title.ifBlank { untitled },
                 updatedAt = chat.record.updatedAt,
                 archived = chat.record.archived,
                 group = chat.record.group,
+                messageCount = chat.preview.messageCount,
+                lastMessage = chat.preview.lastMessageExcerpt ?: pictureMessage.takeIf { chat.preview.lastMessageHasImage },
             )
         }
     }

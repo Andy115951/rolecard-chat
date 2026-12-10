@@ -1330,7 +1330,9 @@ class DesktopTavernTest {
         val root = temporary.newFolder().toPath()
         val source = DesktopStorage(root.resolve("source"))
         val turn = ChatTurn("user", "Turn toward the fictional harbor.")
-        val mainline = source.create(ChatBackup(null, listOf(ChatTurn("user", "The fictional gate is open.")), title = "Gate notes"))
+        val gateText = "The fictional gate is open.\nThe fictional road is clear."
+        val mainline = source.create(ChatBackup(null, listOf(ChatTurn("user", gateText)), title = "Gate notes"))
+        source.create(ChatBackup(null, emptyList(), title = "Harbor notes"))
         val conversation = source.create(
             ChatBackup(null, listOf(turn), title = "Harbor notes"),
             LibraryChat(1000, archived = true, pinned = true, group = "Fictional voyage"),
@@ -1348,11 +1350,16 @@ class DesktopTavernTest {
         assertEquals(LocalBackupResult.Saved, backups.create(force = true))
         val newest = backups.state.value.versions.single()
         val overview = backups.open(newest).use(ChatLibrary::readOverview)
-        assertEquals(2, overview.chatCount)
+        assertEquals(3, overview.chatCount)
         assertEquals(1, overview.savedCardCount)
         val choices = backups.open(newest).use { ChatLibrary.readChatChoices(it, overview) }
-        assertEquals(setOf("Gate notes", "Harbor notes"), choices.map { it.title }.toSet())
-        val harbor = choices.single { it.title == "Harbor notes" }
+        val gate = choices.single { it.preview.title == "Gate notes" }
+        assertEquals("The fictional gate is open. The fictional road is clear.", gate.preview.lastMessageExcerpt)
+        val harbors = choices.filter { it.preview.title == "Harbor notes" }.sortedBy { it.preview.messageCount }
+        assertEquals(listOf(0, 1), harbors.map { it.preview.messageCount })
+        assertNull(harbors.first().preview.lastMessageExcerpt)
+        val harbor = harbors.last()
+        assertEquals(turn.content, harbor.preview.lastMessageExcerpt)
         assertTrue(harbor.record.archived)
 
         val destination = DesktopStorage(root.resolve("restored"))
@@ -1370,7 +1377,7 @@ class DesktopTavernTest {
 
         val complete = DesktopStorage(root.resolve("complete"))
         val restoredPair = backups.open(newest).use {
-            complete.restoreLibrary(it, overview, verifySourceEnd = true, selectedChats = choices.map { choice -> choice.position }.toSet())
+            complete.restoreLibrary(it, overview, verifySourceEnd = true, selectedChats = setOf(gate.position, harbor.position))
         }
         assertEquals(2, restoredPair.size)
         val restoredTitles = complete.list().associateBy { it.title }
@@ -1815,8 +1822,9 @@ class DesktopTavernTest {
             requireNotNull(selectiveTavern.importConversation(archive)).join()
             val selectivePreview = requireNotNull(selectiveTavern.state.value.libraryRestore)
             val choices = selectiveTavern.readLibraryRestoreChats(selectivePreview)
-            assertEquals(setOf("Night watch", "Old notes", "Night team · Evening round"), choices.chats.map { it.title }.toSet())
-            val selected = setOf(choices.chats.single { it.title == "Night team · Evening round" }.position)
+            assertEquals(setOf("Night watch", "Old notes", "Night team · Evening round"), choices.chats.map { it.preview.title }.toSet())
+            val groupChoice = choices.chats.single { it.preview.title == "Night team · Evening round" }
+            val selected = setOf(groupChoice.position)
             val selection = LibraryRestoreSelection(selectivePreview.selectionSourceId, selected, choices.sourceHash)
             assertNull(selectiveTavern.confirmLibraryRestore(selection.copy(sourceId = "different-backup")))
             assertNull(selectiveTavern.confirmLibraryRestore(selection.copy(positions = setOf(choices.chats.size))))
@@ -1826,6 +1834,8 @@ class DesktopTavernTest {
             val selectedChat = selectedStore.list().single()
             assertEquals("Night team · Evening round", selectedChat.title)
             val importedGroup = selectedStore.open(selectedChat.id).backup
+            assertEquals(importedGroup.turns.size, groupChoice.preview.messageCount)
+            assertEquals(importedGroup.turns.last().content, groupChoice.preview.lastMessageExcerpt)
             assertEquals("Moon archive", importedGroup.worldInfo?.name)
             assertEquals("Rowan", importedGroup.userName)
             assertEquals(2, importedGroup.savedReplyCharacterIds.size)
@@ -2325,8 +2335,8 @@ class DesktopTavernTest {
             requireNotNull(tavern.importConversation(archive)).join()
             val firstPreview = requireNotNull(tavern.state.value.libraryRestore)
             val choices = tavern.readLibraryRestoreChats(firstPreview)
-            assertEquals(listOf("Atlas", "Blue atlas", "Guide"), choices.chats.map { it.title })
-            val wanted = choices.chats.filter { it.title != "Guide" }.mapTo(mutableSetOf()) { it.position }
+            assertEquals(listOf("Atlas", "Blue atlas", "Guide"), choices.chats.map { it.preview.title })
+            val wanted = choices.chats.filter { it.preview.title != "Guide" }.mapTo(mutableSetOf()) { it.position }
             val oldSelection = LibraryRestoreSelection(firstPreview.selectionSourceId, wanted, choices.sourceHash)
 
             // The index and selected entries still match. Even a change after the last selected entry rejects this restore.

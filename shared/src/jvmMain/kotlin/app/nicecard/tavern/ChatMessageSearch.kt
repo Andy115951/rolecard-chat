@@ -88,10 +88,12 @@ fun <T> matchChatMessage(messageIndex: T, text: String, term: String): MessageSe
     )
 }
 
-fun <T> bookmarkPreview(messageIndex: T, text: String): MessageSearchMatch<T> {
+fun <T> bookmarkPreview(messageIndex: T, text: String): MessageSearchMatch<T> =
+    MessageSearchMatch(messageIndex, before = chatMessageExcerpt(text), matchedText = "", after = "")
+
+internal fun chatMessageExcerpt(text: String): String {
     val end = text.safeBoundary(text.length.coerceAtMost(160))
-    val excerpt = text.preview(0, end) + if (end < text.length) "…" else ""
-    return MessageSearchMatch(messageIndex, before = excerpt, matchedText = "", after = "")
+    return text.preview(0, end) + if (end < text.length) "…" else ""
 }
 
 private fun String.safeBoundary(index: Int): Int =

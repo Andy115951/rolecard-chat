@@ -1164,7 +1164,10 @@
     <string name="backup_library_items_restored">资料已恢复。</string>
     <string name="backup_import_selected_detail">所选会话会带上关联的角色卡、世界书和发言角色。独立资料库条目可在备份预览中导入。</string>
     <string name="backup_restore_selected_detail">独立的角色卡、世界书和其他资料库条目可在备份预览中恢复。</string>
-    <string name="backup_loading_chats">正在读取备份中的会话标题…</string>
+    <string name="backup_loading_chats">正在读取备份中的会话…</string>
+    <plurals name="backup_chat_message_count">
+        <item quantity="other">%1$,d 条消息</item>
+    </plurals>
     <string name="backup_chat_list_error">无法读取这份备份中的会话。</string>
     <string name="backup_restore_selected">恢复所选（%1$d）</string>
     <string name="local_backup_empty">还没有备份。</string>

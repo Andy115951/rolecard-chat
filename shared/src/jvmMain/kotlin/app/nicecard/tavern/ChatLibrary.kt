@@ -44,7 +44,7 @@ data class LibraryBackupOverview(
     fun withoutChats() = copy(chatCount = 0, archivedCount = 0)
 }
 
-data class LibraryRestoreChat(val position: Int, val title: String, val record: LibraryChat)
+data class LibraryRestoreChat(val position: Int, val record: LibraryChat, val preview: ChatBackupPreview)
 
 data class LibraryRestoreChoices(val chats: List<LibraryRestoreChat>, val sourceHash: String)
 
@@ -133,9 +133,9 @@ object ChatLibrary {
             val buffer = ByteArray(8192)
             val choices = index.chats.mapIndexed { position, chat ->
                 val input = zip.openChat(position)
-                val title = ChatBackups.readLibraryTitle(input)
+                val preview = ChatBackups.readLibraryPreview(input)
                 input.drain(buffer)
-                LibraryRestoreChat(position, title, chat)
+                LibraryRestoreChat(position, chat, preview)
             }
             source.drain(buffer)
             choices

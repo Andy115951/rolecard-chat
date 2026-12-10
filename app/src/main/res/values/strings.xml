@@ -1169,7 +1169,11 @@
     <string name="backup_library_items_restored">Library items restored.</string>
     <string name="backup_import_selected_detail">Selected chats carry their linked cards, world books, and speakers. Use the backup preview to import standalone library items.</string>
     <string name="backup_restore_selected_detail">Use the backup preview to restore standalone character cards, world books, and other library items.</string>
-    <string name="backup_loading_chats">Reading backup chat titles…</string>
+    <string name="backup_loading_chats">Reading backup chats…</string>
+    <plurals name="backup_chat_message_count">
+        <item quantity="one">%1$,d message</item>
+        <item quantity="other">%1$,d messages</item>
+    </plurals>
     <string name="backup_chat_list_error">Couldn’t read the chats in this backup.</string>
     <string name="backup_restore_selected">Restore selected (%1$d)</string>
     <string name="local_backup_empty">No backups yet.</string>

@@ -317,6 +317,13 @@ private fun <T> Map<Int, T>.reindex(newPositions: IntArray): Map<Int, T> = build
     }
 }
 
+data class ChatBackupPreview(
+    val title: String,
+    val messageCount: Int,
+    val lastMessageExcerpt: String?,
+    val lastMessageHasImage: Boolean,
+)
+
 object ChatBackups {
     private const val FORMAT = "nicecard-conversation"
     private const val REPLY_VARIANTS_VERSION = 2
@@ -382,12 +389,20 @@ object ChatBackups {
         }
     }
 
-    internal fun readLibraryTitle(source: InputStream): String =
+    internal fun readLibraryPreview(source: InputStream): ChatBackupPreview =
         ZipInputStream(source).use { zip ->
             val entry = requireNotNull(zip.nextEntry)
             require(entry.name == MANIFEST && entry.size in -1L..MAX_METADATA.toLong())
             val manifest = decodeManifest(zip.readBounded(MAX_METADATA))
-            cleanConversationTitle((manifest.opt("title") as? String).orEmpty())
+            val messages = readMessages(manifest)
+            val last = messages.optJSONObject(messages.length() - 1)
+            val text = (last?.opt("content") as? String)?.trim()?.takeIf(String::isNotEmpty)
+            ChatBackupPreview(
+                title = cleanConversationTitle((manifest.opt("title") as? String).orEmpty()),
+                messageCount = messages.length(),
+                lastMessageExcerpt = text?.let(::chatMessageExcerpt),
+                lastMessageHasImage = last?.opt("image") == true,
+            )
         }
 
     fun readOriginalCard(file: File, portraitOnly: Boolean = false): ByteArray? = ZipFile(file).use { zip ->
