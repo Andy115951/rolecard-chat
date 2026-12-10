@@ -1937,15 +1937,23 @@ internal class DesktopTavern(
         if (profile == null) return
         testingConnection = scope.launch {
             val result = model.testConnection(profile)
-            coroutineContext.ensureActive()
-            state.update { it.copy(connectionTest = result) }
+            state.update {
+                coroutineContext.ensureActive()
+                it.copy(connectionTest = result)
+            }
         }
     }
 
-    fun resetConnectionTest() {
+    fun stopConnectionTest() {
+        if (state.value.connectionTest == ConnectionTest.Checking) resetConnectionTest(ConnectionTest.Stopped)
+    }
+
+    fun resetConnectionTest() = resetConnectionTest(null)
+
+    private fun resetConnectionTest(result: ConnectionTest?) {
         testingConnection?.cancel()
         testingConnection = null
-        state.update { it.copy(connectionTest = null, connectionNotice = null) }
+        state.update { it.copy(connectionTest = result, connectionNotice = null) }
     }
 
     suspend fun listModels(address: String, apiKey: String): ModelCatalog {

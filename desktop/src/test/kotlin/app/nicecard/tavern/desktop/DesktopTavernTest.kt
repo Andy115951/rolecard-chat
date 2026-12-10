@@ -3467,9 +3467,23 @@ class DesktopTavernTest {
                 assertTrue(tavern.state.value.configuring)
                 assertEquals(0, server.requestCount)
 
+                MockWebServer().use { waiting ->
+                    waiting.enqueue(MockResponse().setHeadersDelay(2, TimeUnit.SECONDS))
+                    tavern.testConnection(waiting.url("/v1").toString(), model, "")
+                    assertNotNull(waiting.takeRequest(2, TimeUnit.SECONDS))
+                    assertEquals(ConnectionTest.Checking, tavern.state.value.connectionTest)
+                    tavern.stopConnectionTest()
+                    assertEquals(ConnectionTest.Stopped, tavern.state.value.connectionTest)
+                    assertTrue(tavern.state.value.configuring)
+                    assertEquals(ReplyAction.Send, tavern.state.value.pending?.action)
+                    assertEquals(draft, tavern.state.value.draft)
+                    assertEquals(0, connections.saves)
+                }
+
                 server.enqueue(MockResponse().setResponseCode(400))
                 tavern.testConnection(address, model, "", streamReplies = true)
-                withTimeout(5_000) { tavern.state.first { it.connectionTest == ConnectionTest.Reply } }
+                val retest = withTimeout(5_000) { tavern.state.first { it.connectionTest != ConnectionTest.Checking } }
+                assertEquals("Requests received: ${server.requestCount}", ConnectionTest.Reply, retest.connectionTest)
                 fun fullReply(text: String) = MockResponse().setHeader("Content-Type", "application/json")
                     .setBody("""{"choices":[{"message":{"content":${JSONObject.quote(text)}},"finish_reason":"stop"}]}""")
                 server.enqueue(fullReply("OK"))

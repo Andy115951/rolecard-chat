@@ -134,7 +134,7 @@ sealed interface ReplyUpdate {
 }
 
 enum class ConnectionTest {
-    Checking, Passed, Invalid, AccessDenied, Quota, Endpoint, Rate, Network, Timeout, Reply,
+    Checking, Stopped, Passed, Invalid, AccessDenied, Quota, Endpoint, Rate, Network, Timeout, Reply,
 }
 
 class ModelClient(

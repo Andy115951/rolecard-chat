@@ -40,7 +40,7 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 想用同一台设备上的模型，先启动兼容服务，再打开「模型连接 → 本机服务」。默认地址是 Ollama 的 `http://127.0.0.1:11434/v1`。使用 LM Studio 时，可填 `http://127.0.0.1:1234/v1` 或 LM Studio 显示的地址。点「查找模型」或手填模型 ID，再测试并保存。服务开启认证时填写 API Key。连接另一台设备上的服务，请使用它的 HTTPS 地址。 [Ollama 兼容接口](https://docs.ollama.com/api/openai-compatibility#local-server-usage) · [LM Studio 兼容接口](https://lmstudio.ai/docs/developer/openai-compat)
 
-在「模型连接」中选择「测试连接」，可以确认模型是否能返回有效回复并正常结束响应。测试会发送一条短消息，可能消耗供应商额度。测试结果独立于已保存的连接和聊天记录。流式测试没有收到可用回复时，可点「关闭流式并测试」。重测后保存，该模型就会使用整段回复。如果发送后服务明确拒绝流式请求，点提示旁的「改用整段回复」，再点「保存并继续」重试已保存的消息。
+在「模型连接」中选择「测试连接」，可以确认模型是否能返回有效回复并正常结束响应。测试会发送一条短消息，可能消耗供应商额度。测试结果独立于已保存的连接和聊天记录，并显示在保存按钮旁。等待时可以点「停止测试」，然后继续编辑原来的表单。流式测试没有收到可用回复时，可点「关闭流式并测试」。重测后保存，该模型就会使用整段回复。如果发送后服务明确拒绝流式请求，点提示旁的「改用整段回复」，再点「保存并继续」重试已保存的消息。
 
 在「模型连接」中关闭「流式显示回复」，应用会等模型生成完再显示整段回复，适合只支持完整回复的接口。测试连接、聊天、起草和翻译都会沿用所选方式。每个已保存的模型可单独设置，默认开启流式显示。 [OpenAI 聊天接口](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) · [Claude 消息接口](https://platform.claude.com/docs/en/api/messages/create) · [Gemini 生成接口](https://aistudio.google.com/api-reference/generate-content/generate-content)
 

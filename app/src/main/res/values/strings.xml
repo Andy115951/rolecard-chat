@@ -755,6 +755,8 @@
     <string name="connection_stream_replies_hint">Turn off to wait for the complete reply.</string>
     <string name="test_connection">Test connection</string>
     <string name="connection_testing">Testing…</string>
+    <string name="stop_connection_test">Stop test</string>
+    <string name="connection_test_stopped">Connection test stopped.</string>
     <string name="connection_test_hint">Sends a short test message and may use provider credits.</string>
     <string name="connection_test_passed">The model returned a reply.</string>
     <string name="connection_test_full_reply_passed">The model returned a complete reply with streaming off.</string>

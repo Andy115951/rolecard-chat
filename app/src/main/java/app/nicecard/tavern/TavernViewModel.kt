@@ -2475,15 +2475,23 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         if (profile == null) return
         testingConnection = viewModelScope.launch {
             val result = modelClient.testConnection(profile)
-            coroutineContext.ensureActive()
-            mutable.update { it.copy(connectionTest = result) }
+            mutable.update {
+                coroutineContext.ensureActive()
+                it.copy(connectionTest = result)
+            }
         }
     }
 
-    fun resetConnectionTest() {
+    fun stopConnectionTest() {
+        if (ui.value.connectionTest == ConnectionTest.Checking) resetConnectionTest(ConnectionTest.Stopped)
+    }
+
+    fun resetConnectionTest() = resetConnectionTest(null)
+
+    private fun resetConnectionTest(result: ConnectionTest?) {
         testingConnection?.cancel()
         testingConnection = null
-        mutable.update { it.copy(connectionTest = null) }
+        mutable.update { it.copy(connectionTest = result) }
     }
 
     suspend fun listModels(address: String, apiKey: String): ModelCatalog {

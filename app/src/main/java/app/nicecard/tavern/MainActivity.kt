@@ -4624,6 +4624,7 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
     DisposableEffect(tavern) {
         onDispose(tavern::resetConnectionTest)
     }
+    val keyboard = LocalSoftwareKeyboardController.current
     Column(
         Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -4803,27 +4804,9 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                 )
             }
             state.error?.let { InlineError(it) }
-            ConnectionTestResult(
-                result = when {
-                    state.connectionTest == ConnectionTest.Passed && !streamReplies ->
-                        stringResource(R.string.connection_test_full_reply_passed)
-                    else -> state.connectionTest?.takeUnless { checking }?.let { stringResource(it.message()) }
-                },
-                failed = state.connectionTest != ConnectionTest.Passed,
-                enabled = !state.working && !checking,
-                testWithoutStreamingLabel = stringResource(R.string.test_without_streaming),
-                onTestWithoutStreaming = if (state.connectionTest == ConnectionTest.Reply && streamReplies) ({
-                    if (validateModel()) {
-                        streamingOverride = false
-                        modelOptionsOpen = true
-                        tavern.testConnection(address, model, apiKey, streamReplies = false)
-                    }
-                }) else null,
-            )
         }
         ConnectionActions(
-            hint = stringResource(R.string.connection_test_hint),
-            testLabel = stringResource(if (checking) R.string.connection_testing else R.string.test_connection),
+            testLabel = stringResource(if (checking) R.string.stop_connection_test else R.string.test_connection),
             saveLabel = stringResource(when {
                 state.pendingSend?.round != null -> R.string.save_start_replies
                 state.pendingSend?.failedModel != null -> R.string.save_continue_reply
@@ -4831,9 +4814,39 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                 forChat -> R.string.save_chat_connection
                 else -> R.string.save
             }),
-            enabled = !state.working && !checking,
-            onTest = { if (validateModel()) tavern.testConnection(address, model, apiKey, streamReplies) },
+            enabled = !state.working,
+            testing = checking,
+            onTest = {
+                if (validateModel()) {
+                    keyboard?.hide()
+                    tavern.testConnection(address, model, apiKey, streamReplies)
+                }
+            },
+            onStopTest = tavern::stopConnectionTest,
             onSave = save,
+            status = {
+                ConnectionTestResult(
+                    message = when {
+                        state.connectionTest == ConnectionTest.Passed && !streamReplies ->
+                            stringResource(R.string.connection_test_full_reply_passed)
+                        else -> stringResource(state.connectionTest?.message() ?: R.string.connection_test_hint)
+                    },
+                    announce = state.connectionTest != null,
+                    failed = when (state.connectionTest) {
+                        null, ConnectionTest.Checking, ConnectionTest.Stopped, ConnectionTest.Passed -> false
+                        else -> true
+                    },
+                    enabled = !state.working && !checking,
+                    testWithoutStreamingLabel = stringResource(R.string.test_without_streaming),
+                    onTestWithoutStreaming = if (state.connectionTest == ConnectionTest.Reply && streamReplies) ({
+                        if (validateModel()) {
+                            streamingOverride = false
+                            modelOptionsOpen = true
+                            tavern.testConnection(address, model, apiKey, streamReplies = false)
+                        }
+                    }) else null,
+                )
+            },
         )
         if (state.working) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
@@ -4871,6 +4884,7 @@ private fun ModelCatalog.Failure.message(): Int = when (this) {
 
 private fun ConnectionTest.message(): Int = when (this) {
     ConnectionTest.Checking -> R.string.connection_testing
+    ConnectionTest.Stopped -> R.string.connection_test_stopped
     ConnectionTest.Passed -> R.string.connection_test_passed
     ConnectionTest.Invalid -> R.string.error_profile
     ConnectionTest.AccessDenied -> R.string.error_auth

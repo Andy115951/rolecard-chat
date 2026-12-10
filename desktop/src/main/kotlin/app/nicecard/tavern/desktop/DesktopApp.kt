@@ -4125,32 +4125,11 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                     )
                 }
                 state.feedback?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                ConnectionTestResult(
-                    result = when {
-                        state.connectionTest == ConnectionTest.Passed && !streamReplies ->
-                            tr("The model returned a complete reply with streaming off.", "已关闭流式，模型返回了完整回复。")
-                        else -> state.connectionTest?.takeUnless { checking }?.message()
-                    },
-                    failed = state.connectionTest != ConnectionTest.Passed,
-                    enabled = !state.busy && !checking,
-                    testWithoutStreamingLabel = tr("Test without streaming", "关闭流式并测试"),
-                    onTestWithoutStreaming = if (state.connectionTest == ConnectionTest.Reply && streamReplies) ({
-                        if (validateModel()) {
-                            streamingOverride = false
-                            modelOptionsOpen = true
-                            tavern.testConnection(address, model, key, streamReplies = false)
-                        }
-                    }) else null,
-                )
             }
         },
         confirmButton = {
             ConnectionActions(
-                hint = tr(
-                    "Sends a short test message and may use provider credits.",
-                    "会发送一条短测试消息，可能消耗供应商额度。",
-                ),
-                testLabel = if (checking) tr("Testing…", "正在测试…") else tr("Test connection", "测试连接"),
+                testLabel = if (checking) tr("Stop test", "停止测试") else tr("Test connection", "测试连接"),
                 saveLabel = when {
                     state.pending?.round != null -> tr("Save and start replies", "保存并开始回复")
                     state.pending?.failedModel != null -> tr("Save and continue", "保存并继续")
@@ -4158,9 +4137,37 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                     forChat -> tr("Save for this chat", "保存到此会话")
                     else -> tr("Save connection", "保存连接")
                 },
-                enabled = !state.busy && !checking,
+                enabled = !state.busy,
+                testing = checking,
                 onTest = { if (validateModel()) tavern.testConnection(address, model, key, streamReplies) },
+                onStopTest = tavern::stopConnectionTest,
                 onSave = save,
+                status = {
+                    ConnectionTestResult(
+                        message = when {
+                            state.connectionTest == ConnectionTest.Passed && !streamReplies ->
+                                tr("The model returned a complete reply with streaming off.", "已关闭流式，模型返回了完整回复。")
+                            else -> state.connectionTest?.message() ?: tr(
+                                "Sends a short test message and may use provider credits.",
+                                "会发送一条短测试消息，可能消耗供应商额度。",
+                            )
+                        },
+                        announce = state.connectionTest != null,
+                        failed = when (state.connectionTest) {
+                            null, ConnectionTest.Checking, ConnectionTest.Stopped, ConnectionTest.Passed -> false
+                            else -> true
+                        },
+                        enabled = !state.busy && !checking,
+                        testWithoutStreamingLabel = tr("Test without streaming", "关闭流式并测试"),
+                        onTestWithoutStreaming = if (state.connectionTest == ConnectionTest.Reply && streamReplies) ({
+                            if (validateModel()) {
+                                streamingOverride = false
+                                modelOptionsOpen = true
+                                tavern.testConnection(address, model, key, streamReplies = false)
+                            }
+                        }) else null,
+                    )
+                },
                 dismiss = {
                     TextButton(
                         onClick = tavern::cancelConfiguration,
@@ -4220,6 +4227,7 @@ private fun ModelCatalog.Failure.message(): String = when (this) {
 
 private fun ConnectionTest.message(): String = when (this) {
     ConnectionTest.Checking -> tr("Testing…", "正在测试…")
+    ConnectionTest.Stopped -> tr("Connection test stopped.", "已停止连接测试。")
     ConnectionTest.Passed -> tr("The model returned a reply.", "模型已返回回复。")
     ConnectionTest.Invalid -> tr("Check the server address, model ID and authentication.", "请检查服务地址、模型 ID 和认证设置。")
     ConnectionTest.AccessDenied -> tr("Check the API key and model access.", "请检查 API Key 和模型权限。")

@@ -6,16 +6,12 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -25,17 +21,19 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun ConnectionActions(
-    hint: String,
     testLabel: String,
     saveLabel: String,
     enabled: Boolean,
+    testing: Boolean,
     onTest: () -> Unit,
+    onStopTest: () -> Unit,
     onSave: () -> Unit,
+    status: @Composable () -> Unit,
     dismiss: (@Composable () -> Unit)? = null,
 ) {
     val buttonPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        status()
         FlowRow(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
@@ -43,7 +41,7 @@ internal fun ConnectionActions(
         ) {
             dismiss?.invoke()
             OutlinedButton(
-                onClick = onTest,
+                onClick = if (testing) onStopTest else onTest,
                 enabled = enabled,
                 modifier = Modifier.heightIn(min = 48.dp),
                 contentPadding = buttonPadding,
@@ -52,7 +50,7 @@ internal fun ConnectionActions(
             }
             Button(
                 onClick = onSave,
-                enabled = enabled,
+                enabled = enabled && !testing,
                 modifier = Modifier.heightIn(min = 48.dp),
                 contentPadding = buttonPadding,
             ) {
@@ -64,19 +62,19 @@ internal fun ConnectionActions(
 
 @Composable
 internal fun ConnectionTestResult(
-    result: String?,
+    message: String,
+    announce: Boolean,
     failed: Boolean,
     enabled: Boolean,
     testWithoutStreamingLabel: String,
     onTestWithoutStreaming: (() -> Unit)?,
 ) {
-    if (result == null) return
-    val anchor = remember { BringIntoViewRequester() }
-    Column(Modifier.bringIntoViewRequester(anchor)) {
+    Column {
         Text(
-            result,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            message,
+            modifier = if (announce) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (onTestWithoutStreaming != null) TextButton(
             onClick = onTestWithoutStreaming,
@@ -84,5 +82,4 @@ internal fun ConnectionTestResult(
             modifier = Modifier.heightIn(min = 48.dp),
         ) { Text(testWithoutStreamingLabel) }
     }
-    LaunchedEffect(result) { anchor.bringIntoView() }
 }
