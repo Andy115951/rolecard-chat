@@ -111,6 +111,8 @@
     <string name="chat_search_scope_titles">Chat titles</string>
     <string name="chat_search_scope_messages">Message text</string>
     <string name="chat_search_scope_bookmarks">Bookmarked messages</string>
+    <string name="no_chats_with_bookmarks">No bookmarked messages in this view.</string>
+    <string name="bookmarked_picture_message">Picture message</string>
     <string name="jump_to_newest_match">Jump to newest match</string>
     <string name="find_in_chat">Find in chat</string>
     <string name="search_messages">Search messages</string>

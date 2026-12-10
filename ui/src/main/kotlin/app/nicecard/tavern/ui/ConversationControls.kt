@@ -93,6 +93,7 @@ internal fun <Key : Any> rememberChatsWithReadingPositions(
 @Composable
 internal fun ConversationSearchScopePicker(
     scope: ConversationSearchScope,
+    hasQuery: Boolean,
     label: String,
     name: @Composable (ConversationSearchScope) -> String,
     enabled: Boolean,
@@ -100,13 +101,25 @@ internal fun ConversationSearchScopePicker(
 ) {
     val focus = LocalFocusManager.current
     var open by remember { mutableStateOf(false) }
+    val toggleBookmarks = !hasQuery && (scope == ConversationSearchScope.All || scope.bookmarkedOnly)
+    val chipLabel = when {
+        toggleBookmarks -> name(ConversationSearchScope.Bookmarks)
+        scope == ConversationSearchScope.All -> label
+        else -> name(scope)
+    }
     Box {
         FilterChip(
             selected = scope != ConversationSearchScope.All,
             enabled = enabled,
-            onClick = { focus.clearFocus(); open = true },
-            label = { Text(if (scope == ConversationSearchScope.All) label else name(scope)) },
-            modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = label },
+            onClick = {
+                focus.clearFocus()
+                if (toggleBookmarks) choose(if (scope.bookmarkedOnly) ConversationSearchScope.All else ConversationSearchScope.Bookmarks)
+                else open = true
+            },
+            label = { Text(chipLabel) },
+            modifier = Modifier.heightIn(min = 48.dp).semantics {
+                contentDescription = if (toggleBookmarks) chipLabel else label
+            },
         )
         DropdownMenu(expanded = open && enabled, onDismissRequest = { open = false }) {
             for (option in ConversationSearchScope.entries) {

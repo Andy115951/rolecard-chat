@@ -538,7 +538,7 @@ private fun TavernWindow(
     )
     var matchesChatId by remember { mutableStateOf<UUID?>(null) }
     val term = search.trim()
-    val searching = term.isNotEmpty()
+    val searching = term.isNotEmpty() || searchScope.bookmarkedOnly
     val scopedChats = remember(state.sessions, archivedOnly, searching, selectedGroup) {
         conversationSearchCandidates(
             state.sessions, archivedOnly, searching, SessionSummary::isArchived, SessionSummary::isPinned,
@@ -915,8 +915,9 @@ private fun TavernWindow(
                         ConversationSearchField(search, { search = it }, tr("Search chats and messages", "搜索会话和消息"), tr("Clear", "清除"))
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (searching || searchScope != ConversationSearchScope.All) ConversationSearchScopePicker(
+                        ConversationSearchScopePicker(
                             scope = searchScope,
+                            hasQuery = term.isNotEmpty(),
                             label = tr("Search in", "搜索范围"),
                             name = {
                                 when (it) {
@@ -965,6 +966,8 @@ private fun TavernWindow(
                                 readingOnly && conversations.isEmpty() ->
                                     tr("No chats with saved reading positions in this view.", "当前没有保存阅读位置的会话。")
                                 draftsOnly && conversations.isEmpty() -> tr("No chats with drafts in this view.", "当前没有带草稿的会话。")
+                                searchScope.bookmarkedOnly && term.isEmpty() ->
+                                    tr("No bookmarked messages in this view.", "当前没有收藏消息。")
                                 selectedGroup != null && !searching -> tr("No chats for this filter.", "当前分组筛选下没有会话。")
                                 conversations.isNotEmpty() || selectedGroup != null ->
                                     tr("No matching chats. Try another word or phrase.", "没有匹配的会话，试试其他关键词。")
@@ -1016,7 +1019,7 @@ private fun TavernWindow(
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = MaterialTheme.colorScheme.primary,
                                             )
-                                            messageMatch?.let { MessageSearchExcerpt(it) }
+                                            messageMatch?.let { MessageSearchExcerpt(it, emptyExcerpt = tr("Picture message", "图片消息")) }
                                             if (selectedGroup == null) session.chatGroup?.let { group ->
                                                 Text(
                                                     groupLabels.entry(group),
@@ -1048,7 +1051,9 @@ private fun TavernWindow(
                                     onTogglePin = { tavern.setPinned(!session.isPinned, session) },
                                     onToggleArchive = { tavern.setArchived(!session.isArchived, session) },
                                     matchingMessages = messageMatch?.let {
-                                        ConversationMenuAction(tr("View matching messages", "查看匹配消息")) { matchesChatId = session.id }
+                                        val label = if (searchScope.bookmarkedOnly && term.isEmpty()) tr("Bookmarked messages", "已收藏的消息")
+                                        else tr("View matching messages", "查看匹配消息")
+                                        ConversationMenuAction(label) { matchesChatId = session.id }
                                     },
                                 )
                             }
@@ -1122,14 +1127,15 @@ private fun TavernWindow(
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
     matchesChatId?.let { id ->
-        conversations.firstOrNull { it.id == id && term.isNotEmpty() }?.let { session ->
+        conversations.firstOrNull { it.id == id && searching }?.let { session ->
             key(id, term, searchScope) {
                 val you = tr("You", "你")
                 val assistant = tr("Assistant", "助手")
                 ConversationSearchMatchesDialog(
-                    title = tr("View matching messages", "查看匹配消息"),
+                    title = if (term.isEmpty()) tr("Bookmarked messages", "已收藏的消息") else tr("View matching messages", "查看匹配消息"),
                     conversation = sessionTitle(session),
-                    noMatches = tr("No matching messages.", "没有匹配的消息。"),
+                    noMatches = if (term.isEmpty()) tr("No bookmarked messages.", "还没有收藏消息。") else tr("No matching messages.", "没有匹配的消息。"),
+                    emptyExcerpt = tr("Picture message", "图片消息"),
                     error = tr("Couldn’t search this chat.", "无法搜索此会话。"),
                     closeLabel = tr("Close", "关闭"),
                     load = { tavern.findConversationMessageMatches(id, term, searchScope.bookmarkedOnly) },

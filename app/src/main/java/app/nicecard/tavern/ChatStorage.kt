@@ -43,6 +43,8 @@ import java.util.UUID
 
 internal data class SearchMessageRow(val id: Long, val content: String, val role: String, val speakerName: String?)
 
+internal data class ChatBookmarkRow(val conversationId: String, val id: Long, val content: String)
+
 @Entity
 internal data class Conversation(
     @PrimaryKey val id: String,
@@ -294,6 +296,16 @@ internal interface TavernDao {
         ORDER BY id DESC LIMIT :count
     """)
     suspend fun messageSearchPage(id: String, atOrBefore: Long, count: Int, bookmarkedOnly: Boolean): List<SearchMessageRow>
+
+    @Query("""
+        SELECT Message.conversationId, Message.id, Message.content
+        FROM Message
+        JOIN (
+            SELECT MAX(id) AS latestId FROM Message
+            WHERE conversationId IN (:ids) AND bookmarked = 1 GROUP BY conversationId
+        ) AS latest ON Message.id = latest.latestId
+    """)
+    suspend fun latestChatBookmarks(ids: List<String>): List<ChatBookmarkRow>
 
     @Query("SELECT * FROM ReplyVariant WHERE messageId IN (SELECT id FROM Message WHERE conversationId = :id) ORDER BY id")
     suspend fun variants(id: String): List<ReplyVariant>
@@ -722,7 +734,14 @@ internal class ChatStorage(private val context: Context) {
     val dao = db.dao()
 
     suspend fun findConversationMessages(ids: List<String>, term: String, bookmarkedOnly: Boolean = false): Map<String, MessageSearchMatch<Long>> {
-        if (term.isEmpty()) return emptyMap()
+        if (term.isEmpty() && !bookmarkedOnly) return emptyMap()
+        if (term.isEmpty()) return buildMap {
+            for (batch in ids.chunked(500)) {
+                for (bookmark in dao.latestChatBookmarks(batch)) {
+                    put(bookmark.conversationId, bookmarkPreview(bookmark.id, bookmark.content))
+                }
+            }
+        }
         return buildMap {
             for (id in ids) {
                 findConversationMessageMatches(id, term, limit = 1, bookmarkedOnly = bookmarkedOnly).firstOrNull()?.let { put(id, it.match) }
@@ -733,7 +752,7 @@ internal class ChatStorage(private val context: Context) {
     suspend fun findConversationMessageMatches(
         id: String, term: String, limit: Int = Int.MAX_VALUE, bookmarkedOnly: Boolean = false,
     ): List<ConversationMessageHit<Long>> {
-        if (term.isEmpty()) return emptyList()
+        if (term.isEmpty() && !bookmarkedOnly) return emptyList()
         val context = currentCoroutineContext()
         val pageSize = 16
         return buildList {
@@ -742,7 +761,8 @@ internal class ChatStorage(private val context: Context) {
                 context.ensureActive()
                 val page = dao.messageSearchPage(id, atOrBefore, count = pageSize, bookmarkedOnly = bookmarkedOnly)
                 for (message in page) {
-                    val match = matchChatMessage(message.id, message.content, term) ?: continue
+                    val match = if (term.isEmpty()) bookmarkPreview(message.id, message.content)
+                    else matchChatMessage(message.id, message.content, term) ?: continue
                     add(ConversationMessageHit(match, message.role, message.speakerName))
                     if (size == limit) return@buildList
                 }

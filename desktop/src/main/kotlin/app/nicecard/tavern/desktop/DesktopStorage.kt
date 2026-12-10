@@ -172,7 +172,7 @@ internal class DesktopStorage(private val root: Path, keychainService: String = 
     }
 
     suspend fun findConversationMessages(ids: List<UUID>, term: String, bookmarkedOnly: Boolean = false): Map<UUID, MessageSearchMatch<Int>> {
-        if (term.isEmpty()) return emptyMap()
+        if (term.isEmpty() && !bookmarkedOnly) return emptyMap()
         val context = currentCoroutineContext()
         return buildMap {
             for (id in ids) {

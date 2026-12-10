@@ -560,7 +560,7 @@ private fun Tavern(
         if (state.conversations.isNotEmpty() && groupFilter != selectedGroup) groupFilter = selectedGroup
     }
     val term = search.trim()
-    val searching = term.isNotEmpty()
+    val searching = term.isNotEmpty() || searchScope.bookmarkedOnly
     val scopedChats = remember(state.conversations, archivedOnly, searching, selectedGroup) {
         conversationSearchCandidates(
             state.conversations, archivedOnly, searching, Conversation::isArchived, Conversation::isPinned,
@@ -1264,7 +1264,7 @@ private fun HomeScreen(
         state.hasSavedOpeningTemplates
     val fallback = stringResource(R.string.plain_chat)
     val term = search.trim()
-    val searching = term.isNotEmpty()
+    val searching = term.isNotEmpty() || searchScope.bookmarkedOnly
     val messageMatches = results?.getOrNull().orEmpty()
     val matching = remember(conversations, messageMatches, term, searchScope, fallback) {
         conversations.filter { searchScope.matches(it.title.ifBlank { fallback }, term, it.id in messageMatches) }
@@ -1440,8 +1440,9 @@ private fun HomeScreen(
                 }
                 item {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (searching || searchScope != ConversationSearchScope.All) ConversationSearchScopePicker(
+                        ConversationSearchScopePicker(
                             scope = searchScope,
+                            hasQuery = term.isNotEmpty(),
                             label = stringResource(R.string.chat_search_scope),
                             name = {
                                 stringResource(when (it) {
@@ -1483,6 +1484,7 @@ private fun HomeScreen(
                     val emptyText = when {
                         readingOnly && conversations.isEmpty() -> R.string.no_chats_to_resume
                         draftsOnly && conversations.isEmpty() -> R.string.no_chats_with_drafts
+                        searchScope.bookmarkedOnly && term.isEmpty() -> R.string.no_chats_with_bookmarks
                         selectedGroup != null && !searching -> R.string.no_chats_for_group
                         conversations.isNotEmpty() || selectedGroup != null -> R.string.no_matching_chats
                         archivedOnly -> R.string.no_archived_chats
@@ -1535,7 +1537,7 @@ private fun HomeScreen(
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.primary,
                                     )
-                                    messageMatch?.let { MessageSearchExcerpt(it) }
+                                    messageMatch?.let { MessageSearchExcerpt(it, emptyExcerpt = stringResource(R.string.bookmarked_picture_message)) }
                                     if (selectedGroup == null) recent.chatGroup?.let { group ->
                                         Text(
                                             groupLabels.entry(group),
@@ -1566,7 +1568,9 @@ private fun HomeScreen(
                                 onTogglePin = { tavern.setPinned(!recent.isPinned, recent) },
                                 onToggleArchive = { tavern.setArchived(!recent.isArchived, recent) },
                                 matchingMessages = messageMatch?.let {
-                                    ConversationMenuAction(stringResource(R.string.view_conversation_matches)) { matchesChatId = recent.id }
+                                    val label = if (searchScope.bookmarkedOnly && term.isEmpty()) R.string.bookmarked_messages
+                                    else R.string.view_conversation_matches
+                                    ConversationMenuAction(stringResource(label)) { matchesChatId = recent.id }
                                 },
                             )
                         }
@@ -1576,14 +1580,15 @@ private fun HomeScreen(
         }
     }
     matchesChatId?.let { id ->
-        conversations.firstOrNull { it.id == id && term.isNotEmpty() }?.let { chat ->
+        conversations.firstOrNull { it.id == id && searching }?.let { chat ->
             key(id, term, searchScope) {
                 val player = chat.userName.ifBlank { stringResource(R.string.you) }
                 val assistant = stringResource(R.string.assistant)
                 ConversationSearchMatchesDialog(
-                    title = stringResource(R.string.view_conversation_matches),
+                    title = stringResource(if (term.isEmpty()) R.string.bookmarked_messages else R.string.view_conversation_matches),
                     conversation = conversationTitle(chat),
-                    noMatches = stringResource(R.string.no_matching_messages),
+                    noMatches = stringResource(if (term.isEmpty()) R.string.no_bookmarked_messages else R.string.no_matching_messages),
+                    emptyExcerpt = stringResource(R.string.bookmarked_picture_message),
                     error = stringResource(R.string.error_search_chats),
                     closeLabel = stringResource(R.string.close_models),
                     load = { tavern.findConversationMessageMatches(id, term, searchScope.bookmarkedOnly) },

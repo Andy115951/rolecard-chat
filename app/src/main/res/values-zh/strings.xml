@@ -111,6 +111,8 @@
     <string name="chat_search_scope_titles">会话标题</string>
     <string name="chat_search_scope_messages">消息正文</string>
     <string name="chat_search_scope_bookmarks">收藏消息</string>
+    <string name="no_chats_with_bookmarks">当前没有收藏消息。</string>
+    <string name="bookmarked_picture_message">图片消息</string>
     <string name="jump_to_newest_match">跳到最新匹配</string>
     <string name="find_in_chat">查找消息</string>
     <string name="search_messages">关键词</string>

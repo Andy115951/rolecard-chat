@@ -458,6 +458,7 @@ internal fun <Key : Any> ConversationSearchMatchesDialog(
     noMatches: String,
     error: String,
     closeLabel: String,
+    emptyExcerpt: String,
     load: suspend () -> List<ConversationMessageHit<Key>>,
     speaker: (ConversationMessageHit<Key>) -> String,
     select: (Key) -> Unit,
@@ -485,7 +486,7 @@ internal fun <Key : Any> ConversationSearchMatchesDialog(
                     else -> LazyColumn(Modifier.heightIn(max = 320.dp)) {
                         items(matches, key = { it.match.messageIndex }) { hit ->
                             MessageLocationItem(speaker(hit), { select(hit.match.messageIndex) }) {
-                                MessageSearchExcerpt(hit.match, maxLines = 3)
+                                MessageSearchExcerpt(hit.match, maxLines = 3, emptyExcerpt = emptyExcerpt)
                             }
                         }
                     }
@@ -513,10 +514,11 @@ private fun MessageLocationItem(speaker: String, select: () -> Unit, excerpt: @C
 }
 
 @Composable
-internal fun MessageSearchExcerpt(match: MessageSearchMatch<*>, maxLines: Int = 2) {
+internal fun MessageSearchExcerpt(match: MessageSearchMatch<*>, maxLines: Int = 2, emptyExcerpt: String = "") {
     val colors = MaterialTheme.colorScheme
     Text(
         buildAnnotatedString {
+            if (match.before.isBlank() && match.matchedText.isBlank() && match.after.isBlank()) append(emptyExcerpt)
             append(match.before)
             withStyle(SpanStyle(color = colors.onTertiaryContainer, background = colors.tertiaryContainer)) {
                 append(match.matchedText)
@@ -538,11 +540,11 @@ internal fun <I, M> conversationMessageMatches(
     search: suspend (List<I>, String, Boolean) -> Map<I, MessageSearchMatch<M>>,
 ): Result<Map<I, MessageSearchMatch<M>>>? {
     val query = scope.messageQuery(term)
-    if (query.isEmpty() || ids.isEmpty()) return Result.success(emptyMap())
+    if (ids.isEmpty() || (query.isEmpty() && !scope.bookmarkedOnly)) return Result.success(emptyMap())
     val candidates = remember(ids) { ids.toSet() }
     return key(query, scope, candidates) {
         val result by produceState<Result<Map<I, MessageSearchMatch<M>>>?>(null, revision) {
-            delay(200)
+            if (query.isNotEmpty()) delay(200)
             value = try {
                 Result.success(search(ids, query, scope.bookmarkedOnly))
             } catch (failure: Exception) {

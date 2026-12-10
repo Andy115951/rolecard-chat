@@ -406,7 +406,7 @@ object ChatBackups {
     suspend fun findMessages(
         file: File, term: String, limit: Int = Int.MAX_VALUE, bookmarkedOnly: Boolean = false,
     ): List<ConversationMessageHit<Int>> {
-        if (term.isEmpty()) return emptyList()
+        if (term.isEmpty() && !bookmarkedOnly) return emptyList()
         val messages = ZipFile(file).use { readMessages(it.manifest()) }
         val context = currentCoroutineContext()
         return buildList {
@@ -415,7 +415,8 @@ object ChatBackups {
                 val entry = messages.getJSONObject(index)
                 if (bookmarkedOnly && !entry.optBoolean("bookmarked")) continue
                 val turn = readTurn(entry)
-                val match = matchChatMessage(index, turn.content, term) ?: continue
+                val match = if (term.isEmpty()) bookmarkPreview(index, turn.content)
+                else matchChatMessage(index, turn.content, term) ?: continue
                 add(ConversationMessageHit(match, turn.role, turn.speakerName))
                 if (size == limit) break
             }

@@ -26,7 +26,7 @@ enum class ConversationSearchScope {
     fun messageQuery(term: String): String = if (this == Titles) "" else term
 
     fun matches(title: String, term: String, hasMessageMatch: Boolean): Boolean =
-        term.isEmpty() ||
+        (term.isEmpty() && !bookmarkedOnly) ||
             (this != Titles && hasMessageMatch) ||
             ((this == All || this == Titles) && title.contains(term, ignoreCase = true))
 }
@@ -86,6 +86,12 @@ fun <T> matchChatMessage(messageIndex: T, text: String, term: String): MessageSe
         matchedText = text.preview(hit, matchEnd),
         after = text.preview(matchEnd, end) + if (end < text.length) "…" else "",
     )
+}
+
+fun <T> bookmarkPreview(messageIndex: T, text: String): MessageSearchMatch<T> {
+    val end = text.safeBoundary(text.length.coerceAtMost(160))
+    val excerpt = text.preview(0, end) + if (end < text.length) "…" else ""
+    return MessageSearchMatch(messageIndex, before = excerpt, matchedText = "", after = "")
 }
 
 private fun String.safeBoundary(index: Int): Int =
