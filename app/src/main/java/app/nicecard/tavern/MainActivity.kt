@@ -257,6 +257,7 @@ import app.nicecard.tavern.ui.rememberChatMessageMatches
 import app.nicecard.tavern.ui.ConversationActionsMenu
 import app.nicecard.tavern.ui.ConversationMenuAction
 import app.nicecard.tavern.ui.ConversationOverflowMenu
+import app.nicecard.tavern.ui.NewChatActions
 import app.nicecard.tavern.ui.ChatGroupFilter
 import app.nicecard.tavern.ui.ChatGroupLabels
 import app.nicecard.tavern.ui.ChatGroupToolsDialog
@@ -1279,6 +1280,8 @@ private fun HomeScreen(
     var batchArchiveDestination by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val interactive = state.canModifyChats
     val emptyHome = state.conversations.isEmpty()
+    val configuration = LocalConfiguration.current
+    val stackHomeActions = configuration.screenWidthDp < 600 && configuration.fontScale > 1.3f
     val hasLibraryItems = state.hasSavedCharacters || state.savedUserRoles.isNotEmpty() ||
         state.hasSavedGenerationPresets || state.hasSavedWorldBooks || state.savedQuickPhrases.isNotEmpty() ||
         state.hasSavedOpeningTemplates
@@ -1291,22 +1294,25 @@ private fun HomeScreen(
     }
     val filtering = searching || selectedGroup != null || draftsOnly || readingOnly
     val canBatchArchive = results?.isSuccess == true && matching.any { it.isArchived == archivedOnly }
+    val openingActions = buildList {
+        add(ConversationMenuAction(stringResource(R.string.set_up_free_chat)) {
+            tavern.chooseFreeOpeningSettings(null)
+            freeSetupOpen = true
+        })
+        add(ConversationMenuAction(stringResource(R.string.import_card), pickCard))
+        add(ConversationMenuAction(stringResource(R.string.new_group_chat), showNewGroup))
+        add(ConversationMenuAction(stringResource(R.string.create_character), createCharacter))
+        if (state.hasSavedOpeningTemplates) {
+            add(ConversationMenuAction(stringResource(R.string.start_from_opening_template)) { templatesOpen = true })
+        }
+    }
     val moreActions: @Composable () -> Unit = {
         ConversationOverflowMenu(
             description = stringResource(R.string.conversation_list_actions),
             enabled = interactive,
             showLabel = emptyHome,
             actions = buildList {
-                add(ConversationMenuAction(stringResource(R.string.set_up_free_chat)) {
-                    tavern.chooseFreeOpeningSettings(null)
-                    freeSetupOpen = true
-                })
-                add(ConversationMenuAction(stringResource(R.string.new_group_chat), showNewGroup))
-                add(ConversationMenuAction(stringResource(R.string.create_character), createCharacter))
-                if (!emptyHome) {
-                    add(ConversationMenuAction(stringResource(R.string.import_card), pickCard))
-                    add(ConversationMenuAction(stringResource(R.string.import_history), pickHistory))
-                }
+                if (!emptyHome) add(ConversationMenuAction(stringResource(R.string.import_history), pickHistory))
                 openRestoredChats?.let {
                     add(ConversationMenuAction(stringResource(R.string.library_restored_chats), it))
                 }
@@ -1328,38 +1334,48 @@ private fun HomeScreen(
             modifier = Modifier.heightIn(min = 48.dp),
         ) { Text(stringResource(R.string.character_library)) }
     }
-    val startWithTemplate: @Composable (Modifier) -> Unit = { modifier ->
-        if (state.hasSavedOpeningTemplates) {
-            TextButton(
-                onClick = { templatesOpen = true },
-                enabled = interactive,
-                modifier = modifier.heightIn(min = 48.dp),
-            ) { Text(stringResource(R.string.start_from_opening_template)) }
-        }
+    val startChat: @Composable (Modifier) -> Unit = { modifier ->
+        NewChatActions(
+            startLabel = stringResource(R.string.new_chat),
+            optionsLabel = stringResource(R.string.new_chat_options),
+            enabled = interactive,
+            start = tavern::startPlainChat,
+            actions = openingActions,
+            modifier = modifier,
+        )
+    }
+    val modelPicker: @Composable (Modifier) -> Unit = { modifier ->
+        DefaultModelPicker(
+            profiles = state.profiles,
+            settings = stringResource(R.string.model_settings),
+            current = stringResource(R.string.active_connection),
+            defaultLabel = stringResource(R.string.app_default_model),
+            searchLabels = savedModelSearchLabels(),
+            enabled = interactive,
+            connectionName = { connectionName(it) },
+            select = tavern::selectDefaultModel,
+            openSettings = tavern::showConnection,
+            modifier = modifier,
+        )
     }
     Column(Modifier.fillMaxSize()) {
-        Row(
+        Column(
             Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                stringResource(R.string.app_name),
-                style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif),
-                modifier = Modifier.weight(1f),
-            )
-            DefaultModelPicker(
-                profiles = state.profiles,
-                settings = stringResource(R.string.model_settings),
-                current = stringResource(R.string.active_connection),
-                defaultLabel = stringResource(R.string.app_default_model),
-                searchLabels = savedModelSearchLabels(),
-                enabled = interactive,
-                connectionName = { connectionName(it) },
-                select = tavern::selectDefaultModel,
-                openSettings = tavern::showConnection,
-                modifier = Modifier.weight(1.2f, fill = false),
-            )
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif),
+                    modifier = Modifier.weight(1f),
+                )
+                if (!stackHomeActions) modelPicker(Modifier.weight(1.2f, fill = false))
+                if (!emptyHome) moreActions()
+            }
+            if (stackHomeActions) modelPicker(Modifier)
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         LibraryRestoreStatus(state, tavern)
@@ -1402,12 +1418,7 @@ private fun HomeScreen(
                     Modifier.widthIn(max = 320.dp).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Button(
-                        onClick = tavern::startPlainChat,
-                        enabled = interactive,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    ) { Text(stringResource(R.string.new_chat)) }
-                    startWithTemplate(Modifier.fillMaxWidth())
+                    startChat(Modifier.fillMaxWidth())
                     OutlinedButton(
                         onClick = pickCard,
                         enabled = interactive,
@@ -1425,24 +1436,22 @@ private fun HomeScreen(
                 moreActions()
             }
         } else {
-            val compactHeight = LocalConfiguration.current.screenHeightDp.dp < CompactChatHeight
+            val compactHeight = configuration.screenHeightDp.dp < CompactChatHeight
             val actions: @Composable (Modifier) -> Unit = { modifier ->
-                Column(modifier.fillMaxWidth()) {
+                if (stackHomeActions) {
+                    Column(modifier.fillMaxWidth()) {
+                        startChat(Modifier.fillMaxWidth())
+                        characters()
+                    }
+                } else {
                     Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Button(
-                            onClick = tavern::startPlainChat,
-                            enabled = interactive,
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp),
-                        ) { Text(stringResource(R.string.new_chat)) }
+                        startChat(Modifier.weight(1f))
                         characters()
-                        moreActions()
                     }
-                    startWithTemplate(Modifier)
                 }
             }
             if (!compactHeight) actions(Modifier.padding(horizontal = 24.dp).padding(top = 8.dp))

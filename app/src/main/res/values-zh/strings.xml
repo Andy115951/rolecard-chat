@@ -3,6 +3,7 @@
     <string name="empty_title">聊点什么？</string>
     <string name="empty_hint">没有角色卡也可以直接聊天。</string>
     <string name="new_chat">开始聊天</string>
+    <string name="new_chat_options">开聊选项</string>
     <string name="set_up_free_chat">设置自由聊天</string>
     <string name="import_library_card">导入卡片</string>
     <string name="import_card_files">从文件导入</string>

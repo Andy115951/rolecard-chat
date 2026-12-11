@@ -3,17 +3,24 @@ package app.nicecard.tavern.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -68,6 +75,37 @@ internal fun ConversationActionsMenu(
 
 internal data class ConversationMenuAction(val title: String, val select: () -> Unit)
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun NewChatActions(
+    startLabel: String,
+    optionsLabel: String,
+    enabled: Boolean,
+    start: () -> Unit,
+    actions: List<ConversationMenuAction>,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Row(modifier, Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+        Button(
+            onClick = start,
+            enabled = enabled,
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+            shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp, topEnd = 6.dp, bottomEnd = 6.dp),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+        ) { Text(startLabel) }
+        Box {
+            FilledTonalIconButton(
+                onClick = { expanded = true },
+                enabled = enabled,
+                modifier = Modifier.size(48.dp).semantics { contentDescription = optionsLabel },
+                shape = RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 24.dp, bottomEnd = 24.dp),
+            ) { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) }
+            ConversationActionsDropdown(expanded, enabled, actions) { expanded = false }
+        }
+    }
+}
+
 @Composable
 internal fun ConversationOverflowMenu(
     description: String,
@@ -92,18 +130,28 @@ internal fun ConversationOverflowMenu(
                 Text("⋯", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.headlineSmall)
             }
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            actions.forEach { action ->
-                DropdownMenuItem(
-                    text = { Text(action.title) },
-                    enabled = enabled,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    onClick = {
-                        expanded = false
-                        action.select()
-                    },
-                )
-            }
+        ConversationActionsDropdown(expanded, enabled, actions) { expanded = false }
+    }
+}
+
+@Composable
+private fun ConversationActionsDropdown(
+    expanded: Boolean,
+    enabled: Boolean,
+    actions: List<ConversationMenuAction>,
+    dismiss: () -> Unit,
+) {
+    DropdownMenu(expanded = expanded, onDismissRequest = dismiss) {
+        actions.forEach { action ->
+            DropdownMenuItem(
+                text = { Text(action.title) },
+                enabled = enabled,
+                modifier = Modifier.heightIn(min = 48.dp),
+                onClick = {
+                    dismiss()
+                    action.select()
+                },
+            )
         }
     }
 }

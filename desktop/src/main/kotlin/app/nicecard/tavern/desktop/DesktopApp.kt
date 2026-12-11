@@ -270,6 +270,7 @@ import app.nicecard.tavern.ui.CharacterNoteLabels
 import app.nicecard.tavern.ui.ConversationActionsMenu
 import app.nicecard.tavern.ui.ConversationMenuAction
 import app.nicecard.tavern.ui.ConversationOverflowMenu
+import app.nicecard.tavern.ui.NewChatActions
 import app.nicecard.tavern.ui.ChatGroupFilter
 import app.nicecard.tavern.ui.ChatGroupLabels
 import app.nicecard.tavern.ui.ChatGroupToolsDialog
@@ -680,20 +681,23 @@ private fun TavernWindow(
             showNewChat()
         }
     }
-    val listActions = buildList {
+    val openingActions = buildList {
         add(ConversationMenuAction(tr("Set up free chat", "设置自由聊天")) {
             tavern.chooseFreeOpeningSettings(null)
             freeSetupOpen = true
         })
+        add(importCard)
         add(ConversationMenuAction(tr("New group chat", "新建群聊")) {
             tavern.chooseGroupOpeningSettings(null)
             newGroupOpen = true
         })
         add(ConversationMenuAction(tr("Create character", "创建角色")) { showCreateCharacter = true })
-        if (!emptyHome) {
-            add(importCard)
-            add(importHistory)
+        if (state.hasSavedOpeningTemplates) {
+            add(ConversationMenuAction(tr("Start from a template", "从模板开聊")) { templatesOpen = true })
         }
+    }
+    val listActions = buildList {
+        if (!emptyHome) add(importHistory)
         if (restoredChats.isNotEmpty()) add(ConversationMenuAction(restoredChatsTitle) { restoredChatsOpen = true })
         add(ConversationMenuAction(tr("Saved world books", "已保存的世界书")) { savedWorldBooksOpen = true })
         if (!emptyHome || hasLibraryItems) {
@@ -720,7 +724,18 @@ private fun TavernWindow(
                         .fillMaxSize().padding(horizontal = 18.dp, vertical = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(tr("RoleCard Tavern", "罗卡"), style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            tr("RoleCard Tavern", "罗卡"),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif),
+                        )
+                        ConversationOverflowMenu(
+                            description = tr("More chat actions", "更多会话操作"),
+                            enabled = interactive,
+                            actions = listActions,
+                        )
+                    }
                     if (!wide) state.replyChat?.let { chat ->
                         BackgroundReplyButton(
                             backgroundReplyLabel(chat), state.canSwitchChats,
@@ -729,25 +744,22 @@ private fun TavernWindow(
                     }
                     Row(
                         Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Button(
-                            onClick = startChat,
+                        NewChatActions(
+                            startLabel = tr("New chat", "开始聊天"),
+                            optionsLabel = tr("New chat options", "开聊选项"),
                             enabled = interactive,
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp),
-                        ) { Text(tr("New chat", "开始聊天")) }
+                            start = startChat,
+                            actions = openingActions,
+                            modifier = Modifier.weight(1f),
+                        )
                         TextButton(
                             onClick = { characterLibraryOpen = true },
                             enabled = interactive,
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) { Text(tr("Characters", "角色库")) }
-                        ConversationOverflowMenu(
-                            description = tr("More chat actions", "更多会话操作"),
-                            enabled = interactive,
-                            actions = listActions,
-                        )
                         if (characterLibraryOpen) CharacterLibraryPicker(
                             labels = CharacterLibraryLabels(
                                 title = tr("Characters", "角色库"),
@@ -891,13 +903,6 @@ private fun TavernWindow(
                             },
                             close = { characterLibraryOpen = false },
                         )
-                    }
-                    if (state.hasSavedOpeningTemplates) {
-                        TextButton(
-                            onClick = { templatesOpen = true },
-                            enabled = interactive,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) { Text(tr("Start from a template", "从模板开聊")) }
                     }
                     if (emptyHome) {
                         OutlinedButton(
