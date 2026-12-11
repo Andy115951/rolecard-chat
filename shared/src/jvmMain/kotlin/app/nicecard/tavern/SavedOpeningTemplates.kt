@@ -14,19 +14,29 @@ data class OpeningTemplateSummary(val id: UUID, val name: String)
 data class OpeningTemplate(
     val setup: ChatBackup,
     val modelOverride: String?,
-    val defaultOpening: GroupOpeningSelection? = null,
+    val defaultOpening: OpeningTemplateGreeting? = null,
 ) {
     fun launchModel(profiles: ConnectionProfiles, requested: OpeningTemplateLaunchModel?): OpeningTemplateLaunchModel? {
         val selected = requested ?: OpeningTemplateLaunchModel(modelOverride)
         return selected.takeIf { it.modelOverride == null || profiles.forChat(it.modelOverride) != null }
     }
 
-    fun launchSetup(choices: OpeningTemplateChoices): ChatBackup {
-        val opening = if (choices.opening == null) defaultOpening else choices.opening.selection
-        return setup.withOpeningSettings(choices.settings, defaultBook = null)
-            .withUserRole(choices.roleOverride).withTemplateGroupOpening(opening)
+    fun launchSetup(
+        choices: OpeningTemplateChoices,
+        card: CharacterCard? = setup.originalCard?.let(CharacterCards::read),
+    ): OpeningTemplateLaunch {
+        val opening = choices.opening ?: defaultOpening
+        val prepared = setup.withOpeningSettings(choices.settings, defaultBook = null).withUserRole(choices.roleOverride)
+        if (card == null) return OpeningTemplateLaunch(prepared.withTemplateGroupOpening(opening?.selection))
+        if (opening == null || !prepared.matchesSoloOpening(card, opening)) {
+            return OpeningTemplateLaunch(prepared, chooseSoloOpening = true)
+        }
+        val role = UserRole(prepared.userName, prepared.userPersona)
+        return OpeningTemplateLaunch(prepared.withOpening(card, opening.selection?.index, role))
     }
 }
+
+data class OpeningTemplateLaunch(val setup: ChatBackup, val chooseSoloOpening: Boolean = false)
 
 data class OpeningTemplateLaunchModel(val modelOverride: String?)
 
@@ -44,9 +54,25 @@ data class OpeningTemplateDetails(
     val characters: List<String>,
     val playerRole: UserRole,
     val settings: OpeningChatSettings,
-    val groupOpenings: List<GroupOpeningSpeaker> = emptyList(),
-    val defaultOpening: GroupOpeningSelection? = null,
+    val openings: List<GroupOpeningSpeaker>,
+    val solo: Boolean,
+    val defaultOpening: OpeningTemplateGreeting?,
 )
+
+private fun ChatBackup.matchesSoloOpening(card: CharacterCard, opening: OpeningTemplateGreeting): Boolean {
+    val selection = opening.selection ?: return true
+    return selection.index in card.greetings.indices && selection.cardContentId == characterCardId(requireNotNull(originalCard))
+}
+
+private fun ChatBackup.templateOpenings(card: CharacterCard?, snapshots: List<ReplyCharacterCard>): List<GroupOpeningSpeaker> {
+    if (card == null) return templateGroupOpenings(snapshots)
+    val id = characterCardId(requireNotNull(originalCard))
+    val greetings = card.greetings.mapIndexed { index, greeting ->
+        val text = card.renderOpening(greeting, userName, userPersona, promptOverrides.scenario)
+        GroupOpeningPreview(GroupOpeningSelection(id, index), text, groupOnly = false)
+    }
+    return if (greetings.isEmpty()) emptyList() else listOf(GroupOpeningSpeaker(card.name, card.chatName, greetings))
+}
 
 class SavedOpeningTemplates(
     private val directory: Path,
@@ -78,7 +104,11 @@ class SavedOpeningTemplates(
         val target = existingPath(id)
         val current = open(target).use(::readOpeningTemplate)
         val updated = setup.freshSetup().copy(title = current.setup.title)
-        val opening = current.defaultOpening?.takeIf { updated.withTemplateGroupOpening(it).turns.isNotEmpty() }
+        val card = updated.originalCard?.let(CharacterCards::read)
+        val opening = current.defaultOpening?.takeIf { choice ->
+            if (card != null) updated.matchesSoloOpening(card, choice)
+            else choice.selection == null || updated.withTemplateGroupOpening(choice.selection).turns.isNotEmpty()
+        }
         replace(target, OpeningTemplate(updated, modelOverride, opening))
     }
 
@@ -90,7 +120,7 @@ class SavedOpeningTemplates(
         val current = open(target).use(::readOpeningTemplate)
         val setup = current.setup.withUserRole(role).withOpeningSettings(settings, defaultBook = null)
         val model = if (settings == null) current.modelOverride else settings.modelOverride
-        val opening = if (greeting == null) current.defaultOpening else greeting.selection
+        val opening = greeting ?: current.defaultOpening
         replace(target, OpeningTemplate(setup, model, opening))
     }
 
@@ -109,7 +139,8 @@ class SavedOpeningTemplates(
             characters = names,
             playerRole = UserRole(setup.userName, setup.userPersona),
             settings = OpeningChatSettings(template.modelOverride, setup.generationSettings, setup.openingWorldBooks(null)),
-            groupOpenings = setup.withUserRole(roleOverride).templateGroupOpenings(snapshots),
+            openings = setup.withUserRole(roleOverride).templateOpenings(card, snapshots),
+            solo = card != null,
             defaultOpening = template.defaultOpening,
         )
     }

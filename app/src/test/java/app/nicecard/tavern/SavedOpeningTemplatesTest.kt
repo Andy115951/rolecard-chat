@@ -2,6 +2,7 @@ package app.nicecard.tavern
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -222,22 +223,22 @@ class SavedOpeningTemplatesTest {
         val store = SavedOpeningTemplates(folder.root.toPath().resolve("opening-templates"))
         store.save("Fictional harbor", setup, null)
         val id = store.list().single().id
-        assertTrue(store.read(id).launchSetup(OpeningTemplateChoices()).turns.isEmpty())
+        assertTrue(store.read(id).launchSetup(OpeningTemplateChoices()).setup.turns.isEmpty())
 
-        val opening = store.details(id).groupOpenings.single { it.speakerName == "Iona" }.openings.single().selection
+        val opening = store.details(id).openings.single { it.speakerName == "Iona" }.openings.single().selection
         store.editSetup(id, null, null, OpeningTemplateGreeting(opening))
         store.editSetup(id, UserRole("Mariner"), null)
         val saved = store.read(id)
         assertTrue(saved.setup.turns.isEmpty())
-        assertEquals(opening, store.details(id).defaultOpening)
-        assertEquals("Welcome, Mariner.", saved.launchSetup(OpeningTemplateChoices()).turns.single().content)
-        val temporary = saved.launchSetup(OpeningTemplateChoices(roleOverride = UserRole("Visitor")))
+        assertEquals(OpeningTemplateGreeting(opening), store.details(id).defaultOpening)
+        assertEquals("Welcome, Mariner.", saved.launchSetup(OpeningTemplateChoices()).setup.turns.single().content)
+        val temporary = saved.launchSetup(OpeningTemplateChoices(roleOverride = UserRole("Visitor"))).setup
         assertEquals("Welcome, Visitor.", temporary.turns.single().content)
         assertEquals(keeper.id, temporary.turns.single().replyCharacterId)
         assertEquals(navigator.id, temporary.preferredReplyCharacterId)
         assertEquals(setup.replyRoundOrder, temporary.replyRoundOrder)
-        assertTrue(saved.launchSetup(OpeningTemplateChoices(opening = OpeningTemplateGreeting(null))).turns.isEmpty())
-        assertEquals(opening, store.read(id).defaultOpening)
+        assertTrue(saved.launchSetup(OpeningTemplateChoices(opening = OpeningTemplateGreeting(null))).setup.turns.isEmpty())
+        assertEquals(OpeningTemplateGreeting(opening), store.read(id).defaultOpening)
 
         val library = ByteArrayOutputStream()
         ChatLibrary.write(library, emptyList(), openingTemplateIds = listOf(id), openingTemplateAt = store::read) {
@@ -248,13 +249,52 @@ class SavedOpeningTemplatesTest {
             assertEquals(id, restoredId)
             restored = template
         }) { _, _, _ -> error("No conversations expected") }
-        assertEquals(opening, requireNotNull(restored).defaultOpening)
-        assertEquals("Welcome, Mariner.", requireNotNull(restored).launchSetup(OpeningTemplateChoices()).turns.single().content)
+        assertEquals(OpeningTemplateGreeting(opening), requireNotNull(restored).defaultOpening)
+        assertEquals("Welcome, Mariner.", requireNotNull(restored).launchSetup(OpeningTemplateChoices()).setup.turns.single().content)
 
         store.update(id, setup, null)
-        assertEquals(opening, store.read(id).defaultOpening)
+        assertEquals(OpeningTemplateGreeting(opening), store.read(id).defaultOpening)
         store.editSetup(id, null, null, OpeningTemplateGreeting(null))
+        assertEquals(OpeningTemplateGreeting(null), store.read(id).defaultOpening)
+    }
+
+    @Test
+    fun remembersAnExplicitSoloGreetingOrPlayerOpeningAcrossABackup() = runBlocking {
+        val card = CharacterCards.create(
+            CharacterDetails("Fictional keeper", "Keeps an imaginary harbor.", "The dock is quiet."),
+            listOf("Welcome to the fictional harbor, {{user}}."),
+        )
+        val source = ChatBackup(card, emptyList(), userName = "Traveler")
+        val store = SavedOpeningTemplates(folder.root.toPath().resolve("opening-templates"))
+        store.save("Fictional solo harbor", source, null)
+        val id = store.list().single().id
+        assertTrue(store.read(id).launchSetup(OpeningTemplateChoices()).chooseSoloOpening)
+
+        val opening = store.details(id).openings.single().openings[1]
+        assertEquals("Welcome to the fictional harbor, Traveler.", opening.text)
+        store.editSetup(id, null, null, OpeningTemplateGreeting(opening.selection))
+        val alternate = store.read(id).launchSetup(OpeningTemplateChoices(roleOverride = UserRole("Visitor")))
+        assertFalse(alternate.chooseSoloOpening)
+        assertEquals("Welcome to the fictional harbor, Visitor.", alternate.setup.turns.single().content)
+
+        store.update(id, source.copy(originalCard = CharacterCards.create("Fictional archivist", "Keeps an imaginary archive.", "Come in.")), null)
         assertNull(store.read(id).defaultOpening)
+        assertTrue(store.read(id).launchSetup(OpeningTemplateChoices()).chooseSoloOpening)
+
+        store.editSetup(id, null, null, OpeningTemplateGreeting(null))
+        val library = ByteArrayOutputStream()
+        ChatLibrary.write(library, emptyList(), openingTemplateIds = listOf(id), openingTemplateAt = store::read) {
+            error("No conversations expected")
+        }
+        var restored: OpeningTemplate? = null
+        ChatLibrary.read(library.toByteArray().inputStream(), restoreTemplate = { _, template ->
+            restored = template
+        }) { _, _, _ -> error("No conversations expected") }
+        assertEquals(OpeningTemplateGreeting(null), requireNotNull(restored).defaultOpening)
+        val blank = requireNotNull(restored).launchSetup(OpeningTemplateChoices())
+        assertFalse(blank.chooseSoloOpening)
+        assertTrue(blank.setup.turns.isEmpty())
+        assertEquals("Traveler", blank.setup.userName)
     }
 
     @Test

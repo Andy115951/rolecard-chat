@@ -314,6 +314,8 @@ Open **Choose model** in the template preview to select a model for this chat. I
 
 In a group template, open **View setup → Choose an opening** to preview greetings from the saved cast, including group-only greetings. Apply an opening and start the chat to keep the speaker’s name on that first message. The template’s default speaker and reply order still apply. To use a greeting every time, open **Edit setup → Default opening** and save it for the template. In **View setup**, choose a different greeting or **I’ll write the first message** for one chat. A template without a default opens an empty group chat.
 
+For a single-character template, choose a greeting or **I’ll write the first message** in **Edit setup → Default opening**, then save. The template opens directly with that choice the next time you use it. **View setup → Choose an opening** applies a different choice to one chat.
+
 Use **Edit setup** from the template’s menu to update its saved role, world books, generation settings, or model. Choose **Save** to use the changes the next time you start a chat with that template.
 
 To replace the whole template with a chat’s setup, open **Save as opening template → Update an existing template** from that chat. Select the template and confirm **Replace setup**.

@@ -409,12 +409,13 @@ private fun OpeningTemplatePreview(
     val info = result?.getOrNull()
     var startAttempted by remember(template.id) { mutableStateOf(false) }
     var choosingOpening by rememberSaveable(template.id.toString()) { mutableStateOf(false) }
-    val openings = info?.groupOpenings.orEmpty()
-    val opening = if (openingOverride == null) info?.defaultOpening else openingOverride.selection
-    val openingSpeaker = openings.firstOrNull { speaker -> speaker.openings.any { it.selection == opening } }
-    val selectedOpening = opening.takeIf { openingSpeaker != null }
+    val openings = info?.openings.orEmpty()
+    val opening = openingOverride ?: info?.defaultOpening
+    val selection = opening?.selection
+    val openingSpeaker = openings.firstOrNull { speaker -> speaker.openings.any { it.selection == selection } }
+    val selectedOpening = selection.takeIf { openingSpeaker != null }
     val choices = OpeningTemplateChoices(opening = openingOverride, roleOverride = roleOverride, settings = settingsOverride)
-    val changedGreeting = openingOverride?.takeUnless { it.selection == info?.defaultOpening }
+    val changedGreeting = openingOverride?.takeUnless { it == info?.defaultOpening }
     if (choosingOpening && openings.isNotEmpty()) {
         GroupOpeningDialog(
             initial = selectedOpening,
@@ -457,9 +458,17 @@ private fun OpeningTemplatePreview(
                     else TemplateDetail(labels.characters, info.characters)
                     if (openings.isNotEmpty()) {
                         TextButton(onClick = { choosingOpening = true }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
-                            val speaker = openingSpeaker?.speakerName
-                            Text(if (editing) listOfNotNull(labels.defaultOpening, speaker).joinToString(" · ")
-                                else speaker?.let(groupOpeningLabels.chosen) ?: groupOpeningLabels.choose)
+                            val choice = when {
+                                opening != null && selection == null -> groupOpeningLabels.withoutOpening
+                                selectedOpening != null && info.solo -> groupOpeningLabels.opening(selectedOpening.index + 1)
+                                else -> openingSpeaker?.speakerName
+                            }
+                            Text(when {
+                                editing -> listOfNotNull(labels.defaultOpening, choice).joinToString(" · ")
+                                choice == null -> groupOpeningLabels.choose
+                                info.solo || selectedOpening == null -> choice
+                                else -> groupOpeningLabels.chosen(choice)
+                            })
                         }
                     }
                     val role = roleOverride ?: info.playerRole

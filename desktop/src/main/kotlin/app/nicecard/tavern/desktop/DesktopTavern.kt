@@ -935,10 +935,9 @@ internal class DesktopTavern(
             onModelUnavailable()
             return@work
         }
-        val setup = withContext(Dispatchers.IO) {
-            template.launchSetup(choices)
-        }
-        openFreshSetup(setup, card, model.modelOverride)
+        val launch = withContext(Dispatchers.IO) { template.launchSetup(choices, card) }
+        if (launch.chooseSoloOpening) openFreshSetup(launch.setup, card, model.modelOverride)
+        else openNew(withContext(Dispatchers.IO) { storage.create(launch.setup, modelOverride = model.modelOverride) })
         onOpened()
     }
 

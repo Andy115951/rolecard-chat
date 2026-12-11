@@ -751,10 +751,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             onModelUnavailable()
             return@work
         }
-        val setup = withContext(Dispatchers.IO) {
-            template.launchSetup(choices)
-        }
-        openFreshSetup(setup, card, model.modelOverride)
+        val launch = withContext(Dispatchers.IO) { template.launchSetup(choices, card) }
+        if (launch.chooseSoloOpening) openFreshSetup(launch.setup, card, model.modelOverride)
+        else openCreatedChat(launch.setup, card, model.modelOverride)
         onOpened()
     }
 

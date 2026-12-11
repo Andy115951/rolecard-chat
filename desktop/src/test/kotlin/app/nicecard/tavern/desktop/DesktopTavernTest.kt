@@ -4643,12 +4643,12 @@ class DesktopTavernTest {
                 requireNotNull(tavern.saveOpeningTemplate("Fictional observatory")).join()
                 val template = tavern.listOpeningTemplates().single()
                 val details = tavern.readOpeningTemplateDetails(template.id)
-                val templateOpening = details.groupOpenings.single { it.speakerName == "Night Guide" }
+                val templateOpening = details.openings.single { it.speakerName == "Night Guide" }
                     .openings.single { it.groupOnly }
                 assertEquals(opening.text, templateOpening.text)
                 val roleOverride = UserRole("Sable", "A fictional navigator.")
                 val alternateDetails = tavern.readOpeningTemplateDetails(template.id, roleOverride)
-                val alternateOpening = alternateDetails.groupOpenings.single { it.speakerName == "Night Guide" }
+                val alternateOpening = alternateDetails.openings.single { it.speakerName == "Night Guide" }
                     .openings.single { it.groupOnly }
                 assertEquals(details.playerRole, alternateDetails.playerRole)
                 assertEquals(templateOpening.selection, alternateOpening.selection)
@@ -4684,7 +4684,7 @@ class DesktopTavernTest {
                 assertTrue(clonedGroup.backup.additionalWorldBooks.isEmpty())
                 val savedTemplate = reopenedTavern.readOpeningTemplateDetails(template.id)
                 assertEquals(details.playerRole, savedTemplate.playerRole)
-                assertEquals(details.groupOpenings, savedTemplate.groupOpenings)
+                assertEquals(details.openings, savedTemplate.openings)
                 assertEquals(details.settings.modelOverride, savedTemplate.settings.modelOverride)
                 assertEquals(preset.settings, savedTemplate.settings.generation)
                 assertEquals(listOf("Sky atlas", "Observatory guide"), savedTemplate.settings.books.map(OpeningWorldBook::name))
@@ -4700,7 +4700,7 @@ class DesktopTavernTest {
                 val updatedSetup = reopenedTavern.readOpeningTemplateDetails(template.id)
                 assertEquals(roleOverride, updatedSetup.playerRole)
                 assertEquals(connection.storageKey, updatedSetup.settings.modelOverride)
-                val updatedOpening = updatedSetup.groupOpenings.single { it.speakerName == "Night Guide" }
+                val updatedOpening = updatedSetup.openings.single { it.speakerName == "Night Guide" }
                     .openings.single { it.groupOnly }
                 assertEquals(storedOpening.turns.first().content.replace("Mira", "Sable"), updatedOpening.text)
                 assertEquals(clonedGroup.backup.turns, store.open(started.summary.id).backup.turns)

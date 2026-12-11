@@ -366,7 +366,7 @@ object ChatBackups {
 
     fun write(destination: OutputStream, backup: ChatBackup) = writeTemplateSetup(destination, backup, null)
 
-    internal fun writeTemplateSetup(destination: OutputStream, backup: ChatBackup, opening: GroupOpeningSelection?) {
+    internal fun writeTemplateSetup(destination: OutputStream, backup: ChatBackup, opening: OpeningTemplateGreeting?) {
         val card = backup.originalCard
         require(card == null || card.size <= CharacterCards.MAX_FILE_BYTES)
         val filename = cardFilename(card)
@@ -478,7 +478,7 @@ object ChatBackups {
         card?.let { "card.${CharacterCards.format(it).extension}" }
 
     private fun encodeManifest(
-        backup: ChatBackup, filename: String?, templateOpening: GroupOpeningSelection? = null,
+        backup: ChatBackup, filename: String?, templateOpening: OpeningTemplateGreeting? = null,
     ): ByteArray {
         require(backup.memory.length <= MAX_CONVERSATION_MEMORY_LENGTH)
         require(backup.userPersona.length <= MAX_USER_PERSONA_LENGTH)
@@ -567,7 +567,9 @@ object ChatBackups {
             .put("messages", turns)
             .apply {
                 templateOpening?.let {
-                    put(TEMPLATE_OPENING, JSONObject().put("speaker", it.cardContentId).put("index", it.index))
+                    val selection = it.selection
+                    put(TEMPLATE_OPENING, if (selection == null) JSONObject.NULL else JSONObject()
+                        .put("speaker", selection.cardContentId).put("index", selection.index))
                 }
                 backup.preferredReplyCharacterId?.let { put("preferredReplyCharacterId", it) }
                 if (backup.savedReplyCharacterIds.isNotEmpty()) {
@@ -607,13 +609,17 @@ object ChatBackups {
 
     fun read(source: InputStream): ChatBackup = read(source) {}
 
-    internal fun readTemplateSetup(source: InputStream): Pair<ChatBackup, GroupOpeningSelection?> {
-        var opening: GroupOpeningSelection? = null
+    internal fun readTemplateSetup(source: InputStream): Pair<ChatBackup, OpeningTemplateGreeting?> {
+        var opening: OpeningTemplateGreeting? = null
         val setup = read(source) { manifest ->
-            manifest.optJSONObject(TEMPLATE_OPENING)?.let { saved ->
+            if (manifest.has(TEMPLATE_OPENING) && manifest.isNull(TEMPLATE_OPENING)) {
+                opening = OpeningTemplateGreeting(null)
+            } else manifest.optJSONObject(TEMPLATE_OPENING)?.let { saved ->
                 val speaker = (saved.opt("speaker") as? String)?.takeIf(replyCharacterIdPattern::matches)
                 val index = (saved.opt("index") as? Int)?.takeIf { it >= 0 }
-                if (speaker != null && index != null) opening = GroupOpeningSelection(speaker, index)
+                if (speaker != null && index != null) {
+                    opening = OpeningTemplateGreeting(GroupOpeningSelection(speaker, index))
+                }
             }
         }
         return setup to opening
