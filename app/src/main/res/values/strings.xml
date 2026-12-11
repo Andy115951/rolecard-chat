@@ -714,6 +714,7 @@
     <string name="error_end_reply_round">Couldn’t end this round.</string>
     <string name="reply_round_start">Start round (%1$d)</string>
     <string name="reply_round_clear">Clear selection</string>
+    <string name="reply_round_selected_outside_results">Selected speakers outside these results · %1$d</string>
     <string name="reply_in_saved_order">Reply in saved order</string>
     <string name="send_in_saved_order">Send and reply in saved order</string>
     <string name="reply_round_save_order">Save order</string>

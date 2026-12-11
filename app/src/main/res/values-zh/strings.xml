@@ -710,6 +710,7 @@
     <string name="error_end_reply_round">无法结束本轮发言。</string>
     <string name="reply_round_start">开始发言（%1$d）</string>
     <string name="reply_round_clear">清空选择</string>
+    <string name="reply_round_selected_outside_results">当前结果之外的已选角色 · %1$d</string>
     <string name="reply_in_saved_order">按已保存顺序回复</string>
     <string name="send_in_saved_order">发送并按已保存顺序回复</string>
     <string name="reply_round_save_order">保存顺序</string>

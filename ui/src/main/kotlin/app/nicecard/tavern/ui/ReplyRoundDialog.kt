@@ -10,7 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BasicAlertDialog
@@ -26,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -56,6 +58,10 @@ internal data class ReplyRoundLabels(
     val save: String,
     val removeSaved: String,
     val noMessage: String,
+    val search: String,
+    val clearSearch: String,
+    val noMatches: String,
+    val selectedOutsideResults: (Int) -> String,
     val moveEarlier: (String) -> String,
     val moveLater: (String) -> String,
 )
@@ -138,8 +144,24 @@ internal fun ReplyRoundDialog(
     val saved = initialOrder.filter { it in available }.takeIf { it.size >= 2 }.orEmpty()
     var selectedKeys by rememberSaveable { mutableStateOf(ArrayList(saved)) }
     var keepDraft by rememberSaveable { mutableStateOf(false) }
+    var search by rememberSaveable { mutableStateOf("") }
+    val showSearch = speakers.size >= 5 || search.isNotEmpty()
+    val term = search.trim()
+    val matching = remember(speakers, term) {
+        speakers.filter { speaker ->
+            speaker.displayName.contains(term, ignoreCase = true) ||
+                speaker.name.contains(term, ignoreCase = true) ||
+                speaker.card.name.contains(term, ignoreCase = true) ||
+                speaker.card.tags.any { it.contains(term, ignoreCase = true) }
+        }
+    }
     val selected = selectedKeys.filter { it in available }
-    val displayed = selected.map(available::getValue) + speakers.filter { it.key !in selected }
+    val matchingKeys = matching.mapTo(mutableSetOf(), ReplyRoundSpeaker::key)
+    val visibleSelected = selected.filter { it in matchingKeys }
+    val displayed = visibleSelected.map(available::getValue) + matching.filter { it.key !in selected }
+    val selectedOutsideResults = selected.size - visibleSelected.size
+    val canReorder = !busy && selectedOutsideResults == 0
+    val listState = key(term) { rememberLazyListState() }
     val canSave = selected != saved && (selected.isEmpty() || selected.size >= 2)
     fun move(from: Int, to: Int) {
         selectedKeys = ArrayList(selected).apply { add(to, removeAt(from)) }
@@ -156,7 +178,13 @@ internal fun ReplyRoundDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(labels.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 360.dp)) {
+                if (showSearch) ConversationSearchField(
+                    search, { search = it }, labels.search, labels.clearSearch, enabled = !busy,
+                )
+                LazyColumn(
+                    Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 360.dp),
+                    state = listState,
+                ) {
                     item {
                         Text(labels.instructions, style = MaterialTheme.typography.bodyMedium)
                         if (!canStart) Text(
@@ -179,8 +207,17 @@ internal fun ReplyRoundDialog(
                             }
                         }
                     }
-                    itemsIndexed(displayed, key = { _, speaker -> speaker.key }) { index, speaker ->
-                        val checked = index < selected.size
+                    if (selectedOutsideResults > 0) item {
+                        Text(
+                            labels.selectedOutsideResults(selectedOutsideResults),
+                            Modifier.padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    items(displayed, key = ReplyRoundSpeaker::key) { speaker ->
+                        val index = selected.indexOf(speaker.key)
+                        val checked = index >= 0
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Row(
                                 Modifier.weight(1f).heightIn(min = 48.dp)
@@ -216,14 +253,21 @@ internal fun ReplyRoundDialog(
                                 }
                             }
                             if (checked) {
-                                MoveSpeakerButton("↑", labels.moveEarlier(speaker.displayName), !busy && index > 0) {
+                                MoveSpeakerButton("↑", labels.moveEarlier(speaker.displayName), canReorder && index > 0) {
                                     move(index, index - 1)
                                 }
-                                MoveSpeakerButton("↓", labels.moveLater(speaker.displayName), !busy && index < selected.lastIndex) {
+                                MoveSpeakerButton("↓", labels.moveLater(speaker.displayName), canReorder && index < selected.lastIndex) {
                                     move(index, index + 1)
                                 }
                             }
                         }
+                    }
+                    if (term.isNotEmpty() && matching.isEmpty()) item {
+                        Text(
+                            labels.noMatches,
+                            Modifier.padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     if (selected.isNotEmpty()) item {
                         TextButton(
