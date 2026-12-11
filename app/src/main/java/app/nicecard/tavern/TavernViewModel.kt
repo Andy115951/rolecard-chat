@@ -1368,6 +1368,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         storage.findConversationMessages(ids, term, bookmarkedOnly)
     }
 
+    suspend fun readingPositionExcerpt(id: String): String? = withContext(Dispatchers.IO) {
+        val position = storage.loadReadingPosition(id) ?: return@withContext null
+        val message = storage.dao.readingMessage(id, position.messageKey) ?: return@withContext null
+        readingMessageExcerpt(message.content, message.hasImage)
+    }
+
     suspend fun chatsWithReadingPositions(ids: Set<String>): Set<String> = withContext(Dispatchers.IO) {
         ids.filterTo(mutableSetOf()) { id -> storage.loadReadingPosition(id) != null }
     }

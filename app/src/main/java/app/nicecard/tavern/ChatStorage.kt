@@ -41,6 +41,8 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.UUID
 
+internal data class ReadingMessageRow(val content: String, val hasImage: Boolean)
+
 internal data class SearchMessageRow(val id: Long, val content: String, val role: String, val speakerName: String?)
 
 internal data class ChatBookmarkRow(val conversationId: String, val id: Long, val content: String)
@@ -315,6 +317,12 @@ internal interface TavernDao {
 
     @Query("SELECT * FROM Message WHERE conversationId = :id AND id = :messageId")
     suspend fun message(id: String, messageId: Long): Message?
+
+    @Query("""
+        SELECT content, image IS NOT NULL OR extraImages IS NOT NULL AS hasImage
+        FROM Message WHERE conversationId = :id AND id = :messageId
+    """)
+    suspend fun readingMessage(id: String, messageId: Long): ReadingMessageRow?
 
     @Query("DELETE FROM ReplyVariant WHERE messageId = :messageId AND (content = :content OR :clearAll)")
     suspend fun deleteReplyVariant(messageId: Long, content: String, clearAll: Boolean): Int

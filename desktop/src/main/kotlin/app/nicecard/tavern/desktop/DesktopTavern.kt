@@ -128,6 +128,7 @@ import app.nicecard.tavern.extendReply
 import app.nicecard.tavern.withReplyPreview
 import app.nicecard.tavern.readBounded
 import app.nicecard.tavern.readingMessageAfterDeletion
+import app.nicecard.tavern.readingMessageExcerpt
 import app.nicecard.tavern.freezeAssistantSpeakers
 import app.nicecard.tavern.withPreferredReplyCharacter
 import app.nicecard.tavern.withReplyVersion
@@ -348,6 +349,7 @@ internal class DesktopTavern(
     private var replySaveFailed = false
     private var preparingToClose = false
     private var testingConnection: Job? = null
+    private val readingPreviewDispatcher = Dispatchers.IO.limitedParallelism(2)
     private var readingPositionWrite: Job? = null
 
     init {
@@ -486,6 +488,17 @@ internal class DesktopTavern(
 
     suspend fun findConversationMessages(ids: List<UUID>, term: String, bookmarkedOnly: Boolean = false) = withContext(Dispatchers.IO) {
         storage.findConversationMessages(ids, term, bookmarkedOnly)
+    }
+
+    suspend fun readingPositionExcerpt(id: UUID): String? {
+        val chat = state.value.active?.takeIf { it.summary.id == id }
+        if (chat != null) {
+            val position = chat.validReadingPosition ?: return null
+            val message = chat.backup.turns[position.messageKey.toInt()]
+            return readingMessageExcerpt(message.content, message.images.isNotEmpty())
+        }
+        readingPositionWrite?.join()
+        return withContext(readingPreviewDispatcher) { storage.readingPositionExcerpt(id) }
     }
 
     suspend fun chatsWithReadingPositions(ids: Set<UUID>): Set<UUID> {

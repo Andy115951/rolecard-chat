@@ -260,6 +260,7 @@ import app.nicecard.tavern.ui.MoveToChatGroupDialog
 import app.nicecard.tavern.ui.ConversationSearchField
 import app.nicecard.tavern.ui.ConversationSearchMatchesDialog
 import app.nicecard.tavern.ui.ConversationSearchScopePicker
+import app.nicecard.tavern.ui.ReadingPositionPreview
 import app.nicecard.tavern.ui.rememberChatsWithReadingPositions
 import app.nicecard.tavern.ui.ConfirmRemovalDialog
 import app.nicecard.tavern.ui.ConnectionRemovalLabels
@@ -1539,7 +1540,15 @@ private fun HomeScreen(
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.primary,
                                     )
-                                    messageMatch?.let { MessageSearchExcerpt(it, emptyExcerpt = stringResource(R.string.bookmarked_picture_message)) }
+                                    if (messageMatch != null) {
+                                        MessageSearchExcerpt(messageMatch, emptyExcerpt = stringResource(R.string.bookmarked_picture_message))
+                                    } else if (readingOnly) {
+                                        val active = state.active?.takeIf { it.conversation.id == recent.id }
+                                        ReadingPositionPreview(
+                                            recent.updatedAt, active?.readingPosition?.messageKey,
+                                            stringResource(R.string.bookmarked_picture_message),
+                                        ) { tavern.readingPositionExcerpt(recent.id) }
+                                    }
                                     if (selectedGroup == null) recent.chatGroup?.let { group ->
                                         Text(
                                             groupLabels.entry(group),

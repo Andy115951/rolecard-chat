@@ -26,6 +26,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -44,6 +45,7 @@ import app.nicecard.tavern.ChatArchiveMove
 import app.nicecard.tavern.ConversationSearchScope
 import app.nicecard.tavern.MAX_CONVERSATION_TITLE_LENGTH
 import app.nicecard.tavern.cleanConversationTitle
+import kotlinx.coroutines.CancellationException
 
 @Composable
 fun ConversationSearchField(
@@ -86,6 +88,35 @@ internal fun <Key : Any> rememberChatsWithReadingPositions(
             activeHasPosition && activeId !in saved -> saved + activeId
             !activeHasPosition && activeId in saved -> saved - activeId
             else -> saved
+        }
+    }
+}
+
+@Composable
+internal fun ReadingPositionPreview(
+    updatedAt: Long,
+    activeMessageKey: Long?,
+    pictureLabel: String,
+    load: suspend () -> String?,
+) {
+    key(updatedAt, activeMessageKey) {
+        val excerpt by produceState<String?>(null) {
+            value = try {
+                load()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+        }
+        excerpt?.let { text ->
+            Text(
+                text.ifEmpty { pictureLabel },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

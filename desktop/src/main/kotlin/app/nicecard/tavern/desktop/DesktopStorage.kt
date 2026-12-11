@@ -636,6 +636,11 @@ internal class DesktopStorage(private val root: Path, keychainService: String = 
         Files.newInputStream(readingPositionFile(id)).use { ChatReadingPosition.decode(it.readBounded(128).decodeToString()) }
     }.getOrNull()
 
+    fun readingPositionExcerpt(id: UUID): String? {
+        val position = readReadingPosition(id) ?: return null
+        return ChatBackups.readReadingExcerpt(archive(id).toFile(), position)
+    }
+
     suspend fun chatsWithReadingPositions(ids: Set<UUID>): Set<UUID> {
         val context = currentCoroutineContext()
         return ids.filterTo(mutableSetOf()) { id ->

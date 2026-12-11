@@ -438,6 +438,15 @@ object ChatBackups {
         }
     }
 
+    fun readReadingExcerpt(file: File, position: ChatReadingPosition): String? = ZipFile(file).use { zip ->
+        val messages = readMessages(zip.manifest())
+        if (position.messageCount != messages.length() || position.messageKey !in 0L until messages.length().toLong()) {
+            return@use null
+        }
+        val message = messages.getJSONObject(position.messageKey.toInt())
+        readingMessageExcerpt(message.getString("content"), message.opt("image") == true)
+    }
+
     /** Reads the draft anchor without loading card bytes or attachments. */
     fun lastUserTurnIndex(file: File): Int = ZipFile(file).use { zip ->
         val messages = readMessages(zip.manifest())

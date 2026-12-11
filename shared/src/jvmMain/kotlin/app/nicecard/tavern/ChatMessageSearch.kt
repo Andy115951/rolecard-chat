@@ -91,6 +91,10 @@ fun <T> matchChatMessage(messageIndex: T, text: String, term: String): MessageSe
 fun <T> bookmarkPreview(messageIndex: T, text: String): MessageSearchMatch<T> =
     MessageSearchMatch(messageIndex, before = chatMessageExcerpt(text), matchedText = "", after = "")
 
+/** Returns an empty excerpt for a picture-only message and null when there is nothing to show. */
+fun readingMessageExcerpt(content: String, hasImage: Boolean): String? =
+    chatMessageExcerpt(content.trim()).takeIf { it.isNotEmpty() || hasImage }
+
 internal fun chatMessageExcerpt(text: String): String {
     val end = text.safeBoundary(text.length.coerceAtMost(160))
     return text.preview(0, end) + if (end < text.length) "…" else ""
