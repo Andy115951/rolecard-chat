@@ -169,6 +169,7 @@ import app.nicecard.tavern.ui.ChatOption
 import app.nicecard.tavern.ui.ChatOptionsMenu
 import app.nicecard.tavern.ui.ChatRequestPreviewDialog
 import app.nicecard.tavern.ui.ChatRequestPreviewLabels
+import app.nicecard.tavern.ui.RequestLoreExclusionLabels
 import app.nicecard.tavern.ui.DeepSeekThinkingLabels
 import app.nicecard.tavern.ui.GenerationPresetControls
 import app.nicecard.tavern.ui.GenerationPresetLabels
@@ -3567,6 +3568,15 @@ private fun ConversationScreen(
             },
             noWorldInfo = stringResource(R.string.preview_no_world_info),
             skippedByLoreBudget = { stringResource(R.string.preview_lore_budget_skipped, it) },
+            skippedLore = RequestLoreExclusionLabels(
+                open = { stringResource(R.string.preview_show_skipped_lore, it) },
+                title = stringResource(R.string.preview_skipped_lore),
+                search = stringResource(R.string.preview_search_skipped_lore),
+                clear = stringResource(R.string.clear_search),
+                noMatches = stringResource(R.string.preview_no_matching_skipped_lore),
+                back = stringResource(R.string.back),
+                reason = { context.getString(it.labelResource()) },
+            ),
             cardWorldInfo = stringResource(R.string.embedded_world_info),
             attachedWorldInfo = stringResource(R.string.world_info),
             untitledEntry = stringResource(R.string.preview_untitled_entry),
@@ -4258,22 +4268,24 @@ private fun worldBookTrialLabels(): WorldBookTrialLabels {
             LoreActivation.Recursive -> context.getString(R.string.world_trial_activation_recursive)
             LoreActivation.Sticky -> context.getString(R.string.world_trial_activation_sticky)
         } },
-        exclusion = { exclusion -> when (exclusion) {
-            LoreTrialExclusion.NoKeyword -> context.getString(R.string.world_trial_exclusion_no_keyword)
-            LoreTrialExclusion.Secondary -> context.getString(R.string.world_trial_exclusion_secondary)
-            LoreTrialExclusion.MatcherUnavailable -> context.getString(R.string.world_trial_exclusion_matcher_unavailable)
-            LoreTrialExclusion.ActivationDelay -> context.getString(R.string.world_trial_exclusion_activation_delay)
-            LoreTrialExclusion.Speaker -> context.getString(R.string.world_trial_exclusion_speaker)
-            LoreTrialExclusion.Generation -> context.getString(R.string.world_trial_exclusion_generation)
-            LoreTrialExclusion.AuthorNote -> context.getString(R.string.world_trial_exclusion_author_note)
-            LoreTrialExclusion.Cooldown -> context.getString(R.string.world_trial_exclusion_cooldown)
-            LoreTrialExclusion.Recursion -> context.getString(R.string.world_trial_exclusion_recursion)
-            LoreTrialExclusion.Group -> context.getString(R.string.world_trial_exclusion_group)
-            LoreTrialExclusion.Chance -> context.getString(R.string.world_trial_exclusion_chance)
-            LoreTrialExclusion.Budget -> context.getString(R.string.world_trial_exclusion_budget)
-            LoreTrialExclusion.Placement -> context.getString(R.string.world_trial_exclusion_placement)
-        } },
+        exclusion = { context.getString(it.labelResource()) },
     )
+}
+
+private fun LoreTrialExclusion.labelResource(): Int = when (this) {
+    LoreTrialExclusion.NoKeyword -> R.string.world_trial_exclusion_no_keyword
+    LoreTrialExclusion.Secondary -> R.string.world_trial_exclusion_secondary
+    LoreTrialExclusion.MatcherUnavailable -> R.string.world_trial_exclusion_matcher_unavailable
+    LoreTrialExclusion.ActivationDelay -> R.string.world_trial_exclusion_activation_delay
+    LoreTrialExclusion.Speaker -> R.string.world_trial_exclusion_speaker
+    LoreTrialExclusion.Generation -> R.string.world_trial_exclusion_generation
+    LoreTrialExclusion.AuthorNote -> R.string.world_trial_exclusion_author_note
+    LoreTrialExclusion.Cooldown -> R.string.world_trial_exclusion_cooldown
+    LoreTrialExclusion.Recursion -> R.string.world_trial_exclusion_recursion
+    LoreTrialExclusion.Group -> R.string.world_trial_exclusion_group
+    LoreTrialExclusion.Chance -> R.string.world_trial_exclusion_chance
+    LoreTrialExclusion.Budget -> R.string.world_trial_exclusion_budget
+    LoreTrialExclusion.Placement -> R.string.world_trial_exclusion_placement
 }
 
 @Composable

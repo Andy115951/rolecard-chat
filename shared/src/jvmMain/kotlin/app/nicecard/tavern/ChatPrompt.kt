@@ -186,10 +186,12 @@ class ChatPrompt(
         val included = mutableListOf<IncludedLore>()
         lateinit var historyWindow: ChatHistoryWindow
         var skippedByLoreBudget = 0
+        var skippedLore = emptyList<LoreTrialEntry>()
         val messages = request(
             turns, selected.generation, replyAs, included::add,
             onHistoryWindow = { historyWindow = it },
             onLoreBudgetSkipped = { skippedByLoreBudget = it },
+            onLoreTrial = if (hasLore) ({ entries -> skippedLore = entries.filter { it.exclusion != null } }) else null,
         )
         val request = when (connection?.protocol) {
             ModelProtocol.Claude -> claudeRequestTurns(messages, connection.model)
@@ -197,7 +199,7 @@ class ChatPrompt(
             else -> modelRequestTurns(messages)
         }
         return ChatRequestPreview(
-            selected, request, historyWindow, included.takeIf { hasLore }, worldInfoName, skippedByLoreBudget,
+            selected, request, historyWindow, included.takeIf { hasLore }, worldInfoName, skippedByLoreBudget, skippedLore,
         )
     }
 }
@@ -264,6 +266,7 @@ data class ChatRequestPreview(
     val worldInfo: List<IncludedLore>? = null,
     val worldInfoName: String? = null,
     val skippedByLoreBudget: Int = 0,
+    val skippedLore: List<LoreTrialEntry> = emptyList(),
 )
 
 data class RequestPreviewSource<Chat>(

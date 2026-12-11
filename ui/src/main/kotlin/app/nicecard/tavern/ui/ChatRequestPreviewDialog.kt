@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -28,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -37,6 +39,8 @@ import app.nicecard.tavern.ChatImage
 import app.nicecard.tavern.ChatRequestPreview
 import app.nicecard.tavern.RequestPreviewSource
 import app.nicecard.tavern.LoreActivation
+import app.nicecard.tavern.LoreTrialEntry
+import app.nicecard.tavern.LoreTrialExclusion
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -48,6 +52,7 @@ internal data class ChatRequestPreviewLabels(
     val worldInfo: @Composable (count: Int, expanded: Boolean) -> String,
     val noWorldInfo: String,
     val skippedByLoreBudget: @Composable (Int) -> String,
+    val skippedLore: RequestLoreExclusionLabels,
     val cardWorldInfo: String,
     val attachedWorldInfo: String,
     val untitledEntry: String,
@@ -63,6 +68,16 @@ internal data class ChatRequestPreviewLabels(
     val close: String,
     val send: String,
     val keepsDraft: String,
+)
+
+internal data class RequestLoreExclusionLabels(
+    val open: @Composable (Int) -> String,
+    val title: String,
+    val search: String,
+    val clear: String,
+    val noMatches: String,
+    val back: String,
+    val reason: (LoreTrialExclusion) -> String,
 )
 
 @Composable
@@ -82,6 +97,9 @@ internal fun <Chat> ChatRequestPreviewDialog(
     var selection by rememberSaveable { mutableStateOf(actions.first()) }
     if (!visible) return
     val selected = selection.takeIf { it in actions } ?: actions.first()
+    val listState = key(selected) { rememberLazyListState() }
+    var worldInfoExpanded by rememberSaveable(selected) { mutableStateOf(false) }
+    var skippedOpen by rememberSaveable(selected) { mutableStateOf(false) }
     val revision = remember(source) { Any() }
     val preview by key(selected, revision) {
         // Drop the previous result when any input to the request changes.
@@ -96,6 +114,10 @@ internal fun <Chat> ChatRequestPreviewDialog(
         }
     }
     val data = preview?.getOrNull()
+    if (skippedOpen && data != null && data.skippedLore.isNotEmpty()) {
+        RequestLoreExclusionsDialog(data.skippedLore, data.worldInfoName, labels) { skippedOpen = false }
+        return
+    }
     val keepsDraft = selected != ChatPreviewAction.Send && (source.draft.isNotBlank() || source.images.isNotEmpty())
     val closeButton: @Composable () -> Unit = {
         TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.close) }
@@ -107,8 +129,11 @@ internal fun <Chat> ChatRequestPreviewDialog(
         title = { Text(labels.title) },
         text = {
             key(selected) {
-                var worldInfoExpanded by remember { mutableStateOf(false) }
-                LazyColumn(Modifier.heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                LazyColumn(
+                    Modifier.heightIn(max = 480.dp),
+                    state = listState,
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             PreviewActionPicker(actions, selected, labels.action) { selection = it }
@@ -181,6 +206,12 @@ internal fun <Chat> ChatRequestPreviewDialog(
                             }
                         }
                     }
+                    if (data.skippedLore.isNotEmpty()) item {
+                        TextButton(
+                            onClick = { skippedOpen = true },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(labels.skippedLore.open(data.skippedLore.size)) }
+                    }
                     items(data.messages) { message ->
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
@@ -207,6 +238,66 @@ internal fun <Chat> ChatRequestPreviewDialog(
             }
         },
         dismissButton = closeButton.takeIf { submit != null },
+    )
+}
+
+@Composable
+private fun RequestLoreExclusionsDialog(
+    entries: List<LoreTrialEntry>,
+    mainBook: String?,
+    labels: ChatRequestPreviewLabels,
+    back: () -> Unit,
+) {
+    val text = labels.skippedLore
+    var query by rememberSaveable { mutableStateOf("") }
+    fun source(entry: LoreTrialEntry) =
+        if (entry.fromCard) labels.cardWorldInfo else entry.bookName ?: mainBook ?: labels.attachedWorldInfo
+    val term = query.trim()
+    val ordered = remember(entries) { entries.sortedBy { it.exclusion == LoreTrialExclusion.NoKeyword } }
+    val matches = remember(ordered, term, mainBook, labels.untitledEntry, labels.cardWorldInfo, labels.attachedWorldInfo) {
+        ordered.filter { entry ->
+            entry.title.ifBlank { labels.untitledEntry }.contains(term, ignoreCase = true) ||
+                source(entry).contains(term, ignoreCase = true)
+        }
+    }
+    AlertDialog(
+        onDismissRequest = back,
+        modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(0.92f),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        title = { Text(text.title) },
+        text = {
+            val focus = LocalFocusManager.current
+            val listState = rememberLazyListState()
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ConversationSearchField(
+                    query, {
+                        query = it
+                        listState.requestScrollToItem(0)
+                    }, text.search, text.clear,
+                    onSearch = { focus.clearFocus() },
+                )
+                if (matches.isEmpty()) Text(text.noMatches)
+                else LazyColumn(
+                    Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 360.dp),
+                    state = listState,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(matches) { entry ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(entry.title.ifBlank { labels.untitledEntry }, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "${source(entry)} · ${text.reason(requireNotNull(entry.exclusion))}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = back, modifier = Modifier.heightIn(min = 48.dp)) { Text(text.back) }
+        },
     )
 }
 

@@ -311,6 +311,12 @@ class CharacterCardsTest {
         assertEquals(listOf("Normal"), next.worldInfo?.map { it.title })
         assertEquals(listOf("Regenerate"), regenerated.worldInfo?.map { it.title })
         assertEquals(listOf("Continue"), continued.worldInfo?.map { it.title })
+        assertEquals(setOf("Regenerate", "Continue"), next.skippedLore.map { it.title }.toSet())
+        assertEquals(setOf("Normal", "Continue"), regenerated.skippedLore.map { it.title }.toSet())
+        assertEquals(setOf("Normal", "Regenerate"), continued.skippedLore.map { it.title }.toSet())
+        assertTrue(listOf(next, regenerated, continued).all { preview ->
+            preview.skippedLore.all { it.exclusion == LoreTrialExclusion.Generation }
+        })
         assertTrue(regenerated.messages.none { it.role == "assistant" })
         assertTrue(assistant in continued.messages)
         assertTrue(listOf(next, regenerated, continued).none { preview -> preview.messages.any { draft in it.content } })

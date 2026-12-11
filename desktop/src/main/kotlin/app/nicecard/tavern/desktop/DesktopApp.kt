@@ -209,6 +209,7 @@ import app.nicecard.tavern.ui.ChatOption
 import app.nicecard.tavern.ui.ChatOptionsMenu
 import app.nicecard.tavern.ui.ChatRequestPreviewDialog
 import app.nicecard.tavern.ui.ChatRequestPreviewLabels
+import app.nicecard.tavern.ui.RequestLoreExclusionLabels
 import app.nicecard.tavern.ui.DeepSeekThinkingLabels
 import app.nicecard.tavern.ui.GenerationPresetControls
 import app.nicecard.tavern.ui.GenerationPresetLabels
@@ -3294,6 +3295,15 @@ private fun ColumnScope.ChatPane(
             },
             noWorldInfo = tr("No world info entries in this request", "本次请求未带入世界书条目"),
             skippedByLoreBudget = { tr("World info entries skipped by token budget · $it", "因 Token 预算跳过的世界书条目 · $it 条") },
+            skippedLore = RequestLoreExclusionLabels(
+                open = { tr("Show skipped world info ($it)", "查看未带入条目（$it）") },
+                title = tr("Skipped world info", "未带入的世界书条目"),
+                search = tr("Search entries or books", "搜索条目或世界书"),
+                clear = tr("Clear", "清除"),
+                noMatches = tr("No skipped entries match.", "没有匹配的未带入条目。"),
+                back = tr("Back", "返回"),
+                reason = LoreTrialExclusion::label,
+            ),
             cardWorldInfo = tr("Card world info", "卡内世界书"),
             attachedWorldInfo = tr("World info", "世界书"),
             untitledEntry = tr("Untitled entry", "未命名条目"),
@@ -4727,22 +4737,24 @@ private fun worldBookTrialLabels() = WorldBookTrialLabels(
         LoreActivation.Recursive -> tr("Matched through another entry", "递归匹配")
         LoreActivation.Sticky -> tr("Still active from an earlier reply", "延续上一轮激活")
     } },
-    exclusion = { exclusion -> when (exclusion) {
-        LoreTrialExclusion.NoKeyword -> tr("No keyword matched", "关键词未匹配")
-        LoreTrialExclusion.Secondary -> tr("Secondary condition unmet", "次要关键词条件未满足")
-        LoreTrialExclusion.MatcherUnavailable -> tr("Keyword pattern could not be evaluated", "无法检查关键词表达式")
-        LoreTrialExclusion.ActivationDelay -> tr("Activation delay", "尚未达到激活轮次")
-        LoreTrialExclusion.Speaker -> tr("Speaker filter", "当前发言角色不符合条件")
-        LoreTrialExclusion.Generation -> tr("Reply action filter", "当前回复操作不符合条件")
-        LoreTrialExclusion.AuthorNote -> tr("Author’s note is inactive", "作者注释当前未生效")
-        LoreTrialExclusion.Cooldown -> tr("Cooling down", "仍在冷却期")
-        LoreTrialExclusion.Recursion -> tr("Recursion condition unmet", "递归条件未满足")
-        LoreTrialExclusion.Group -> tr("Another entry won the inclusion group", "同组的其他条目优先")
-        LoreTrialExclusion.Chance -> tr("Activation chance did not pass", "未通过激活概率")
-        LoreTrialExclusion.Budget -> tr("Blocked by the world book budget", "超出世界书预算")
-        LoreTrialExclusion.Placement -> tr("No insertion space or outlet", "插入位置无剩余空间或没有匹配的出口")
-    } },
+    exclusion = LoreTrialExclusion::label,
 )
+
+private fun LoreTrialExclusion.label(): String = when (this) {
+    LoreTrialExclusion.NoKeyword -> tr("No keyword matched", "关键词未匹配")
+    LoreTrialExclusion.Secondary -> tr("Secondary condition unmet", "次要关键词条件未满足")
+    LoreTrialExclusion.MatcherUnavailable -> tr("Keyword pattern could not be evaluated", "无法检查关键词表达式")
+    LoreTrialExclusion.ActivationDelay -> tr("Activation delay", "尚未达到激活轮次")
+    LoreTrialExclusion.Speaker -> tr("Speaker filter", "当前发言角色不符合条件")
+    LoreTrialExclusion.Generation -> tr("Reply action filter", "当前回复操作不符合条件")
+    LoreTrialExclusion.AuthorNote -> tr("Author’s note is inactive", "作者注释当前未生效")
+    LoreTrialExclusion.Cooldown -> tr("Cooling down", "仍在冷却期")
+    LoreTrialExclusion.Recursion -> tr("Recursion condition unmet", "递归条件未满足")
+    LoreTrialExclusion.Group -> tr("Another entry won the inclusion group", "同组的其他条目优先")
+    LoreTrialExclusion.Chance -> tr("Activation chance did not pass", "未通过激活概率")
+    LoreTrialExclusion.Budget -> tr("Blocked by the world book budget", "超出世界书预算")
+    LoreTrialExclusion.Placement -> tr("No insertion space or outlet", "插入位置无剩余空间或没有匹配的出口")
+}
 
 private fun worldInfoLabels() = WorldInfoLabels(
     savedBooks = SavedWorldBookLabels(

@@ -32,6 +32,10 @@ class WorldInfoBudgetTest {
         val trial = prompt.worldBookTrial(history, "gate")
         val rows = trial.entries.associateBy(LoreTrialEntry::title)
         assertEquals(
+            trial.entries.filter { it.exclusion != null }.associateBy(LoreTrialEntry::title),
+            preview.skippedLore.associateBy(LoreTrialEntry::title),
+        )
+        assertEquals(
             preview.worldInfo.orEmpty().map { it.title to it.activation }.toSet(),
             trial.entries.mapNotNull { row -> row.activation?.let { row.title to it } }.toSet(),
         )

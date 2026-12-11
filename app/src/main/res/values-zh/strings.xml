@@ -327,6 +327,10 @@
     <string name="preview_hide_world_info">收起带入的世界书条目（%1$d）</string>
     <string name="preview_no_world_info">本次请求未带入世界书条目</string>
     <string name="preview_lore_budget_skipped">因 Token 预算跳过的世界书条目 · %1$d 条</string>
+    <string name="preview_show_skipped_lore">查看未带入条目（%1$d）</string>
+    <string name="preview_skipped_lore">未带入的世界书条目</string>
+    <string name="preview_search_skipped_lore">搜索条目或世界书</string>
+    <string name="preview_no_matching_skipped_lore">没有匹配的未带入条目。</string>
     <string name="preview_history_limit">历史上限 · %1$,d 字符</string>
     <string name="preview_history_omitted">因长度上限省略的旧消息 · %1$d 条</string>
     <string name="preview_history_excluded">你手动排除的消息 · %1$d 条</string>
