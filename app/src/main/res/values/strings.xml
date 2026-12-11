@@ -1173,6 +1173,11 @@
     <string name="backup_import_selected_detail">Selected chats carry their linked cards, world books, and speakers. Use the backup preview to import standalone library items.</string>
     <string name="backup_restore_selected_detail">Use the backup preview to restore standalone character cards, world books, and other library items.</string>
     <string name="backup_loading_chats">Reading backup chats…</string>
+    <string name="backup_preview_chat">Preview</string>
+    <string name="backup_preview_chat_named">Preview %1$s</string>
+    <string name="backup_preview_chat_error">Couldn’t preview this chat. Go back and reopen the backup if it changed.</string>
+    <string name="backup_preview_chat_empty">This chat has no messages.</string>
+    <string name="backup_preview_chat_recent">Latest %1$d of %2$d messages</string>
     <plurals name="backup_chat_message_count">
         <item quantity="one">%1$,d message</item>
         <item quantity="other">%1$,d messages</item>

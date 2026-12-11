@@ -153,6 +153,7 @@ import app.nicecard.tavern.ui.ChatSelectionItem
 import app.nicecard.tavern.ui.ChatSelectionLabels
 import app.nicecard.tavern.ui.LibraryExportDialog
 import app.nicecard.tavern.ui.BackgroundLibraryRestore
+import app.nicecard.tavern.ui.BackupChatPreviewLabels
 import app.nicecard.tavern.ui.BackupChatSelection
 import app.nicecard.tavern.ui.BackupLibraryItemLabels
 import app.nicecard.tavern.ui.BackupLibraryItems
@@ -941,12 +942,24 @@ private fun Tavern(
                 onlyArchived = stringResource(R.string.only_archived_chats),
                 selectedOutsideResults = { count -> stringResource(R.string.backup_selected_outside_results, count) },
                 messageCount = { count -> pluralStringResource(R.plurals.backup_chat_message_count, count, count) },
+                preview = stringResource(R.string.backup_preview_chat),
+                previewDescription = { title -> context.getString(R.string.backup_preview_chat_named, title) },
+            ),
+            previewLabels = BackupChatPreviewLabels(
+                loading = stringResource(R.string.backup_loading_chats),
+                failure = stringResource(R.string.backup_preview_chat_error),
+                empty = stringResource(R.string.backup_preview_chat_empty),
+                omitted = { shown, total -> stringResource(R.string.backup_preview_chat_recent, shown, total) },
+                player = stringResource(R.string.you),
+                assistant = stringResource(R.string.assistant),
+                back = stringResource(R.string.back),
             ),
             untitled = stringResource(R.string.plain_chat),
             pictureMessage = stringResource(R.string.bookmarked_picture_message),
             loading = stringResource(R.string.backup_loading_chats),
             failureMessage = stringResource(R.string.backup_chat_list_error),
             load = { tavern.readLibraryRestoreChats(preview) },
+            loadPreview = { chat -> tavern.readLibraryRestoreChatPreview(preview, chat) },
             restore = { selection ->
                 choosingChats = false
                 tavern.confirmLibraryRestore(selection)

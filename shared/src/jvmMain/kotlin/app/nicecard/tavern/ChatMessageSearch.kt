@@ -95,8 +95,10 @@ fun <T> bookmarkPreview(messageIndex: T, text: String): MessageSearchMatch<T> =
 fun readingMessageExcerpt(content: String, hasImage: Boolean): String? =
     chatMessageExcerpt(content.trim()).takeIf { it.isNotEmpty() || hasImage }
 
-internal fun chatMessageExcerpt(text: String): String {
-    val end = text.safeBoundary(text.length.coerceAtMost(160))
+internal fun chatMessageExcerpt(text: String): String = chatMessageExcerpt(text, maxLength = 160)
+
+internal fun chatMessageExcerpt(text: String, maxLength: Int): String {
+    val end = text.safeBoundary(text.length.coerceAtMost(maxLength))
     return text.preview(0, end) + if (end < text.length) "…" else ""
 }
 

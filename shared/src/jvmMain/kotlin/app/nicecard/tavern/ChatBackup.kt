@@ -8,10 +8,12 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import kotlin.io.encoding.Base64
 
 data class ChatBackup(
     val originalCard: ByteArray?,
@@ -322,6 +324,14 @@ data class ChatBackupPreview(
     val messageCount: Int,
     val lastMessageExcerpt: String?,
     val lastMessageHasImage: Boolean,
+    internal val manifestHash: String,
+)
+
+data class BackupMessagePreview(
+    val role: String,
+    val speaker: String?,
+    val excerpt: String,
+    val hasImage: Boolean,
 )
 
 object ChatBackups {
@@ -363,6 +373,8 @@ object ChatBackups {
     internal const val MAX_TURNS = 20_000
     const val MAX_TURN_CHARS = 256 * 1024
     private val roles = setOf("user", "assistant")
+    private const val LIBRARY_PREVIEW_MESSAGES = 20
+    private const val LIBRARY_PREVIEW_MESSAGE_CHARS = 720
 
     fun write(destination: OutputStream, backup: ChatBackup) = writeTemplateSetup(destination, backup, null)
 
@@ -389,21 +401,47 @@ object ChatBackups {
         }
     }
 
-    internal fun readLibraryPreview(source: InputStream): ChatBackupPreview =
+    internal fun readLibraryPreview(source: InputStream): ChatBackupPreview {
+        val bytes = readLibraryManifest(source)
+        val manifest = decodeManifest(bytes)
+        val messages = readMessages(manifest)
+        val last = messages.optJSONObject(messages.length() - 1)
+        val text = (last?.opt("content") as? String)?.trim()?.takeIf(String::isNotEmpty)
+        return ChatBackupPreview(
+            title = cleanConversationTitle((manifest.opt("title") as? String).orEmpty()),
+            messageCount = messages.length(),
+            lastMessageExcerpt = text?.let(::chatMessageExcerpt),
+            lastMessageHasImage = last?.opt("image") == true,
+            manifestHash = libraryManifestHash(bytes),
+        )
+    }
+
+    internal fun readLibraryConversation(source: InputStream, preview: ChatBackupPreview): List<BackupMessagePreview> {
+        val bytes = readLibraryManifest(source)
+        if (libraryManifestHash(bytes) != preview.manifestHash) throw LibraryRestoreSourceChanged()
+        val messages = readMessages(decodeManifest(bytes))
+        val start = (messages.length() - LIBRARY_PREVIEW_MESSAGES).coerceAtLeast(0)
+        return (start until messages.length()).map { index ->
+            val message = messages.getJSONObject(index)
+            val turn = readTurn(message)
+            BackupMessagePreview(
+                role = turn.role,
+                speaker = turn.speakerName,
+                excerpt = chatMessageExcerpt(turn.content.trim(), LIBRARY_PREVIEW_MESSAGE_CHARS),
+                hasImage = message.opt("image") == true,
+            )
+        }
+    }
+
+    private fun readLibraryManifest(source: InputStream): ByteArray =
         ZipInputStream(source).use { zip ->
             val entry = requireNotNull(zip.nextEntry)
             require(entry.name == MANIFEST && entry.size in -1L..MAX_METADATA.toLong())
-            val manifest = decodeManifest(zip.readBounded(MAX_METADATA))
-            val messages = readMessages(manifest)
-            val last = messages.optJSONObject(messages.length() - 1)
-            val text = (last?.opt("content") as? String)?.trim()?.takeIf(String::isNotEmpty)
-            ChatBackupPreview(
-                title = cleanConversationTitle((manifest.opt("title") as? String).orEmpty()),
-                messageCount = messages.length(),
-                lastMessageExcerpt = text?.let(::chatMessageExcerpt),
-                lastMessageHasImage = last?.opt("image") == true,
-            )
+            zip.readBounded(MAX_METADATA)
         }
+
+    private fun libraryManifestHash(bytes: ByteArray): String =
+        Base64.encode(MessageDigest.getInstance("SHA-256").digest(bytes))
 
     fun readOriginalCard(file: File, portraitOnly: Boolean = false): ByteArray? = ZipFile(file).use { zip ->
         val cards = cardEntries.mapNotNull(zip::getEntry)

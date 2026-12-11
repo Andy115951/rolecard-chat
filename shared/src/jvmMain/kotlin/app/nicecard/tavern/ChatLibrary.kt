@@ -141,6 +141,21 @@ object ChatLibrary {
             choices
         }
 
+    suspend fun readChatPreview(
+        source: InputStream,
+        expectedOverview: LibraryBackupOverview,
+        chat: LibraryRestoreChat,
+    ): List<BackupMessagePreview> = ZipInputStream(source).use { zip ->
+        val index = readIndex(zip)
+        if (index.overview() != expectedOverview || index.chats.getOrNull(chat.position) != chat.record) {
+            throw LibraryRestoreSourceChanged()
+        }
+        val buffer = ByteArray(8192)
+        repeat(chat.position) { position -> zip.openChat(position).drain(buffer) }
+        currentCoroutineContext().ensureActive()
+        ChatBackups.readLibraryConversation(zip.openChat(chat.position), chat.preview)
+    }
+
     suspend fun readRestoreChoices(source: InputStream, expectedOverview: LibraryBackupOverview): LibraryRestoreChoices {
         val digest = MessageDigest.getInstance("SHA-256")
         val chats = readChatChoices(DigestInputStream(source, digest), expectedOverview)

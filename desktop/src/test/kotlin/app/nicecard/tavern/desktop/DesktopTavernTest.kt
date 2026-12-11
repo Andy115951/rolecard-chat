@@ -46,6 +46,7 @@ import app.nicecard.tavern.ConnectionProfiles
 import app.nicecard.tavern.GenerationPreset
 import app.nicecard.tavern.GenerationSettings
 import app.nicecard.tavern.LibraryRestoreSelection
+import app.nicecard.tavern.LibraryRestoreSourceChanged
 import app.nicecard.tavern.LoreSpeakerFilter
 import app.nicecard.tavern.LoreSpeakerMode
 import app.nicecard.tavern.OpeningTemplateChoices
@@ -1363,6 +1364,10 @@ class DesktopTavernTest {
         val harbor = harbors.last()
         assertEquals(turn.content, harbor.preview.lastMessageExcerpt)
         assertTrue(harbor.record.archived)
+        val recent = backups.open(newest).use { ChatLibrary.readChatPreview(it, overview, harbor) }.single()
+        assertEquals(turn.content, recent.excerpt)
+        assertEquals("user", recent.role)
+        assertTrue(backups.open(newest).use { ChatLibrary.readChatPreview(it, overview, harbors.first()) }.isEmpty())
 
         val destination = DesktopStorage(root.resolve("restored"))
         val restored = backups.open(newest).use {
@@ -1826,6 +1831,9 @@ class DesktopTavernTest {
             val choices = selectiveTavern.readLibraryRestoreChats(selectivePreview)
             assertEquals(setOf("Night watch", "Old notes", "Night team · Evening round"), choices.chats.map { it.preview.title }.toSet())
             val groupChoice = choices.chats.single { it.preview.title == "Night team · Evening round" }
+            val recent = selectiveTavern.readLibraryRestoreChatPreview(selectivePreview, groupChoice)
+            assertEquals(listOf("Can you find the route?", "Check the blue map."), recent.map { it.excerpt })
+            assertEquals("Arden", recent.last().speaker)
             val selected = setOf(groupChoice.position)
             val selection = LibraryRestoreSelection(selectivePreview.selectionSourceId, selected, choices.sourceHash)
             assertNull(selectiveTavern.confirmLibraryRestore(selection.copy(sourceId = "different-backup")))
@@ -2340,9 +2348,18 @@ class DesktopTavernTest {
             assertEquals(listOf("Atlas", "Blue atlas", "Guide"), choices.chats.map { it.preview.title })
             val wanted = choices.chats.filter { it.preview.title != "Guide" }.mapTo(mutableSetOf()) { it.position }
             val oldSelection = LibraryRestoreSelection(firstPreview.selectionSourceId, wanted, choices.sourceHash)
+            val guideChoice = choices.chats.single { it.preview.title == "Guide" }
+            val branchChoice = choices.chats.single { it.preview.title == "Blue atlas" }
+            assertEquals(branch.turns.single().content, tavern.readLibraryRestoreChatPreview(firstPreview, branchChoice).single().excerpt)
+            assertTrue(target.list().isEmpty())
 
             // The index and selected entries still match. Even a change after the last selected entry rejects this restore.
-            write(listOf(main, branch, skipped.copy(turns = listOf(ChatTurn("user", "A changed fictional guide.")))))
+            val newGuide = skipped.copy(turns = List(24) { index ->
+                ChatTurn("assistant", "Fictional waypoint ${index + 1}.", speakerName = "Fictional guide")
+            })
+            write(listOf(main, branch, newGuide))
+            val changed = runCatching { tavern.readLibraryRestoreChatPreview(firstPreview, guideChoice) }
+            assertTrue(changed.exceptionOrNull() is LibraryRestoreSourceChanged)
             requireNotNull(tavern.confirmLibraryRestore(oldSelection)).join()
             assertNull(tavern.state.value.libraryRestore)
             assertEquals(tr("This backup changed. Open it again to choose chats.", "备份文件已变化，请重新打开并选择会话。"), tavern.state.value.fileNotice)
@@ -2352,6 +2369,10 @@ class DesktopTavernTest {
             requireNotNull(tavern.importConversation(archive)).join()
             val refreshed = requireNotNull(tavern.state.value.libraryRestore)
             val refreshedChoices = tavern.readLibraryRestoreChats(refreshed)
+            val refreshedGuide = refreshedChoices.chats.single { it.preview.title == "Guide" }
+            val recentGuide = tavern.readLibraryRestoreChatPreview(refreshed, refreshedGuide)
+            assertEquals(newGuide.turns.takeLast(20).map { it.content }, recentGuide.map { it.excerpt })
+            assertTrue(recentGuide.all { it.speaker == "Fictional guide" })
             assertNull(tavern.confirmLibraryRestore(oldSelection))
             val selection = LibraryRestoreSelection(refreshed.selectionSourceId, wanted, refreshedChoices.sourceHash)
             requireNotNull(tavern.confirmLibraryRestore(selection)).join()

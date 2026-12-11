@@ -1161,6 +1161,11 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         openLibraryRestore(preview).use { ChatLibrary.readRestoreChoices(it, preview.overview) }
     }
 
+    suspend fun readLibraryRestoreChatPreview(preview: PendingLibraryRestore, chat: LibraryRestoreChat) =
+        withContext(Dispatchers.IO) {
+            openLibraryRestore(preview).use { ChatLibrary.readChatPreview(it, preview.overview, chat) }
+        }
+
     suspend fun readLibraryRestoreItems(preview: PendingLibraryRestore): LibraryItemInventory {
         preview.itemInventory?.let { return it }
         val inventory = withContext(Dispatchers.IO) {

@@ -190,6 +190,7 @@ import app.nicecard.tavern.ui.ChatSelectionItem
 import app.nicecard.tavern.ui.ChatSelectionLabels
 import app.nicecard.tavern.ui.LibraryExportDialog
 import app.nicecard.tavern.ui.BackgroundLibraryRestore
+import app.nicecard.tavern.ui.BackupChatPreviewLabels
 import app.nicecard.tavern.ui.BackupChatSelection
 import app.nicecard.tavern.ui.BackupLibraryItemLabels
 import app.nicecard.tavern.ui.BackupLibraryItems
@@ -1464,12 +1465,24 @@ private fun TavernWindow(
                     val number = NumberFormat.getIntegerInstance().format(count)
                     tr(if (count == 1) "$number message" else "$number messages", "$number 条消息")
                 },
+                preview = tr("Preview", "预览"),
+                previewDescription = { title -> tr("Preview $title", "预览 $title") },
+            ),
+            previewLabels = BackupChatPreviewLabels(
+                loading = tr("Reading backup chats…", "正在读取备份中的会话…"),
+                failure = tr("Couldn’t preview this chat. Go back and reopen the backup if it changed.", "无法预览这条会话。如果备份已更改，请返回并重新打开备份。"),
+                empty = tr("This chat has no messages.", "这条会话没有消息。"),
+                omitted = { shown, total -> tr("Latest $shown of $total messages", "显示最近 $shown 条消息，共 $total 条") },
+                player = tr("You", "你"),
+                assistant = tr("Assistant", "助手"),
+                back = tr("Back", "返回"),
             ),
             untitled = tr("New chat", "新会话"),
             pictureMessage = tr("Picture message", "图片消息"),
             loading = tr("Reading backup chats…", "正在读取备份中的会话…"),
             failureMessage = tr("Couldn’t read the chats in this backup.", "无法读取这份备份中的会话。"),
             load = { tavern.readLibraryRestoreChats(preview) },
+            loadPreview = { chat -> tavern.readLibraryRestoreChatPreview(preview, chat) },
             restore = { selection ->
                 choosingChats = false
                 tavern.confirmLibraryRestore(selection)

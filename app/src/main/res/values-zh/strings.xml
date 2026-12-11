@@ -1168,6 +1168,11 @@
     <string name="backup_import_selected_detail">所选会话会带上关联的角色卡、世界书和发言角色。独立资料库条目可在备份预览中导入。</string>
     <string name="backup_restore_selected_detail">独立的角色卡、世界书和其他资料库条目可在备份预览中恢复。</string>
     <string name="backup_loading_chats">正在读取备份中的会话…</string>
+    <string name="backup_preview_chat">预览</string>
+    <string name="backup_preview_chat_named">预览 %1$s</string>
+    <string name="backup_preview_chat_error">无法预览这条会话。如果备份已更改，请返回并重新打开备份。</string>
+    <string name="backup_preview_chat_empty">这条会话没有消息。</string>
+    <string name="backup_preview_chat_recent">显示最近 %1$d 条消息，共 %2$d 条</string>
     <plurals name="backup_chat_message_count">
         <item quantity="other">%1$,d 条消息</item>
     </plurals>

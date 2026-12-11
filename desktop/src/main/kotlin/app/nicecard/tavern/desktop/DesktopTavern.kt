@@ -84,6 +84,7 @@ import app.nicecard.tavern.LibraryItemInventory
 import app.nicecard.tavern.LocalBackupVersion
 import app.nicecard.tavern.LibraryItemRestoreSelection
 import app.nicecard.tavern.LibraryRestoreCancelled
+import app.nicecard.tavern.LibraryRestoreChat
 import app.nicecard.tavern.LibraryRestoreNotice
 import app.nicecard.tavern.LibraryRestoreSelection
 import app.nicecard.tavern.LibraryRestoreSourceChanged
@@ -1281,6 +1282,11 @@ internal class DesktopTavern(
     suspend fun readLibraryRestoreChats(preview: PendingLibraryRestore) = withContext(Dispatchers.IO) {
         openLibraryRestore(preview).use { ChatLibrary.readRestoreChoices(it, preview.overview) }
     }
+
+    suspend fun readLibraryRestoreChatPreview(preview: PendingLibraryRestore, chat: LibraryRestoreChat) =
+        withContext(Dispatchers.IO) {
+            openLibraryRestore(preview).use { ChatLibrary.readChatPreview(it, preview.overview, chat) }
+        }
 
     suspend fun readLibraryRestoreItems(preview: PendingLibraryRestore): LibraryItemInventory {
         preview.itemInventory?.let { return it }
