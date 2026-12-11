@@ -205,7 +205,8 @@ private const val STREAMING_TEXT_SECTION_CHARS = 2_048
 
 @Composable
 internal fun StreamingMessageText(content: String, modifier: Modifier = Modifier) {
-    val sections = remember(content) { streamingTextSections(content) }
+    val layout = remember { StreamingTextSections() }
+    val sections = remember(layout, content) { layout.update(content) }
     val reading = LocalReadingSettings.current?.preferences ?: ChatReadingPreferences()
     val style = reading.style(MaterialTheme.typography.bodyLarge)
     Column(modifier) {
@@ -213,17 +214,30 @@ internal fun StreamingMessageText(content: String, modifier: Modifier = Modifier
     }
 }
 
-// Only split at line breaks so completed sections can keep their text layouts as new tokens arrive.
-internal fun streamingTextSections(content: String): List<String> = buildList {
-    var start = 0
-    while (true) {
-        val newline = content.indexOf('\n', start + STREAMING_TEXT_SECTION_CHARS)
-        if (newline < 0) break
-        val end = if (content[newline - 1] == '\r') newline - 1 else newline
-        add(content.substring(start, end))
-        start = newline + 1
+/** Preserve completed text sections while the live reply grows. */
+internal class StreamingTextSections {
+    private val completed = mutableListOf<String>()
+    private var previous = ""
+    private var tailStart = 0
+
+    fun update(content: String): List<String> {
+        val appending = content.startsWith(previous)
+        if (!appending) {
+            completed.clear()
+            tailStart = 0
+        }
+        // The previous snapshot had no eligible break left. A split CRLF ends in the new text.
+        val newTextStart = if (appending) previous.length else 0
+        while (true) {
+            val newline = content.indexOf('\n', maxOf(tailStart + STREAMING_TEXT_SECTION_CHARS, newTextStart))
+            if (newline < 0) break
+            val end = if (content[newline - 1] == '\r') newline - 1 else newline
+            completed.add(content.substring(tailStart, end))
+            tailStart = newline + 1
+        }
+        previous = content
+        return if (tailStart == 0) listOf(content) else completed + content.substring(tailStart)
     }
-    add(content.substring(start))
 }
 
 @Composable

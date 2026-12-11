@@ -38,7 +38,7 @@ import app.nicecard.tavern.ui.captureReadingPosition
 import app.nicecard.tavern.ui.rememberChatDisplayState
 import app.nicecard.tavern.ui.locateMessageSearchHit
 import app.nicecard.tavern.ui.rememberMessageBlocks
-import app.nicecard.tavern.ui.streamingTextSections
+import app.nicecard.tavern.ui.StreamingTextSections
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -264,10 +264,19 @@ class ChatHistoryTest {
     fun breakingUpLongStreamLayoutsKeepsLineSpacingAndCompletedSections() {
         val body = "The fictional expedition follows the route shown beside the river. ".repeat(40)
         val reply = "$body\r\n\r\n$body\n\nA short final line.\n"
-        val sections = streamingTextSections(reply)
+        val layout = StreamingTextSections()
+        val beforeBreak = "$body\r"
+        assertEquals(listOf(beforeBreak), layout.update(beforeBreak))
+        val sections = layout.update(reply)
         assertTrue(sections.size > 1)
         assertEquals(reply.replace("\r\n", "\n"), sections.joinToString("\n").replace("\r\n", "\n"))
-        assertEquals(sections.dropLast(1), streamingTextSections(reply + "More text.").dropLast(1))
+        val next = layout.update(reply + "More text.")
+        assertEquals(sections.dropLast(1), next.dropLast(1))
+        sections.dropLast(1).forEachIndexed { index, section -> assertSame(section, next[index]) }
+        assertEquals(listOf(beforeBreak), layout.update(beforeBreak))
+        val replacement = "Another fictional reply.".padEnd(reply.length + 10, 'x')
+        assertEquals(listOf(replacement), layout.update(replacement))
+        assertEquals(listOf(""), layout.update(""))
 
         val list = LazyListState()
         var sectioned by mutableStateOf(false)
