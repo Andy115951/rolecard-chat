@@ -2215,6 +2215,7 @@ private fun ConversationScreen(
     var showCardDetails by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var editingCharacter by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var worldInfoOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var worldInfoAttachment by rememberSaveable(chat.conversation.id) { mutableStateOf<String?>(null) }
     var worldTrialLine by rememberSaveable(chat.conversation.id) { mutableStateOf("") }
     var memoryOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var memoryMessageIds by rememberSaveable(chat.conversation.id) { mutableStateOf(arrayListOf<Long>()) }
@@ -2278,6 +2279,11 @@ private fun ConversationScreen(
     }
     val context = LocalContext.current
     val focus = LocalFocusManager.current
+    fun openWorldInfo(bookName: String? = null) {
+        focus.clearFocus()
+        worldInfoAttachment = bookName
+        worldInfoOpen = true
+    }
     fun openChapterDirectory(messageIndex: Int, expandRecap: Boolean = false) {
         focus.clearFocus()
         chapterDirectoryStart = messageIndex
@@ -2575,7 +2581,7 @@ private fun ConversationScreen(
                             ChatOption.StartFresh -> { focus.clearFocus(); tavern.startFreshWithSettings() }
                             ChatOption.SaveOpeningTemplate -> { focus.clearFocus(); savingTemplate = true }
                             ChatOption.RequestPreview -> { focus.clearFocus(); requestPreviewOpen = true }
-                            ChatOption.WorldInfo -> { focus.clearFocus(); worldInfoOpen = true }
+                            ChatOption.WorldInfo -> openWorldInfo()
                             ChatOption.ExportBackup -> export(ChatExportFormat.Backup, options, includeDraft)
                             ChatOption.ExportSillyTavern -> export(ChatExportFormat.SillyTavern, options, false)
                             ChatOption.ExportSillyTavernGroup -> export(ChatExportFormat.SillyTavernGroup, options, false)
@@ -3579,6 +3585,7 @@ private fun ConversationScreen(
             ),
             cardWorldInfo = stringResource(R.string.embedded_world_info),
             attachedWorldInfo = stringResource(R.string.world_info),
+            editWorldInfo = stringResource(R.string.world_info),
             untitledEntry = stringResource(R.string.preview_untitled_entry),
             activation = { activation ->
                 stringResource(when (activation) {
@@ -3601,18 +3608,16 @@ private fun ConversationScreen(
             keepsDraft = stringResource(R.string.preview_keeps_draft),
         ),
         actions = reviewableActions,
-        visible = !managingMessageContext,
+        visible = !managingMessageContext && generationHistoryFirst == null && !worldInfoOpen,
         source = state.requestPreviewSource,
         load = { tavern.requestPreview(state, it) },
         close = { requestPreviewOpen = false },
         submit = if (!interactive || state.modelRecovery != null) null else ({ action, source ->
             if (tavern.sendPreviewedRequest(action, source)) requestPreviewOpen = false
         }),
-        adjustHistory = {
-            requestPreviewOpen = false
-            generationHistoryFirst = false
-        },
+        adjustHistory = { generationHistoryFirst = true },
         manageContext = if (turns.isEmpty()) null else ({ managingMessageContext = true }),
+        openWorldInfo = (if (interactive) ::openWorldInfo else null),
         imagePreview = { image ->
             ChatImagePreview(image, stringResource(R.string.chat_image), ::decodeChatThumbnail, edge = 88.dp,
                 openLabel = openImageLabel, onOpen = { viewedImage = image })
@@ -3653,7 +3658,7 @@ private fun ConversationScreen(
         showHistoryFirst = generationHistoryFirst == true,
         onDismiss = { generationHistoryFirst = null },
         onSave = { settings -> tavern.changeGenerationSettings(settings) { generationHistoryFirst = null } },
-        onSaveAndRetry = if (state.generationReplyRecovery?.action?.previewAction in previewActions) ({ settings ->
+        onSaveAndRetry = if (!requestPreviewOpen && state.generationReplyRecovery?.action?.previewAction in previewActions) ({ settings ->
             tavern.changeGenerationSettings(settings, retryFailedReply = true) { generationHistoryFirst = null }
         }) else null,
     )
@@ -3806,6 +3811,7 @@ private fun ConversationScreen(
         ),
     )
     if (worldInfoOpen) WorldInfoDialog(
+        initialAttachment = worldInfoAttachment,
         trial = worldBookTrialControls(
             line = worldTrialLine,
             changeLine = { worldTrialLine = it },

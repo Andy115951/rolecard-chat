@@ -3,6 +3,8 @@ package app.nicecard.tavern.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
@@ -32,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.ChatPreviewAction
@@ -55,6 +58,7 @@ internal data class ChatRequestPreviewLabels(
     val skippedLore: RequestLoreExclusionLabels,
     val cardWorldInfo: String,
     val attachedWorldInfo: String,
+    val editWorldInfo: String,
     val untitledEntry: String,
     val activation: @Composable (LoreActivation) -> String,
     val historyLimit: @Composable (Int) -> String,
@@ -91,15 +95,16 @@ internal fun <Chat> ChatRequestPreviewDialog(
     submit: ((ChatPreviewAction, RequestPreviewSource<Chat>) -> Unit)?,
     adjustHistory: () -> Unit,
     manageContext: (() -> Unit)?,
+    openWorldInfo: ((String?) -> Unit)?,
     imagePreview: @Composable (ChatImage) -> Unit,
 ) {
     if (actions.isEmpty()) return
     var selection by rememberSaveable { mutableStateOf(actions.first()) }
-    if (!visible) return
     val selected = selection.takeIf { it in actions } ?: actions.first()
     val listState = key(selected) { rememberLazyListState() }
     var worldInfoExpanded by rememberSaveable(selected) { mutableStateOf(false) }
     var skippedOpen by rememberSaveable(selected) { mutableStateOf(false) }
+    if (!visible) return
     val revision = remember(source) { Any() }
     val preview by key(selected, revision) {
         // Drop the previous result when any input to the request changes.
@@ -115,7 +120,18 @@ internal fun <Chat> ChatRequestPreviewDialog(
     }
     val data = preview?.getOrNull()
     if (skippedOpen && data != null && data.skippedLore.isNotEmpty()) {
-        RequestLoreExclusionsDialog(data.skippedLore, data.worldInfoName, labels) { skippedOpen = false }
+        RequestLoreExclusionsDialog(
+            entries = data.skippedLore,
+            mainBook = data.worldInfoName,
+            labels = labels,
+            openBook = openWorldInfo?.let { open ->
+                { bookName ->
+                    skippedOpen = false
+                    open(bookName)
+                }
+            },
+            back = { skippedOpen = false },
+        )
         return
     }
     val keepsDraft = selected != ChatPreviewAction.Send && (source.draft.isNotBlank() || source.images.isNotEmpty())
@@ -164,9 +180,16 @@ internal fun <Chat> ChatRequestPreviewDialog(
                                     Text(labels.adjustHistory)
                                 }
                             }
-                            if (manageContext != null) {
-                                TextButton(onClick = manageContext, modifier = Modifier.heightIn(min = 48.dp)) {
-                                    Text(labels.manageContext)
+                            if (manageContext != null || openWorldInfo != null) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (manageContext != null) TextButton(
+                                        onClick = manageContext,
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                    ) { Text(labels.manageContext) }
+                                    if (openWorldInfo != null) TextButton(
+                                        onClick = { openWorldInfo(null) },
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                    ) { Text(labels.editWorldInfo) }
                                 }
                             }
                         }
@@ -246,6 +269,7 @@ private fun RequestLoreExclusionsDialog(
     entries: List<LoreTrialEntry>,
     mainBook: String?,
     labels: ChatRequestPreviewLabels,
+    openBook: ((String?) -> Unit)?,
     back: () -> Unit,
 ) {
     val text = labels.skippedLore
@@ -285,8 +309,16 @@ private fun RequestLoreExclusionsDialog(
                     items(matches) { entry ->
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(entry.title.ifBlank { labels.untitledEntry }, style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                "${source(entry)} · ${text.reason(requireNotNull(entry.exclusion))}",
+                            val reason = text.reason(requireNotNull(entry.exclusion))
+                            if (!entry.fromCard && openBook != null) {
+                                Text(reason, style = MaterialTheme.typography.bodyMedium)
+                                TextButton(
+                                    onClick = { openBook(entry.bookName) },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                    contentPadding = PaddingValues(horizontal = 0.dp),
+                                ) { Text(source(entry), maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                            } else Text(
+                                "${source(entry)} · $reason",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

@@ -273,12 +273,14 @@ internal fun WorldInfoDialog(
     close: () -> Unit,
     embedded: EmbeddedWorldInfoControls? = null,
     trial: WorldBookTrialControls,
+    initialAttachment: String? = null,
 ) {
-    var selectedAttachment by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedAttachment by rememberSaveable { mutableStateOf(initialAttachment) }
     val attached = attachedBooks.firstOrNull { it.name == selectedAttachment }
     val attachedName = attached?.name
     val world = attached ?: primaryWorld
-    val back = { if (attached != null) selectedAttachment = null else close() }
+    val returnsToBookList = attachedName != null && attachedName != initialAttachment
+    val back = { if (returnsToBookList) selectedAttachment = null else close() }
     var search by rememberSaveable(selectedAttachment) { mutableStateOf("") }
     var editing by rememberSaveable { mutableStateOf(false) }
     var editingSettings by rememberSaveable { mutableStateOf(false) }
@@ -454,7 +456,7 @@ internal fun WorldInfoDialog(
         },
         dismissButton = {
             TextButton(onClick = back, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(if (attached == null) labels.close else labels.backToBooks)
+                Text(if (returnsToBookList) labels.backToBooks else labels.close)
             }
         },
     )

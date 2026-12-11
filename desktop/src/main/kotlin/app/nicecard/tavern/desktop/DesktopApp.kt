@@ -1976,6 +1976,7 @@ private fun ColumnScope.ChatPane(
     var showCardDetails by remember(active.summary.id) { mutableStateOf(false) }
     var editingCharacter by remember(active.summary.id) { mutableStateOf(false) }
     var worldInfoOpen by remember(active.summary.id) { mutableStateOf(false) }
+    var worldInfoAttachment by remember(active.summary.id) { mutableStateOf<String?>(null) }
     var worldTrialLine by remember(active.summary.id) { mutableStateOf("") }
     var memoryOpen by remember(active.summary.id) { mutableStateOf(false) }
     var memoryMessageIndices by remember(active.summary.id) { mutableStateOf(emptyList<Int>()) }
@@ -2039,6 +2040,11 @@ private fun ColumnScope.ChatPane(
         tavern.clearOpeningMessage(active.summary.id, opening)
     }
     val focus = LocalFocusManager.current
+    fun openWorldInfo(bookName: String? = null) {
+        focus.clearFocus()
+        worldInfoAttachment = bookName
+        worldInfoOpen = true
+    }
     fun openChapterDirectory(messageIndex: Int, expandRecap: Boolean = false) {
         focus.clearFocus()
         chapterDirectoryStart = messageIndex
@@ -2297,7 +2303,7 @@ private fun ColumnScope.ChatPane(
                         ChatOption.StartFresh -> { focus.clearFocus(); tavern.startFreshWithSettings() }
                         ChatOption.SaveOpeningTemplate -> { focus.clearFocus(); savingTemplate = true }
                         ChatOption.RequestPreview -> { focus.clearFocus(); requestPreviewOpen = true }
-                        ChatOption.WorldInfo -> { focus.clearFocus(); worldInfoOpen = true }
+                        ChatOption.WorldInfo -> openWorldInfo()
                         ChatOption.ToggleArchive -> tavern.setArchived(!active.summary.isArchived)
                         ChatOption.Delete -> confirmingDeletion = true
                         ChatOption.ExportBackup, ChatOption.ExportMarkdown, ChatOption.ExportHtml, ChatOption.ExportSillyTavern,
@@ -3306,6 +3312,7 @@ private fun ColumnScope.ChatPane(
             ),
             cardWorldInfo = tr("Card world info", "卡内世界书"),
             attachedWorldInfo = tr("World info", "世界书"),
+            editWorldInfo = tr("World info", "世界书"),
             untitledEntry = tr("Untitled entry", "未命名条目"),
             activation = { activation ->
                 when (activation) {
@@ -3331,18 +3338,16 @@ private fun ColumnScope.ChatPane(
             keepsDraft = tr("Your unsent draft stays in the composer.", "未发送的草稿会留在输入框里。"),
         ),
         actions = reviewableActions,
-        visible = !managingMessageContext,
+        visible = !managingMessageContext && generationHistoryFirst == null && !worldInfoOpen,
         source = state.requestPreviewSource,
         load = { tavern.requestPreview(state, it) },
         close = { requestPreviewOpen = false },
         submit = if (!interactive || state.modelRecovery != null) null else ({ action, source ->
             if (tavern.sendPreviewedRequest(action, source)) requestPreviewOpen = false
         }),
-        adjustHistory = {
-            requestPreviewOpen = false
-            generationHistoryFirst = false
-        },
+        adjustHistory = { generationHistoryFirst = true },
         manageContext = if (turns.isEmpty()) null else ({ managingMessageContext = true }),
+        openWorldInfo = (if (interactive) ::openWorldInfo else null),
         imagePreview = { image ->
             ChatImagePreview(image, tr("Attached image", "已添加的图片"), ::decodeChatThumbnail, edge = 88.dp,
                 openLabel = openImageLabel, onOpen = { viewedImage = image })
@@ -3387,7 +3392,7 @@ private fun ColumnScope.ChatPane(
         showHistoryFirst = generationHistoryFirst == true,
         onDismiss = { generationHistoryFirst = null },
         onSave = { settings -> tavern.changeGenerationSettings(settings) { generationHistoryFirst = null } },
-        onSaveAndRetry = if (state.generationReplyRecovery?.action?.previewAction in previewActions) ({ settings ->
+        onSaveAndRetry = if (!requestPreviewOpen && state.generationReplyRecovery?.action?.previewAction in previewActions) ({ settings ->
             tavern.changeGenerationSettings(settings, retryFailedReply = true) { generationHistoryFirst = null }
         }) else null,
     )
@@ -3559,6 +3564,7 @@ private fun ColumnScope.ChatPane(
         ),
     )
     if (worldInfoOpen) WorldInfoDialog(
+        initialAttachment = worldInfoAttachment,
         trial = WorldBookTrialControls(
             labels = worldBookTrialLabels(),
             line = worldTrialLine,
