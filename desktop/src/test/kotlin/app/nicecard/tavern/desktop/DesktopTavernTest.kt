@@ -3604,6 +3604,63 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun switchingModelsAfterFirstReplyFailsRetriesTheSavedMessageAndKeepsTheNewDraft() = runBlocking<Unit> {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val chat = store.create(ChatBackup(null, emptyList()))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { primary ->
+                MockWebServer().use { alternate ->
+                    val original = ModelConnection(primary.url("/v1"), "fictional-original", "")
+                    val backup = ModelConnection(alternate.url("/v1"), "fictional-alternate", "")
+                    val profiles = TestConnections(original).apply { save(backup, makeDefault = false) }
+                    val tavern = DesktopTavern(scope, store, profiles)
+                    withTimeout(5_000) { tavern.state.first { !it.busy } }
+                    requireNotNull(tavern.open(chat.summary.id)).join()
+                    val message = "Where is the fictional observatory?"
+                    val nextDraft = "Can I bring a compass?"
+                    primary.enqueue(MockResponse().setResponseCode(401))
+                    tavern.draft(message)
+                    tavern.send()
+                    val failed = withTimeout(5_000) { tavern.state.first { it.hasAlternativeReplyModel } }
+                    assertEquals(ReplyAction.Retry, failed.recoverableModelReply?.action)
+                    assertEquals(original.id, failed.connection?.id)
+                    assertEquals(listOf(ChatTurn("user", message)), store.open(chat.summary.id).backup.turns)
+
+                    tavern.draft(nextDraft)
+                    tavern.changeModelForReply()
+                    assertEquals(original.id, tavern.state.value.modelRecovery?.failedModel)
+                    tavern.cancelModelRecovery()
+                    assertEquals(failed.feedback, tavern.state.value.feedback)
+                    assertEquals(0, alternate.requestCount)
+
+                    tavern.changeModelForReply()
+                    val answer = "Follow the fictional lanterns."
+                    alternate.enqueue(stream(answer))
+                    tavern.sendWithModel(backup.id)
+                    val finished = withTimeout(5_000) {
+                        tavern.state.first { it.partial == null && it.active?.backup?.turns?.size == 2 }
+                    }
+                    val saved = store.open(chat.summary.id)
+                    assertEquals(listOf(message, answer), saved.backup.turns.map(ChatTurn::content))
+                    assertEquals(nextDraft, finished.draft)
+                    assertEquals(backup.storageKey, saved.modelOverride)
+                    assertEquals(original.id, profiles.load().active?.id)
+                    assertEquals(1, primary.requestCount)
+                    assertEquals(1, alternate.requestCount)
+                    val request = JSONObject(requireNotNull(alternate.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
+                    assertEquals(backup.model, request.getString("model"))
+                    val messages = request.getJSONArray("messages")
+                    assertEquals(message, messages.getJSONObject(messages.length() - 1).getString("content"))
+                    assertFalse(messages.toString().contains(nextDraft))
+                }
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun switchingToCompleteRepliesRetriesTheSavedMessageAndKeepsTheNewDraft() = runBlocking<Unit> {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val session = store.create(ChatBackup(null, emptyList()))

@@ -741,6 +741,7 @@
     <string name="output_limited_round_stopped">回复达到输出上限。已保存收到的内容，本轮发言已暂停。</string>
     <string name="partial_reply_quota">供应商报告余额或额度问题，已保存收到的回复。</string>
     <string name="switch_model_and_continue">换模型继续</string>
+    <string name="switch_model_and_retry">换模型重试</string>
     <string name="partial_reply_rate">服务限制了请求频率，已保存收到的回复。请稍后重试。</string>
     <string name="interrupted_reply_saved">连接中断，已保存部分回复。</string>
     <string name="continue_reply">继续写</string>
@@ -792,6 +793,7 @@
     <string name="choose_replacement_model_message">此会话的模型已被移除。请选择一个已保存的模型供当前会话使用。</string>
     <string name="use_model_and_continue">使用并继续</string>
     <string name="choose_model_to_resume_reply">选择一个已保存的模型接着写。这项更改只影响当前会话。</string>
+    <string name="choose_model_to_retry_reply">选择一个已保存的模型重试回复。这项更改只影响当前会话。</string>
     <string name="choose_model_after_quota">供应商报告余额或额度问题。请选择一个已保存的模型继续回复。</string>
     <string name="choose_model_after_image_error">选择一个支持图片的已保存模型，重新生成这次回复。</string>
     <string name="save_continue_reply">保存并继续</string>

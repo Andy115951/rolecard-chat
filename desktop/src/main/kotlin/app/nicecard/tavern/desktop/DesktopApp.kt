@@ -1117,12 +1117,17 @@ private fun TavernWindow(
                                 ) { Text(tr("Retry reply", "重试回复")) }
                                 if (state.canRepairConnection) {
                                     val changeModel = it == quotaError() || it == quotaError(replySaved = true) || it == imageInputError()
+                                    val streamUnsupported = it == streamUnsupportedError()
+                                    if (!changeModel && !streamUnsupported && state.hasAlternativeReplyModel) TextButton(
+                                        onClick = tavern::changeModelForReply,
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                    ) { Text(tr("Switch model and retry", "换模型重试")) }
                                     TextButton(
                                         onClick = if (changeModel) tavern::changeModelForReply else tavern::repairChatConnection,
                                         modifier = Modifier.heightIn(min = 48.dp),
                                     ) {
                                         Text(when {
-                                            it == streamUnsupportedError() -> tr("Use complete replies", "改用整段回复")
+                                            streamUnsupported -> tr("Use complete replies", "改用整段回复")
                                             changeModel -> tr("Change model connection", "更换模型连接")
                                             else -> tr("Fix model connection", "修复模型连接")
                                         })
@@ -1690,9 +1695,13 @@ private fun TavernWindow(
                         "Choose a saved model that accepts images to retry the reply.",
                         "选择一个支持图片的已保存模型，重新生成这次回复。",
                     )
-                    else -> tr(
+                    null -> tr(
                         "This chat’s model was removed. Pick a saved model to use for this chat.",
                         "此会话的模型已被移除。请选择一个已保存的模型供当前会话使用。",
+                    )
+                    else -> tr(
+                        "Choose a saved model to retry the reply. It will be used for this chat.",
+                        "选择一个已保存的模型重试回复。这项更改只影响当前会话。",
                     )
                 },
                 confirm = tr("Use and continue", "使用并继续"),

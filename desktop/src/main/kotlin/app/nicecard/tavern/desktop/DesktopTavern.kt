@@ -280,10 +280,12 @@ internal data class DesktopState(
         get() = recoveryInCurrentChat?.takeIf {
             it.failureMessage.isGenerationReplyError() && (feedback == it.failureMessage || feedback == generationSaveError())
         }
-    val canContinueWithAnotherModel: Boolean
+    val hasAlternativeReplyModel: Boolean
         get() = recoverableModelReply?.let { pending ->
-            pending.action == ReplyAction.Continue && profiles.entries.any { it.id != pending.failedModel }
+            profiles.entries.any { it.id != pending.failedModel }
         } == true
+    val canContinueWithAnotherModel: Boolean
+        get() = recoverableModelReply?.action == ReplyAction.Continue && hasAlternativeReplyModel
 
     fun withDraft(id: UUID, draft: ChatDraft?): DesktopState {
         val present = draft?.hasContent == true
@@ -2053,6 +2055,7 @@ internal class DesktopTavern(
             it.copy(
                 modelRecovery = null, feedback = it.modelRecovery?.failureMessage,
                 canRepairConnection = it.modelRecovery?.failureMessage != null,
+                replyRetryAction = it.modelRecovery?.retryAction,
             )
         }
     }

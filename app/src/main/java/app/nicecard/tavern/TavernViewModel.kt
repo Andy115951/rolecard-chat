@@ -220,10 +220,12 @@ internal data class TavernState(
         get() = recoveryInCurrentChat?.takeIf {
             it.failureMessage.isGenerationReplyError() && (error == it.failureMessage || error == R.string.error_generation_save)
         }
-    val canContinueWithAnotherModel: Boolean
+    val hasAlternativeReplyModel: Boolean
         get() = recoverableModelReply?.let { pending ->
-            pending.action == SendAction.Continue && profiles.entries.any { it.id != pending.failedModel }
+            profiles.entries.any { it.id != pending.failedModel }
         } == true
+    val canContinueWithAnotherModel: Boolean
+        get() = recoverableModelReply?.action == SendAction.Continue && hasAlternativeReplyModel
 
     fun withDraft(id: String, draft: ChatDraft?): TavernState {
         val present = draft?.hasContent == true
@@ -2576,7 +2578,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     fun cancelModelRecovery() {
         if (ui.value.working) return
-        mutable.update { it.copy(modelRecovery = null, error = it.modelRecovery?.failureMessage) }
+        mutable.update {
+            it.copy(
+                modelRecovery = null, error = it.modelRecovery?.failureMessage,
+                replyRetryAction = it.modelRecovery?.retryAction,
+            )
+        }
     }
 
     fun sendWithModel(id: ConnectionId) {
