@@ -50,6 +50,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -1957,6 +1958,8 @@ private fun ColumnScope.ChatPane(
     var memoryMessageIndices by remember(active.summary.id) { mutableStateOf(emptyList<Int>()) }
     var chapterMemoryDraft by remember(active.summary.id) { mutableStateOf<String?>(null) }
     var chaptersOpen by remember(active.summary.id) { mutableStateOf(false) }
+    var chapterDirectoryStart by remember(active.summary.id) { mutableIntStateOf(0) }
+    var showChapterRecap by remember(active.summary.id) { mutableStateOf(false) }
     var chapterMessageIndex by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     val chapterLabels = chapterLabels()
     var messageToTranslate by remember(active.summary.id) { mutableStateOf<String?>(null) }
@@ -2013,6 +2016,12 @@ private fun ColumnScope.ChatPane(
         tavern.clearOpeningMessage(active.summary.id, opening)
     }
     val focus = LocalFocusManager.current
+    fun openChapterDirectory(messageIndex: Int, expandRecap: Boolean = false) {
+        focus.clearFocus()
+        chapterDirectoryStart = messageIndex
+        showChapterRecap = expandRecap
+        chaptersOpen = true
+    }
     val generateNextReply: (() -> Unit)? = if (
         interactive && ChatPreviewAction.Next in previewActions && pausedRound == null && state.modelRecovery == null
     ) ({
@@ -2241,7 +2250,9 @@ private fun ColumnScope.ChatPane(
                         ChatOption.FindMessages -> openChatSearch()
                         ChatOption.StoryBranches -> { focus.clearFocus(); showBranches = true }
                         ChatOption.BookmarkedMessages -> { focus.clearFocus(); bookmarksOpen = true }
-                        ChatOption.Chapters -> { focus.clearFocus(); chaptersOpen = true }
+                        ChatOption.Chapters -> openChapterDirectory(
+                            turns.lastIndex - (messageList.firstVisibleItemIndex - bottomItems).coerceAtLeast(0),
+                        )
                         ChatOption.DeleteMessages -> { focus.clearFocus(); deletingMessages = true }
                         ChatOption.MessageContext -> { focus.clearFocus(); managingMessageContext = true }
                         ChatOption.SelectReplyCharacter -> { focus.clearFocus(); selectReplyCharacter = true }
@@ -2350,6 +2361,7 @@ private fun ColumnScope.ChatPane(
                 speaker,
                 turn.content, own, messageLabels, copy = copy.takeIf { turn.content.isNotBlank() },
                 chapterTitle = turn.chapter?.title,
+                openChapter = turn.chapter?.let { { openChapterDirectory(index, expandRecap = true) } },
                 editChapter = if (interactive) ({
                     focus.clearFocus()
                     chapterMessageIndex = index
@@ -3030,6 +3042,8 @@ private fun ColumnScope.ChatPane(
         labels = chapterLabels,
         interactive = interactive,
         visible = chapterMessageIndex == null && !memoryOpen,
+        initialMessage = chapterDirectoryStart,
+        expandInitialRecap = showChapterRecap,
         onDismiss = { chaptersOpen = false },
         onJump = { index ->
             chaptersOpen = false

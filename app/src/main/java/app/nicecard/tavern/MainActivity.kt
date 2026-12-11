@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -75,6 +76,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -2203,6 +2205,8 @@ private fun ConversationScreen(
     var memoryMessageIds by rememberSaveable(chat.conversation.id) { mutableStateOf(arrayListOf<Long>()) }
     var chapterMemoryDraft by rememberSaveable(chat.conversation.id) { mutableStateOf<String?>(null) }
     var chaptersOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var chapterDirectoryStart by rememberSaveable(chat.conversation.id) { mutableIntStateOf(0) }
+    var showChapterRecap by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var chapterMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     val chapterLabels = chapterLabels()
     var messageToTranslate by remember(chat.conversation.id) { mutableStateOf<String?>(null) }
@@ -2259,6 +2263,12 @@ private fun ConversationScreen(
     }
     val context = LocalContext.current
     val focus = LocalFocusManager.current
+    fun openChapterDirectory(messageIndex: Int, expandRecap: Boolean = false) {
+        focus.clearFocus()
+        chapterDirectoryStart = messageIndex
+        showChapterRecap = expandRecap
+        chaptersOpen = true
+    }
     val composerFocus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     var viewedImage by remember(chat.conversation.id) { mutableStateOf<ChatImage?>(null) }
@@ -2526,7 +2536,9 @@ private fun ConversationScreen(
                             ChatOption.FindMessages -> openChatSearch()
                             ChatOption.StoryBranches -> { focus.clearFocus(); showBranches = true }
                             ChatOption.BookmarkedMessages -> { focus.clearFocus(); bookmarksOpen = true }
-                            ChatOption.Chapters -> { focus.clearFocus(); chaptersOpen = true }
+                            ChatOption.Chapters -> openChapterDirectory(
+                                chat.messages.lastIndex - (messageList.firstVisibleItemIndex - bottomItems).coerceAtLeast(0),
+                            )
                             ChatOption.DeleteMessages -> { focus.clearFocus(); deletingMessages = true }
                             ChatOption.MessageContext -> { focus.clearFocus(); managingMessageContext = true }
                             ChatOption.SelectReplyCharacter -> { focus.clearFocus(); selectReplyCharacter = true }
@@ -2638,7 +2650,8 @@ private fun ConversationScreen(
                     )
                 }
             }
-            items(chat.messages.asReversed(), key = { it.id }) { message ->
+            itemsIndexed(chat.messages.asReversed(), key = { _, message -> message.id }) { reversed, message ->
+                val index = chat.messages.lastIndex - reversed
                 val own = message.role == "user"
                 val speaker = message.speakerName ?: if (own) user else assistant
                 val replies = chat.alternatives[message.id].orEmpty()
@@ -2649,6 +2662,7 @@ private fun ConversationScreen(
                         own,
                         labels = messageLabels,
                         chapterTitle = message.chapter?.title,
+                        openChapter = message.chapter?.let { { openChapterDirectory(index, expandRecap = true) } },
                         editChapter = if (interactive) ({
                             focus.clearFocus()
                             chapterMessageId = message.id
@@ -3306,6 +3320,8 @@ private fun ConversationScreen(
         labels = chapterLabels,
         interactive = interactive,
         visible = chapterMessageId == null && !memoryOpen,
+        initialMessage = chapterDirectoryStart,
+        expandInitialRecap = showChapterRecap,
         onDismiss = { chaptersOpen = false },
         onJump = { index ->
             chaptersOpen = false

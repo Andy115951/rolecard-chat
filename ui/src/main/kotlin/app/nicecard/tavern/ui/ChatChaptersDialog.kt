@@ -290,15 +290,20 @@ internal fun ChaptersDialog(
     labels: ChapterLabels,
     interactive: Boolean,
     visible: Boolean,
+    initialMessage: Int,
+    expandInitialRecap: Boolean,
     onDismiss: () -> Unit,
     onJump: (Int) -> Unit,
     onEdit: (Int) -> Unit,
     onAddToMemory: (ChatChapter) -> Unit,
 ) {
+    val initialChapter = chapters.indexOfLast { (index, _) -> index <= initialMessage }.coerceAtLeast(0)
     var query by rememberSaveable { mutableStateOf("") }
-    var expandedChapter by rememberSaveable { mutableStateOf<Int?>(null) }
+    var expandedChapter by rememberSaveable {
+        mutableStateOf(chapters.getOrNull(initialChapter)?.first.takeIf { expandInitialRecap })
+    }
     var lastResultHeight by remember { mutableIntStateOf(0) }
-    val listState = rememberLazyListState()
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialChapter)
     if (!visible) return
 
     val term = query.trim()

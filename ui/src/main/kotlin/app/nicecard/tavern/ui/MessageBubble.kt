@@ -5,8 +5,10 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -99,13 +101,23 @@ internal fun MessageBubble(
     attachment: (@Composable () -> Unit)? = null,
     speechAction: MessageSpeechAction? = null,
     chapterTitle: String? = null,
+    openChapter: (() -> Unit)? = null,
     editChapter: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val destination = remember(content) { mutableStateOf<String?>(null) }
     val chooseLink: (String) -> Unit = remember(destination) { { url -> destination.value = url } }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (own) Alignment.End else Alignment.Start) {
-        if (chapterTitle != null) {
+        if (chapterTitle != null && openChapter != null) {
+            TextButton(
+                onClick = openChapter,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { heading() },
+                contentPadding = PaddingValues(vertical = 8.dp),
+            ) {
+                Text(chapterTitle, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Text("›", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleMedium)
+            }
+        } else if (chapterTitle != null) {
             Text(
                 chapterTitle,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp).semantics { heading() },
