@@ -135,6 +135,7 @@ import app.nicecard.tavern.ui.ReplyRoundLabels
 import app.nicecard.tavern.ui.PausedReplyRound
 import app.nicecard.tavern.ui.PausedReplyRoundLabels
 import app.nicecard.tavern.ui.SavedReplyRoundAction
+import app.nicecard.tavern.ui.ChatHeaderActions
 import app.nicecard.tavern.ui.ChatHeaderIdentity
 import app.nicecard.tavern.ui.ChatHistory
 import app.nicecard.tavern.ui.BackgroundReplyButton
@@ -166,7 +167,6 @@ import app.nicecard.tavern.ui.LocalBackupDialog
 import app.nicecard.tavern.ui.LocalBackupLabels
 import app.nicecard.tavern.ui.LibraryRestoreLabels
 import app.nicecard.tavern.ui.ChatOption
-import app.nicecard.tavern.ui.ChatOptionsMenu
 import app.nicecard.tavern.ui.ChatRequestPreviewDialog
 import app.nicecard.tavern.ui.ChatRequestPreviewLabels
 import app.nicecard.tavern.ui.RequestLoreExclusionLabels
@@ -2185,6 +2185,114 @@ private fun Avatar(name: String, file: File?) {
 }
 
 @Composable
+private fun chatMessageSearchLabels() = ChatMessageSearchLabels(
+    title = stringResource(R.string.find_in_chat),
+    field = stringResource(R.string.search_messages),
+    bookmarkedOnly = stringResource(R.string.search_bookmarks_only),
+    clear = stringResource(R.string.clear_search),
+    noMatches = stringResource(R.string.no_matching_messages),
+    newestMatch = stringResource(R.string.jump_to_newest_match),
+    close = stringResource(R.string.close_models),
+)
+
+@Composable
+private fun chatSearchNavigationLabels() = ChatSearchNavigationLabels(
+    edit = stringResource(R.string.edit_chat_search),
+    bookmarkedOnly = stringResource(R.string.search_bookmarks_only),
+    older = stringResource(R.string.older_search_match),
+    newer = stringResource(R.string.newer_search_match),
+    latest = stringResource(R.string.jump_to_latest),
+    close = stringResource(R.string.close_chat_search),
+)
+
+@Composable
+private fun ConversationHeader(
+    state: TavernState,
+    chat: ActiveChat,
+    tavern: TavernViewModel,
+    title: String,
+    assistant: String,
+    compactHeight: Boolean,
+    canFindMessages: Boolean,
+    hasBranches: Boolean,
+    canPreviewRequest: Boolean,
+    find: () -> Unit,
+    onSelect: (ChatOption, SillyTavernExportOptions, Boolean) -> Unit,
+) {
+    val focus = LocalFocusManager.current
+    val interactive = state.canModifyChats
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        TextButton(onClick = tavern::home, enabled = state.canSwitchChats, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.back))
+        }
+        if (!chat.conversation.isPlain) Avatar(assistant, tavern.cardFile(chat.conversation))
+        ChatHeaderIdentity(
+            title = title,
+            titleStyle = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif),
+            compactHeight = compactHeight,
+            modifier = Modifier.weight(1f),
+        ) { pickerModifier ->
+            key(chat.conversation.id) {
+                ChatModelPicker(
+                    profiles = state.profiles,
+                    modelOverride = state.modelOverride,
+                    labels = ChatModelLabels(
+                        settings = stringResource(R.string.model_settings),
+                        settingsForChat = stringResource(R.string.chat_connection_settings),
+                        followDefault = stringResource(R.string.follow_default_model),
+                        current = stringResource(R.string.active_connection),
+                        unavailable = stringResource(R.string.chat_model_unavailable),
+                    ),
+                    searchLabels = savedModelSearchLabels(),
+                    enabled = interactive,
+                    connectionName = { connectionName(it) },
+                    select = tavern::selectChatModel,
+                    openSettings = tavern::showConnection,
+                    openChatSettings = { focus.clearFocus(); tavern.showChatConnection() },
+                    modifier = pickerModifier,
+                )
+            }
+        }
+        key(chat.conversation.id) {
+            ChatHeaderActions(
+                title = stringResource(R.string.chat_options),
+                findLabel = stringResource(R.string.find_in_chat),
+                settingsTitle = stringResource(R.string.chat_settings),
+                filesTitle = stringResource(R.string.chat_import_export),
+                close = stringResource(R.string.close_models),
+                enabled = interactive,
+                canFindMessages = canFindMessages,
+                find = find,
+                hasCharacter = chat.card != null,
+                hasMessages = chat.messages.isNotEmpty(),
+                hasBranches = hasBranches,
+                hasNamedSpeakers = remember(chat.messages, chat.replyVariants) {
+                    chat.messages.any { it.speakerName != null } ||
+                        chat.replyVariants.values.any { replies -> replies.any { it.speakerName != null } }
+                },
+                hasMemory = chat.conversation.memory.isNotBlank(),
+                hasAuthorNote = chat.authorNote != null,
+                hasPromptOverrides = !chat.promptOverrides.isEmpty,
+                includeMemoryLabel = stringResource(R.string.sillytavern_export_memory),
+                includeAuthorNoteLabel = stringResource(R.string.sillytavern_export_author_note),
+                includePromptOverridesLabel = stringResource(R.string.sillytavern_export_prompt_overrides),
+                includeDraftLabel = if (state.hasDraft) stringResource(R.string.include_unsent_drafts) else null,
+                exportLabel = stringResource(R.string.sillytavern_export_continue),
+                cancelLabel = stringResource(R.string.cancel),
+                canPreviewRequest = canPreviewRequest,
+                archived = chat.conversation.isArchived,
+                label = { option -> stringResource(chatOptionLabel(option, chat.conversation)) },
+                onSelect = onSelect,
+            )
+        }
+    }
+}
+
+@Composable
 private fun ConversationScreen(
     state: TavernState,
     chat: ActiveChat,
@@ -2250,6 +2358,7 @@ private fun ConversationScreen(
     var searchQuery by rememberSaveable(chat.conversation.id) { mutableStateOf("") }
     var activeSearch by rememberSaveable(chat.conversation.id) { mutableStateOf("") }
     var activeSearchBookmarkedOnly by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var searchBookmarkedOnly by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var lookupStartedAtLatest by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var browsingReadingLocations by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var readingBeforeLookup by rememberSaveable(chat.conversation.id) { mutableStateOf<String?>(null) }
@@ -2357,6 +2466,7 @@ private fun ConversationScreen(
     fun closeChatSearch() {
         browsingReadingLocations = false
         activeSearch = ""
+        activeSearchBookmarkedOnly = false
         lookupStartedAtLatest = false
         highlightedMessageId = null
         readingBeforeLookup = null
@@ -2401,6 +2511,7 @@ private fun ConversationScreen(
         if (returnToReading == null || (activeSearch.isEmpty() && !browsingReadingLocations)) rememberLookupOrigin()
         browsingReadingLocations = true
         activeSearch = ""
+        activeSearchBookmarkedOnly = false
         revealMessage(index, term)
     }
     val readingLocationActions = returnToReading?.takeIf { browsingReadingLocations && activeSearch.isEmpty() }?.let { action ->
@@ -2410,6 +2521,7 @@ private fun ConversationScreen(
         })
     }
     fun openChatSearch() {
+        searchBookmarkedOnly = activeSearchBookmarkedOnly
         if (activeSearch.isNotEmpty()) searchQuery = activeSearch
         else if (!browsingReadingLocations || returnToReading == null) rememberLookupOrigin()
         focus.clearFocus()
@@ -2419,7 +2531,7 @@ private fun ConversationScreen(
     RegisterChatFindShortcut(findShortcut, enabled = canFindMessages && !searching, open = ::openChatSearch)
     val searchTerm = if (searching) searchQuery else activeSearch
     val searchableMessages = if (searchTerm.isNotBlank()) {
-        val bookmarkedOnly = !searching && activeSearchBookmarkedOnly
+        val bookmarkedOnly = if (searching) searchBookmarkedOnly else activeSearchBookmarkedOnly
         remember(chat.messages, bookmarkedOnly) {
             chat.messages.map { if (!bookmarkedOnly || it.bookmarked) it.content else "" }
         }
@@ -2498,113 +2610,58 @@ private fun ConversationScreen(
     val configuration = LocalConfiguration.current
     val compactHeight = configuration.screenHeightDp.dp < CompactChatHeight
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            TextButton(onClick = tavern::home, enabled = state.canSwitchChats, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.back))
-            }
-            if (!chat.conversation.isPlain) Avatar(assistant, tavern.cardFile(chat.conversation))
-            ChatHeaderIdentity(
-                title = title,
-                titleStyle = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif),
-                compactHeight = compactHeight,
-                modifier = Modifier.weight(1f),
-            ) { pickerModifier ->
-                key(chat.conversation.id) {
-                    ChatModelPicker(
-                        profiles = state.profiles,
-                        modelOverride = state.modelOverride,
-                        labels = ChatModelLabels(
-                            settings = stringResource(R.string.model_settings),
-                            settingsForChat = stringResource(R.string.chat_connection_settings),
-                            followDefault = stringResource(R.string.follow_default_model),
-                            current = stringResource(R.string.active_connection),
-                            unavailable = stringResource(R.string.chat_model_unavailable),
-                        ),
-                        searchLabels = savedModelSearchLabels(),
-                        enabled = interactive,
-                        connectionName = { connectionName(it) },
-                        select = tavern::selectChatModel,
-                        openSettings = tavern::showConnection,
-                        openChatSettings = { focus.clearFocus(); tavern.showChatConnection() },
-                        modifier = pickerModifier,
+        ConversationHeader(
+            state = state,
+            chat = chat,
+            tavern = tavern,
+            title = title,
+            assistant = assistant,
+            compactHeight = compactHeight,
+            canFindMessages = canFindMessages,
+            hasBranches = branches.isNotEmpty(),
+            canPreviewRequest = reviewableActions.isNotEmpty(),
+            find = ::openChatSearch,
+            onSelect = { option, options, includeDraft ->
+                when (option) {
+                    ChatOption.StoryBranches -> { focus.clearFocus(); showBranches = true }
+                    ChatOption.BookmarkedMessages -> { focus.clearFocus(); bookmarksOpen = true }
+                    ChatOption.Chapters -> openChapterDirectory(
+                        chat.messages.lastIndex - (messageList.firstVisibleItemIndex - bottomItems).coerceAtLeast(0),
                     )
+                    ChatOption.DeleteMessages -> { focus.clearFocus(); deletingMessages = true }
+                    ChatOption.MessageContext -> { focus.clearFocus(); managingMessageContext = true }
+                    ChatOption.SelectReplyCharacter -> { focus.clearFocus(); selectReplyCharacter = true }
+                    ChatOption.ManageSpeakers -> { focus.clearFocus(); speakerListOpen = true }
+                    ChatOption.ContinueCharacter -> { focus.clearFocus(); continueCharacter = true }
+                    ChatOption.NewCharacterChat -> tavern.newChatWithCharacter()
+                    ChatOption.CardDetails -> { focus.clearFocus(); showCardDetails = true }
+                    ChatOption.EditCharacter -> { focus.clearFocus(); editingCharacter = true }
+                    ChatOption.Rename -> renaming = true
+                    ChatOption.TogglePin -> tavern.setPinned(!chat.conversation.isPinned)
+                    ChatOption.SaveCharacter -> tavern.saveActiveCharacter()
+                    ChatOption.MyRole -> editingRole = true
+                    ChatOption.Memory -> memoryOpen = true
+                    ChatOption.ReplyInstructions -> replyInstructionsOpen = true
+                    ChatOption.AuthorNote -> { focus.clearFocus(); authorNoteOpen = true }
+                    ChatOption.PromptOverrides -> { focus.clearFocus(); promptOverridesOpen = true }
+                    ChatOption.Generation -> { focus.clearFocus(); generationHistoryFirst = false }
+                    ChatOption.TokenUsage -> { focus.clearFocus(); tokenUsageOpen = true }
+                    ChatOption.StartFresh -> { focus.clearFocus(); tavern.startFreshWithSettings() }
+                    ChatOption.SaveOpeningTemplate -> { focus.clearFocus(); savingTemplate = true }
+                    ChatOption.RequestPreview -> { focus.clearFocus(); requestPreviewOpen = true }
+                    ChatOption.WorldInfo -> openWorldInfo()
+                    ChatOption.ExportBackup -> export(ChatExportFormat.Backup, options, includeDraft)
+                    ChatOption.ExportSillyTavern -> export(ChatExportFormat.SillyTavern, options, false)
+                    ChatOption.ExportSillyTavernGroup -> export(ChatExportFormat.SillyTavernGroup, options, false)
+                    ChatOption.ExportMarkdown -> export(ChatExportFormat.Markdown, options, false)
+                    ChatOption.ExportHtml -> export(ChatExportFormat.Html, options, false)
+                    ChatOption.ExportCard -> export(ChatExportFormat.OriginalCard, options, false)
+                    ChatOption.ImportSillyTavern -> importHistory()
+                    ChatOption.ToggleArchive -> tavern.setArchived(!chat.conversation.isArchived)
+                    ChatOption.Delete -> confirmingDeletion = true
                 }
-            }
-            key(chat.conversation.id) {
-                ChatOptionsMenu(
-                    title = stringResource(R.string.chat_options),
-                    settingsTitle = stringResource(R.string.chat_settings),
-                    filesTitle = stringResource(R.string.chat_import_export),
-                    close = stringResource(R.string.close_models),
-                    enabled = interactive,
-                    canFindMessages = canFindMessages,
-                    hasCharacter = chat.card != null,
-                    hasMessages = chat.messages.isNotEmpty(),
-                    hasBranches = branches.isNotEmpty(),
-                    hasNamedSpeakers = remember(chat.messages, chat.replyVariants) {
-                        chat.messages.any { it.speakerName != null } ||
-                            chat.replyVariants.values.any { replies -> replies.any { it.speakerName != null } }
-                    },
-                    hasMemory = chat.conversation.memory.isNotBlank(),
-                    hasAuthorNote = chat.authorNote != null,
-                    hasPromptOverrides = !chat.promptOverrides.isEmpty,
-                    includeMemoryLabel = stringResource(R.string.sillytavern_export_memory),
-                    includeAuthorNoteLabel = stringResource(R.string.sillytavern_export_author_note),
-                    includePromptOverridesLabel = stringResource(R.string.sillytavern_export_prompt_overrides),
-                    includeDraftLabel = if (state.hasDraft) stringResource(R.string.include_unsent_drafts) else null,
-                    exportLabel = stringResource(R.string.sillytavern_export_continue),
-                    cancelLabel = stringResource(R.string.cancel),
-                    canPreviewRequest = reviewableActions.isNotEmpty(),
-                    archived = chat.conversation.isArchived,
-                    label = { option -> stringResource(chatOptionLabel(option, chat.conversation)) },
-                    onSelect = { option, options, includeDraft ->
-                        when (option) {
-                            ChatOption.FindMessages -> openChatSearch()
-                            ChatOption.StoryBranches -> { focus.clearFocus(); showBranches = true }
-                            ChatOption.BookmarkedMessages -> { focus.clearFocus(); bookmarksOpen = true }
-                            ChatOption.Chapters -> openChapterDirectory(
-                                chat.messages.lastIndex - (messageList.firstVisibleItemIndex - bottomItems).coerceAtLeast(0),
-                            )
-                            ChatOption.DeleteMessages -> { focus.clearFocus(); deletingMessages = true }
-                            ChatOption.MessageContext -> { focus.clearFocus(); managingMessageContext = true }
-                            ChatOption.SelectReplyCharacter -> { focus.clearFocus(); selectReplyCharacter = true }
-                            ChatOption.ManageSpeakers -> { focus.clearFocus(); speakerListOpen = true }
-                            ChatOption.ContinueCharacter -> { focus.clearFocus(); continueCharacter = true }
-                            ChatOption.NewCharacterChat -> tavern.newChatWithCharacter()
-                            ChatOption.CardDetails -> { focus.clearFocus(); showCardDetails = true }
-                            ChatOption.EditCharacter -> { focus.clearFocus(); editingCharacter = true }
-                            ChatOption.Rename -> renaming = true
-                            ChatOption.TogglePin -> tavern.setPinned(!chat.conversation.isPinned)
-                            ChatOption.SaveCharacter -> tavern.saveActiveCharacter()
-                            ChatOption.MyRole -> editingRole = true
-                            ChatOption.Memory -> memoryOpen = true
-                            ChatOption.ReplyInstructions -> replyInstructionsOpen = true
-                            ChatOption.AuthorNote -> { focus.clearFocus(); authorNoteOpen = true }
-                            ChatOption.PromptOverrides -> { focus.clearFocus(); promptOverridesOpen = true }
-                            ChatOption.Generation -> { focus.clearFocus(); generationHistoryFirst = false }
-                            ChatOption.TokenUsage -> { focus.clearFocus(); tokenUsageOpen = true }
-                            ChatOption.StartFresh -> { focus.clearFocus(); tavern.startFreshWithSettings() }
-                            ChatOption.SaveOpeningTemplate -> { focus.clearFocus(); savingTemplate = true }
-                            ChatOption.RequestPreview -> { focus.clearFocus(); requestPreviewOpen = true }
-                            ChatOption.WorldInfo -> openWorldInfo()
-                            ChatOption.ExportBackup -> export(ChatExportFormat.Backup, options, includeDraft)
-                            ChatOption.ExportSillyTavern -> export(ChatExportFormat.SillyTavern, options, false)
-                            ChatOption.ExportSillyTavernGroup -> export(ChatExportFormat.SillyTavernGroup, options, false)
-                            ChatOption.ExportMarkdown -> export(ChatExportFormat.Markdown, options, false)
-                            ChatOption.ExportHtml -> export(ChatExportFormat.Html, options, false)
-                            ChatOption.ExportCard -> export(ChatExportFormat.OriginalCard, options, false)
-                            ChatOption.ImportSillyTavern -> importHistory()
-                            ChatOption.ToggleArchive -> tavern.setArchived(!chat.conversation.isArchived)
-                            ChatOption.Delete -> confirmingDeletion = true
-                        }
-                    },
-                )
-            }
-        }
+            },
+        )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         LibraryRestoreStatus(state, tavern)
         if (state.exporting) FileProgressLabel(
@@ -2627,18 +2684,13 @@ private fun ConversationScreen(
             }
             ChatSearchNavigation(
                 query = activeSearch,
+                bookmarkedOnly = activeSearchBookmarkedOnly,
                 matches = searchMatches.takeUnless { searching },
                 selectedPosition = selectedPosition,
                 canJumpToLatest = messageList.canScrollBackward,
                 showJumpToLatest = !lookupStartedAtLatest,
                 readingPositionAction = returnToReading,
-                labels = ChatSearchNavigationLabels(
-                    edit = stringResource(R.string.edit_chat_search),
-                    older = stringResource(R.string.older_search_match),
-                    newer = stringResource(R.string.newer_search_match),
-                    latest = stringResource(R.string.jump_to_latest),
-                    close = stringResource(R.string.close_chat_search),
-                ),
+                labels = chatSearchNavigationLabels(),
                 edit = ::openChatSearch,
                 jumpToLatest = {
                     searchReveal = null
@@ -3244,14 +3296,7 @@ private fun ConversationScreen(
         )
     }
     if (searching) ChatMessageSearchDialog(
-        labels = ChatMessageSearchLabels(
-            title = stringResource(R.string.find_in_chat),
-            field = stringResource(R.string.search_messages),
-            clear = stringResource(R.string.clear_search),
-            noMatches = stringResource(R.string.no_matching_messages),
-            newestMatch = stringResource(R.string.jump_to_newest_match),
-            close = stringResource(R.string.close_models),
-        ),
+        labels = chatMessageSearchLabels(),
         matches = searchMatches,
         speaker = { index ->
             val message = chat.messages[index]
@@ -3259,10 +3304,12 @@ private fun ConversationScreen(
         },
         query = searchQuery,
         changeQuery = { searchQuery = it },
+        bookmarkedOnly = searchBookmarkedOnly,
+        changeBookmarkFilter = { searchBookmarkedOnly = it },
         close = { searching = false },
         select = { index ->
             activeSearch = searchQuery.trim()
-            activeSearchBookmarkedOnly = false
+            activeSearchBookmarkedOnly = searchBookmarkedOnly
             searching = false
             revealMessage(index, activeSearch)
         },
@@ -4177,7 +4224,6 @@ private fun chapterRecapDraftError(reason: String?): Int = when (reason) {
 }
 
 private fun chatOptionLabel(option: ChatOption, conversation: Conversation): Int = when (option) {
-    ChatOption.FindMessages -> R.string.find_in_chat
     ChatOption.BookmarkedMessages -> R.string.bookmarked_messages
     ChatOption.Chapters -> R.string.chapters
     ChatOption.DeleteMessages -> R.string.delete_selected_messages

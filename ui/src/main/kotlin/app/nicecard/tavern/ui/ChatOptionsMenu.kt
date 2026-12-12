@@ -1,5 +1,6 @@
 package app.nicecard.tavern.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,7 +35,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalFocusManager
 import app.nicecard.tavern.SillyTavernExportOptions
 import androidx.compose.ui.semantics.Role
@@ -44,7 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 
 internal enum class ChatOption {
-    FindMessages, BookmarkedMessages, Chapters, DeleteMessages, MessageContext, StoryBranches, SelectReplyCharacter, ManageSpeakers, ContinueCharacter, NewCharacterChat, CardDetails, EditCharacter, Rename, TogglePin, SaveCharacter, MyRole, ReplyInstructions, PromptOverrides, AuthorNote, Memory, WorldInfo, Generation, TokenUsage, StartFresh, SaveOpeningTemplate, RequestPreview,
+    BookmarkedMessages, Chapters, DeleteMessages, MessageContext, StoryBranches, SelectReplyCharacter, ManageSpeakers, ContinueCharacter, NewCharacterChat, CardDetails, EditCharacter, Rename, TogglePin, SaveCharacter, MyRole, ReplyInstructions, PromptOverrides, AuthorNote, Memory, WorldInfo, Generation, TokenUsage, StartFresh, SaveOpeningTemplate, RequestPreview,
     ExportBackup, ExportMarkdown, ExportHtml, ExportSillyTavern, ExportSillyTavernGroup, ExportCard, ImportSillyTavern, ToggleArchive, Delete,
 }
 
@@ -172,8 +177,9 @@ internal fun ExportCheckbox(label: String, checked: Boolean, onChange: (Boolean)
 }
 
 @Composable
-internal fun ChatOptionsMenu(
+internal fun ChatHeaderActions(
     title: String,
+    findLabel: String,
     settingsTitle: String,
     filesTitle: String,
     close: String,
@@ -194,6 +200,7 @@ internal fun ChatOptionsMenu(
     cancelLabel: String,
     canPreviewRequest: Boolean,
     archived: Boolean,
+    find: () -> Unit,
     label: @Composable (ChatOption) -> String,
     onSelect: (ChatOption, SillyTavernExportOptions, Boolean) -> Unit,
 ) {
@@ -210,12 +217,12 @@ internal fun ChatOptionsMenu(
     }
 
     @Composable
-    fun OptionItem(option: ChatOption, available: Boolean = true, isEnabled: Boolean = enabled) {
+    fun OptionItem(option: ChatOption, available: Boolean = true) {
         DropdownMenuItem(
             text = {
                 Text(label(option), color = if (option == ChatOption.Delete) MaterialTheme.colorScheme.error else Color.Unspecified)
             },
-            enabled = isEnabled && available,
+            enabled = enabled && available,
             modifier = Modifier.heightIn(min = 48.dp),
             onClick = {
                 expanded = false
@@ -233,49 +240,70 @@ internal fun ChatOptionsMenu(
         )
     }
 
-    Box {
-        TextButton(
-            onClick = { expanded = true },
-            enabled = enabled || canFindMessages || reading != null,
-            modifier = Modifier.heightIn(min = 48.dp),
-        ) { Text(title) }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            OptionItem(ChatOption.FindMessages, isEnabled = canFindMessages)
-            if (reading != null) DropdownMenuItem(
-                text = { Text(reading.title) },
-                modifier = Modifier.heightIn(min = 48.dp),
-                onClick = {
-                    expanded = false
-                    focus.clearFocus()
-                    reading.open()
-                },
-            )
-            if (enabled) {
-                if (hasMessages) {
-                    OptionItem(ChatOption.BookmarkedMessages)
-                    OptionItem(ChatOption.Chapters)
-                    OptionItem(ChatOption.DeleteMessages)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (hasMessages) {
+            IconButton(
+                onClick = find,
+                enabled = canFindMessages,
+                modifier = Modifier.size(48.dp).semantics { contentDescription = findLabel },
+            ) {
+                val color = LocalContentColor.current
+                Canvas(Modifier.size(24.dp)) {
+                    val unit = size.width / 24f
+                    val stroke = 2 * unit
+                    drawCircle(color, radius = 6 * unit, center = Offset(10 * unit, 10 * unit), style = Stroke(stroke))
+                    drawLine(
+                        color, start = Offset(14.5f * unit, 14.5f * unit), end = Offset(20 * unit, 20 * unit),
+                        strokeWidth = stroke, cap = StrokeCap.Round,
+                    )
                 }
-                if (hasBranches) OptionItem(ChatOption.StoryBranches)
-                OptionItem(ChatOption.SelectReplyCharacter)
-                if (hasMessages) OptionItem(ChatOption.ContinueCharacter)
-                if (hasCharacter) {
-                    OptionItem(ChatOption.NewCharacterChat)
-                    OptionItem(ChatOption.CardDetails)
-                    OptionItem(ChatOption.EditCharacter)
+            }
+        }
+        Box {
+            IconButton(
+                onClick = { expanded = true },
+                enabled = enabled || reading != null,
+                modifier = Modifier.size(48.dp).semantics { contentDescription = title },
+            ) {
+                Text("⋯", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.headlineSmall)
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                if (reading != null) DropdownMenuItem(
+                    text = { Text(reading.title) },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    onClick = {
+                        expanded = false
+                        focus.clearFocus()
+                        reading.open()
+                    },
+                )
+                if (enabled) {
+                    if (hasMessages) {
+                        OptionItem(ChatOption.BookmarkedMessages)
+                        OptionItem(ChatOption.Chapters)
+                        OptionItem(ChatOption.DeleteMessages)
+                    }
+                    if (hasBranches) OptionItem(ChatOption.StoryBranches)
+                    OptionItem(ChatOption.SelectReplyCharacter)
+                    if (hasMessages) OptionItem(ChatOption.ContinueCharacter)
+                    if (hasCharacter) {
+                        OptionItem(ChatOption.NewCharacterChat)
+                        OptionItem(ChatOption.CardDetails)
+                        OptionItem(ChatOption.EditCharacter)
+                    }
+                    DropdownMenuItem(
+                        text = { Text(settingsTitle) },
+                        enabled = enabled,
+                        onClick = { openGroup(ChatOptionGroup.Settings) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(filesTitle) },
+                        enabled = enabled,
+                        onClick = { openGroup(ChatOptionGroup.Files) },
+                    )
+                    OptionItem(ChatOption.ToggleArchive)
+                    if (archived) OptionItem(ChatOption.Delete)
                 }
-                DropdownMenuItem(
-                    text = { Text(settingsTitle) },
-                    enabled = enabled,
-                    onClick = { openGroup(ChatOptionGroup.Settings) },
-                )
-                DropdownMenuItem(
-                    text = { Text(filesTitle) },
-                    enabled = enabled,
-                    onClick = { openGroup(ChatOptionGroup.Files) },
-                )
-                OptionItem(ChatOption.ToggleArchive)
-                if (archived) OptionItem(ChatOption.Delete)
             }
         }
     }

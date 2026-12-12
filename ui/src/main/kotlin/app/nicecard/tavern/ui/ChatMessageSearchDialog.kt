@@ -3,6 +3,7 @@ package app.nicecard.tavern.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -15,6 +16,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -67,6 +69,7 @@ import kotlinx.coroutines.withContext
 data class ChatMessageSearchLabels(
     val title: String,
     val field: String,
+    val bookmarkedOnly: String,
     val clear: String,
     val noMatches: String,
     val newestMatch: String,
@@ -113,11 +116,13 @@ fun ChatMessageSearchDialog(
     speaker: (Int) -> String,
     query: String,
     changeQuery: (String) -> Unit,
+    bookmarkedOnly: Boolean,
+    changeBookmarkFilter: (Boolean) -> Unit,
     close: () -> Unit,
     select: (Int) -> Unit,
 ) {
     val newest = matches?.firstOrNull()
-    var openWhenReady by remember(query) { mutableStateOf(false) }
+    var openWhenReady by remember(query, bookmarkedOnly) { mutableStateOf(false) }
     fun openNewestMatch() {
         if (query.isBlank()) return
         if (newest != null) select(newest.messageIndex)
@@ -140,6 +145,12 @@ fun ChatMessageSearchDialog(
                     onSearch = ::openNewestMatch,
                 )
                 LaunchedEffect(Unit) { focus.requestFocus() }
+                FilterChip(
+                    selected = bookmarkedOnly,
+                    onClick = { changeBookmarkFilter(!bookmarkedOnly) },
+                    label = { Text(labels.bookmarkedOnly) },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                )
                 if (query.isNotBlank()) {
                     val results = matches
                     when {
@@ -173,6 +184,7 @@ fun ChatMessageSearchDialog(
 
 internal data class ChatSearchNavigationLabels(
     val edit: String,
+    val bookmarkedOnly: String,
     val older: String,
     val newer: String,
     val latest: String,
@@ -184,6 +196,7 @@ internal data class ReadingPositionAction(val label: String, val restore: () -> 
 @Composable
 internal fun ChatSearchNavigation(
     query: String,
+    bookmarkedOnly: Boolean,
     matches: List<ChatMessageMatch>?,
     selectedPosition: Int,
     canJumpToLatest: Boolean,
@@ -206,8 +219,17 @@ internal fun ChatSearchNavigation(
                 onClick = edit,
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                     .semantics { contentDescription = labels.edit },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
             ) {
-                Text(query, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Column {
+                    Text(query, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (bookmarkedOnly) Text(
+                        labels.bookmarkedOnly,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             if (matches != null && selectedPosition in matches.indices) {
                 Text(

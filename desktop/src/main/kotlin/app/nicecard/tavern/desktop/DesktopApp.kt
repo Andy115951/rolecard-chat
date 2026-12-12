@@ -171,6 +171,7 @@ import app.nicecard.tavern.ui.PausedReplyRound
 import app.nicecard.tavern.ui.PausedReplyRoundLabels
 import app.nicecard.tavern.ui.SavedReplyRoundAction
 import app.nicecard.tavern.replyRoundOptions
+import app.nicecard.tavern.ui.ChatHeaderActions
 import app.nicecard.tavern.ui.ChatHeaderIdentity
 import app.nicecard.tavern.ui.ChatHistory
 import app.nicecard.tavern.ui.BackgroundReplyButton
@@ -206,7 +207,6 @@ import app.nicecard.tavern.ui.LocalBackupLabels
 import app.nicecard.tavern.LOCAL_BACKUP_RETENTION
 import app.nicecard.tavern.ui.LibraryRestoreLabels
 import app.nicecard.tavern.ui.ChatOption
-import app.nicecard.tavern.ui.ChatOptionsMenu
 import app.nicecard.tavern.ui.ChatRequestPreviewDialog
 import app.nicecard.tavern.ui.ChatRequestPreviewLabels
 import app.nicecard.tavern.ui.RequestLoreExclusionLabels
@@ -2010,6 +2010,7 @@ private fun ColumnScope.ChatPane(
     var searchQuery by remember(active.summary.id) { mutableStateOf("") }
     var activeSearch by remember(active.summary.id) { mutableStateOf("") }
     var activeSearchBookmarkedOnly by remember(active.summary.id) { mutableStateOf(false) }
+    var searchBookmarkedOnly by remember(active.summary.id) { mutableStateOf(false) }
     var lookupStartedAtLatest by remember(active.summary.id) { mutableStateOf(false) }
     var browsingReadingLocations by remember(active.summary.id) { mutableStateOf(false) }
     var readingBeforeLookup by remember(active.summary.id) { mutableStateOf<Pair<ChatReadingPosition, ChatTurn>?>(null) }
@@ -2109,6 +2110,7 @@ private fun ColumnScope.ChatPane(
     fun closeChatSearch() {
         browsingReadingLocations = false
         activeSearch = ""
+        activeSearchBookmarkedOnly = false
         lookupStartedAtLatest = false
         highlightedMessage = null
         readingBeforeLookup = null
@@ -2158,6 +2160,7 @@ private fun ColumnScope.ChatPane(
         if (returnToReading == null || (activeSearch.isEmpty() && !browsingReadingLocations)) rememberLookupOrigin()
         browsingReadingLocations = true
         activeSearch = ""
+        activeSearchBookmarkedOnly = false
         revealMessage(index, term)
     }
     val readingLocationActions = returnToReading?.takeIf { browsingReadingLocations && activeSearch.isEmpty() }?.let { action ->
@@ -2167,6 +2170,7 @@ private fun ColumnScope.ChatPane(
         })
     }
     fun openChatSearch() {
+        searchBookmarkedOnly = activeSearchBookmarkedOnly
         if (activeSearch.isNotEmpty()) searchQuery = activeSearch
         else if (!browsingReadingLocations || returnToReading == null) rememberLookupOrigin()
         focus.clearFocus()
@@ -2176,7 +2180,7 @@ private fun ColumnScope.ChatPane(
     RegisterChatFindShortcut(findShortcut, enabled = canFindMessages && !state.configuring && !searching, open = ::openChatSearch)
     val searchTerm = if (searching) searchQuery else activeSearch
     val searchableMessages = if (searchTerm.isNotBlank()) {
-        val bookmarkedOnly = !searching && activeSearchBookmarkedOnly
+        val bookmarkedOnly = if (searching) searchBookmarkedOnly else activeSearchBookmarkedOnly
         remember(turns, bookmarkedOnly) {
             turns.map { if (!bookmarkedOnly || it.bookmarked) it.content else "" }
         }
@@ -2253,13 +2257,15 @@ private fun ColumnScope.ChatPane(
             }
         }
         key(active.summary.id) {
-            ChatOptionsMenu(
+            ChatHeaderActions(
                 title = tr("More", "更多"),
+                findLabel = tr("Find in chat", "查找消息"),
                 settingsTitle = tr("Chat settings", "会话设置"),
                 filesTitle = tr("Import and export", "导入与导出"),
                 close = tr("Close", "关闭"),
                 enabled = interactive,
                 canFindMessages = canFindMessages,
+                find = ::openChatSearch,
                 hasCharacter = active.card != null,
                 hasMessages = turns.isNotEmpty(),
                 hasBranches = branches.isNotEmpty(),
@@ -2281,7 +2287,6 @@ private fun ColumnScope.ChatPane(
                 label = { chatOptionLabel(it, active.summary) },
                 onSelect = { option, options, includeDraft ->
                     when (option) {
-                        ChatOption.FindMessages -> openChatSearch()
                         ChatOption.StoryBranches -> { focus.clearFocus(); showBranches = true }
                         ChatOption.BookmarkedMessages -> { focus.clearFocus(); bookmarksOpen = true }
                         ChatOption.Chapters -> openChapterDirectory(
@@ -2332,12 +2337,14 @@ private fun ColumnScope.ChatPane(
         }
         ChatSearchNavigation(
             query = activeSearch,
+            bookmarkedOnly = activeSearchBookmarkedOnly,
             matches = searchMatches.takeUnless { searching },
             selectedPosition = selectedPosition,
             canJumpToLatest = messageList.canScrollBackward,
             showJumpToLatest = !lookupStartedAtLatest,
             readingPositionAction = returnToReading,
             labels = ChatSearchNavigationLabels(
+                bookmarkedOnly = tr("Bookmarks only", "仅搜收藏"),
                 edit = tr("Edit chat search", "修改搜索"),
                 older = tr("Older match", "较早的匹配"),
                 newer = tr("Newer match", "较新的匹配"),
@@ -2971,6 +2978,7 @@ private fun ColumnScope.ChatPane(
     if (searching) ChatMessageSearchDialog(
         labels = ChatMessageSearchLabels(
             title = tr("Find in chat", "查找消息"),
+            bookmarkedOnly = tr("Bookmarks only", "仅搜收藏"),
             field = tr("Search messages", "关键词"),
             clear = tr("Clear", "清除"),
             noMatches = tr("No messages match. Try another word or phrase.", "没有匹配的消息。试试其他词句。"),
@@ -2984,10 +2992,12 @@ private fun ColumnScope.ChatPane(
         },
         query = searchQuery,
         changeQuery = { searchQuery = it },
+        bookmarkedOnly = searchBookmarkedOnly,
+        changeBookmarkFilter = { searchBookmarkedOnly = it },
         close = { searching = false },
         select = { index ->
             activeSearch = searchQuery.trim()
-            activeSearchBookmarkedOnly = false
+            activeSearchBookmarkedOnly = searchBookmarkedOnly
             searching = false
             revealMessage(index, activeSearch)
         },
@@ -4635,7 +4645,6 @@ private fun chapterRecapDraftError(reason: String?): String = when (reason) {
 }
 
 private fun chatOptionLabel(option: ChatOption, session: SessionSummary): String = when (option) {
-    ChatOption.FindMessages -> tr("Find in chat", "查找消息")
     ChatOption.BookmarkedMessages -> tr("Bookmarked messages", "已收藏的消息")
     ChatOption.Chapters -> tr("Chapters", "章节")
     ChatOption.DeleteMessages -> tr("Delete multiple messages", "批量删除消息")

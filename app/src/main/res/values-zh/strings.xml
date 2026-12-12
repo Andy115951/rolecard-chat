@@ -116,6 +116,7 @@
     <string name="bookmarked_picture_message">图片消息</string>
     <string name="jump_to_newest_match">跳到最新匹配</string>
     <string name="find_in_chat">查找消息</string>
+    <string name="search_bookmarks_only">仅搜收藏</string>
     <string name="search_messages">关键词</string>
     <string name="jump_to_latest">回到最新消息</string>
     <string name="return_to_reading_position">回到原阅读位置</string>
