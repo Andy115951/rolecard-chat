@@ -78,7 +78,7 @@ To remove a configuration, choose it from **Saved models** in **Model connection
 
 In a conversation, use **Regenerate reply** to try another version of the latest model response. You can switch between the available replies.
 
-Select the version count beside the latest reply to preview saved alternatives. Use **Previous** or **Next** beside the count to switch directly. For an earlier reply, open **Message actions → Reply versions** to preview, use, or branch from an alternative. Choose **Delete this version** to remove an unused alternative while keeping the selected reply.
+Select the version count beside the latest reply to preview saved alternatives. Use **Previous** or **Next** beside the count to switch directly. Earlier replies with saved alternatives show their version count beside the speaker. Open the count to preview alternatives, use one in the chat, or create a branch. In the preview, select the count again to choose a version by its excerpt. Choose **Delete this version** to remove an unused alternative while keeping the selected reply.
 
 While previewing an alternative, choose **Compare with current** to see the first text difference. Use **Show full reply** to return to the complete candidate. You can then use the candidate in this chat or create a branch where available.
 

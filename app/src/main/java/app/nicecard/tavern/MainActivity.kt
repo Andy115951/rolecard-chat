@@ -2737,6 +2737,9 @@ private fun ConversationScreen(
                 val own = message.role == "user"
                 val speaker = message.speakerName ?: if (own) user else assistant
                 val replies = chat.alternatives[message.id].orEmpty()
+                val selectedReply = replies.indexOf(message.content)
+                val hasReplyVersions = replies.size > 1 && selectedReply >= 0
+                val isLatestReply = chat.lastAssistantMessage?.id == message.id
                 Column {
                     MessageBubble(
                         speaker,
@@ -2776,12 +2779,15 @@ private fun ConversationScreen(
                         branch = if (interactive) ({
                             focus.clearFocus()
                             managingReplyVersions = false
-                            if (replies.size > 1 && message.content in replies) branchingMessageId = message.id
+                            if (hasReplyVersions) branchingMessageId = message.id
                             else tavern.branchFromMessage(message.id)
                         }) else null,
-                        replyVersions = if (interactive && replies.size > 1 && message.content in replies) ({
+                        replyVersions = if (interactive && hasReplyVersions) ({
                             openReplyVersions(message.id)
                         }) else null,
+                        replyVersionPosition = if (hasReplyVersions && !isLatestReply) {
+                            stringResource(R.string.reply_position, selectedReply + 1, replies.size)
+                        } else null,
                         continueReply = if (interactive && latestReply?.id == message.id && ChatPreviewAction.Continue in previewActions) ({
                             focus.clearFocus()
                             tavern.send(SendAction.Continue)
@@ -2823,11 +2829,10 @@ private fun ConversationScreen(
                             }
                         }) else null,
                     )
-                    if (chat.lastAssistantMessage?.id == message.id && !generating) {
-                        val selected = replies.indexOf(message.content)
+                    if (isLatestReply && !generating) {
                         val canRegenerate = latestReply?.id == message.id && state.modelRecovery == null
                         LatestReplyActions(
-                            selected = selected,
+                            selected = selectedReply,
                             count = replies.size,
                             labels = LatestReplyActionsLabels(
                                 continueReply = stringResource(R.string.continue_reply),
@@ -2835,7 +2840,7 @@ private fun ConversationScreen(
                                 previous = stringResource(R.string.previous_reply_short),
                                 next = stringResource(R.string.next_reply_short),
                                 versions = stringResource(R.string.reply_versions),
-                                position = stringResource(R.string.reply_position, selected + 1, replies.size),
+                                position = stringResource(R.string.reply_position, selectedReply + 1, replies.size),
                             ),
                             enabled = interactive,
                             continueReply = if (canRegenerate && canContinueReply && replyContinuationStatus == null) ({
@@ -4061,6 +4066,7 @@ private fun ConversationScreen(
                     previous = stringResource(R.string.previous_reply_short),
                     next = stringResource(R.string.next_reply_short),
                     position = { selected, count -> context.getString(R.string.reply_position, selected, count) },
+                    chooseVersion = stringResource(R.string.choose_reply_version),
                     compare = stringResource(R.string.compare_current_reply),
                     fullReply = stringResource(R.string.show_full_reply_version),
                     firstDifference = stringResource(R.string.first_reply_difference),

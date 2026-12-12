@@ -2398,6 +2398,8 @@ private fun ColumnScope.ChatPane(
             val own = turn.role == "user"
             val speaker = turn.speakerName ?: if (own) user else assistant
             val replies = active.backup.alternatives[index].orEmpty()
+            val selectedReply = replies.indexOf(turn.content)
+            val hasReplyVersions = replies.size > 1 && selectedReply >= 0
             MessageBubble(
                 speaker,
                 turn.content, own, messageLabels, copy = copy.takeIf { turn.content.isNotBlank() },
@@ -2433,12 +2435,13 @@ private fun ColumnScope.ChatPane(
                 branch = if (interactive) ({
                     focus.clearFocus()
                     managingReplyVersions = false
-                    if (replies.size > 1 && turn.content in replies) branchingMessage = index
+                    if (hasReplyVersions) branchingMessage = index
                     else tavern.branchFromMessage(index)
                 }) else null,
-                replyVersions = if (interactive && replies.size > 1 && turn.content in replies) ({
-                    openReplyVersions(index)
-                }) else null,
+                replyVersions = if (interactive && hasReplyVersions) ({ openReplyVersions(index) }) else null,
+                replyVersionPosition = if (hasReplyVersions && index != turns.lastIndex) {
+                    "${selectedReply + 1} / ${replies.size}"
+                } else null,
                 continueReply = if (interactive && index == turns.lastIndex && ChatPreviewAction.Continue in previewActions) ({
                     focus.clearFocus()
                     tavern.send(ReplyAction.Continue)
@@ -3695,6 +3698,7 @@ private fun ColumnScope.ChatPane(
                     previous = tr("Previous", "上一个"),
                     next = tr("Next", "下一个"),
                     position = { selected, count -> "$selected / $count" },
+                    chooseVersion = tr("Choose a version to preview", "选择要预览的版本"),
                     compare = tr("Compare with current", "与当前版本对照"),
                     fullReply = tr("Show full reply", "查看完整回复"),
                     firstDifference = tr("First text difference", "第一处文字差异"),

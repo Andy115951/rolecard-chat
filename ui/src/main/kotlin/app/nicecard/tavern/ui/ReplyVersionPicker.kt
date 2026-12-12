@@ -27,6 +27,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,9 +43,31 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.ReplyVersion
 import app.nicecard.tavern.StoryTextExcerpt
+import app.nicecard.tavern.readingMessageExcerpt
 import app.nicecard.tavern.textDifferenceExcerpts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+@Composable
+internal fun ReplyVersionPositionButton(
+    position: String,
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    FilledTonalButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.heightIn(min = 48.dp).semantics {
+            contentDescription = label
+            stateDescription = position
+            liveRegion = LiveRegionMode.Polite
+        },
+    ) {
+        Text(position, Modifier.clearAndSetSemantics {})
+    }
+}
 
 @Composable
 private fun ReplyVersionPager(
@@ -54,8 +77,8 @@ private fun ReplyVersionPager(
     previous: String,
     next: String,
     position: String,
-    versionsLabel: String = "",
-    openVersions: (() -> Unit)? = null,
+    versionsLabel: String,
+    openVersions: () -> Unit,
     switchReply: (Int) -> Unit,
 ) {
     FlowRow(
@@ -67,24 +90,7 @@ private fun ReplyVersionPager(
             enabled = enabled && selected > 0,
             modifier = Modifier.heightIn(min = 48.dp),
         ) { Text(previous) }
-        if (openVersions == null) {
-            Text(
-                position,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else FilledTonalButton(
-            onClick = openVersions,
-            enabled = enabled,
-            modifier = Modifier.heightIn(min = 48.dp).semantics {
-                contentDescription = versionsLabel
-                stateDescription = position
-                liveRegion = LiveRegionMode.Polite
-            },
-        ) {
-            Text(position, Modifier.clearAndSetSemantics {})
-        }
+        ReplyVersionPositionButton(position, versionsLabel, enabled, openVersions)
         TextButton(
             onClick = { switchReply(1) },
             enabled = enabled && selected < count - 1,
@@ -148,6 +154,7 @@ internal data class ReplyVersionsLabels(
     val previous: String,
     val next: String,
     val position: (Int, Int) -> String,
+    val chooseVersion: String,
     val compare: String,
     val fullReply: String,
     val firstDifference: String,
@@ -183,6 +190,7 @@ internal fun ReplyVersionsDialog(
     var preview by rememberSaveable(replies, original) { mutableIntStateOf(original) }
     var comparing by rememberSaveable(replies, original) { mutableStateOf(false) }
     var confirming by rememberSaveable(replies, original) { mutableStateOf(false) }
+    var choosingVersion by rememberSaveable(replies, original) { mutableStateOf(false) }
     val selected = preview.coerceIn(replies.indices)
     val reply = replies[selected]
     val position = labels.position(selected + 1, replies.size)
@@ -193,6 +201,32 @@ internal fun ReplyVersionsDialog(
     LaunchedEffect(selected) {
         replyScroll.scrollTo(0)
         comparisonScroll.scrollTo(0)
+    }
+    fun previewVersion(index: Int) {
+        preview = index
+        if (index == original) comparing = false
+    }
+    if (choosingVersion) {
+        ChatPickerDialog(
+            title = labels.chooseVersion,
+            chats = remember(replies.size) { replies.indices.toList() },
+            enabled = !busy,
+            empty = labels.missingText,
+            describe = { index ->
+                ChatPickerRow(
+                    title = labels.position(index + 1, replies.size) + if (index == original) " · ${labels.current}" else "",
+                    detail = readingMessageExcerpt(replies[index].content, hasImage = false),
+                    current = index == selected,
+                )
+            },
+            closeLabel = labels.close,
+            close = { choosingVersion = false },
+            open = { index ->
+                previewVersion(index)
+                choosingVersion = false
+            },
+        )
+        return
     }
     if (confirming && selected != original && deleteLabels != null && delete != null) {
         ConfirmRemovalDialog(
@@ -216,10 +250,10 @@ internal fun ReplyVersionsDialog(
                 ReplyVersionPager(
                     selected, replies.size, !busy, labels.previous, labels.next,
                     position + if (selected == original) " · ${labels.current}" else "",
-                ) { direction ->
-                    preview = (preview + direction).coerceIn(replies.indices)
-                    if (preview == original) comparing = false
-                }
+                    versionsLabel = labels.chooseVersion,
+                    openVersions = { choosingVersion = true },
+                    switchReply = { direction -> previewVersion((selected + direction).coerceIn(replies.indices)) },
+                )
                 if (selected != original) TextButton(
                     onClick = { comparing = !showComparison },
                     enabled = !busy,

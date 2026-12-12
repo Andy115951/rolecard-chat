@@ -87,6 +87,7 @@ internal fun MessageBubble(
     searchReveal: MessageSearchReveal? = null,
     branch: (() -> Unit)? = null,
     replyVersions: (() -> Unit)? = null,
+    replyVersionPosition: String? = null,
     continueReply: (() -> Unit)? = null,
     nextReply: (() -> Unit)? = null,
     reuseSpeaker: (() -> Unit)? = null,
@@ -153,6 +154,13 @@ internal fun MessageBubble(
                             style = MaterialTheme.typography.labelMedium,
                         )
                     }
+                    if (replyVersionPosition != null) ReplyVersionPositionButton(
+                        position = replyVersionPosition,
+                        label = labels.replyVersions,
+                        enabled = replyVersions != null,
+                        onClick = { replyVersions?.invoke() },
+                        modifier = Modifier.padding(start = 8.dp, end = 4.dp),
+                    )
                     if (copy != null || edit != null || branch != null || continueReply != null ||
                         nextReply != null || reuseSpeaker != null || delete != null || replyVersions != null ||
                         addToMemory != null || quote != null || toggleBookmark != null || speechAction != null ||
