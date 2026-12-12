@@ -423,15 +423,19 @@ object ChatBackups {
         val start = (messages.length() - LIBRARY_PREVIEW_MESSAGES).coerceAtLeast(0)
         return (start until messages.length()).map { index ->
             val message = messages.getJSONObject(index)
-            val turn = readTurn(message)
-            BackupMessagePreview(
-                role = turn.role,
-                speaker = turn.speakerName,
-                excerpt = chatMessageExcerpt(turn.content.trim(), LIBRARY_PREVIEW_MESSAGE_CHARS),
-                hasImage = message.opt("image") == true,
-            )
+            previewMessage(readTurn(message), hasImage = message.opt("image") == true)
         }
     }
+
+    internal fun previewMessages(turns: List<ChatTurn>): List<BackupMessagePreview> =
+        turns.takeLast(LIBRARY_PREVIEW_MESSAGES).map { previewMessage(it, hasImage = it.images.isNotEmpty()) }
+
+    private fun previewMessage(turn: ChatTurn, hasImage: Boolean) = BackupMessagePreview(
+        role = turn.role,
+        speaker = turn.speakerName,
+        excerpt = chatMessageExcerpt(turn.content.trim(), LIBRARY_PREVIEW_MESSAGE_CHARS),
+        hasImage = hasImage,
+    )
 
     private fun readLibraryManifest(source: InputStream): ByteArray =
         ZipInputStream(source).use { zip ->

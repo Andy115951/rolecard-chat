@@ -180,6 +180,8 @@ import app.nicecard.tavern.ui.StreamingReply
 import app.nicecard.tavern.ui.StreamingReplyKey
 import app.nicecard.tavern.ui.rememberChatDisplayState
 import app.nicecard.tavern.ChatImportIssue
+import app.nicecard.tavern.ui.ChatImportPreviewDialog
+import app.nicecard.tavern.ui.ChatImportPreviewLabels
 import app.nicecard.tavern.ui.ChatImportResultDialog
 import app.nicecard.tavern.ui.ChatImportResultLabels
 import app.nicecard.tavern.ui.ChatSelectionDialog
@@ -676,7 +678,7 @@ private fun TavernWindow(
             FileNameExtensionFilter(tr("Chat files (ZIP, JSONL)", "聊天文件（ZIP、JSONL）"), "zip", "jsonl"),
             multiple = true,
         )
-        tavern.importConversations(files) {
+        tavern.importConversations(files, previewSingle = true) {
             search = ""
             showNewChat()
         }
@@ -858,7 +860,7 @@ private fun TavernWindow(
                                 val files = choosePaths(
                                     tr("Import SillyTavern chat", "导入酒馆聊天"), sillyTavernHistoryFilter(), multiple = true,
                                 )
-                                tavern.importLibraryHistories(files, character) {
+                                tavern.importLibraryHistories(files, character, previewSingle = true) {
                                     onOpened()
                                     showNewChat()
                                 }
@@ -1612,6 +1614,7 @@ private fun TavernWindow(
             ) ({ libraryItemsOnly = it }) else null,
         )
     }
+    PendingChatImportDialog(state, tavern)
     state.chatImportResult?.let { result ->
         LaunchedEffect(result) {
             if (result.added > 0 && (active == null || showList)) {
@@ -1908,6 +1911,33 @@ private fun characterLabels(editing: Boolean) = CharacterLabels(
         "改动保存在当前会话的角色卡中。用这张卡新聊时可以使用新的开场白。",
     ) else null,
 )
+
+@Composable
+private fun PendingChatImportDialog(state: DesktopState, tavern: DesktopTavern) {
+    val pending = state.pendingChatImport ?: return
+    ChatImportPreviewDialog(
+        preview = pending.preview,
+        labels = ChatImportPreviewLabels(
+            title = tr("Review chat import", "预览聊天导入"),
+            unnamed = tr("Free chat", "自由聊天"),
+            messages = { count -> tr("Messages · $count", "$count 条消息") },
+            recent = { shown, total -> tr("Latest $shown of $total messages", "显示最近 $shown 条消息，共 $total 条") },
+            card = { tr("Character · $it", "角色 · $it") },
+            worldBook = { tr("World book · $it", "世界书 · $it") },
+            hasDraft = tr("Includes an unsent draft", "包含未发送的草稿"),
+            empty = tr("This chat has no messages.", "这条会话没有消息。"),
+            player = tr("You", "你"),
+            assistant = pending.preview.card?.name ?: tr("Assistant", "助手"),
+            picture = tr("Picture message", "图片消息"),
+            confirm = tr("Import as new chat", "导入为新会话"),
+            cancel = tr("Cancel", "取消"),
+        ),
+        saving = state.busy,
+        error = state.feedback?.takeIf { it == chatImportSaveError() },
+        close = { tavern.dismissChatImport(pending) },
+        confirm = { tavern.confirmChatImport(pending) },
+    )
+}
 
 @Composable
 private fun EmptyChat(emptyHome: Boolean, startChat: () -> Unit, enabled: Boolean) {
@@ -5072,7 +5102,7 @@ private fun transferChat(
             ChatExports.htmlFilename(active.summary.title),
         )?.let { tavern.export(it, ChatExportFormat.Html) }
         ChatOption.ImportSillyTavern -> tavern.importConversations(
-            choosePaths(title, sillyTavernHistoryFilter(), multiple = true), withCurrentCard = true,
+            choosePaths(title, sillyTavernHistoryFilter(), multiple = true), withCurrentCard = true, previewSingle = true,
         )
         ChatOption.ExportCard -> {
             val bytes = active.backup.originalCard ?: return

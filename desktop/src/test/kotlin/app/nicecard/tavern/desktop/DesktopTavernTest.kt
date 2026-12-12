@@ -4462,6 +4462,46 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun singleChatImportCanBeCancelledAndConfirmUsesTheReviewedSnapshot() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val store = DesktopStorage(root.resolve("conversations"))
+        val file = Files.writeString(root.resolve("Fictional map.jsonl"), """
+            {"is_user":true,"mes":"Where is the fictional map?"}
+            {"name":"Iona","is_user":false,"mes":"By the copper lamp."}
+        """.trimIndent())
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, store, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            var opened = 0
+
+            requireNotNull(tavern.importConversations(listOf(file), previewSingle = true) { opened++ }).join()
+            val cancelled = requireNotNull(tavern.state.value.pendingChatImport)
+            assertEquals("Fictional map", cancelled.preview.title)
+            assertEquals("By the copper lamp.", cancelled.preview.recentMessages.last().excerpt)
+            assertTrue(store.list().isEmpty())
+            assertEquals(0, opened)
+            tavern.dismissChatImport(cancelled)
+            assertNull(tavern.state.value.pendingChatImport)
+            assertTrue(store.list().isEmpty())
+
+            requireNotNull(tavern.importConversations(listOf(file), previewSingle = true) { opened++ }).join()
+            val pending = requireNotNull(tavern.state.value.pendingChatImport)
+            assertNull(tavern.confirmChatImport(cancelled))
+            Files.writeString(file, """{"is_user":true,"mes":"This file has changed."}""")
+            requireNotNull(tavern.confirmChatImport(pending)).join()
+
+            assertNull(tavern.state.value.pendingChatImport)
+            assertEquals(1, opened)
+            val saved = store.open(store.list().single().id)
+            assertEquals(pending.preview.backup.turns, saved.backup.turns)
+            assertEquals(saved.summary.id, tavern.state.value.active?.summary?.id)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun batchImportsKeepTheSourceAndReportFilesThatNeedAttention() = runBlocking {
         val root = temporary.newFolder().toPath()
         val store = DesktopStorage(root.resolve("conversations"))

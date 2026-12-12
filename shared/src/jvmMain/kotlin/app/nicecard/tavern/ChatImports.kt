@@ -14,6 +14,13 @@ data class ChatImportFailure(val filename: String?, val issue: ChatImportIssue)
 
 data class ChatImportResult(val added: Int, val failures: List<ChatImportFailure>)
 
+class ChatImportPreview(val filename: String?, val backup: ChatBackup) {
+    val card = backup.originalCard?.let(CharacterCards::read)
+    val title = backup.title ?: card?.name ?: suggestedConversationTitle(backup.turns)
+    val recentMessages = ChatBackups.previewMessages(backup.turns)
+    val worldBooks = listOfNotNull(backup.worldInfo?.name) + backup.additionalWorldBooks.map { it.name }
+}
+
 internal data class ImportedSillyTavernChat(
     val backup: ChatBackup,
     val bookName: String?,

@@ -364,6 +364,8 @@ To move an earlier version to another device, open it in **Encrypted backups** a
 
 ## Move a conversation
 
+Choose a single SillyTavern JSONL or chat backup ZIP under **Import chat or backup**. Review the message count, up to 20 recent excerpts, and any attached character, world books, and unsent draft. Choose **Import as new chat** to save it.
+
 Open **More → Chat settings → Scenario and prompts** to set the scene, example dialogue, or main system prompt for one conversation. A blank field uses the current speaker’s character card setting when available. Enter `{{original}}` in the main prompt to include the speaker’s regular prompt. Check the result in **Request preview**.
 
 SillyTavern solo and group chats carry these three fields over in JSONL and account ZIP imports. RoleCard Tavern chat and library backups preserve them. To carry them back to SillyTavern, select **Include scenario and prompts** when exporting JSONL. Restoring a RoleCard Tavern backup with these fields requires support for conversation format version 15. [SillyTavern chat settings](https://github.com/SillyTavern/SillyTavern/blob/release/public/script.js#L8290)
@@ -384,7 +386,7 @@ An account ZIP can also carry PNG and JPEG chat pictures. RoleCard Tavern restor
 
 SillyTavern personas appear under **Characters → Saved roles** with their names and descriptions. A chat with a persona locked to it keeps that name as its current role and retains the original names on earlier messages. The chat also uses a description set to the standard prompt position. Descriptions at other positions stay available in Saved roles for you to apply. This import covers role text and explicit chat locks, with descriptions up to 2,000 characters. A compatible SillyTavern default persona becomes the default for future chats when the destination has none. [SillyTavern personas](https://docs.sillytavern.app/usage/core-concepts/personas/)
 
-Open a chat and choose **More → Import and export → Export chat backup** to save a ZIP containing its title, messages and current card if present. Use **Import chat or backup** on the home screen to open a ZIP as a new conversation. You can also export the character card separately in its original format.
+Open a chat and choose **More → Import and export → Export chat backup** to save a ZIP containing its title, messages and current card if present. Use **Import chat or backup** on the home screen to review a ZIP and import it as a new conversation. You can also export the character card separately in its original format.
 
 Choose **More → Import and export → Export Markdown** to save a readable transcript with the chat title, speakers, and currently selected replies. Each turn preserves its message Markdown.
 
@@ -442,7 +444,7 @@ When a guest reply is saved, the conversation keeps the card settings it used. C
 
 Select several files in the picker to add each chat as a new conversation. Use **Import chat or backup** to combine individual chat ZIPs and JSONL files, or import several JSONL files with the same character. The results list any skipped files. Select a whole-library ZIP on its own to review and confirm the restore.
 
-On Android, open a RoleCard Tavern ZIP backup or SillyTavern JSONL chat with **RoleCard Tavern** from a file manager, or select the app in the system sharing menu. Single chats open as a new conversation. Library ZIPs restore through the same process as importing from the home screen.
+On Android, open a RoleCard Tavern ZIP backup or SillyTavern JSONL chat with **RoleCard Tavern** from a file manager, or select the app in the system sharing menu. Review and confirm single chats before saving them as new conversations. Library ZIPs restore through the same process as importing from the home screen.
 
 To move a conversation to SillyTavern, choose **More → Import and export → Export SillyTavern solo chat**, then import the JSONL under the intended character in SillyTavern. The file contains the message text, selected replies, and alternatives. It follows the single-character layout and stores historical speaker names in extra metadata. RoleCard Tavern restores these names when reimporting the file. Export the character card separately if you need it there. [SillyTavern chat import](https://github.com/SillyTavern/SillyTavern/blob/release/src/endpoints/chats.js)
 

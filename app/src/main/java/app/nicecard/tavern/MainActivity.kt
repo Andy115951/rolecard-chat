@@ -143,6 +143,8 @@ import app.nicecard.tavern.ui.CompactChatHeight
 import app.nicecard.tavern.ui.StreamingReply
 import app.nicecard.tavern.ui.StreamingReplyKey
 import app.nicecard.tavern.ui.rememberChatDisplayState
+import app.nicecard.tavern.ui.ChatImportPreviewDialog
+import app.nicecard.tavern.ui.ChatImportPreviewLabels
 import app.nicecard.tavern.ui.ChatImportResultDialog
 import app.nicecard.tavern.ui.ChatImportResultLabels
 import app.nicecard.tavern.ui.ChatSelectionDialog
@@ -585,7 +587,7 @@ private fun Tavern(
         state.conversations.filter { it.id in state.lastRestoredChatIds }
     }
     val readyForShare = state.canModifyChats && !state.showConnection && state.modelRecovery == null &&
-        state.imported == null && state.libraryRestore == null && state.chatImportResult == null &&
+        state.imported == null && state.libraryRestore == null && state.chatImportPreview == null && state.chatImportResult == null &&
         !showCreateCharacter && !restoredChatsOpen
     LaunchedEffect(pendingShared, readyForShare, state.sharedCardLink) {
         if (pendingShared != null && readyForShare && state.sharedCardLink == null &&
@@ -1071,6 +1073,7 @@ private fun Tavern(
             },
         )
     }
+    PendingChatImportDialog(state, tavern)
     state.chatImportResult?.let { result ->
         LaunchedEffect(result) {
             if (state.active == null && result.added > 0) showArchive(false)
@@ -1114,6 +1117,34 @@ private fun Tavern(
             }
         }
     }
+}
+
+@Composable
+private fun PendingChatImportDialog(state: TavernState, tavern: TavernViewModel) {
+    val preview = state.chatImportPreview ?: return
+    val resources = LocalContext.current.resources
+    ChatImportPreviewDialog(
+        preview = preview,
+        labels = ChatImportPreviewLabels(
+            title = stringResource(R.string.chat_import_preview_title),
+            unnamed = stringResource(R.string.plain_chat),
+            messages = { resources.getString(R.string.chat_import_preview_count, it) },
+            recent = { shown, total -> resources.getString(R.string.backup_preview_chat_recent, shown, total) },
+            card = { resources.getString(R.string.chat_import_preview_card, it) },
+            worldBook = { resources.getString(R.string.chat_import_preview_world_book, it) },
+            hasDraft = stringResource(R.string.chat_import_preview_has_draft),
+            empty = stringResource(R.string.backup_preview_chat_empty),
+            player = stringResource(R.string.you),
+            assistant = preview.card?.name ?: stringResource(R.string.assistant),
+            picture = stringResource(R.string.bookmarked_picture_message),
+            confirm = stringResource(R.string.chat_import_preview_confirm),
+            cancel = stringResource(R.string.cancel),
+        ),
+        saving = state.working,
+        error = state.error?.takeIf { it == R.string.chat_import_preview_save_error }?.let { stringResource(it) },
+        close = { tavern.dismissChatImport(preview) },
+        confirm = { tavern.confirmChatImport(preview) },
+    )
 }
 
 @Composable

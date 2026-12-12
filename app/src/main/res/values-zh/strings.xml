@@ -879,6 +879,13 @@
     <string name="chat_import_file_library">请单独打开此整库备份，预览并确认恢复。</string>
     <string name="chat_import_unnamed_file">未命名文件</string>
     <string name="history_imported">已导入为新会话。</string>
+    <string name="chat_import_preview_title">预览聊天导入</string>
+    <string name="chat_import_preview_count">%1$d 条消息</string>
+    <string name="chat_import_preview_card">角色 · %1$s</string>
+    <string name="chat_import_preview_world_book">世界书 · %1$s</string>
+    <string name="chat_import_preview_has_draft">包含未发送的草稿</string>
+    <string name="chat_import_preview_confirm">导入为新会话</string>
+    <string name="chat_import_preview_save_error">无法保存这条会话。请检查可用空间后重试。</string>
     <string name="backup_exported">聊天备份已保存。</string>
     <string name="library_items_exported">资料已导出。</string>
     <string name="sillytavern_export_memory">包含会话记忆</string>

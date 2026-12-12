@@ -149,17 +149,7 @@ private fun BackupConversationPreview(
                         )
                     }
                     items(messages) { message ->
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                message.speaker ?: if (message.role == "user") labels.player else labels.assistant,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            if (message.excerpt.isNotEmpty()) {
-                                Text(message.excerpt, style = MaterialTheme.typography.bodyMedium)
-                            }
-                            if (message.hasImage) Text(pictureMessage, style = MaterialTheme.typography.bodySmall)
-                        }
+                        BackupMessagePreviewRow(message, labels.player, labels.assistant, pictureMessage)
                     }
                 }
             }
@@ -168,4 +158,17 @@ private fun BackupConversationPreview(
             TextButton(onClick = back, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.back) }
         },
     )
+}
+
+@Composable
+internal fun BackupMessagePreviewRow(message: BackupMessagePreview, player: String, assistant: String, picture: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            message.speaker ?: if (message.role == "user") player else assistant,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        if (message.excerpt.isNotEmpty()) Text(message.excerpt, style = MaterialTheme.typography.bodyMedium)
+        if (message.hasImage) Text(picture, style = MaterialTheme.typography.bodySmall)
+    }
 }

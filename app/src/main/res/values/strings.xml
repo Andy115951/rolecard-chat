@@ -883,6 +883,13 @@
     <string name="chat_import_file_library">Open this library backup on its own to review and restore it.</string>
     <string name="chat_import_unnamed_file">Unnamed file</string>
     <string name="history_imported">Opened as a new conversation.</string>
+    <string name="chat_import_preview_title">Review chat import</string>
+    <string name="chat_import_preview_count">Messages · %1$d</string>
+    <string name="chat_import_preview_card">Character · %1$s</string>
+    <string name="chat_import_preview_world_book">World book · %1$s</string>
+    <string name="chat_import_preview_has_draft">Includes an unsent draft</string>
+    <string name="chat_import_preview_confirm">Import as new chat</string>
+    <string name="chat_import_preview_save_error">Couldn’t save this chat. Check available storage and try again.</string>
     <string name="backup_exported">Chat backup saved.</string>
     <string name="library_items_exported">Library items exported.</string>
     <string name="sillytavern_export_memory">Include conversation memory</string>

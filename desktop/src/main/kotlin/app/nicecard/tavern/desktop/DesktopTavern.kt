@@ -36,6 +36,7 @@ import app.nicecard.tavern.ChatImageCapacityExceeded
 import app.nicecard.tavern.ChatOpeningMessage
 import app.nicecard.tavern.ChatReadingPosition
 import app.nicecard.tavern.ChatImportResult
+import app.nicecard.tavern.ChatImportPreview
 import app.nicecard.tavern.ChatImports
 import app.nicecard.tavern.WorldBookImportResult
 import app.nicecard.tavern.PreparedSillyTavernBackup
@@ -210,6 +211,8 @@ internal data class DesktopReplyFeedback(
     val pendingReplyRecovery: PendingReply? = null,
 )
 
+internal data class PendingDesktopChatImport(val preview: ChatImportPreview, val onOpened: () -> Unit)
+
 internal data class DesktopState(
     val sessions: List<SessionSummary> = emptyList(),
     val draftChats: Set<UUID> = emptySet(),
@@ -228,6 +231,7 @@ internal data class DesktopState(
     val libraryRestoreFailed: Boolean = false,
     val lastRestoredChatIds: Set<UUID> = emptySet(),
     val libraryRestoreNotice: LibraryRestoreNotice? = null,
+    val pendingChatImport: PendingDesktopChatImport? = null,
     val chatImportResult: ChatImportResult? = null,
     val userRoleLibrary: UserRoleLibrary = UserRoleLibrary(),
     val savedQuickPhrases: List<QuickPhrase> = emptyList(),
@@ -1143,29 +1147,40 @@ internal class DesktopTavern(
         characterOpeningBackup(selection, greeting, snapshot).openingWorldBookTrial(line, selection.card)
 
     fun importConversation(path: Path, withCurrentCard: Boolean = false, onOpened: () -> Unit = {}): Job? =
-        importConversations(listOf(path), withCurrentCard, onOpened)
+        importConversations(listOf(path), withCurrentCard, onOpened = onOpened)
 
-    fun importConversations(paths: List<Path>, withCurrentCard: Boolean = false, onOpened: () -> Unit = {}): Job? {
+    fun importConversations(
+        paths: List<Path>,
+        withCurrentCard: Boolean = false,
+        previewSingle: Boolean = false,
+        onOpened: () -> Unit = {},
+    ): Job? {
         val source = if (withCurrentCard) {
             state.value.active?.backup?.takeIf { it.originalCard != null } ?: return null
         } else null
-        return importFromFiles(paths, source?.let { { it } }, onOpened)
+        return importFromFiles(paths, source?.let { { it } }, previewSingle, onOpened)
     }
 
     fun importLibraryHistory(path: Path, character: LibraryCharacter<SessionSummary>, onOpened: () -> Unit = {}) =
-        importLibraryHistories(listOf(path), character, onOpened)
+        importLibraryHistories(listOf(path), character, onOpened = onOpened)
 
-    fun importLibraryHistories(paths: List<Path>, character: LibraryCharacter<SessionSummary>, onOpened: () -> Unit = {}) =
+    fun importLibraryHistories(
+        paths: List<Path>,
+        character: LibraryCharacter<SessionSummary>,
+        previewSingle: Boolean = false,
+        onOpened: () -> Unit = {},
+    ) =
         importFromFiles(paths, readCharacterSource = {
             if (character.saved) ChatBackup(storage.savedCharacters.read(character.id), emptyList())
             else storage.open(requireNotNull(character.source).id).backup.also {
                 check(characterCardId(requireNotNull(it.originalCard)) == character.id)
             }
-        }, onOpened = onOpened)
+        }, previewSingle = previewSingle, onOpened = onOpened)
 
     private fun importFromFiles(
         paths: List<Path>,
         readCharacterSource: (() -> ChatBackup)?,
+        previewSingle: Boolean,
         onOpened: () -> Unit,
     ): Job? {
         val files = paths.distinct()
@@ -1217,11 +1232,36 @@ internal class DesktopTavern(
                     }
                 }
             } ?: return@work
-            if (!drafts.flush()) return@work
-            openNew(withContext(Dispatchers.IO) { storage.create(backup) }, backup.draft)
-            onOpened()
-            feedback(tr("Opened as a new conversation.", "已导入为新会话。"))
+            if (previewSingle) {
+                val imported = withContext(Dispatchers.IO) { ChatImportPreview(path.fileName.toString(), backup) }
+                state.update { it.copy(pendingChatImport = PendingDesktopChatImport(imported, onOpened)) }
+            } else openImportedChat(backup, onOpened = onOpened)
         }
+    }
+
+    fun dismissChatImport(pending: PendingDesktopChatImport) {
+        state.update { if (!it.busy && it.pendingChatImport === pending) it.copy(pendingChatImport = null) else it }
+    }
+
+    fun confirmChatImport(pending: PendingDesktopChatImport): Job? {
+        if (state.value.pendingChatImport !== pending) return null
+        return work(chatImportSaveError()) {
+            openImportedChat(pending.preview.backup, onCreated = {
+                state.update { it.copy(pendingChatImport = null) }
+            }, onOpened = pending.onOpened)
+        }
+    }
+
+    private suspend fun openImportedChat(backup: ChatBackup, onCreated: () -> Unit = {}, onOpened: () -> Unit) {
+        if (!drafts.flush()) {
+            feedback(chatImportSaveError())
+            return
+        }
+        val created = withContext(Dispatchers.IO) { storage.create(backup) }
+        onCreated()
+        openNew(created, backup.draft)
+        onOpened()
+        feedback(tr("Opened as a new conversation.", "已导入为新会话。"))
     }
 
     fun dismissChatImportResult() = state.update { it.copy(chatImportResult = null) }
@@ -2940,6 +2980,9 @@ internal fun ambiguousSpeakerMention() =
 internal fun catalogModelSaveError() = tr("Couldn’t save the selected models.", "无法保存所选模型。")
 
 internal fun newChatError() = tr("Couldn’t start a chat.", "无法新建会话。")
+
+internal fun chatImportSaveError() =
+    tr("Couldn’t save this chat. Check available storage and try again.", "无法保存这条会话。请检查可用空间后重试。")
 
 internal fun openingTemplateSaveError() = tr("Couldn’t save the opening template.", "无法保存开局模板。")
 
