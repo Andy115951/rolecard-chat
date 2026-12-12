@@ -4502,6 +4502,75 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun chatImportCardSelectionChangesTheNextPromptAndPreservesTheTranscript() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val store = DesktopStorage(root.resolve("conversations"))
+        store.savedCharacters.save(CharacterCards.create("Ari", "Draws fictional maps.", "Welcome."))
+        val card = CharacterCards.create("Iona", "Keeps the fictional atlas.", "This greeting should stay in the card.")
+        val cardFile = Files.write(root.resolve("Iona.json"), card)
+        val invalid = Files.writeString(root.resolve("Invalid card.json"), "{}")
+        val transcript = Files.writeString(root.resolve("Fictional crossing.jsonl"), """
+            {"name":"Mira","is_user":true,"mes":"Where is the fictional ferry?"}
+            {"name":"Neri","is_user":false,"mes":"Across the cove."}
+            {"name":"Neri","is_user":false,"mes":"Follow the silver bells.","swipe_id":1,"swipes":["Follow the blue flags.","Follow the silver bells."]}
+        """.trimIndent())
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val tavern = DesktopTavern(
+                    scope, store, TestConnections(ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")),
+                )
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.importConversations(listOf(transcript), previewSingle = true)).join()
+                val original = requireNotNull(tavern.state.value.pendingChatImport)
+                assertTrue(original.preview.canChooseCard)
+                assertNull(original.preview.card)
+
+                requireNotNull(tavern.selectChatImportCard(original, tavern.listCharacters().single())).join()
+                val selected = requireNotNull(tavern.state.value.pendingChatImport)
+                assertEquals("Ari", selected.preview.card?.name)
+                requireNotNull(tavern.selectChatImportCard(selected, invalid)).join()
+                assertSame(selected, tavern.state.value.pendingChatImport)
+                assertEquals(chatImportCardError(), tavern.state.value.feedback)
+                requireNotNull(tavern.clearChatImportCard(selected)).join()
+                val cleared = requireNotNull(tavern.state.value.pendingChatImport)
+                assertNull(cleared.preview.card)
+                assertTrue(store.list().isEmpty())
+                assertNull(tavern.confirmChatImport(selected))
+
+                requireNotNull(tavern.selectChatImportCard(cleared, cardFile)).join()
+                val reviewed = requireNotNull(tavern.state.value.pendingChatImport)
+                assertEquals("Iona", reviewed.preview.card?.name)
+                Files.delete(cardFile)
+                requireNotNull(tavern.confirmChatImport(reviewed)).join()
+
+                val saved = store.open(store.list().single().id)
+                assertEquals(original.preview.backup.turns, saved.backup.turns)
+                assertEquals(listOf("Mira", "Neri", "Neri"), saved.backup.turns.map(ChatTurn::speakerName))
+                assertEquals(original.preview.backup.alternatives, saved.backup.alternatives)
+                assertArrayEquals(card, saved.backup.originalCard)
+                assertEquals("Mira", saved.backup.userName)
+                tavern.draft("Show me the route.")
+                val preview = tavern.requestPreview(tavern.state.value, ChatPreviewAction.Send).messages
+                assertTrue(preview.first().content.contains("Keeps the fictional atlas."))
+                assertFalse(preview.any { it.content.contains("This greeting should stay in the card.") })
+                assertTrue(preview.any { it.content.contains("[Speaker: Neri]\nAcross the cove.") })
+                server.enqueue(stream("The fictional ferry is ready."))
+                tavern.send()
+                val body = requireNotNull(server.takeRequest(5, TimeUnit.SECONDS)).body.readUtf8()
+                val messages = JSONObject(body).getJSONArray("messages")
+                assertEquals(preview.map(ChatTurn::content), List(messages.length()) { messages.getJSONObject(it).getString("content") })
+                val finished = withTimeout(5_000) { tavern.state.first {
+                    it.partial == null && it.active?.backup?.turns?.lastOrNull()?.content == "The fictional ferry is ready."
+                } }
+                assertEquals(saved.summary.id, finished.active?.summary?.id)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun batchImportsKeepTheSourceAndReportFilesThatNeedAttention() = runBlocking {
         val root = temporary.newFolder().toPath()
         val store = DesktopStorage(root.resolve("conversations"))

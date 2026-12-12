@@ -882,6 +882,11 @@
     <string name="chat_import_preview_title">预览聊天导入</string>
     <string name="chat_import_preview_count">%1$d 条消息</string>
     <string name="chat_import_preview_card">角色 · %1$s</string>
+    <string name="chat_import_preview_choose_card">选择角色卡</string>
+    <string name="chat_import_preview_change_card">更换角色卡</string>
+    <string name="chat_import_preview_clear_card">移除角色卡</string>
+    <string name="chat_import_preview_card_hint">选择导入后要用来续聊的角色。</string>
+    <string name="chat_import_preview_card_error">无法读取角色卡。请选择 PNG、JSON 或 CHARX 角色卡。</string>
     <string name="chat_import_preview_world_book">世界书 · %1$s</string>
     <string name="chat_import_preview_has_draft">包含未发送的草稿</string>
     <string name="chat_import_preview_confirm">导入为新会话</string>

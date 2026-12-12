@@ -14,11 +14,16 @@ data class ChatImportFailure(val filename: String?, val issue: ChatImportIssue)
 
 data class ChatImportResult(val added: Int, val failures: List<ChatImportFailure>)
 
-class ChatImportPreview(val filename: String?, val backup: ChatBackup) {
+class ChatImportPreview(val filename: String?, val backup: ChatBackup, val canChooseCard: Boolean = false) {
     val card = backup.originalCard?.let(CharacterCards::read)
     val title = backup.title ?: card?.name ?: suggestedConversationTitle(backup.turns)
     val recentMessages = ChatBackups.previewMessages(backup.turns)
     val worldBooks = listOfNotNull(backup.worldInfo?.name) + backup.additionalWorldBooks.map { it.name }
+
+    fun withCard(bytes: ByteArray?): ChatImportPreview {
+        check(canChooseCard)
+        return ChatImportPreview(filename, backup.copy(originalCard = bytes), canChooseCard = true)
+    }
 }
 
 internal data class ImportedSillyTavernChat(
@@ -56,6 +61,15 @@ object ChatImports {
         findWorldBook: (String) -> WorldInfo? = { null },
     ): ChatBackup = readSillyTavernRecord(source, filename, requireNotNull(character.originalCard))
         .standaloneChat(character, findWorldBook)
+
+    fun previewSillyTavern(
+        source: InputStream,
+        filename: String?,
+        findWorldBook: (String) -> WorldInfo?,
+    ): ChatImportPreview {
+        val chat = readSillyTavernRecord(source, filename, preservePlayerNames = true, preserveAssistantNames = true)
+        return ChatImportPreview(filename, chat.standaloneChat(null, findWorldBook), canChooseCard = true)
+    }
 
     private fun ImportedSillyTavernChat.standaloneChat(
         character: ChatBackup?,
@@ -134,6 +148,7 @@ object ChatImports {
         filename: String?,
         originalCard: ByteArray? = null,
         preservePlayerNames: Boolean = false,
+        preserveAssistantNames: Boolean = false,
         loadImage: ((url: String, imageOnly: Boolean) -> ChatImage?)? = null,
     ): ImportedSillyTavernChat = source.use {
         val text = it.readBounded(MAX_JSONL_BYTES).decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
@@ -224,7 +239,8 @@ object ChatImports {
         val alternatives = mutableMapOf<Int, List<String>>()
         val alternativeSpeakers = mutableMapOf<Int, List<String?>>()
         val turns = messages.mapIndexed { index, (turn, sourceName, replies) ->
-            val defaultSpeaker = sourceName.takeIf { groupTranscript || (preservePlayerNames && turn.role == "user") }
+            val preserveName = if (turn.role == "user") preservePlayerNames else preserveAssistantNames
+            val defaultSpeaker = sourceName.takeIf { groupTranscript || preserveName }
             val speaker = turn.speakerName ?: defaultSpeaker
             if (replies.size > 1) {
                 alternatives[index] = replies.map(ReplyVersion::content)

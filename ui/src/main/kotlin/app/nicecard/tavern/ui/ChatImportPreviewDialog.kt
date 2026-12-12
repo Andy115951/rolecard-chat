@@ -2,6 +2,7 @@ package app.nicecard.tavern.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
@@ -32,6 +33,9 @@ internal data class ChatImportPreviewLabels(
     val messages: (Int) -> String,
     val recent: (Int, Int) -> String,
     val card: (String) -> String,
+    val chooseCard: String,
+    val changeCard: String,
+    val clearCard: String,
     val worldBook: (String) -> String,
     val hasDraft: String,
     val empty: String,
@@ -50,6 +54,8 @@ internal fun ChatImportPreviewDialog(
     error: String?,
     close: () -> Unit,
     confirm: () -> Unit,
+    chooseCard: () -> Unit,
+    clearCard: () -> Unit,
 ) {
     val title = preview.title.orEmpty().ifBlank { labels.unnamed }
     val filename = preview.filename?.let(::cleanConversationTitle)?.takeIf { it.isNotBlank() && it != title }
@@ -83,6 +89,16 @@ internal fun ChatImportPreviewDialog(
                             )
                             Text(labels.messages(count))
                             preview.card?.let { Text(labels.card(it.name)) }
+                            if (preview.canChooseCard) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(
+                                        onClick = chooseCard, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp),
+                                    ) { Text(if (preview.card == null) labels.chooseCard else labels.changeCard) }
+                                    if (preview.card != null) TextButton(
+                                        onClick = clearCard, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp),
+                                    ) { Text(labels.clearCard) }
+                                }
+                            }
                             preview.worldBooks.forEach { Text(labels.worldBook(it)) }
                             if (preview.backup.draft != null) Text(labels.hasDraft)
                         }

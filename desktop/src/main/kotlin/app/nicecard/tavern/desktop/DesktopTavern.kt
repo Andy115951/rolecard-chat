@@ -1221,7 +1221,12 @@ internal class DesktopTavern(
                     val tryMigration = readCharacterSource == null && ChatImports.isZip(input)
                     val source = readCharacterSource?.invoke()
                     val findWorldBook = storage.savedWorldBooks.chatImportLookup()
-                    try {
+                    if (previewSingle && source == null && !tryMigration) {
+                        val preview = ChatImports.previewSillyTavern(input, name, findWorldBook)
+                        state.update { it.copy(pendingChatImport = PendingDesktopChatImport(preview, onOpened)) }
+                        return@withContext null
+                    }
+                    val imported = try {
                         if (source == null) ChatImports.read(input, name, findWorldBook)
                         else ChatImports.readForCharacter(input, name, source, findWorldBook)
                     } catch (failure: Exception) {
@@ -1230,18 +1235,39 @@ internal class DesktopTavern(
                         setLibraryRestore(PendingLibraryRestore(path, migration.overview, migration))
                         return@withContext null
                     }
+                    if (previewSingle) {
+                        val preview = ChatImportPreview(name, imported)
+                        state.update { it.copy(pendingChatImport = PendingDesktopChatImport(preview, onOpened)) }
+                        null
+                    } else imported
                 }
             } ?: return@work
-            if (previewSingle) {
-                val imported = withContext(Dispatchers.IO) { ChatImportPreview(path.fileName.toString(), backup) }
-                state.update { it.copy(pendingChatImport = PendingDesktopChatImport(imported, onOpened)) }
-            } else openImportedChat(backup, onOpened = onOpened)
+            openImportedChat(backup, onOpened = onOpened)
         }
     }
 
     fun dismissChatImport(pending: PendingDesktopChatImport) {
         state.update { if (!it.busy && it.pendingChatImport === pending) it.copy(pendingChatImport = null) else it }
     }
+
+    fun selectChatImportCard(pending: PendingDesktopChatImport, path: Path, onSelected: () -> Unit = {}) =
+        setChatImportCard(pending, onSelected) { storage.readCard(path) }
+
+    fun selectChatImportCard(
+        pending: PendingDesktopChatImport,
+        character: LibraryCharacter<SessionSummary>,
+        onSelected: () -> Unit = {},
+    ) = setChatImportCard(pending, onSelected) { readLibraryCardBytes(character) }
+
+    fun clearChatImportCard(pending: PendingDesktopChatImport) = setChatImportCard(pending, {}) { null }
+
+    private fun setChatImportCard(pending: PendingDesktopChatImport, onSelected: () -> Unit, load: () -> ByteArray?) =
+        work(chatImportCardError()) {
+            if (state.value.pendingChatImport !== pending || !pending.preview.canChooseCard) return@work
+            val updated = withContext(Dispatchers.IO) { pending.preview.withCard(load()) }
+            state.update { it.copy(pendingChatImport = pending.copy(preview = updated)) }
+            onSelected()
+        }
 
     fun confirmChatImport(pending: PendingDesktopChatImport): Job? {
         if (state.value.pendingChatImport !== pending) return null
@@ -2980,6 +3006,11 @@ internal fun ambiguousSpeakerMention() =
 internal fun catalogModelSaveError() = tr("Couldn’t save the selected models.", "无法保存所选模型。")
 
 internal fun newChatError() = tr("Couldn’t start a chat.", "无法新建会话。")
+
+internal fun chatImportCardError() = tr(
+    "Couldn’t load the card. Choose a PNG, JSON, or CHARX role card.",
+    "无法读取角色卡。请选择 PNG、JSON 或 CHARX 角色卡。",
+)
 
 internal fun chatImportSaveError() =
     tr("Couldn’t save this chat. Check available storage and try again.", "无法保存这条会话。请检查可用空间后重试。")

@@ -1915,6 +1915,36 @@ private fun characterLabels(editing: Boolean) = CharacterLabels(
 @Composable
 private fun PendingChatImportDialog(state: DesktopState, tavern: DesktopTavern) {
     val pending = state.pendingChatImport ?: return
+    var choosingCard by remember { mutableStateOf(false) }
+    val cardFileLabel = tr("Choose card file", "选择角色卡文件")
+    val chooseCardLabel = tr("Choose a role card", "选择角色卡")
+    if (choosingCard) {
+        ChatCharacterPicker(
+            title = chooseCardLabel,
+            hint = tr("Choose who will reply after you import this chat.", "选择导入后要用来续聊的角色。"),
+            importLabel = cardFileLabel,
+            closeLabel = tr("Back", "返回"),
+            listLabels = characterListLabels(),
+            enabled = !state.busy,
+            error = state.feedback?.takeIf { it == chatImportCardError() },
+            revision = state.characterLibraryRevision,
+            load = tavern::listCharacters,
+            loadPortrait = { tavern.readLibraryPortrait(it)?.let(::decodeCardPortrait) },
+            sourceLabel = { librarySourceLabel(it) },
+            choose = { tavern.selectChatImportCard(pending, it) { choosingCard = false } },
+            importCard = {
+                chooseFile(cardFileLabel, characterCardFilter())?.let {
+                    tavern.selectChatImportCard(pending, it) { choosingCard = false }
+                }
+            },
+            close = { choosingCard = false },
+            recentSpeakers = emptyList(),
+            recentHeading = "",
+            libraryHeading = tr("Characters", "角色库"),
+            chooseSavedSpeaker = {},
+        )
+        return
+    }
     ChatImportPreviewDialog(
         preview = pending.preview,
         labels = ChatImportPreviewLabels(
@@ -1923,6 +1953,9 @@ private fun PendingChatImportDialog(state: DesktopState, tavern: DesktopTavern) 
             messages = { count -> tr("Messages · $count", "$count 条消息") },
             recent = { shown, total -> tr("Latest $shown of $total messages", "显示最近 $shown 条消息，共 $total 条") },
             card = { tr("Character · $it", "角色 · $it") },
+            chooseCard = chooseCardLabel,
+            changeCard = tr("Change card", "更换角色卡"),
+            clearCard = tr("Remove card", "移除角色卡"),
             worldBook = { tr("World book · $it", "世界书 · $it") },
             hasDraft = tr("Includes an unsent draft", "包含未发送的草稿"),
             empty = tr("This chat has no messages.", "这条会话没有消息。"),
@@ -1936,6 +1969,8 @@ private fun PendingChatImportDialog(state: DesktopState, tavern: DesktopTavern) 
         error = state.feedback?.takeIf { it == chatImportSaveError() },
         close = { tavern.dismissChatImport(pending) },
         confirm = { tavern.confirmChatImport(pending) },
+        chooseCard = { choosingCard = true },
+        clearCard = { tavern.clearChatImportCard(pending) },
     )
 }
 

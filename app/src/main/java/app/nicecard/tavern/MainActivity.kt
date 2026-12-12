@@ -1123,6 +1123,33 @@ private fun Tavern(
 private fun PendingChatImportDialog(state: TavernState, tavern: TavernViewModel) {
     val preview = state.chatImportPreview ?: return
     val resources = LocalContext.current.resources
+    var choosingCard by rememberSaveable { mutableStateOf(false) }
+    if (choosingCard) {
+        val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) tavern.selectChatImportCard(preview, uri) { choosingCard = false }
+        }
+        ChatCharacterPicker(
+            title = stringResource(R.string.chat_import_preview_choose_card),
+            hint = stringResource(R.string.chat_import_preview_card_hint),
+            importLabel = stringResource(R.string.continue_character_file),
+            closeLabel = stringResource(R.string.back),
+            listLabels = characterListLabels().copy(empty = stringResource(R.string.continue_character_empty)),
+            enabled = !state.working,
+            error = state.error?.takeIf { it == R.string.chat_import_preview_card_error }?.let { stringResource(it) },
+            revision = state.characterLibraryRevision,
+            load = tavern::listCharacters,
+            loadPortrait = { tavern.readLibraryPortrait(it)?.let(::decodeCardPortrait) },
+            sourceLabel = { librarySourceLabel(it) },
+            choose = { tavern.selectChatImportCard(preview, it) { choosingCard = false } },
+            importCard = { picker.launch(characterCardMimeTypes()) },
+            close = { choosingCard = false },
+            recentSpeakers = emptyList(),
+            recentHeading = "",
+            libraryHeading = stringResource(R.string.character_library),
+            chooseSavedSpeaker = {},
+        )
+        return
+    }
     ChatImportPreviewDialog(
         preview = preview,
         labels = ChatImportPreviewLabels(
@@ -1131,6 +1158,9 @@ private fun PendingChatImportDialog(state: TavernState, tavern: TavernViewModel)
             messages = { resources.getString(R.string.chat_import_preview_count, it) },
             recent = { shown, total -> resources.getString(R.string.backup_preview_chat_recent, shown, total) },
             card = { resources.getString(R.string.chat_import_preview_card, it) },
+            chooseCard = stringResource(R.string.chat_import_preview_choose_card),
+            changeCard = stringResource(R.string.chat_import_preview_change_card),
+            clearCard = stringResource(R.string.chat_import_preview_clear_card),
             worldBook = { resources.getString(R.string.chat_import_preview_world_book, it) },
             hasDraft = stringResource(R.string.chat_import_preview_has_draft),
             empty = stringResource(R.string.backup_preview_chat_empty),
@@ -1144,6 +1174,8 @@ private fun PendingChatImportDialog(state: TavernState, tavern: TavernViewModel)
         error = state.error?.takeIf { it == R.string.chat_import_preview_save_error }?.let { stringResource(it) },
         close = { tavern.dismissChatImport(preview) },
         confirm = { tavern.confirmChatImport(preview) },
+        chooseCard = { choosingCard = true },
+        clearCard = { tavern.clearChatImportCard(preview) },
     )
 }
 

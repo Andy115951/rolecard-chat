@@ -1079,6 +1079,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 }
                 val tryMigration = !withCharacter && ChatImports.isZip(input)
                 val findWorldBook = storage.savedWorldBooks.chatImportLookup()
+                if (!withCharacter && !tryMigration) {
+                    return@withContext ChatImports.previewSillyTavern(input, name, findWorldBook)
+                }
                 val backup = try {
                     if (withCharacter) {
                         val character = readImportCharacter(cardConversationId, libraryCardId)
@@ -1100,6 +1103,24 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     fun dismissChatImport(preview: ChatImportPreview) {
         mutable.update { if (!it.working && it.chatImportPreview === preview) it.copy(chatImportPreview = null) else it }
     }
+
+    fun selectChatImportCard(preview: ChatImportPreview, uri: Uri, onSelected: () -> Unit) =
+        setChatImportCard(preview, onSelected) {
+            requireNotNull(app.contentResolver.openInputStream(uri)).use { it.readBounded(CharacterCards.MAX_FILE_BYTES) }
+        }
+
+    fun selectChatImportCard(preview: ChatImportPreview, character: LibraryCharacter<Conversation>, onSelected: () -> Unit) =
+        setChatImportCard(preview, onSelected) { readLibraryCardBytes(character) }
+
+    fun clearChatImportCard(preview: ChatImportPreview) = setChatImportCard(preview, {}) { null }
+
+    private fun setChatImportCard(preview: ChatImportPreview, onSelected: () -> Unit, load: suspend () -> ByteArray?) =
+        work(R.string.chat_import_preview_card_error) {
+            if (ui.value.chatImportPreview !== preview || !preview.canChooseCard) return@work
+            val updated = withContext(Dispatchers.IO) { preview.withCard(load()) }
+            mutable.update { it.copy(chatImportPreview = updated) }
+            onSelected()
+        }
 
     fun confirmChatImport(preview: ChatImportPreview) {
         if (ui.value.chatImportPreview !== preview) return

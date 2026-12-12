@@ -886,6 +886,11 @@
     <string name="chat_import_preview_title">Review chat import</string>
     <string name="chat_import_preview_count">Messages · %1$d</string>
     <string name="chat_import_preview_card">Character · %1$s</string>
+    <string name="chat_import_preview_choose_card">Choose a role card</string>
+    <string name="chat_import_preview_change_card">Change card</string>
+    <string name="chat_import_preview_clear_card">Remove card</string>
+    <string name="chat_import_preview_card_hint">Choose who will reply after you import this chat.</string>
+    <string name="chat_import_preview_card_error">Couldn’t load the card. Choose a PNG, JSON, or CHARX role card.</string>
     <string name="chat_import_preview_world_book">World book · %1$s</string>
     <string name="chat_import_preview_has_draft">Includes an unsent draft</string>
     <string name="chat_import_preview_confirm">Import as new chat</string>

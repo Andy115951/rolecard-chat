@@ -366,6 +366,8 @@ To move an earlier version to another device, open it in **Encrypted backups** a
 
 Choose a single SillyTavern JSONL or chat backup ZIP under **Import chat or backup**. Review the message count, up to 20 recent excerpts, and any attached character, world books, and unsent draft. Choose **Import as new chat** to save it.
 
+When you open a SillyTavern JSONL from the chat list, **Choose a role card** in the preview lets you pick a character from your library or a card file for future replies. You can change or remove the card before saving, or import directly as a free chat. The imported messages, speaker names, and reply versions are preserved.
+
 Open **More → Chat settings → Scenario and prompts** to set the scene, example dialogue, or main system prompt for one conversation. A blank field uses the current speaker’s character card setting when available. Enter `{{original}}` in the main prompt to include the speaker’s regular prompt. Check the result in **Request preview**.
 
 SillyTavern solo and group chats carry these three fields over in JSONL and account ZIP imports. RoleCard Tavern chat and library backups preserve them. To carry them back to SillyTavern, select **Include scenario and prompts** when exporting JSONL. Restoring a RoleCard Tavern backup with these fields requires support for conversation format version 15. [SillyTavern chat settings](https://github.com/SillyTavern/SillyTavern/blob/release/public/script.js#L8290)
