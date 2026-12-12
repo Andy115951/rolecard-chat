@@ -3297,6 +3297,8 @@ private fun ConversationScreen(
     }
     if (searching) ChatMessageSearchDialog(
         labels = chatMessageSearchLabels(),
+        viewport = Modifier.windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         matches = searchMatches,
         speaker = { index ->
             val message = chat.messages[index]

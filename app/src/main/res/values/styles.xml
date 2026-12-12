@@ -1,6 +1,7 @@
 <resources>
+    <bool name="light_status_bar">true</bool>
     <style name="Theme.NiceCard" parent="android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightStatusBar">@bool/light_status_bar</item>
         <item name="android:windowBackground">#FAF6EE</item>
     </style>
 </resources>

@@ -1,14 +1,15 @@
 package app.nicecard.tavern.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -20,6 +21,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,17 +40,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.BookmarkSearchResult
 import app.nicecard.tavern.BookmarkedMessage
@@ -120,6 +126,8 @@ fun ChatMessageSearchDialog(
     changeBookmarkFilter: (Boolean) -> Unit,
     close: () -> Unit,
     select: (Int) -> Unit,
+    viewport: Modifier = Modifier,
+    properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
 ) {
     val newest = matches?.firstOrNull()
     var openWhenReady by remember(query, bookmarkedOnly) { mutableStateOf(false) }
@@ -134,52 +142,91 @@ fun ChatMessageSearchDialog(
             openNewestMatch()
         }
     }
-    AlertDialog(
-        onDismissRequest = close,
-        title = { Text(labels.title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val focus = remember { FocusRequester() }
+    val focus = remember { FocusRequester() }
+    var requestedFocus by remember { mutableStateOf(false) }
+    Dialog(onDismissRequest = close, properties = properties) {
+        BoxWithConstraints(viewport, contentAlignment = Alignment.Center) {
+            val compact = maxHeight < 300.dp
+            val inlineFilter = maxWidth >= 480.dp && LocalDensity.current.fontScale <= 1.3f
+            val searchField: @Composable (Modifier) -> Unit = { modifier ->
                 ConversationSearchField(
-                    query, changeQuery, labels.field, labels.clear, Modifier.focusRequester(focus),
+                    query, changeQuery, labels.field, labels.clear, modifier.focusRequester(focus),
                     onSearch = ::openNewestMatch,
                 )
-                LaunchedEffect(Unit) { focus.requestFocus() }
+            }
+            val bookmarkFilter: @Composable () -> Unit = {
                 FilterChip(
                     selected = bookmarkedOnly,
                     onClick = { changeBookmarkFilter(!bookmarkedOnly) },
                     label = { Text(labels.bookmarkedOnly) },
                     modifier = Modifier.heightIn(min = 48.dp),
                 )
-                if (query.isNotBlank()) {
-                    val results = matches
-                    when {
-                        results == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                        results.isEmpty() -> Text(
-                            labels.noMatches, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        )
-                        else -> LazyColumn(Modifier.heightIn(max = 280.dp)) {
-                            items(results, key = { it.messageIndex }) { match ->
+            }
+            Surface(
+                Modifier.widthIn(max = 480.dp).fillMaxWidth(0.92f)
+                    .semantics { paneTitle = labels.title },
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = MaterialTheme.shapes.extraLarge,
+            ) {
+                Column(
+                    Modifier.padding(horizontal = if (compact) 12.dp else 24.dp, vertical = if (compact) 4.dp else 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp),
+                ) {
+                    if (!compact) Text(
+                        labels.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall,
+                    )
+                    LazyColumn(
+                        Modifier.weight(1f, fill = false).heightIn(max = 408.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        item(key = "query") {
+                            if (inlineFilter) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    searchField(Modifier.weight(1f))
+                                    bookmarkFilter()
+                                }
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    searchField(Modifier)
+                                    bookmarkFilter()
+                                }
+                            }
+                            LaunchedEffect(Unit) {
+                                if (!requestedFocus) {
+                                    requestedFocus = true
+                                    focus.requestFocus()
+                                }
+                            }
+                        }
+                        if (query.isNotBlank()) when {
+                            matches == null -> item(key = "loading") {
+                                LinearProgressIndicator(Modifier.fillMaxWidth())
+                            }
+                            matches.isEmpty() -> item(key = "empty") {
+                                Text(labels.noMatches, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                            }
+                            else -> items(matches, key = { it.messageIndex }) { match ->
                                 MessageLocationItem(speaker(match.messageIndex), { select(match.messageIndex) }) {
                                     MessageSearchExcerpt(match, maxLines = 3)
                                 }
                             }
                         }
                     }
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                        TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.close) }
+                        TextButton(
+                            onClick = ::openNewestMatch,
+                            enabled = newest != null && query.isNotBlank(),
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(labels.newestMatch) }
+                    }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = ::openNewestMatch,
-                enabled = newest != null && query.isNotBlank(),
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) { Text(labels.newestMatch) }
-        },
-        dismissButton = {
-            TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.close) }
-        },
-    )
+        }
+    }
 }
 
 internal data class ChatSearchNavigationLabels(
