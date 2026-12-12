@@ -873,6 +873,12 @@
     <string name="export_chat_html">导出 HTML（含图片）</string>
     <string name="export_card">导出角色卡</string>
     <string name="chat_import_result_title">聊天导入结果</string>
+    <string name="chat_import_result_chats">本次导入的会话</string>
+    <string name="chat_import_result_empty">这些导入的会话均已移除。</string>
+    <string name="chat_import_batch_title">核对聊天文件</string>
+    <string name="chat_import_batch_hint">选择要导入为新会话的文件。</string>
+    <string name="chat_import_batch_confirm">导入所选（%1$d）</string>
+    <string name="chat_import_batch_importing">正在导入所选会话…</string>
     <string name="chat_import_result_summary">已导入 %1$d 个 · 已跳过 %2$d 个</string>
     <string name="chat_import_file_read_failed">请检查文件格式后重试。</string>
     <string name="chat_import_file_save_failed">保存失败。请检查可用空间后重试。</string>

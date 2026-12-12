@@ -12,7 +12,17 @@ enum class ChatImportIssue { ReadFailed, SaveFailed, LibraryBackup }
 
 data class ChatImportFailure(val filename: String?, val issue: ChatImportIssue)
 
-data class ChatImportResult(val added: Int, val failures: List<ChatImportFailure>)
+data class ChatImportResult<ID>(val importedIds: Set<ID>, val failures: List<ChatImportFailure>) {
+    val added: Int get() = importedIds.size
+}
+
+data class ChatImportFile<T>(val source: T, val filename: String?)
+
+class ChatImportBatch<T>(val files: List<ChatImportFile<T>>, val character: ChatBackup?) {
+    val cardName = character?.originalCard?.let { CharacterCards.read(it).name }
+
+    fun selected(indices: Set<Int>): List<ChatImportFile<T>> = files.filterIndexed { index, _ -> index in indices }
+}
 
 class ChatImportPreview(val filename: String?, val backup: ChatBackup, val canChooseCard: Boolean = false) {
     val card = backup.originalCard?.let(CharacterCards::read)
@@ -88,19 +98,17 @@ object ChatImports {
         )
     }
 
-    suspend fun <T> importChats(
-        files: List<T>,
+    suspend fun <T, ID> importChats(
+        files: List<ChatImportFile<T>>,
         character: ChatBackup?,
-        filename: (T) -> String?,
         open: (T) -> InputStream,
         findWorldBook: (String) -> WorldInfo? = { null },
-        save: suspend (ChatBackup) -> Unit,
-    ): ChatImportResult {
-        var added = 0
+        save: suspend (ChatBackup) -> ID,
+    ): ChatImportResult<ID> {
+        val importedIds = mutableSetOf<ID>()
         val failures = mutableListOf<ChatImportFailure>()
-        for (file in files) {
+        for ((file, name) in files) {
             currentCoroutineContext().ensureActive()
-            val name = filename(file)
             val backup = try {
                 open(file).buffered().use { input ->
                     when {
@@ -119,14 +127,13 @@ object ChatImports {
                 continue
             }
             try {
-                save(backup)
-                added++
+                importedIds.add(save(backup))
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
                 failures += ChatImportFailure(name, ChatImportIssue.SaveFailed)
             }
         }
-        return ChatImportResult(added, failures)
+        return ChatImportResult(importedIds, failures)
     }
 
     private data class ImportedMessage(

@@ -36,6 +36,8 @@ import app.nicecard.tavern.ChatImageCapacityExceeded
 import app.nicecard.tavern.ChatOpeningMessage
 import app.nicecard.tavern.ChatReadingPosition
 import app.nicecard.tavern.ChatImportResult
+import app.nicecard.tavern.ChatImportBatch
+import app.nicecard.tavern.ChatImportFile
 import app.nicecard.tavern.ChatImportPreview
 import app.nicecard.tavern.ChatImports
 import app.nicecard.tavern.WorldBookImportResult
@@ -232,7 +234,8 @@ internal data class DesktopState(
     val lastRestoredChatIds: Set<UUID> = emptySet(),
     val libraryRestoreNotice: LibraryRestoreNotice? = null,
     val pendingChatImport: PendingDesktopChatImport? = null,
-    val chatImportResult: ChatImportResult? = null,
+    val chatImportBatch: ChatImportBatch<Path>? = null,
+    val chatImportResult: ChatImportResult<UUID>? = null,
     val userRoleLibrary: UserRoleLibrary = UserRoleLibrary(),
     val savedQuickPhrases: List<QuickPhrase> = emptyList(),
     val pending: PendingReply? = null,
@@ -1152,13 +1155,13 @@ internal class DesktopTavern(
     fun importConversations(
         paths: List<Path>,
         withCurrentCard: Boolean = false,
-        previewSingle: Boolean = false,
+        reviewBeforeImport: Boolean = false,
         onOpened: () -> Unit = {},
     ): Job? {
         val source = if (withCurrentCard) {
             state.value.active?.backup?.takeIf { it.originalCard != null } ?: return null
         } else null
-        return importFromFiles(paths, source?.let { { it } }, previewSingle, onOpened)
+        return importFromFiles(paths, source?.let { { it } }, reviewBeforeImport, onOpened)
     }
 
     fun importLibraryHistory(path: Path, character: LibraryCharacter<SessionSummary>, onOpened: () -> Unit = {}) =
@@ -1167,7 +1170,7 @@ internal class DesktopTavern(
     fun importLibraryHistories(
         paths: List<Path>,
         character: LibraryCharacter<SessionSummary>,
-        previewSingle: Boolean = false,
+        reviewBeforeImport: Boolean = false,
         onOpened: () -> Unit = {},
     ) =
         importFromFiles(paths, readCharacterSource = {
@@ -1175,12 +1178,12 @@ internal class DesktopTavern(
             else storage.open(requireNotNull(character.source).id).backup.also {
                 check(characterCardId(requireNotNull(it.originalCard)) == character.id)
             }
-        }, previewSingle = previewSingle, onOpened = onOpened)
+        }, reviewBeforeImport = reviewBeforeImport, onOpened = onOpened)
 
     private fun importFromFiles(
         paths: List<Path>,
         readCharacterSource: (() -> ChatBackup)?,
-        previewSingle: Boolean,
+        reviewBeforeImport: Boolean,
         onOpened: () -> Unit,
     ): Job? {
         val files = paths.distinct()
@@ -1196,18 +1199,11 @@ internal class DesktopTavern(
         return work(error) {
             val path = files.singleOrNull()
             if (path == null) {
-                val importedDrafts = mutableSetOf<UUID>()
-                val result = withContext(Dispatchers.IO) {
-                    val source = readCharacterSource?.invoke()
-                    ChatImports.importChats(
-                        files, source, { it.fileName?.toString() }, { Files.newInputStream(it) }, storage.savedWorldBooks.chatImportLookup(),
-                    ) { backup ->
-                        val chat = storage.create(backup)
-                        if (backup.draft != null) importedDrafts.add(chat.summary.id)
-                    }
+                val batch = withContext(Dispatchers.IO) {
+                    ChatImportBatch(files.map { ChatImportFile(it, it.fileName?.toString()) }, readCharacterSource?.invoke())
                 }
-                if (result.added > 0) refresh()
-                state.update { it.copy(chatImportResult = result, draftChats = it.draftChats + importedDrafts) }
+                if (reviewBeforeImport) state.update { it.copy(chatImportBatch = batch) }
+                else importChatBatch(batch.files, batch.character)
                 return@work
             }
             val backup = withContext(Dispatchers.IO) {
@@ -1221,7 +1217,7 @@ internal class DesktopTavern(
                     val tryMigration = readCharacterSource == null && ChatImports.isZip(input)
                     val source = readCharacterSource?.invoke()
                     val findWorldBook = storage.savedWorldBooks.chatImportLookup()
-                    if (previewSingle && source == null && !tryMigration) {
+                    if (reviewBeforeImport && source == null && !tryMigration) {
                         val preview = ChatImports.previewSillyTavern(input, name, findWorldBook)
                         state.update { it.copy(pendingChatImport = PendingDesktopChatImport(preview, onOpened)) }
                         return@withContext null
@@ -1235,7 +1231,7 @@ internal class DesktopTavern(
                         setLibraryRestore(PendingLibraryRestore(path, migration.overview, migration))
                         return@withContext null
                     }
-                    if (previewSingle) {
+                    if (reviewBeforeImport) {
                         val preview = ChatImportPreview(name, imported)
                         state.update { it.copy(pendingChatImport = PendingDesktopChatImport(preview, onOpened)) }
                         null
@@ -1244,6 +1240,32 @@ internal class DesktopTavern(
             } ?: return@work
             openImportedChat(backup, onOpened = onOpened)
         }
+    }
+
+    fun dismissChatImportBatch(batch: ChatImportBatch<Path>) {
+        state.update { if (!it.busy && it.chatImportBatch === batch) it.copy(chatImportBatch = null) else it }
+    }
+
+    fun confirmChatImportBatch(batch: ChatImportBatch<Path>, selection: Set<Int>): Job? {
+        if (state.value.chatImportBatch !== batch) return null
+        val files = batch.selected(selection)
+        if (files.isEmpty()) return null
+        return work(chatImportSaveError()) { importChatBatch(files, batch.character) }
+    }
+
+    private suspend fun importChatBatch(files: List<ChatImportFile<Path>>, character: ChatBackup?) {
+        val importedDrafts = mutableSetOf<UUID>()
+        val result = withContext(Dispatchers.IO) {
+            ChatImports.importChats(files, character, { Files.newInputStream(it) }, storage.savedWorldBooks.chatImportLookup()) { backup ->
+                val chat = storage.create(backup)
+                if (backup.draft != null) importedDrafts.add(chat.summary.id)
+                chat.summary.id
+            }
+        }
+        state.update {
+            it.copy(chatImportBatch = null, chatImportResult = result, draftChats = it.draftChats + importedDrafts)
+        }
+        if (result.added > 0) refresh()
     }
 
     fun dismissChatImport(pending: PendingDesktopChatImport) {

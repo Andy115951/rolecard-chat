@@ -444,7 +444,7 @@ Open **More → Chat settings → Manage speakers**, or use **Manage speakers** 
 
 When a guest reply is saved, the conversation keeps the card settings it used. Continue or regenerate that reply with the same settings, even after changing the library card. These settings travel in version 8 chat ZIPs and require a build that supports that version to restore.
 
-Select several files in the picker to add each chat as a new conversation. Use **Import chat or backup** to combine individual chat ZIPs and JSONL files, or import several JSONL files with the same character. The results list any skipped files. Select a whole-library ZIP on its own to review and confirm the restore.
+Use **Import chat or backup** to select several individual chat ZIPs and JSONL files, or open several JSONL files with the same character. Review the filenames, uncheck any you want to leave out, and choose **Import selected**. Successful imports are saved as new conversations. Choose **View chats** in the results to search and open the conversations from this import. The results also list any skipped files and their reasons. Open a whole-library ZIP on its own to review and confirm the restore.
 
 On Android, open a RoleCard Tavern ZIP backup or SillyTavern JSONL chat with **RoleCard Tavern** from a file manager, or select the app in the system sharing menu. Review and confirm single chats before saving them as new conversations. Library ZIPs restore through the same process as importing from the home screen.
 

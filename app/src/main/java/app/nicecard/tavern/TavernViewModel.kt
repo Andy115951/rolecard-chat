@@ -162,7 +162,8 @@ internal data class TavernState(
     val lastRestoredChatIds: Set<String> = emptySet(),
     val libraryRestoreNotice: LibraryRestoreNotice? = null,
     val chatImportPreview: ChatImportPreview? = null,
-    val chatImportResult: ChatImportResult? = null,
+    val chatImportBatch: ChatImportBatch<Uri>? = null,
+    val chatImportResult: ChatImportResult<String>? = null,
     val sharedCardLink: HttpUrl? = null,
     val userRoleLibrary: UserRoleLibrary = UserRoleLibrary(),
     val savedQuickPhrases: List<QuickPhrase> = emptyList(),
@@ -1025,22 +1026,39 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             if (single != null) {
                 importHistory(single, cardConversationId, libraryCardId)
             } else {
-                val importedDrafts = mutableSetOf<String>()
-                val result = withContext(Dispatchers.IO) {
+                val batch = withContext(Dispatchers.IO) {
                     val character = if (withCharacter) readImportCharacter(cardConversationId, libraryCardId) else null
-                    ChatImports.importChats(
-                        files, character, ::documentName, ::openHistory, storage.savedWorldBooks.chatImportLookup(),
-                    ) { backup ->
-                        val card = backup.originalCard?.let(CharacterCards::read)
-                        withContext(NonCancellable) {
-                            val chat = storage.create(backup, card)
-                            if (backup.draft != null) importedDrafts.add(chat.id)
-                        }
+                    ChatImportBatch(files.map { ChatImportFile(it, documentName(it)) }, character)
+                }
+                mutable.update { it.copy(chatImportBatch = batch) }
+            }
+        }
+    }
+
+    fun dismissChatImportBatch(batch: ChatImportBatch<Uri>) {
+        mutable.update { if (!it.working && it.chatImportBatch === batch) it.copy(chatImportBatch = null) else it }
+    }
+
+    fun confirmChatImportBatch(batch: ChatImportBatch<Uri>, selection: Set<Int>): Job? {
+        if (ui.value.chatImportBatch !== batch) return null
+        val files = batch.selected(selection)
+        if (files.isEmpty()) return null
+        return work(R.string.error_import_history) {
+            val importedDrafts = mutableSetOf<String>()
+            val result = withContext(Dispatchers.IO) {
+                ChatImports.importChats(files, batch.character, ::openHistory, storage.savedWorldBooks.chatImportLookup()) { backup ->
+                    val card = backup.originalCard?.let(CharacterCards::read)
+                    withContext(NonCancellable) {
+                        val chat = storage.create(backup, card)
+                        if (backup.draft != null) importedDrafts.add(chat.id)
+                        chat.id
                     }
                 }
-                if (result.added > 0) refreshConversations()
-                mutable.update { it.copy(chatImportResult = result, draftChats = it.draftChats + importedDrafts) }
             }
+            mutable.update {
+                it.copy(chatImportBatch = null, chatImportResult = result, draftChats = it.draftChats + importedDrafts)
+            }
+            if (result.added > 0) refreshConversations()
         }
     }
 

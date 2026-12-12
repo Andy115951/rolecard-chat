@@ -4475,7 +4475,7 @@ class DesktopTavernTest {
             withTimeout(5_000) { tavern.state.first { !it.busy } }
             var opened = 0
 
-            requireNotNull(tavern.importConversations(listOf(file), previewSingle = true) { opened++ }).join()
+            requireNotNull(tavern.importConversations(listOf(file), reviewBeforeImport = true) { opened++ }).join()
             val cancelled = requireNotNull(tavern.state.value.pendingChatImport)
             assertEquals("Fictional map", cancelled.preview.title)
             assertEquals("By the copper lamp.", cancelled.preview.recentMessages.last().excerpt)
@@ -4485,7 +4485,7 @@ class DesktopTavernTest {
             assertNull(tavern.state.value.pendingChatImport)
             assertTrue(store.list().isEmpty())
 
-            requireNotNull(tavern.importConversations(listOf(file), previewSingle = true) { opened++ }).join()
+            requireNotNull(tavern.importConversations(listOf(file), reviewBeforeImport = true) { opened++ }).join()
             val pending = requireNotNull(tavern.state.value.pendingChatImport)
             assertNull(tavern.confirmChatImport(cancelled))
             Files.writeString(file, """{"is_user":true,"mes":"This file has changed."}""")
@@ -4521,7 +4521,7 @@ class DesktopTavernTest {
                     scope, store, TestConnections(ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")),
                 )
                 withTimeout(5_000) { tavern.state.first { !it.busy } }
-                requireNotNull(tavern.importConversations(listOf(transcript), previewSingle = true)).join()
+                requireNotNull(tavern.importConversations(listOf(transcript), reviewBeforeImport = true)).join()
                 val original = requireNotNull(tavern.state.value.pendingChatImport)
                 assertTrue(original.preview.canChooseCard)
                 assertNull(original.preview.card)
@@ -4605,20 +4605,39 @@ class DesktopTavernTest {
                 ChatImportFailure("Whole library.zip", ChatImportIssue.LibraryBackup),
             )
 
-            requireNotNull(tavern.importConversations(listOf(first, invalid, library, chatZip, first))).join()
-            assertEquals(ChatImportResult(2, failures), tavern.state.value.chatImportResult)
+            val mixed = listOf(first, invalid, library, chatZip, first, second)
+            requireNotNull(tavern.importConversations(mixed, reviewBeforeImport = true)).join()
+            val cancelled = requireNotNull(tavern.state.value.chatImportBatch)
+            assertEquals(mixed.distinct().map { it.fileName.toString() }, cancelled.files.map { it.filename })
+            tavern.dismissChatImportBatch(cancelled)
+            assertNull(tavern.state.value.chatImportBatch)
+            assertEquals(listOf(source.summary.id), store.list().map(SessionSummary::id))
+
+            requireNotNull(tavern.importConversations(mixed, reviewBeforeImport = true)).join()
+            val batch = requireNotNull(tavern.state.value.chatImportBatch)
+            assertNull(tavern.confirmChatImportBatch(cancelled, setOf(0)))
+            assertNull(tavern.confirmChatImportBatch(batch, emptySet()))
+            requireNotNull(tavern.confirmChatImportBatch(batch, setOf(0, 1, 2, 3))).join()
+            assertNull(tavern.state.value.chatImportBatch)
             assertNull(tavern.state.value.libraryRestore)
             val firstBatch = store.list().associateBy { it.title }
             assertEquals(setOf("Original", "Blue map", "Door"), firstBatch.keys)
+            assertEquals(
+                ChatImportResult(setOf(firstBatch.getValue("Blue map").id, firstBatch.getValue("Door").id), failures),
+                tavern.state.value.chatImportResult,
+            )
             assertNull(store.open(firstBatch.getValue("Blue map").id).backup.originalCard)
             assertEquals(zipBackup.turns, store.open(firstBatch.getValue("Door").id).backup.turns)
             tavern.dismissChatImportResult()
 
-            requireNotNull(tavern.importConversations(listOf(first, second), withCurrentCard = true)).join()
-            assertEquals(ChatImportResult(2, emptyList()), tavern.state.value.chatImportResult)
+            requireNotNull(tavern.importConversations(listOf(first, second), withCurrentCard = true, reviewBeforeImport = true)).join()
+            val characterBatch = requireNotNull(tavern.state.value.chatImportBatch)
+            assertEquals("Iona", characterBatch.cardName)
+            requireNotNull(tavern.confirmChatImportBatch(characterBatch, setOf(0, 1))).join()
             val added = store.list().filter { it.id !in firstBatch.values.map(SessionSummary::id) }
                 .map { store.open(it.id) }
             assertEquals(setOf("Blue map", "Red map"), added.map { it.summary.title }.toSet())
+            assertEquals(ChatImportResult(added.map { it.summary.id }.toSet(), emptyList()), tavern.state.value.chatImportResult)
             for (chat in added) {
                 assertArrayEquals(card, chat.backup.originalCard)
                 assertEquals("Mira", chat.backup.userName)

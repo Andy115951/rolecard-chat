@@ -147,6 +147,8 @@ import app.nicecard.tavern.ui.ChatImportPreviewDialog
 import app.nicecard.tavern.ui.ChatImportPreviewLabels
 import app.nicecard.tavern.ui.ChatImportResultDialog
 import app.nicecard.tavern.ui.ChatImportResultLabels
+import app.nicecard.tavern.ui.ChatImportBatchDialog
+import app.nicecard.tavern.ui.ChatImportBatchLabels
 import app.nicecard.tavern.ui.ChatSelectionDialog
 import app.nicecard.tavern.ui.MessageSelectionAction
 import app.nicecard.tavern.ui.MessageSelectionDialog
@@ -587,7 +589,8 @@ private fun Tavern(
         state.conversations.filter { it.id in state.lastRestoredChatIds }
     }
     val readyForShare = state.canModifyChats && !state.showConnection && state.modelRecovery == null &&
-        state.imported == null && state.libraryRestore == null && state.chatImportPreview == null && state.chatImportResult == null &&
+        state.imported == null && state.libraryRestore == null && state.chatImportPreview == null &&
+        state.chatImportBatch == null && state.chatImportResult == null &&
         !showCreateCharacter && !restoredChatsOpen
     LaunchedEffect(pendingShared, readyForShare, state.sharedCardLink) {
         if (pendingShared != null && readyForShare && state.sharedCardLink == null &&
@@ -1074,10 +1077,30 @@ private fun Tavern(
         )
     }
     PendingChatImportDialog(state, tavern)
+    state.chatImportBatch?.let { batch ->
+        ChatImportBatchDialog(
+            batch = batch,
+            labels = ChatImportBatchLabels(
+                title = stringResource(R.string.chat_import_batch_title),
+                hint = stringResource(R.string.chat_import_batch_hint),
+                card = { context.getString(R.string.chat_import_preview_card, it) },
+                unnamedFile = stringResource(R.string.chat_import_unnamed_file),
+                confirm = { context.getString(R.string.chat_import_batch_confirm, it) },
+                importing = stringResource(R.string.chat_import_batch_importing),
+                cancel = stringResource(R.string.cancel),
+            ),
+            busy = state.working,
+            error = state.error?.takeIf { it == R.string.error_import_history }?.let { stringResource(it) },
+            dismiss = { tavern.dismissChatImportBatch(batch) },
+            confirm = { tavern.confirmChatImportBatch(batch, it) },
+        )
+    }
     state.chatImportResult?.let { result ->
         LaunchedEffect(result) {
             if (state.active == null && result.added > 0) showArchive(false)
         }
+        val chats = remember(state.conversations, result) { state.conversations.filter { it.id in result.importedIds } }
+        val fallbackTitle = stringResource(R.string.plain_chat)
         ChatImportResultDialog(
             result,
             ChatImportResultLabels(
@@ -1093,8 +1116,23 @@ private fun Tavern(
                 },
                 unnamedFile = stringResource(R.string.chat_import_unnamed_file),
                 close = stringResource(R.string.close_models),
+                viewChats = stringResource(R.string.library_restore_view_chats),
+                chatsTitle = stringResource(R.string.chat_import_result_chats),
+                emptyChats = stringResource(R.string.chat_import_result_empty),
+                back = stringResource(R.string.back),
             ),
-            tavern::dismissChatImportResult,
+            chats = chats,
+            enabled = state.canSwitchChats,
+            describe = { libraryChatSummary(it) },
+            search = ChatPickerSearch(
+                label = stringResource(R.string.library_restored_chats_search),
+                clear = stringResource(R.string.clear_search),
+                noMatches = stringResource(R.string.no_matching_chats),
+                title = { it.title.ifBlank { fallbackTitle } },
+                itemKey = Conversation::id,
+            ),
+            open = { if (tavern.open(it) != null) tavern.dismissChatImportResult() },
+            dismiss = tavern::dismissChatImportResult,
         )
     }
     state.sharedCardLink?.let { link ->

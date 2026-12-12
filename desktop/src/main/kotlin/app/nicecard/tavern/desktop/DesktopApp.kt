@@ -184,6 +184,8 @@ import app.nicecard.tavern.ui.ChatImportPreviewDialog
 import app.nicecard.tavern.ui.ChatImportPreviewLabels
 import app.nicecard.tavern.ui.ChatImportResultDialog
 import app.nicecard.tavern.ui.ChatImportResultLabels
+import app.nicecard.tavern.ui.ChatImportBatchDialog
+import app.nicecard.tavern.ui.ChatImportBatchLabels
 import app.nicecard.tavern.ui.ChatSelectionDialog
 import app.nicecard.tavern.ui.MessageSelectionAction
 import app.nicecard.tavern.ui.MessageSelectionDialog
@@ -678,7 +680,7 @@ private fun TavernWindow(
             FileNameExtensionFilter(tr("Chat files (ZIP, JSONL)", "聊天文件（ZIP、JSONL）"), "zip", "jsonl"),
             multiple = true,
         )
-        tavern.importConversations(files, previewSingle = true) {
+        tavern.importConversations(files, reviewBeforeImport = true) {
             search = ""
             showNewChat()
         }
@@ -860,7 +862,7 @@ private fun TavernWindow(
                                 val files = choosePaths(
                                     tr("Import SillyTavern chat", "导入酒馆聊天"), sillyTavernHistoryFilter(), multiple = true,
                                 )
-                                tavern.importLibraryHistories(files, character, previewSingle = true) {
+                                tavern.importLibraryHistories(files, character, reviewBeforeImport = true) {
                                     onOpened()
                                     showNewChat()
                                 }
@@ -1615,6 +1617,24 @@ private fun TavernWindow(
         )
     }
     PendingChatImportDialog(state, tavern)
+    state.chatImportBatch?.let { batch ->
+        ChatImportBatchDialog(
+            batch = batch,
+            labels = ChatImportBatchLabels(
+                title = tr("Review chat files", "核对聊天文件"),
+                hint = tr("Choose the files to import as new chats.", "选择要导入为新会话的文件。"),
+                card = { tr("Character · $it", "角色 · $it") },
+                unnamedFile = tr("Unnamed file", "未命名文件"),
+                confirm = { tr("Import selected ($it)", "导入所选（$it）") },
+                importing = tr("Importing selected chats…", "正在导入所选会话…"),
+                cancel = tr("Cancel", "取消"),
+            ),
+            busy = state.busy,
+            error = state.feedback?.takeIf { it == chatImportSaveError() },
+            dismiss = { tavern.dismissChatImportBatch(batch) },
+            confirm = { tavern.confirmChatImportBatch(batch, it) },
+        )
+    }
     state.chatImportResult?.let { result ->
         LaunchedEffect(result) {
             if (result.added > 0 && (active == null || showList)) {
@@ -1622,6 +1642,7 @@ private fun TavernWindow(
                 archivedOnly = false
             }
         }
+        val chats = remember(state.sessions, result) { state.sessions.filter { it.id in result.importedIds } }
         ChatImportResultDialog(
             result,
             ChatImportResultLabels(
@@ -1643,8 +1664,28 @@ private fun TavernWindow(
                 },
                 unnamedFile = tr("Unnamed file", "未命名文件"),
                 close = tr("Close", "关闭"),
+                viewChats = tr("View chats", "查看会话"),
+                chatsTitle = tr("Imported chats", "本次导入的会话"),
+                emptyChats = tr("No imported chats are left.", "这些导入的会话均已移除。"),
+                back = tr("Back", "返回"),
             ),
-            tavern::dismissChatImportResult,
+            chats = chats,
+            enabled = state.canSwitchChats,
+            describe = { libraryChatSummary(it) },
+            search = ChatPickerSearch(
+                label = tr("Search by title", "按标题查找"),
+                clear = tr("Clear", "清除"),
+                noMatches = tr("No matching chats. Try another word or phrase.", "没有匹配的会话，试试其他关键词。"),
+                title = ::sessionTitle,
+                itemKey = { it.id.toString() },
+            ),
+            open = {
+                if (tavern.open(it.id) != null) {
+                    characterLibraryOpen = false
+                    tavern.dismissChatImportResult()
+                }
+            },
+            dismiss = tavern::dismissChatImportResult,
         )
     }
     if (groupToolsOpen) ChatGroupToolsDialog(
@@ -5137,7 +5178,7 @@ private fun transferChat(
             ChatExports.htmlFilename(active.summary.title),
         )?.let { tavern.export(it, ChatExportFormat.Html) }
         ChatOption.ImportSillyTavern -> tavern.importConversations(
-            choosePaths(title, sillyTavernHistoryFilter(), multiple = true), withCurrentCard = true, previewSingle = true,
+            choosePaths(title, sillyTavernHistoryFilter(), multiple = true), withCurrentCard = true, reviewBeforeImport = true,
         )
         ChatOption.ExportCard -> {
             val bytes = active.backup.originalCard ?: return

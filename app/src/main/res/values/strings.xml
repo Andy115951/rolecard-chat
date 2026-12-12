@@ -877,6 +877,12 @@
     <string name="export_chat_html">Export HTML (with images)</string>
     <string name="export_card">Export character card</string>
     <string name="chat_import_result_title">Chat import results</string>
+    <string name="chat_import_result_chats">Imported chats</string>
+    <string name="chat_import_result_empty">No imported chats are left.</string>
+    <string name="chat_import_batch_title">Review chat files</string>
+    <string name="chat_import_batch_hint">Choose the files to import as new chats.</string>
+    <string name="chat_import_batch_confirm">Import selected (%1$d)</string>
+    <string name="chat_import_batch_importing">Importing selected chats…</string>
     <string name="chat_import_result_summary">Imported %1$d · Skipped %2$d</string>
     <string name="chat_import_file_read_failed">Check the file format and try again.</string>
     <string name="chat_import_file_save_failed">Couldn’t save this chat. Check available storage and try again.</string>
