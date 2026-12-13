@@ -73,6 +73,31 @@ class ModelClientTest {
     }
 
     @Test
+    fun distinguishesAnUnavailableModelFromMissingRoutesAndGenerationErrors() = runBlocking<Unit> {
+        MockWebServer().use { server ->
+            val client = ModelClient()
+            val config = ModelConnection(server.url("/v1"), "fixture-model", "")
+            val turns = listOf(ChatTurn("user", "Open the fictional archive."))
+            val modelUnavailable = """{"error":{"code":"model_not_found"}}"""
+
+            server.enqueue(MockResponse().setResponseCode(404).setBody(modelUnavailable))
+            assertEquals(ConnectionTest.ModelUnavailable, client.testConnection(config))
+            server.enqueue(MockResponse().setResponseCode(404).setBody("Missing route"))
+            assertEquals(ConnectionTest.Endpoint, client.testConnection(config))
+
+            server.enqueue(MockResponse().setResponseCode(400).setBody(modelUnavailable))
+            val rejected = runCatching {
+                client.replyUpdates(config, turns, GenerationSettings(temperature = 0.5)).toList()
+            }.exceptionOrNull() as ModelError
+            assertEquals("model_unavailable", rejected.reason)
+            assertFalse(rejected.canRetryWithoutChanges)
+
+            server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody("data: $modelUnavailable\n\n"))
+            assertEquals(ConnectionTest.ModelUnavailable, client.testConnection(config))
+        }
+    }
+
+    @Test
     fun reportsTheOutputLimitAfterVisibleTextInStreamsAndJsonFallbacks() = runBlocking {
         val text = "A fictional lantern begins to glow"
         val encoded = JSONObject.quote(text)

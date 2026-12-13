@@ -858,6 +858,9 @@
     <string name="error_auth">Access denied. Check your API key and model permissions.</string>
     <string name="error_quota">Check your provider balance or quota.</string>
     <string name="error_endpoint">The service or model was not found. Check the API address and model ID.</string>
+    <string name="error_model_unavailable">The selected model is unavailable for this connection.</string>
+    <string name="connection_model_unavailable">Check the model ID and its access permissions.</string>
+    <string name="edit_failed_model_id">Edit model ID</string>
     <string name="error_context_length">This request exceeds the model’s context window. Shorten the chat history or message, or lower the output token limit.</string>
     <string name="save_and_retry_reply">Save and retry</string>
     <string name="adjust_chat_history">Adjust chat history</string>

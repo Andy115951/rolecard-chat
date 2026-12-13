@@ -2563,10 +2563,13 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         }
     }
 
-    private fun openConnection(chatId: String?, pending: PendingSend? = null) = mutable.update {
-        it.copy(
+    private fun openConnection(chatId: String?, pending: PendingSend? = null) = mutable.update { current ->
+        current.copy(
             showConnection = true, connectionChatId = chatId, error = null, replyRetryAction = null,
-            pendingSend = pending, modelRecovery = null, connectionTest = null,
+            pendingSend = pending, modelRecovery = null,
+            connectionTest = ConnectionTest.ModelUnavailable.takeIf {
+                pending?.failureMessage == R.string.error_model_unavailable && pending.failedModel == current.connection?.id
+            },
         )
     }
 
@@ -3072,6 +3075,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         "auth" -> R.string.error_auth
                         "quota" -> R.string.error_quota
                         "endpoint" -> R.string.error_endpoint
+                        "model_unavailable" -> R.string.error_model_unavailable
                         "request_size" -> R.string.error_request_size
                         "context_length" -> R.string.error_context_length
                         "generation_settings" -> R.string.error_generation_rejected
@@ -3130,7 +3134,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                             replyError.isGenerationReplyError() ||
                                 replyError in listOf(
                                     R.string.error_quota, R.string.error_auth, R.string.error_endpoint,
-                                    R.string.error_network, R.string.error_image_input, R.string.error_stream_unsupported,
+                                    R.string.error_model_unavailable, R.string.error_network, R.string.error_image_input, R.string.error_stream_unsupported,
                                     R.string.error_rate,
                                 ) -> {
                                 if (round != null) pendingRoundResume(saved, unfinished)

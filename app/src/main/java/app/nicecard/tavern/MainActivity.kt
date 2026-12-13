@@ -857,7 +857,8 @@ private fun Tavern(
                         R.string.interrupted_reply_saved, R.string.partial_reply_rate -> R.string.choose_model_to_resume_reply
                         R.string.error_quota, R.string.partial_reply_quota -> R.string.choose_model_after_quota
                         R.string.error_image_input -> R.string.choose_model_after_image_error
-                        R.string.error_auth, R.string.error_endpoint, R.string.error_network, R.string.error_rate ->
+                        R.string.error_auth, R.string.error_endpoint, R.string.error_model_unavailable,
+                        R.string.error_network, R.string.error_rate ->
                             R.string.choose_model_to_retry_reply
                         else -> R.string.choose_replacement_model_message
                     },
@@ -3128,6 +3129,7 @@ private fun ConversationScreen(
             val canRetry = state.replyRetryAction?.previewAction in previewActions
             val actionLabel = when (error) {
                 R.string.error_auth, R.string.error_endpoint, R.string.error_network -> R.string.fix_model_connection
+                R.string.error_model_unavailable -> R.string.edit_failed_model_id
                 R.string.error_stream_unsupported -> R.string.use_complete_reply
                 R.string.error_quota, R.string.partial_reply_quota, R.string.error_image_input -> R.string.change_model_connection
                 R.string.error_request_size, R.string.error_context_length -> R.string.adjust_chat_history
@@ -3142,7 +3144,7 @@ private fun ConversationScreen(
                 else -> null
             }
             val canSwitchModel = state.hasAlternativeReplyModel &&
-                (actionLabel == R.string.fix_model_connection || error == R.string.error_rate)
+                (actionLabel == R.string.fix_model_connection || error == R.string.error_model_unavailable || error == R.string.error_rate)
             InlineError(
                 error, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 inlineAction = actionLabel == R.string.continue_reply &&
@@ -3448,6 +3450,7 @@ private fun ConversationScreen(
                         "rate" -> R.string.error_rate
                         "network" -> R.string.error_network
                         "endpoint" -> R.string.error_endpoint
+                        "model_unavailable" -> R.string.error_model_unavailable
                         "request_size" -> R.string.error_request_size
                         "context_length" -> R.string.error_context_length
                         else -> R.string.player_draft_error
@@ -3485,6 +3488,7 @@ private fun ConversationScreen(
                             "rate" -> R.string.error_rate
                             "network" -> R.string.error_network
                             "endpoint" -> R.string.error_endpoint
+                            "model_unavailable" -> R.string.error_model_unavailable
                             "request_size" -> R.string.error_request_size
                             "context_length" -> R.string.translation_context_length
                             else -> R.string.translation_error
@@ -4106,6 +4110,7 @@ private fun ConversationScreen(
                         "rate" -> R.string.error_rate
                         "network" -> R.string.error_network
                         "endpoint" -> R.string.error_endpoint
+                        "model_unavailable" -> R.string.error_model_unavailable
                         "request_size" -> R.string.error_request_size
                         "context_length" -> R.string.error_context_length
                         else -> R.string.memory_draft_error
@@ -4484,6 +4489,7 @@ private fun chapterRecapDraftError(reason: String?): Int = when (reason) {
     "rate" -> R.string.error_rate
     "network" -> R.string.error_network
     "endpoint" -> R.string.error_endpoint
+    "model_unavailable" -> R.string.error_model_unavailable
     "request_size", "context_length" -> R.string.chapter_recap_draft_context
     else -> R.string.chapter_recap_draft_error
 }
@@ -4971,7 +4977,11 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
     fun validateModel() = validation.show(ModelConnection.inputError(address, model, apiKey, existingKey))
     val checking = state.connectionTest == ConnectionTest.Checking
     var modelOptionsOpen by rememberSaveable { mutableStateOf(false) }
-    val showModelOptions = modelOptionsOpen || state.profiles.entries.isNotEmpty() || provider.hasEditableAddress
+    val modelUnavailable = state.connectionTest == ConnectionTest.ModelUnavailable
+    LaunchedEffect(modelUnavailable) {
+        if (modelUnavailable) modelOptionsOpen = true
+    }
+    val showModelOptions = modelOptionsOpen || modelUnavailable || state.profiles.entries.isNotEmpty() || provider.hasEditableAddress
     fun chooseProvider(option: ModelPreset) {
         if (provider != option) {
             resetValidation()
@@ -5119,6 +5129,7 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                 },
                 sendAfterSaving = state.pendingSend != null,
                 onDone = save,
+                reportedModelError = if (modelUnavailable) stringResource(R.string.connection_model_unavailable) else null,
             )
             RemoveSavedConnection(
                 profiles = state.profiles,
@@ -5277,6 +5288,7 @@ private fun ConnectionTest.message(): Int = when (this) {
     ConnectionTest.AccessDenied -> R.string.error_auth
     ConnectionTest.Quota -> R.string.error_quota
     ConnectionTest.Endpoint -> R.string.error_endpoint
+    ConnectionTest.ModelUnavailable -> R.string.error_model_unavailable
     ConnectionTest.Rate -> R.string.error_rate
     ConnectionTest.Network -> R.string.error_network
     ConnectionTest.Timeout -> R.string.connection_test_timeout

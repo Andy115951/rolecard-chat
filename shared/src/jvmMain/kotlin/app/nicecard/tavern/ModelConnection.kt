@@ -134,7 +134,7 @@ sealed interface ReplyUpdate {
 }
 
 enum class ConnectionTest {
-    Checking, Stopped, Passed, Invalid, AccessDenied, Quota, Endpoint, Rate, Network, Timeout, Reply,
+    Checking, Stopped, Passed, Invalid, AccessDenied, Quota, Endpoint, ModelUnavailable, Rate, Network, Timeout, Reply,
 }
 
 class ModelClient(
@@ -170,6 +170,7 @@ class ModelClient(
             "auth" -> ConnectionTest.AccessDenied
             "quota" -> ConnectionTest.Quota
             "endpoint" -> ConnectionTest.Endpoint
+            "model_unavailable" -> ConnectionTest.ModelUnavailable
             "rate" -> ConnectionTest.Rate
             "network" -> ConnectionTest.Network
             else -> ConnectionTest.Reply
@@ -297,7 +298,14 @@ class ModelClient(
         }
         currentCoroutineContext().ensureActive()
         val replies = execute<ReplyUpdate>(request, waitForFullReply = !config.streamReplies) { response, emit ->
-            val requestError = response.takeIf { it.code in setOf(400, 413, 422, 501) }?.readModelError()
+            val requestError = response.takeIf {
+                it.code in setOf(400, 413, 422, 501) || protocol == ModelProtocol.OpenAI && it.code == 404
+            }?.readModelError()
+            if (protocol == ModelProtocol.OpenAI && response.code in setOf(400, 404, 422) &&
+                requestError?.isModelUnavailable() == true
+            ) {
+                throw ModelError("model_unavailable")
+            }
             if (config.streamReplies && response.code != 413 && requestError?.rejectsStreaming() == true) {
                 throw ModelError("stream_unsupported")
             }
@@ -503,6 +511,7 @@ class ModelClient(
     private fun checkedChoice(json: JSONObject, hasOutput: Boolean = false): JSONObject? {
         val error = json.optJSONObject("error")
         if (error != null) {
+            if (error.isModelUnavailable()) throw ModelError("model_unavailable", canSavePartialReply = hasOutput)
             if (error.exceedsContextWindow(ModelProtocol.OpenAI)) {
                 throw ModelError("context_length", canSavePartialReply = hasOutput)
             }

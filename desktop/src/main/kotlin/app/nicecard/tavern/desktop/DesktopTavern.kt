@@ -1915,10 +1915,13 @@ internal class DesktopTavern(
         }
     }
 
-    private fun openConfiguration(chatId: UUID?, pending: PendingReply? = null) = state.update {
-        it.copy(
+    private fun openConfiguration(chatId: UUID?, pending: PendingReply? = null) = state.update { current ->
+        current.copy(
             configuring = true, configurationChatId = chatId, pending = pending, modelRecovery = null, feedback = null,
-            canRepairConnection = false, replyRetryAction = null, connectionTest = null, connectionNotice = null,
+            canRepairConnection = false, replyRetryAction = null, connectionNotice = null,
+            connectionTest = ConnectionTest.ModelUnavailable.takeIf {
+                pending?.failureMessage == modelUnavailableError() && pending.failedModel == current.connection?.id
+            },
         )
     }
 
@@ -2557,12 +2560,13 @@ internal class DesktopTavern(
                     "image_input" -> imageInputError()
                     "gemini_blocked" -> tr("Gemini blocked this reply. Edit the message and try again.", "Gemini 拒绝生成这条回复。请修改消息再试。")
                     "endpoint" -> tr("Check the service address and model ID.", "请检查服务地址和模型 ID。")
+                    "model_unavailable" -> modelUnavailableError()
                     "network" -> tr("Couldn’t reach the model service.", "无法连接模型服务。")
                     "stream_unsupported" -> streamUnsupportedError()
                     else -> tr("The reply didn’t finish. You can retry.", "回复未完成，可以重试。")
                 }
                 val canRepairConnection = when (problem.reason) {
-                    "auth", "endpoint", "network", "image_input", "quota", "stream_unsupported" -> true
+                    "auth", "endpoint", "model_unavailable", "network", "image_input", "quota", "stream_unsupported" -> true
                     else -> false
                 }
                 replyRecoveryAllowed = discarded &&
@@ -3213,6 +3217,9 @@ internal fun contextLengthError() = tr(
     "This request exceeds the model’s context window. Shorten the chat history or message, or lower the output token limit.",
     "请求超过模型的上下文上限。可缩短聊天历史或消息，或调低输出 Token 上限。",
 )
+
+internal fun modelUnavailableError() =
+    tr("The selected model is unavailable for this connection.", "当前连接无法使用这个模型。")
 
 internal fun streamUnsupportedError() =
     tr("The service rejected streaming. Try a complete reply.", "服务不接受流式请求，可以改用整段回复。")

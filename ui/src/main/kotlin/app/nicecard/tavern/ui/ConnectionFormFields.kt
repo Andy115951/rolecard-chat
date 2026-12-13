@@ -16,6 +16,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +49,8 @@ internal class ConnectionFormValidation(private val scope: CoroutineScope) {
         private set
 
     fun anchor(field: ConnectionField) = Modifier.bringIntoViewRequester(anchors.getValue(field))
+
+    suspend fun reveal(field: ConnectionField) = anchors.getValue(field).bringIntoView()
 
     fun show(next: ConnectionInputError?): Boolean {
         scroll?.cancel()
@@ -83,11 +86,15 @@ internal fun ConnectionFormFields(
     changeKey: (String) -> Unit,
     sendAfterSaving: Boolean,
     onDone: () -> Unit,
+    reportedModelError: String? = null,
 ) {
     val focus = LocalFocusManager.current
     val nextField = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Next) })
     val submitAction = if (sendAfterSaving) ImeAction.Send else ImeAction.Done
     val submit = KeyboardActions(onDone = { onDone() }, onSend = { onDone() })
+    LaunchedEffect(showModel, reportedModelError) {
+        if (showModel && reportedModelError != null) validation.reveal(ConnectionField.Model)
+    }
     @Composable
     fun support(field: ConnectionField, hint: String? = null): (@Composable () -> Unit)? {
         val error = validation.error?.takeIf { it.field == field }
@@ -139,8 +146,8 @@ internal fun ConnectionFormFields(
         label = { Text(modelLabel) },
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = submitAction),
         keyboardActions = submit,
-        isError = validation.error?.field == ConnectionField.Model,
-        supportingText = support(ConnectionField.Model),
+        isError = validation.error?.field == ConnectionField.Model || reportedModelError != null,
+        supportingText = support(ConnectionField.Model, reportedModelError),
     )
 }
 

@@ -1159,6 +1159,7 @@ private fun TavernWindow(
                                     ) {
                                         Text(when {
                                             streamUnsupported -> tr("Use complete replies", "改用整段回复")
+                                            it == modelUnavailableError() -> tr("Edit model ID", "修改模型 ID")
                                             changeModel -> tr("Change model connection", "更换模型连接")
                                             else -> tr("Fix model connection", "修复模型连接")
                                         })
@@ -3069,6 +3070,7 @@ private fun ColumnScope.ChatPane(
                     "rate" -> rateLimitError()
                     "network" -> tr("Couldn’t reach the model service.", "无法连接模型服务。")
                     "endpoint" -> tr("Check the service address and model ID.", "请检查服务地址和模型 ID。")
+                    "model_unavailable" -> modelUnavailableError()
                     "request_size" -> requestSizeError()
                     "context_length" -> contextLengthError()
                     else -> tr("Couldn’t draft a reply. Try again.", "无法起草回复，请重试。")
@@ -3104,6 +3106,7 @@ private fun ColumnScope.ChatPane(
                         "rate" -> rateLimitError()
                         "network" -> tr("Couldn’t reach the model service.", "无法连接模型服务。")
                         "endpoint" -> tr("Check the service address and model ID.", "请检查服务地址和模型 ID。")
+                        "model_unavailable" -> modelUnavailableError()
                         "request_size" -> requestSizeError()
                         "context_length" -> tr("This message exceeds the model’s context window. Choose a model that accepts longer messages.", "这条消息超过模型的上下文上限。请选择能处理更长消息的模型。")
                         else -> tr("Couldn’t translate this message. Try again.", "无法翻译这条消息，请重试。")
@@ -3825,6 +3828,7 @@ private fun ColumnScope.ChatPane(
                     "rate" -> rateLimitError()
                     "network" -> tr("Couldn’t reach the model service.", "无法连接模型服务。")
                     "endpoint" -> tr("Check the service address and model ID.", "请检查服务地址和模型 ID。")
+                    "model_unavailable" -> modelUnavailableError()
                     "request_size" -> requestSizeError()
                     "context_length" -> contextLengthError()
                     else -> tr("Couldn’t draft memory. Try again.", "无法起草会话记忆，请重试。")
@@ -4236,7 +4240,11 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
     var defaultsOpen by remember { mutableStateOf(false) }
     val checking = state.connectionTest == ConnectionTest.Checking
     var modelOptionsOpen by remember { mutableStateOf(false) }
-    val showModelOptions = modelOptionsOpen || state.profiles.entries.isNotEmpty() || preset.hasEditableAddress
+    val modelUnavailable = state.connectionTest == ConnectionTest.ModelUnavailable
+    LaunchedEffect(modelUnavailable) {
+        if (modelUnavailable) modelOptionsOpen = true
+    }
+    val showModelOptions = modelOptionsOpen || modelUnavailable || state.profiles.entries.isNotEmpty() || preset.hasEditableAddress
     val validation = rememberConnectionFormValidation()
     val savedForAddress = state.profiles.forAddress(address)
     val existingKey = savedForAddress?.takeIf { it.apiKey.isNotEmpty() }
@@ -4378,6 +4386,9 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                     },
                     sendAfterSaving = state.pending != null,
                     onDone = save,
+                    reportedModelError = if (modelUnavailable) {
+                        tr("Check the model ID and its access permissions.", "请检查模型 ID 和访问权限。")
+                    } else null,
                 )
                 RemoveSavedConnection(
                     profiles = state.profiles,
@@ -4567,6 +4578,7 @@ private fun ConnectionTest.message(): String = when (this) {
     ConnectionTest.AccessDenied -> tr("Check the API key and model access.", "请检查 API Key 和模型权限。")
     ConnectionTest.Quota -> quotaError()
     ConnectionTest.Endpoint -> tr("Check the service address and model ID.", "请检查服务地址和模型 ID。")
+    ConnectionTest.ModelUnavailable -> modelUnavailableError()
     ConnectionTest.Rate -> rateLimitError()
     ConnectionTest.Network -> tr("Couldn’t reach the model service.", "无法连接模型服务，请检查网络和服务地址。")
     ConnectionTest.Timeout -> tr(
@@ -4907,6 +4919,7 @@ private fun chapterRecapDraftError(reason: String?): String = when (reason) {
     "rate" -> rateLimitError()
     "network" -> tr("Couldn’t reach the model service.", "无法连接模型服务。")
     "endpoint" -> tr("Check the service address and model ID.", "请检查服务地址和模型 ID。")
+    "model_unavailable" -> modelUnavailableError()
     "request_size", "context_length" -> tr("This chapter is too long for the model. Split the chapter or choose another model.", "本章文字超过模型限制。可以拆分章节或换一个模型。")
     else -> tr("Couldn’t draft a recap. Try again.", "无法起草剧情回顾，请重试。")
 }

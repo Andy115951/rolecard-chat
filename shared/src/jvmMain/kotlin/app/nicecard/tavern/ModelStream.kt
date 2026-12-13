@@ -43,6 +43,8 @@ internal fun JSONObject.rejectsStreaming(): Boolean {
     return listOf("streaming is not supported", "streaming not supported", "does not support streaming").any(message::contains)
 }
 
+internal fun JSONObject.isModelUnavailable(): Boolean = opt("code") == "model_not_found"
+
 internal fun JSONObject.quotaOrRateLimit(): String? {
     if (optJSONObject("metadata")?.opt("reason") == "in_flight_budget_exhausted") return "rate"
     val code = opt("code")?.toString()

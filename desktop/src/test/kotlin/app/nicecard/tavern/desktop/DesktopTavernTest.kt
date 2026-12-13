@@ -3664,6 +3664,10 @@ class DesktopTavernTest {
     fun switchesModelsWhenLimitedBeforeTheFirstReplyAndKeepsTheNewDraft() =
         switchModelsWhenFirstReplyFails(429)
 
+    @Test
+    fun exposesModelIdRepairAndSwitchesModelsWhenTheFirstModelIsUnavailable() =
+        switchModelsWhenFirstReplyFails(404)
+
     private fun switchModelsWhenFirstReplyFails(statusCode: Int) = runBlocking<Unit> {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val chat = store.create(ChatBackup(null, emptyList()))
@@ -3679,7 +3683,9 @@ class DesktopTavernTest {
                     requireNotNull(tavern.open(chat.summary.id)).join()
                     val message = "Where is the fictional observatory?"
                     val nextDraft = "Can I bring a compass?"
-                    primary.enqueue(MockResponse().setResponseCode(statusCode))
+                    val rejection = MockResponse().setResponseCode(statusCode)
+                    if (statusCode == 404) rejection.setBody("""{"error":{"code":"model_not_found"}}""")
+                    primary.enqueue(rejection)
                     tavern.draft(message)
                     tavern.send()
                     val failed = withTimeout(5_000) { tavern.state.first { it.hasAlternativeReplyModel } }
@@ -3693,6 +3699,14 @@ class DesktopTavernTest {
                     assertEquals(listOf(ChatTurn("user", message)), store.open(chat.summary.id).backup.turns)
 
                     tavern.draft(nextDraft)
+                    if (statusCode == 404) {
+                        assertEquals(modelUnavailableError(), failed.feedback)
+                        assertNull(failed.replyRetryAction)
+                        tavern.repairChatConnection()
+                        assertEquals(ConnectionTest.ModelUnavailable, tavern.state.value.connectionTest)
+                        assertEquals(original.id, tavern.state.value.configurationProfile?.id)
+                        tavern.cancelConfiguration()
+                    }
                     tavern.changeModelForReply()
                     assertEquals(original.id, tavern.state.value.modelRecovery?.failedModel)
                     tavern.cancelModelRecovery()
