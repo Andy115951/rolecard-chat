@@ -1,6 +1,7 @@
 package app.nicecard.tavern.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -33,6 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -244,29 +246,45 @@ internal data class ChatModelLabels(
 
 internal val CompactChatHeight = 480.dp
 
+internal data class ChatHeaderBranchPicker(val label: String, val enabled: Boolean, val open: () -> Unit)
+
 @Composable
 internal fun ChatHeaderIdentity(
     title: String,
     titleStyle: TextStyle,
     compactHeight: Boolean,
     modifier: Modifier = Modifier,
+    branchPicker: ChatHeaderBranchPicker? = null,
     modelPicker: @Composable (Modifier) -> Unit,
 ) {
+    val chatTitle: @Composable (Modifier, Int) -> Unit = { titleModifier, lines ->
+        if (branchPicker == null) {
+            Text(title, modifier = titleModifier, style = titleStyle, maxLines = lines, overflow = TextOverflow.Ellipsis)
+        } else {
+            Row(
+                titleModifier.heightIn(min = 48.dp).clip(MaterialTheme.shapes.small).clickable(
+                    enabled = branchPicker.enabled, onClickLabel = branchPicker.label, role = Role.Button, onClick = branchPicker.open,
+                ),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(title, Modifier.weight(1f, fill = false), style = titleStyle, maxLines = lines, overflow = TextOverflow.Ellipsis)
+                Text("▾", Modifier.clearAndSetSemantics { }, color = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
     if (compactHeight) {
         Row(
             modifier,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                title, modifier = Modifier.weight(1.5f),
-                style = titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+            chatTitle(Modifier.weight(1.5f), 1)
             modelPicker(Modifier.weight(1f, fill = false))
         }
     } else {
         Column(modifier) {
-            Text(title, style = titleStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            chatTitle(Modifier, 2)
             modelPicker(Modifier)
         }
     }

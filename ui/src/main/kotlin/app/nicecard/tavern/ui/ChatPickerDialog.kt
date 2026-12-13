@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +40,7 @@ internal data class ChatPickerSearch<T>(
     val noMatches: String,
     val title: (T) -> String,
     val itemKey: (T) -> Any,
+    val query: MutableState<String>? = null,
 )
 
 @Composable
@@ -56,7 +58,8 @@ internal fun <T> ChatPickerDialog(
     search: ChatPickerSearch<T>? = null,
     trailingAction: (@Composable (T) -> Unit)? = null,
 ) {
-    var query by rememberSaveable { mutableStateOf("") }
+    val defaultQuery = rememberSaveable { mutableStateOf("") }
+    var query by (search?.query ?: defaultQuery)
     val term = query.trim()
     val matching = remember(chats, term, search?.title) {
         if (search == null || term.isEmpty()) chats

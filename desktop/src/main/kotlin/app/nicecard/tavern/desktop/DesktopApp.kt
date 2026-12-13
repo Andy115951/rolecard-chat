@@ -174,6 +174,7 @@ import app.nicecard.tavern.ui.SavedReplyRoundAction
 import app.nicecard.tavern.replyRoundOptions
 import app.nicecard.tavern.ui.ChatHeaderActions
 import app.nicecard.tavern.ui.ChatHeaderIdentity
+import app.nicecard.tavern.ui.ChatHeaderBranchPicker
 import app.nicecard.tavern.ui.ChatHistory
 import app.nicecard.tavern.ui.BackgroundReplyButton
 import app.nicecard.tavern.ui.CompactChatHeight
@@ -2063,6 +2064,7 @@ private fun ColumnScope.ChatPane(
     var managingMessageContext by remember(active.summary.id) { mutableStateOf(false) }
     var deletingMessage by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var showBranches by remember(active.summary.id) { mutableStateOf(false) }
+    val branchQuery = remember(active.summary.id) { mutableStateOf("") }
     var compareBranchId by remember(active.summary.id) { mutableStateOf<UUID?>(null) }
     val branches = remember(active.summary, state.sessions) {
         storyBranches(active.summary, state.sessions, SessionSummary::id, SessionSummary::branchSourceId)
@@ -2156,6 +2158,12 @@ private fun ColumnScope.ChatPane(
         tavern.clearOpeningMessage(active.summary.id, opening)
     }
     val focus = LocalFocusManager.current
+    fun openStoryBranches() {
+        focus.clearFocus()
+        branchQuery.value = ""
+        compareBranchId = null
+        showBranches = true
+    }
     fun openWorldInfo(bookName: String? = null) {
         focus.clearFocus()
         worldInfoAttachment = bookName
@@ -2350,6 +2358,9 @@ private fun ColumnScope.ChatPane(
             titleStyle = MaterialTheme.typography.headlineSmall,
             compactHeight = compactHeight,
             modifier = Modifier.weight(1f),
+            branchPicker = if (branches.isNotEmpty()) {
+                ChatHeaderBranchPicker(tr("Story branches", "剧情分支"), state.canSwitchChats, ::openStoryBranches)
+            } else null,
         ) { pickerModifier ->
             key(active.summary.id) {
                 ChatModelPicker(
@@ -2403,7 +2414,7 @@ private fun ColumnScope.ChatPane(
                 label = { chatOptionLabel(it, active.summary) },
                 onSelect = { option, options, includeDraft ->
                     when (option) {
-                        ChatOption.StoryBranches -> { focus.clearFocus(); showBranches = true }
+                        ChatOption.StoryBranches -> openStoryBranches()
                         ChatOption.BookmarkedMessages -> { focus.clearFocus(); bookmarksOpen = true }
                         ChatOption.Chapters -> openChapterDirectory(
                             turns.lastIndex - (messageList.firstVisibleItemIndex - bottomItems).coerceAtLeast(0),
@@ -3130,24 +3141,31 @@ private fun ColumnScope.ChatPane(
     if (showBranches && comparison == null) ChatPickerDialog(
         title = tr("Story branches", "剧情分支"),
         chats = branches,
-        enabled = interactive,
+        enabled = state.canSwitchChats,
         empty = tr("No related chats available.", "没有可打开的相关会话。"),
         describe = { branch ->
             val summary = libraryChatSummary(branch.chat)
             val detail = listOfNotNull(
                 if (branch.isMainline) tr("Main story", "主线") else null,
                 if (branch.isCurrent) tr("Current chat", "当前会话") else null,
-                branch.source?.let { tr("From ${sessionTitle(it)}", "源自「${sessionTitle(it)}」") },
                 summary.detail,
+                branch.source?.let { tr("From ${sessionTitle(it)}", "源自「${sessionTitle(it)}」") },
             ).joinToString(" · ")
             summary.copy(detail = detail, current = branch.isCurrent)
         },
         closeLabel = tr("Close", "关闭"),
         close = { showBranches = false },
         open = { branch ->
-            showBranches = false
-            tavern.open(branch.chat.id)
+            if (tavern.open(branch.chat.id) != null) showBranches = false
         },
+        search = ChatPickerSearch(
+            label = tr("Search branches", "搜索分支"),
+            clear = tr("Clear", "清除"),
+            noMatches = tr("No matching branches. Try another title.", "没有匹配的分支，请换个标题试试。"),
+            title = { sessionTitle(it.chat) },
+            itemKey = { it.chat.id },
+            query = branchQuery,
+        ),
         trailingAction = { branch ->
             if (!branch.isCurrent) {
                 val actionLabel = tr("Compare with ${sessionTitle(branch.chat)}", "对照「${sessionTitle(branch.chat)}」")

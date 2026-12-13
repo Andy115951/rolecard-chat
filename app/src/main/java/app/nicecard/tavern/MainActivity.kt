@@ -137,6 +137,7 @@ import app.nicecard.tavern.ui.PausedReplyRoundLabels
 import app.nicecard.tavern.ui.SavedReplyRoundAction
 import app.nicecard.tavern.ui.ChatHeaderActions
 import app.nicecard.tavern.ui.ChatHeaderIdentity
+import app.nicecard.tavern.ui.ChatHeaderBranchPicker
 import app.nicecard.tavern.ui.ChatHistory
 import app.nicecard.tavern.ui.BackgroundReplyButton
 import app.nicecard.tavern.ui.CompactChatHeight
@@ -2319,7 +2320,7 @@ private fun ConversationHeader(
     assistant: String,
     compactHeight: Boolean,
     canFindMessages: Boolean,
-    hasBranches: Boolean,
+    openBranches: (() -> Unit)?,
     canPreviewRequest: Boolean,
     find: () -> Unit,
     onSelect: (ChatOption, SillyTavernExportOptions, Boolean) -> Unit,
@@ -2340,6 +2341,9 @@ private fun ConversationHeader(
             titleStyle = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif),
             compactHeight = compactHeight,
             modifier = Modifier.weight(1f),
+            branchPicker = openBranches?.let {
+                ChatHeaderBranchPicker(stringResource(R.string.story_branches), state.canSwitchChats, it)
+            },
         ) { pickerModifier ->
             key(chat.conversation.id) {
                 ChatModelPicker(
@@ -2374,7 +2378,7 @@ private fun ConversationHeader(
                 find = find,
                 hasCharacter = chat.card != null,
                 hasMessages = chat.messages.isNotEmpty(),
-                hasBranches = hasBranches,
+                hasBranches = openBranches != null,
                 hasNamedSpeakers = remember(chat.messages, chat.replyVariants) {
                     chat.messages.any { it.speakerName != null } ||
                         chat.replyVariants.values.any { replies -> replies.any { it.speakerName != null } }
@@ -2419,6 +2423,7 @@ private fun ConversationScreen(
     var deletingMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var branchingMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var showBranches by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    val branchQuery = rememberSaveable(chat.conversation.id) { mutableStateOf("") }
     var compareBranchId by rememberSaveable(chat.conversation.id) { mutableStateOf<String?>(null) }
     val branches = remember(chat.conversation, state.conversations) {
         storyBranches(chat.conversation, state.conversations, Conversation::id, Conversation::branchSourceId)
@@ -2505,6 +2510,12 @@ private fun ConversationScreen(
     }
     val context = LocalContext.current
     val focus = LocalFocusManager.current
+    fun openStoryBranches() {
+        focus.clearFocus()
+        branchQuery.value = ""
+        compareBranchId = null
+        showBranches = true
+    }
     fun openWorldInfo(bookName: String? = null) {
         focus.clearFocus()
         worldInfoAttachment = bookName
@@ -2732,12 +2743,12 @@ private fun ConversationScreen(
             assistant = assistant,
             compactHeight = compactHeight,
             canFindMessages = canFindMessages,
-            hasBranches = branches.isNotEmpty(),
+            openBranches = if (branches.isNotEmpty()) ::openStoryBranches else null,
             canPreviewRequest = reviewableActions.isNotEmpty(),
             find = ::openChatSearch,
             onSelect = { option, options, includeDraft ->
                 when (option) {
-                    ChatOption.StoryBranches -> { focus.clearFocus(); showBranches = true }
+                    ChatOption.StoryBranches -> openStoryBranches()
                     ChatOption.BookmarkedMessages -> { focus.clearFocus(); bookmarksOpen = true }
                     ChatOption.Chapters -> openChapterDirectory(
                         chat.messages.lastIndex - (messageList.firstVisibleItemIndex - bottomItems).coerceAtLeast(0),
@@ -3437,27 +3448,35 @@ private fun ConversationScreen(
         },
     )
     val comparison = branches.firstOrNull { it.chat.id == compareBranchId }
+    val fallbackBranchTitle = stringResource(R.string.plain_chat)
     if (showBranches && comparison == null) ChatPickerDialog(
         title = stringResource(R.string.story_branches),
         chats = branches,
-        enabled = interactive,
+        enabled = state.canSwitchChats,
         empty = stringResource(R.string.no_story_branches),
         describe = { branch ->
             val summary = libraryChatSummary(branch.chat)
             val detail = listOfNotNull(
                 if (branch.isMainline) stringResource(R.string.story_branch_mainline) else null,
                 if (branch.isCurrent) stringResource(R.string.story_branch_current) else null,
-                branch.source?.let { stringResource(R.string.story_branch_from, conversationTitle(it)) },
                 summary.detail,
+                branch.source?.let { stringResource(R.string.story_branch_from, conversationTitle(it)) },
             ).joinToString(" · ")
             summary.copy(detail = detail, current = branch.isCurrent)
         },
         closeLabel = stringResource(R.string.close_models),
         close = { showBranches = false },
         open = { branch ->
-            showBranches = false
-            tavern.open(branch.chat)
+            if (tavern.open(branch.chat) != null) showBranches = false
         },
+        search = ChatPickerSearch(
+            label = stringResource(R.string.story_search_branches),
+            clear = stringResource(R.string.clear_search),
+            noMatches = stringResource(R.string.story_no_matching_branches),
+            title = { it.chat.title.ifBlank { fallbackBranchTitle } },
+            itemKey = { it.chat.id },
+            query = branchQuery,
+        ),
         trailingAction = { branch ->
             if (!branch.isCurrent) {
                 val actionLabel = stringResource(R.string.story_compare_with, conversationTitle(branch.chat))
