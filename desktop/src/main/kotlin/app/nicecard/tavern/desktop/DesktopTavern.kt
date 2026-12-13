@@ -1203,7 +1203,11 @@ internal class DesktopTavern(
             val path = files.singleOrNull()
             if (path == null) {
                 val batch = withContext(Dispatchers.IO) {
-                    ChatImportBatch(files.map { ChatImportFile(it, it.fileName?.toString()) }, readCharacterSource?.invoke())
+                    val imports = files.map { ChatImportFile(it, it.fileName?.toString()) }
+                    val character = readCharacterSource?.invoke()
+                    if (reviewBeforeImport) {
+                        ChatImports.reviewBatch(imports, character, { Files.newInputStream(it) }, storage.savedCharacters)
+                    } else ChatImportBatch(imports, character)
                 }
                 if (reviewBeforeImport) state.update { it.copy(chatImportBatch = batch) }
                 else importChatBatch(batch.files, batch.character)
@@ -1251,9 +1255,9 @@ internal class DesktopTavern(
         state.update { if (!it.busy && it.chatImportBatch === batch) it.copy(chatImportBatch = null) else it }
     }
 
-    fun confirmChatImportBatch(batch: ChatImportBatch<Path>, selection: Set<Int>): Job? {
+    fun confirmChatImportBatch(batch: ChatImportBatch<Path>, selection: Set<Int>, useMatchedCards: Boolean = true): Job? {
         if (state.value.chatImportBatch !== batch) return null
-        val files = batch.selected(selection)
+        val files = batch.selected(selection, useMatchedCards)
         if (files.isEmpty()) return null
         return work(chatImportSaveError()) { importChatBatch(files, batch.character) }
     }
@@ -1261,7 +1265,9 @@ internal class DesktopTavern(
     private suspend fun importChatBatch(files: List<ChatImportFile<Path>>, character: ChatBackup?) {
         val importedDrafts = mutableSetOf<UUID>()
         val result = withContext(Dispatchers.IO) {
-            ChatImports.importChats(files, character, { Files.newInputStream(it) }, storage.savedWorldBooks.chatImportLookup()) { backup ->
+            ChatImports.importChats(
+                files, character, { Files.newInputStream(it) }, storage.savedWorldBooks.chatImportLookup(), storage.savedCharacters,
+            ) { backup ->
                 val chat = storage.create(backup)
                 if (backup.draft != null) importedDrafts.add(chat.summary.id)
                 chat.summary.id

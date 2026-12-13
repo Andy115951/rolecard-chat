@@ -1626,6 +1626,8 @@ private fun TavernWindow(
                 title = tr("Review chat files", "核对聊天文件"),
                 hint = tr("Choose the files to import as new chats.", "选择要导入为新会话的文件。"),
                 card = { tr("Character · $it", "角色 · $it") },
+                matchedCard = { tr("Matched saved card · $it", "已匹配角色卡 · $it") },
+                useMatches = tr("Use matched role cards", "使用匹配的角色卡"),
                 unnamedFile = tr("Unnamed file", "未命名文件"),
                 confirm = { tr("Import selected ($it)", "导入所选（$it）") },
                 importing = tr("Importing selected chats…", "正在导入所选会话…"),
@@ -1634,7 +1636,7 @@ private fun TavernWindow(
             busy = state.busy,
             error = state.feedback?.takeIf { it == chatImportSaveError() },
             dismiss = { tavern.dismissChatImportBatch(batch) },
-            confirm = { tavern.confirmChatImportBatch(batch, it) },
+            confirm = { selection, useMatches -> tavern.confirmChatImportBatch(batch, selection, useMatches) },
         )
     }
     state.chatImportResult?.let { result ->
@@ -1661,6 +1663,10 @@ private fun TavernWindow(
                         )
                         ChatImportIssue.LibraryBackup -> tr(
                             "Open this library backup on its own to review and restore it.", "请单独打开此整库备份，预览并确认恢复。",
+                        )
+                        ChatImportIssue.ReviewedMatchChanged -> tr(
+                            "This chat or its matched card changed. Reopen the import to review it again.",
+                            "聊天文件或匹配的角色卡已变化，请重新打开导入预览。",
                         )
                     }
                 },

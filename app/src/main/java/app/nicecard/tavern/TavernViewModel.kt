@@ -1037,7 +1037,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             } else {
                 val batch = withContext(Dispatchers.IO) {
                     val character = if (withCharacter) readImportCharacter(cardConversationId, libraryCardId) else null
-                    ChatImportBatch(files.map { ChatImportFile(it, documentName(it)) }, character)
+                    ChatImports.reviewBatch(
+                        files.map { ChatImportFile(it, documentName(it)) }, character, ::openHistory, savedCharacters,
+                    )
                 }
                 mutable.update { it.copy(chatImportBatch = batch) }
             }
@@ -1048,14 +1050,16 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         mutable.update { if (!it.working && it.chatImportBatch === batch) it.copy(chatImportBatch = null) else it }
     }
 
-    fun confirmChatImportBatch(batch: ChatImportBatch<Uri>, selection: Set<Int>): Job? {
+    fun confirmChatImportBatch(batch: ChatImportBatch<Uri>, selection: Set<Int>, useMatchedCards: Boolean = true): Job? {
         if (ui.value.chatImportBatch !== batch) return null
-        val files = batch.selected(selection)
+        val files = batch.selected(selection, useMatchedCards)
         if (files.isEmpty()) return null
         return work(R.string.error_import_history) {
             val importedDrafts = mutableSetOf<String>()
             val result = withContext(Dispatchers.IO) {
-                ChatImports.importChats(files, batch.character, ::openHistory, storage.savedWorldBooks.chatImportLookup()) { backup ->
+                ChatImports.importChats(
+                    files, batch.character, ::openHistory, storage.savedWorldBooks.chatImportLookup(), savedCharacters,
+                ) { backup ->
                     val card = backup.originalCard?.let(CharacterCards::read)
                     withContext(NonCancellable) {
                         val chat = storage.create(backup, card)

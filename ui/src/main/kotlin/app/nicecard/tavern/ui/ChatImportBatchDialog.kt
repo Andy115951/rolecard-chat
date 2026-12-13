@@ -14,6 +14,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,6 +37,8 @@ internal data class ChatImportBatchLabels(
     val title: String,
     val hint: String,
     val card: (String) -> String,
+    val matchedCard: (String) -> String,
+    val useMatches: String,
     val unnamedFile: String,
     val confirm: (Int) -> String,
     val importing: String,
@@ -49,9 +52,10 @@ internal fun ChatImportBatchDialog(
     busy: Boolean,
     error: String?,
     dismiss: () -> Unit,
-    confirm: (Set<Int>) -> Unit,
+    confirm: (Set<Int>, Boolean) -> Unit,
 ) {
     var unchecked by rememberSaveable(batch) { mutableStateOf(IntArray(0)) }
+    var useMatchedCards by rememberSaveable(batch) { mutableStateOf(true) }
     val excluded = remember(unchecked) { unchecked.toSet() }
     val count = batch.files.size - excluded.size
     AlertDialog(
@@ -68,6 +72,21 @@ internal fun ChatImportBatchDialog(
                     Text(labels.hint)
                 }
                 batch.cardName?.let { Text(labels.card(it), style = MaterialTheme.typography.bodySmall) }
+                if (batch.hasMatchedCards) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
+                            value = useMatchedCards,
+                            enabled = !busy,
+                            role = Role.Switch,
+                            onValueChange = { useMatchedCards = it },
+                        ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(labels.useMatches, Modifier.weight(1f))
+                        Switch(useMatchedCards, onCheckedChange = null, enabled = !busy)
+                    }
+                }
                 error?.let {
                     Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
                 }
@@ -88,7 +107,16 @@ internal fun ChatImportBatchDialog(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Checkbox(checked, onCheckedChange = null, enabled = !busy)
-                            Text(file.filename?.takeIf(String::isNotBlank) ?: labels.unnamedFile)
+                            Column {
+                                Text(file.filename?.takeIf(String::isNotBlank) ?: labels.unnamedFile)
+                                if (useMatchedCards) file.matchedCard?.let {
+                                    Text(
+                                        labels.matchedCard(it.name),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -96,7 +124,7 @@ internal fun ChatImportBatchDialog(
         },
         confirmButton = {
             Button(
-                onClick = { confirm(batch.files.indices.filterNot { it in excluded }.toSet()) },
+                onClick = { confirm(batch.files.indices.filterNot { it in excluded }.toSet(), useMatchedCards) },
                 enabled = !busy && count > 0,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) { Text(labels.confirm(count)) }

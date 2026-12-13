@@ -8,7 +8,7 @@ import java.io.BufferedInputStream
 import java.io.InputStream
 import kotlin.coroutines.cancellation.CancellationException
 
-enum class ChatImportIssue { ReadFailed, SaveFailed, LibraryBackup }
+enum class ChatImportIssue { ReadFailed, SaveFailed, LibraryBackup, ReviewedMatchChanged }
 
 data class ChatImportFailure(val filename: String?, val issue: ChatImportIssue)
 
@@ -16,12 +16,18 @@ data class ChatImportResult<ID>(val importedIds: Set<ID>, val failures: List<Cha
     val added: Int get() = importedIds.size
 }
 
-data class ChatImportFile<T>(val source: T, val filename: String?)
+data class ChatImportCardMatch(val speakerKey: String, val cardId: String, val contentId: String, val name: String)
+
+data class ChatImportFile<T>(val source: T, val filename: String?, val matchedCard: ChatImportCardMatch? = null)
 
 class ChatImportBatch<T>(val files: List<ChatImportFile<T>>, val character: ChatBackup?) {
     val cardName = character?.originalCard?.let { CharacterCards.read(it).name }
+    val hasMatchedCards = files.any { it.matchedCard != null }
 
-    fun selected(indices: Set<Int>): List<ChatImportFile<T>> = files.filterIndexed { index, _ -> index in indices }
+    fun selected(indices: Set<Int>, useMatchedCards: Boolean = true): List<ChatImportFile<T>> =
+        files.filterIndexed { index, _ -> index in indices }.map { file ->
+            if (useMatchedCards || file.matchedCard == null) file else file.copy(matchedCard = null)
+        }
 }
 
 class ChatImportPreview(
@@ -111,25 +117,74 @@ object ChatImports {
         )
     }
 
+    suspend fun <T> reviewBatch(
+        files: List<ChatImportFile<T>>,
+        character: ChatBackup?,
+        open: (T) -> InputStream,
+        savedCards: SavedCharacterCards,
+    ): ChatImportBatch<T> {
+        if (character != null) return ChatImportBatch(files, character)
+        val bySpeaker = speakerCardsByName(savedCards.list<Unit>(emptyList()) { null })
+        if (bySpeaker.isEmpty()) return ChatImportBatch(files, null)
+        val reviewed = files.map { file ->
+            currentCoroutineContext().ensureActive()
+            val speaker = try {
+                open(file.source).buffered().use { input ->
+                    if (isZip(input)) null else readSillyTavernRecord(input, file.filename).soloSpeakerName
+                }
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                null
+            }
+            val key = speaker?.let(::speakerNameKey) ?: return@map file
+            val card = bySpeaker[key]?.singleOrNull() ?: return@map file
+            file.copy(matchedCard = ChatImportCardMatch(key, card.id, card.contentId, card.name))
+        }
+        return ChatImportBatch(reviewed, null)
+    }
+
+    private class ReviewedMatchChanged : Exception()
+
+    private fun ChatImportCardMatch.readCard(savedCards: SavedCharacterCards): ByteArray {
+        val bytes = runCatching { savedCards.read(cardId) }.getOrNull()
+        return bytes?.takeIf { characterCardId(it) == contentId } ?: throw ReviewedMatchChanged()
+    }
+
     suspend fun <T, ID> importChats(
         files: List<ChatImportFile<T>>,
         character: ChatBackup?,
         open: (T) -> InputStream,
         findWorldBook: (String) -> WorldInfo? = { null },
+        savedCards: SavedCharacterCards,
         save: suspend (ChatBackup) -> ID,
     ): ChatImportResult<ID> {
         val importedIds = mutableSetOf<ID>()
         val failures = mutableListOf<ChatImportFailure>()
-        for ((file, name) in files) {
+        for ((file, name, matchedCard) in files) {
             currentCoroutineContext().ensureActive()
             val backup = try {
                 open(file).buffered().use { input ->
+                    val zip = isZip(input)
                     when {
-                        ChatLibrary.matches(input) -> null
+                        zip && matchedCard != null -> throw ReviewedMatchChanged()
+                        zip && ChatLibrary.matches(input) -> null
                         character != null -> readForCharacter(input, name, character, findWorldBook)
-                        else -> read(input, name, findWorldBook)
+                        zip -> ChatBackups.read(input)
+                        else -> {
+                            val chat = readSillyTavernRecord(
+                                input, name, preservePlayerNames = true, preserveAssistantNames = true,
+                            )
+                            if (matchedCard != null && chat.soloSpeakerName?.let(::speakerNameKey) != matchedCard.speakerKey) {
+                                throw ReviewedMatchChanged()
+                            }
+                            val card = matchedCard?.readCard(savedCards)
+                            chat.standaloneChat(null, findWorldBook).copy(originalCard = card)
+                        }
                     }
                 }
+            } catch (_: ReviewedMatchChanged) {
+                failures += ChatImportFailure(name, ChatImportIssue.ReviewedMatchChanged)
+                continue
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
                 failures += ChatImportFailure(name, ChatImportIssue.ReadFailed)

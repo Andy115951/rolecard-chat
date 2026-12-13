@@ -4701,6 +4701,66 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun batchReviewKeepsPerFileRoleCardChoicesAndRejectsChangedMatches() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val store = DesktopStorage(root.resolve("conversations"))
+        val iona = CharacterCards.create("Iona", "Draws fictional maps.", "Welcome.")
+        val arden = CharacterCards.create("Arden", "Keeps fictional maps.", "Welcome.")
+        store.savedCharacters.save(iona)
+        store.savedCharacters.save(arden)
+        fun transcript(speaker: String, avatar: String? = null) = JSONObject()
+            .put("name", speaker).put("is_user", false).put("mes", "The fictional atlas is open.")
+            .put("original_avatar", avatar).toString()
+
+        val first = Files.writeString(root.resolve("Blue map.jsonl"), transcript("Iona"))
+        val second = Files.writeString(root.resolve("Red map.jsonl"), transcript("Arden"))
+        val group = Files.writeString(root.resolve("Group map.jsonl"), transcript("Iona", "iona.png"))
+        val files = listOf(first, second, group)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val tavern = DesktopTavern(scope, store, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            requireNotNull(tavern.importConversations(files, reviewBeforeImport = true)).join()
+            val reviewed = requireNotNull(tavern.state.value.chatImportBatch)
+            assertEquals(listOf("Iona", "Arden", null), reviewed.files.map { it.matchedCard?.name })
+            assertTrue(store.list().isEmpty())
+
+            requireNotNull(tavern.confirmChatImportBatch(reviewed, setOf(0, 1, 2))).join()
+            val chats = store.list().associate { it.title to store.open(it.id).backup }
+            assertArrayEquals(iona, chats.getValue("Blue map").originalCard)
+            assertArrayEquals(arden, chats.getValue("Red map").originalCard)
+            assertNull(chats.getValue("Group map").originalCard)
+            assertEquals("Iona", chats.getValue("Blue map").turns.single().speakerName)
+            assertEquals("Arden", chats.getValue("Red map").turns.single().speakerName)
+            tavern.dismissChatImportResult()
+
+            requireNotNull(tavern.importConversations(files, reviewBeforeImport = true)).join()
+            val withMatchesOff = requireNotNull(tavern.state.value.chatImportBatch)
+            requireNotNull(tavern.confirmChatImportBatch(withMatchesOff, setOf(0), useMatchedCards = false)).join()
+            val freeChat = store.open(requireNotNull(tavern.state.value.chatImportResult).importedIds.single()).backup
+            assertNull(freeChat.originalCard)
+            assertEquals("Iona", freeChat.turns.single().speakerName)
+            tavern.dismissChatImportResult()
+
+            requireNotNull(tavern.importConversations(files, reviewBeforeImport = true)).join()
+            val stale = requireNotNull(tavern.state.value.chatImportBatch)
+            Files.writeString(first, transcript("Arden"))
+            store.savedCharacters.remove(requireNotNull(stale.files[1].matchedCard).cardId)
+            requireNotNull(tavern.confirmChatImportBatch(stale, setOf(0, 1))).join()
+            assertEquals(
+                ChatImportResult<UUID>(emptySet(), listOf(
+                    ChatImportFailure("Blue map.jsonl", ChatImportIssue.ReviewedMatchChanged),
+                    ChatImportFailure("Red map.jsonl", ChatImportIssue.ReviewedMatchChanged),
+                )),
+                tavern.state.value.chatImportResult,
+            )
+            assertEquals(4, store.list().size)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun batchImportsKeepTheSourceAndReportFilesThatNeedAttention() = runBlocking {
         val root = temporary.newFolder().toPath()
         val store = DesktopStorage(root.resolve("conversations"))

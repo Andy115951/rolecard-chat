@@ -1085,6 +1085,8 @@ private fun Tavern(
                 title = stringResource(R.string.chat_import_batch_title),
                 hint = stringResource(R.string.chat_import_batch_hint),
                 card = { context.getString(R.string.chat_import_preview_card, it) },
+                matchedCard = { context.getString(R.string.chat_import_preview_matched_card, it) },
+                useMatches = stringResource(R.string.chat_import_batch_use_matches),
                 unnamedFile = stringResource(R.string.chat_import_unnamed_file),
                 confirm = { context.getString(R.string.chat_import_batch_confirm, it) },
                 importing = stringResource(R.string.chat_import_batch_importing),
@@ -1093,7 +1095,7 @@ private fun Tavern(
             busy = state.working,
             error = state.error?.takeIf { it == R.string.error_import_history }?.let { stringResource(it) },
             dismiss = { tavern.dismissChatImportBatch(batch) },
-            confirm = { tavern.confirmChatImportBatch(batch, it) },
+            confirm = { selection, useMatches -> tavern.confirmChatImportBatch(batch, selection, useMatches) },
         )
     }
     state.chatImportResult?.let { result ->
@@ -1112,6 +1114,7 @@ private fun Tavern(
                         ChatImportIssue.ReadFailed -> R.string.chat_import_file_read_failed
                         ChatImportIssue.SaveFailed -> R.string.chat_import_file_save_failed
                         ChatImportIssue.LibraryBackup -> R.string.chat_import_file_library
+                        ChatImportIssue.ReviewedMatchChanged -> R.string.chat_import_file_match_changed
                     }
                     context.getString(label)
                 },
