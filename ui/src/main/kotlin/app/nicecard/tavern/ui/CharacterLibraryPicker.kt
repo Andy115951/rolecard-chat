@@ -85,6 +85,8 @@ internal data class CharacterLibraryLabels(
     val cardLink: CardLinkLabels,
     val importHistory: String,
     val chatHistory: String,
+    val resumeChat: String,
+    val resumeChatWith: (String) -> String,
     val setUpChat: String,
     val chatsWith: (String) -> String,
     val noChats: String,
@@ -132,6 +134,7 @@ internal fun <T : Any> CharacterLibraryPicker(
     worldLabels: @Composable () -> WorldInfoLabels,
     sourceLabel: @Composable (T) -> String,
     describeChat: @Composable (T) -> ChatPickerRow,
+    historySearch: ChatPickerSearch<T>,
     openChat: (T) -> Unit,
     select: (LibraryCharacter<T>) -> Unit,
     setUpChat: (LibraryCharacter<T>) -> Unit,
@@ -148,6 +151,8 @@ internal fun <T : Any> CharacterLibraryPicker(
     remove: suspend (String) -> Unit,
     manageRoles: @Composable (onBack: () -> Unit) -> Unit,
     close: () -> Unit,
+    historyViewport: Modifier = Modifier,
+    historyDialogProperties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
 ) {
 
     var search by rememberSaveable { mutableStateOf("") }
@@ -275,6 +280,9 @@ internal fun <T : Any> CharacterLibraryPicker(
             empty = labels.noChats,
             error = labels.list.error.takeIf { result?.isFailure == true },
             describe = describeChat,
+            search = historySearch.takeIf { character != null && character.sources.size > 1 },
+            viewport = historyViewport,
+            properties = historyDialogProperties,
             closeLabel = labels.close,
             close = { chatHistoryKey = null },
             open = { chat ->
@@ -399,6 +407,15 @@ internal fun <T : Any> CharacterLibraryPicker(
                         }
                     }),
                 ) { character ->
+                    character.source?.let { recent ->
+                        TextButton(
+                            onClick = { close(); openChat(recent) },
+                            enabled = enabled && !removing,
+                            modifier = Modifier.heightIn(min = 48.dp).semantics {
+                                contentDescription = labels.resumeChatWith(character.name)
+                            },
+                        ) { Text(labels.resumeChat, Modifier.clearAndSetSemantics {}) }
+                    }
                     CharacterFileMenu(
                         title = labels.cardActions(character.name),
                         labels = labels,

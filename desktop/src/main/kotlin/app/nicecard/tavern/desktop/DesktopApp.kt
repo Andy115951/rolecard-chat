@@ -818,6 +818,8 @@ private fun TavernWindow(
                                 ),
                                 importHistory = tr("Import SillyTavern chat", "导入酒馆聊天"),
                                 chatHistory = tr("Chat history", "会话记录"),
+                                resumeChat = tr("Resume", "续聊"),
+                                resumeChatWith = { name -> tr("Resume chat with $name", "继续与「$name」的会话") },
                                 setUpChat = tr("Set up new chat", "设置后开聊"),
                                 chatsWith = { tr("Chats with $it", "与${it}的会话") },
                                 noChats = tr("No chats use this card yet.", "还没有使用这张卡片的会话。"),
@@ -880,6 +882,13 @@ private fun TavernWindow(
                             worldLabels = { worldInfoLabels() },
                             sourceLabel = { librarySourceLabel(it) },
                             describeChat = { libraryChatSummary(it) },
+                            historySearch = ChatPickerSearch(
+                                label = tr("Search chat titles", "搜索会话标题"),
+                                clear = tr("Clear", "清除"),
+                                noMatches = tr("No matching chats. Try another word or phrase.", "没有匹配的会话，可以换个关键词。"),
+                                title = ::sessionTitle,
+                                itemKey = { it.id.toString() },
+                            ),
                             openChat = {
                                 showList = false
                                 tavern.open(it.id)

@@ -1,17 +1,12 @@
 package app.nicecard.tavern.ui
 
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -24,8 +19,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ProvideTextStyle
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,23 +27,19 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.ChatPreviewAction
 import app.nicecard.tavern.ChatImage
@@ -209,7 +198,7 @@ internal fun <Chat> ChatRequestPreviewDialog(
     } else null
     val search = labels.messageSearch
     val keepsDraft = selected != ChatPreviewAction.Send && (source.draft.isNotBlank() || source.images.isNotEmpty())
-    RequestPreviewFrame(
+    DialogWithActions(
         title = labels.title,
         viewport = viewport,
         properties = properties,
@@ -380,49 +369,6 @@ internal fun <Chat> ChatRequestPreviewDialog(
 }
 
 @Composable
-private fun RequestPreviewFrame(
-    title: String,
-    viewport: Modifier,
-    properties: DialogProperties,
-    close: () -> Unit,
-    actions: @Composable () -> Unit,
-    content: @Composable () -> Unit,
-) {
-    val dismiss by rememberUpdatedState(close)
-    Dialog(onDismissRequest = close, properties = properties) {
-        BoxWithConstraints(viewport, contentAlignment = Alignment.Center) {
-            val compact = maxHeight < 280.dp
-            if (properties.dismissOnClickOutside) {
-                Spacer(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { dismiss() } })
-            }
-            Surface(
-                modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(0.92f)
-                    .semantics { paneTitle = title },
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = MaterialTheme.shapes.extraLarge,
-            ) {
-                Column(
-                    Modifier.padding(horizontal = if (compact) 12.dp else 24.dp, vertical = if (compact) 4.dp else 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp),
-                ) {
-                    if (!compact) Text(
-                        title, Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.headlineSmall,
-                    )
-                    Box(Modifier.weight(1f, fill = false).fillMaxWidth()) {
-                        ProvideTextStyle(MaterialTheme.typography.bodyMedium, content)
-                    }
-                    FlowRow(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                    ) { actions() }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun PreparedRequestRole(role: String) {
     Text(
         role, Modifier.semantics { heading() },
@@ -463,7 +409,7 @@ private fun RequestLoreExclusionsDialog(
                 source(entry).contains(term, ignoreCase = true)
         }
     }
-    RequestPreviewFrame(
+    DialogWithActions(
         title = text.title,
         viewport = viewport,
         properties = properties,

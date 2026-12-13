@@ -2333,7 +2333,10 @@ private fun CharacterLibraryAction(
         portraitContentId = null
         if (uri != null && id != null && contentId != null) tavern.setLibraryPortrait(id, contentId, uri)
     }
+    val fallbackTitle = stringResource(R.string.plain_chat)
     CharacterLibraryPicker(
+        historyViewport = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),
+        historyDialogProperties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         labels = CharacterLibraryLabels(
             title = stringResource(R.string.character_library),
             list = characterListLabels(),
@@ -2344,6 +2347,8 @@ private fun CharacterLibraryAction(
             cardLink = cardLinkLabels(),
             importHistory = stringResource(R.string.import_sillytavern_history),
             chatHistory = stringResource(R.string.character_chat_history),
+            resumeChat = stringResource(R.string.character_resume_chat),
+            resumeChatWith = { context.getString(R.string.character_resume_chat_with, it) },
             setUpChat = stringResource(R.string.set_up_character_chat),
             chatsWith = { context.getString(R.string.character_chats_with, it) },
             noChats = stringResource(R.string.character_chats_empty),
@@ -2398,6 +2403,13 @@ private fun CharacterLibraryAction(
         worldLabels = { worldInfoLabels() },
         sourceLabel = { librarySourceLabel(it) },
         describeChat = { libraryChatSummary(it) },
+        historySearch = ChatPickerSearch(
+            label = stringResource(R.string.search_chat_titles),
+            clear = stringResource(R.string.clear_search),
+            noMatches = stringResource(R.string.no_matching_chats),
+            title = { it.title.ifBlank { fallbackTitle } },
+            itemKey = Conversation::id,
+        ),
         openChat = { tavern.open(it) },
         select = { tavern.newChatWithCharacter(it) },
         setUpChat = { tavern.newChatWithCharacter(it, showSetup = true) },

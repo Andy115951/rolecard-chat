@@ -27,6 +27,8 @@
     <string name="error_export_library_card">无法导出此角色卡。</string>
     <string name="character_library">角色库</string>
     <string name="character_chat_history">会话记录</string>
+    <string name="character_resume_chat">续聊</string>
+    <string name="character_resume_chat_with">继续与「%1$s」的会话</string>
     <string name="character_chats_with">与%1$s的会话</string>
     <string name="character_chats_empty">还没有使用这张卡片的会话。</string>
     <string name="loading_character_library">正在加载角色…</string>

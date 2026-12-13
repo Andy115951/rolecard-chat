@@ -202,7 +202,7 @@ In **More character settings**, you can edit the card’s system prompt and repl
 
 Open **Characters** from the conversation list to start with a card from an existing chat, including an archived chat. Identical card files appear once, using the most recently updated chat. Search by character name or by tags stored in the card. PNG portraits appear in the character library, card details, and chats. Cards without a readable portrait display an initial.
 
-Open the menu beside a card and choose **Chat history** to see the conversations using that card, newest activity first. Archived chats are marked in the list. Select a chat to reopen its messages and draft.
+Choose **Resume** beside a card to reopen its most recently active conversation, including its draft. To find an earlier conversation, open the card’s menu and choose **Chat history**. Search by title when more than one chat uses the card. Archived chats are labeled in the list.
 
 In **Characters**, choose **Create character** to write and save a card for later, or **Import cards → Import from files** to add PNG, JSON, or CHARX files. Select several files at once to import a batch. The library reports how many cards were added, skipped as duplicates, or failed to import. Choose **View added cards** to review, organize, or start a chat with the new cards. **Back to all cards** restores the previous search and filters. The menu beside each character lets you export its card or open **Card details** to read the character settings and creator notes before starting a chat. In a character chat, open **More → Card details** to read them again.
 

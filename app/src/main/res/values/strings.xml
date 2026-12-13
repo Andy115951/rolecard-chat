@@ -27,6 +27,8 @@
     <string name="error_export_library_card">Couldn’t export this character card.</string>
     <string name="character_library">Characters</string>
     <string name="character_chat_history">Chat history</string>
+    <string name="character_resume_chat">Resume</string>
+    <string name="character_resume_chat_with">Resume chat with %1$s</string>
     <string name="character_chats_with">Chats with %1$s</string>
     <string name="character_chats_empty">No chats use this card yet.</string>
     <string name="loading_character_library">Loading characters…</string>
