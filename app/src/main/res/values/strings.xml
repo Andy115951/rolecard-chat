@@ -1068,6 +1068,7 @@
     <string name="quote_message">Quote message</string>
     <string name="bookmark_message">Bookmark message</string>
     <string name="remove_message_bookmark">Remove bookmark</string>
+    <string name="error_message_bookmark">Couldn’t update this bookmark.</string>
     <string name="exclude_from_model_context">Exclude from model context</string>
     <string name="include_in_model_context">Include in model context</string>
     <string name="manage_message_context">Manage message context</string>

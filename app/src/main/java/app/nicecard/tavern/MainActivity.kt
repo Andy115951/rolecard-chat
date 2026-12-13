@@ -200,6 +200,7 @@ import app.nicecard.tavern.ui.SavedRolesLabels
 import app.nicecard.tavern.ui.displayName
 import app.nicecard.tavern.ui.BookmarkMemoryLabels
 import app.nicecard.tavern.ui.BookmarkedMessagesDialog
+import app.nicecard.tavern.ui.MessageBookmarkActions
 import app.nicecard.tavern.ui.BookmarkSearchLabels
 import app.nicecard.tavern.ui.ChapterEditorDialog
 import app.nicecard.tavern.ui.ChapterLabels
@@ -3679,7 +3680,22 @@ private fun ConversationScreen(
             onSave = saveQuotedDraft,
         )
     }
+    val searchBookmarkActions = MessageBookmarkActions(
+        addLabel = stringResource(R.string.bookmark_message),
+        removeLabel = stringResource(R.string.remove_message_bookmark),
+        enabled = interactive,
+        error = state.error?.takeIf { it == R.string.error_message_bookmark }?.let { stringResource(it) },
+        isBookmarked = { index ->
+            chat.messages.getOrNull(index)
+                ?.takeIf { it.bookmarked || it.content.isNotBlank() || it.image != null }
+                ?.bookmarked
+        },
+        change = { index, bookmarked ->
+            chat.messages.getOrNull(index)?.let { tavern.setMessageBookmark(it.id, bookmarked) }
+        },
+    )
     if (searching) ChatMessageSearchDialog(
+        bookmarks = searchBookmarkActions,
         labels = chatMessageSearchLabels(),
         viewport = Modifier.windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -3839,43 +3855,15 @@ private fun ConversationScreen(
             }
         }
     }
-    if (bookmarksOpen) BookmarkedMessagesDialog(
+    if (bookmarksOpen) ConversationBookmarksDialog(
+        chat, user, assistant, searchBookmarkActions,
         visible = !memoryOpen,
         memorySaveRevision = bookmarkMemorySaveRevision,
-        existingMemory = chat.conversation.memory,
-        title = stringResource(R.string.bookmarked_messages),
-        empty = stringResource(R.string.no_bookmarked_messages),
-        closeLabel = stringResource(R.string.close_models),
-        bookmarks = remember(chat.messages, user, assistant) {
-            chat.messages.indices.reversed().mapNotNull { index ->
-                val message = chat.messages[index]
-                if (!message.bookmarked) return@mapNotNull null
-                val name = message.speakerName ?: if (message.role == "user") user else assistant
-                BookmarkedMessage(index, name, message.content, message.image)
-            }
-        },
-        searchLabels = BookmarkSearchLabels(
-            field = stringResource(R.string.search_bookmarks),
-            clear = stringResource(R.string.clear_search),
-            noMatches = stringResource(R.string.no_matching_bookmarks),
-        ),
-        imageLabel = stringResource(R.string.chat_image),
-        decodeImage = ::decodeChatThumbnail,
         close = { bookmarksOpen = false },
         select = { index, term ->
             bookmarksOpen = false
             openReadingLocation(index, term)
         },
-        memoryLabels = BookmarkMemoryLabels(
-            title = stringResource(R.string.bookmarks_memory_title),
-            add = stringResource(R.string.add_message_to_memory),
-            review = { count -> stringResource(R.string.bookmarks_memory_review, count) },
-            back = stringResource(R.string.back),
-            selectResults = stringResource(R.string.select_all_results),
-            clearSelection = stringResource(R.string.clear_selection),
-            selectedOutsideResults = { count -> stringResource(R.string.bookmark_memory_selected_outside_results, count) },
-            previewLimit = stringResource(R.string.bookmark_memory_preview_limit, MAX_MEMORY_SOURCE_LENGTH),
-        ),
         addToMemory = if (interactive) ({ indices ->
             memoryMessageIds = ArrayList(indices.map { chat.messages[it].id })
             memoryOpen = true
@@ -4601,6 +4589,57 @@ private fun connectionName(profile: ModelConnection): String {
     val address = profile.address.toString()
     val preset = ModelPreset.forAddress(address)
     return if (preset.hasEditableAddress) address else stringResource(preset.label())
+}
+
+@Composable
+private fun ConversationBookmarksDialog(
+    chat: ActiveChat,
+    user: String,
+    assistant: String,
+    bookmarkActions: MessageBookmarkActions,
+    visible: Boolean,
+    memorySaveRevision: Int,
+    close: () -> Unit,
+    select: (Int, String?) -> Unit,
+    addToMemory: ((List<Int>) -> Unit)?,
+) {
+    BookmarkedMessagesDialog(
+        bookmarkActions = bookmarkActions,
+        visible = visible,
+        memorySaveRevision = memorySaveRevision,
+        existingMemory = chat.conversation.memory,
+        title = stringResource(R.string.bookmarked_messages),
+        empty = stringResource(R.string.no_bookmarked_messages),
+        closeLabel = stringResource(R.string.close_models),
+        bookmarks = remember(chat.messages, user, assistant) {
+            chat.messages.indices.reversed().mapNotNull { index ->
+                val message = chat.messages[index]
+                if (!message.bookmarked) return@mapNotNull null
+                val name = message.speakerName ?: if (message.role == "user") user else assistant
+                BookmarkedMessage(index, name, message.content, message.image)
+            }
+        },
+        searchLabels = BookmarkSearchLabels(
+            field = stringResource(R.string.search_bookmarks),
+            clear = stringResource(R.string.clear_search),
+            noMatches = stringResource(R.string.no_matching_bookmarks),
+        ),
+        imageLabel = stringResource(R.string.chat_image),
+        decodeImage = ::decodeChatThumbnail,
+        close = close,
+        select = select,
+        memoryLabels = BookmarkMemoryLabels(
+            title = stringResource(R.string.bookmarks_memory_title),
+            add = stringResource(R.string.add_message_to_memory),
+            review = { count -> stringResource(R.string.bookmarks_memory_review, count) },
+            back = stringResource(R.string.back),
+            selectResults = stringResource(R.string.select_all_results),
+            clearSelection = stringResource(R.string.clear_selection),
+            selectedOutsideResults = { count -> stringResource(R.string.bookmark_memory_selected_outside_results, count) },
+            previewLimit = stringResource(R.string.bookmark_memory_preview_limit, MAX_MEMORY_SOURCE_LENGTH),
+        ),
+        addToMemory = addToMemory,
+    )
 }
 
 @Composable

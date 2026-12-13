@@ -282,6 +282,8 @@ Choose **Message actions → Quote message** to add the selected message and its
 
 Choose **Message actions → Exclude from model context** to keep a message in the conversation while leaving its text and images out of future prompts, world info keyword matching, and drafts generated from chat history. **Include in model context** restores it. Use **Request preview** to check what the next request will include. RoleCard Tavern ZIP backups and SillyTavern JSONL carry the exclusion. [SillyTavern message visibility](https://docs.sillytavern.app/usage/chatting/#message-visibility)
 
+Select the star beside an in-chat search result to bookmark it or remove its bookmark without leaving the results. You can also remove a bookmark from **Bookmarked messages**.
+
 Choose **Message actions → Bookmark message** to save your place. Open **More → Bookmarked messages** and select an item to jump to it. Picture messages can also be bookmarked. Their thumbnails appear in the list. Use **Remove bookmark** in the same message menu to clear it. Bookmarks follow the message as you switch reply versions and are included in ZIP backups.
 
 Open **More → Chat settings → Manage message context**, or use the same action in **Request preview**. Search by speaker or text, then select several messages to exclude or include together. **Only excluded** shows messages you can restore. The action buttons show how many selected messages will change. Closing the panel from the request preview refreshes that preview. The changes carry over when reopening the chat, in RoleCard Tavern ZIP backups, and in SillyTavern JSONL.

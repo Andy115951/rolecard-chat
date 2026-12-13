@@ -1961,7 +1961,7 @@ internal class TavernViewModel(private val app: Application, savedState: SavedSt
         val index = chat.messages.indexOfFirst { it.id == messageId }
         val message = chat.messages.getOrNull(index) ?: return
         if (message.bookmarked == bookmarked) return
-        work(R.string.error_storage) {
+        work(R.string.error_message_bookmark) {
             val updatedAt = System.currentTimeMillis()
             storage.setMessageBookmark(chat.conversation.id, messageId, bookmarked, updatedAt)
             val messages = chat.messages.toMutableList().apply { set(index, message.copy(bookmarked = bookmarked)) }

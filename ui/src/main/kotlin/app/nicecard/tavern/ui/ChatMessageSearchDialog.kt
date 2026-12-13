@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -86,6 +87,15 @@ data class ChatMessageSearchLabels(
     val close: String,
 )
 
+data class MessageBookmarkActions(
+    val addLabel: String,
+    val removeLabel: String,
+    val enabled: Boolean,
+    val error: String?,
+    val isBookmarked: (Int) -> Boolean?,
+    val change: (Int, Boolean) -> Unit,
+)
+
 internal class ChatFindShortcut {
     var open: (() -> Unit)? = null
 
@@ -123,12 +133,19 @@ internal fun rememberChatMessageMatches(
 ): List<ChatMessageMatch>? {
     val term = query.trim()
     if (term.isEmpty()) return emptyList()
-    val request = remember(term, messages, bookmarkedOnly, bySpeaker) { Any() }
+    // Bookmark edits leave the unfiltered search results in place.
+    val searchableText = remember(messages) {
+        messages.map { if (it.bookmarked) it.copy(bookmarked = false) else it }
+    }
+    val request = remember(term, searchableText, bookmarkedOnly, bySpeaker) { Any() }
+    val input = if (bookmarkedOnly) messages else searchableText
     return key(request) {
-        val matches by produceState<List<ChatMessageMatch>?>(null) {
-            value = withContext(Dispatchers.Default) { findChatMessages(messages, term, bookmarkedOnly, bySpeaker) }
+        val matches by produceState<List<ChatMessageMatch>?>(null, input) {
+            value = withContext(Dispatchers.Default) { findChatMessages(input, term, bookmarkedOnly, bySpeaker) }
         }
-        matches
+        val found = matches
+        if (!bookmarkedOnly || found == null) found
+        else remember(found, messages) { found.filter { messages[it.messageIndex].bookmarked } }
     }
 }
 
@@ -147,6 +164,7 @@ fun ChatMessageSearchDialog(
     select: (Int) -> Unit,
     viewport: Modifier = Modifier,
     properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
+    bookmarks: MessageBookmarkActions? = null,
 ) {
     val newest = matches?.firstOrNull()
     var openWhenReady by remember(query, bookmarkedOnly, bySpeaker) { mutableStateOf(false) }
@@ -204,6 +222,7 @@ fun ChatMessageSearchDialog(
                                     )
                                 }
                             }
+                            BookmarkActionError(bookmarks?.error)
                             LaunchedEffect(Unit) {
                                 if (!requestedFocus) {
                                     requestedFocus = true
@@ -219,7 +238,12 @@ fun ChatMessageSearchDialog(
                                 Text(labels.noMatches, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                             }
                             else -> items(matches, key = { it.messageIndex }) { match ->
-                                MessageLocationItem(speaker(match.messageIndex), { select(match.messageIndex) }) {
+                                val index = match.messageIndex
+                                MessageLocationItem(
+                                    speaker(index), { select(index) },
+                                    bookmarkActions = bookmarks,
+                                    index = index,
+                                ) {
                                     if (bySpeaker && match.before.isBlank()) Text(labels.picture)
                                     else MessageSearchExcerpt(match, maxLines = 3)
                                 }
@@ -353,6 +377,7 @@ internal fun BookmarkedMessagesDialog(
     visible: Boolean,
     memorySaveRevision: Int,
     existingMemory: String,
+    bookmarkActions: MessageBookmarkActions,
 ) {
     var choosing by rememberSaveable(memorySaveRevision) { mutableStateOf(false) }
     var selection by rememberSaveable(memorySaveRevision) { mutableStateOf(arrayListOf<Int>()) }
@@ -368,11 +393,14 @@ internal fun BookmarkedMessagesDialog(
     val candidates = if (choosing) eligible else bookmarks
     val results = if (term.isEmpty()) {
         remember(candidates) { candidates.map { BookmarkSearchResult(it) } }
-    } else key(term, candidates) {
-        val matches by produceState<List<BookmarkSearchResult>?>(null) {
+    } else key(term, choosing) {
+        val matches by produceState<List<BookmarkSearchResult>?>(null, candidates) {
             value = withContext(Dispatchers.Default) { findBookmarkedMessages(candidates, term) }
         }
-        matches
+        remember(matches, candidates) {
+            val remaining = candidates.associateBy(BookmarkedMessage::index)
+            matches?.filter { remaining[it.message.index] == it.message }
+        }
     }
     val listState = key(choosing, term) { rememberLazyListState() }
     if (!visible) return
@@ -398,6 +426,7 @@ internal fun BookmarkedMessagesDialog(
                 if (bookmarks.size > 1 || term.isNotEmpty()) {
                     ConversationSearchField(query, { query = it }, searchLabels.field, searchLabels.clear)
                 }
+                BookmarkActionError(bookmarkActions.error)
                 if (choosing) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(
@@ -442,7 +471,7 @@ internal fun BookmarkedMessagesDialog(
                                     selection = ArrayList(if (checked) selected + index else selected - index)
                                 }
                             } else {
-                                BookmarkLocation(result, imageLabel, decodeImage) {
+                                BookmarkLocation(result, imageLabel, decodeImage, bookmarkActions) {
                                     select(index, term.takeIf { result.excerpt != null })
                                 }
                             }
@@ -496,10 +525,11 @@ private fun BookmarkLocation(
     result: BookmarkSearchResult,
     imageLabel: String,
     decodeImage: (ChatImage, Int) -> ImageBitmap?,
+    bookmarkActions: MessageBookmarkActions,
     select: () -> Unit,
 ) {
     val message = result.message
-    MessageLocationItem(message.speaker, select) {
+    MessageLocationItem(message.speaker, select, bookmarkActions, message.index) {
         val picture = message.image
         if (picture == null) {
             BookmarkResultExcerpt(result)
@@ -579,16 +609,50 @@ internal fun <Key : Any> ConversationSearchMatchesDialog(
 }
 
 @Composable
-private fun MessageLocationItem(speaker: String, select: () -> Unit, excerpt: @Composable () -> Unit) {
-    DropdownMenuItem(
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(speaker, style = MaterialTheme.typography.labelMedium)
-                excerpt()
+private fun MessageLocationItem(
+    speaker: String,
+    select: () -> Unit,
+    bookmarkActions: MessageBookmarkActions? = null,
+    index: Int? = null,
+    excerpt: @Composable () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        DropdownMenuItem(
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(speaker, style = MaterialTheme.typography.labelMedium)
+                    excerpt()
+                }
+            },
+            onClick = select,
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+        )
+        if (bookmarkActions != null && index != null) {
+            val bookmarked = bookmarkActions.isBookmarked(index)
+            if (bookmarked != null) {
+                val label = if (bookmarked) bookmarkActions.removeLabel else bookmarkActions.addLabel
+                IconButton(
+                    onClick = { bookmarkActions.change(index, !bookmarked) },
+                    enabled = bookmarkActions.enabled,
+                    modifier = Modifier.size(48.dp).semantics { contentDescription = label },
+                ) {
+                    Text(
+                        if (bookmarked) "★" else "☆",
+                        Modifier.clearAndSetSemantics {},
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                }
             }
-        },
-        onClick = select,
-        modifier = Modifier.heightIn(min = 48.dp),
+        }
+    }
+}
+
+@Composable
+private fun BookmarkActionError(error: String?) {
+    if (error != null) Text(
+        error,
+        color = MaterialTheme.colorScheme.error,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
     )
 }
 

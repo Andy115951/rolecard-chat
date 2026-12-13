@@ -2729,7 +2729,7 @@ internal class DesktopTavern(
         val session = state.value.active ?: return
         val turn = session.backup.turns.getOrNull(index) ?: return
         if (turn.bookmarked == bookmarked) return
-        work(tr("Couldn’t save the conversation.", "无法保存会话。")) {
+        work(messageBookmarkError()) {
             val turns = session.backup.turns.toMutableList().apply { set(index, turn.copy(bookmarked = bookmarked)) }
             val saved = withContext(Dispatchers.IO) { storage.save(session, session.backup.copy(turns = turns)) }
             state.update { it.copy(active = saved) }
@@ -3108,6 +3108,7 @@ internal class DesktopTavern(
 
 internal fun adjustReplyRoundError() = tr("Couldn’t save the remaining speakers.", "无法保存剩余发言安排。")
 
+internal fun messageBookmarkError() = tr("Couldn’t update this bookmark.", "无法更新这条收藏。")
 internal fun chapterSaveError() = tr("Couldn’t save the chapter.", "无法保存章节。")
 
 internal fun ambiguousSpeakerMention() =

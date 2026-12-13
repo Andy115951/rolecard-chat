@@ -244,6 +244,7 @@ import app.nicecard.tavern.ui.SavedRolesLabels
 import app.nicecard.tavern.ui.displayName
 import app.nicecard.tavern.ui.BookmarkMemoryLabels
 import app.nicecard.tavern.ui.BookmarkedMessagesDialog
+import app.nicecard.tavern.ui.MessageBookmarkActions
 import app.nicecard.tavern.ui.BookmarkSearchLabels
 import app.nicecard.tavern.ui.ChapterEditorDialog
 import app.nicecard.tavern.ui.ChapterLabels
@@ -3305,7 +3306,18 @@ private fun ColumnScope.ChatPane(
             )
         }
     }
+    val searchBookmarkActions = MessageBookmarkActions(
+        addLabel = tr("Bookmark message", "收藏消息"),
+        removeLabel = tr("Remove bookmark", "取消收藏"),
+        enabled = interactive,
+        error = state.feedback?.takeIf { it == messageBookmarkError() },
+        isBookmarked = { index ->
+            turns.getOrNull(index)?.takeIf { it.bookmarked || it.content.isNotBlank() || it.images.isNotEmpty() }?.bookmarked
+        },
+        change = tavern::setMessageBookmark,
+    )
     if (searching) ChatMessageSearchDialog(
+        bookmarks = searchBookmarkActions,
         labels = ChatMessageSearchLabels(
             title = tr("Find in chat", "查找消息"),
             bookmarkedOnly = tr("Bookmarks only", "仅搜收藏"),
@@ -3466,46 +3478,15 @@ private fun ColumnScope.ChatPane(
             }
         }
     }
-    if (bookmarksOpen) BookmarkedMessagesDialog(
+    if (bookmarksOpen) ConversationBookmarksDialog(
+        active, user, assistant, searchBookmarkActions,
         visible = !memoryOpen,
         memorySaveRevision = bookmarkMemorySaveRevision,
-        existingMemory = active.backup.memory,
-        title = tr("Bookmarked messages", "已收藏的消息"),
-        empty = tr("Bookmark a message from its actions menu to find it here.", "在消息操作中点「收藏消息」，就能在这里找到它。"),
-        closeLabel = tr("Close", "关闭"),
-        bookmarks = remember(turns, user, assistant) {
-            turns.indices.reversed().mapNotNull { index ->
-                val turn = turns[index]
-                if (!turn.bookmarked) return@mapNotNull null
-                val name = turn.speakerName ?: if (turn.role == "user") user else assistant
-                BookmarkedMessage(index, name, turn.content, turn.images.firstOrNull())
-            }
-        },
-        searchLabels = BookmarkSearchLabels(
-            field = tr("Search bookmarks", "搜索收藏"),
-            clear = tr("Clear search", "清除搜索"),
-            noMatches = tr("No bookmarks match. Try a different word or speaker.", "没有匹配的收藏。试试其他关键词或发言人。"),
-        ),
-        imageLabel = tr("Attached image", "已添加的图片"),
-        decodeImage = ::decodeChatThumbnail,
         close = { bookmarksOpen = false },
         select = { index, term ->
             bookmarksOpen = false
             openReadingLocation(index, term)
         },
-        memoryLabels = BookmarkMemoryLabels(
-            title = tr("Add bookmarks to memory", "从收藏加入记忆"),
-            add = tr("Add to memory", "加入会话记忆"),
-            review = { count -> tr("Review notes ($count)", "预览记忆（$count）") },
-            back = tr("Back", "返回"),
-            selectResults = tr("Select all results", "全选当前结果"),
-            clearSelection = tr("Clear selection", "清空选择"),
-            selectedOutsideResults = { count -> tr("$count selected outside these results", "另有 $count 条已选消息在当前结果之外") },
-            previewLimit = tr(
-                "Choose fewer messages. The preview can contain up to $MAX_MEMORY_SOURCE_LENGTH characters, including existing memory.",
-                "请减少勾选项。预览最多包含 $MAX_MEMORY_SOURCE_LENGTH 个字符，含已有记忆。",
-            ),
-        ),
         addToMemory = if (interactive) ({ indices ->
             memoryMessageIndices = indices
             memoryOpen = true
@@ -4985,6 +4966,61 @@ private fun characterCardFilter() =
     FileNameExtensionFilter(tr("Character cards (PNG, JSON, CHARX)", "角色卡（PNG、JSON、CHARX）"), "png", "json", "charx")
 
 private fun backupFileFilter() = FileNameExtensionFilter(tr("Chat backup (ZIP)", "聊天备份（ZIP）"), "zip")
+
+@Composable
+private fun ConversationBookmarksDialog(
+    active: DesktopSession,
+    user: String,
+    assistant: String,
+    bookmarkActions: MessageBookmarkActions,
+    visible: Boolean,
+    memorySaveRevision: Int,
+    close: () -> Unit,
+    select: (Int, String?) -> Unit,
+    addToMemory: ((List<Int>) -> Unit)?,
+) {
+    val turns = active.backup.turns
+    BookmarkedMessagesDialog(
+        bookmarkActions = bookmarkActions,
+        visible = visible,
+        memorySaveRevision = memorySaveRevision,
+        existingMemory = active.backup.memory,
+        title = tr("Bookmarked messages", "已收藏的消息"),
+        empty = tr("Bookmark a message from its actions menu to find it here.", "在消息操作中点「收藏消息」，就能在这里找到它。"),
+        closeLabel = tr("Close", "关闭"),
+        bookmarks = remember(turns, user, assistant) {
+            turns.indices.reversed().mapNotNull { index ->
+                val turn = turns[index]
+                if (!turn.bookmarked) return@mapNotNull null
+                val name = turn.speakerName ?: if (turn.role == "user") user else assistant
+                BookmarkedMessage(index, name, turn.content, turn.images.firstOrNull())
+            }
+        },
+        searchLabels = BookmarkSearchLabels(
+            field = tr("Search bookmarks", "搜索收藏"),
+            clear = tr("Clear search", "清除搜索"),
+            noMatches = tr("No bookmarks match. Try a different word or speaker.", "没有匹配的收藏。试试其他关键词或发言人。"),
+        ),
+        imageLabel = tr("Attached image", "已添加的图片"),
+        decodeImage = ::decodeChatThumbnail,
+        close = close,
+        select = select,
+        memoryLabels = BookmarkMemoryLabels(
+            title = tr("Add bookmarks to memory", "从收藏加入记忆"),
+            add = tr("Add to memory", "加入会话记忆"),
+            review = { count -> tr("Review notes ($count)", "预览记忆（$count）") },
+            back = tr("Back", "返回"),
+            selectResults = tr("Select all results", "全选当前结果"),
+            clearSelection = tr("Clear selection", "清空选择"),
+            selectedOutsideResults = { count -> tr("$count selected outside these results", "另有 $count 条已选消息在当前结果之外") },
+            previewLimit = tr(
+                "Choose fewer messages. The preview can contain up to $MAX_MEMORY_SOURCE_LENGTH characters, including existing memory.",
+                "请减少勾选项。预览最多包含 $MAX_MEMORY_SOURCE_LENGTH 个字符，含已有记忆。",
+            ),
+        ),
+        addToMemory = addToMemory,
+    )
+}
 
 private fun chapterLabels() = ChapterLabels(
     chapters = tr("Chapters", "章节"),
