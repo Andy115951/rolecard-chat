@@ -261,6 +261,12 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 - After restarting the app, open the saved conversation and continue without reimporting the card.
 - Check the compact layout and keyboard behavior with English and Simplified Chinese strings.
 
+### Compare Android streaming responsiveness
+
+Use two copies of the same fictional chat with Markdown and attached images. Feed the same text at the same cadence from a local model fixture. Include a long paragraph without a hard line break, then a short new line and a normal completion. Start the comparison at the same part of the stream for both builds.
+
+Run `adb shell dumpsys gfxinfo app.nicecard.tavern reset`, then repeat the same scroll and draft input with the same Android display and animation settings. Capture `adb shell dumpsys gfxinfo app.nicecard.tavern framestats`. Record the measurement window, total frames, janky frames, and the 95th and 99th percentile durations. Verify the saved reply and draft, and check how the conversation resumes after switching chats.
+
 ## Continuous build checks
 
 The preview workflow runs for pull requests to `main`, changes pushed to `main`, and manual runs. The Android job builds and tests the debug and release variants, signs the preview APK with a temporary key, and verifies its signature and SHA-256 checksum. The Mac job runs desktop tests, builds the Apple silicon DMG, and verifies the disk image, app signature, and executable architecture. These checks run without release credentials. Successful runs on the main branch or started manually attach separate Android and Mac test downloads, each with the installer, SHA-256 checksum, and installation notes. Pull requests run the checks. Test downloads expire after 14 days. [Verify previews workflow](../.github/workflows/verify-previews.yml)

@@ -262,6 +262,12 @@ UI 使用 Kotlin 和 Jetpack Compose，会话用 Room 存储，连接配置用 A
 - 重启后能打开已保存的会话续聊，无需再次导卡。
 - 使用英文和简体中文检查窄屏布局和键盘交互。
 
+### 对比 Android 流式生成的响应速度
+
+使用两份相同的虚构会话，包含 Markdown 和图片附件。由本机模拟接口以相同节奏返回同一段文字。先生成一段没有手动换行的长段落，再另起一行正常结束。两版应用都从流式回复的同一阶段开始测量。
+
+执行 `adb shell dumpsys gfxinfo app.nicecard.tavern reset`，保留同样的 Android 屏幕和动画设置，重复同样的滚动和草稿输入。执行 `adb shell dumpsys gfxinfo app.nicecard.tavern framestats` 采集数据。记录测量时段、总帧数、卡顿帧数以及第 95 和第 99 百分位的帧耗时。核对保存的回复和草稿，并检查切换会话后能否继续阅读。
+
 ## 自动构建检查
 
 向 `main` 提交拉取请求、推送变更或手动触发时，都会运行预览版检查。Android 构建并测试调试版和发布版，使用临时密钥给预览 APK 签名，并验证签名和 SHA-256 校验值。Mac 运行桌面测试，构建 Apple 芯片版 DMG，并验证磁盘映像、应用签名和可执行文件架构。这些检查无需正式发布凭据。主分支和手动触发的构建成功后，会分别提供 Android 和 Mac 测试 ZIP，内含安装包、SHA-256 校验文件和双语安装说明。拉取请求会运行检查。测试下载保留 14 天。[预览版检查工作流](../.github/workflows/verify-previews.yml)

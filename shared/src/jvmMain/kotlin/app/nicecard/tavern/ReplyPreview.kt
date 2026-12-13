@@ -9,6 +9,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val REPLY_PREVIEW_INTERVAL_MILLIS = 32L
+private const val LONG_REPLY_LINE_CHARS = 16 * 1024
+private const val LONG_REPLY_LINE_INTERVAL_MILLIS = 96L
 
 /**
  * Show the first visible text promptly and coalesce later deltas into one snapshot per interval.
@@ -23,6 +25,7 @@ suspend fun withReplyPreview(
     coroutineScope {
         val changes = Channel<Unit>(Channel.CONFLATED)
         var publishedLength = 0
+        var lineStart = response.lastIndexOf('\n') + 1
         fun publishLatest() {
             val fragment = synchronized(response) {
                 if (response.length == publishedLength) null
@@ -34,7 +37,12 @@ suspend fun withReplyPreview(
 
         val preview = launch {
             for (change in changes) {
-                delay(REPLY_PREVIEW_INTERVAL_MILLIS)
+                // A growing line without a hard break needs its text layout rebuilt on each update.
+                val interval = synchronized(response) {
+                    if (response.length - lineStart >= LONG_REPLY_LINE_CHARS) LONG_REPLY_LINE_INTERVAL_MILLIS
+                    else REPLY_PREVIEW_INTERVAL_MILLIS
+                }
+                delay(interval)
                 publishLatest()
             }
         }
@@ -42,7 +50,11 @@ suspend fun withReplyPreview(
         try {
             stream { delta ->
                 if (delta.isNotEmpty()) {
-                    synchronized(response) { response.append(delta) }
+                    synchronized(response) {
+                        val newline = delta.lastIndexOf('\n')
+                        if (newline >= 0) lineStart = response.length + newline + 1
+                        response.append(delta)
+                    }
                     if (started) {
                         changes.trySend(Unit)
                     } else if (delta.isNotBlank()) {
