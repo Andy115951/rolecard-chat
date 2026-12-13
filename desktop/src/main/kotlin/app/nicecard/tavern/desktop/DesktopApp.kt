@@ -1134,13 +1134,15 @@ private fun TavernWindow(
                                     onClick = tavern::retryFailedReply,
                                     modifier = Modifier.heightIn(min = 48.dp),
                                 ) { Text(tr("Retry reply", "重试回复")) }
+                                val changeModel = it == quotaError() || it == quotaError(replySaved = true) || it == imageInputError()
+                                val streamUnsupported = it == streamUnsupportedError()
+                                val canSwitchModel = state.hasAlternativeReplyModel &&
+                                    (it == rateLimitError() || state.canRepairConnection && !changeModel && !streamUnsupported)
+                                if (canSwitchModel) TextButton(
+                                    onClick = tavern::changeModelForReply,
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) { Text(tr("Switch model and retry", "换模型重试")) }
                                 if (state.canRepairConnection) {
-                                    val changeModel = it == quotaError() || it == quotaError(replySaved = true) || it == imageInputError()
-                                    val streamUnsupported = it == streamUnsupportedError()
-                                    if (!changeModel && !streamUnsupported && state.hasAlternativeReplyModel) TextButton(
-                                        onClick = tavern::changeModelForReply,
-                                        modifier = Modifier.heightIn(min = 48.dp),
-                                    ) { Text(tr("Switch model and retry", "换模型重试")) }
                                     TextButton(
                                         onClick = if (changeModel) tavern::changeModelForReply else tavern::repairChatConnection,
                                         modifier = Modifier.heightIn(min = 48.dp),

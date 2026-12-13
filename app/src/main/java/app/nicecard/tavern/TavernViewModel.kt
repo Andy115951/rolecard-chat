@@ -3116,6 +3116,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                                 replyError in listOf(
                                     R.string.error_quota, R.string.error_auth, R.string.error_endpoint,
                                     R.string.error_network, R.string.error_image_input, R.string.error_stream_unsupported,
+                                    R.string.error_rate,
                                 ) -> {
                                 if (round != null) pendingRoundResume(saved, unfinished)
                                 else PendingSend(id, if (sent) SendAction.Retry else action, null, resumingRound = false)

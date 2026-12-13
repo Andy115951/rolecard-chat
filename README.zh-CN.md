@@ -102,7 +102,7 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 打开 **更多 → 会话设置 → Token 用量**，可以查看最近一次完成的回复请求和当前会话已报告的用量合计。每项合计只累加供应商实际返回的对应计数。页面会显示有多少次完成的请求返回了用量，续写和重新生成也计入。记录从新回复开始，用量数据留在当前设备。 [OpenAI 流式用量](https://developers.openai.com/cookbook/examples/how_to_stream_completions) · [Claude 流式用量](https://platform.claude.com/docs/en/build-with-claude/streaming) · [Gemini 用量数据](https://aistudio.google.com/api-reference/generate-content#Resource:UsageMetadata)
 
-回复生成中途断线时，应用会保留已收到的正文。点断线提示里的「继续写」即可接着生成。如果生成中途断线或遇到服务限流，且已保存其他模型，可以点「换模型继续」。确认模型后，原发言角色会接着写下去。更换只影响当前会话，未发送的草稿会留在输入框里。收到正文前断线时，可点「生成回复」。
+回复生成中途断线时，应用会保留已收到的正文。点断线提示里的「继续写」即可接着生成。如果生成中途断线或遇到服务限流，且已保存其他模型，可以点「换模型继续」。确认模型后，原发言角色会接着写下去。更换只影响当前会话，未发送的草稿会留在输入框里。收到正文前断线时，可点「生成回复」。如果服务在返回正文之前就限制了请求频率，可以点「换模型重试」，用另一个已保存的模型重试刚才的消息。
 
 在同一台设备上重新打开会话时，如果最后一条回复尚未写完，输入框上方仍会显示「继续写」。
 

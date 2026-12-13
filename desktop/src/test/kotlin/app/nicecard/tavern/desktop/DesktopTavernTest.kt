@@ -3652,7 +3652,14 @@ class DesktopTavernTest {
     }
 
     @Test
-    fun switchingModelsAfterFirstReplyFailsRetriesTheSavedMessageAndKeepsTheNewDraft() = runBlocking<Unit> {
+    fun switchingModelsAfterFirstReplyFailsRetriesTheSavedMessageAndKeepsTheNewDraft() =
+        switchModelsWhenFirstReplyFails(401)
+
+    @Test
+    fun switchesModelsWhenLimitedBeforeTheFirstReplyAndKeepsTheNewDraft() =
+        switchModelsWhenFirstReplyFails(429)
+
+    private fun switchModelsWhenFirstReplyFails(statusCode: Int) = runBlocking<Unit> {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val chat = store.create(ChatBackup(null, emptyList()))
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -3667,11 +3674,16 @@ class DesktopTavernTest {
                     requireNotNull(tavern.open(chat.summary.id)).join()
                     val message = "Where is the fictional observatory?"
                     val nextDraft = "Can I bring a compass?"
-                    primary.enqueue(MockResponse().setResponseCode(401))
+                    primary.enqueue(MockResponse().setResponseCode(statusCode))
                     tavern.draft(message)
                     tavern.send()
                     val failed = withTimeout(5_000) { tavern.state.first { it.hasAlternativeReplyModel } }
                     assertEquals(ReplyAction.Retry, failed.recoverableModelReply?.action)
+                    if (statusCode == 429) {
+                        assertEquals(rateLimitError(), failed.feedback)
+                        assertEquals(ReplyAction.Retry, failed.replyRetryAction)
+                        assertFalse(failed.canRepairConnection)
+                    }
                     assertEquals(original.id, failed.connection?.id)
                     assertEquals(listOf(ChatTurn("user", message)), store.open(chat.summary.id).backup.turns)
 
@@ -3680,6 +3692,8 @@ class DesktopTavernTest {
                     assertEquals(original.id, tavern.state.value.modelRecovery?.failedModel)
                     tavern.cancelModelRecovery()
                     assertEquals(failed.feedback, tavern.state.value.feedback)
+                    assertEquals(failed.canRepairConnection, tavern.state.value.canRepairConnection)
+                    assertEquals(failed.replyRetryAction, tavern.state.value.replyRetryAction)
                     assertEquals(0, alternate.requestCount)
 
                     tavern.changeModelForReply()

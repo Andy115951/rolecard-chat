@@ -849,7 +849,8 @@ private fun Tavern(
                         R.string.interrupted_reply_saved, R.string.partial_reply_rate -> R.string.choose_model_to_resume_reply
                         R.string.error_quota, R.string.partial_reply_quota -> R.string.choose_model_after_quota
                         R.string.error_image_input -> R.string.choose_model_after_image_error
-                        R.string.error_auth, R.string.error_endpoint, R.string.error_network -> R.string.choose_model_to_retry_reply
+                        R.string.error_auth, R.string.error_endpoint, R.string.error_network, R.string.error_rate ->
+                            R.string.choose_model_to_retry_reply
                         else -> R.string.choose_replacement_model_message
                     },
                 ),
@@ -3108,12 +3109,13 @@ private fun ConversationScreen(
                 }
                 else -> null
             }
-            val canSwitchModel = actionLabel == R.string.fix_model_connection && state.hasAlternativeReplyModel
+            val canSwitchModel = state.hasAlternativeReplyModel &&
+                (actionLabel == R.string.fix_model_connection || error == R.string.error_rate)
             InlineError(
                 error, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 inlineAction = actionLabel == R.string.continue_reply &&
                     configuration.screenWidthDp >= 600 && compactHeight,
-                action = if ((actionLabel != null || canRetry) && interactive) ({
+                action = if ((actionLabel != null || canRetry || canSwitchModel) && interactive) ({
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (canRetry) TextButton(
                             onClick = { focus.clearFocus(); tavern.retryFailedReply() },

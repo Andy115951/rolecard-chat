@@ -2173,7 +2173,7 @@ internal class DesktopTavern(
         state.update {
             it.copy(
                 modelRecovery = null, feedback = it.modelRecovery?.failureMessage,
-                canRepairConnection = it.modelRecovery?.failureMessage != null,
+                canRepairConnection = it.modelRecovery?.failureMessage?.let { message -> message != rateLimitError() } == true,
                 replyRetryAction = it.modelRecovery?.retryAction,
             )
         }
@@ -2552,7 +2552,8 @@ internal class DesktopTavern(
                     "auth", "endpoint", "network", "image_input", "quota", "stream_unsupported" -> true
                     else -> false
                 }
-                replyRecoveryAllowed = discarded && (message.isGenerationReplyError() || canRepairConnection)
+                replyRecoveryAllowed = discarded &&
+                    (message.isGenerationReplyError() || canRepairConnection || problem.reason == "rate")
                 setReplyFeedback(
                     message,
                     canRepairConnection = canRepairConnection,
@@ -2600,7 +2601,7 @@ internal class DesktopTavern(
                     val failure = replyFeedback
                     val retry = failure?.retryAction?.let { if (sent && it == ReplyAction.Send) ReplyAction.Retry else it }
                     val pendingReplyRecovery = if (replyRecoveryAllowed && loaded.isSuccess && failure != null &&
-                        (failure.canRepairConnection || failure.message.isGenerationReplyError())
+                        (failure.canRepairConnection || failure.message.isGenerationReplyError() || failure.message == rateLimitError())
                     ) {
                         when {
                             savedReply -> PendingReply(replyChatId, ReplyAction.Continue, null, resumingRound = false)
