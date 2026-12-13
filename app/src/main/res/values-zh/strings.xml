@@ -1036,6 +1036,8 @@
     <string name="translating_message">正在翻译…</string>
     <string name="translation_show_original">查看原文</string>
     <string name="translation_show_result">查看译文</string>
+    <string name="translation_read_in_chat">在聊天中查看</string>
+    <string name="message_translated_to">译文 · %1$s</string>
     <string name="copy_translation">复制译文</string>
     <string name="translation_connection">为此会话连接模型后即可翻译消息。</string>
     <string name="translation_timeout">翻译超时，请重试。</string>

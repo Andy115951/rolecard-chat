@@ -5,6 +5,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -53,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import app.nicecard.tavern.ChatReadingPreferences
 import app.nicecard.tavern.MessageBlock
 import app.nicecard.tavern.MessageStyle
+import app.nicecard.tavern.SavedMessageTranslation
 import java.text.Bidi
 
 data class MessageSpeechAction(val label: String, val perform: () -> Unit)
@@ -61,6 +63,8 @@ data class MessageLabels(
     val actions: String,
     val copy: String,
     val translate: String,
+    val translatedTo: (String) -> String,
+    val showOriginal: String,
     val quote: String,
     val bookmark: String,
     val removeBookmark: String,
@@ -114,10 +118,14 @@ internal fun MessageBubble(
     chapterTitle: String? = null,
     openChapter: (() -> Unit)? = null,
     editChapter: (() -> Unit)? = null,
+    translation: SavedMessageTranslation? = null,
+    showOriginal: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val destination = remember(content) { mutableStateOf<String?>(null) }
     val chooseLink: (String) -> Unit = remember(destination) { { url -> destination.value = url } }
+    val readingTranslation = translation?.takeIf { searchReveal == null }
+    val body = readingTranslation?.text ?: content
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (own) Alignment.End else Alignment.Start) {
         if (chapterTitle != null && openChapter != null) {
             TextButton(
@@ -195,19 +203,33 @@ internal fun MessageBubble(
                 if (excludedFromContext) {
                     Text(labels.excludedFromContext, style = MaterialTheme.typography.labelMedium)
                 }
+                if (readingTranslation != null && showOriginal != null) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            labels.translatedTo(readingTranslation.locale.translationLabel()),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                        TextButton(onClick = showOriginal, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(labels.showOriginal)
+                        }
+                    }
+                }
                 attachment?.invoke()
                 if (streaming) {
                     StreamingMessageText(content)
-                } else if (content.isNotEmpty()) {
+                } else if (body.isNotEmpty()) {
                     SelectionContainer {
                         val reading = LocalReadingSettings.current?.preferences ?: ChatReadingPreferences()
                         if (own) {
                             val style = reading.style(MaterialTheme.typography.bodyLarge)
-                            val match = remember(content, searchReveal) { searchReveal?.matchIn(content) }
-                            if (match == null) Text(content, style = style)
-                            else SearchResultText(AnnotatedString(content), match, requireNotNull(searchReveal), style)
+                            val match = remember(body, searchReveal) { searchReveal?.matchIn(body) }
+                            if (match == null) Text(body, style = style)
+                            else SearchResultText(AnnotatedString(body), match, requireNotNull(searchReveal), style)
                         } else {
-                            FormattedReply(content, copy, labels.copyCode, chooseLink, reading, searchReveal, labels.searchSource)
+                            FormattedReply(body, copy, labels.copyCode, chooseLink, reading, searchReveal, labels.searchSource)
                         }
                     }
                 }

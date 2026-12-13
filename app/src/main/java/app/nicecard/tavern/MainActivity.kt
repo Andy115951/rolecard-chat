@@ -250,8 +250,10 @@ import app.nicecard.tavern.ui.LatestReplyActions
 import app.nicecard.tavern.ui.LatestReplyActionsLabels
 import app.nicecard.tavern.ui.MessageLabels
 import app.nicecard.tavern.ui.MessageSearchReveal
+import app.nicecard.tavern.ui.InlineMessageTranslation
 import app.nicecard.tavern.ui.MessageTranslationDialog
 import app.nicecard.tavern.ui.MessageTranslationLabels
+import app.nicecard.tavern.ui.MessageTranslationTarget
 import app.nicecard.tavern.ui.MessageLinkLabels
 import app.nicecard.tavern.ui.MessageTextAction
 import app.nicecard.tavern.ui.EditMessageDialog
@@ -2540,6 +2542,66 @@ private fun conversationReplyRoundLabels(hasDraft: Boolean, canKeepDraft: Boolea
 }
 
 @Composable
+private fun ChatMessageTranslationDialog(
+    chatId: String,
+    message: String,
+    connected: Boolean,
+    inlineTranslation: SavedMessageTranslation?,
+    tavern: TavernViewModel,
+    copy: (String) -> Unit,
+    readInChat: (SavedMessageTranslation) -> Unit,
+    dismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    MessageTranslationDialog(
+        original = message,
+        preferredLocale = LocalConfiguration.current.locales[0] ?: java.util.Locale.getDefault(),
+        labels = MessageTranslationLabels(
+            title = stringResource(R.string.translate_message),
+            hint = stringResource(R.string.translate_message_hint),
+            target = stringResource(R.string.translation_target),
+            translate = stringResource(R.string.translate),
+            translateAgain = stringResource(R.string.translate_again),
+            stop = stringResource(R.string.stop),
+            pending = stringResource(R.string.translating_message),
+            showOriginal = stringResource(R.string.translation_show_original),
+            showTranslation = stringResource(R.string.translation_show_result),
+            readInChat = stringResource(R.string.translation_read_in_chat),
+            copy = stringResource(R.string.copy_translation),
+            connect = stringResource(R.string.model_settings),
+            connectionNeeded = stringResource(R.string.translation_connection),
+            close = stringResource(R.string.preview_close),
+            error = { reason ->
+                context.getString(
+                    when (reason) {
+                        "translation_connection" -> R.string.translation_connection
+                        "translation_timeout" -> R.string.translation_timeout
+                        "output_limit" -> R.string.translation_output_limit
+                        "auth" -> R.string.error_auth
+                        "quota" -> R.string.error_quota
+                        "rate" -> R.string.error_rate
+                        "network" -> R.string.error_network
+                        "endpoint" -> R.string.error_endpoint
+                        "model_unavailable" -> R.string.error_model_unavailable
+                        "request_size" -> R.string.error_request_size
+                        "context_length" -> R.string.translation_context_length
+                        else -> R.string.translation_error
+                    },
+                )
+            },
+        ),
+        connected = connected,
+        inlineTranslation = inlineTranslation,
+        loadSaved = { tavern.savedMessageTranslations(chatId, message) },
+        request = { text, language -> tavern.translateChatMessage(chatId, text, language) },
+        configure = { dismiss(); tavern.showChatConnection() },
+        copy = { text -> copy(text); dismiss() },
+        readInChat = readInChat,
+        dismiss = dismiss,
+    )
+}
+
+@Composable
 private fun ConversationScreen(
     state: TavernState,
     chat: ActiveChat,
@@ -2590,7 +2652,8 @@ private fun ConversationScreen(
     var showChapterRecap by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var chapterMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     val chapterLabels = chapterLabels()
-    var messageToTranslate by remember(chat.conversation.id) { mutableStateOf<String?>(null) }
+    var messageToTranslate by remember(chat.conversation.id) { mutableStateOf<MessageTranslationTarget<Long>?>(null) }
+    var inlineTranslation by remember(chat.conversation.id) { mutableStateOf<InlineMessageTranslation<Long>?>(null) }
     var quoteMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     var replyInstructionsOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var authorNoteOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
@@ -2870,6 +2933,8 @@ private fun ConversationScreen(
         stringResource(R.string.message_actions),
         stringResource(R.string.copy_message),
         stringResource(R.string.translate_message),
+        { context.getString(R.string.message_translated_to, it) },
+        stringResource(R.string.translation_show_original),
         stringResource(R.string.quote_message),
         stringResource(R.string.bookmark_message),
         stringResource(R.string.remove_message_bookmark),
@@ -3113,9 +3178,11 @@ private fun ConversationScreen(
                             memoryOpen = true
                         }) else null,
                         excludedFromContext = message.excludedFromContext,
+                        translation = inlineTranslation?.forMessage(message.id, message.content),
+                        showOriginal = { inlineTranslation = null },
                         translate = if (interactive && message.content.isNotBlank()) ({
                             focus.clearFocus()
-                            messageToTranslate = message.content
+                            messageToTranslate = MessageTranslationTarget(message.id, message.content)
                         }) else null,
                         toggleContextExclusion = if (interactive) ({
                             tavern.setMessageExcluded(message.id, !message.excludedFromContext)
@@ -3499,48 +3566,19 @@ private fun ConversationScreen(
             },
         ),
     )
-    messageToTranslate?.let { message ->
-        MessageTranslationDialog(
-            original = message,
-            preferredLocale = configuration.locales[0] ?: java.util.Locale.getDefault(),
-            labels = MessageTranslationLabels(
-                title = stringResource(R.string.translate_message),
-                hint = stringResource(R.string.translate_message_hint),
-                target = stringResource(R.string.translation_target),
-                translate = stringResource(R.string.translate),
-                translateAgain = stringResource(R.string.translate_again),
-                stop = stringResource(R.string.stop),
-                pending = stringResource(R.string.translating_message),
-                showOriginal = stringResource(R.string.translation_show_original),
-                showTranslation = stringResource(R.string.translation_show_result),
-                copy = stringResource(R.string.copy_translation),
-                connect = stringResource(R.string.model_settings),
-                connectionNeeded = stringResource(R.string.translation_connection),
-                close = stringResource(R.string.preview_close),
-                error = { reason ->
-                    context.getString(
-                        when (reason) {
-                            "translation_connection" -> R.string.translation_connection
-                            "translation_timeout" -> R.string.translation_timeout
-                            "output_limit" -> R.string.translation_output_limit
-                            "auth" -> R.string.error_auth
-                            "quota" -> R.string.error_quota
-                            "rate" -> R.string.error_rate
-                            "network" -> R.string.error_network
-                            "endpoint" -> R.string.error_endpoint
-                            "model_unavailable" -> R.string.error_model_unavailable
-                            "request_size" -> R.string.error_request_size
-                            "context_length" -> R.string.translation_context_length
-                            else -> R.string.translation_error
-                        },
-                    )
-                },
-            ),
+    messageToTranslate?.takeIf { target -> chat.messages.firstOrNull { it.id == target.key }?.content == target.original }?.let { target ->
+        ChatMessageTranslationDialog(
+            chatId = chat.conversation.id,
+            message = target.original,
             connected = state.connection != null,
-            loadSaved = { tavern.savedMessageTranslations(chat.conversation.id, message) },
-            request = { text, language -> tavern.translateChatMessage(chat.conversation.id, text, language) },
-            configure = { messageToTranslate = null; tavern.showChatConnection() },
-            copy = { text -> copy(text); messageToTranslate = null },
+            inlineTranslation = inlineTranslation?.forMessage(target.key, target.original),
+            tavern = tavern,
+            copy = copy,
+            readInChat = { result ->
+                inlineTranslation = InlineMessageTranslation(target, result)
+                if (highlightedMessageId == target.key) searchReveal = null
+                messageToTranslate = null
+            },
             dismiss = { messageToTranslate = null },
         )
     }

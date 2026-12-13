@@ -1041,6 +1041,8 @@
     <string name="translating_message">Translating…</string>
     <string name="translation_show_original">Show original</string>
     <string name="translation_show_result">Show translation</string>
+    <string name="translation_read_in_chat">Read in chat</string>
+    <string name="message_translated_to">Translation · %1$s</string>
     <string name="copy_translation">Copy translation</string>
     <string name="translation_connection">Connect a model for this chat to translate messages.</string>
     <string name="translation_timeout">Translation took too long. Try again.</string>

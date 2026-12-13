@@ -3,6 +3,7 @@ package app.nicecard.tavern.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
@@ -49,6 +50,7 @@ internal data class MessageTranslationLabels(
     val pending: String,
     val showOriginal: String,
     val showTranslation: String,
+    val readInChat: String,
     val copy: String,
     val connect: String,
     val connectionNeeded: String,
@@ -74,10 +76,20 @@ internal fun translationLocales(deviceLocale: Locale): List<Locale> {
     }
 }
 
-private fun Locale.translationLabel(): String = when (this) {
+internal fun Locale.translationLabel(): String = when (this) {
     Locale.SIMPLIFIED_CHINESE -> "简体中文"
     Locale.TRADITIONAL_CHINESE -> "繁體中文"
     else -> getDisplayName(this)
+}
+
+internal data class MessageTranslationTarget<Key>(val key: Key, val original: String)
+
+internal data class InlineMessageTranslation<Key>(
+    val target: MessageTranslationTarget<Key>,
+    val result: SavedMessageTranslation,
+) {
+    fun forMessage(key: Key, original: String): SavedMessageTranslation? =
+        result.takeIf { target.key == key && target.original == original }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -87,10 +99,12 @@ internal fun MessageTranslationDialog(
     preferredLocale: Locale,
     labels: MessageTranslationLabels,
     connected: Boolean,
+    inlineTranslation: SavedMessageTranslation?,
     loadSaved: suspend () -> List<SavedMessageTranslation>,
     request: suspend (String, Locale) -> String,
     configure: () -> Unit,
     copy: (String) -> Unit,
+    readInChat: (SavedMessageTranslation) -> Unit,
     dismiss: () -> Unit,
 ) {
     val defaults = remember(preferredLocale) { translationLocales(preferredLocale) }
@@ -105,7 +119,8 @@ internal fun MessageTranslationDialog(
     LaunchedEffect(original) {
         val saved = loadSaved()
         translations = saved.associate { it.locale to it.text }
-        saved.firstOrNull()?.let { target = it.locale }
+        inlineTranslation?.let { translations = translations + (it.locale to it.text) }
+        (inlineTranslation ?: saved.firstOrNull())?.let { target = it.locale }
         loaded = true
     }
     val locales = (defaults + translations.keys).distinct()
@@ -185,10 +200,17 @@ internal fun MessageTranslationDialog(
                     )
                 }
                 if (translation != null) {
-                    TextButton(
-                        onClick = { showingOriginal = !showingOriginal },
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) { Text(if (showingOriginal) labels.showTranslation else labels.showOriginal) }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(
+                            onClick = { showingOriginal = !showingOriginal },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(if (showingOriginal) labels.showTranslation else labels.showOriginal) }
+                        TextButton(
+                            onClick = { readInChat(SavedMessageTranslation(target, translation)) },
+                            enabled = !translating,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(labels.readInChat) }
+                    }
                     SelectionContainer {
                         Text(
                             if (showingOriginal) original else translation,
