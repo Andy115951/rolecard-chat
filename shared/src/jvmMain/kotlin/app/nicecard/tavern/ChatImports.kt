@@ -46,6 +46,7 @@ class ChatImportPreview(
     val matchedSavedCard: Boolean = false,
     val groupSpeakers: List<String> = emptyList(),
     val groupAssignments: Map<String, String> = emptyMap(),
+    val unresolvedWorldBookName: String? = null,
 ) {
     val card = backup.originalCard?.let(CharacterCards::read)
     val title = backup.title ?: card?.name ?: suggestedConversationTitle(backup.turns)
@@ -59,7 +60,10 @@ class ChatImportPreview(
             preferredReplyCharacterId = if (groupSpeakers.isEmpty()) backup.preferredReplyCharacterId
             else backup.savedReplyCharacterIds.firstOrNull().takeIf { bytes == null },
         )
-        return ChatImportPreview(filename, updated, canChooseCard = true, groupSpeakers = groupSpeakers, groupAssignments = groupAssignments)
+        return ChatImportPreview(
+            filename, updated, canChooseCard = true, groupSpeakers = groupSpeakers, groupAssignments = groupAssignments,
+            unresolvedWorldBookName = unresolvedWorldBookName,
+        )
     }
 
     suspend fun <T : Any> withGroupSpeakers(
@@ -70,7 +74,16 @@ class ChatImportPreview(
         val cards = groupSpeakers.mapNotNull { name -> selection[name]?.let { name to it } }.toMap()
         val updated = backup.withImportedGroupSpeakers(cards, LibraryCharacter<T>::contentId, readCard)
         val assignments = groupSpeakers.associate { speakerNameKey(it) to selection[it]?.contentId.orEmpty() }
-        return ChatImportPreview(filename, updated, canChooseCard, matchedSavedCard, groupSpeakers, assignments)
+        return ChatImportPreview(filename, updated, canChooseCard, matchedSavedCard, groupSpeakers, assignments, unresolvedWorldBookName)
+    }
+
+    fun withWorldBook(worldBook: WorldInfo?): ChatImportPreview {
+        check(unresolvedWorldBookName != null)
+        require(worldBook == null || backup.additionalWorldBooks.none { it.name.equals(worldBook.name, ignoreCase = true) })
+        return ChatImportPreview(
+            filename, backup.copy(worldInfo = worldBook), canChooseCard, matchedSavedCard, groupSpeakers, groupAssignments,
+            unresolvedWorldBookName,
+        )
     }
 }
 
@@ -132,6 +145,12 @@ internal data class ImportedSillyTavernChat(
     val groupSpeakers: List<String>
         get() = if (groupTranscript) historicalSpeakerNames(backup.turns, emptyList()) else emptyList()
 
+    val referencedWorldBookName: String? get() = bookName?.let(::cleanConversationTitle)?.takeIf(String::isNotBlank)
+
+    fun unresolvedWorldBookName(imported: ChatBackup): String? = referencedWorldBookName?.takeIf { name ->
+        imported.worldInfo == null && imported.additionalWorldBooks.none { it.name.equals(name, ignoreCase = true) }
+    }
+
     fun groupSpeakerKeysWithSeveralAvatars(): Set<String> = backup.turns.asSequence().zip(avatars.asSequence())
         .mapNotNull { (turn, avatar) ->
             if (avatar == null) null else turn.speakerName?.let { speakerNameKey(it) to avatar }
@@ -168,6 +187,17 @@ object ChatImports {
     ): ChatBackup = readSillyTavernRecord(source, filename, requireNotNull(character.originalCard))
         .standaloneChat(character, findWorldBook)
 
+    fun previewSillyTavernForCharacter(
+        source: InputStream,
+        filename: String?,
+        character: ChatBackup,
+        findWorldBook: (String) -> WorldInfo?,
+    ): ChatImportPreview {
+        val chat = readSillyTavernRecord(source, filename, requireNotNull(character.originalCard))
+        val backup = chat.standaloneChat(character, findWorldBook)
+        return ChatImportPreview(filename, backup, unresolvedWorldBookName = chat.unresolvedWorldBookName(backup))
+    }
+
     suspend fun previewSillyTavern(
         source: InputStream,
         filename: String?,
@@ -176,12 +206,14 @@ object ChatImports {
     ): ChatImportPreview {
         val chat = readSillyTavernRecord(source, filename, preservePlayerNames = true, preserveAssistantNames = true)
         val card = chat.soloSpeakerName?.let { findSavedCard(it) }
+        val backup = chat.standaloneChat(null, findWorldBook).copy(originalCard = card)
         return ChatImportPreview(
             filename,
-            chat.standaloneChat(null, findWorldBook).copy(originalCard = card),
+            backup,
             canChooseCard = true,
             matchedSavedCard = card != null,
             groupSpeakers = chat.groupSpeakers,
+            unresolvedWorldBookName = chat.unresolvedWorldBookName(backup),
         )
     }
 
@@ -190,8 +222,8 @@ object ChatImports {
         findWorldBook: (String) -> WorldInfo?,
     ): ChatBackup {
         val attachments = character?.additionalWorldBooks.orEmpty()
-        val world = character?.worldInfo ?: bookName?.let(::cleanConversationTitle)
-            ?.takeIf { name -> name.isNotBlank() && attachments.none { it.name.equals(name, ignoreCase = true) } }
+        val world = character?.worldInfo ?: referencedWorldBookName
+            ?.takeIf { name -> attachments.none { it.name.equals(name, ignoreCase = true) } }
             ?.let(findWorldBook)
         return backup.copy(
             userName = character?.userName?.ifBlank { userName } ?: userName,

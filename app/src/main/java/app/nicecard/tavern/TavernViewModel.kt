@@ -513,10 +513,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val chat = ui.value.active?.takeIf { it.conversation.id == id } ?: return
         work(if (merge) R.string.error_world_info_merge else R.string.error_world_info) {
             val world = withContext(Dispatchers.IO) {
-                val resolver = app.contentResolver
-                val bytes = requireNotNull(resolver.openInputStream(uri)).use { it.readBounded(WorldInfo.MAX_FILE_BYTES) }
-                val name = documentName(uri)
-                val imported = WorldInfo.read(bytes, name?.substringBeforeLast('.').orEmpty())
+                val imported = readWorldBookFile(uri)
                 val world = if (merge) requireNotNull(chat.worldInfo).withEntriesFrom(imported) else imported
                 world.also { storage.setWorldInfo(id, it) }
             }
@@ -527,6 +524,11 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             }
             mutable.update { it.copy(active = chat.copy(worldInfo = world), notice = notice) }
         }
+    }
+
+    private fun readWorldBookFile(uri: Uri): WorldInfo {
+        val bytes = requireNotNull(app.contentResolver.openInputStream(uri)).use { it.readBounded(WorldInfo.MAX_FILE_BYTES) }
+        return WorldInfo.read(bytes, documentName(uri)?.substringBeforeLast('.').orEmpty())
     }
 
     suspend fun worldInfoSources(excluding: String): List<WorldInfoSource> = withContext(Dispatchers.IO) {
@@ -1114,18 +1116,17 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 }
                 val tryMigration = !withCharacter && ChatImports.isZip(input)
                 val findWorldBook = storage.savedWorldBooks.chatImportLookup()
-                if (!withCharacter && !tryMigration) {
-                    return@withContext ChatImports.previewSillyTavern(
+                if (!tryMigration) {
+                    return@withContext if (withCharacter) ChatImports.previewSillyTavernForCharacter(
+                        input, name, readImportCharacter(cardConversationId, libraryCardId), findWorldBook,
+                    ) else ChatImports.previewSillyTavern(
                         input, name, findWorldBook, savedCharacters::findUniqueSpeakerCard,
                     )
                 }
                 val backup = try {
-                    if (withCharacter) {
-                        val character = readImportCharacter(cardConversationId, libraryCardId)
-                        ChatImports.readForCharacter(input, name, character, findWorldBook)
-                    } else ChatImports.read(input, name, findWorldBook)
+                    ChatImports.read(input, name, findWorldBook)
                 } catch (failure: Exception) {
-                    if (failure is CancellationException || !tryMigration) throw failure
+                    if (failure is CancellationException) throw failure
                     check(migrationCache.isDirectory || migrationCache.mkdirs())
                     val migration = openHistory(uri).use { SillyTavernBackup.prepare(it, migrationCache, ::encodeSelectedChatImage) } ?: throw failure
                     setLibraryRestore(PendingLibraryRestore(uri, name, migration.overview, migration))
@@ -1150,6 +1151,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         setChatImportCard(preview, onSelected) { readLibraryCardBytes(character) }
 
     fun clearChatImportCard(preview: ChatImportPreview) = setChatImportCard(preview, {}) { null }
+
+    fun selectChatImportWorldBook(preview: ChatImportPreview, uri: Uri?) = work(R.string.chat_import_world_book_error) {
+        if (ui.value.chatImportPreview !== preview || preview.unresolvedWorldBookName == null) return@work
+        val updated = withContext(Dispatchers.IO) { preview.withWorldBook(uri?.let(::readWorldBookFile)) }
+        mutable.update { it.copy(chatImportPreview = updated) }
+    }
 
     private fun setChatImportCard(preview: ChatImportPreview, onSelected: () -> Unit, load: suspend () -> ByteArray?) =
         work(R.string.chat_import_preview_card_error) {

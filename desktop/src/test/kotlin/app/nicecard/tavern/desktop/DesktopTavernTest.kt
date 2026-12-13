@@ -4592,6 +4592,70 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun attachesAMissingWorldBookDuringChatImportAndUsesItInTheNextReply() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val store = DesktopStorage(root.resolve("conversations"))
+        val transcript = Files.writeString(root.resolve("Fictional archive.jsonl"), """
+            {"chat_metadata":{"world_info":"Fictional atlas"}}
+            {"name":"Mira","is_user":true,"mes":"Where is the archive?"}
+            {"name":"Archivist","is_user":false,"mes":"Through the painted door."}
+        """.trimIndent())
+        val invalid = Files.writeString(root.resolve("Invalid.json"), "{}")
+        val book = Files.writeString(root.resolve("Fictional atlas.json"), """
+            {"entries":{"0":{"key":["atlas"],"content":"The atlas has a copper cover."}}}
+        """.trimIndent())
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val tavern = DesktopTavern(scope, store, TestConnections(ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")))
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.importConversations(listOf(transcript), reviewBeforeImport = true)).join()
+                val missing = requireNotNull(tavern.state.value.pendingChatImport)
+                assertEquals("Fictional atlas", missing.preview.unresolvedWorldBookName)
+                assertNull(missing.preview.backup.worldInfo)
+
+                requireNotNull(tavern.selectChatImportWorldBook(missing, invalid)).join()
+                assertSame(missing, tavern.state.value.pendingChatImport)
+                assertEquals(chatImportWorldBookError(), tavern.state.value.feedback)
+
+                requireNotNull(tavern.selectChatImportWorldBook(missing, book)).join()
+                val selected = requireNotNull(tavern.state.value.pendingChatImport)
+                assertEquals(listOf("Fictional atlas"), selected.preview.worldBooks)
+                requireNotNull(tavern.selectChatImportWorldBook(selected, null)).join()
+                val cleared = requireNotNull(tavern.state.value.pendingChatImport)
+                assertNull(cleared.preview.backup.worldInfo)
+                assertEquals("Fictional atlas", cleared.preview.unresolvedWorldBookName)
+                assertTrue(store.list().isEmpty())
+
+                requireNotNull(tavern.selectChatImportWorldBook(cleared, book)).join()
+                val reviewed = requireNotNull(tavern.state.value.pendingChatImport)
+                assertEquals(missing.preview.backup.turns, reviewed.preview.backup.turns)
+                Files.delete(book)
+                requireNotNull(tavern.confirmChatImport(reviewed)).join()
+                val imported = requireNotNull(tavern.state.value.active)
+                assertEquals("Fictional atlas", store.open(imported.summary.id).backup.worldInfo?.name)
+                assertTrue(store.savedWorldBooks.load().isEmpty())
+                assertEquals(0, server.requestCount)
+
+                server.enqueue(stream("I’ll bring it to you."))
+                tavern.draft("Can I see the atlas?")
+                tavern.send()
+                val request = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8()
+                val messages = JSONObject(request).getJSONArray("messages")
+                assertTrue((0 until messages.length()).any {
+                    messages.getJSONObject(it).getString("content").contains("The atlas has a copper cover.")
+                })
+                val replied = withTimeout(5_000) {
+                    tavern.state.first { state -> state.active?.backup?.turns?.lastOrNull()?.content == "I’ll bring it to you." }
+                }
+                assertEquals(imported.summary.id, replied.active?.summary?.id)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun chatImportCardSelectionChangesTheNextPromptAndPreservesTheTranscript() = runBlocking {
         val root = temporary.newFolder().toPath()
         val store = DesktopStorage(root.resolve("conversations"))

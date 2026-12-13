@@ -914,6 +914,11 @@
     <string name="chat_import_speakers_clear">Clear speaker list</string>
     <string name="chat_import_speakers_error">Couldn’t use this speaker list. Reopen the review to refresh the cards, or try fewer cards.</string>
     <string name="chat_import_preview_world_book">World book · %1$s</string>
+    <string name="chat_import_world_book_missing">Linked world book missing · %1$s</string>
+    <string name="chat_import_world_book_choose">Choose world book file</string>
+    <string name="chat_import_world_book_change">Change world book file</string>
+    <string name="chat_import_world_book_clear">Remove world book</string>
+    <string name="chat_import_world_book_error">Couldn’t attach this world book. Choose a valid world book JSON file up to 512 KB with a distinct name.</string>
     <string name="chat_import_preview_has_draft">Includes an unsent draft</string>
     <string name="chat_import_preview_confirm">Import as new chat</string>
     <string name="chat_import_preview_save_error">Couldn’t save this chat. Check available storage and try again.</string>

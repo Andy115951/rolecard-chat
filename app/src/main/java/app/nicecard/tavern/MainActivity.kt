@@ -1197,6 +1197,9 @@ private fun PendingChatImportDialog(state: TavernState, tavern: TavernViewModel)
     val resources = LocalContext.current.resources
     var choosingCard by rememberSaveable { mutableStateOf(false) }
     var reviewingSpeakers by rememberSaveable { mutableStateOf(false) }
+    val worldBookPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) tavern.selectChatImportWorldBook(preview, uri)
+    }
     if (reviewingSpeakers) {
         val cards by rememberSpeakerLibrary(state.characterLibraryRevision, tavern::listCharacters)
         val controls = historicalSpeakerControls(preview.groupSpeakers) { selection, done ->
@@ -1258,6 +1261,11 @@ private fun PendingChatImportDialog(state: TavernState, tavern: TavernViewModel)
             reviewSpeakers = stringResource(R.string.chat_import_speakers_review),
             editSpeakers = { resources.getString(R.string.chat_import_speakers_edit, it) },
             worldBook = { resources.getString(R.string.chat_import_preview_world_book, it) },
+            missingWorldBook = { resources.getString(R.string.chat_import_world_book_missing, it) },
+            chooseWorldBook = stringResource(R.string.chat_import_world_book_choose),
+            changeWorldBook = stringResource(R.string.chat_import_world_book_change),
+            clearWorldBook = stringResource(R.string.chat_import_world_book_clear),
+            worldBookLimited = stringResource(R.string.world_info_limited),
             hasDraft = stringResource(R.string.chat_import_preview_has_draft),
             empty = stringResource(R.string.backup_preview_chat_empty),
             player = stringResource(R.string.you),
@@ -1267,11 +1275,15 @@ private fun PendingChatImportDialog(state: TavernState, tavern: TavernViewModel)
             cancel = stringResource(R.string.cancel),
         ),
         saving = state.working,
-        error = state.error?.takeIf { it == R.string.chat_import_preview_save_error }?.let { stringResource(it) },
+        error = state.error?.takeIf {
+            it == R.string.chat_import_preview_save_error || it == R.string.chat_import_world_book_error
+        }?.let { stringResource(it) },
         close = { tavern.dismissChatImport(preview) },
         confirm = { tavern.confirmChatImport(preview) },
         chooseCard = { choosingCard = true },
         clearCard = { tavern.clearChatImportCard(preview) },
+        chooseWorldBook = { worldBookPicker.launch(arrayOf("*/*")) },
+        clearWorldBook = { tavern.selectChatImportWorldBook(preview, null) },
         reviewSpeakers = { reviewingSpeakers = true },
     )
 }

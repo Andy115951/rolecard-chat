@@ -40,6 +40,11 @@ internal data class ChatImportPreviewLabels(
     val reviewSpeakers: String,
     val editSpeakers: (Int) -> String,
     val worldBook: (String) -> String,
+    val missingWorldBook: (String) -> String,
+    val chooseWorldBook: String,
+    val changeWorldBook: String,
+    val clearWorldBook: String,
+    val worldBookLimited: String,
     val hasDraft: String,
     val empty: String,
     val player: String,
@@ -59,6 +64,8 @@ internal fun ChatImportPreviewDialog(
     confirm: () -> Unit,
     chooseCard: () -> Unit,
     clearCard: () -> Unit,
+    chooseWorldBook: () -> Unit,
+    clearWorldBook: () -> Unit,
     reviewSpeakers: () -> Unit,
 ) {
     val title = preview.title.orEmpty().ifBlank { labels.unnamed }
@@ -112,6 +119,23 @@ internal fun ChatImportPreviewDialog(
                                 }
                             }
                             preview.worldBooks.forEach { Text(labels.worldBook(it)) }
+                            preview.unresolvedWorldBookName?.let { name ->
+                                val attached = preview.backup.worldInfo
+                                if (attached == null) Text(labels.missingWorldBook(name))
+                                if (attached?.limited == true) Text(
+                                    labels.worldBookLimited,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(
+                                        onClick = chooseWorldBook, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp),
+                                    ) { Text(if (attached == null) labels.chooseWorldBook else labels.changeWorldBook) }
+                                    if (attached != null) TextButton(
+                                        onClick = clearWorldBook, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp),
+                                    ) { Text(labels.clearWorldBook) }
+                                }
+                            }
                             if (preview.backup.draft != null) Text(labels.hasDraft)
                         }
                     }

@@ -687,8 +687,7 @@ internal class DesktopTavern(
         )
         work(error) {
             val updated = withContext(Dispatchers.IO) {
-                val bytes = Files.newInputStream(path).use { it.readBounded(WorldInfo.MAX_FILE_BYTES) }
-                val imported = WorldInfo.read(bytes, path.fileName.toString().substringBeforeLast('.'))
+                val imported = readWorldBookFile(path)
                 val world = if (merge) requireNotNull(session.backup.worldInfo).withEntriesFrom(imported) else imported
                 storage.save(session, session.backup.copy(worldInfo = world))
             }
@@ -700,6 +699,11 @@ internal class DesktopTavern(
             })
             refresh()
         }
+    }
+
+    private fun readWorldBookFile(path: Path): WorldInfo {
+        val bytes = Files.newInputStream(path).use { it.readBounded(WorldInfo.MAX_FILE_BYTES) }
+        return WorldInfo.read(bytes, path.fileName.toString().substringBeforeLast('.'))
     }
 
     suspend fun worldInfoSources(excluding: UUID) = withContext(Dispatchers.IO) {
@@ -1224,8 +1228,10 @@ internal class DesktopTavern(
                     val tryMigration = readCharacterSource == null && ChatImports.isZip(input)
                     val source = readCharacterSource?.invoke()
                     val findWorldBook = storage.savedWorldBooks.chatImportLookup()
-                    if (reviewBeforeImport && source == null && !tryMigration) {
-                        val preview = ChatImports.previewSillyTavern(
+                    if (reviewBeforeImport && !tryMigration) {
+                        val preview = if (source != null) ChatImports.previewSillyTavernForCharacter(
+                            input, name, source, findWorldBook,
+                        ) else ChatImports.previewSillyTavern(
                             input, name, findWorldBook, storage.savedCharacters::findUniqueSpeakerCard,
                         )
                         state.update { it.copy(pendingChatImport = PendingDesktopChatImport(preview, onOpened)) }
@@ -1297,6 +1303,12 @@ internal class DesktopTavern(
     ) = setChatImportCard(pending, onSelected) { readLibraryCardBytes(character) }
 
     fun clearChatImportCard(pending: PendingDesktopChatImport) = setChatImportCard(pending, {}) { null }
+
+    fun selectChatImportWorldBook(pending: PendingDesktopChatImport, path: Path?) = work(chatImportWorldBookError()) {
+        if (state.value.pendingChatImport !== pending || pending.preview.unresolvedWorldBookName == null) return@work
+        val updated = withContext(Dispatchers.IO) { pending.preview.withWorldBook(path?.let(::readWorldBookFile)) }
+        state.update { it.copy(pendingChatImport = pending.copy(preview = updated)) }
+    }
 
     private fun setChatImportCard(pending: PendingDesktopChatImport, onSelected: () -> Unit, load: () -> ByteArray?) =
         work(chatImportCardError()) {
@@ -3076,6 +3088,11 @@ internal fun chatImportSpeakersError() = tr(
 
 internal fun chatImportSaveError() =
     tr("Couldn’t save this chat. Check available storage and try again.", "无法保存这条会话。请检查可用空间后重试。")
+
+internal fun chatImportWorldBookError() = tr(
+    "Couldn’t attach this world book. Choose a valid world book JSON file up to 512 KB with a distinct name.",
+    "无法添加这本世界书。请选择不超过 512 KB、名称不重复的有效世界书 JSON 文件。",
+)
 
 internal fun openingTemplateSaveError() = tr("Couldn’t save the opening template.", "无法保存开局模板。")
 

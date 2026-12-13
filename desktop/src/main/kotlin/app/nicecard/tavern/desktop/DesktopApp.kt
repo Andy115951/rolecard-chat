@@ -2023,6 +2023,7 @@ private fun PendingChatImportDialog(state: DesktopState, tavern: DesktopTavern) 
     }
     val cardFileLabel = tr("Choose card file", "选择角色卡文件")
     val chooseCardLabel = tr("Choose a role card", "选择角色卡")
+    val worldBookFileLabel = tr("Choose world book file", "选择世界书文件")
     if (choosingCard) {
         ChatCharacterPicker(
             title = chooseCardLabel,
@@ -2065,6 +2066,11 @@ private fun PendingChatImportDialog(state: DesktopState, tavern: DesktopTavern) 
             reviewSpeakers = reviewSpeakersLabel,
             editSpeakers = { tr("Edit speaker list ($it)", "编辑发言名单（$it）") },
             worldBook = { tr("World book · $it", "世界书 · $it") },
+            missingWorldBook = { tr("Linked world book missing · $it", "关联世界书缺失 · $it") },
+            chooseWorldBook = worldBookFileLabel,
+            changeWorldBook = tr("Change world book file", "更换世界书文件"),
+            clearWorldBook = tr("Remove world book", "移除世界书"),
+            worldBookLimited = worldInfoLimited(),
             hasDraft = tr("Includes an unsent draft", "包含未发送的草稿"),
             empty = tr("This chat has no messages.", "这条会话没有消息。"),
             player = tr("You", "你"),
@@ -2074,11 +2080,16 @@ private fun PendingChatImportDialog(state: DesktopState, tavern: DesktopTavern) 
             cancel = tr("Cancel", "取消"),
         ),
         saving = state.busy,
-        error = state.feedback?.takeIf { it == chatImportSaveError() },
+        error = state.feedback?.takeIf { it == chatImportSaveError() || it == chatImportWorldBookError() },
         close = { tavern.dismissChatImport(pending) },
         confirm = { tavern.confirmChatImport(pending) },
         chooseCard = { choosingCard = true },
         clearCard = { tavern.clearChatImportCard(pending) },
+        chooseWorldBook = {
+            val filter = FileNameExtensionFilter(tr("World info (JSON)", "世界书（JSON）"), "json")
+            chooseFile(worldBookFileLabel, filter)?.let { tavern.selectChatImportWorldBook(pending, it) }
+        },
+        clearWorldBook = { tavern.selectChatImportWorldBook(pending, null) },
         reviewSpeakers = { reviewingSpeakers = true },
     )
 }

@@ -910,6 +910,11 @@
     <string name="chat_import_speakers_clear">清空发言名单</string>
     <string name="chat_import_speakers_error">无法使用该发言名单。请重新打开核对页刷新角色卡，或减少选择的角色卡。</string>
     <string name="chat_import_preview_world_book">世界书 · %1$s</string>
+    <string name="chat_import_world_book_missing">关联世界书缺失 · %1$s</string>
+    <string name="chat_import_world_book_choose">选择世界书文件</string>
+    <string name="chat_import_world_book_change">更换世界书文件</string>
+    <string name="chat_import_world_book_clear">移除世界书</string>
+    <string name="chat_import_world_book_error">无法添加这本世界书。请选择不超过 512 KB、名称不重复的有效世界书 JSON 文件。</string>
     <string name="chat_import_preview_has_draft">包含未发送的草稿</string>
     <string name="chat_import_preview_confirm">导入为新会话</string>
     <string name="chat_import_preview_save_error">无法保存这条会话。请检查可用空间后重试。</string>
