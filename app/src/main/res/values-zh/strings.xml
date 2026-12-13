@@ -1142,6 +1142,10 @@
     <string name="opening_template_connect_later">稍后连接模型</string>
     <string name="opening_template_characters">角色</string>
     <string name="opening_template_books">已挂载的世界书</string>
+    <string name="opening_template_pin">置顶模板</string>
+    <string name="opening_template_unpin">取消置顶模板</string>
+    <string name="opening_template_pinned">已置顶</string>
+    <string name="error_pin_opening_template">无法更新模板的置顶状态。</string>
     <string name="opening_template_rename">重命名模板</string>
     <string name="error_rename_opening_template">无法重命名开局模板。</string>
     <string name="error_opening_template_details">无法读取此模板的配置。</string>

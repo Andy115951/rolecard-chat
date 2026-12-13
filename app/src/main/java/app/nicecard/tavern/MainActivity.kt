@@ -1968,6 +1968,10 @@ private fun HomeScreen(
             modelForChat = stringResource(R.string.opening_template_model_for_chat),
             missingSavedModel = stringResource(R.string.opening_template_missing_saved_model),
             connectLater = stringResource(R.string.opening_template_connect_later),
+            pin = stringResource(R.string.opening_template_pin),
+            unpin = stringResource(R.string.opening_template_unpin),
+            pinned = stringResource(R.string.opening_template_pinned),
+            pinError = stringResource(R.string.error_pin_opening_template),
             rename = stringResource(R.string.opening_template_rename),
             name = stringResource(R.string.opening_template_name),
             renameError = stringResource(R.string.error_rename_opening_template),
@@ -1993,6 +1997,7 @@ private fun HomeScreen(
         editSettings = { edit -> NewChatOpeningSettings(tavern, state, edit = edit) },
         saveSetup = tavern::editOpeningTemplateSetup,
         rename = tavern::renameOpeningTemplate,
+        setPinned = tavern::setOpeningTemplatePinned,
         remove = tavern::removeOpeningTemplate,
         start = { id, choices, unavailable ->
             tavern.startFromOpeningTemplate(id, choices, unavailable) {

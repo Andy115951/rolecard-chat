@@ -759,6 +759,10 @@ internal class TavernViewModel(private val app: Application, savedState: SavedSt
         storage.openingTemplates.rename(id, name)
     }
 
+    suspend fun setOpeningTemplatePinned(id: UUID, pinned: Boolean) = withContext(Dispatchers.IO) {
+        storage.openingTemplates.setPinned(id, pinned)
+    }
+
     suspend fun removeOpeningTemplate(id: UUID) {
         withContext(Dispatchers.IO) { storage.openingTemplates.remove(id) }
         refreshOpeningTemplateAvailability()

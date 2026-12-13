@@ -1147,6 +1147,10 @@
     <string name="opening_template_connect_later">Connect a model later</string>
     <string name="opening_template_characters">Characters</string>
     <string name="opening_template_books">Attached world books</string>
+    <string name="opening_template_pin">Pin template</string>
+    <string name="opening_template_unpin">Unpin template</string>
+    <string name="opening_template_pinned">Pinned</string>
+    <string name="error_pin_opening_template">Couldn’t update the template’s pin.</string>
     <string name="opening_template_rename">Rename template</string>
     <string name="error_rename_opening_template">Couldn’t rename the opening template.</string>
     <string name="error_opening_template_details">Couldn’t load this template’s setup.</string>

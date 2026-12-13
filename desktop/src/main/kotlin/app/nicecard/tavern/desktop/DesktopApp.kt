@@ -1238,6 +1238,10 @@ private fun TavernWindow(
             modelForChat = tr("Model for this chat", "本次会话的模型"),
             missingSavedModel = tr("The template’s model isn’t saved on this device.", "本机还没有保存模板里的模型。"),
             connectLater = tr("Connect a model later", "稍后连接模型"),
+            pin = tr("Pin template", "置顶模板"),
+            unpin = tr("Unpin template", "取消置顶模板"),
+            pinned = tr("Pinned", "已置顶"),
+            pinError = tr("Couldn’t update the template’s pin.", "无法更新模板的置顶状态。"),
             rename = tr("Rename template", "重命名模板"),
             name = tr("Template name", "模板名称"),
             renameError = tr("Couldn’t rename the opening template.", "无法重命名开局模板。"),
@@ -1263,6 +1267,7 @@ private fun TavernWindow(
         editSettings = { edit -> NewChatOpeningSettings(tavern, state, edit = edit) },
         saveSetup = tavern::editOpeningTemplateSetup,
         rename = tavern::renameOpeningTemplate,
+        setPinned = tavern::setOpeningTemplatePinned,
         remove = tavern::removeOpeningTemplate,
         start = { id, choices, unavailable ->
             tavern.startFromOpeningTemplate(id, choices, unavailable) {

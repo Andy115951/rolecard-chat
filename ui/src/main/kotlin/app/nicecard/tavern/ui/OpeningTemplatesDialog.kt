@@ -79,6 +79,10 @@ internal data class OpeningTemplateLabels(
     val modelForChat: String,
     val missingSavedModel: String,
     val connectLater: String,
+    val pin: String,
+    val unpin: String,
+    val pinned: String,
+    val pinError: String,
     val rename: String,
     val name: String,
     val renameError: String,
@@ -131,6 +135,7 @@ internal fun OpeningTemplatesDialog(
     editSettings: @Composable (OpeningSettingsEdit) -> Unit,
     saveSetup: suspend (UUID, UserRole?, OpeningChatSettings?, OpeningTemplateGreeting?) -> Unit,
     rename: suspend (UUID, String) -> String,
+    setPinned: suspend (UUID, Boolean) -> Unit,
     remove: suspend (UUID) -> Unit,
     start: (id: UUID, choices: OpeningTemplateChoices, onModelUnavailable: () -> Unit) -> Unit,
     connectionName: @Composable (ModelConnection) -> String,
@@ -139,7 +144,8 @@ internal fun OpeningTemplatesDialog(
     var query by rememberSaveable { mutableStateOf("") }
     var revision by remember { mutableIntStateOf(0) }
     var removing by remember { mutableStateOf(false) }
-    var removeFailed by remember { mutableStateOf(false) }
+    var changingPin by remember { mutableStateOf(false) }
+    var listError by remember { mutableStateOf<String?>(null) }
     var pending by remember { mutableStateOf<OpeningTemplateSummary?>(null) }
     var previewId by rememberSaveable { mutableStateOf<String?>(null) }
     var editingSetup by rememberSaveable { mutableStateOf(false) }
@@ -162,7 +168,7 @@ internal fun OpeningTemplatesDialog(
             Result.failure(failure)
         }
     }
-    val locked = busy || removing || savingName || savingSetup
+    val locked = busy || removing || changingPin || savingName || savingSetup
     fun openSetup(template: OpeningTemplateSummary, edit: Boolean) {
         openingOverride = null
         roleOverride = null
@@ -292,8 +298,7 @@ internal fun OpeningTemplatesDialog(
                 if (locked || loaded == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                 val error = when {
                     loaded?.isFailure == true -> labels.loadError
-                    removeFailed -> labels.removeError
-                    else -> launchError
+                    else -> listError ?: launchError
                 }
                 if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
                 if (setupSaved) Text(labels.setupSaved, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -320,16 +325,40 @@ internal fun OpeningTemplatesDialog(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             TextButton(
-                                onClick = { removeFailed = false; startTemplate(template) },
+                                onClick = { listError = null; startTemplate(template) },
                                 enabled = !locked,
                                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                            ) { Text(labels.start(template.name), maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                            ) {
+                                Column(Modifier.fillMaxWidth()) {
+                                    Text(labels.start(template.name), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    if (template.pinned) Text(
+                                        labels.pinned,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
                             ConversationOverflowMenu(
                                 description = labels.actions(template.name),
                                 enabled = !locked,
                                 actions = listOf(
                                     ConversationMenuAction(labels.details) { openSetup(template, edit = false) },
                                     ConversationMenuAction(labels.editSetup) { openSetup(template, edit = true) },
+                                    ConversationMenuAction(if (template.pinned) labels.unpin else labels.pin) {
+                                        changingPin = true
+                                        listError = null
+                                        scope.launch {
+                                            try {
+                                                setPinned(template.id, !template.pinned)
+                                                revision++
+                                            } catch (failure: Exception) {
+                                                if (failure is CancellationException) throw failure
+                                                listError = labels.pinError
+                                            } finally {
+                                                changingPin = false
+                                            }
+                                        }
+                                    },
                                     ConversationMenuAction(labels.rename) {
                                         renameError = null
                                         renaming = template
@@ -355,14 +384,14 @@ internal fun OpeningTemplatesDialog(
             onRemove = {
                 pending = null
                 removing = true
-                removeFailed = false
+                listError = null
                 scope.launch {
                     try {
                         remove(template.id)
                         revision++
                     } catch (failure: Exception) {
                         if (failure is CancellationException) throw failure
-                        removeFailed = true
+                        listError = labels.removeError
                     } finally {
                         removing = false
                     }
@@ -450,7 +479,7 @@ private fun OpeningTemplatePreview(
                 if (info != null) {
                     val settings = settingsOverride ?: info.settings
                     val model = profiles.forChat(settings.modelOverride)?.model
-                    val selection = when {
+                    val modelSelection = when {
                         settings.modelOverride == null -> listOfNotNull(labels.followDefault, model).joinToString(" · ")
                         else -> model ?: labels.unavailableModel
                     }
@@ -485,7 +514,7 @@ private fun OpeningTemplatePreview(
                     if (settings.books.isNotEmpty()) TemplateDetail(labels.books, settings.books.map(OpeningWorldBook::name))
                     settings.presetName?.let { TemplateDetail(labels.presets, listOf(it)) }
                     editSettings(OpeningSettingsEdit(info.settings, settings, showModel = editing, enabled = !busy, change = changeSettings))
-                    TemplateDetail(labels.model, listOf(selection))
+                    TemplateDetail(labels.model, listOf(modelSelection))
                     if (!editing && profiles.entries.isNotEmpty()) {
                         TextButton(onClick = { chooseModel(choices) }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text(labels.chooseModel)

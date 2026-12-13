@@ -322,6 +322,8 @@ Desktop chat files live in the app’s Application Support folder. The connectio
 
 In a chat, choose **More → Chat settings → Save as opening template** and give the setup a name. When you have a saved template, **Start from a template** appears under **New chat options** on the chat list. Choose a template to start a new chat with the saved cast, player role, world books, generation settings, and model selection. Character chats use the usual opening selection when the card offers more than one greeting. Full-library ZIPs and local encrypted backups include opening templates. On restore, the same template is kept once and other templates with the same name get numbered names. ZIPs that include templates require library format version 9 support. Set up any needed models in **Model connection** on your new device.
 
+Use a template’s menu to **Pin template**. Pinned entries appear first on this device. Select the template name to start with its saved setup.
+
 Search by name when the template list grows. Open a template’s menu and choose **View setup** to see its characters, player role, attached world books, and model. The same menu lets you rename it. Future backups use the new name, and restoring the same template keeps the name already on the device.
 
 In a template preview, use **My role** to choose a saved role or edit the name and description. The new chat and its opening use this role. The template keeps its saved role.

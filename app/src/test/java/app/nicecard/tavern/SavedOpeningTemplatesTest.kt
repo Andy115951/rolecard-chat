@@ -174,6 +174,34 @@ class SavedOpeningTemplatesTest {
     }
 
     @Test
+    fun pinsARestoredTemplateWithoutChangingItsSetupAndClearsThePinWhenRemoved() {
+        val directory = folder.root.toPath().resolve("opening-templates")
+        val batch = folder.root.toPath().resolve("restored")
+        val store = SavedOpeningTemplates(directory) { listOf(batch) }
+        val id = UUID.randomUUID()
+        val setup = ChatBackup(null, emptyList(), title = "Zeta", userName = "Fictional navigator")
+        val template = OpeningTemplate(setup, "fixture-model")
+        store.save("Aster", setup, null)
+        store.restoredTemplateWriter { batch }(id, template)
+        assertEquals(listOf("Aster", "Zeta"), store.list().map(OpeningTemplateSummary::name))
+
+        store.setPinned(id, true)
+        store.setPinned(id, true)
+        val reopened = SavedOpeningTemplates(directory) { listOf(batch) }
+        assertEquals(OpeningTemplateSummary(id, "Zeta", pinned = true), reopened.list().first())
+        assertEquals(template, reopened.read(id))
+        assertEquals("Zephyr", reopened.rename(id, "Zephyr"))
+        assertEquals(OpeningTemplateSummary(id, "Zephyr", pinned = true), reopened.list().first())
+
+        reopened.setPinned(id, false)
+        assertEquals(listOf("Aster", "Zephyr"), reopened.list().map(OpeningTemplateSummary::name))
+        reopened.setPinned(id, true)
+        reopened.remove(id)
+        reopened.restoredTemplateWriter { batch }(id, template)
+        assertEquals(OpeningTemplateSummary(id, "Zeta"), reopened.list().last())
+    }
+
+    @Test
     fun editsSavedTemplateSettingsInPlaceAndKeepsTheGroupSetup() {
         val root = folder.root.toPath()
         val batch = root.resolve("restored")

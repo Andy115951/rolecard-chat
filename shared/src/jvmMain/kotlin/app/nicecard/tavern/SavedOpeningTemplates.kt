@@ -9,7 +9,7 @@ import java.nio.file.StandardCopyOption
 import java.util.TreeSet
 import java.util.UUID
 
-data class OpeningTemplateSummary(val id: UUID, val name: String)
+data class OpeningTemplateSummary(val id: UUID, val name: String, val pinned: Boolean = false)
 
 data class OpeningTemplate(
     val setup: ChatBackup,
@@ -84,12 +84,12 @@ class SavedOpeningTemplates(
             paths.mapNotNull { path ->
                 runCatching {
                     val id = UUID.fromString(path.fileName.toString().removeSuffix(".template"))
-                    open(path).use { input -> OpeningTemplateSummary(id, input.readTemplateName()) }
+                    open(path).use { input -> OpeningTemplateSummary(id, input.readTemplateName(), Files.isRegularFile(pinPath(id))) }
                 }.getOrNull()
             }
         }
     }.distinctBy(OpeningTemplateSummary::id)
-        .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, OpeningTemplateSummary::name))
+        .sortedWith(compareByDescending(OpeningTemplateSummary::pinned).thenBy(String.CASE_INSENSITIVE_ORDER, OpeningTemplateSummary::name))
 
     @Synchronized
     fun save(name: String, setup: ChatBackup, modelOverride: String?) {
@@ -164,8 +164,21 @@ class SavedOpeningTemplates(
     }
 
     @Synchronized
+    fun setPinned(id: UUID, pinned: Boolean) {
+        require(Files.isRegularFile(existingPath(id)))
+        val marker = pinPath(id)
+        if (pinned) {
+            Files.createDirectories(directory)
+            if (Files.notExists(marker)) Files.createFile(marker)
+        } else {
+            Files.deleteIfExists(marker)
+        }
+    }
+
+    @Synchronized
     fun remove(id: UUID) {
         Files.deleteIfExists(existingPath(id))
+        Files.deleteIfExists(pinPath(id))
     }
 
     // Write into the same unpublished library batch as the restored chats and cards.
@@ -188,6 +201,8 @@ class SavedOpeningTemplates(
         val file = "$id.template"
         return directories().map { it.resolve(file) }.firstOrNull { Files.isRegularFile(it) } ?: directory.resolve(file)
     }
+
+    private fun pinPath(id: UUID): Path = directory.resolve("$id.pin")
 
     private fun existingNames(excluding: UUID? = null): Set<String> = list().asSequence()
         .filter { it.id != excluding }.map(OpeningTemplateSummary::name).toCollection(TreeSet(String.CASE_INSENSITIVE_ORDER))
