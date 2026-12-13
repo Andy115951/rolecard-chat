@@ -1285,6 +1285,15 @@ private fun TavernWindow(
             removeError = tr("Couldn’t remove the opening template.", "无法移除开局模板。"),
         ),
         groupOpeningLabels = groupOpeningLabels(),
+        roundOrderLabels = conversationReplyRoundLabels(hasDraft = false, canKeepDraft = false).copy(
+            title = tr("Speaking order", "发言顺序"),
+            instructions = tr(
+                "Choose at least two speakers for group rounds. Your other characters stay available.",
+                "至少选择两位角色参与轮流发言。其他角色也会留在会话里。",
+            ),
+            save = tr("Apply", "应用"),
+            removeSaved = tr("Apply", "应用"),
+        ),
         roleLabels = openingRoleLabels(),
         savedRoles = state.savedUserRoles,
         busy = state.busy,
@@ -2293,30 +2302,9 @@ private fun ColumnScope.ChatPane(
         turns.mapIndexedNotNull { index, turn -> turn.chapter?.let { index to it } }
     }
     val previewActions = chatPreviewActions(turns, state.draft, state.draftImages)
-    val replyRoundLabels = ReplyRoundLabels(
-        title = tr("Let several characters reply", "让多位角色回复"),
-        instructions = tr(
-            "Choose at least two characters. Starting a round sends one model request per character.",
-            "至少选择两位角色。开始发言后，每位角色会请求模型一次。",
-        ),
-        sendDraftAndStart = if (state.hasDraft) tr("Send draft and start", "发送草稿并开始") else null,
-        keepDraft = if (state.hasDraft &&
-            (ChatPreviewAction.Next in previewActions || ChatPreviewAction.Retry in previewActions)
-        ) tr("Keep draft and reply to chat", "保留草稿并接着聊") else null,
-        preview = tr("Preview first request", "预览首条请求"),
-        originalCharacter = tr("Chat’s character", "会话原角色"),
-        confirm = { tr("Start round ($it)", "开始发言（$it）") },
-        cancel = tr("Cancel", "取消"),
-        clear = tr("Clear selection", "清空选择"),
-        save = tr("Save order", "保存顺序"),
-        removeSaved = tr("Remove saved order", "移除已保存顺序"),
-        noMessage = tr("Add a message before starting a round.", "写一条消息后即可开始发言。"),
-        search = tr("Search names and tags", "搜索名字和标签"),
-        clearSearch = tr("Clear", "清除"),
-        noMatches = tr("No characters match your search.", "没有匹配的角色。"),
-        selectedOutsideResults = { tr("Selected speakers outside these results · $it", "当前结果之外的已选角色 · $it") },
-        moveEarlier = { tr("Move $it earlier", "将 $it 前移") },
-        moveLater = { tr("Move $it later", "将 $it 后移") },
+    val replyRoundLabels = conversationReplyRoundLabels(
+        hasDraft = state.hasDraft,
+        canKeepDraft = state.hasDraft && (ChatPreviewAction.Next in previewActions || ChatPreviewAction.Retry in previewActions),
     )
     val reviewableActions = previewActions.filterNot(state::needsSpeakerChoice)
     val mentions = active.speakerMentions.takeIf { state.temporaryReplySnapshot == null }
@@ -5153,6 +5141,30 @@ private fun ConversationBookmarksDialog(
         addToMemory = addToMemory,
     )
 }
+
+private fun conversationReplyRoundLabels(hasDraft: Boolean, canKeepDraft: Boolean) = ReplyRoundLabels(
+    title = tr("Let several characters reply", "让多位角色回复"),
+    instructions = tr(
+        "Choose at least two characters. Starting a round sends one model request per character.",
+        "至少选择两位角色。开始发言后，每位角色会请求模型一次。",
+    ),
+    sendDraftAndStart = if (hasDraft) tr("Send draft and start", "发送草稿并开始") else null,
+    keepDraft = if (canKeepDraft) tr("Keep draft and reply to chat", "保留草稿并接着聊") else null,
+    preview = tr("Preview first request", "预览首条请求"),
+    originalCharacter = tr("Chat’s character", "会话原角色"),
+    confirm = { tr("Start round ($it)", "开始发言（$it）") },
+    cancel = tr("Cancel", "取消"),
+    clear = tr("Clear selection", "清空选择"),
+    save = tr("Save order", "保存顺序"),
+    removeSaved = tr("Remove saved order", "移除已保存顺序"),
+    noMessage = tr("Add a message before starting a round.", "写一条消息后即可开始发言。"),
+    search = tr("Search names and tags", "搜索名字和标签"),
+    clearSearch = tr("Clear", "清除"),
+    noMatches = tr("No characters match your search.", "没有匹配的角色。"),
+    selectedOutsideResults = { tr("Selected speakers outside these results · $it", "当前结果之外的已选角色 · $it") },
+    moveEarlier = { tr("Move $it earlier", "将 $it 前移") },
+    moveLater = { tr("Move $it later", "将 $it 后移") },
+)
 
 private fun chapterLabels() = ChapterLabels(
     chapters = tr("Chapters", "章节"),

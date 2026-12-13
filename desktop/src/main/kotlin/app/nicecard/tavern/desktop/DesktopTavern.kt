@@ -931,14 +931,17 @@ internal class DesktopTavern(
 
     suspend fun listOpeningTemplates() = withContext(Dispatchers.IO) { storage.openingTemplates.list() }
 
-    suspend fun readOpeningTemplateDetails(id: UUID, roleOverride: UserRole? = null) = withContext(Dispatchers.IO) {
-        storage.openingTemplates.details(id, roleOverride)
+    suspend fun readOpeningTemplateDetails(
+        id: UUID, roleOverride: UserRole? = null, replyRoundOrder: List<String>? = null,
+    ) = withContext(Dispatchers.IO) {
+        storage.openingTemplates.details(id, roleOverride, replyRoundOrder)
     }
 
     suspend fun editOpeningTemplateSetup(
         id: UUID, role: UserRole?, settings: OpeningChatSettings?, greeting: OpeningTemplateGreeting?,
+        replyRoundOrder: List<String>? = null,
     ) = withContext(Dispatchers.IO) {
-        storage.openingTemplates.editSetup(id, role, settings, greeting)
+        storage.openingTemplates.editSetup(id, role, settings, greeting, replyRoundOrder)
     }
 
     suspend fun renameOpeningTemplate(id: UUID, name: String): String {

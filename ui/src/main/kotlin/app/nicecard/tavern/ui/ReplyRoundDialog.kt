@@ -184,7 +184,7 @@ internal fun ReplyRoundDialog(
     labels: ReplyRoundLabels,
     onDismiss: () -> Unit,
     onSave: ((List<String>) -> Unit)?,
-    onConfirm: (List<String>, Boolean) -> Unit,
+    onConfirm: ((List<String>, Boolean) -> Unit)? = null,
     minimumSpeakers: Int = 2,
     visible: Boolean = true,
     onPreview: ((List<String>, Boolean) -> Unit)? = null,
@@ -344,7 +344,7 @@ internal fun ReplyRoundDialog(
                         enabled = canSubmit,
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(labels.preview) }
-                    Button(
+                    if (onConfirm != null) Button(
                         onClick = { onConfirm(selected, keepDraft) },
                         enabled = canSubmit,
                         modifier = Modifier.heightIn(min = 48.dp),

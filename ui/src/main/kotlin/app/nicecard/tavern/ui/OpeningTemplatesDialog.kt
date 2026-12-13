@@ -157,6 +157,7 @@ internal fun OpeningTemplateShortcuts(
 internal fun OpeningTemplatesDialog(
     labels: OpeningTemplateLabels,
     groupOpeningLabels: GroupOpeningLabels,
+    roundOrderLabels: ReplyRoundLabels,
     roleLabels: UserRoleLabels,
     savedRoles: List<UserRole>,
     modelSearchLabels: SavedModelSearchLabels,
@@ -164,11 +165,11 @@ internal fun OpeningTemplatesDialog(
     launchError: String?,
     profiles: ConnectionProfiles,
     load: suspend () -> List<OpeningTemplateSummary>,
-    details: suspend (UUID, UserRole?) -> OpeningTemplateDetails,
+    details: suspend (UUID, UserRole?, List<String>?) -> OpeningTemplateDetails,
     settingsOverride: OpeningChatSettings?,
     changeSettings: (OpeningChatSettings?) -> Unit,
     editSettings: @Composable (OpeningSettingsEdit) -> Unit,
-    saveSetup: suspend (UUID, UserRole?, OpeningChatSettings?, OpeningTemplateGreeting?) -> Unit,
+    saveSetup: suspend (UUID, UserRole?, OpeningChatSettings?, OpeningTemplateGreeting?, List<String>?) -> Unit,
     rename: suspend (UUID, String) -> String,
     setPinned: suspend (UUID, Boolean) -> Unit,
     remove: suspend (UUID) -> Unit,
@@ -189,6 +190,7 @@ internal fun OpeningTemplatesDialog(
     var setupSaveFailed by remember { mutableStateOf(false) }
     var setupSaved by remember { mutableStateOf(false) }
     var openingOverride by rememberSaveable(stateSaver = templateGreetingSaver) { mutableStateOf<OpeningTemplateGreeting?>(null) }
+    var roundOrderOverride by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
     var roleOverride by rememberSaveable(stateSaver = userRoleSaver) { mutableStateOf<UserRole?>(null) }
     var modelPrompt by remember { mutableStateOf<OpeningTemplateModelPrompt?>(null) }
     var renaming by remember { mutableStateOf<OpeningTemplateSummary?>(null) }
@@ -207,6 +209,7 @@ internal fun OpeningTemplatesDialog(
     val locked = busy || removing || changingPin || savingName || savingSetup
     fun openSetup(template: OpeningTemplateSummary, edit: Boolean) {
         openingOverride = null
+        roundOrderOverride = null
         roleOverride = null
         changeSettings(null)
         setupSaved = false
@@ -218,13 +221,13 @@ internal fun OpeningTemplatesDialog(
         changeSettings(null)
         previewId = null
     }
-    fun saveEditedSetup(id: UUID, role: UserRole?, settings: OpeningChatSettings?, greeting: OpeningTemplateGreeting?) {
+    fun saveEditedSetup(id: UUID, changes: OpeningTemplateChoices) {
         if (savingSetup) return
         savingSetup = true
         setupSaveFailed = false
         scope.launch {
             try {
-                saveSetup(id, role, settings, greeting)
+                saveSetup(id, changes.roleOverride, changes.settings, changes.opening, changes.replyRoundOrder)
                 setupSaved = true
                 closeSetup()
             } catch (failure: Exception) {
@@ -289,6 +292,7 @@ internal fun OpeningTemplatesDialog(
             error = if (editingSetup) labels.setupSaveError.takeIf { setupSaveFailed } else launchError,
             load = details,
             groupOpeningLabels = groupOpeningLabels,
+            roundOrderLabels = roundOrderLabels,
             roleLabels = roleLabels,
             savedRoles = savedRoles,
             roleOverride = roleOverride,
@@ -298,9 +302,11 @@ internal fun OpeningTemplatesDialog(
             editSettings = editSettings,
             openingOverride = openingOverride,
             applyOpening = { openingOverride = it },
+            roundOrderOverride = roundOrderOverride,
+            applyRoundOrder = { roundOrderOverride = it?.let(::ArrayList) },
             start = { choices -> startTemplate(template, choices) },
             chooseModel = { choices -> modelPrompt = OpeningTemplateModelPrompt(template, unavailable = false, choices = choices) },
-            save = if (editingSetup) { role, settings, greeting -> saveEditedSetup(template.id, role, settings, greeting) } else null,
+            save = if (editingSetup) { changes -> saveEditedSetup(template.id, changes) } else null,
             close = ::closeSetup,
         )
         return
@@ -453,8 +459,9 @@ private fun OpeningTemplatePreview(
     profiles: ConnectionProfiles,
     busy: Boolean,
     error: String?,
-    load: suspend (UUID, UserRole?) -> OpeningTemplateDetails,
+    load: suspend (UUID, UserRole?, List<String>?) -> OpeningTemplateDetails,
     groupOpeningLabels: GroupOpeningLabels,
+    roundOrderLabels: ReplyRoundLabels,
     roleLabels: UserRoleLabels,
     savedRoles: List<UserRole>,
     roleOverride: UserRole?,
@@ -464,16 +471,18 @@ private fun OpeningTemplatePreview(
     editSettings: @Composable (OpeningSettingsEdit) -> Unit,
     openingOverride: OpeningTemplateGreeting?,
     applyOpening: (OpeningTemplateGreeting) -> Unit,
+    roundOrderOverride: List<String>?,
+    applyRoundOrder: (List<String>?) -> Unit,
     start: (OpeningTemplateChoices) -> Unit,
     chooseModel: (OpeningTemplateChoices) -> Unit,
-    save: ((UserRole?, OpeningChatSettings?, OpeningTemplateGreeting?) -> Unit)?,
+    save: ((OpeningTemplateChoices) -> Unit)?,
     close: () -> Unit,
 ) {
     val editing = save != null
-    val result by key(template.id, roleOverride) {
+    val result by key(template.id, roleOverride, roundOrderOverride) {
         produceState<Result<OpeningTemplateDetails>?>(null) {
             value = try {
-                Result.success(load(template.id, roleOverride))
+                Result.success(load(template.id, roleOverride, roundOrderOverride))
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
                 Result.failure(failure)
@@ -483,13 +492,36 @@ private fun OpeningTemplatePreview(
     val info = result?.getOrNull()
     var startAttempted by remember(template.id) { mutableStateOf(false) }
     var choosingOpening by rememberSaveable(template.id.toString()) { mutableStateOf(false) }
+    var choosingRoundOrder by rememberSaveable(template.id.toString()) { mutableStateOf(false) }
     val openings = info?.openings.orEmpty()
     val opening = openingOverride ?: info?.defaultOpening
     val selection = opening?.selection
     val openingSpeaker = openings.firstOrNull { speaker -> speaker.openings.any { it.selection == selection } }
     val selectedOpening = selection.takeIf { openingSpeaker != null }
-    val choices = OpeningTemplateChoices(opening = openingOverride, roleOverride = roleOverride, settings = settingsOverride)
+    val choices = OpeningTemplateChoices(
+        opening = openingOverride,
+        roleOverride = roleOverride,
+        settings = settingsOverride,
+        replyRoundOrder = roundOrderOverride,
+    )
     val changedGreeting = openingOverride?.takeUnless { it == info?.defaultOpening }
+    val currentOrder = roundOrderOverride ?: info?.replyRoundOrder.orEmpty()
+    if (choosingRoundOrder && info != null && info.roundSpeakers.size > 1) {
+        ReplyRoundDialog(
+            speakers = info.roundSpeakers,
+            initialOrder = currentOrder,
+            canStart = true,
+            busy = busy,
+            error = null,
+            labels = roundOrderLabels,
+            onDismiss = { choosingRoundOrder = false },
+            onSave = {
+                applyRoundOrder(it.takeUnless { order -> order == info.replyRoundOrder })
+                choosingRoundOrder = false
+            },
+        )
+        return
+    }
     if (choosingOpening && openings.isNotEmpty()) {
         GroupOpeningDialog(
             initial = selectedOpening,
@@ -530,6 +562,17 @@ private fun OpeningTemplatePreview(
                     }
                     if (info.characters.isEmpty()) Text(labels.freeChat)
                     else TemplateDetail(labels.characters, info.characters)
+                    if (info.roundSpeakers.size > 1) {
+                        val names = info.roundSpeakers.associate { it.key to it.displayName }
+                        val order = currentOrder.mapNotNull(names::get).joinToString(" → ")
+                        TextButton(
+                            onClick = { choosingRoundOrder = true },
+                            enabled = !busy,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text(listOfNotNull(roundOrderLabels.title, order.takeIf(String::isNotBlank)).joinToString(" · "))
+                        }
+                    }
                     if (openings.isNotEmpty()) {
                         TextButton(onClick = { choosingOpening = true }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
                             val choice = when {
@@ -570,9 +613,9 @@ private fun OpeningTemplatePreview(
         },
         confirmButton = {
             if (save != null) Button(
-                onClick = { save(roleOverride, settingsOverride, changedGreeting) },
-                enabled = !busy && info != null &&
-                    (roleOverride != null || changedGreeting != null || settingsOverride?.let { it != info.settings } == true),
+                onClick = { save(choices.copy(opening = changedGreeting)) },
+                enabled = !busy && info != null && (roleOverride != null || changedGreeting != null ||
+                    roundOrderOverride != null || settingsOverride?.let { it != info.settings } == true),
                 modifier = Modifier.heightIn(min = 48.dp),
             ) { Text(labels.save) }
             else TextButton(

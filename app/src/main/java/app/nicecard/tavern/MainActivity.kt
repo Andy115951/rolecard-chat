@@ -2019,6 +2019,12 @@ private fun HomeScreen(
             removeError = stringResource(R.string.error_remove_opening_template),
         ),
         groupOpeningLabels = groupOpeningLabels(),
+        roundOrderLabels = conversationReplyRoundLabels(hasDraft = false, canKeepDraft = false).copy(
+            title = stringResource(R.string.group_speaking_order),
+            instructions = stringResource(R.string.template_speaking_order_hint),
+            save = stringResource(R.string.apply_opening_role),
+            removeSaved = stringResource(R.string.apply_opening_role),
+        ),
         roleLabels = openingRoleLabels(),
         savedRoles = state.savedUserRoles,
         busy = state.working,

@@ -26,7 +26,8 @@ data class OpeningTemplate(
         card: CharacterCard? = setup.originalCard?.let(CharacterCards::read),
     ): OpeningTemplateLaunch {
         val opening = choices.opening ?: defaultOpening
-        val prepared = setup.withOpeningSettings(choices.settings, defaultBook = null).withUserRole(choices.roleOverride)
+        val prepared = setup.withTemplateRoundOrder(choices.replyRoundOrder)
+            .withOpeningSettings(choices.settings, defaultBook = null).withUserRole(choices.roleOverride)
         if (card == null) return OpeningTemplateLaunch(prepared.withTemplateGroupOpening(opening?.selection))
         if (opening == null || !prepared.matchesSoloOpening(card, opening)) {
             return OpeningTemplateLaunch(prepared, chooseSoloOpening = true)
@@ -48,6 +49,7 @@ data class OpeningTemplateChoices(
     val opening: OpeningTemplateGreeting? = null,
     val roleOverride: UserRole? = null,
     val settings: OpeningChatSettings? = null,
+    val replyRoundOrder: List<String>? = null,
 )
 
 data class OpeningTemplateDetails(
@@ -57,7 +59,15 @@ data class OpeningTemplateDetails(
     val openings: List<GroupOpeningSpeaker>,
     val solo: Boolean,
     val defaultOpening: OpeningTemplateGreeting?,
+    val roundSpeakers: List<ReplyRoundSpeaker>,
+    val replyRoundOrder: List<String>,
 )
+
+private fun ChatBackup.withTemplateRoundOrder(order: List<String>?): ChatBackup {
+    if (order == null) return this
+    require(order == validReplyRoundOrder(order, savedReplyCharacterIds, originalCard != null))
+    return copy(replyRoundOrder = order.toList())
+}
 
 private fun ChatBackup.matchesSoloOpening(card: CharacterCard, opening: OpeningTemplateGreeting): Boolean {
     val selection = opening.selection ?: return true
@@ -114,11 +124,16 @@ class SavedOpeningTemplates(
 
     @Synchronized
     fun editSetup(
-        id: UUID, role: UserRole?, settings: OpeningChatSettings?, greeting: OpeningTemplateGreeting? = null,
+        id: UUID,
+        role: UserRole?,
+        settings: OpeningChatSettings?,
+        greeting: OpeningTemplateGreeting? = null,
+        replyRoundOrder: List<String>? = null,
     ) {
         val target = existingPath(id)
         val current = open(target).use(::readOpeningTemplate)
-        val setup = current.setup.withUserRole(role).withOpeningSettings(settings, defaultBook = null)
+        val setup = current.setup.withTemplateRoundOrder(replyRoundOrder)
+            .withUserRole(role).withOpeningSettings(settings, defaultBook = null)
         val model = if (settings == null) current.modelOverride else settings.modelOverride
         val opening = greeting ?: current.defaultOpening
         replace(target, OpeningTemplate(setup, model, opening))
@@ -126,22 +141,30 @@ class SavedOpeningTemplates(
 
     fun read(id: UUID): OpeningTemplate = open(existingPath(id)).use(::readOpeningTemplate)
 
-    fun details(id: UUID, roleOverride: UserRole? = null): OpeningTemplateDetails {
+    fun details(
+        id: UUID,
+        roleOverride: UserRole? = null,
+        replyRoundOrder: List<String>? = null,
+    ): OpeningTemplateDetails {
         val template = read(id)
         val setup = template.setup
         val card = setup.originalCard?.let(CharacterCards::read)
         val characterIds = setup.savedReplyCharacterIds + listOfNotNull(setup.preferredReplyCharacterId)
         val snapshots = characterIds.map { ReplyCharacterCard.from(setup.replyCharacterCards.getValue(it)) }
         val speakers = replyRoundOptions(card, snapshots)
-        val round = chooseReplyRound(speakers, setup.replyRoundOrder).orEmpty()
+        val roundSpeakers = replyRoundOptions(card, snapshots.filter { it.id in setup.savedReplyCharacterIds })
+        val round = chooseReplyRound(roundSpeakers, setup.replyRoundOrder).orEmpty()
         val names = (round + speakers).distinctBy(ReplyRoundSpeaker::key).map(ReplyRoundSpeaker::displayName)
+        val previewSetup = setup.withTemplateRoundOrder(replyRoundOrder).withUserRole(roleOverride)
         return OpeningTemplateDetails(
             characters = names,
             playerRole = UserRole(setup.userName, setup.userPersona),
             settings = OpeningChatSettings(template.modelOverride, setup.generationSettings, setup.openingWorldBooks(null)),
-            openings = setup.withUserRole(roleOverride).templateOpenings(card, snapshots),
+            openings = previewSetup.templateOpenings(card, snapshots),
             solo = card != null,
             defaultOpening = template.defaultOpening,
+            roundSpeakers = roundSpeakers,
+            replyRoundOrder = round.map(ReplyRoundSpeaker::key),
         )
     }
 

@@ -721,6 +721,7 @@
     <string name="new_group_chat">New group chat</string>
     <string name="new_group_instructions">Choose at least two characters.</string>
     <string name="group_speaking_order">Speaking order</string>
+    <string name="template_speaking_order_hint">Choose at least two speakers for group rounds. Your other characters stay available.</string>
     <string name="group_speaking_order_hint">The first character replies by default. Group rounds follow this order.</string>
     <string name="new_group_default_speaker">Default speaker · %1$s</string>
     <string name="group_opening_selected">Opening · %1$s</string>

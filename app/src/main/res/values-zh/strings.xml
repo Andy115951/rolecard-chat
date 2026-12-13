@@ -717,6 +717,7 @@
     <string name="new_group_chat">新建群聊</string>
     <string name="new_group_instructions">请选择至少两位角色。</string>
     <string name="group_speaking_order">发言顺序</string>
+    <string name="template_speaking_order_hint">至少选择两位角色参与轮流发言。其他角色也会留在会话里。</string>
     <string name="group_speaking_order_hint">排在第一位的角色默认发言。群聊按此顺序轮流回复。</string>
     <string name="new_group_default_speaker">默认发言 · %1$s</string>
     <string name="group_opening_selected">开场白 · %1$s</string>

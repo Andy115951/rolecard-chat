@@ -225,7 +225,14 @@ class SavedOpeningTemplatesTest {
         assertEquals("fixture-model", roleOnly.modelOverride)
         assertEquals(harbor.name, roleOnly.setup.worldInfo?.name)
 
-        store.editSetup(id, null, settings)
+        val newOrder = listOf(navigator.id, keeper.id)
+        assertEquals(listOf(keeper.id, navigator.id), store.details(id).replyRoundOrder)
+        val singleChat = roleOnly.launchSetup(OpeningTemplateChoices(replyRoundOrder = newOrder)).setup
+        assertEquals(newOrder, singleChat.replyRoundOrder)
+        assertEquals(keeper.id, singleChat.preferredReplyCharacterId)
+        assertEquals(initial.replyRoundOrder, store.read(id).setup.replyRoundOrder)
+
+        store.editSetup(id, null, settings, replyRoundOrder = newOrder)
         val reopened = SavedOpeningTemplates(root.resolve("opening-templates")) { listOf(batch) }
         assertEquals(listOf(OpeningTemplateSummary(id, "Fictional voyage")), reopened.list())
         assertEquals(narrator, reopened.details(id).playerRole)
@@ -235,8 +242,13 @@ class SavedOpeningTemplatesTest {
         assertEquals(generation, edited.setup.generationSettings)
         assertEquals(initial.savedReplyCharacterIds, edited.setup.savedReplyCharacterIds)
         assertEquals(initial.preferredReplyCharacterId, edited.setup.preferredReplyCharacterId)
-        assertEquals(initial.replyRoundOrder, edited.setup.replyRoundOrder)
+        assertEquals(newOrder, edited.setup.replyRoundOrder)
+        assertEquals(newOrder, edited.launchSetup(OpeningTemplateChoices()).setup.replyRoundOrder)
         assertEquals(initial.replyInstructions, edited.setup.replyInstructions)
+        val withoutOrder = edited.launchSetup(OpeningTemplateChoices(replyRoundOrder = emptyList())).setup
+        assertTrue(withoutOrder.replyRoundOrder.isEmpty())
+        assertEquals(initial.savedReplyCharacterIds, withoutOrder.savedReplyCharacterIds)
+        assertEquals(newOrder, reopened.read(id).setup.replyRoundOrder)
         assertTrue(Files.notExists(root.resolve("opening-templates/$id.template")))
     }
 

@@ -344,6 +344,8 @@ For a single-character template, choose a greeting or **I’ll write the first m
 
 Use **Edit setup** from the template’s menu to update its saved role, world books, generation settings, or model. Choose **Save** to use the changes the next time you start a chat with that template.
 
+Use **Speaking order** in **View setup** to pick or reorder the speakers for the new chat’s group rounds. To reuse that order in future chats, make the change in **Edit setup** and save. Clearing the order removes the group-round shortcut. The full cast and default speaker are still available.
+
 To replace the whole template with a chat’s setup, open **Save as opening template → Update an existing template** from that chat. Select the template and confirm **Replace setup**.
 
 ### Reading settings
