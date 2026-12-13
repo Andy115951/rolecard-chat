@@ -41,13 +41,26 @@ fun <T> conversationSearchCandidates(
     .filter { if (archivedOnly) isArchived(it) else searching || !isArchived(it) }
     .sortedWith(compareBy<T>(isArchived).thenByDescending(isPinned))
 
-suspend fun findChatMessages(messages: List<String>, query: String): List<ChatMessageMatch> {
+data class SearchableChatMessage(val content: String, val speaker: String = "", val bookmarked: Boolean = false)
+
+suspend fun findChatMessages(
+    messages: List<SearchableChatMessage>,
+    query: String,
+    bookmarkedOnly: Boolean = false,
+    bySpeaker: Boolean = false,
+): List<ChatMessageMatch> {
     val term = query.trim()
     if (term.isEmpty()) return emptyList()
     val context = currentCoroutineContext()
     return messages.indices.reversed().mapNotNull { index ->
         context.ensureActive()
-        matchChatMessage(index, messages[index], term)
+        val message = messages[index]
+        when {
+            bookmarkedOnly && !message.bookmarked -> null
+            !bySpeaker -> matchChatMessage(index, message.content, term)
+            message.speaker.contains(term, ignoreCase = true) -> bookmarkPreview(index, message.content.trim())
+            else -> null
+        }
     }
 }
 

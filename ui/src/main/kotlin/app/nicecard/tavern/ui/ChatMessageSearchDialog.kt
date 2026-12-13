@@ -40,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -49,6 +48,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,6 +64,7 @@ import app.nicecard.tavern.ConversationMessageHit
 import app.nicecard.tavern.ConversationSearchScope
 import app.nicecard.tavern.MAX_MEMORY_SOURCE_LENGTH
 import app.nicecard.tavern.MessageSearchMatch
+import app.nicecard.tavern.SearchableChatMessage
 import app.nicecard.tavern.findBookmarkedMessages
 import app.nicecard.tavern.findChatMessages
 import app.nicecard.tavern.memoryDraftSourceLength
@@ -75,7 +76,10 @@ import kotlinx.coroutines.withContext
 data class ChatMessageSearchLabels(
     val title: String,
     val field: String,
+    val speakerField: String,
+    val bySpeaker: String,
     val bookmarkedOnly: String,
+    val picture: String,
     val clear: String,
     val noMatches: String,
     val newestMatch: String,
@@ -105,11 +109,24 @@ internal fun RegisterChatFindShortcut(shortcut: ChatFindShortcut, enabled: Boole
 
 @Composable
 internal fun rememberChatMessageMatches(messages: List<String>, query: String): List<ChatMessageMatch>? {
+    if (query.isBlank()) return emptyList()
+    val searchable = remember(messages) { messages.map { SearchableChatMessage(it) } }
+    return rememberChatMessageMatches(searchable, query, bookmarkedOnly = false, bySpeaker = false)
+}
+
+@Composable
+internal fun rememberChatMessageMatches(
+    messages: List<SearchableChatMessage>,
+    query: String,
+    bookmarkedOnly: Boolean,
+    bySpeaker: Boolean,
+): List<ChatMessageMatch>? {
     val term = query.trim()
     if (term.isEmpty()) return emptyList()
-    return key(term, messages) {
+    val request = remember(term, messages, bookmarkedOnly, bySpeaker) { Any() }
+    return key(request) {
         val matches by produceState<List<ChatMessageMatch>?>(null) {
-            value = withContext(Dispatchers.Default) { findChatMessages(messages, term) }
+            value = withContext(Dispatchers.Default) { findChatMessages(messages, term, bookmarkedOnly, bySpeaker) }
         }
         matches
     }
@@ -124,13 +141,15 @@ fun ChatMessageSearchDialog(
     changeQuery: (String) -> Unit,
     bookmarkedOnly: Boolean,
     changeBookmarkFilter: (Boolean) -> Unit,
+    bySpeaker: Boolean,
+    changeSpeakerFilter: (Boolean) -> Unit,
     close: () -> Unit,
     select: (Int) -> Unit,
     viewport: Modifier = Modifier,
     properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
 ) {
     val newest = matches?.firstOrNull()
-    var openWhenReady by remember(query, bookmarkedOnly) { mutableStateOf(false) }
+    var openWhenReady by remember(query, bookmarkedOnly, bySpeaker) { mutableStateOf(false) }
     fun openNewestMatch() {
         if (query.isBlank()) return
         if (newest != null) select(newest.messageIndex)
@@ -147,21 +166,6 @@ fun ChatMessageSearchDialog(
     Dialog(onDismissRequest = close, properties = properties) {
         BoxWithConstraints(viewport, contentAlignment = Alignment.Center) {
             val compact = maxHeight < 300.dp
-            val inlineFilter = maxWidth >= 480.dp && LocalDensity.current.fontScale <= 1.3f
-            val searchField: @Composable (Modifier) -> Unit = { modifier ->
-                ConversationSearchField(
-                    query, changeQuery, labels.field, labels.clear, modifier.focusRequester(focus),
-                    onSearch = ::openNewestMatch,
-                )
-            }
-            val bookmarkFilter: @Composable () -> Unit = {
-                FilterChip(
-                    selected = bookmarkedOnly,
-                    onClick = { changeBookmarkFilter(!bookmarkedOnly) },
-                    label = { Text(labels.bookmarkedOnly) },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                )
-            }
             Surface(
                 Modifier.widthIn(max = 480.dp).fillMaxWidth(0.92f)
                     .semantics { paneTitle = labels.title },
@@ -180,18 +184,24 @@ fun ChatMessageSearchDialog(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         item(key = "query") {
-                            if (inlineFilter) {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    searchField(Modifier.weight(1f))
-                                    bookmarkFilter()
-                                }
-                            } else {
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    searchField(Modifier)
-                                    bookmarkFilter()
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                ConversationSearchField(
+                                    query, changeQuery, if (bySpeaker) labels.speakerField else labels.field,
+                                    labels.clear, Modifier.focusRequester(focus), onSearch = ::openNewestMatch,
+                                )
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(
+                                        selected = bySpeaker,
+                                        onClick = { changeSpeakerFilter(!bySpeaker) },
+                                        label = { Text(labels.bySpeaker) },
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                    )
+                                    FilterChip(
+                                        selected = bookmarkedOnly,
+                                        onClick = { changeBookmarkFilter(!bookmarkedOnly) },
+                                        label = { Text(labels.bookmarkedOnly) },
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                    )
                                 }
                             }
                             LaunchedEffect(Unit) {
@@ -210,7 +220,8 @@ fun ChatMessageSearchDialog(
                             }
                             else -> items(matches, key = { it.messageIndex }) { match ->
                                 MessageLocationItem(speaker(match.messageIndex), { select(match.messageIndex) }) {
-                                    MessageSearchExcerpt(match, maxLines = 3)
+                                    if (bySpeaker && match.before.isBlank()) Text(labels.picture)
+                                    else MessageSearchExcerpt(match, maxLines = 3)
                                 }
                             }
                         }
@@ -231,6 +242,7 @@ fun ChatMessageSearchDialog(
 
 internal data class ChatSearchNavigationLabels(
     val edit: String,
+    val bySpeaker: String,
     val bookmarkedOnly: String,
     val older: String,
     val newer: String,
@@ -244,6 +256,7 @@ internal data class ReadingPositionAction(val label: String, val restore: () -> 
 internal fun ChatSearchNavigation(
     query: String,
     bookmarkedOnly: Boolean,
+    bySpeaker: Boolean,
     matches: List<ChatMessageMatch>?,
     selectedPosition: Int,
     canJumpToLatest: Boolean,
@@ -257,6 +270,8 @@ internal fun ChatSearchNavigation(
 ) {
     val older = matches?.getOrNull(selectedPosition + 1)
     val newer = matches?.getOrNull(selectedPosition - 1)
+    val scopeLabel = listOfNotNull(labels.bySpeaker.takeIf { bySpeaker }, labels.bookmarkedOnly.takeIf { bookmarkedOnly })
+        .joinToString(" · ")
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
         Row(
             Modifier.fillMaxWidth(),
@@ -265,13 +280,16 @@ internal fun ChatSearchNavigation(
             TextButton(
                 onClick = edit,
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                    .semantics { contentDescription = labels.edit },
+                    .semantics {
+                        contentDescription = labels.edit
+                        if (scopeLabel.isNotEmpty()) stateDescription = scopeLabel
+                    },
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
             ) {
                 Column {
                     Text(query, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (bookmarkedOnly) Text(
-                        labels.bookmarkedOnly,
+                    if (scopeLabel.isNotEmpty()) Text(
+                        scopeLabel,
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

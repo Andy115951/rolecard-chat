@@ -2289,7 +2289,10 @@ private fun Avatar(name: String, file: File?) {
 private fun chatMessageSearchLabels() = ChatMessageSearchLabels(
     title = stringResource(R.string.find_in_chat),
     field = stringResource(R.string.search_messages),
+    speakerField = stringResource(R.string.search_speaker_name),
+    bySpeaker = stringResource(R.string.search_by_speaker),
     bookmarkedOnly = stringResource(R.string.search_bookmarks_only),
+    picture = stringResource(R.string.bookmarked_picture_message),
     clear = stringResource(R.string.clear_search),
     noMatches = stringResource(R.string.no_matching_messages),
     newestMatch = stringResource(R.string.jump_to_newest_match),
@@ -2299,6 +2302,7 @@ private fun chatMessageSearchLabels() = ChatMessageSearchLabels(
 @Composable
 private fun chatSearchNavigationLabels() = ChatSearchNavigationLabels(
     edit = stringResource(R.string.edit_chat_search),
+    bySpeaker = stringResource(R.string.search_by_speaker),
     bookmarkedOnly = stringResource(R.string.search_bookmarks_only),
     older = stringResource(R.string.older_search_match),
     newer = stringResource(R.string.newer_search_match),
@@ -2460,6 +2464,8 @@ private fun ConversationScreen(
     var activeSearch by rememberSaveable(chat.conversation.id) { mutableStateOf("") }
     var activeSearchBookmarkedOnly by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var searchBookmarkedOnly by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var activeSearchBySpeaker by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var searchBySpeaker by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var lookupStartedAtLatest by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var browsingReadingLocations by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var readingBeforeLookup by rememberSaveable(chat.conversation.id) { mutableStateOf<String?>(null) }
@@ -2489,6 +2495,7 @@ private fun ConversationScreen(
             }?.encode()
             activeSearch = term.orEmpty()
             activeSearchBookmarkedOnly = opening.bookmarkedOnly
+            activeSearchBySpeaker = false
             browsingReadingLocations = opening.temporary && term == null
             lookupStartedAtLatest = opening.temporary && readingBeforeLookup == null
             highlightedMessageId = messageId
@@ -2568,6 +2575,7 @@ private fun ConversationScreen(
         browsingReadingLocations = false
         activeSearch = ""
         activeSearchBookmarkedOnly = false
+        activeSearchBySpeaker = false
         lookupStartedAtLatest = false
         highlightedMessageId = null
         readingBeforeLookup = null
@@ -2613,6 +2621,7 @@ private fun ConversationScreen(
         browsingReadingLocations = true
         activeSearch = ""
         activeSearchBookmarkedOnly = false
+        activeSearchBySpeaker = false
         revealMessage(index, term)
     }
     val readingLocationActions = returnToReading?.takeIf { browsingReadingLocations && activeSearch.isEmpty() }?.let { action ->
@@ -2623,6 +2632,7 @@ private fun ConversationScreen(
     }
     fun openChatSearch() {
         searchBookmarkedOnly = activeSearchBookmarkedOnly
+        searchBySpeaker = activeSearchBySpeaker
         if (activeSearch.isNotEmpty()) searchQuery = activeSearch
         else if (!browsingReadingLocations || returnToReading == null) rememberLookupOrigin()
         focus.clearFocus()
@@ -2630,14 +2640,19 @@ private fun ConversationScreen(
     }
     val canFindMessages = chat.messages.isNotEmpty() && !state.working && !state.committingMessage
     RegisterChatFindShortcut(findShortcut, enabled = canFindMessages && !searching, open = ::openChatSearch)
+    val assistant = chat.card?.name ?: stringResource(R.string.assistant)
+    val user = chat.conversation.userName.ifBlank { stringResource(R.string.you) }
     val searchTerm = if (searching) searchQuery else activeSearch
-    val searchableMessages = if (searchTerm.isNotBlank()) {
-        val bookmarkedOnly = if (searching) searchBookmarkedOnly else activeSearchBookmarkedOnly
-        remember(chat.messages, bookmarkedOnly) {
-            chat.messages.map { if (!bookmarkedOnly || it.bookmarked) it.content else "" }
+    val searchableMessages = if (searchTerm.isNotBlank()) remember(chat.messages, user, assistant) {
+        chat.messages.map { message ->
+            SearchableChatMessage(message.content, message.speakerName ?: if (message.role == "user") user else assistant, message.bookmarked)
         }
     } else emptyList()
-    val searchMatches = rememberChatMessageMatches(searchableMessages, searchTerm)
+    val searchMatches = rememberChatMessageMatches(
+        searchableMessages, searchTerm,
+        bookmarkedOnly = if (searching) searchBookmarkedOnly else activeSearchBookmarkedOnly,
+        bySpeaker = if (searching) searchBySpeaker else activeSearchBySpeaker,
+    )
     val turns = remember(chat.messages) { chat.messages.map(Message::toTurn) }
     val previewActions = chatPreviewActions(turns, state.draft, state.draftImages)
     val reviewableActions = previewActions.filterNot(state::needsSpeakerChoice)
@@ -2675,8 +2690,6 @@ private fun ConversationScreen(
         tavern.send(SendAction.Next)
     }) else null
     val title = conversationTitle(chat.conversation)
-    val assistant = chat.card?.name ?: stringResource(R.string.assistant)
-    val user = chat.conversation.userName.ifBlank { stringResource(R.string.you) }
     val messageLabels = MessageLabels(
         stringResource(R.string.message_actions),
         stringResource(R.string.copy_message),
@@ -2786,6 +2799,7 @@ private fun ConversationScreen(
             ChatSearchNavigation(
                 query = activeSearch,
                 bookmarkedOnly = activeSearchBookmarkedOnly,
+                bySpeaker = activeSearchBySpeaker,
                 matches = searchMatches.takeUnless { searching },
                 selectedPosition = selectedPosition,
                 canJumpToLatest = messageList.canScrollBackward,
@@ -2799,7 +2813,7 @@ private fun ConversationScreen(
                     scope.launch { messageList.scrollToItem(0) }
                 },
                 close = ::closeChatSearch,
-                select = { index -> revealMessage(index, activeSearch) },
+                select = { index -> revealMessage(index, activeSearch.takeUnless { activeSearchBySpeaker }) },
             )
         }
         ChatHistory(
@@ -3406,20 +3420,20 @@ private fun ConversationScreen(
         viewport = Modifier.windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         matches = searchMatches,
-        speaker = { index ->
-            val message = chat.messages[index]
-            message.speakerName ?: if (message.role == "user") user else assistant
-        },
+        speaker = { index -> searchableMessages[index].speaker },
         query = searchQuery,
         changeQuery = { searchQuery = it },
         bookmarkedOnly = searchBookmarkedOnly,
         changeBookmarkFilter = { searchBookmarkedOnly = it },
+        bySpeaker = searchBySpeaker,
+        changeSpeakerFilter = { searchBySpeaker = it },
         close = { searching = false },
         select = { index ->
             activeSearch = searchQuery.trim()
             activeSearchBookmarkedOnly = searchBookmarkedOnly
+            activeSearchBySpeaker = searchBySpeaker
             searching = false
-            revealMessage(index, activeSearch)
+            revealMessage(index, activeSearch.takeUnless { activeSearchBySpeaker })
         },
     )
     val comparison = branches.firstOrNull { it.chat.id == compareBranchId }

@@ -100,6 +100,7 @@ import app.nicecard.tavern.ReplySpeech
 import app.nicecard.tavern.SpeechIssue
 import app.nicecard.tavern.ChatPreviewAction
 import app.nicecard.tavern.ChatReadingPosition
+import app.nicecard.tavern.SearchableChatMessage
 import app.nicecard.tavern.ChatTurn
 import app.nicecard.tavern.versionsAt
 import app.nicecard.tavern.canUseForChapterRecap
@@ -2117,6 +2118,8 @@ private fun ColumnScope.ChatPane(
     var activeSearch by remember(active.summary.id) { mutableStateOf("") }
     var activeSearchBookmarkedOnly by remember(active.summary.id) { mutableStateOf(false) }
     var searchBookmarkedOnly by remember(active.summary.id) { mutableStateOf(false) }
+    var activeSearchBySpeaker by remember(active.summary.id) { mutableStateOf(false) }
+    var searchBySpeaker by remember(active.summary.id) { mutableStateOf(false) }
     var lookupStartedAtLatest by remember(active.summary.id) { mutableStateOf(false) }
     var browsingReadingLocations by remember(active.summary.id) { mutableStateOf(false) }
     var readingBeforeLookup by remember(active.summary.id) { mutableStateOf<Pair<ChatReadingPosition, ChatTurn>?>(null) }
@@ -2144,6 +2147,7 @@ private fun ColumnScope.ChatPane(
             }
             activeSearch = term.orEmpty()
             activeSearchBookmarkedOnly = opening.bookmarkedOnly
+            activeSearchBySpeaker = false
             browsingReadingLocations = opening.temporary && term == null
             lookupStartedAtLatest = opening.temporary && readingBeforeLookup == null
             highlightedMessage = index
@@ -2217,6 +2221,7 @@ private fun ColumnScope.ChatPane(
         browsingReadingLocations = false
         activeSearch = ""
         activeSearchBookmarkedOnly = false
+        activeSearchBySpeaker = false
         lookupStartedAtLatest = false
         highlightedMessage = null
         readingBeforeLookup = null
@@ -2267,6 +2272,7 @@ private fun ColumnScope.ChatPane(
         browsingReadingLocations = true
         activeSearch = ""
         activeSearchBookmarkedOnly = false
+        activeSearchBySpeaker = false
         revealMessage(index, term)
     }
     val readingLocationActions = returnToReading?.takeIf { browsingReadingLocations && activeSearch.isEmpty() }?.let { action ->
@@ -2277,6 +2283,7 @@ private fun ColumnScope.ChatPane(
     }
     fun openChatSearch() {
         searchBookmarkedOnly = activeSearchBookmarkedOnly
+        searchBySpeaker = activeSearchBySpeaker
         if (activeSearch.isNotEmpty()) searchQuery = activeSearch
         else if (!browsingReadingLocations || returnToReading == null) rememberLookupOrigin()
         focus.clearFocus()
@@ -2284,16 +2291,19 @@ private fun ColumnScope.ChatPane(
     }
     val canFindMessages = turns.isNotEmpty() && !state.busy && !state.committingMessage
     RegisterChatFindShortcut(findShortcut, enabled = canFindMessages && !state.configuring && !searching, open = ::openChatSearch)
-    val searchTerm = if (searching) searchQuery else activeSearch
-    val searchableMessages = if (searchTerm.isNotBlank()) {
-        val bookmarkedOnly = if (searching) searchBookmarkedOnly else activeSearchBookmarkedOnly
-        remember(turns, bookmarkedOnly) {
-            turns.map { if (!bookmarkedOnly || it.bookmarked) it.content else "" }
-        }
-    } else emptyList()
-    val searchMatches = rememberChatMessageMatches(searchableMessages, searchTerm)
     val assistant = active.card?.name ?: tr("Assistant", "助手")
     val user = active.backup.userName.ifBlank { tr("You", "你") }
+    val searchTerm = if (searching) searchQuery else activeSearch
+    val searchableMessages = if (searchTerm.isNotBlank()) remember(turns, user, assistant) {
+        turns.map { message ->
+            SearchableChatMessage(message.content, message.speakerName ?: if (message.role == "user") user else assistant, message.bookmarked)
+        }
+    } else emptyList()
+    val searchMatches = rememberChatMessageMatches(
+        searchableMessages, searchTerm,
+        bookmarkedOnly = if (searching) searchBookmarkedOnly else activeSearchBookmarkedOnly,
+        bySpeaker = if (searching) searchBySpeaker else activeSearchBySpeaker,
+    )
     val messageLabels = MessageLabels(
         tr("Message actions", "消息操作"),
         tr("Copy message", "复制消息"),
@@ -2444,12 +2454,14 @@ private fun ColumnScope.ChatPane(
         ChatSearchNavigation(
             query = activeSearch,
             bookmarkedOnly = activeSearchBookmarkedOnly,
+            bySpeaker = activeSearchBySpeaker,
             matches = searchMatches.takeUnless { searching },
             selectedPosition = selectedPosition,
             canJumpToLatest = messageList.canScrollBackward,
             showJumpToLatest = !lookupStartedAtLatest,
             readingPositionAction = returnToReading,
             labels = ChatSearchNavigationLabels(
+                bySpeaker = tr("By speaker", "按发言人"),
                 bookmarkedOnly = tr("Bookmarks only", "仅搜收藏"),
                 edit = tr("Edit chat search", "修改搜索"),
                 older = tr("Older match", "较早的匹配"),
@@ -2464,7 +2476,7 @@ private fun ColumnScope.ChatPane(
                 scope.launch { messageList.scrollToItem(0) }
             },
             close = ::closeChatSearch,
-            select = { index -> revealMessage(index, activeSearch) },
+            select = { index -> revealMessage(index, activeSearch.takeUnless { activeSearchBySpeaker }) },
         )
     }
     ChatHistory(
@@ -3089,26 +3101,29 @@ private fun ColumnScope.ChatPane(
             title = tr("Find in chat", "查找消息"),
             bookmarkedOnly = tr("Bookmarks only", "仅搜收藏"),
             field = tr("Search messages", "关键词"),
+            speakerField = tr("Speaker name", "发言人名称"),
+            bySpeaker = tr("By speaker", "按发言人"),
+            picture = tr("Picture message", "图片消息"),
             clear = tr("Clear", "清除"),
             noMatches = tr("No messages match. Try another word or phrase.", "没有匹配的消息。试试其他词句。"),
             newestMatch = tr("Jump to newest match", "跳到最新匹配"),
             close = tr("Close", "关闭"),
         ),
         matches = searchMatches,
-        speaker = { index ->
-            val turn = turns[index]
-            turn.speakerName ?: if (turn.role == "user") user else assistant
-        },
+        speaker = { index -> searchableMessages[index].speaker },
         query = searchQuery,
         changeQuery = { searchQuery = it },
         bookmarkedOnly = searchBookmarkedOnly,
         changeBookmarkFilter = { searchBookmarkedOnly = it },
+        bySpeaker = searchBySpeaker,
+        changeSpeakerFilter = { searchBySpeaker = it },
         close = { searching = false },
         select = { index ->
             activeSearch = searchQuery.trim()
             activeSearchBookmarkedOnly = searchBookmarkedOnly
+            activeSearchBySpeaker = searchBySpeaker
             searching = false
-            revealMessage(index, activeSearch)
+            revealMessage(index, activeSearch.takeUnless { activeSearchBySpeaker })
         },
     )
     val comparison = branches.firstOrNull { it.chat.id == compareBranchId }
