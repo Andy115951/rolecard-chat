@@ -224,6 +224,7 @@ import app.nicecard.tavern.ui.ChatRequestPreviewDialog
 import app.nicecard.tavern.ui.ChatRequestPreviewLabels
 import app.nicecard.tavern.ui.RequestDraftEditor
 import app.nicecard.tavern.ui.RequestLoreExclusionLabels
+import app.nicecard.tavern.ui.RequestMessageSearchLabels
 import app.nicecard.tavern.ui.DeepSeekThinkingLabels
 import app.nicecard.tavern.ui.GenerationPresetControls
 import app.nicecard.tavern.ui.GenerationPresetLabels
@@ -3618,6 +3619,13 @@ private fun ColumnScope.ChatPane(
                     else -> role
                 }
             },
+            messageSearch = RequestMessageSearchLabels(
+                field = tr("Search request text", "搜索请求正文"),
+                clear = tr("Clear", "清除"),
+                noMatches = tr("No request messages match.", "本次请求中没有匹配的消息。"),
+                showFullMessage = tr("Show full message", "查看完整消息"),
+                showExcerpt = tr("Show excerpt", "查看命中片段"),
+            ),
             worldInfo = { count, expanded ->
                 if (expanded) tr("Hide included world info ($count)", "收起带入的世界书条目（$count）")
                 else tr("Show included world info ($count)", "查看带入的世界书条目（$count）")

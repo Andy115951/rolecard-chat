@@ -331,6 +331,10 @@
     <string name="request_preview_no_model">No model selected</string>
     <string name="preview_send_draft">Send draft</string>
     <string name="preview_keeps_draft">Your unsent draft stays in the composer.</string>
+    <string name="preview_search_request_text">Search request text</string>
+    <string name="preview_no_matching_request_messages">No request messages match.</string>
+    <string name="preview_show_full_message">Show full message</string>
+    <string name="preview_show_excerpt">Show excerpt</string>
     <string name="preview_unavailable">Couldn’t prepare this request preview.</string>
     <string name="preview_role_system">System</string>
     <string name="preview_role_user">User</string>

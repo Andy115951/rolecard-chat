@@ -329,6 +329,10 @@
     <string name="request_preview_no_model">尚未选择模型</string>
     <string name="preview_send_draft">发送草稿</string>
     <string name="preview_keeps_draft">未发送的草稿会留在输入框里。</string>
+    <string name="preview_search_request_text">搜索请求正文</string>
+    <string name="preview_no_matching_request_messages">本次请求中没有匹配的消息。</string>
+    <string name="preview_show_full_message">查看完整消息</string>
+    <string name="preview_show_excerpt">查看命中片段</string>
     <string name="preview_unavailable">无法准备此请求预览。</string>
     <string name="preview_role_system">系统</string>
     <string name="preview_role_user">用户</string>

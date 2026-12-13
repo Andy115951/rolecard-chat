@@ -34,8 +34,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,6 +45,7 @@ import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.ChatPreviewAction
 import app.nicecard.tavern.ChatImage
 import app.nicecard.tavern.ChatRequestPreview
+import app.nicecard.tavern.ChatTurn
 import app.nicecard.tavern.RequestPreviewSource
 import app.nicecard.tavern.LoreActivation
 import app.nicecard.tavern.LoreTrialEditTarget
@@ -56,6 +59,7 @@ internal data class ChatRequestPreviewLabels(
     val title: String,
     val action: @Composable (ChatPreviewAction) -> String,
     val role: @Composable (String) -> String,
+    val messageSearch: RequestMessageSearchLabels,
     val worldInfo: @Composable (count: Int, expanded: Boolean) -> String,
     val noWorldInfo: String,
     val skippedByLoreBudget: @Composable (Int) -> String,
@@ -77,6 +81,14 @@ internal data class ChatRequestPreviewLabels(
     val close: String,
     val send: String,
     val keepsDraft: String,
+)
+
+internal data class RequestMessageSearchLabels(
+    val field: String,
+    val clear: String,
+    val noMatches: String,
+    val showFullMessage: String,
+    val showExcerpt: String,
 )
 
 internal data class RequestLoreExclusionLabels(
@@ -124,6 +136,7 @@ internal fun <Chat> ChatRequestPreviewDialog(
     var skippedQuery by rememberSaveable(selected) { mutableStateOf("") }
     val skippedList = key(selected) { rememberLazyListState() }
     var editingDraft by rememberSaveable { mutableStateOf(false) }
+    var messageQuery by rememberSaveable { mutableStateOf("") }
     if (!visible) return
     val revision = remember(source) { Any() }
     val preview by key(selected, revision) {
@@ -175,6 +188,12 @@ internal fun <Chat> ChatRequestPreviewDialog(
         )
         return
     }
+    val term = messageQuery.trim()
+    val matches = if (term.isNotEmpty() && data != null) {
+        val messages = remember(data.messages) { data.messages.map(ChatTurn::content) }
+        rememberChatMessageMatches(messages, term)
+    } else null
+    val search = labels.messageSearch
     val keepsDraft = selected != ChatPreviewAction.Send && (source.draft.isNotBlank() || source.images.isNotEmpty())
     val closeButton: @Composable () -> Unit = {
         TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.close) }
@@ -185,6 +204,7 @@ internal fun <Chat> ChatRequestPreviewDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false),
         title = { Text(labels.title) },
         text = {
+            val focus = LocalFocusManager.current
             key(selected) {
                 LazyColumn(
                     Modifier.heightIn(max = 480.dp),
@@ -214,6 +234,43 @@ internal fun <Chat> ChatRequestPreviewDialog(
                         item {
                             if (preview == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                             else Text(labels.unavailable, color = MaterialTheme.colorScheme.error)
+                        }
+                        return@LazyColumn
+                    }
+                    item(key = "message-search") {
+                        ConversationSearchField(
+                            messageQuery,
+                            {
+                                messageQuery = it
+                                listState.requestScrollToItem(1)
+                            },
+                            search.field,
+                            search.clear,
+                            onSearch = { focus.clearFocus() },
+                        )
+                    }
+                    if (term.isNotEmpty()) {
+                        when {
+                            matches == null -> item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                            matches.isEmpty() -> item {
+                                Text(search.noMatches, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                            }
+                            else -> items(matches.asReversed(), key = { "match-${it.messageIndex}" }) { match ->
+                                val message = data.messages[match.messageIndex]
+                                var expanded by rememberSaveable(term, message.content) { mutableStateOf(false) }
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    PreparedRequestRole(labels.role(message.role))
+                                    if (!expanded) MessageSearchExcerpt(match, maxLines = 5)
+                                    TextButton(
+                                        onClick = {
+                                            focus.clearFocus()
+                                            expanded = !expanded
+                                        },
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                    ) { Text(if (expanded) search.showExcerpt else search.showFullMessage) }
+                                    if (expanded) PreparedRequestContent(message, imagePreview)
+                                }
+                            }
                         }
                         return@LazyColumn
                     }
@@ -288,14 +345,8 @@ internal fun <Chat> ChatRequestPreviewDialog(
                     }
                     items(data.messages) { message ->
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                labels.role(message.role), Modifier.semantics { heading() },
-                                style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
-                            )
-                            message.images.forEach { imagePreview(it) }
-                            if (message.content.isNotEmpty()) {
-                                SelectionContainer { Text(message.content, style = MaterialTheme.typography.bodyMedium) }
-                            }
+                            PreparedRequestRole(labels.role(message.role))
+                            PreparedRequestContent(message, imagePreview)
                         }
                     }
                 }
@@ -313,6 +364,22 @@ internal fun <Chat> ChatRequestPreviewDialog(
         },
         dismissButton = closeButton.takeIf { submit != null },
     )
+}
+
+@Composable
+private fun PreparedRequestRole(role: String) {
+    Text(
+        role, Modifier.semantics { heading() },
+        style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+    )
+}
+
+@Composable
+private fun PreparedRequestContent(message: ChatTurn, imagePreview: @Composable (ChatImage) -> Unit) {
+    message.images.forEach { imagePreview(it) }
+    if (message.content.isNotEmpty()) {
+        SelectionContainer { Text(message.content, style = MaterialTheme.typography.bodyMedium) }
+    }
 }
 
 @Composable

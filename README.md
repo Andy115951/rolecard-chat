@@ -308,6 +308,8 @@ Choose **Send options → Request preview** to see the messages prepared for the
 
 Use **Edit entry** in either world info list to open a specific entry in the current chat’s world books or its original character card. Saving returns to the updated preview, keeping the draft, selected action, and skipped-entry search.
 
+Use **Search request text** to find words in the system prompt, included history, or draft for the selected action. Results show highlighted excerpts in request order. Choose **Show full message** to read the original prepared text. Clearing the search returns to the full preview.
+
 The preview shows the model and service for the request. Choose the displayed model to switch among saved connections for this chat. The draft stays in place, and the preview refreshes before you send.
 
 For a draft, choose **Edit draft** in the preview. Saving returns to the updated request so you can review the text and world info matches before sending.

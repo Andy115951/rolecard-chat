@@ -180,6 +180,7 @@ import app.nicecard.tavern.ui.ChatRequestPreviewDialog
 import app.nicecard.tavern.ui.ChatRequestPreviewLabels
 import app.nicecard.tavern.ui.RequestDraftEditor
 import app.nicecard.tavern.ui.RequestLoreExclusionLabels
+import app.nicecard.tavern.ui.RequestMessageSearchLabels
 import app.nicecard.tavern.ui.DeepSeekThinkingLabels
 import app.nicecard.tavern.ui.GenerationPresetControls
 import app.nicecard.tavern.ui.GenerationPresetLabels
@@ -4004,6 +4005,13 @@ private fun ConversationScreen(
                     else -> role
                 }
             },
+            messageSearch = RequestMessageSearchLabels(
+                field = stringResource(R.string.preview_search_request_text),
+                clear = stringResource(R.string.clear_search),
+                noMatches = stringResource(R.string.preview_no_matching_request_messages),
+                showFullMessage = stringResource(R.string.preview_show_full_message),
+                showExcerpt = stringResource(R.string.preview_show_excerpt),
+            ),
             worldInfo = { count, expanded ->
                 stringResource(if (expanded) R.string.preview_hide_world_info else R.string.preview_world_info, count)
             },
