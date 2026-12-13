@@ -27,9 +27,10 @@ internal fun ConnectionActions(
     testing: Boolean,
     onTest: () -> Unit,
     onStopTest: () -> Unit,
-    onSave: () -> Unit,
+    onSave: (resumeAfterSave: Boolean) -> Unit,
     status: @Composable () -> Unit,
     dismiss: (@Composable () -> Unit)? = null,
+    saveOnlyLabel: String? = null,
 ) {
     val buttonPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -48,8 +49,14 @@ internal fun ConnectionActions(
             ) {
                 Text(testLabel)
             }
+            if (saveOnlyLabel != null) TextButton(
+                onClick = { onSave(false) },
+                enabled = enabled && !testing,
+                modifier = Modifier.heightIn(min = 48.dp),
+                contentPadding = buttonPadding,
+            ) { Text(saveOnlyLabel) }
             Button(
-                onClick = onSave,
+                onClick = { onSave(true) },
                 enabled = enabled && !testing,
                 modifier = Modifier.heightIn(min = 48.dp),
                 contentPadding = buttonPadding,

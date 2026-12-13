@@ -5405,8 +5405,8 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
         }
         selectedFirstProvider = true
     }
-    val save: () -> Unit = {
-        if (!state.working && !checking && validateModel()) tavern.saveConnection(address, model, apiKey, streamReplies)
+    fun save(resumeAfterSave: Boolean) {
+        if (!state.working && !checking && validateModel()) tavern.saveConnection(address, model, apiKey, streamReplies, resumeAfterSave)
     }
     val firstConnection = state.profiles.entries.isEmpty()
     val backFromForm: () -> Unit = {
@@ -5543,7 +5543,7 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                     resetValidation()
                 },
                 sendAfterSaving = state.pendingSend != null,
-                onDone = save,
+                onDone = { save(resumeAfterSave = true) },
                 reportedModelError = if (modelUnavailable) stringResource(R.string.connection_model_unavailable) else null,
                 keyPage = provider.keyPage?.takeIf { existingKey == null }?.let { url ->
                     ConnectionKeyPage(
@@ -5623,12 +5623,13 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
             }
             state.error?.let { InlineError(it) }
         }
+        val pending = state.pendingSend
         ConnectionActions(
             testLabel = stringResource(if (checking) R.string.stop_connection_test else R.string.test_connection),
             saveLabel = stringResource(when {
-                state.pendingSend?.round != null -> R.string.save_start_replies
-                state.pendingSend?.failedModel != null -> R.string.save_continue_reply
-                state.pendingSend != null -> R.string.save_send
+                pending?.round != null -> R.string.save_start_replies
+                pending?.action == SendAction.Send && pending.failedModel == null -> R.string.save_send
+                pending != null -> R.string.save_continue_reply
                 forChat -> R.string.save_chat_connection
                 else -> R.string.save
             }),
@@ -5641,7 +5642,8 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                 }
             },
             onStopTest = tavern::stopConnectionTest,
-            onSave = save,
+            onSave = ::save,
+            saveOnlyLabel = pending?.let { stringResource(R.string.connection_save_only) },
             status = {
                 ConnectionTestResult(
                     message = when {

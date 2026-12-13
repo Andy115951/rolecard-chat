@@ -3650,6 +3650,63 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun savingOnlyKeepsTheDraftAndLetsTheUserRetryAnUnansweredMessageLater() = runBlocking<Unit> {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val chat = store.create(ChatBackup(null, emptyList()))
+        val original = "Which fictional lantern is lit?"
+        val laterDraft = "Ask about the tide next."
+        val connections = TestConnections()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val tavern = DesktopTavern(scope, store, connections)
+                val address = server.url("/v1").toString()
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(chat.summary.id)).join()
+                tavern.draft(original)
+                tavern.send()
+                assertEquals(ReplyAction.Send, tavern.state.value.pending?.action)
+
+                tavern.saveConnection(address, "fictional-first", "", resumeAfterSave = false)
+                val saved = withTimeout(5_000) { tavern.state.first { !it.configuring && !it.busy } }
+                assertNull(saved.pending)
+                assertEquals(original, saved.draft)
+                assertTrue(store.open(chat.summary.id).backup.turns.isEmpty())
+                assertNull(server.takeRequest(150, TimeUnit.MILLISECONDS))
+
+                server.enqueue(MockResponse().setResponseCode(401))
+                tavern.send()
+                withTimeout(5_000) { tavern.state.first { it.replyChat == null && it.recoverableModelReply != null } }
+                assertNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+                tavern.draft(laterDraft)
+                tavern.repairChatConnection()
+                assertEquals(ReplyAction.Retry, tavern.state.value.pending?.action)
+
+                tavern.saveConnection(address, "fictional-repaired", "", resumeAfterSave = false)
+                val repaired = withTimeout(5_000) { tavern.state.first { !it.configuring && !it.busy } }
+                assertEquals("fictional-repaired", repaired.connection?.model)
+                assertEquals("fictional-first", repaired.profiles.active?.model)
+                assertEquals(laterDraft, repaired.draft)
+                assertEquals(listOf(original), store.open(chat.summary.id).backup.turns.map(ChatTurn::content))
+                assertNull(server.takeRequest(150, TimeUnit.MILLISECONDS))
+
+                server.enqueue(stream("The blue lantern is lit."))
+                tavern.send(ReplyAction.Retry)
+                val complete = withTimeout(5_000) {
+                    tavern.state.first { it.replyChat == null && it.active?.backup?.turns?.size == 2 }
+                }
+                val request = JSONObject(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
+                assertEquals("fictional-repaired", request.getString("model"))
+                assertEquals(laterDraft, complete.draft)
+                assertEquals(listOf(original, "The blue lantern is lit."), store.open(chat.summary.id).backup.turns.map(ChatTurn::content))
+                assertEquals(2, server.requestCount)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun testingACompleteReplyKeepsTheFirstDraftUntilTheConnectionIsSaved() = runBlocking<Unit> {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val chat = store.create(ChatBackup(null, emptyList()))

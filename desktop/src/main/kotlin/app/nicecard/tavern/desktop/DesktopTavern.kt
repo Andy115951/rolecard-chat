@@ -2154,7 +2154,9 @@ internal class DesktopTavern(
         return model.listModels(endpoint)
     }
 
-    fun saveConnection(address: String, modelId: String, key: String, streamReplies: Boolean = true) {
+    fun saveConnection(
+        address: String, modelId: String, key: String, streamReplies: Boolean = true, resumeAfterSave: Boolean = true,
+    ) {
         val current = state.value
         if (current.connectionTest == ConnectionTest.Checking) return
         val session = current.configurationChatId?.let { id -> current.active?.takeIf { it.summary.id == id } ?: return }
@@ -2165,7 +2167,7 @@ internal class DesktopTavern(
             feedback(tr("Check the server address, model ID and authentication.", "请检查服务地址、模型 ID 和认证设置。"))
             return
         }
-        val next = current.pending
+        val next = current.pending.takeIf { resumeAfterSave }
         work(tr("Couldn’t save the model connection securely.", "无法安全保存模型连接。")) {
             val profiles = withContext(Dispatchers.IO) { connections.save(profile, makeDefault = session == null) }
             state.update { it.copy(profiles = profiles) }

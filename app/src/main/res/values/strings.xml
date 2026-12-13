@@ -1314,7 +1314,8 @@
     <string name="choose_connection_hint">Choose a provider to use with an API key, or connect to a local server.</string>
     <string name="connection_get_key">Get an API key</string>
     <string name="connection_open_key_page_error">Couldn’t open the browser.</string>
-    <string name="connection_pending_draft">Your draft will send after you save the connection.</string>
-    <string name="connection_pending_reply">Your message is saved. Save the connection to retry its reply.</string>
+    <string name="connection_pending_draft">Your message is still in the draft.</string>
+    <string name="connection_pending_reply">Your message is saved. You can retry the reply now or later.</string>
+    <string name="connection_save_only">Save only</string>
     <string name="connection_key_cleared">Enter the API key for the new address.</string>
 </resources>

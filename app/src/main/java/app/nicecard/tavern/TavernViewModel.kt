@@ -2690,7 +2690,9 @@ internal class TavernViewModel(private val app: Application, savedState: SavedSt
         return modelClient.listModels(endpoint)
     }
 
-    fun saveConnection(address: String, model: String, apiKey: String, streamReplies: Boolean = true) {
+    fun saveConnection(
+        address: String, model: String, apiKey: String, streamReplies: Boolean = true, resumeAfterSave: Boolean = true,
+    ) {
         val current = ui.value
         if (current.connectionTest == ConnectionTest.Checking) return
         val chat = current.connectionChatId?.let { id -> current.active?.takeIf { it.conversation.id == id } ?: return }
@@ -2700,7 +2702,7 @@ internal class TavernViewModel(private val app: Application, savedState: SavedSt
             setError(R.string.error_profile)
             return
         }
-        val next = current.pendingSend
+        val next = current.pendingSend.takeIf { resumeAfterSave }
         work(R.string.error_secure_storage) {
             val profiles = withContext(Dispatchers.IO) { connections.save(profile, makeDefault = chat == null) }
             mutable.update { it.copy(profiles = profiles) }

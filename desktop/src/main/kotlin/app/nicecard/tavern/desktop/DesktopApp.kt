@@ -4495,8 +4495,8 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
         }
         selectedFirstProvider = true
     }
-    val save: () -> Unit = {
-        if (!state.busy && !checking && validateModel()) tavern.saveConnection(address, model, key, streamReplies)
+    fun save(resumeAfterSave: Boolean) {
+        if (!state.busy && !checking && validateModel()) tavern.saveConnection(address, model, key, streamReplies, resumeAfterSave)
     }
     val firstConnection = state.profiles.entries.isEmpty()
     val backFromForm: () -> Unit = {
@@ -4534,12 +4534,12 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                 Text(
                     when {
                         state.pending?.action == ReplyAction.Send -> tr(
-                            "Your draft will send after you save the connection.",
-                            "保存连接后会发出刚才那条消息。",
+                            "Your message is still in the draft.",
+                            "刚才的消息仍在草稿里。",
                         )
                         state.pending?.action == ReplyAction.Retry -> tr(
-                            "Your message is saved. Save the connection to retry its reply.",
-                            "你的消息已保存。保存连接后会重试这条回复。",
+                            "Your message is saved. You can retry the reply now or later.",
+                            "你的消息已保存，可以现在或稍后重试回复。",
                         )
                         forChat -> tr(
                             "Choose a model for the current chat. Models at the same address share an API key.",
@@ -4617,7 +4617,7 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                         resetValidation()
                     },
                     sendAfterSaving = state.pending != null,
-                    onDone = save,
+                    onDone = { save(resumeAfterSave = true) },
                     reportedModelError = if (modelUnavailable) {
                         tr("Check the model ID and its access permissions.", "请检查模型 ID 和访问权限。")
                     } else null,
@@ -4712,12 +4712,13 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
             }
         },
         confirmButton = {
+            val pending = state.pending
             ConnectionActions(
                 testLabel = if (checking) tr("Stop test", "停止测试") else tr("Test connection", "测试连接"),
                 saveLabel = when {
-                    state.pending?.round != null -> tr("Save and start replies", "保存并开始回复")
-                    state.pending?.failedModel != null -> tr("Save and continue", "保存并继续")
-                    state.pending != null -> tr("Save and send", "保存并发送")
+                    pending?.round != null -> tr("Save and start replies", "保存并开始回复")
+                    pending?.action == ReplyAction.Send && pending.failedModel == null -> tr("Save and send", "保存并发送")
+                    pending != null -> tr("Save and continue", "保存并继续")
                     forChat -> tr("Save for this chat", "保存到此会话")
                     else -> tr("Save connection", "保存连接")
                 },
@@ -4725,7 +4726,8 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                 testing = checking,
                 onTest = { if (validateModel()) tavern.testConnection(address, model, key, streamReplies) },
                 onStopTest = tavern::stopConnectionTest,
-                onSave = save,
+                onSave = ::save,
+                saveOnlyLabel = pending?.let { tr("Save only", "仅保存") },
                 status = {
                     ConnectionTestResult(
                         message = when {
