@@ -8,14 +8,17 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +44,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,9 +55,11 @@ import app.nicecard.tavern.ChatChapter
 import app.nicecard.tavern.ChatMessageMatch
 import app.nicecard.tavern.MAX_CHAPTER_NOTE_LENGTH
 import app.nicecard.tavern.MAX_CONVERSATION_TITLE_LENGTH
+import app.nicecard.tavern.MAX_MEMORY_SOURCE_LENGTH
 import app.nicecard.tavern.ModelError
 import app.nicecard.tavern.cleanConversationTitle
 import app.nicecard.tavern.matchChatMessage
+import app.nicecard.tavern.memoryDraftSourceLength
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -90,6 +96,11 @@ internal data class ChapterLabels(
     val hideActions: String,
     val branchFromEnd: String,
     val addToMemory: String,
+    val selectRecaps: String,
+    val reviewMemory: (Int) -> String,
+    val selectedOutsideResults: (Int) -> String,
+    val memoryPreviewLimit: String,
+    val back: String,
     val saveAndReviewMemory: String,
     val remove: String,
     val confirmRemove: String,
@@ -103,8 +114,8 @@ internal data class ChapterLabels(
         openThreads to chapter.openThreads,
     ).filter { (_, value) -> value.isNotBlank() }
 
-    fun memoryRecap(chapter: ChatChapter): String =
-        notes(chapter).joinToString("\n\n") { (label, value) -> "$label\n$value" }
+    fun memorySource(chapter: ChatChapter): Pair<String, String> =
+        chapter.title to notes(chapter).joinToString("\n\n") { (label, value) -> "$label\n$value" }
 }
 
 internal data class ChapterRecapDraftAction(
@@ -335,13 +346,15 @@ internal fun ChaptersDialog(
     labels: ChapterLabels,
     interactive: Boolean,
     visible: Boolean,
+    existingMemory: String,
+    memorySaveRevision: Int,
     initialMessage: Int,
     expandInitialChapter: Boolean,
     branchError: String?,
     onDismiss: () -> Unit,
     onJump: (Int) -> Unit,
     onEdit: (Int) -> Unit,
-    onAddToMemory: (ChatChapter) -> Unit,
+    onAddToMemory: (List<Pair<String, String>>) -> Unit,
     onBranchFromEnd: (Int) -> Unit,
 ) {
     val initialChapter = chapters.chapterIndexAt(initialMessage).coerceAtLeast(0)
@@ -349,17 +362,34 @@ internal fun ChaptersDialog(
     var expandedChapter by rememberSaveable {
         mutableStateOf(chapters.getOrNull(initialChapter)?.first.takeIf { expandInitialChapter })
     }
-    var lastResultHeight by remember { mutableIntStateOf(0) }
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialChapter)
+    var choosingRecaps by rememberSaveable(memorySaveRevision) { mutableStateOf(false) }
+    var selection by rememberSaveable(memorySaveRevision) { mutableStateOf(arrayListOf<Int>()) }
+    val eligible = remember(chapters) { chapters.filter { (_, chapter) -> chapter.hasNotes } }
+    val browseState = rememberLazyListState(initialFirstVisibleItemIndex = initialChapter)
+    val selectionState = rememberLazyListState()
+    val listState = if (choosingRecaps) selectionState else browseState
+    var lastResultHeight by remember(choosingRecaps) { mutableIntStateOf(0) }
     if (!visible) return
 
+    val backToChapters = {
+        choosingRecaps = false
+        selection = arrayListOf()
+    }
+    val candidates = if (choosingRecaps) eligible else chapters
+    val eligibleIds = remember(eligible) { eligible.mapTo(mutableSetOf()) { (index, _) -> index } }
+    val selected = remember(eligibleIds, selection) { selection.toSet().intersect(eligibleIds) }
+    val sources = remember(eligible, selected, labels.events, labels.relationships, labels.openThreads) {
+        eligible.mapNotNull { (index, chapter) -> if (index in selected) labels.memorySource(chapter) else null }
+    }
+    val exceedsPreviewLimit = sources.isNotEmpty() && memoryDraftSourceLength(existingMemory, sources) > MAX_MEMORY_SOURCE_LENGTH
+
     val term = query.trim()
-    val results = if (term.isEmpty() || chapters.isEmpty()) {
-        remember(chapters) { chapters.map { (index, chapter) -> ChapterSearchResult(index, chapter, excerpt = null) } }
-    } else key(term, chapters) {
+    val results = if (term.isEmpty() || candidates.isEmpty()) {
+        remember(candidates) { candidates.map { (index, chapter) -> ChapterSearchResult(index, chapter, excerpt = null) } }
+    } else key(term, candidates) {
         val matches by produceState<List<ChapterSearchResult>?>(null) {
             value = withContext(Dispatchers.Default) {
-                chapters.mapNotNull { (index, chapter) ->
+                candidates.mapNotNull { (index, chapter) ->
                     ensureActive()
                     val excerpt = matchChatMessage(index, chapter.events, term)
                         ?: matchChatMessage(index, chapter.relationships, term)
@@ -372,11 +402,12 @@ internal fun ChaptersDialog(
         }
         matches
     }
+    val outsideResults = results?.let { selected.size - it.count { result -> result.index in selected } } ?: 0
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = if (choosingRecaps) backToChapters else onDismiss,
         modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.92f),
         properties = DialogProperties(usePlatformDefaultWidth = false),
-        title = { Text(labels.chapters) },
+        title = { Text(if (choosingRecaps) labels.selectRecaps else labels.chapters) },
         text = {
             val focus = LocalFocusManager.current
             if (chapters.isEmpty()) Text(labels.empty)
@@ -384,10 +415,21 @@ internal fun ChaptersDialog(
                 ConversationSearchField(
                     query, {
                         query = it
-                        listState.requestScrollToItem(0)
+                        browseState.requestScrollToItem(0)
+                        if (choosingRecaps) selectionState.requestScrollToItem(0)
                     }, labels.search, labels.clearSearch,
                 )
-                if (branchError != null) Text(
+                if (choosingRecaps && outsideResults > 0) Text(
+                    labels.selectedOutsideResults(outsideResults),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                if (choosingRecaps && exceedsPreviewLimit) Text(
+                    labels.memoryPreviewLimit,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                if (!choosingRecaps && branchError != null) Text(
                     branchError,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -413,6 +455,13 @@ internal fun ChaptersDialog(
                     state = listState,
                 ) {
                     items(results, key = ChapterSearchResult::index) { (index, chapter, excerpt) ->
+                        if (choosingRecaps) {
+                            ChapterRecapChoice(chapter, excerpt, index in selected, interactive) { checked ->
+                                selection = ArrayList(if (checked) selected + index else selected - index)
+                            }
+                            if (index != results.last().index) HorizontalDivider()
+                            return@items
+                        }
                         val expanded = expandedChapter == index
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -454,7 +503,7 @@ internal fun ChaptersDialog(
                                         Text(labels.edit)
                                     }
                                     if (chapter.hasNotes) TextButton(
-                                        onClick = { onAddToMemory(chapter) },
+                                        onClick = { onAddToMemory(listOf(labels.memorySource(chapter))) },
                                         modifier = Modifier.heightIn(min = 48.dp),
                                     ) { Text(labels.addToMemory) }
                                     TextButton(
@@ -470,7 +519,48 @@ internal fun ChaptersDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.close) }
+            if (choosingRecaps) TextButton(
+                onClick = { onAddToMemory(sources) },
+                enabled = interactive && selected.isNotEmpty() && !exceedsPreviewLimit,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(labels.reviewMemory(selected.size)) }
+            else TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.close) }
+        },
+        dismissButton = {
+            if (choosingRecaps) TextButton(
+                onClick = backToChapters,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(labels.back) }
+            else if (interactive && eligible.size > 1) TextButton(
+                onClick = {
+                    choosingRecaps = true
+                    selectionState.requestScrollToItem(0)
+                },
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(labels.selectRecaps) }
         },
     )
+}
+
+@Composable
+private fun ChapterRecapChoice(
+    chapter: ChatChapter,
+    excerpt: ChatMessageMatch?,
+    checked: Boolean,
+    enabled: Boolean,
+    toggle: (Boolean) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = toggle)
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
+        Column {
+            Text(chapter.title, style = MaterialTheme.typography.titleMedium)
+            excerpt?.let { MessageSearchExcerpt(it) }
+        }
+    }
 }

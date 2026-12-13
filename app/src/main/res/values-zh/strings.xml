@@ -1215,6 +1215,10 @@
     <string name="chapter_hide_actions">收起操作</string>
     <string name="chapter_branch_from_end">从本章结尾分支</string>
     <string name="chapter_add_to_memory">将回顾加入记忆</string>
+    <string name="chapter_select_recaps">选择多章回顾</string>
+    <string name="chapter_review_memory">预览记忆（%1$d）</string>
+    <string name="chapter_recaps_outside_results">另有 %1$d 章已选回顾在当前结果之外</string>
+    <string name="chapter_memory_preview_limit">请减少所选回顾。预览最多包含 %1$d 个字符，含已有记忆。</string>
     <string name="chapter_save_and_review_memory">保存章节并预览记忆</string>
     <string name="remove_chapter">移除章节</string>
     <string name="confirm_remove_chapter">移除这个章节和它的回顾？</string>

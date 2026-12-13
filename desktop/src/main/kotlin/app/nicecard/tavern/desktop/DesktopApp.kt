@@ -143,7 +143,6 @@ import app.nicecard.tavern.conversationSearchCandidates
 import app.nicecard.tavern.ConversationSearchScope
 import app.nicecard.tavern.matchesConversationGroup
 import app.nicecard.tavern.chatDraftWithQuote
-import app.nicecard.tavern.memoryDraftWithMessage
 import app.nicecard.tavern.memoryDraftWithMessages
 import app.nicecard.tavern.recentReplySpeakers
 import app.nicecard.tavern.historicalSpeakerNames
@@ -2362,6 +2361,7 @@ private fun ColumnScope.ChatPane(
     var memoryOpen by remember(active.summary.id) { mutableStateOf(false) }
     var memoryMessageIndices by remember(active.summary.id) { mutableStateOf(emptyList<Int>()) }
     var chapterMemoryDraft by remember(active.summary.id) { mutableStateOf<String?>(null) }
+    var chapterMemorySaveRevision by remember(active.summary.id) { mutableStateOf(0) }
     var chaptersOpen by remember(active.summary.id) { mutableStateOf(false) }
     var chapterDirectoryStart by remember(active.summary.id) { mutableIntStateOf(0) }
     var expandChapterDetails by remember(active.summary.id) { mutableStateOf(false) }
@@ -3498,10 +3498,8 @@ private fun ColumnScope.ChatPane(
             )
         },
     )
-    fun reviewChapterMemory(chapter: ChatChapter) {
-        chapterMemoryDraft = memoryDraftWithMessage(
-            active.backup.memory, chapter.title, chapterLabels.memoryRecap(chapter),
-        )
+    fun reviewChapterMemory(sources: List<Pair<String, String>>) {
+        chapterMemoryDraft = memoryDraftWithMessages(active.backup.memory, sources)
         memoryOpen = true
     }
     if (chaptersOpen) ChaptersDialog(
@@ -3509,6 +3507,8 @@ private fun ColumnScope.ChatPane(
         labels = chapterLabels,
         interactive = interactive,
         visible = chapterMessageIndex == null && !memoryOpen,
+        existingMemory = active.backup.memory,
+        memorySaveRevision = chapterMemorySaveRevision,
         initialMessage = chapterDirectoryStart,
         expandInitialChapter = expandChapterDetails,
         branchError = state.feedback?.takeIf { it == branchChatError() },
@@ -3543,7 +3543,7 @@ private fun ColumnScope.ChatPane(
                     onSaveAndReviewMemory = { chapter ->
                         tavern.saveMessageChapter(anchor, chapter) {
                             chapterMessageIndex = null
-                            reviewChapterMemory(chapter)
+                            reviewChapterMemory(listOf(chapterLabels.memorySource(chapter)))
                         }
                     },
                 )
@@ -3914,6 +3914,7 @@ private fun ColumnScope.ChatPane(
         onSave = { text ->
             tavern.changeMemory(text) {
                 if (bookmarksOpen) bookmarkMemorySaveRevision++
+                if (chaptersOpen && chapterMemoryDraft != null) chapterMemorySaveRevision++
                 closeMemory()
             }
         },
@@ -5141,6 +5142,16 @@ private fun chapterLabels() = ChapterLabels(
     hideActions = tr("Hide actions", "收起操作"),
     branchFromEnd = tr("Branch from chapter end", "从本章结尾分支"),
     addToMemory = tr("Add recap to memory", "将回顾加入记忆"),
+    selectRecaps = tr("Select recaps for memory", "选择多章回顾"),
+    reviewMemory = { count -> tr("Review memory ($count)", "预览记忆（$count）") },
+    selectedOutsideResults = { count ->
+        tr("$count selected outside these results", "另有 $count 章已选回顾在当前结果之外")
+    },
+    memoryPreviewLimit = tr(
+        "Choose fewer recaps. The preview can contain up to $MAX_MEMORY_SOURCE_LENGTH characters, including existing memory.",
+        "请减少所选回顾。预览最多包含 $MAX_MEMORY_SOURCE_LENGTH 个字符，含已有记忆。",
+    ),
+    back = tr("Back", "返回"),
     saveAndReviewMemory = tr("Save chapter and review memory", "保存章节并预览记忆"),
     remove = tr("Remove chapter", "移除章节"),
     confirmRemove = tr("Remove this chapter and its recap?", "移除这个章节和它的回顾？"),

@@ -354,6 +354,8 @@ In a chat, open **More → Reading settings**. Preview three message text sizes 
 
 Open **Message actions → Add chapter** on a saved message. Give the chapter a title and optionally add what happened, how the characters relate, and any unresolved threads. Tap a chapter heading in the transcript to open its recap. **More → Chapters** opens the list near your reading position. You can search chapter titles and recap notes there. Select a title to jump to its message, or choose **View recap** to read the notes. **Edit chapter** and **Add recap to memory** open from the list and return you to it with your search intact. Review the recap alongside your existing memory before saving it as context for future replies.
 
+When several chapters have recaps, choose **Select recaps for memory** in the chapter directory. Check the chapters you want across searches, then choose **Review memory**. The editor adds the selected recaps in story order after your existing notes. Cancel to return to the same selection, or save to use the updated notes in future replies.
+
 From a chapter recap, choose **Branch from chapter end** to start a new chat that includes the conversation through that chapter’s last message. For a chapter without a recap, open **Chapter actions**. Use **Back to source chat** to go back to the original conversation and its draft.
 
 In a chat with chapters, the shortcut below the header follows your reading position. Select it to open the current chapter in the directory or expand its recap. Closing the directory keeps your place in the chat.

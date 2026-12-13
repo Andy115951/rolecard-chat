@@ -1220,6 +1220,10 @@
     <string name="chapter_hide_actions">Hide actions</string>
     <string name="chapter_branch_from_end">Branch from chapter end</string>
     <string name="chapter_add_to_memory">Add recap to memory</string>
+    <string name="chapter_select_recaps">Select recaps for memory</string>
+    <string name="chapter_review_memory">Review memory (%1$d)</string>
+    <string name="chapter_recaps_outside_results">%1$d selected outside these results</string>
+    <string name="chapter_memory_preview_limit">Choose fewer recaps. The preview can contain up to %1$d characters, including existing memory.</string>
     <string name="chapter_save_and_review_memory">Save chapter and review memory</string>
     <string name="remove_chapter">Remove chapter</string>
     <string name="confirm_remove_chapter">Remove this chapter and its recap?</string>

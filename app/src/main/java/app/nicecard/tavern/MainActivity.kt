@@ -2791,6 +2791,7 @@ private fun ConversationScreen(
     var memoryOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var memoryMessageIds by rememberSaveable(chat.conversation.id) { mutableStateOf(arrayListOf<Long>()) }
     var chapterMemoryDraft by rememberSaveable(chat.conversation.id) { mutableStateOf<String?>(null) }
+    var chapterMemorySaveRevision by rememberSaveable(chat.conversation.id) { mutableStateOf(0) }
     var chaptersOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var chapterDirectoryStart by rememberSaveable(chat.conversation.id) { mutableIntStateOf(0) }
     var expandChapterDetails by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
@@ -3892,10 +3893,8 @@ private fun ConversationScreen(
             },
         )
     }
-    fun reviewChapterMemory(chapter: ChatChapter) {
-        chapterMemoryDraft = memoryDraftWithMessage(
-            chat.conversation.memory, chapter.title, chapterLabels.memoryRecap(chapter),
-        )
+    fun reviewChapterMemory(sources: List<Pair<String, String>>) {
+        chapterMemoryDraft = memoryDraftWithMessages(chat.conversation.memory, sources)
         memoryOpen = true
     }
     if (chaptersOpen) ChaptersDialog(
@@ -3903,6 +3902,8 @@ private fun ConversationScreen(
         labels = chapterLabels,
         interactive = interactive,
         visible = chapterMessageId == null && !memoryOpen,
+        existingMemory = chat.conversation.memory,
+        memorySaveRevision = chapterMemorySaveRevision,
         initialMessage = chapterDirectoryStart,
         expandInitialChapter = expandChapterDetails,
         branchError = state.error?.takeIf { it == R.string.error_branch_chat }?.let { stringResource(it) },
@@ -3938,7 +3939,7 @@ private fun ConversationScreen(
                     onSaveAndReviewMemory = { chapter ->
                         tavern.saveMessageChapter(anchor, chapter) {
                             chapterMessageId = null
-                            reviewChapterMemory(chapter)
+                            reviewChapterMemory(listOf(chapterLabels.memorySource(chapter)))
                         }
                     },
                     viewport = Modifier.windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),
@@ -4291,6 +4292,7 @@ private fun ConversationScreen(
         onSave = { text ->
             tavern.changeMemory(text) {
                 if (bookmarksOpen) bookmarkMemorySaveRevision++
+                if (chaptersOpen && chapterMemoryDraft != null) chapterMemorySaveRevision++
                 closeMemory()
             }
         },
@@ -4787,6 +4789,11 @@ private fun chapterLabels(): ChapterLabels {
         hideActions = stringResource(R.string.chapter_hide_actions),
         branchFromEnd = stringResource(R.string.chapter_branch_from_end),
         addToMemory = stringResource(R.string.chapter_add_to_memory),
+        selectRecaps = stringResource(R.string.chapter_select_recaps),
+        reviewMemory = { count -> resources.getString(R.string.chapter_review_memory, count) },
+        selectedOutsideResults = { count -> resources.getString(R.string.chapter_recaps_outside_results, count) },
+        memoryPreviewLimit = stringResource(R.string.chapter_memory_preview_limit, MAX_MEMORY_SOURCE_LENGTH),
+        back = stringResource(R.string.back),
         saveAndReviewMemory = stringResource(R.string.chapter_save_and_review_memory),
         remove = stringResource(R.string.remove_chapter),
         confirmRemove = stringResource(R.string.confirm_remove_chapter),
