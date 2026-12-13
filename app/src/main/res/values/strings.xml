@@ -656,7 +656,9 @@
     <string name="edit_quick_phrase_title">Edit phrase</string>
     <string name="edit_named_quick_phrase">Edit %1$s</string>
     <string name="quick_phrases_empty">Save a phrase to reuse it in any chat.</string>
-    <string name="quick_phrases_insert_hint">Choose a phrase to add it to your draft.</string>
+    <string name="quick_phrases_append_hint">Choose a phrase to add it to the end of your draft.</string>
+    <string name="quick_phrases_insert_hint">Choose a phrase to insert at the cursor or replace selected text.</string>
+    <string name="quick_phrases_append_at_end">Append at end</string>
     <string name="search_quick_phrases">Search phrases</string>
     <string name="no_matching_quick_phrases">No matching phrases.</string>
     <string name="quick_phrase_name">Name (optional)</string>

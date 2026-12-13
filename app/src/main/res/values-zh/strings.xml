@@ -653,7 +653,9 @@
     <string name="edit_quick_phrase_title">编辑短语</string>
     <string name="edit_named_quick_phrase">编辑 %1$s</string>
     <string name="quick_phrases_empty">保存后可在任意会话中使用。</string>
-    <string name="quick_phrases_insert_hint">选择短语后会追加到草稿。</string>
+    <string name="quick_phrases_append_hint">选择短语后会追加到草稿末尾。</string>
+    <string name="quick_phrases_insert_hint">选择短语可在光标处插入，或替换选中的文字。</string>
+    <string name="quick_phrases_append_at_end">追加到末尾</string>
     <string name="search_quick_phrases">搜索短语</string>
     <string name="no_matching_quick_phrases">没有匹配的短语。</string>
     <string name="quick_phrase_name">名称（可选）</string>

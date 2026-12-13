@@ -366,7 +366,7 @@ While a translation is visible in the chat, **Message actions → Read translati
 
 ### Quick phrases
 
-Open **Send options → Quick phrases** in a chat to create reusable text or save the current draft as a phrase. Choose a phrase to append it to the current draft, where you can edit it before sending. Search, edit, and remove phrases from the same list. Full RoleCard Tavern library backups include quick phrases. When you import a SillyTavern account backup, text entries in its Quick Replies sets become reusable phrases. [SillyTavern Quick Replies](https://docs.sillytavern.app/usage/st-script/#quick-replies-script-library-and-auto-execution)
+Open **Send options → Quick phrases** in a chat to create reusable text or save the current draft as a phrase. Choose a phrase to insert it at the cursor or replace selected text. At the end of the draft, the phrase starts on a new line. Choose **Append at end** to use a new line while editing earlier text. Search, edit, and remove phrases from the same list. Full RoleCard Tavern library backups include quick phrases. When you import a SillyTavern account backup, text entries in its Quick Replies sets become reusable phrases. [SillyTavern Quick Replies](https://docs.sillytavern.app/usage/st-script/#quick-replies-script-library-and-auto-execution)
 
 ### Send a picture
 

@@ -118,7 +118,7 @@ fun ChatComposer(
     replyRound: (() -> Unit)? = null,
     image: DraftImageControls? = null,
     quickPhrasesLabel: String = "",
-    quickPhrases: (() -> Unit)? = null,
+    quickPhrases: (@Composable (TextFieldValue, close: () -> Unit, insert: (TextFieldValue) -> Unit) -> Unit)? = null,
     mentions: SpeakerMentionControls? = null,
     savedReplyRound: SavedReplyRoundAction? = null,
     actionsEnabled: Boolean = true,
@@ -132,6 +132,7 @@ fun ChatComposer(
     val enabled = !working && !committingMessage
     val sendActionsEnabled = enabled && !generating && actionsEnabled
     var editingDraft by rememberSaveable { mutableStateOf(false) }
+    var phraseSelection by rememberSaveable { mutableStateOf<IntArray?>(null) }
     var draftInput by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(draft, selection = TextRange(draft.length)))
     }
@@ -272,7 +273,12 @@ fun ChatComposer(
                 savedReplyRound = savedReplyRound,
                 image = image,
                 quickPhrasesLabel = quickPhrasesLabel,
-                quickPhrases = quickPhrases,
+                quickPhrases = quickPhrases?.let {
+                    {
+                        val selection = displayedDraft.selection
+                        phraseSelection = intArrayOf(selection.start, selection.end)
+                    }
+                },
                 mentionLabel = mentions?.mentionLabel.orEmpty(),
                 mention = startMention?.let { { applyMention(it) } },
             )
@@ -284,6 +290,18 @@ fun ChatComposer(
                 Text(actionLabel)
             }
         }
+    }
+    phraseSelection?.let { (start, end) ->
+        quickPhrases?.invoke(
+            displayedDraft.copy(selection = TextRange(start, end), composition = null),
+            { phraseSelection = null },
+            { edited ->
+                draftInput = edited
+                if (edited.text != draft) changeDraft(edited.text)
+                phraseSelection = null
+                resumeInlineEditing = true
+            },
+        )
     }
     if (editingDraft) DraftEditorDialog(
         draft = draft,

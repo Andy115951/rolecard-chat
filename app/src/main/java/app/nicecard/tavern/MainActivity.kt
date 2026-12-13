@@ -102,6 +102,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -2763,7 +2764,6 @@ private fun ConversationScreen(
     var generationHistoryFirst by rememberSaveable(chat.conversation.id) { mutableStateOf<Boolean?>(null) }
     var tokenUsageOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var requestPreviewOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
-    var quickPhrasesOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var confirmingDeletion by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var bookmarksOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var bookmarkMemorySaveRevision by rememberSaveable(chat.conversation.id) { mutableStateOf(0) }
@@ -3566,7 +3566,9 @@ private fun ConversationScreen(
                 },
                 maxVisibleLines = if (compactHeight) 2 else 4,
                 quickPhrasesLabel = stringResource(R.string.quick_phrases),
-                quickPhrases = { focus.clearFocus(); quickPhrasesOpen = true },
+                quickPhrases = { draft, close, insert ->
+                    ConversationQuickPhrases(state, tavern, draft, close, insert)
+                },
                 image = DraftImageControls(
                     selected = state.draftImages,
                     chooseLabel = stringResource(R.string.add_chat_images),
@@ -3981,44 +3983,6 @@ private fun ConversationScreen(
         error = state.error?.takeIf { it == R.string.error_character_edit }?.let { stringResource(it) },
         onDismiss = { editingCharacter = false },
         onSave = { details, alternatives -> tavern.editCharacter(details, alternatives) { editingCharacter = false } },
-    )
-    if (quickPhrasesOpen) QuickPhrasesDialog(
-        phrases = state.savedQuickPhrases,
-        draft = state.draft,
-        labels = QuickPhraseLabels(
-            title = stringResource(R.string.quick_phrases),
-            create = stringResource(R.string.new_quick_phrase),
-            saveDraft = stringResource(R.string.save_draft_as_phrase),
-            edit = stringResource(R.string.edit_quick_phrase),
-            editTitle = stringResource(R.string.edit_quick_phrase_title),
-            editNamed = { context.getString(R.string.edit_named_quick_phrase, it) },
-            empty = stringResource(R.string.quick_phrases_empty),
-            instruction = stringResource(R.string.quick_phrases_insert_hint),
-            search = stringResource(R.string.search_quick_phrases),
-            clear = stringResource(R.string.clear_search),
-            noMatches = stringResource(R.string.no_matching_quick_phrases),
-            name = stringResource(R.string.quick_phrase_name),
-            text = stringResource(R.string.quick_phrase_text),
-            duplicate = stringResource(R.string.duplicate_quick_phrase),
-            tooLong = stringResource(R.string.message_too_long, MAX_CHAT_DRAFT_LENGTH),
-            draftFull = stringResource(R.string.quick_phrase_draft_full),
-            save = stringResource(R.string.save_chat_title),
-            remove = stringResource(R.string.remove),
-            confirmRemove = stringResource(R.string.remove_quick_phrase),
-            removeMessage = stringResource(R.string.remove_quick_phrase_message),
-            close = stringResource(R.string.preview_close),
-            cancel = stringResource(R.string.cancel),
-        ),
-        working = state.working,
-        error = state.error?.takeIf { it == R.string.error_quick_phrases }?.let { stringResource(it) },
-        close = { quickPhrasesOpen = false },
-        insert = { draft ->
-            tavern.setDraft(draft)
-            quickPhrasesOpen = false
-            focusDraft = true
-        },
-        save = { phrase, previous, done -> tavern.saveQuickPhrase(phrase, previous, done) },
-        remove = { phrase, done -> tavern.removeQuickPhrase(phrase, done) },
     )
     if (requestPreviewOpen) ChatRequestPreviewDialog(
         labels = ChatRequestPreviewLabels(
@@ -4604,6 +4568,53 @@ private fun ConversationScreen(
             },
         )
     }
+}
+
+@Composable
+private fun ConversationQuickPhrases(
+    state: TavernState,
+    tavern: TavernViewModel,
+    draft: TextFieldValue,
+    close: () -> Unit,
+    insert: (TextFieldValue) -> Unit,
+) {
+    val context = LocalContext.current
+    QuickPhrasesDialog(
+        phrases = state.savedQuickPhrases,
+        draft = draft,
+        labels = QuickPhraseLabels(
+            title = stringResource(R.string.quick_phrases),
+            create = stringResource(R.string.new_quick_phrase),
+            saveDraft = stringResource(R.string.save_draft_as_phrase),
+            edit = stringResource(R.string.edit_quick_phrase),
+            editTitle = stringResource(R.string.edit_quick_phrase_title),
+            editNamed = { context.getString(R.string.edit_named_quick_phrase, it) },
+            empty = stringResource(R.string.quick_phrases_empty),
+            appendHint = stringResource(R.string.quick_phrases_append_hint),
+            insertHint = stringResource(R.string.quick_phrases_insert_hint),
+            appendAtEnd = stringResource(R.string.quick_phrases_append_at_end),
+            search = stringResource(R.string.search_quick_phrases),
+            clear = stringResource(R.string.clear_search),
+            noMatches = stringResource(R.string.no_matching_quick_phrases),
+            name = stringResource(R.string.quick_phrase_name),
+            text = stringResource(R.string.quick_phrase_text),
+            duplicate = stringResource(R.string.duplicate_quick_phrase),
+            tooLong = stringResource(R.string.message_too_long, MAX_CHAT_DRAFT_LENGTH),
+            draftFull = stringResource(R.string.quick_phrase_draft_full),
+            save = stringResource(R.string.save_chat_title),
+            remove = stringResource(R.string.remove),
+            confirmRemove = stringResource(R.string.remove_quick_phrase),
+            removeMessage = stringResource(R.string.remove_quick_phrase_message),
+            close = stringResource(R.string.preview_close),
+            cancel = stringResource(R.string.cancel),
+        ),
+        working = state.working,
+        error = state.error?.takeIf { it == R.string.error_quick_phrases }?.let { stringResource(it) },
+        close = close,
+        insert = insert,
+        save = { phrase, previous, done -> tavern.saveQuickPhrase(phrase, previous, done) },
+        remove = { phrase, done -> tavern.removeQuickPhrase(phrase, done) },
+    )
 }
 
 @Composable

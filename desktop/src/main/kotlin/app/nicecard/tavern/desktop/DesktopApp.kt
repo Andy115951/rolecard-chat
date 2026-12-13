@@ -75,6 +75,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
@@ -2350,7 +2351,6 @@ private fun ColumnScope.ChatPane(
     LaunchedEffect(reviewableActions.isEmpty()) {
         if (reviewableActions.isEmpty()) requestPreviewOpen = false
     }
-    var quickPhrasesOpen by remember(active.summary.id) { mutableStateOf(false) }
     var confirmingDeletion by remember(active.summary.id) { mutableStateOf(false) }
     var bookmarksOpen by remember(active.summary.id) { mutableStateOf(false) }
     var bookmarkMemorySaveRevision by remember(active.summary.id) { mutableStateOf(0) }
@@ -3093,7 +3093,9 @@ private fun ColumnScope.ChatPane(
             },
             maxVisibleLines = if (compactHeight) 2 else 4,
             quickPhrasesLabel = tr("Quick phrases", "常用短语"),
-            quickPhrases = { focus.clearFocus(); quickPhrasesOpen = true },
+            quickPhrases = { draft, close, insert ->
+                ConversationQuickPhrases(state, tavern, draft, close, insert)
+            },
             image = DraftImageControls(
                 selected = state.draftImages,
                 chooseLabel = tr("Add images", "添加图片"),
@@ -3595,44 +3597,6 @@ private fun ColumnScope.ChatPane(
         error = state.feedback?.takeIf { it == characterEditError() },
         onDismiss = { editingCharacter = false },
         onSave = { details, alternatives -> tavern.editCharacter(details, alternatives) { editingCharacter = false } },
-    )
-    if (quickPhrasesOpen) QuickPhrasesDialog(
-        phrases = state.savedQuickPhrases,
-        draft = state.draft,
-        labels = QuickPhraseLabels(
-            title = tr("Quick phrases", "常用短语"),
-            create = tr("New phrase", "新建短语"),
-            saveDraft = tr("Save draft as phrase", "保存草稿为短语"),
-            edit = tr("Edit", "编辑"),
-            editTitle = tr("Edit phrase", "编辑短语"),
-            editNamed = { name -> tr("Edit $name", "编辑 $name") },
-            empty = tr("Save a phrase to reuse it in any chat.", "保存后可在任意会话中使用。"),
-            instruction = tr("Choose a phrase to add it to your draft.", "选择短语后会追加到草稿。"),
-            search = tr("Search phrases", "搜索短语"),
-            clear = tr("Clear", "清除"),
-            noMatches = tr("No matching phrases.", "没有匹配的短语。"),
-            name = tr("Name (optional)", "名称（可选）"),
-            text = tr("Phrase", "短语内容"),
-            duplicate = tr("A phrase with this name already exists.", "已有同名短语。"),
-            tooLong = messageLengthWarning(),
-            draftFull = tr("Shorten the draft before adding this phrase.", "请缩短草稿后再添加这条短语。"),
-            save = tr("Save", "保存"),
-            remove = tr("Remove", "移除"),
-            confirmRemove = tr("Remove this phrase?", "移除这条短语？"),
-            removeMessage = tr("This removes the phrase from the list.", "这条内容会从常用短语列表中移除。"),
-            close = tr("Close", "关闭"),
-            cancel = tr("Cancel", "取消"),
-        ),
-        working = state.busy,
-        error = state.feedback?.takeIf { it == quickPhrasesError() },
-        close = { quickPhrasesOpen = false },
-        insert = { draft ->
-            tavern.draft(draft)
-            quickPhrasesOpen = false
-            focusDraft = true
-        },
-        save = { phrase, previous, done -> tavern.saveQuickPhrase(phrase, previous, done) },
-        remove = { phrase, done -> tavern.removeQuickPhrase(phrase, done) },
     )
     if (requestPreviewOpen) ChatRequestPreviewDialog(
         labels = ChatRequestPreviewLabels(
@@ -4203,6 +4167,52 @@ private fun ColumnScope.ChatPane(
         dismissLabel = tr("Cancel", "取消"),
         onDismiss = { confirmingDeletion = false },
         onRemove = { confirmingDeletion = false; tavern.deleteArchivedChat(active.summary.id) },
+    )
+}
+
+@Composable
+private fun ConversationQuickPhrases(
+    state: DesktopState,
+    tavern: DesktopTavern,
+    draft: TextFieldValue,
+    close: () -> Unit,
+    insert: (TextFieldValue) -> Unit,
+) {
+    QuickPhrasesDialog(
+        phrases = state.savedQuickPhrases,
+        draft = draft,
+        labels = QuickPhraseLabels(
+            title = tr("Quick phrases", "常用短语"),
+            create = tr("New phrase", "新建短语"),
+            saveDraft = tr("Save draft as phrase", "保存草稿为短语"),
+            edit = tr("Edit", "编辑"),
+            editTitle = tr("Edit phrase", "编辑短语"),
+            editNamed = { name -> tr("Edit $name", "编辑 $name") },
+            empty = tr("Save a phrase to reuse it in any chat.", "保存后可在任意会话中使用。"),
+            appendHint = tr("Choose a phrase to add it to the end of your draft.", "选择短语后会追加到草稿末尾。"),
+            insertHint = tr("Choose a phrase to insert at the cursor or replace selected text.", "选择短语可在光标处插入，或替换选中的文字。"),
+            appendAtEnd = tr("Append at end", "追加到末尾"),
+            search = tr("Search phrases", "搜索短语"),
+            clear = tr("Clear", "清除"),
+            noMatches = tr("No matching phrases.", "没有匹配的短语。"),
+            name = tr("Name (optional)", "名称（可选）"),
+            text = tr("Phrase", "短语内容"),
+            duplicate = tr("A phrase with this name already exists.", "已有同名短语。"),
+            tooLong = messageLengthWarning(),
+            draftFull = tr("Shorten the draft before adding this phrase.", "请缩短草稿后再添加这条短语。"),
+            save = tr("Save", "保存"),
+            remove = tr("Remove", "移除"),
+            confirmRemove = tr("Remove this phrase?", "移除这条短语？"),
+            removeMessage = tr("This removes the phrase from the list.", "这条内容会从常用短语列表中移除。"),
+            close = tr("Close", "关闭"),
+            cancel = tr("Cancel", "取消"),
+        ),
+        working = state.busy,
+        error = state.feedback?.takeIf { it == quickPhrasesError() },
+        close = close,
+        insert = insert,
+        save = { phrase, previous, done -> tavern.saveQuickPhrase(phrase, previous, done) },
+        remove = { phrase, done -> tavern.removeQuickPhrase(phrase, done) },
     )
 }
 

@@ -364,7 +364,7 @@ Android 端使用 Kotlin、Jetpack Compose 和 Room。Mac 预览版采用 Compos
 
 ### 常用短语
 
-在聊天中打开「发送选项 → 常用短语」，可以新建短语，也可以把当前草稿保存为短语。选择短语后，内容会追加到草稿，仍可编辑后再发送。在同一个列表里可以搜索、编辑或移除短语。罗卡整库备份会保留短语。导入 SillyTavern 账户备份时，快捷回复集里的纯文字条目也会进入常用短语。 [SillyTavern 快捷回复](https://docs.sillytavern.app/usage/st-script/#quick-replies-script-library-and-auto-execution)
+在聊天中打开「发送选项 → 常用短语」，可以新建短语，也可以把当前草稿保存为短语。选择短语可在光标处插入，或替换选中的文字。光标在草稿末尾时，短语会另起一行。编辑前面的文字时，也可以选择「追加到末尾」。在同一个列表里可以搜索、编辑或移除短语。罗卡整库备份会保留短语。导入 SillyTavern 账户备份时，快捷回复集里的纯文字条目也会进入常用短语。 [SillyTavern 快捷回复](https://docs.sillytavern.app/usage/st-script/#quick-replies-script-library-and-auto-execution)
 
 ### 在聊天中发图
 
