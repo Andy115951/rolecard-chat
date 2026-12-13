@@ -1144,6 +1144,8 @@
     <string name="chapter_empty">在消息操作中选择「添加章节」。</string>
     <string name="chapter_search">搜索章节和回顾</string>
     <string name="chapter_no_matches">没有匹配的章节，试试其他关键词。</string>
+    <string name="current_chapter_title">章节 · %1$s</string>
+    <string name="current_chapter_recap">剧情回顾 · %1$s</string>
     <string name="chapter_show_recap">查看回顾</string>
     <string name="chapter_hide_recap">收起回顾</string>
     <string name="chapter_add_to_memory">将回顾加入记忆</string>

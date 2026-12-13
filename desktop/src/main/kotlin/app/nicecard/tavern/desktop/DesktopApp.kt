@@ -241,6 +241,8 @@ import app.nicecard.tavern.ui.BookmarkSearchLabels
 import app.nicecard.tavern.ui.ChapterEditorDialog
 import app.nicecard.tavern.ui.ChapterLabels
 import app.nicecard.tavern.ui.ChapterRecapDraftAction
+import app.nicecard.tavern.ui.CurrentChapterButton
+import app.nicecard.tavern.ui.readingMessageIndex
 import app.nicecard.tavern.ui.ChaptersDialog
 import app.nicecard.tavern.ui.ChatMessageSearchDialog
 import app.nicecard.tavern.ui.ChatFindShortcut
@@ -2058,6 +2060,9 @@ private fun ColumnScope.ChatPane(
     liveReplyContinuationStatus: String?,
 ) {
     val turns = active.backup.turns
+    val chapters = remember(turns) {
+        turns.mapIndexedNotNull { index, turn -> turn.chapter?.let { index to it } }
+    }
     val previewActions = chatPreviewActions(turns, state.draft, state.draftImages)
     val reviewableActions = previewActions.filterNot(state::needsSpeakerChoice)
     val mentions = active.speakerMentions.takeIf { state.temporaryReplySnapshot == null }
@@ -2427,7 +2432,7 @@ private fun ColumnScope.ChatPane(
                         ChatOption.StoryBranches -> openStoryBranches()
                         ChatOption.BookmarkedMessages -> { focus.clearFocus(); bookmarksOpen = true }
                         ChatOption.Chapters -> openChapterDirectory(
-                            turns.lastIndex - (messageList.firstVisibleItemIndex - bottomItems).coerceAtLeast(0),
+                            messageList.readingMessageIndex(turns.size, bottomItems),
                         )
                         ChatOption.DeleteMessages -> { focus.clearFocus(); deletingMessages = true }
                         ChatOption.MessageContext -> { focus.clearFocus(); managingMessageContext = true }
@@ -2500,6 +2505,9 @@ private fun ColumnScope.ChatPane(
             select = { index -> revealMessage(index, activeSearch.takeUnless { activeSearchBySpeaker }) },
         )
     }
+    if (activeSearch.isEmpty()) CurrentChapterButton(
+        chapters, messageList, turns.size, bottomItems, chapterLabels, ::openChapterDirectory,
+    )
     ChatHistory(
         state = messageList,
         showJumpToLatest = activeSearch.isEmpty(),
@@ -3232,9 +3240,7 @@ private fun ColumnScope.ChatPane(
         memoryOpen = true
     }
     if (chaptersOpen) ChaptersDialog(
-        chapters = remember(turns) {
-            turns.mapIndexedNotNull { index, turn -> turn.chapter?.let { index to it } }
-        },
+        chapters = chapters,
         labels = chapterLabels,
         interactive = interactive,
         visible = chapterMessageIndex == null && !memoryOpen,
@@ -4753,6 +4759,10 @@ private fun backupFileFilter() = FileNameExtensionFilter(tr("Chat backup (ZIP)",
 
 private fun chapterLabels() = ChapterLabels(
     chapters = tr("Chapters", "章节"),
+    currentChapter = { chapter ->
+        if (chapter.hasNotes) tr("Recap · ${chapter.title}", "剧情回顾 · ${chapter.title}")
+        else tr("Chapter · ${chapter.title}", "章节 · ${chapter.title}")
+    },
     add = tr("Add chapter", "添加章节"),
     edit = tr("Edit chapter", "编辑章节"),
     title = tr("Chapter title", "章节标题"),

@@ -200,6 +200,8 @@ import app.nicecard.tavern.ui.BookmarkSearchLabels
 import app.nicecard.tavern.ui.ChapterEditorDialog
 import app.nicecard.tavern.ui.ChapterLabels
 import app.nicecard.tavern.ui.ChapterRecapDraftAction
+import app.nicecard.tavern.ui.CurrentChapterButton
+import app.nicecard.tavern.ui.readingMessageIndex
 import app.nicecard.tavern.ui.ChaptersDialog
 import app.nicecard.tavern.ui.ChatMessageSearchDialog
 import app.nicecard.tavern.ui.ChatFindShortcut
@@ -2669,6 +2671,9 @@ private fun ConversationScreen(
         bySpeaker = if (searching) searchBySpeaker else activeSearchBySpeaker,
     )
     val turns = remember(chat.messages) { chat.messages.map(Message::toTurn) }
+    val chapters = remember(turns) {
+        turns.mapIndexedNotNull { index, turn -> turn.chapter?.let { index to it } }
+    }
     val previewActions = chatPreviewActions(turns, state.draft, state.draftImages)
     val reviewableActions = previewActions.filterNot(state::needsSpeakerChoice)
     LaunchedEffect(reviewableActions.isEmpty()) {
@@ -2756,7 +2761,7 @@ private fun ConversationScreen(
                     ChatOption.StoryBranches -> openStoryBranches()
                     ChatOption.BookmarkedMessages -> { focus.clearFocus(); bookmarksOpen = true }
                     ChatOption.Chapters -> openChapterDirectory(
-                        chat.messages.lastIndex - (messageList.firstVisibleItemIndex - bottomItems).coerceAtLeast(0),
+                        messageList.readingMessageIndex(chat.messages.size, bottomItems),
                     )
                     ChatOption.DeleteMessages -> { focus.clearFocus(); deletingMessages = true }
                     ChatOption.MessageContext -> { focus.clearFocus(); managingMessageContext = true }
@@ -2832,6 +2837,9 @@ private fun ConversationScreen(
                 select = { index -> revealMessage(index, activeSearch.takeUnless { activeSearchBySpeaker }) },
             )
         }
+        if (activeSearch.isEmpty()) CurrentChapterButton(
+            chapters, messageList, chat.messages.size, bottomItems, chapterLabels, ::openChapterDirectory,
+        )
         ChatHistory(
             state = messageList,
             showJumpToLatest = activeSearch.isEmpty(),
@@ -3542,9 +3550,7 @@ private fun ConversationScreen(
         memoryOpen = true
     }
     if (chaptersOpen) ChaptersDialog(
-        chapters = remember(chat.messages) {
-            chat.messages.mapIndexedNotNull { index, message -> message.chapter?.let { index to it } }
-        },
+        chapters = chapters,
         labels = chapterLabels,
         interactive = interactive,
         visible = chapterMessageId == null && !memoryOpen,
@@ -4324,36 +4330,43 @@ private fun connectionName(profile: ModelConnection): String {
 }
 
 @Composable
-private fun chapterLabels() = ChapterLabels(
-    chapters = stringResource(R.string.chapters),
-    add = stringResource(R.string.add_chapter),
-    edit = stringResource(R.string.edit_chapter),
-    title = stringResource(R.string.chapter_title),
-    writeRecap = stringResource(R.string.write_chapter_recap),
-    draftRecap = stringResource(R.string.draft_chapter_recap),
-    draftRecapHint = stringResource(R.string.chapter_recap_draft_hint),
-    draftRecapConnection = stringResource(R.string.chapter_recap_draft_connection),
-    draftRecapStop = stringResource(R.string.memory_draft_stop),
-    draftRecapPending = stringResource(R.string.chapter_recap_draft_pending),
-    draftRecapReady = stringResource(R.string.chapter_recap_draft_ready),
-    draftRecapUndo = stringResource(R.string.chapter_recap_draft_undo),
-    events = stringResource(R.string.chapter_events),
-    relationships = stringResource(R.string.chapter_relationships),
-    openThreads = stringResource(R.string.chapter_open_threads),
-    empty = stringResource(R.string.chapter_empty),
-    search = stringResource(R.string.chapter_search),
-    clearSearch = stringResource(R.string.clear_search),
-    noMatches = stringResource(R.string.chapter_no_matches),
-    showRecap = stringResource(R.string.chapter_show_recap),
-    hideRecap = stringResource(R.string.chapter_hide_recap),
-    addToMemory = stringResource(R.string.chapter_add_to_memory),
-    saveAndReviewMemory = stringResource(R.string.chapter_save_and_review_memory),
-    remove = stringResource(R.string.remove_chapter),
-    confirmRemove = stringResource(R.string.confirm_remove_chapter),
-    save = stringResource(R.string.save_chat_title),
-    close = stringResource(R.string.close_models),
-    cancel = stringResource(R.string.cancel),
-)
+private fun chapterLabels(): ChapterLabels {
+    val resources = LocalContext.current.resources
+    return ChapterLabels(
+        chapters = stringResource(R.string.chapters),
+        currentChapter = { chapter ->
+            val label = if (chapter.hasNotes) R.string.current_chapter_recap else R.string.current_chapter_title
+            resources.getString(label, chapter.title)
+        },
+        add = stringResource(R.string.add_chapter),
+        edit = stringResource(R.string.edit_chapter),
+        title = stringResource(R.string.chapter_title),
+        writeRecap = stringResource(R.string.write_chapter_recap),
+        draftRecap = stringResource(R.string.draft_chapter_recap),
+        draftRecapHint = stringResource(R.string.chapter_recap_draft_hint),
+        draftRecapConnection = stringResource(R.string.chapter_recap_draft_connection),
+        draftRecapStop = stringResource(R.string.memory_draft_stop),
+        draftRecapPending = stringResource(R.string.chapter_recap_draft_pending),
+        draftRecapReady = stringResource(R.string.chapter_recap_draft_ready),
+        draftRecapUndo = stringResource(R.string.chapter_recap_draft_undo),
+        events = stringResource(R.string.chapter_events),
+        relationships = stringResource(R.string.chapter_relationships),
+        openThreads = stringResource(R.string.chapter_open_threads),
+        empty = stringResource(R.string.chapter_empty),
+        search = stringResource(R.string.chapter_search),
+        clearSearch = stringResource(R.string.clear_search),
+        noMatches = stringResource(R.string.chapter_no_matches),
+        showRecap = stringResource(R.string.chapter_show_recap),
+        hideRecap = stringResource(R.string.chapter_hide_recap),
+        addToMemory = stringResource(R.string.chapter_add_to_memory),
+        saveAndReviewMemory = stringResource(R.string.chapter_save_and_review_memory),
+        remove = stringResource(R.string.remove_chapter),
+        confirmRemove = stringResource(R.string.confirm_remove_chapter),
+        save = stringResource(R.string.save_chat_title),
+        close = stringResource(R.string.close_models),
+        cancel = stringResource(R.string.cancel),
+    )
+}
 
 private fun chapterRecapDraftError(reason: String?): Int = when (reason) {
     "chapter_recap_connection" -> R.string.chapter_recap_draft_connection

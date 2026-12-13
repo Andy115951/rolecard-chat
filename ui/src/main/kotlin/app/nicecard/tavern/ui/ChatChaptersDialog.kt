@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -23,6 +24,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -32,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
@@ -40,6 +43,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.ChapterRecap
@@ -61,6 +65,7 @@ import kotlinx.coroutines.withContext
 
 internal data class ChapterLabels(
     val chapters: String,
+    val currentChapter: (ChatChapter) -> String,
     val add: String,
     val edit: String,
     val title: String,
@@ -284,6 +289,43 @@ private fun ChapterNoteField(value: String, update: (String) -> Unit, label: Str
 
 private data class ChapterSearchResult(val index: Int, val chapter: ChatChapter, val excerpt: ChatMessageMatch?)
 
+internal fun LazyListState.readingMessageIndex(messageCount: Int, bottomItems: Int): Int =
+    messageCount - 1 - (firstVisibleItemIndex - bottomItems).coerceAtLeast(0)
+
+private fun List<Pair<Int, ChatChapter>>.chapterIndexAt(messageIndex: Int): Int {
+    val index = binarySearchBy(messageIndex) { it.first }
+    return if (index >= 0) index else -index - 2
+}
+
+@Composable
+internal fun CurrentChapterButton(
+    chapters: List<Pair<Int, ChatChapter>>,
+    messages: LazyListState,
+    messageCount: Int,
+    bottomItems: Int,
+    labels: ChapterLabels,
+    open: (Int, Boolean) -> Unit,
+) {
+    if (chapters.isEmpty()) return
+    val current by remember(chapters, messages, messageCount, bottomItems) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            chapters.getOrNull(chapters.chapterIndexAt(messages.readingMessageIndex(messageCount, bottomItems)))
+        }
+    }
+    TextButton(
+        onClick = { open(current?.first ?: -1, current?.second?.hasNotes == true) },
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Text(
+            current?.second?.let(labels.currentChapter) ?: labels.chapters,
+            modifier = Modifier.fillMaxWidth(),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
 @Composable
 internal fun ChaptersDialog(
     chapters: List<Pair<Int, ChatChapter>>,
@@ -297,7 +339,7 @@ internal fun ChaptersDialog(
     onEdit: (Int) -> Unit,
     onAddToMemory: (ChatChapter) -> Unit,
 ) {
-    val initialChapter = chapters.indexOfLast { (index, _) -> index <= initialMessage }.coerceAtLeast(0)
+    val initialChapter = chapters.chapterIndexAt(initialMessage).coerceAtLeast(0)
     var query by rememberSaveable { mutableStateOf("") }
     var expandedChapter by rememberSaveable {
         mutableStateOf(chapters.getOrNull(initialChapter)?.first.takeIf { expandInitialRecap })

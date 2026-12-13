@@ -1149,6 +1149,8 @@
     <string name="chapter_empty">Open a message’s actions and choose Add chapter.</string>
     <string name="chapter_search">Search chapters and recaps</string>
     <string name="chapter_no_matches">No chapters match. Try another word or phrase.</string>
+    <string name="current_chapter_title">Chapter · %1$s</string>
+    <string name="current_chapter_recap">Recap · %1$s</string>
     <string name="chapter_show_recap">View recap</string>
     <string name="chapter_hide_recap">Hide recap</string>
     <string name="chapter_add_to_memory">Add recap to memory</string>
