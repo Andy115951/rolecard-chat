@@ -2785,6 +2785,27 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         send(pending.action, pending.round, resumingRound = pending.resumingRound)
     }
 
+    fun adjustReplyRound(chatId: String, round: UnfinishedReplyRound, keys: List<String>): Job? {
+        val state = ui.value
+        val chat = state.active?.takeIf { it.conversation.id == chatId } ?: return null
+        if (state.unfinishedReplyRounds[chatId] !== round || state.pendingSend != null || state.modelRecovery != null) {
+            return null
+        }
+        val adjusted = round.withRemainingOrder(
+            chat.messages.size, chat.messages.lastOrNull()?.toTurn(), replyRoundOptions(chat.card, chat.savedReplyCharacters), keys,
+        ) ?: return null
+        return work(R.string.error_adjust_reply_round) {
+            withContext(Dispatchers.IO) { storage.writeUnfinishedRound(chatId, adjusted.encode()) }
+            mutable.update {
+                it.copy(
+                    unfinishedReplyRounds = it.unfinishedReplyRounds + (chatId to adjusted),
+                    backgroundReplyFeedback = it.backgroundReplyFeedback - chatId,
+                    pendingReplyRecovery = null,
+                )
+            }
+        }
+    }
+
     fun endReplyRound(chatId: String, round: UnfinishedReplyRound): Job? {
         val state = ui.value
         if (state.active?.conversation?.id != chatId || state.unfinishedReplyRounds[chatId] !== round ||

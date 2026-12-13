@@ -717,6 +717,9 @@
     <string name="confirm_end_reply_round_message">跳过剩余发言，保留已经写好的回复。</string>
     <string name="reply_round_ended">本轮发言已结束。</string>
     <string name="error_end_reply_round">无法结束本轮发言。</string>
+    <string name="adjust_reply_round">调整剩余发言</string>
+    <string name="adjust_reply_round_instructions">可以调整顺序或跳过角色。要继续本轮，请至少保留一位。</string>
+    <string name="error_adjust_reply_round">无法保存剩余发言安排。</string>
     <string name="reply_round_start">开始发言（%1$d）</string>
     <string name="reply_round_clear">清空选择</string>
     <string name="reply_round_selected_outside_results">当前结果之外的已选角色 · %1$d</string>

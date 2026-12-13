@@ -2476,6 +2476,70 @@ private fun ConversationHeader(
 }
 
 @Composable
+private fun ConversationPausedReplyRound(
+    chatId: String,
+    round: UnfinishedReplyRound,
+    remainingSpeakers: List<ReplyRoundSpeaker>?,
+    availableSpeakers: List<ReplyRoundSpeaker>,
+    enabled: Boolean,
+    busy: Boolean,
+    error: Int?,
+    tavern: TavernViewModel,
+) {
+    val context = LocalContext.current
+    val focus = LocalFocusManager.current
+    key(chatId, round) {
+        PausedReplyRound(
+            speakers = remainingSpeakers,
+            availableSpeakers = availableSpeakers,
+            labels = PausedReplyRoundLabels(
+                remaining = { context.getString(R.string.reply_round_remaining, it) },
+                unavailable = stringResource(R.string.reply_round_unavailable),
+                resume = stringResource(R.string.resume_reply_round),
+                adjust = stringResource(R.string.adjust_reply_round),
+                adjustInstructions = stringResource(R.string.adjust_reply_round_instructions),
+                end = stringResource(R.string.end_reply_round),
+                endTitle = stringResource(R.string.confirm_end_reply_round),
+                endMessage = stringResource(R.string.confirm_end_reply_round_message),
+                cancel = stringResource(R.string.cancel),
+            ),
+            orderLabels = conversationReplyRoundLabels(hasDraft = false, canKeepDraft = false),
+            enabled = enabled,
+            busy = busy,
+            editError = error?.takeIf { it == R.string.error_adjust_reply_round }?.let { stringResource(it) },
+            resume = { focus.clearFocus(); tavern.resumeReplyRound(chatId) },
+            adjust = { tavern.adjustReplyRound(chatId, round, it) },
+            end = { tavern.endReplyRound(chatId, round) },
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+    }
+}
+
+@Composable
+private fun conversationReplyRoundLabels(hasDraft: Boolean, canKeepDraft: Boolean): ReplyRoundLabels {
+    val context = LocalContext.current
+    return ReplyRoundLabels(
+        title = stringResource(R.string.reply_round),
+        instructions = stringResource(R.string.reply_round_instructions),
+        sendDraftAndStart = if (hasDraft) stringResource(R.string.reply_round_send_draft) else null,
+        keepDraft = if (canKeepDraft) stringResource(R.string.reply_round_keep_draft) else null,
+        originalCharacter = stringResource(R.string.reply_round_original_character),
+        confirm = { context.getString(R.string.reply_round_start, it) },
+        cancel = stringResource(R.string.cancel),
+        clear = stringResource(R.string.reply_round_clear),
+        save = stringResource(R.string.reply_round_save_order),
+        removeSaved = stringResource(R.string.reply_round_remove_order),
+        noMessage = stringResource(R.string.reply_round_no_message),
+        search = stringResource(R.string.search_characters),
+        clearSearch = stringResource(R.string.clear_search),
+        noMatches = stringResource(R.string.no_matching_characters),
+        selectedOutsideResults = { context.getString(R.string.reply_round_selected_outside_results, it) },
+        moveEarlier = { context.getString(R.string.reply_round_move_earlier, it) },
+        moveLater = { context.getString(R.string.reply_round_move_later, it) },
+    )
+}
+
+@Composable
 private fun ConversationScreen(
     state: TavernState,
     chat: ActiveChat,
@@ -3178,24 +3242,16 @@ private fun ConversationScreen(
             )
         }
         if (pausedRound != null) {
-            key(chat.conversation.id, pausedRound) {
-                PausedReplyRound(
-                    speakers = pausedRound.remainingSpeakers(turns.size, turns.lastOrNull(), roundSpeakers),
-                    labels = PausedReplyRoundLabels(
-                        remaining = { context.getString(R.string.reply_round_remaining, it) },
-                        unavailable = stringResource(R.string.reply_round_unavailable),
-                        resume = stringResource(R.string.resume_reply_round),
-                        end = stringResource(R.string.end_reply_round),
-                        endTitle = stringResource(R.string.confirm_end_reply_round),
-                        endMessage = stringResource(R.string.confirm_end_reply_round_message),
-                        cancel = stringResource(R.string.cancel),
-                    ),
-                    enabled = interactive && state.modelRecovery == null,
-                    resume = { focus.clearFocus(); tavern.resumeReplyRound(chat.conversation.id) },
-                    end = { tavern.endReplyRound(chat.conversation.id, pausedRound) },
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-            }
+            ConversationPausedReplyRound(
+                chatId = chat.conversation.id,
+                round = pausedRound,
+                remainingSpeakers = pausedRound.remainingSpeakers(turns.size, turns.lastOrNull(), roundSpeakers),
+                availableSpeakers = pausedRound.availableSpeakers(roundSpeakers),
+                enabled = interactive && state.modelRecovery == null,
+                busy = state.working,
+                error = state.error,
+                tavern = tavern,
+            )
         } else if (!generating && waitingForReply && state.nextSpeaker == null && state.replyRetryAction != SendAction.Retry) {
             TextButton(
                 onClick = { focus.clearFocus(); tavern.send(SendAction.Retry) },
@@ -3384,26 +3440,10 @@ private fun ConversationScreen(
         canStart = previewActions.isNotEmpty(),
         busy = !interactive,
         error = state.error?.takeIf { it == R.string.error_reply_round_order }?.let { stringResource(it) },
-        labels = ReplyRoundLabels(
-            title = stringResource(R.string.reply_round),
-            instructions = stringResource(R.string.reply_round_instructions),
-            sendDraftAndStart = if (state.hasDraft) stringResource(R.string.reply_round_send_draft) else null,
-            keepDraft = if (state.hasDraft &&
-                (ChatPreviewAction.Next in previewActions || ChatPreviewAction.Retry in previewActions)
-            ) stringResource(R.string.reply_round_keep_draft) else null,
-            originalCharacter = stringResource(R.string.reply_round_original_character),
-            confirm = { context.getString(R.string.reply_round_start, it) },
-            cancel = stringResource(R.string.cancel),
-            clear = stringResource(R.string.reply_round_clear),
-            save = stringResource(R.string.reply_round_save_order),
-            removeSaved = stringResource(R.string.reply_round_remove_order),
-            noMessage = stringResource(R.string.reply_round_no_message),
-            search = stringResource(R.string.search_characters),
-            clearSearch = stringResource(R.string.clear_search),
-            noMatches = stringResource(R.string.no_matching_characters),
-            selectedOutsideResults = { context.getString(R.string.reply_round_selected_outside_results, it) },
-            moveEarlier = { context.getString(R.string.reply_round_move_earlier, it) },
-            moveLater = { context.getString(R.string.reply_round_move_later, it) },
+        labels = conversationReplyRoundLabels(
+            hasDraft = state.hasDraft,
+            canKeepDraft = state.hasDraft &&
+                (ChatPreviewAction.Next in previewActions || ChatPreviewAction.Retry in previewActions),
         ),
         onDismiss = { replyRoundOpen = false },
         onSave = { keys -> tavern.saveReplyRoundOrder(chat.conversation.id, keys) { replyRoundOpen = false } },

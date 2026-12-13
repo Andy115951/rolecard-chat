@@ -34,6 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -70,6 +71,8 @@ internal data class PausedReplyRoundLabels(
     val remaining: (String) -> String,
     val unavailable: String,
     val resume: String,
+    val adjust: String,
+    val adjustInstructions: String,
     val end: String,
     val endTitle: String,
     val endMessage: String,
@@ -79,13 +82,20 @@ internal data class PausedReplyRoundLabels(
 @Composable
 internal fun PausedReplyRound(
     speakers: List<ReplyRoundSpeaker>?,
+    availableSpeakers: List<ReplyRoundSpeaker>,
     labels: PausedReplyRoundLabels,
+    orderLabels: ReplyRoundLabels,
     enabled: Boolean,
+    busy: Boolean,
+    editError: String?,
     resume: () -> Unit,
+    adjust: (List<String>) -> Unit,
     end: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val focus = LocalFocusManager.current
     var confirmingEnd by rememberSaveable { mutableStateOf(false) }
+    var adjusting by remember { mutableStateOf(false) }
     Column(modifier.fillMaxWidth()) {
         Text(
             speakers?.joinToString(" → ", transform = ReplyRoundSpeaker::displayName)?.let(labels.remaining) ?: labels.unavailable,
@@ -101,6 +111,16 @@ internal fun PausedReplyRound(
                 enabled = enabled,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) { Text(labels.resume) }
+            if (availableSpeakers.size > 1 || speakers == null && availableSpeakers.isNotEmpty()) {
+                TextButton(
+                    onClick = {
+                        focus.clearFocus()
+                        adjusting = true
+                    },
+                    enabled = enabled,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(labels.adjust) }
+            }
             TextButton(
                 onClick = { confirmingEnd = true },
                 enabled = enabled,
@@ -125,6 +145,24 @@ internal fun PausedReplyRound(
             }
         },
     )
+    if (adjusting) ReplyRoundDialog(
+        speakers = availableSpeakers,
+        initialOrder = availableSpeakers.map(ReplyRoundSpeaker::key),
+        canStart = enabled,
+        busy = busy,
+        error = editError,
+        labels = orderLabels.copy(
+            title = labels.adjust,
+            instructions = labels.adjustInstructions,
+            keepDraft = null,
+            sendDraftAndStart = null,
+            confirm = { orderLabels.save },
+        ),
+        onDismiss = { adjusting = false },
+        onSave = null,
+        onConfirm = { keys, _ -> adjust(keys) },
+        minimumSpeakers = 1,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -137,11 +175,12 @@ internal fun ReplyRoundDialog(
     error: String?,
     labels: ReplyRoundLabels,
     onDismiss: () -> Unit,
-    onSave: (List<String>) -> Unit,
+    onSave: ((List<String>) -> Unit)?,
     onConfirm: (List<String>, Boolean) -> Unit,
+    minimumSpeakers: Int = 2,
 ) {
     val available = remember(speakers) { speakers.associateBy(ReplyRoundSpeaker::key) }
-    val saved = initialOrder.filter { it in available }.takeIf { it.size >= 2 }.orEmpty()
+    val saved = initialOrder.filter { it in available }.takeIf { it.size >= minimumSpeakers }.orEmpty()
     var selectedKeys by rememberSaveable { mutableStateOf(ArrayList(saved)) }
     var keepDraft by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
@@ -162,7 +201,7 @@ internal fun ReplyRoundDialog(
     val selectedOutsideResults = selected.size - visibleSelected.size
     val canReorder = !busy && selectedOutsideResults == 0
     val listState = key(term) { rememberLazyListState() }
-    val canSave = selected != saved && (selected.isEmpty() || selected.size >= 2)
+    val canSave = selected != saved && (selected.isEmpty() || selected.size >= minimumSpeakers)
     fun move(from: Int, to: Int) {
         selectedKeys = ArrayList(selected).apply { add(to, removeAt(from)) }
     }
@@ -187,7 +226,7 @@ internal fun ReplyRoundDialog(
                 ) {
                     item {
                         Text(labels.instructions, style = MaterialTheme.typography.bodyMedium)
-                        if (!canStart) Text(
+                        if (!canStart && onSave != null) Text(
                             labels.noMessage,
                             Modifier.padding(top = 4.dp),
                             style = MaterialTheme.typography.bodyMedium,
@@ -283,14 +322,14 @@ internal fun ReplyRoundDialog(
                     TextButton(onClick = onDismiss, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(labels.cancel)
                     }
-                    TextButton(
+                    if (onSave != null) TextButton(
                         onClick = { onSave(selected) },
                         enabled = !busy && canSave,
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(if (selected.isEmpty() && saved.isNotEmpty()) labels.removeSaved else labels.save) }
                     Button(
                         onClick = { onConfirm(selected, keepDraft) },
-                        enabled = !busy && canStart && selected.size >= 2,
+                        enabled = !busy && canStart && selected.size >= minimumSpeakers,
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(labels.sendDraftAndStart.takeUnless { keepDraft } ?: labels.confirm(selected.size)) }
                 }

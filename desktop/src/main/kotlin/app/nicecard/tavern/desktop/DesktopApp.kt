@@ -2160,6 +2160,30 @@ private fun ColumnScope.ChatPane(
         turns.mapIndexedNotNull { index, turn -> turn.chapter?.let { index to it } }
     }
     val previewActions = chatPreviewActions(turns, state.draft, state.draftImages)
+    val replyRoundLabels = ReplyRoundLabels(
+        title = tr("Let several characters reply", "让多位角色回复"),
+        instructions = tr(
+            "Choose at least two characters. Starting a round sends one model request per character.",
+            "至少选择两位角色。开始发言后，每位角色会请求模型一次。",
+        ),
+        sendDraftAndStart = if (state.hasDraft) tr("Send draft and start", "发送草稿并开始") else null,
+        keepDraft = if (state.hasDraft &&
+            (ChatPreviewAction.Next in previewActions || ChatPreviewAction.Retry in previewActions)
+        ) tr("Keep draft and reply to chat", "保留草稿并接着聊") else null,
+        originalCharacter = tr("Chat’s character", "会话原角色"),
+        confirm = { tr("Start round ($it)", "开始发言（$it）") },
+        cancel = tr("Cancel", "取消"),
+        clear = tr("Clear selection", "清空选择"),
+        save = tr("Save order", "保存顺序"),
+        removeSaved = tr("Remove saved order", "移除已保存顺序"),
+        noMessage = tr("Add a message before starting a round.", "写一条消息后即可开始发言。"),
+        search = tr("Search names and tags", "搜索名字和标签"),
+        clearSearch = tr("Clear", "清除"),
+        noMatches = tr("No characters match your search.", "没有匹配的角色。"),
+        selectedOutsideResults = { tr("Selected speakers outside these results · $it", "当前结果之外的已选角色 · $it") },
+        moveEarlier = { tr("Move $it earlier", "将 $it 前移") },
+        moveLater = { tr("Move $it later", "将 $it 后移") },
+    )
     val reviewableActions = previewActions.filterNot(state::needsSpeakerChoice)
     val mentions = active.speakerMentions.takeIf { state.temporaryReplySnapshot == null }
     val draftMention = mentions?.target(state.draft)
@@ -2788,17 +2812,27 @@ private fun ColumnScope.ChatPane(
         key(active.summary.id, pausedRound) {
             PausedReplyRound(
                 speakers = pausedRound.remainingSpeakers(turns.size, turns.lastOrNull(), roundSpeakers),
+                availableSpeakers = pausedRound.availableSpeakers(roundSpeakers),
                 labels = PausedReplyRoundLabels(
                     remaining = { tr("Still to reply · $it", "接下来由 $it 发言") },
                     unavailable = tr("A character scheduled for this round is unavailable.", "本轮有角色不可用。"),
                     resume = tr("Resume round", "继续本轮发言"),
+                    adjust = tr("Adjust remaining speakers", "调整剩余发言"),
+                    adjustInstructions = tr(
+                        "Reorder or skip characters. Keep at least one to continue this round.",
+                        "可以调整顺序或跳过角色。要继续本轮，请至少保留一位。",
+                    ),
                     end = tr("End round", "结束本轮"),
                     endTitle = tr("End this round?", "结束本轮发言？"),
                     endMessage = tr("Skip the remaining turns and keep the replies already written.", "跳过剩余发言，保留已经写好的回复。"),
                     cancel = tr("Cancel", "取消"),
                 ),
+                orderLabels = replyRoundLabels,
                 enabled = interactive && state.modelRecovery == null,
+                busy = state.busy,
+                editError = state.feedback?.takeIf { it == adjustReplyRoundError() },
                 resume = { focus.clearFocus(); tavern.resumeReplyRound(active.summary.id) },
+                adjust = { tavern.adjustReplyRound(active.summary.id, pausedRound, it) },
                 end = { tavern.endReplyRound(active.summary.id, pausedRound) },
             )
         }
@@ -2997,30 +3031,7 @@ private fun ColumnScope.ChatPane(
         canStart = previewActions.isNotEmpty(),
         busy = !interactive,
         error = state.feedback?.takeIf { it == replyRoundOrderError() },
-        labels = ReplyRoundLabels(
-            title = tr("Let several characters reply", "让多位角色回复"),
-            instructions = tr(
-                "Choose at least two characters. Starting a round sends one model request per character.",
-                "至少选择两位角色。开始发言后，每位角色会请求模型一次。",
-            ),
-            sendDraftAndStart = if (state.hasDraft) tr("Send draft and start", "发送草稿并开始") else null,
-            keepDraft = if (state.hasDraft &&
-                (ChatPreviewAction.Next in previewActions || ChatPreviewAction.Retry in previewActions)
-            ) tr("Keep draft and reply to chat", "保留草稿并接着聊") else null,
-            originalCharacter = tr("Chat’s character", "会话原角色"),
-            confirm = { tr("Start round ($it)", "开始发言（$it）") },
-            cancel = tr("Cancel", "取消"),
-            clear = tr("Clear selection", "清空选择"),
-            save = tr("Save order", "保存顺序"),
-            removeSaved = tr("Remove saved order", "移除已保存顺序"),
-            noMessage = tr("Add a message before starting a round.", "写一条消息后即可开始发言。"),
-            search = tr("Search names and tags", "搜索名字和标签"),
-            clearSearch = tr("Clear", "清除"),
-            noMatches = tr("No characters match your search.", "没有匹配的角色。"),
-            selectedOutsideResults = { tr("Selected speakers outside these results · $it", "当前结果之外的已选角色 · $it") },
-            moveEarlier = { tr("Move $it earlier", "将 $it 前移") },
-            moveLater = { tr("Move $it later", "将 $it 后移") },
-        ),
+        labels = replyRoundLabels,
         onDismiss = { replyRoundOpen = false },
         onSave = { keys -> tavern.saveReplyRoundOrder(active.summary.id, keys) { replyRoundOpen = false } },
         onConfirm = { keys, keepDraft ->

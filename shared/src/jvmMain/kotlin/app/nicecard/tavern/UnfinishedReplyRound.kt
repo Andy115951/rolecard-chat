@@ -14,8 +14,26 @@ class UnfinishedReplyRound private constructor(
         speakers: List<ReplyRoundSpeaker>,
     ): List<ReplyRoundSpeaker>? {
         if (!matches(messageCount, lastTurn)) return null
+        return availableSpeakers(speakers).takeIf { it.size == remainingKeys.size }
+    }
+
+    fun availableSpeakers(speakers: List<ReplyRoundSpeaker>): List<ReplyRoundSpeaker> {
         val byKey = speakers.associateBy(ReplyRoundSpeaker::key)
-        return remainingKeys.map { byKey[it] ?: return null }
+        return remainingKeys.mapNotNull(byKey::get)
+    }
+
+    fun withRemainingOrder(
+        messageCount: Int,
+        lastTurn: ChatTurn?,
+        speakers: List<ReplyRoundSpeaker>,
+        orderedKeys: List<String>,
+    ): UnfinishedReplyRound? {
+        if (!matches(messageCount, lastTurn) || orderedKeys.isEmpty() || orderedKeys.distinct().size != orderedKeys.size) {
+            return null
+        }
+        val availableKeys = availableSpeakers(speakers).mapTo(mutableSetOf(), ReplyRoundSpeaker::key)
+        if (!availableKeys.containsAll(orderedKeys)) return null
+        return UnfinishedReplyRound(historySize, anchor, orderedKeys.toList())
     }
 
     fun matches(messageCount: Int, lastTurn: ChatTurn?): Boolean =

@@ -2275,6 +2275,28 @@ internal class DesktopTavern(
         send(pending.action, pending.round, resumingRound = pending.resumingRound)
     }
 
+    fun adjustReplyRound(chatId: UUID, round: UnfinishedReplyRound, keys: List<String>): Job? {
+        val current = state.value
+        val chat = current.active?.takeIf { it.summary.id == chatId } ?: return null
+        if (current.unfinishedReplyRounds[chatId] !== round || current.pending != null || current.modelRecovery != null) {
+            return null
+        }
+        val turns = chat.backup.turns
+        val adjusted = round.withRemainingOrder(
+            turns.size, turns.lastOrNull(), replyRoundOptions(chat.card, chat.savedReplyCharacters), keys,
+        ) ?: return null
+        return work(adjustReplyRoundError()) {
+            withContext(Dispatchers.IO) { storage.writeUnfinishedRound(chatId, adjusted.encode()) }
+            state.update {
+                it.copy(
+                    unfinishedReplyRounds = it.unfinishedReplyRounds + (chatId to adjusted),
+                    backgroundReplyFeedback = it.backgroundReplyFeedback - chatId,
+                    pendingReplyRecovery = null,
+                )
+            }
+        }
+    }
+
     fun endReplyRound(chatId: UUID, round: UnfinishedReplyRound): Job? {
         val current = state.value
         if (current.active?.summary?.id != chatId || current.unfinishedReplyRounds[chatId] !== round ||
@@ -3077,6 +3099,8 @@ internal class DesktopTavern(
         }
     }
 }
+
+internal fun adjustReplyRoundError() = tr("Couldn’t save the remaining speakers.", "无法保存剩余发言安排。")
 
 internal fun chapterSaveError() = tr("Couldn’t save the chapter.", "无法保存章节。")
 

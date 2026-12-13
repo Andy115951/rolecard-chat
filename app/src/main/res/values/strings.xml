@@ -721,6 +721,9 @@
     <string name="confirm_end_reply_round_message">Skip the remaining turns and keep the replies already written.</string>
     <string name="reply_round_ended">Round ended.</string>
     <string name="error_end_reply_round">Couldn’t end this round.</string>
+    <string name="adjust_reply_round">Adjust remaining speakers</string>
+    <string name="adjust_reply_round_instructions">Reorder or skip characters. Keep at least one to continue this round.</string>
+    <string name="error_adjust_reply_round">Couldn’t save the remaining speakers.</string>
     <string name="reply_round_start">Start round (%1$d)</string>
     <string name="reply_round_clear">Clear selection</string>
     <string name="reply_round_selected_outside_results">Selected speakers outside these results · %1$d</string>
