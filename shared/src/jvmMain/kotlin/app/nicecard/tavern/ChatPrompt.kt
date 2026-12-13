@@ -166,6 +166,8 @@ class ChatPrompt(
             history + ChatTurn("user", sample), ChatGeneration.Normal, replyAs, onLoreIncluded = null,
             onLoreTrial = { entries = it },
         )
+        // A guest speaker's saved card is separate from the original card in this chat.
+        if (replyAs != null) entries = entries.map { if (it.fromCard) it.copy(editTarget = null) else it }
         return WorldBookTrial((replyAs ?: card)?.chatName, entries)
     }
 

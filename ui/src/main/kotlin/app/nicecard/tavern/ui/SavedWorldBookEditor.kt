@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -27,6 +28,7 @@ import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.ChatBackup
 import app.nicecard.tavern.SavedWorldBook
 import app.nicecard.tavern.WorldBookTrialEdit
+import app.nicecard.tavern.LoreTrialEditTarget
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.openingWorldBookTrial
 import kotlinx.coroutines.CancellationException
@@ -47,15 +49,17 @@ internal fun SavedWorldBookEditor(
     var editingSettings by rememberSaveable(book.name) { mutableStateOf(false) }
     var entryId by rememberSaveable(book.name) { mutableStateOf<String?>(null) }
     var testing by rememberSaveable(book.name) { mutableStateOf(false) }
+    var rerunTrial by rememberSaveable(book.name) { mutableStateOf(false) }
     var sample by rememberSaveable(book.name) { mutableStateOf("") }
     var saved by rememberSaveable(book.name) { mutableStateOf(false) }
-    val loaded by produceState<Result<WorldInfo>?>(null, book) {
-        value = null
-        value = try {
-            Result.success(withContext(Dispatchers.Default) { book.open() })
-        } catch (failure: Exception) {
-            if (failure is CancellationException) throw failure
-            Result.failure(failure)
+    val loaded by key(book) {
+        produceState<Result<WorldInfo>?>(null) {
+            value = try {
+                Result.success(withContext(Dispatchers.Default) { book.open() })
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                Result.failure(failure)
+            }
         }
     }
     val world = loaded?.getOrNull()
@@ -66,8 +70,22 @@ internal fun SavedWorldBookEditor(
         ChatBackup(null, emptyList(), worldInfo = testedBook).openingWorldBookTrial(line)
     }.copy(contextLabel = labels.savedBooks.trialScope)
     if (world != null) {
-        if (testing) {
-            WorldBookTrialDialog(trial) { testing = false }
+        if (testing && !editing) {
+            WorldBookTrialDialog(trial, rerun = rerunTrial, openEntry = { target ->
+                if (!saving && target is LoreTrialEditTarget.Book && target.attachedName == null &&
+                    world.entries.any { it.id == target.entryId }
+                ) {
+                    {
+                        rerunTrial = true
+                        entryId = target.entryId
+                        editing = true
+                        saved = false
+                    }
+                } else null
+            }) {
+                testing = false
+                rerunTrial = false
+            }
             return
         }
         if (editingSettings) {

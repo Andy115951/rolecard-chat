@@ -55,6 +55,7 @@ import app.nicecard.tavern.LoreSpeakerFilter
 import app.nicecard.tavern.LoreSpeakerMode
 import app.nicecard.tavern.LoreTiming
 import app.nicecard.tavern.WorldBookTrialEdit
+import app.nicecard.tavern.LoreTrialEditTarget
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.WorldInfoEntry
 import app.nicecard.tavern.WorldInfoEntryDetails
@@ -289,13 +290,43 @@ internal fun WorldInfoDialog(
     var choosingSource by rememberSaveable { mutableStateOf(false) }
     var choosingSavedBook by rememberSaveable { mutableStateOf(false) }
     var viewingEmbedded by rememberSaveable { mutableStateOf(false) }
+    var embeddedTrialEntry by rememberSaveable { mutableStateOf<Int?>(null) }
     var trying by rememberSaveable { mutableStateOf(false) }
-    if (trying) {
-        WorldBookTrialDialog(trial) { trying = false }
+    var rerunTrial by rememberSaveable { mutableStateOf(false) }
+    if (trying && !editing && !viewingEmbedded) {
+        WorldBookTrialDialog(trial, rerun = rerunTrial, openEntry = { target ->
+            if (saving) null else when (target) {
+                is LoreTrialEditTarget.Book -> {
+                    val book = if (target.attachedName == null) primaryWorld
+                    else attachedBooks.firstOrNull { it.name == target.attachedName }
+                    if (book?.entries?.any { it.id == target.entryId } == true) {
+                        {
+                            rerunTrial = true
+                            selectedAttachment = target.attachedName
+                            entryId = target.entryId
+                            editing = true
+                        }
+                    } else null
+                }
+                is LoreTrialEditTarget.Embedded -> if (embedded?.card?.embeddedLore?.any { it.index == target.index } == true) {
+                    {
+                        rerunTrial = true
+                        embeddedTrialEntry = target.index
+                        viewingEmbedded = true
+                    }
+                } else null
+            }
+        }) {
+            trying = false
+            rerunTrial = false
+        }
         return
     }
     if (viewingEmbedded && embedded != null) {
-        EmbeddedWorldInfoDialog(embedded, labels, saving, trial = trial) { viewingEmbedded = false }
+        EmbeddedWorldInfoDialog(embedded, labels, saving, trial = trial, initialTrialEntry = embeddedTrialEntry) {
+            viewingEmbedded = false
+            embeddedTrialEntry = null
+        }
         return
     }
     if (choosingSource) {

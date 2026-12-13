@@ -385,6 +385,7 @@ class WorldInfo private constructor(
                         budgetPriority = entry.readLoreInteger("priority")
                             ?: mirror?.entryFor(key, entry)?.readLoreInteger("priority"),
                         timingKey = if (details.rules.timing.isTimed) timedLoreKey("book:$label", key, entry) else null,
+                        sourceEntryId = key,
                     ))
                 }
             }.sortedBy { it.order }

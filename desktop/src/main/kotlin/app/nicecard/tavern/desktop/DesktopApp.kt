@@ -4911,6 +4911,7 @@ private fun worldBookTrialLabels() = WorldBookTrialLabels(
     characterBook = tr("Character world book", "角色世界书"),
     back = tr("Back", "返回"),
     hideUnmatched = tr("Hide unmatched keywords", "收起关键词未匹配的条目"),
+    editEntry = tr("Edit entry", "编辑条目"),
     speaker = { speak -> tr("Replying as $speak", "当前发言角色为 $speak") },
     tally = { matches, count -> tr("Included $matches of $count", "已加入 $matches / $count 条") },
     showUnmatched = { count -> tr("Show unmatched keywords ($count)", "展开关键词未匹配的条目（$count）") },

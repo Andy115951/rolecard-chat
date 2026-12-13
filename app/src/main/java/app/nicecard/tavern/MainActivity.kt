@@ -4480,6 +4480,7 @@ private fun worldBookTrialLabels(): WorldBookTrialLabels {
         characterBook = stringResource(R.string.world_trial_character_book),
         back = stringResource(R.string.world_trial_back),
         hideUnmatched = stringResource(R.string.world_trial_hide_unmatched),
+        editEntry = stringResource(R.string.world_entry_edit),
         speaker = { speak -> context.getString(R.string.world_trial_speaker, speak) },
         tally = { matches, count -> context.getString(R.string.world_trial_tally, matches, count) },
         showUnmatched = { count -> context.getString(R.string.world_trial_show_unmatched, count) },

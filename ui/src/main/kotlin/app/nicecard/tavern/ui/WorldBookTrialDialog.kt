@@ -2,6 +2,7 @@ package app.nicecard.tavern.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
@@ -14,20 +15,24 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.LoreActivation
+import app.nicecard.tavern.LoreTrialEditTarget
 import app.nicecard.tavern.LoreTrialEntry
 import app.nicecard.tavern.LoreTrialExclusion
 import app.nicecard.tavern.MAX_WORLD_BOOK_TRIAL_LINE
@@ -50,6 +55,7 @@ internal data class WorldBookTrialLabels(
     val worldBook: String,
     val characterBook: String,
     val back: String,
+    val editEntry: String,
     val speaker: (String) -> String,
     val tally: (Int, Int) -> String,
     val showUnmatched: (Int) -> String,
@@ -72,6 +78,8 @@ internal data class WorldBookTrialControls(
 internal fun WorldBookTrialDialog(
     controls: WorldBookTrialControls,
     edit: WorldBookTrialEdit? = null,
+    rerun: Boolean = false,
+    openEntry: (LoreTrialEditTarget) -> (() -> Unit)? = { null },
     onDismiss: () -> Unit,
 ) {
     val labels = controls.labels
@@ -80,6 +88,25 @@ internal fun WorldBookTrialDialog(
     var running by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var showUnmatched by remember { mutableStateOf(false) }
+    suspend fun evaluate(line: String) {
+        if (running) return
+        report = null
+        showUnmatched = false
+        failed = false
+        running = true
+        try {
+            report = withContext(Dispatchers.Default) { controls.run(line, edit) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            failed = true
+        } finally {
+            running = false
+        }
+    }
+    LaunchedEffect(rerun) {
+        if (rerun && controls.line.isNotBlank()) evaluate(controls.line)
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = controls.viewport.widthIn(max = 520.dp).fillMaxWidth(0.92f),
@@ -130,7 +157,9 @@ internal fun WorldBookTrialDialog(
                     )
                     if (visible.isNotEmpty() || unmatched > 0) {
                         LazyColumn(Modifier.heightIn(max = 280.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(visible) { entry -> WorldBookTrialRow(entry, labels) }
+                            items(visible) { entry ->
+                                WorldBookTrialRow(entry, labels, entry.editTarget?.let(openEntry))
+                            }
                             if (unmatched > 0) item {
                                 TextButton(
                                     onClick = { showUnmatched = !showUnmatched },
@@ -152,21 +181,7 @@ internal fun WorldBookTrialDialog(
                     val line = controls.line
                     keyboard?.hide()
                     focus.clearFocus()
-                    report = null
-                    showUnmatched = false
-                    failed = false
-                    running = true
-                    scope.launch {
-                        try {
-                            report = withContext(Dispatchers.Default) { controls.run(line, edit) }
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (_: Exception) {
-                            failed = true
-                        } finally {
-                            running = false
-                        }
-                    }
+                    scope.launch { evaluate(line) }
                 },
             ) { Text(if (running) labels.running else labels.run) }
         },
@@ -177,17 +192,25 @@ internal fun WorldBookTrialDialog(
 }
 
 @Composable
-private fun WorldBookTrialRow(entry: LoreTrialEntry, labels: WorldBookTrialLabels) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(entry.title.ifBlank { labels.unnamed }, style = MaterialTheme.typography.titleSmall)
-        val book = if (entry.fromCard) labels.characterBook else entry.bookName ?: labels.worldBook
-        Text(book, style = MaterialTheme.typography.bodySmall)
-        val activation = entry.activation
-        Text(
-            if (activation != null) labels.activation(activation) else labels.exclusion(requireNotNull(entry.exclusion)),
-            style = MaterialTheme.typography.bodySmall,
-            color = if (activation != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        HorizontalDivider()
+private fun WorldBookTrialRow(entry: LoreTrialEntry, labels: WorldBookTrialLabels, edit: (() -> Unit)?) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(entry.title.ifBlank { labels.unnamed }, style = MaterialTheme.typography.titleSmall)
+            val book = if (entry.fromCard) labels.characterBook else entry.bookName ?: labels.worldBook
+            Text(book, style = MaterialTheme.typography.bodySmall)
+            val activation = entry.activation
+            Text(
+                if (activation != null) labels.activation(activation) else labels.exclusion(requireNotNull(entry.exclusion)),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (activation != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (edit != null) TextButton(
+            onClick = edit,
+            modifier = Modifier.heightIn(min = 48.dp).semantics {
+                contentDescription = "${labels.editEntry} · ${entry.title.ifBlank { labels.unnamed }}"
+            },
+        ) { Text(labels.editEntry) }
     }
+    HorizontalDivider()
 }

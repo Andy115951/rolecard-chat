@@ -150,6 +150,7 @@ data class LoreEntry(
     val ignoreBudget: Boolean = false,
     val budgetPriority: Int? = null,
     val speakerFilter: LoreSpeakerFilter = LoreSpeakerFilter(),
+    val sourceEntryId: String? = null,
 )
 
 enum class LoreActivation { Always, Keyword, Recursive, Sticky }
@@ -159,12 +160,18 @@ enum class LoreTrialExclusion {
     Cooldown, Recursion, Group, Chance, Budget, Placement,
 }
 
+sealed interface LoreTrialEditTarget {
+    data class Book(val attachedName: String?, val entryId: String) : LoreTrialEditTarget
+    data class Embedded(val index: Int) : LoreTrialEditTarget
+}
+
 data class LoreTrialEntry(
     val title: String,
     val fromCard: Boolean,
     val bookName: String?,
     val activation: LoreActivation?,
     val exclusion: LoreTrialExclusion?,
+    val editTarget: LoreTrialEditTarget? = null,
 )
 
 data class IncludedLore(val title: String, val fromCard: Boolean, val activation: LoreActivation, val bookName: String? = null)
@@ -342,8 +349,14 @@ private class LoreTrialScan(private val primaryBookName: String?) {
 
     private fun sourceName(source: LoreBookSource) = source.name ?: primaryBookName.takeUnless { source.fromCard }
 
+    private fun editTarget(entry: LoreEntry, source: LoreBookSource): LoreTrialEditTarget? {
+        val id = entry.sourceEntryId ?: return null
+        return if (source.fromCard) id.toIntOrNull()?.let { LoreTrialEditTarget.Embedded(it) }
+        else LoreTrialEditTarget.Book(source.name, id)
+    }
+
     private fun excludedEntry(entry: LoreEntry, source: LoreBookSource, reason: LoreTrialExclusion) =
-        LoreTrialEntry(entry.displayLoreTitle(), source.fromCard, sourceName(source), null, reason)
+        LoreTrialEntry(entry.displayLoreTitle(), source.fromCard, sourceName(source), null, reason, editTarget(entry, source))
 
     fun reject(entry: LoreEntry, source: LoreBookSource, index: Int, reason: LoreTrialExclusion) {
         results[source to index] = excludedEntry(entry, source, reason)
@@ -364,6 +377,7 @@ private class LoreTrialScan(private val primaryBookName: String?) {
         val included = match.included()
         results[match.source to match.indexInBook] = LoreTrialEntry(
             included.title, included.fromCard, sourceName(match.source), included.activation, null,
+            editTarget(match.entry, match.source),
         )
     }
 

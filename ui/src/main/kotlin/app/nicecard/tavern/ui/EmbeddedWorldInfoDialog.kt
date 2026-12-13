@@ -34,6 +34,7 @@ import app.nicecard.tavern.EmbeddedLoreEntry
 import app.nicecard.tavern.LoreKeyFormat
 import app.nicecard.tavern.SavedCharacterEditor
 import app.nicecard.tavern.WorldBookTrialEdit
+import app.nicecard.tavern.LoreTrialEditTarget
 import app.nicecard.tavern.WorldInfoEntry
 import app.nicecard.tavern.WorldInfoSettings
 import app.nicecard.tavern.editableDetails
@@ -129,20 +130,34 @@ internal fun EmbeddedWorldInfoDialog(
     labels: WorldInfoLabels,
     saving: Boolean,
     trial: WorldBookTrialControls? = null,
+    initialTrialEntry: Int? = null,
     back: () -> Unit,
 ) {
     var search by rememberSaveable { mutableStateOf("") }
-    var selectedIndex by rememberSaveable { mutableStateOf<Int?>(null) }
-    var editing by rememberSaveable { mutableStateOf(false) }
+    var selectedIndex by rememberSaveable { mutableStateOf(initialTrialEntry) }
+    var editing by rememberSaveable { mutableStateOf(initialTrialEntry != null) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var trying by rememberSaveable { mutableStateOf(false) }
-    if (trying && trial != null) {
-        WorldBookTrialDialog(trial) { trying = false }
-        return
-    }
+    var rerunTrial by rememberSaveable { mutableStateOf(false) }
     val embedded = labels.embedded
     val card = controls.card
     val entries = card.embeddedLore
+    if (trying && !editing && trial != null) {
+        WorldBookTrialDialog(trial, rerun = rerunTrial, openEntry = { target ->
+            if (!saving && target is LoreTrialEditTarget.Embedded && entries.any { it.index == target.index }) {
+                {
+                    rerunTrial = true
+                    selectedIndex = target.index
+                    editing = true
+                }
+            } else null
+        }) {
+            trying = false
+            rerunTrial = false
+            selectedIndex = null
+        }
+        return
+    }
     val selected = entries.firstOrNull { it.index == selectedIndex }
     if (settingsOpen && card.canEditEmbeddedLoreSettings) {
         WorldInfoSettingsDialog(
@@ -158,13 +173,14 @@ internal fun EmbeddedWorldInfoDialog(
         return
     }
     if (editing) {
+        val finish = { if (initialTrialEntry != null) back() else editing = false }
         WorldInfoEntryDialog(
             entry = selected?.let { WorldInfoEntry(it.index.toString(), it.editableDetails()) },
             labels = labels.entry.copy(removeMessage = embedded.removeMessage),
             defaultKeyFormat = LoreKeyFormat.Literal,
             saving = saving,
             error = controls.error,
-            onDismiss = { editing = false },
+            onDismiss = finish,
             trial = trial,
             trialEdit = { details ->
                 val edit = if (selected == null) EmbeddedLoreEdit.Add(details)
@@ -175,15 +191,15 @@ internal fun EmbeddedWorldInfoDialog(
                 val change = if (selected == null) EmbeddedLoreEdit.Add(details)
                 else EmbeddedLoreEdit.Update(selected.index, details)
                 controls.edit(change) {
-                    editing = false
                     if (selected == null) search = ""
+                    finish()
                 }
             },
             onRemove = selected?.let { entry ->
                 {
                     controls.edit(EmbeddedLoreEdit.Remove(entry.index)) {
-                        editing = false
                         selectedIndex = null
+                        finish()
                     }
                 }
             },

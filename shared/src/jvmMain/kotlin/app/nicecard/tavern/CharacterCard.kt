@@ -742,6 +742,7 @@ object CharacterCards {
                         timing = rules.timing,
                         ignoreBudget = rules.ignoreBudget,
                         speakerFilter = rules.speakerFilter,
+                        sourceEntryId = index.toString(),
                         budgetPriority = item.readLoreInteger("priority"),
                         timingKey = if (rules.timing.isTimed) {
                             timedLoreKey("card:$name:${data.text("creator")}", item.embeddedEntryId() ?: index.toString(), item)
