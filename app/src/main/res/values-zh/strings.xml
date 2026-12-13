@@ -704,7 +704,9 @@
     <string name="draft_my_reply">帮我起草回复</string>
     <string name="reply_round">让多位角色回复</string>
     <string name="new_group_chat">新建群聊</string>
-    <string name="new_group_instructions">选择至少两位角色。最先选中的角色默认发言。</string>
+    <string name="new_group_instructions">请选择至少两位角色。</string>
+    <string name="group_speaking_order">发言顺序</string>
+    <string name="group_speaking_order_hint">排在第一位的角色默认发言。群聊按此顺序轮流回复。</string>
     <string name="new_group_default_speaker">默认发言 · %1$s</string>
     <string name="group_opening_selected">开场白 · %1$s</string>
     <string name="group_opening_option">群聊专用开场白 %1$d</string>

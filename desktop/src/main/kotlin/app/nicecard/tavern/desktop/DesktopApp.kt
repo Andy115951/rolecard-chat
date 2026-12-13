@@ -1309,11 +1309,16 @@ private fun TavernWindow(
     if (newGroupOpen) NewGroupChatDialog(
         labels = NewGroupChatLabels(
             title = tr("New group chat", "新建群聊"),
-            instructions = tr(
-                "Choose at least two characters. The first you select replies by default.",
-                "选择至少两位角色。最先选中的角色默认发言。",
-            ),
+            instructions = tr("Choose at least two characters.", "请选择至少两位角色。"),
             defaultSpeaker = { tr("Default speaker · $it", "默认发言 · $it") },
+            speakingOrder = tr("Speaking order", "发言顺序"),
+            speakingOrderHint = tr(
+                "The first character replies by default. Group rounds follow this order.",
+                "排在第一位的角色默认发言。群聊按此顺序轮流回复。",
+            ),
+            moveEarlier = { tr("Move $it earlier", "将 $it 前移") },
+            moveLater = { tr("Move $it later", "将 $it 后移") },
+            applyOrder = tr("Apply", "应用"),
             create = { tr("Start group chat ($it)", "开始群聊（$it）") },
             cancel = tr("Cancel", "取消"),
             list = characterListLabels(),

@@ -708,7 +708,9 @@
     <string name="draft_my_reply">Draft my reply</string>
     <string name="reply_round">Let several characters reply</string>
     <string name="new_group_chat">New group chat</string>
-    <string name="new_group_instructions">Choose at least two characters. The first you select replies by default.</string>
+    <string name="new_group_instructions">Choose at least two characters.</string>
+    <string name="group_speaking_order">Speaking order</string>
+    <string name="group_speaking_order_hint">The first character replies by default. Group rounds follow this order.</string>
     <string name="new_group_default_speaker">Default speaker · %1$s</string>
     <string name="group_opening_selected">Opening · %1$s</string>
     <string name="group_opening_option">Group-only opening %1$d</string>

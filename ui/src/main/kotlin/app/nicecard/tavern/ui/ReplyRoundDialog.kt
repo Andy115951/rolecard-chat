@@ -339,7 +339,7 @@ internal fun ReplyRoundDialog(
 }
 
 @Composable
-private fun MoveSpeakerButton(arrow: String, label: String, enabled: Boolean, onClick: () -> Unit) {
+internal fun MoveSpeakerButton(arrow: String, label: String, enabled: Boolean, onClick: () -> Unit) {
     IconButton(
         onClick = onClick,
         enabled = enabled,

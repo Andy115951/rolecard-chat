@@ -8,6 +8,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -48,6 +52,11 @@ internal data class NewGroupChatLabels(
     val title: String,
     val instructions: String,
     val defaultSpeaker: (String) -> String,
+    val speakingOrder: String,
+    val speakingOrderHint: String,
+    val moveEarlier: (String) -> String,
+    val moveLater: (String) -> String,
+    val applyOrder: String,
     val create: (Int) -> String,
     val cancel: String,
     val list: CharacterListLabels,
@@ -84,7 +93,9 @@ internal fun <T : Any> NewGroupChatDialog(
 ) {
     var search by rememberSaveable { mutableStateOf("") }
     var filters by rememberCharacterFilters()
+    val charactersScroll = rememberLazyListState()
     var selectedIds by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var orderDraft by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
     var submitted by rememberSaveable { mutableStateOf(false) }
     var choosingOpening by rememberSaveable { mutableStateOf(false) }
     var opening by rememberGroupOpening()
@@ -134,6 +145,27 @@ internal fun <T : Any> NewGroupChatDialog(
     val validIds = selected.map(LibraryCharacter<T>::contentId)
     val opener = selected.firstOrNull { it.contentId == opening?.cardContentId }
     val canChooseOpening = selected.size >= 2 && selected.any { it.hasGroupOpenings }
+    orderDraft?.let { draft ->
+        val roster = draft.mapNotNull(byContent::get)
+        GroupSpeakingOrderDialog(
+            labels = labels,
+            roster = roster,
+            loading = cards == null,
+            enabled = !busy && roster.size >= 2,
+            move = { from, to ->
+                orderDraft = ArrayList(roster.map(LibraryCharacter<T>::contentId)).apply {
+                    add(to, removeAt(from))
+                }
+            },
+            apply = {
+                selectedIds = ArrayList(roster.map(LibraryCharacter<T>::contentId))
+                submitted = false
+                orderDraft = null
+            },
+            close = { orderDraft = null },
+        )
+        return
+    }
     BasicAlertDialog(
         onDismissRequest = { if (!busy) close() },
         modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.92f),
@@ -181,6 +213,7 @@ internal fun <T : Any> NewGroupChatDialog(
                     },
                     modifier = Modifier.weight(1f, fill = false),
                     selectedContentIds = validIds.toSet(),
+                    listState = charactersScroll,
                     header = {
                         Column(Modifier.padding(bottom = 8.dp)) {
                             Text(labels.instructions, style = MaterialTheme.typography.bodyMedium)
@@ -213,13 +246,24 @@ internal fun <T : Any> NewGroupChatDialog(
                     },
                 )
                 selected.firstOrNull()?.let { first ->
-                    Text(
-                        labels.defaultSpeaker(cleanConversationTitle(first.speakerName)),
-                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            labels.defaultSpeaker(cleanConversationTitle(first.speakerName)),
+                            Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (selected.size >= 2) TextButton(
+                            onClick = { orderDraft = ArrayList(validIds) },
+                            enabled = !busy,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(labels.speakingOrder) }
+                    }
                 }
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                     if (canChooseOpening) TextButton(
@@ -264,4 +308,53 @@ internal fun <T : Any> NewGroupChatDialog(
             close = { choosingOpening = false },
         )
     }
+}
+
+@Composable
+private fun <T : Any> GroupSpeakingOrderDialog(
+    labels: NewGroupChatLabels,
+    roster: List<LibraryCharacter<T>>,
+    loading: Boolean,
+    enabled: Boolean,
+    move: (Int, Int) -> Unit,
+    apply: () -> Unit,
+    close: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = close,
+        modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.92f),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        title = { Text(labels.speakingOrder) },
+        text = {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
+                if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                else if (roster.size < 2) item { Text(labels.list.error) }
+                else item { Text(labels.speakingOrderHint, Modifier.padding(bottom = 8.dp)) }
+                itemsIndexed(roster, key = { _, character -> character.contentId }) { index, character ->
+                    val speaker = cleanConversationTitle(character.speakerName)
+                    val actionName = if (character.name == character.speakerName) speaker else "${character.name} ($speaker)"
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("${index + 1}. $speaker", maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (character.name != character.speakerName) Text(
+                                character.name,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        MoveSpeakerButton("↑", labels.moveEarlier(actionName), enabled && index > 0) { move(index, index - 1) }
+                        MoveSpeakerButton("↓", labels.moveLater(actionName), enabled && index < roster.lastIndex) { move(index, index + 1) }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = apply, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.applyOrder) }
+        },
+        dismissButton = {
+            TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.cancel) }
+        },
+    )
 }
