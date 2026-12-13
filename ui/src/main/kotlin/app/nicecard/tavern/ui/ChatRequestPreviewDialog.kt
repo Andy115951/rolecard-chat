@@ -1,19 +1,22 @@
 package app.nicecard.tavern.ui
 
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -21,6 +24,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -29,18 +34,23 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.ChatPreviewAction
 import app.nicecard.tavern.ChatImage
@@ -126,6 +136,8 @@ internal fun <Chat> ChatRequestPreviewDialog(
     openWorldInfo: ((String?) -> Unit)?,
     openLoreEntry: ((LoreTrialEditTarget) -> Unit)?,
     imagePreview: @Composable (ChatImage) -> Unit,
+    viewport: Modifier = Modifier,
+    properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
 ) {
     if (actions.isEmpty()) return
     var selection by rememberSaveable { mutableStateOf(actions.first()) }
@@ -177,6 +189,8 @@ internal fun <Chat> ChatRequestPreviewDialog(
             query = skippedQuery,
             changeQuery = { skippedQuery = it },
             listState = skippedList,
+            viewport = viewport,
+            properties = properties,
             openBook = openWorldInfo?.let { open ->
                 { bookName ->
                     skippedOpen = false
@@ -195,15 +209,22 @@ internal fun <Chat> ChatRequestPreviewDialog(
     } else null
     val search = labels.messageSearch
     val keepsDraft = selected != ChatPreviewAction.Send && (source.draft.isNotBlank() || source.images.isNotEmpty())
-    val closeButton: @Composable () -> Unit = {
-        TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.close) }
-    }
-    AlertDialog(
-        onDismissRequest = close,
-        modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(0.92f),
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-        title = { Text(labels.title) },
-        text = {
+    RequestPreviewFrame(
+        title = labels.title,
+        viewport = viewport,
+        properties = properties,
+        close = close,
+        actions = {
+            TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.close) }
+            if (submit != null) Button(
+                onClick = { submit(selected, source) },
+                enabled = data?.action == selected,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(if (selected == ChatPreviewAction.Send) labels.send else labels.action(selected))
+            }
+        },
+        content = {
             val focus = LocalFocusManager.current
             key(selected) {
                 LazyColumn(
@@ -246,6 +267,9 @@ internal fun <Chat> ChatRequestPreviewDialog(
                             },
                             search.field,
                             search.clear,
+                            modifier = Modifier.onFocusChanged {
+                                if (it.isFocused) listState.requestScrollToItem(1)
+                            },
                             onSearch = { focus.clearFocus() },
                         )
                     }
@@ -352,18 +376,50 @@ internal fun <Chat> ChatRequestPreviewDialog(
                 }
             }
         },
-        confirmButton = {
-            if (submit == null) closeButton()
-            else Button(
-                onClick = { submit(selected, source) },
-                enabled = data?.action == selected,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(if (selected == ChatPreviewAction.Send) labels.send else labels.action(selected))
-            }
-        },
-        dismissButton = closeButton.takeIf { submit != null },
     )
+}
+
+@Composable
+private fun RequestPreviewFrame(
+    title: String,
+    viewport: Modifier,
+    properties: DialogProperties,
+    close: () -> Unit,
+    actions: @Composable () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val dismiss by rememberUpdatedState(close)
+    Dialog(onDismissRequest = close, properties = properties) {
+        BoxWithConstraints(viewport, contentAlignment = Alignment.Center) {
+            val compact = maxHeight < 280.dp
+            if (properties.dismissOnClickOutside) {
+                Spacer(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { dismiss() } })
+            }
+            Surface(
+                modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(0.92f)
+                    .semantics { paneTitle = title },
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = MaterialTheme.shapes.extraLarge,
+            ) {
+                Column(
+                    Modifier.padding(horizontal = if (compact) 12.dp else 24.dp, vertical = if (compact) 4.dp else 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp),
+                ) {
+                    if (!compact) Text(
+                        title, Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.headlineSmall,
+                    )
+                    Box(Modifier.weight(1f, fill = false).fillMaxWidth()) {
+                        ProvideTextStyle(MaterialTheme.typography.bodyMedium, content)
+                    }
+                    FlowRow(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    ) { actions() }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -390,6 +446,8 @@ private fun RequestLoreExclusionsDialog(
     query: String,
     changeQuery: (String) -> Unit,
     listState: LazyListState,
+    viewport: Modifier,
+    properties: DialogProperties,
     openBook: ((String?) -> Unit)?,
     openEntry: ((LoreTrialEditTarget) -> Unit)?,
     back: () -> Unit,
@@ -405,51 +463,54 @@ private fun RequestLoreExclusionsDialog(
                 source(entry).contains(term, ignoreCase = true)
         }
     }
-    AlertDialog(
-        onDismissRequest = back,
-        modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(0.92f),
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-        title = { Text(text.title) },
-        text = {
+    RequestPreviewFrame(
+        title = text.title,
+        viewport = viewport,
+        properties = properties,
+        close = back,
+        actions = {
+            TextButton(onClick = back, modifier = Modifier.heightIn(min = 48.dp)) { Text(text.back) }
+        },
+        content = {
             val focus = LocalFocusManager.current
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ConversationSearchField(
-                    query, {
-                        changeQuery(it)
-                        listState.requestScrollToItem(0)
-                    }, text.search, text.clear,
-                    onSearch = { focus.clearFocus() },
-                )
-                if (matches.isEmpty()) Text(if (entries.isEmpty()) text.empty else text.noMatches)
-                else LazyColumn(
-                    Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 360.dp),
-                    state = listState,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    items(matches) { entry ->
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(entry.title.ifBlank { labels.untitledEntry }, style = MaterialTheme.typography.titleSmall)
-                            val reason = text.reason(requireNotNull(entry.exclusion))
-                            if (!entry.fromCard && openBook != null) {
-                                Text(reason, style = MaterialTheme.typography.bodyMedium)
-                                TextButton(
-                                    onClick = { openBook(entry.bookName) },
-                                    modifier = Modifier.heightIn(min = 48.dp),
-                                    contentPadding = PaddingValues(horizontal = 0.dp),
-                                ) { Text(source(entry), maxLines = 2, overflow = TextOverflow.Ellipsis) }
-                            } else Text(
-                                "${source(entry)} · $reason",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            if (openEntry != null) EditPreviewLoreEntry(entry, labels, openEntry)
-                        }
+            LazyColumn(
+                Modifier.fillMaxWidth().heightIn(max = 420.dp),
+                state = listState,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item(key = "skipped-search") {
+                    ConversationSearchField(
+                        query, {
+                            changeQuery(it)
+                            listState.requestScrollToItem(0)
+                        }, text.search, text.clear,
+                        modifier = Modifier.onFocusChanged {
+                            if (it.isFocused) listState.requestScrollToItem(0)
+                        },
+                        onSearch = { focus.clearFocus() },
+                    )
+                }
+                if (matches.isEmpty()) item { Text(if (entries.isEmpty()) text.empty else text.noMatches) }
+                else items(matches) { entry ->
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(entry.title.ifBlank { labels.untitledEntry }, style = MaterialTheme.typography.titleSmall)
+                        val reason = text.reason(requireNotNull(entry.exclusion))
+                        if (!entry.fromCard && openBook != null) {
+                            Text(reason, style = MaterialTheme.typography.bodyMedium)
+                            TextButton(
+                                onClick = { openBook(entry.bookName) },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                                contentPadding = PaddingValues(horizontal = 0.dp),
+                            ) { Text(source(entry), maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                        } else Text(
+                            "${source(entry)} · $reason",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (openEntry != null) EditPreviewLoreEntry(entry, labels, openEntry)
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = back, modifier = Modifier.heightIn(min = 48.dp)) { Text(text.back) }
         },
     )
 }

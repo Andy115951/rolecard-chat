@@ -4073,6 +4073,8 @@ private fun ConversationScreen(
             keepsDraft = stringResource(R.string.preview_keeps_draft),
         ),
         actions = reviewableActions,
+        viewport = draftEditorViewport,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         visible = !managingMessageContext && generationHistoryFirst == null && !worldInfoOpen,
         source = state.requestPreviewSource,
         load = { tavern.requestPreview(state, it) },
