@@ -25,20 +25,28 @@ import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
+import java.security.DigestInputStream
+import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
+import kotlin.io.encoding.Base64
 
 const val LOCAL_BACKUP_RETENTION = 5
 const val LOCAL_BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000L
 
 data class LocalBackupVersion(val id: String, val createdAt: Long) {
-    fun portableFilename(): String {
+    fun portableFilename(subset: LibraryExportSubset? = null): String {
         val time = Instant.ofEpochMilli(createdAt).atZone(ZoneId.systemDefault())
         val stamp = time.format(DateTimeFormatter.ofPattern("uuuu-MM-dd-HHmmss", Locale.ROOT))
-        return "rolecard-backup-$stamp.zip"
+        val suffix = when (subset) {
+            is LibraryExportSubset.Chats -> "-chats"
+            is LibraryExportSubset.Items -> "-items"
+            null -> ""
+        }
+        return "rolecard-backup-$stamp$suffix.zip"
     }
 }
 
@@ -141,16 +149,36 @@ class LocalBackups(
         }
     }
 
-    suspend fun exportPortableZip(version: LocalBackupVersion, write: (InputStream) -> Unit) = withContext(Dispatchers.IO) {
+    suspend fun exportPortableZip(version: LocalBackupVersion, write: suspend (InputStream) -> Unit) = withContext(Dispatchers.IO) {
         operation.withLock {
-            // Authenticate the entire version before opening the user's destination.
-            open(version).use { source ->
-                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                while (source.read(buffer) != -1) ensureActive()
-            }
+            verifyPortableSource(version)
             ensureActive()
-            open(version).use(write)
+            open(version).use { write(it) }
         }
+    }
+
+    suspend fun exportPortableSelection(
+        version: LocalBackupVersion,
+        subset: LibraryExportSubset,
+        write: suspend (suspend (OutputStream) -> Unit) -> Unit,
+    ) = withContext(Dispatchers.IO) {
+        operation.withLock {
+            verifyPortableSource(version, subset.sourceHash)
+            ensureActive()
+            write { destination -> open(version).use { ChatLibrary.writeSelected(it, destination, subset) } }
+        }
+    }
+
+    private suspend fun verifyPortableSource(version: LocalBackupVersion, expectedHash: String? = null) {
+        // Authenticate the entire historical version before opening the user's destination.
+        val digest = expectedHash?.let { MessageDigest.getInstance("SHA-256") }
+        val context = currentCoroutineContext()
+        open(version).use { raw ->
+            val source = digest?.let { DigestInputStream(raw, it) } ?: raw
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            while (source.read(buffer) != -1) context.ensureActive()
+        }
+        if (digest != null && Base64.encode(digest.digest()) != expectedHash) throw LibraryRestoreSourceChanged()
     }
 
     private suspend fun writeVersion(version: LocalBackupVersion, crypto: StreamingAead): Boolean {

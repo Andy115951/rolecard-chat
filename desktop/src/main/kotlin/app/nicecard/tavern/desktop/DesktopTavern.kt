@@ -83,6 +83,7 @@ import app.nicecard.tavern.loadGroupOpeningPreviews
 import app.nicecard.tavern.prepareGroupChat
 import app.nicecard.tavern.openingWorldBookTrial
 import app.nicecard.tavern.LibraryBackupOverview
+import app.nicecard.tavern.LibraryExportSubset
 import app.nicecard.tavern.LibraryItemInventory
 import app.nicecard.tavern.LocalBackupVersion
 import app.nicecard.tavern.LibraryItemRestoreSelection
@@ -1397,11 +1398,15 @@ internal class DesktopTavern(
             onPreview()
         }
 
-    fun exportLocalBackup(path: Path, sourceId: String): Job? {
+    fun exportLocalBackup(path: Path, sourceId: String, subset: LibraryExportSubset? = null): Job? {
         val preview = state.value.libraryRestore?.takeIf { it.selectionSourceId == sourceId } ?: return null
         val version = preview.localVersion ?: return null
         val started = exportWork(tr("Chat backup saved.", "聊天备份已保存。")) {
-            localBackups.exportPortableZip(version) { source -> storage.exportBackupVersion(path, source) }
+            if (subset == null) localBackups.exportPortableZip(version) { source ->
+                storage.exportBackupVersion(path) { source.copyTo(it) }
+            } else localBackups.exportPortableSelection(version, subset) { write ->
+                storage.exportBackupVersion(path, write)
+            }
         }
         if (started != null) setLibraryRestore(null)
         return started

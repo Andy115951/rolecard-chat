@@ -55,6 +55,7 @@ internal fun BackupChatSelection(
     loadPreview: suspend (LibraryRestoreChat) -> List<BackupMessagePreview>,
     restore: (LibraryRestoreSelection) -> Unit,
     close: () -> Unit,
+    export: ((LibraryRestoreSelection) -> Unit)? = null,
 ) {
     val result by produceState<Result<LibraryRestoreChoices>?>(null, sourceId) {
         value = try {
@@ -79,6 +80,9 @@ internal fun BackupChatSelection(
             )
         }
     }
+    fun selectionFor(ids: List<String>): LibraryRestoreSelection? = result?.getOrNull()?.let { choices ->
+        LibraryRestoreSelection(sourceId, ids.mapTo(mutableSetOf(), String::toInt), choices.sourceHash)
+    }
     ChatSelectionDialog(
         chats = chats,
         labels = labels,
@@ -86,11 +90,8 @@ internal fun BackupChatSelection(
         openPreview = { previewPosition = it.id.toInt() },
         loading = loading.takeIf { result == null },
         error = failureMessage.takeIf { result?.isFailure == true },
-        applySelection = { ids ->
-            result?.getOrNull()?.let { choices ->
-                restore(LibraryRestoreSelection(sourceId, ids.mapTo(mutableSetOf(), String::toInt), choices.sourceHash))
-            }
-        },
+        applySelection = { ids -> selectionFor(ids)?.let(restore) },
+        applyAlternateSelection = export?.let { action -> { ids -> selectionFor(ids)?.let(action) } },
         close = close,
     )
     if (previewChat != null) BackupConversationPreview(

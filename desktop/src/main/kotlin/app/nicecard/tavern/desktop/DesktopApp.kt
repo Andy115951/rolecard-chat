@@ -207,6 +207,7 @@ import app.nicecard.tavern.ui.BackupLibraryItemLabels
 import app.nicecard.tavern.ui.BackupLibraryItems
 import app.nicecard.tavern.ui.BackupVersionExport
 import app.nicecard.tavern.LibraryBackupOverview
+import app.nicecard.tavern.LibraryExportSubset
 import app.nicecard.tavern.LibraryItemKind
 import app.nicecard.tavern.ui.FileProgressLabel
 import app.nicecard.tavern.ui.LibraryExportLabels
@@ -1471,6 +1472,15 @@ private fun TavernWindow(
     )
     state.libraryRestore?.takeUnless { state.libraryRestoreHidden }?.let { preview ->
         val sourceId = preview.selectionSourceId
+        val version = preview.localVersion
+        val exportLabel = tr("Export this version as ZIP", "导出此版本为 ZIP")
+        val subsetNotice = tr("Anyone with the ZIP can read the selected data it contains.", "拿到 ZIP 的人可以直接读取其中选中的内容。")
+        fun exportVersion(subset: LibraryExportSubset? = null) {
+            val source = version ?: return
+            chooseFile(exportLabel, backupFileFilter(), source.portableFilename(subset))?.let { path ->
+                tavern.exportLocalBackup(path, sourceId, subset)
+            }
+        }
         val fromSillyTavern = preview.migration != null
         val chooseTitle = if (fromSillyTavern) tr("Choose chats to import", "选择要导入的会话")
         else tr("Choose chats to restore", "选择要恢复的会话")
@@ -1493,7 +1503,7 @@ private fun TavernWindow(
                 archived = tr("Archived", "已归档"),
                 action = { selectedAction(it) },
                 close = tr("Back", "返回"),
-                detail = if (fromSillyTavern) tr(
+                detail = if (version != null) subsetNotice else if (fromSillyTavern) tr(
                     "Selected chats carry their linked cards, world books, and speakers. Use the backup preview to import standalone library items.",
                     "所选会话会带上关联的角色卡、世界书和发言角色。独立资料库条目可在备份预览中导入。",
                 ) else tr(
@@ -1511,6 +1521,7 @@ private fun TavernWindow(
                 },
                 preview = tr("Preview", "预览"),
                 previewDescription = { title -> tr("Preview $title", "预览 $title") },
+                alternateAction = if (version != null) ({ count -> tr("Export ZIP ($count)", "导出 ZIP（$count）") }) else null,
             ),
             previewLabels = BackupChatPreviewLabels(
                 loading = tr("Reading backup chats…", "正在读取备份中的会话…"),
@@ -1532,6 +1543,9 @@ private fun TavernWindow(
                 tavern.confirmLibraryRestore(selection)
             },
             close = { choosingChats = false },
+            export = if (version != null) ({
+                exportVersion(LibraryExportSubset.Chats(it.positions, it.sourceHash))
+            }) else null,
         ) else if (viewingItems) BackupLibraryItems(
             sourceId = sourceId,
             labels = BackupLibraryItemLabels(
@@ -1544,6 +1558,8 @@ private fun TavernWindow(
                 failure = tr("Couldn’t read the library items in this backup.", "无法读取这份备份中的资料。"),
                 back = tr("Back", "返回"),
                 action = { count -> selectedAction(count) },
+                exportAction = if (version != null) ({ count -> tr("Export ZIP ($count)", "导出 ZIP（$count）") }) else null,
+                exportNotice = subsetNotice,
                 category = { kind ->
                     when (kind) {
                         LibraryItemKind.CharacterCard -> tr("Saved character cards", "已保存的角色卡")
@@ -1562,6 +1578,9 @@ private fun TavernWindow(
             },
             close = { viewingItems = false },
             initialSelection = itemSelection?.positions.orEmpty(),
+            export = if (version != null) ({
+                exportVersion(LibraryExportSubset.Items(it.positions, it.sourceHash))
+            }) else null,
         ) else LibraryRestoreDialog(
             filename = preview.label ?: preview.path?.fileName?.toString(),
             overview = when {
@@ -1621,19 +1640,14 @@ private fun TavernWindow(
                 "Use RoleCard Tavern’s model settings to connect to a provider.",
                 "请在罗卡的模型连接中配置供应商。",
             ),
-            exportVersion = preview.localVersion?.let { version ->
-                val label = tr("Export this version as ZIP", "导出此版本为 ZIP")
+            exportVersion = version?.let {
                 BackupVersionExport(
-                    label = label,
+                    label = exportLabel,
                     details = tr(
                         "The ZIP holds the full version, including saved chats and drafts. Anyone with the file can read it.",
                         "ZIP 包含此版本的全部资料，包括已保存的会话和草稿。拿到文件的人可以直接读取。",
                     ),
-                    chooseDestination = {
-                        chooseFile(label, backupFileFilter(), version.portableFilename())?.let { path ->
-                            tavern.exportLocalBackup(path, sourceId)
-                        }
-                    },
+                    chooseDestination = { exportVersion() },
                 )
             },
             confirm = { tavern.confirmLibraryRestore(libraryItemsOnly = itemsOnly) },

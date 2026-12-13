@@ -54,6 +54,8 @@ internal data class BackupLibraryItemLabels(
     val back: String,
     val action: @Composable (Int) -> String,
     val category: @Composable (LibraryItemKind) -> String,
+    val exportAction: (@Composable (Int) -> String)? = null,
+    val exportNotice: String? = null,
 )
 
 private val ItemSelectionSaver = listSaver<Set<LibraryItemPosition>, String>(
@@ -74,6 +76,7 @@ internal fun BackupLibraryItems(
     restore: (LibraryItemRestoreSelection) -> Unit,
     close: () -> Unit,
     initialSelection: Set<LibraryItemPosition> = emptySet(),
+    export: ((LibraryItemRestoreSelection) -> Unit)? = null,
 ) {
     var selected by rememberSaveable(sourceId, stateSaver = ItemSelectionSaver) { mutableStateOf(initialSelection) }
     var query by rememberSaveable(sourceId) { mutableStateOf("") }
@@ -90,6 +93,7 @@ internal fun BackupLibraryItems(
         val term = query.trim()
         inventory?.names.orEmpty().mapValues { (_, names) ->
             names.withIndex().filter { it.value.ifBlank { labels.unnamed }.contains(term, ignoreCase = true) }
+                .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.value })
         }.filterValues { it.isNotEmpty() }
     }
     BasicAlertDialog(
@@ -149,11 +153,19 @@ internal fun BackupLibraryItems(
                         }
                     }
                 }
+                if (inventory != null && export != null) labels.exportNotice?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 ) {
                     TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.back) }
+                    if (inventory != null && export != null && labels.exportAction != null) TextButton(
+                        onClick = { export(LibraryItemRestoreSelection(sourceId, selected, inventory.sourceHash)) },
+                        enabled = selected.isNotEmpty(),
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(labels.exportAction.invoke(selected.size)) }
                     if (inventory != null) Button(
                         onClick = { restore(LibraryItemRestoreSelection(sourceId, selected, inventory.sourceHash)) },
                         enabled = selected.isNotEmpty(),

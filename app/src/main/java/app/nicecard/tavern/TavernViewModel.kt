@@ -1230,14 +1230,16 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             onPreview()
         }
 
-    fun exportLocalBackup(uri: Uri, sourceId: String) {
+    fun exportLocalBackup(uri: Uri, sourceId: String, subset: LibraryExportSubset? = null) {
         val preview = ui.value.libraryRestore?.takeIf { it.selectionSourceId == sourceId } ?: return
         val version = preview.localVersion ?: return
         val started = exportWork(R.string.backup_exported) {
             val resolver = app.contentResolver
             try {
-                localBackups.exportPortableZip(version) { source ->
+                if (subset == null) localBackups.exportPortableZip(version) { source ->
                     requireNotNull(resolver.openOutputStream(uri, "wt")).use { source.copyTo(it) }
+                } else localBackups.exportPortableSelection(version, subset) { write ->
+                    requireNotNull(resolver.openOutputStream(uri, "wt")).use { write(it) }
                 }
             } catch (failure: Exception) {
                 runCatching { DocumentsContract.deleteDocument(resolver, uri) }

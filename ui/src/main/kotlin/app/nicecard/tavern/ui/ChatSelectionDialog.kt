@@ -68,6 +68,7 @@ internal data class ChatSelectionLabels(
     val messageCount: (@Composable (Int) -> String)? = null,
     val preview: String? = null,
     val previewDescription: ((String) -> String)? = null,
+    val alternateAction: (@Composable (Int) -> String)? = null,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -82,6 +83,7 @@ internal fun ChatSelectionDialog(
     loading: String? = null,
     visible: Boolean = true,
     openPreview: ((ChatSelectionItem) -> Unit)? = null,
+    applyAlternateSelection: ((List<String>) -> Unit)? = null,
 ) {
     var selectedIds by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -237,6 +239,11 @@ internal fun ChatSelectionDialog(
                     TextButton(onClick = close, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(labels.close)
                     }
+                    if (applyAlternateSelection != null && labels.alternateAction != null) TextButton(
+                        onClick = { applyAlternateSelection(selected.toList()) },
+                        enabled = !busy && loading == null && selected.isNotEmpty(),
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(labels.alternateAction.invoke(selected.size)) }
                     TextButton(
                         onClick = { applySelection(selected.toList()) },
                         enabled = !busy && loading == null && selected.isNotEmpty(),

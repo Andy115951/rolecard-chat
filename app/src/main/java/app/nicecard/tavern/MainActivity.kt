@@ -81,6 +81,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -497,6 +498,25 @@ private val NightPalette = darkColorScheme(
     onErrorContainer = Color(0xFFFFDCE2),
 )
 
+private val LocalBackupSubsetSaver = listSaver<LibraryExportSubset?, String>(
+    save = { subset ->
+        when (subset) {
+            is LibraryExportSubset.Chats -> listOf("chats", subset.sourceHash) + subset.positions.map(Int::toString)
+            is LibraryExportSubset.Items -> listOf("items", subset.sourceHash) + subset.positions.map { "${it.kind}:${it.index}" }
+            null -> emptyList()
+        }
+    },
+    restore = { saved ->
+        when (saved.firstOrNull()) {
+            "chats" -> LibraryExportSubset.Chats(saved.drop(2).mapTo(mutableSetOf(), String::toInt), saved[1])
+            "items" -> LibraryExportSubset.Items(saved.drop(2).mapTo(mutableSetOf()) {
+                LibraryItemPosition(LibraryItemKind.valueOf(it.substringBefore(':')), it.substringAfter(':').toInt())
+            }, saved[1])
+            else -> null
+        }
+    },
+)
+
 @Composable
 private fun Tavern(
     state: TavernState,
@@ -663,10 +683,13 @@ private fun Tavern(
         }
     }
     var backupExportSourceId by rememberSaveable { mutableStateOf<String?>(null) }
+    var backupExportSubset by rememberSaveable(stateSaver = LocalBackupSubsetSaver) { mutableStateOf<LibraryExportSubset?>(null) }
     val createBackupVersion = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         val sourceId = backupExportSourceId
+        val subset = backupExportSubset
         backupExportSourceId = null
-        if (uri != null && sourceId != null) tavern.exportLocalBackup(uri, sourceId)
+        backupExportSubset = null
+        if (uri != null && sourceId != null) tavern.exportLocalBackup(uri, sourceId, subset)
     }
     fun export(
         conversation: Conversation,
@@ -947,6 +970,13 @@ private fun Tavern(
     }
     state.libraryRestore?.takeUnless { state.libraryRestoreHidden }?.let { preview ->
         val sourceId = preview.selectionSourceId
+        val version = preview.localVersion
+        fun exportVersion(subset: LibraryExportSubset? = null) {
+            val source = version ?: return
+            backupExportSourceId = sourceId
+            backupExportSubset = subset
+            createBackupVersion.launch(source.portableFilename(subset))
+        }
         val fromSillyTavern = preview.migration != null
         val chooseTitle = stringResource(if (fromSillyTavern) R.string.backup_choose_import_chats else R.string.backup_choose_chats)
         val selectedAction = if (fromSillyTavern) R.string.backup_import_selected else R.string.backup_restore_selected
@@ -965,7 +995,11 @@ private fun Tavern(
                 archived = stringResource(R.string.view_archived),
                 action = { count -> stringResource(selectedAction, count) },
                 close = stringResource(R.string.back),
-                detail = stringResource(if (fromSillyTavern) R.string.backup_import_selected_detail else R.string.backup_restore_selected_detail),
+                detail = stringResource(when {
+                    version != null -> R.string.local_backup_export_subset_notice
+                    fromSillyTavern -> R.string.backup_import_selected_detail
+                    else -> R.string.backup_restore_selected_detail
+                }),
                 selectResults = stringResource(R.string.select_all_results),
                 clearSelection = stringResource(R.string.clear_selection),
                 searchTitlesOrGroups = stringResource(R.string.search_chat_titles_or_groups),
@@ -974,6 +1008,7 @@ private fun Tavern(
                 messageCount = { count -> pluralStringResource(R.plurals.backup_chat_message_count, count, count) },
                 preview = stringResource(R.string.backup_preview_chat),
                 previewDescription = { title -> context.getString(R.string.backup_preview_chat_named, title) },
+                alternateAction = if (version != null) ({ count -> stringResource(R.string.local_backup_export_selected, count) }) else null,
             ),
             previewLabels = BackupChatPreviewLabels(
                 loading = stringResource(R.string.backup_loading_chats),
@@ -995,6 +1030,9 @@ private fun Tavern(
                 tavern.confirmLibraryRestore(selection)
             },
             close = { choosingChats = false },
+            export = if (version != null) ({
+                exportVersion(LibraryExportSubset.Chats(it.positions, it.sourceHash))
+            }) else null,
         ) else if (viewingItems) BackupLibraryItems(
             sourceId = sourceId,
             labels = BackupLibraryItemLabels(
@@ -1007,6 +1045,8 @@ private fun Tavern(
                 failure = stringResource(R.string.backup_item_list_error),
                 back = stringResource(R.string.back),
                 action = { count -> stringResource(selectedAction, count) },
+                exportAction = if (version != null) ({ count -> stringResource(R.string.local_backup_export_selected, count) }) else null,
+                exportNotice = stringResource(R.string.local_backup_export_subset_notice),
                 category = { kind ->
                     stringResource(when (kind) {
                         LibraryItemKind.CharacterCard -> R.string.restore_library_cards
@@ -1025,6 +1065,9 @@ private fun Tavern(
             },
             close = { viewingItems = false },
             initialSelection = itemSelection?.positions.orEmpty(),
+            export = if (version != null) ({
+                exportVersion(LibraryExportSubset.Items(it.positions, it.sourceHash))
+            }) else null,
         ) else LibraryRestoreDialog(
             filename = preview.filename,
             overview = when {
@@ -1086,14 +1129,11 @@ private fun Tavern(
             skippedImages = preview.migration?.skippedImages?.takeIf { !itemsOnly && preview.selectedChats == null } ?: 0,
             sourceNote = if (itemsOnly || preview.migration == null || preview.overview.chatCount == 0) null
             else stringResource(R.string.sillytavern_archive_scope),
-            exportVersion = preview.localVersion?.let { version ->
+            exportVersion = version?.let {
                 BackupVersionExport(
                     label = stringResource(R.string.local_backup_export_version),
                     details = stringResource(R.string.local_backup_export_details),
-                    chooseDestination = {
-                        backupExportSourceId = sourceId
-                        createBackupVersion.launch(version.portableFilename())
-                    },
+                    chooseDestination = { exportVersion() },
                 )
             },
         )

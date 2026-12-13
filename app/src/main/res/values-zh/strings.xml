@@ -1219,6 +1219,8 @@
     <string name="world_trial_exclusion_placement">插入位置无剩余空间或没有匹配的出口</string>
     <string name="local_backup_title">加密备份</string>
     <string name="local_backup_export_version">导出此版本为 ZIP</string>
+    <string name="local_backup_export_selected">导出 ZIP（%1$d）</string>
+    <string name="local_backup_export_subset_notice">拿到 ZIP 的人可以直接读取其中选中的内容。</string>
     <string name="local_backup_export_details">ZIP 包含此版本的全部资料，包括已保存的会话和草稿。拿到文件的人可以直接读取。</string>
     <string name="local_backup_automatic">自动备份</string>
     <string name="local_backup_summary">每天备份会话、角色卡和世界书，在这台设备上保留最近 %1$d 份。</string>

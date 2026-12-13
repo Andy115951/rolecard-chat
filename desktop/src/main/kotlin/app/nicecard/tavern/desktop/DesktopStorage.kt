@@ -522,11 +522,11 @@ internal class DesktopStorage(private val root: Path, keychainService: String = 
         writeAtomically(file) { output -> require(writeLibrary(output, chatIds, draftFor, libraryItemsOnly)) }
     }
 
-    fun exportBackupVersion(file: Path, source: InputStream) {
+    suspend fun exportBackupVersion(file: Path, write: suspend (OutputStream) -> Unit) {
         val absolute = file.toAbsolutePath()
         val destination = absolute.parent.toRealPath().resolve(absolute.fileName)
         require(!destination.startsWith(localBackupDirectory.toRealPath()))
-        writeAtomically(destination) { source.copyTo(it) }
+        writeAtomically(destination) { write(it) }
     }
 
     suspend fun writeLibrary(

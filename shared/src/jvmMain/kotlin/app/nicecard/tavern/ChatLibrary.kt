@@ -77,6 +77,13 @@ data class LibraryItemRestoreSelection(val sourceId: String, val positions: Set<
 
 class LibraryRestoreSourceChanged : IllegalStateException("Backup changed after it was reviewed")
 
+sealed interface LibraryExportSubset {
+    val sourceHash: String
+
+    data class Chats(val positions: Set<Int>, override val sourceHash: String) : LibraryExportSubset
+    data class Items(val positions: Set<LibraryItemPosition>, override val sourceHash: String) : LibraryExportSubset
+}
+
 data class RestoredLibrary(
     val chatCount: Int,
     val userRoleLibrary: UserRoleLibrary,
@@ -109,13 +116,13 @@ object ChatLibrary {
 
     private data class Index(
         val chats: List<LibraryChat>,
-        val savedCardCount: Int,
-        val favoriteCardPositions: Set<Int>,
-        val hasSavedRoles: Boolean,
-        val generationPresetCount: Int,
-        val savedWorldBookCount: Int,
-        val quickPhraseCount: Int,
-        val openingTemplates: List<UUID>,
+        val savedCardCount: Int = 0,
+        val favoriteCardPositions: Set<Int> = emptySet(),
+        val hasSavedRoles: Boolean = false,
+        val generationPresetCount: Int = 0,
+        val savedWorldBookCount: Int = 0,
+        val quickPhraseCount: Int = 0,
+        val openingTemplates: List<UUID> = emptyList(),
     ) {
         fun overview() = LibraryBackupOverview(
             chats.size, chats.count { it.archived }, savedCardCount, hasSavedRoles, generationPresetCount, savedWorldBookCount,
@@ -187,7 +194,7 @@ object ChatLibrary {
             LibraryItemKind.UserRole to items.userRoleLibrary.roles.map(UserRole::name),
             LibraryItemKind.GenerationPreset to items.generationPresets.map(GenerationPreset::name),
             LibraryItemKind.QuickPhrase to items.quickPhrases.map(QuickPhrase::name),
-        ).filterValues { it.isNotEmpty() }.mapValues { (_, group) -> group.sortedWith(String.CASE_INSENSITIVE_ORDER) }
+        ).filterValues { it.isNotEmpty() }
         return LibraryItemInventory(names, Base64.encode(digest.digest()))
     }
 
@@ -228,46 +235,10 @@ object ChatLibrary {
             val presetData = if (generationPresets.isEmpty()) null else encodeGenerationPresets(SavedListSnapshot(generationPresets))
             val bookData = if (savedWorldBooks.isEmpty()) null else encodeSavedWorldBooks(SavedListSnapshot(savedWorldBooks))
             val phraseData = if (quickPhrases.isEmpty()) null else encodeQuickPhrases(SavedListSnapshot(quickPhrases))
-            val version = when {
-                openingTemplateIds.isNotEmpty() -> TEMPLATES_VERSION
-                chats.any { it.group != null } -> GROUPS_VERSION
-                chats.any { it.branchSourceIndex != null } -> BRANCHES_VERSION
-                phraseData != null -> 6
-                bookData != null -> 5
-                presetData != null -> 4
-                roleData != null -> 3
-                savedCardCount > 0 -> 2
-                else -> 1
-            }
-            val entries = JSONArray()
-            chats.forEach { chat ->
-                require(chat.updatedAt >= 0)
-                val entry = JSONObject().put("updatedAt", chat.updatedAt).put("archived", chat.archived)
-                if (chat.pinned) entry.put("pinned", true)
-                chat.branchSourceIndex?.let { entry.put("branchSourceIndex", it) }
-                chat.group?.let { group ->
-                    require(group.isNotEmpty() && group == cleanConversationGroup(group))
-                    entry.put("group", group)
-                }
-                entries.put(entry)
-            }
-            val index = JSONObject().put("format", FORMAT)
-                .put("version", version)
-                .put("chats", entries)
-            if (savedCardCount > 0) index.put("savedCards", savedCardCount)
-            if (favoriteCardPositions.isNotEmpty()) {
-                index.put("favoriteCards", JSONArray(favoriteCardPositions.sorted()))
-            }
-            if (presetData != null) index.put("generationPresets", generationPresets.size)
-            if (bookData != null) index.put("savedWorldBooks", savedWorldBooks.size)
-            if (phraseData != null) index.put("quickPhrases", quickPhrases.size)
-            if (openingTemplateIds.isNotEmpty()) index.put("openingTemplates", JSONArray(openingTemplateIds.map(UUID::toString)))
-            if (version >= 4 && roleData != null) index.put("savedRoles", true)
-            val indexBytes = index.toString().encodeToByteArray(throwOnInvalidSequence = true)
-            require(indexBytes.size <= MAX_INDEX_BYTES)
-            zip.putNextEntry(ZipEntry(INDEX))
-            zip.write(indexBytes)
-            zip.closeEntry()
+            zip.writeIndex(Index(
+                chats, savedCardCount, favoriteCardPositions, roleData != null, generationPresets.size, savedWorldBooks.size,
+                quickPhrases.size, openingTemplateIds,
+            ))
 
             // Each conversation already uses the single-chat ZIP format and compression.
             zip.setLevel(Deflater.NO_COMPRESSION)
@@ -316,6 +287,175 @@ object ChatLibrary {
                 zip.closeEntry()
             }
         }
+    }
+
+    private fun ZipOutputStream.writeIndex(index: Index) = with(index) {
+        val version = when {
+            openingTemplates.isNotEmpty() -> TEMPLATES_VERSION
+            chats.any { it.group != null } -> GROUPS_VERSION
+            chats.any { it.branchSourceIndex != null } -> BRANCHES_VERSION
+            quickPhraseCount > 0 -> 6
+            savedWorldBookCount > 0 -> 5
+            generationPresetCount > 0 -> 4
+            hasSavedRoles -> 3
+            savedCardCount > 0 -> 2
+            else -> 1
+        }
+        val entries = JSONArray()
+        chats.forEach { chat ->
+            require(chat.updatedAt >= 0)
+            val entry = JSONObject().put("updatedAt", chat.updatedAt).put("archived", chat.archived)
+            if (chat.pinned) entry.put("pinned", true)
+            chat.branchSourceIndex?.let { entry.put("branchSourceIndex", it) }
+            chat.group?.let { group ->
+                require(group.isNotEmpty() && group == cleanConversationGroup(group))
+                entry.put("group", group)
+            }
+            entries.put(entry)
+        }
+        val json = JSONObject().put("format", FORMAT)
+            .put("version", version)
+            .put("chats", entries)
+        if (savedCardCount > 0) json.put("savedCards", savedCardCount)
+        if (favoriteCardPositions.isNotEmpty()) {
+            json.put("favoriteCards", JSONArray(favoriteCardPositions.sorted()))
+        }
+        if (generationPresetCount > 0) json.put("generationPresets", generationPresetCount)
+        if (savedWorldBookCount > 0) json.put("savedWorldBooks", savedWorldBookCount)
+        if (quickPhraseCount > 0) json.put("quickPhrases", quickPhraseCount)
+        if (openingTemplates.isNotEmpty()) json.put("openingTemplates", JSONArray(openingTemplates.map(UUID::toString)))
+        if (version >= 4 && hasSavedRoles) json.put("savedRoles", true)
+        val indexBytes = json.toString().encodeToByteArray(throwOnInvalidSequence = true)
+        require(indexBytes.size <= MAX_INDEX_BYTES)
+        putNextEntry(ZipEntry(INDEX))
+        write(indexBytes)
+        closeEntry()
+    }
+
+    internal suspend fun writeSelected(source: InputStream, destination: OutputStream, subset: LibraryExportSubset) {
+        ZipInputStream(source).use { input ->
+            val index = readIndex(input)
+            ZipOutputStream(destination).use { output ->
+                val buffer = ByteArray(8192)
+                when (subset) {
+                    is LibraryExportSubset.Chats -> {
+                        val selected = subset.positions
+                        require(selected.isNotEmpty() && selected.all { it in index.chats.indices })
+                        val newPositions = selected.sorted().withIndex().associate { (new, old) -> old to new }
+                        val chats = newPositions.keys.map { old ->
+                            index.chats[old].let { chat ->
+                                chat.copy(branchSourceIndex = chat.branchSourceIndex?.let(newPositions::get))
+                            }
+                        }
+                        output.writeIndex(Index(chats))
+                        output.setLevel(Deflater.NO_COMPRESSION)
+                        for (position in 0..selected.max()) {
+                            val entry = input.openChat(position)
+                            val target = newPositions[position]
+                            if (target == null) entry.drain(buffer)
+                            else output.copyEntry(chatEntry(target), entry, buffer)
+                        }
+                    }
+                    is LibraryExportSubset.Items -> exportSelectedItems(input, output, index, subset.positions, buffer)
+                }
+            }
+        }
+    }
+
+    private suspend fun exportSelectedItems(
+        input: ZipInputStream,
+        output: ZipOutputStream,
+        index: Index,
+        selection: Set<LibraryItemPosition>,
+        buffer: ByteArray,
+    ) {
+        require(selection.isNotEmpty())
+        val positions = selection.groupBy(LibraryItemPosition::kind).mapValues { (_, items) ->
+            items.mapTo(mutableSetOf(), LibraryItemPosition::index)
+        }
+        fun selected(kind: LibraryItemKind, count: Int): Set<Int> =
+            positions[kind].orEmpty().also { require(it.all { position -> position in 0 until count }) }
+        val cards = selected(LibraryItemKind.CharacterCard, index.savedCardCount)
+        val templates = selected(LibraryItemKind.OpeningTemplate, index.openingTemplates.size)
+        val roles = positions[LibraryItemKind.UserRole].orEmpty()
+        require(roles.isEmpty() || index.hasSavedRoles && roles.all { it >= 0 })
+        val presets = selected(LibraryItemKind.GenerationPreset, index.generationPresetCount)
+        val books = selected(LibraryItemKind.WorldBook, index.savedWorldBookCount)
+        val phrases = selected(LibraryItemKind.QuickPhrase, index.quickPhraseCount)
+        output.writeIndex(Index(
+            chats = emptyList(),
+            savedCardCount = cards.size,
+            favoriteCardPositions = cards.sorted().withIndex()
+                .filter { it.value in index.favoriteCardPositions }.mapTo(mutableSetOf()) { it.index },
+            hasSavedRoles = roles.isNotEmpty(),
+            generationPresetCount = presets.size,
+            savedWorldBookCount = books.size,
+            quickPhraseCount = phrases.size,
+            openingTemplates = index.openingTemplates.filterIndexed { position, _ -> position in templates },
+        ))
+        for (position in index.chats.indices) input.openChat(position).drain(buffer)
+        output.setLevel(Deflater.NO_COMPRESSION)
+        var cardOutputIndex = 0
+        repeat(index.savedCardCount) { position ->
+            val entry = input.openEntry(cardEntry(position), CharacterCards.MAX_FILE_BYTES)
+            if (position in cards) output.copyEntry(cardEntry(cardOutputIndex++), entry, buffer)
+            else entry.drain(buffer)
+        }
+        output.setLevel(Deflater.DEFAULT_COMPRESSION)
+        if (index.hasSavedRoles) input.exportSelectedList(
+            output, SAVED_ROLES, MAX_SAVED_LIST_BYTES, roles, buffer, ::readUserRoles, ::encodeUserRoles,
+        )
+        if (index.generationPresetCount > 0) input.exportSelectedList(
+            output, GENERATION_PRESETS, MAX_SAVED_LIST_BYTES, presets, buffer, ::readGenerationPresets, ::encodeGenerationPresets,
+        )
+        if (index.savedWorldBookCount > 0) input.exportSelectedList(
+            output, SAVED_WORLD_BOOKS, MAX_SAVED_WORLD_BOOK_BYTES, books, buffer, ::readSavedWorldBooks, ::encodeSavedWorldBooks,
+        )
+        if (index.quickPhraseCount > 0) input.exportSelectedList(
+            output, QUICK_PHRASES, MAX_SAVED_LIST_BYTES, phrases, buffer, ::readQuickPhrases, ::encodeQuickPhrases,
+        )
+        output.setLevel(Deflater.NO_COMPRESSION)
+        for ((position, id) in index.openingTemplates.withIndex()) {
+            val name = templateEntry(id)
+            val entry = input.openEntry(name, MAX_TEMPLATE_BYTES)
+            if (position in templates) output.copyEntry(name, entry, buffer) else entry.drain(buffer)
+        }
+        require(input.nextEntry == null)
+    }
+
+    private suspend fun <T> ZipInputStream.exportSelectedList(
+        output: ZipOutputStream,
+        name: String,
+        limit: Int,
+        positions: Set<Int>,
+        buffer: ByteArray,
+        read: (InputStream) -> SavedListSnapshot<T>,
+        encode: (SavedListSnapshot<T>) -> ByteArray,
+    ) {
+        val entry = openEntry(name, limit)
+        if (positions.isEmpty()) {
+            entry.drain(buffer)
+            return
+        }
+        val original = read(entry).entries
+        require(positions.all { it in original.indices })
+        val filtered = original.filterIndexed { position, _ -> position in positions }
+        entry.drain(buffer)
+        output.putNextEntry(ZipEntry(name))
+        output.write(encode(SavedListSnapshot(filtered)))
+        output.closeEntry()
+    }
+
+    private suspend fun ZipOutputStream.copyEntry(name: String, input: InputStream, buffer: ByteArray) {
+        putNextEntry(ZipEntry(name))
+        val context = currentCoroutineContext()
+        while (true) {
+            context.ensureActive()
+            val count = input.read(buffer)
+            if (count < 0) break
+            write(buffer, 0, count)
+        }
+        closeEntry()
     }
 
     // The caller publishes the imported data only after validation succeeds.
@@ -512,9 +652,13 @@ object ChatLibrary {
     }
 
     private fun ZipInputStream.openChat(position: Int): EntryInput {
+        return openEntry(chatEntry(position), MAX_CHAT_ZIP_BYTES)
+    }
+
+    private fun ZipInputStream.openEntry(name: String, limit: Int): EntryInput {
         val entry = requireNotNull(nextEntry)
-        require(entry.name == chatEntry(position) && entry.size in -1L..MAX_CHAT_ZIP_BYTES.toLong())
-        return EntryInput(this, MAX_CHAT_ZIP_BYTES)
+        require(entry.name == name && entry.size in -1L..limit.toLong())
+        return EntryInput(this, limit)
     }
 
     private suspend fun InputStream.drain(buffer: ByteArray) {

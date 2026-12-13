@@ -153,6 +153,77 @@ class LocalBackupsTest {
     }
 
     @Test
+    fun exportsOnlyReviewedHistoricalChatsOrItemsAndPreservesTheirMetadata() = runBlocking {
+        val directory = temporary.newFolder().toPath()
+        var key: ByteArray? = null
+        val roles = listOf(UserRole("Fictional visitor"), UserRole("Fictional navigator"))
+        val cards = listOf("Zeta keeper", "Aster keeper").map { CharacterCards.create(it, "Fictional role.", "") }
+        val templates = listOf("Zeta opening", "Aster opening").associateBy { UUID.randomUUID() }
+        val bookStore = SavedWorldBooks(directory.resolve("books.json"))
+        val books = listOf("Fictional marsh", "Fictional harbor").map { name ->
+            bookStore.save(name, WorldInfo.create(name)).single { it.name == name }
+        }
+        val presets = listOf("Fictional rapid", "Fictional quiet").map { GenerationPreset(it, GenerationSettings()) }
+        val phrases = listOf(QuickPhrase("Fictional rain", "Look at the sky."), QuickPhrase("Fictional tide", "Check the tide."))
+        val backups = LocalBackups(directory, { create -> keyForTest(key, create) { key = it } }, { 100L }) { output ->
+            ChatLibrary.write(
+                output,
+                listOf(LibraryChat(1, false), LibraryChat(2, false), LibraryChat(3, true, pinned = true, branchSourceIndex = 0)),
+                savedCardCount = cards.size, cardAt = cards::get, favoriteCardPositions = setOf(1),
+                userRoleLibrary = UserRoleLibrary(roles, roles[1]), generationPresets = presets,
+                savedWorldBooks = books, quickPhrases = phrases, openingTemplateIds = templates.keys.toList(),
+                openingTemplateAt = { OpeningTemplate(ChatBackup(null, emptyList(), title = templates.getValue(it)), null) },
+            ) { slot ->
+                ChatBackup(null, listOf(ChatTurn("user", "Fictional message $slot")), draft = ChatDraft(0, "Fictional draft $slot"))
+            }
+            true
+        }
+        assertEquals(LocalBackupResult.Saved, backups.create(force = true))
+        val version = backups.state.value.versions.single()
+        val overview = backups.open(version).use(ChatLibrary::readOverview)
+        val choices = backups.open(version).use { ChatLibrary.readRestoreChoices(it, overview) }
+        val inventory = backups.open(version).use { ChatLibrary.readItemInventory(it, overview) }
+        assertEquals(listOf("Zeta keeper", "Aster keeper"), inventory.names[LibraryItemKind.CharacterCard])
+        assertEquals(listOf("Zeta opening", "Aster opening"), inventory.names[LibraryItemKind.OpeningTemplate])
+
+        suspend fun export(subset: LibraryExportSubset): ByteArray =
+            ByteArrayOutputStream().also { buffer -> backups.exportPortableSelection(version, subset) { it(buffer) } }.toByteArray()
+
+        val chatBytes = export(LibraryExportSubset.Chats(setOf(2, 0), choices.sourceHash))
+        assertEquals(LibraryBackupOverview(2, 1, 0, false), chatBytes.inputStream().use(ChatLibrary::readOverview))
+        val chats = mutableListOf<Pair<LibraryChat, ChatBackup>>()
+        ChatLibrary.read(chatBytes.inputStream()) { _, record, backup -> chats.add(record to backup) }
+        assertEquals(listOf("Fictional draft 0", "Fictional draft 2"), chats.map { it.second.draft?.text })
+        assertEquals(LibraryChat(3, true, pinned = true, branchSourceIndex = 0), chats.last().first)
+
+        val itemSlots = LibraryItemKind.entries.mapTo(mutableSetOf()) { LibraryItemPosition(it, 1) }
+        val itemBytes = export(LibraryExportSubset.Items(itemSlots, inventory.sourceHash))
+        val restoredCards = mutableListOf<Pair<String, Boolean>>()
+        val restoredTemplates = mutableListOf<Pair<UUID, String?>>()
+        val restored = ChatLibrary.read(
+            itemBytes.inputStream(),
+            restoreCard = { bytes, favorite -> restoredCards.add(CharacterCards.read(bytes).name to favorite) },
+            restoreTemplate = { id, template -> restoredTemplates.add(id to template.setup.title) },
+        ) { _, _, _ -> error("Exporting reusable items must omit chats") }
+        assertEquals(listOf("Aster keeper" to true), restoredCards)
+        assertEquals(listOf(templates.keys.last() to "Aster opening"), restoredTemplates)
+        assertEquals(UserRoleLibrary(listOf(roles[1]), roles[1]), restored.userRoleLibrary)
+        assertEquals(listOf(books[1]), restored.savedWorldBooks)
+        assertEquals(listOf(presets[1]), restored.generationPresets)
+        assertEquals(listOf(phrases[1]), restored.quickPhrases)
+
+        var destinationOpened = false
+        assertThrows(LibraryRestoreSourceChanged::class.java) {
+            runBlocking {
+                backups.exportPortableSelection(version, LibraryExportSubset.Chats(setOf(0), "wrong digest")) {
+                    destinationOpened = true
+                }
+            }
+        }
+        assertFalse(destinationOpened)
+    }
+
+    @Test
     fun aCorruptedFinalSegmentCannotPassRestoreValidation() {
         runBlocking {
             val directory = temporary.newFolder().toPath()
