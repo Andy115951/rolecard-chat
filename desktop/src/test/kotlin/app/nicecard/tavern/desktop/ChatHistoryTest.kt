@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
@@ -18,6 +19,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.nicecard.tavern.ChatReadingPosition
@@ -296,6 +298,49 @@ class ChatHistoryTest {
             sectioned = true
             repeat(3) { scene.render().close() }
             assertEquals(originalHeight, list.layoutInfo.visibleItemsInfo.single().size)
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test
+    fun longStreamingParagraphKeepsItsHeightWhenWrappedSectionsAreReused() {
+        val reply = "The fictional crew follows the route across the silver bridge. ".repeat(116).trimEnd()
+        val list = LazyListState()
+        var measured: TextLayoutResult? = null
+        var sectioned by mutableStateOf(false)
+        var width by mutableStateOf(375.dp)
+        val scene = ImageComposeScene(375, 600, density = Density(1f, 1.5f), coroutineContext = Dispatchers.Unconfined) {
+            MaterialTheme {
+                LazyColumn(state = list) {
+                    item {
+                        Box(Modifier.width(width)) {
+                            if (sectioned) StreamingMessageText(reply)
+                            else Text(reply, style = MaterialTheme.typography.bodyLarge, onTextLayout = { measured = it })
+                        }
+                    }
+                }
+            }
+        }
+        fun measureHeight(): Int {
+            repeat(4) { scene.render().close() }
+            return list.layoutInfo.visibleItemsInfo.single().size
+        }
+        try {
+            val originalHeight = measureHeight()
+            val sections = StreamingTextSections()
+            sections.update(reply)
+            assertTrue(sections.freezeWrappedPrefix(reply, requireNotNull(measured)))
+            val frozen = sections.update(reply)
+            assertTrue(frozen.size > 1)
+            assertSame(frozen.first(), sections.update("$reply The story continues.").first())
+            sectioned = true
+            assertEquals(originalHeight, measureHeight())
+
+            width = 285.dp
+            val resizedHeight = measureHeight()
+            sectioned = false
+            assertEquals(measureHeight(), resizedHeight)
         } finally {
             scene.close()
         }

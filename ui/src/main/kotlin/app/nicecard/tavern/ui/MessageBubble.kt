@@ -22,11 +22,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -34,16 +38,22 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.ResolvedTextDirection
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import app.nicecard.tavern.ChatReadingPreferences
 import app.nicecard.tavern.MessageBlock
 import app.nicecard.tavern.MessageStyle
+import java.text.Bidi
 
 data class MessageSpeechAction(val label: String, val perform: () -> Unit)
 
@@ -210,15 +220,30 @@ internal fun MessageBubble(
 }
 
 private const val STREAMING_TEXT_SECTION_CHARS = 2_048
+private const val STREAMING_WRAP_SECTION_CHARS = 4_096
 
 @Composable
 internal fun StreamingMessageText(content: String, modifier: Modifier = Modifier) {
-    val layout = remember { StreamingTextSections() }
-    val sections = remember(layout, content) { layout.update(content) }
     val reading = LocalReadingSettings.current?.preferences ?: ChatReadingPreferences()
     val style = reading.style(MaterialTheme.typography.bodyLarge)
-    Column(modifier) {
-        for (section in sections) Text(section, style = style)
+    val density = LocalDensity.current
+    val direction = LocalLayoutDirection.current
+    var width by remember { mutableIntStateOf(0) }
+    val layout = remember(width, density, direction, style) { StreamingTextSections() }
+    var layoutRevision by remember(layout) { mutableIntStateOf(0) }
+    val sections = remember(layout, content, layoutRevision) { layout.update(content) }
+    Column(modifier.fillMaxWidth().onSizeChanged { width = it.width }) {
+        sections.forEachIndexed { index, section ->
+            if (index == sections.lastIndex && section.length >= STREAMING_WRAP_SECTION_CHARS && width > 0) {
+                Text(section, style = style, onTextLayout = { measured ->
+                    if (measured.layoutInput.constraints.maxWidth == width && layout.freezeWrappedPrefix(content, measured)) {
+                        layoutRevision++
+                    }
+                })
+            } else {
+                Text(section, style = style)
+            }
+        }
     }
 }
 
@@ -245,6 +270,33 @@ internal class StreamingTextSections {
         }
         previous = content
         return if (tailStart == 0) listOf(content) else completed + content.substring(tailStart)
+    }
+
+    fun freezeWrappedPrefix(content: String, measured: TextLayoutResult): Boolean {
+        val tail = measured.layoutInput.text.text
+        val style = measured.layoutInput.style
+        if (previous !== content || tail.length != content.length - tailStart ||
+            tail.length < STREAMING_WRAP_SECTION_CHARS || '\n' in tail || measured.lineCount < 3 ||
+            style.lineBreak !in listOf(LineBreak.Simple, LineBreak.Unspecified) ||
+            style.hyphens == Hyphens.Auto || style.textAlign == TextAlign.Justify ||
+            measured.getParagraphDirection(0) != ResolvedTextDirection.Ltr ||
+            Bidi.requiresBidi(tail.toCharArray(), 0, tail.length)
+        ) return false
+        val line = minOf(
+            measured.getLineForOffset(tail.length - STREAMING_TEXT_SECTION_CHARS),
+            measured.lineCount - 2,
+        )
+        if (line <= 0) return false
+        val next = measured.getLineStart(line)
+        val end = measured.getLineEnd(line - 1, visibleEnd = true)
+        // Keep consecutive, naturally wrapped lines. Discretionary hyphens and indented continuation lines
+        // need the original paragraph so their position and rendered punctuation stay intact.
+        if (end < STREAMING_TEXT_SECTION_CHARS || next !in 1 until tail.length ||
+            tail[next].isWhitespace() || '\u00AD' in tail
+        ) return false
+        completed.add(tail.substring(0, end))
+        tailStart += next
+        return true
     }
 }
 
