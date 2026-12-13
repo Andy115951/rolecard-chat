@@ -354,6 +354,8 @@ import app.nicecard.tavern.ui.rememberChatMessageMatches
 import app.nicecard.tavern.ui.EditChatLabelDialog
 import app.nicecard.tavern.ui.OpeningTemplateLabels
 import app.nicecard.tavern.ui.OpeningTemplateShortcuts
+import app.nicecard.tavern.ui.ResumeChatShortcut
+import app.nicecard.tavern.ui.chatToResume
 import app.nicecard.tavern.ui.OpeningTemplatesDialog
 import app.nicecard.tavern.ui.SaveOpeningTemplateDialog
 import app.nicecard.tavern.ui.SaveOpeningTemplateLabels
@@ -676,6 +678,18 @@ private fun TavernWindow(
     }
     val interactive = state.canModifyChats
     val active = state.active
+    val resumeChat = remember(state.sessions, state.lastOpenedChatId) {
+        chatToResume(state.sessions, state.lastOpenedChatId, SessionSummary::id, SessionSummary::isArchived, SessionSummary::updatedAt)
+    }.takeUnless { filtering || archivedOnly }
+    val resume: @Composable (Modifier) -> Unit = { modifier ->
+        if (resumeChat != null) ResumeChatShortcut(
+            tr("Continue chat", "继续聊天"), sessionTitle(resumeChat), state.canSwitchChats,
+            open = {
+                if (active?.summary?.id == resumeChat.id) showList = false else tavern.open(resumeChat.id)
+            },
+            modifier = modifier,
+        )
+    }
     val replyContinuationStatus = state.feedback?.takeIf {
         active != null && it in listOf(
             stoppedReplySaved(), interruptedReplySaved(), recoveredReply(), rateLimitError(replySaved = true),
@@ -958,6 +972,7 @@ private fun TavernWindow(
                             close = { characterLibraryOpen = false },
                         )
                     }
+                    if (!wide && resumeChat?.id != state.replyChat?.summary?.id) resume(Modifier)
                     if (!filtering && !archivedOnly) OpeningTemplateShortcuts(
                         templates = state.openingTemplates,
                         label = tr("Pinned templates", "置顶模板"),
@@ -1155,7 +1170,10 @@ private fun TavernWindow(
             if (wide || (!showList && active != null)) {
                 Column(Modifier.weight(1f).fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp)) {
                     if (active == null) {
-                        EmptyChat(emptyHome, startChat, interactive)
+                        val resumeInPane: (@Composable () -> Unit)? = if (resumeChat == null) null else {
+                            { resume(Modifier.widthIn(max = 320.dp)) }
+                        }
+                        EmptyChat(emptyHome, startChat, interactive, resumeInPane)
                     } else {
                         ChatPane(
                             tavern, state, active, copy,
@@ -2193,14 +2211,14 @@ private fun PendingChatImportDialog(state: DesktopState, tavern: DesktopTavern) 
 }
 
 @Composable
-private fun EmptyChat(emptyHome: Boolean, startChat: () -> Unit, enabled: Boolean) {
+private fun EmptyChat(emptyHome: Boolean, startChat: () -> Unit, enabled: Boolean, resume: (@Composable () -> Unit)?) {
     Column(
-        Modifier.fillMaxWidth().padding(vertical = 72.dp),
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text(tr("What’s on your mind?", "聊点什么？"), style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Serif))
-        Text(
+        if (resume != null) resume() else Text(
             if (emptyHome) tr("You can chat without a character card.", "没有角色卡也可以直接聊天。")
             else tr("Start a chat, or choose a conversation from the sidebar.", "开始聊天，或在侧栏打开最近会话。"),
         )

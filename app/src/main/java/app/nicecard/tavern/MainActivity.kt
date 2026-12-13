@@ -311,6 +311,8 @@ import app.nicecard.tavern.ui.rememberSpeakerLibrary
 import app.nicecard.tavern.ui.EditChatLabelDialog
 import app.nicecard.tavern.ui.OpeningTemplateLabels
 import app.nicecard.tavern.ui.OpeningTemplateShortcuts
+import app.nicecard.tavern.ui.ResumeChatShortcut
+import app.nicecard.tavern.ui.chatToResume
 import app.nicecard.tavern.ui.OpeningTemplatesDialog
 import app.nicecard.tavern.ui.SaveOpeningTemplateDialog
 import app.nicecard.tavern.ui.SaveOpeningTemplateLabels
@@ -1552,6 +1554,9 @@ private fun HomeScreen(
     }
     val filtering = searching || selectedGroup != null || draftsOnly || readingOnly
     val canBatchArchive = results?.isSuccess == true && matching.any { it.isArchived == archivedOnly }
+    val resumeChat = remember(state.conversations, state.lastOpenedChatId) {
+        chatToResume(state.conversations, state.lastOpenedChatId, Conversation::id, Conversation::isArchived, Conversation::updatedAt)
+    }
     val openingActions = buildList {
         add(ConversationMenuAction(stringResource(R.string.set_up_free_chat)) {
             tavern.chooseFreeOpeningSettings(null)
@@ -1730,6 +1735,14 @@ private fun HomeScreen(
                 state = listState,
             ) {
                 if (compactHeight) item { actions(Modifier) }
+                if (!filtering && !archivedOnly && resumeChat != null && resumeChat.id != state.replyChat?.conversation?.id) {
+                    item(key = "resume-chat") {
+                        ResumeChatShortcut(
+                            stringResource(R.string.resume_recent_chat), conversationTitle(resumeChat), state.canSwitchChats,
+                            open = { tavern.open(resumeChat) },
+                        )
+                    }
+                }
                 if (showPinnedTemplates) {
                     item(key = "pinned-opening-templates") { pinnedTemplates() }
                 }

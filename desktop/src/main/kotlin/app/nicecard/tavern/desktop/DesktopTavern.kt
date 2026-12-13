@@ -224,6 +224,7 @@ internal data class PendingDesktopChatImport(val preview: ChatImportPreview, val
 
 internal data class DesktopState(
     val sessions: List<SessionSummary> = emptyList(),
+    val lastOpenedChatId: UUID? = null,
     val deletedStorySources: Map<UUID, UUID> = emptyMap(),
     val draftChats: Set<UUID> = emptySet(),
     val active: DesktopSession? = null,
@@ -383,10 +384,11 @@ internal class DesktopTavern(
                     val draftChats = storage.chatsWithDrafts(sessions)
                     val migrated = storage.lastMigratedChatIds()
                     val deletedStorySources = storage.deletedStorySources()
+                    val lastOpened = storage.lastOpenedChatId()
                     state.update {
                         it.copy(
                             sessions = sessions, hasSavedCharacters = saved, draftChats = draftChats,
-                            lastMigratedChatIds = migrated,
+                            lastMigratedChatIds = migrated, lastOpenedChatId = lastOpened,
                             deletedStorySources = deletedStorySources,
                         )
                     }
@@ -583,6 +585,7 @@ internal class DesktopTavern(
             val savedRound = if (inProgress == null && id !in state.value.unfinishedReplyRounds) {
                 withContext(Dispatchers.IO) { storage.loadUnfinishedRound(savedChat) }
             } else null
+            val resumeId = recordOpenedChat(savedChat.summary)
             state.update { current ->
                 val chat = current.replyChat?.takeIf { it.summary.id == id } ?: savedChat
                 val explicit = revealMessageIndex?.takeIf { it in chat.backup.turns.indices }
@@ -592,6 +595,7 @@ internal class DesktopTavern(
                 val result = current.backgroundReplyFeedback[id]
                 current.copy(
                     active = chat.copy(openingMessage = opening),
+                    lastOpenedChatId = resumeId ?: current.lastOpenedChatId,
                     modelRecovery = null,
                     feedback = if (recovered) recoveredReply() else result?.message,
                     canRepairConnection = !recovered && result?.canRepairConnection == true,
@@ -3129,8 +3133,20 @@ internal class DesktopTavern(
     }
 
     private suspend fun openNew(session: DesktopSession, draft: ChatDraft? = null) {
-        state.update { it.copy(active = session, cardSelection = null).withDraft(session.summary.id, draft) }
+        val resumeId = recordOpenedChat(session.summary)
+        state.update {
+            it.copy(active = session, cardSelection = null, lastOpenedChatId = resumeId ?: it.lastOpenedChatId)
+                .withDraft(session.summary.id, draft)
+        }
         refresh()
+    }
+
+    private suspend fun recordOpenedChat(chat: SessionSummary): UUID? {
+        if (chat.isArchived) return null
+        if (state.value.lastOpenedChatId != chat.id) {
+            withContext(Dispatchers.IO) { runCatching { storage.recordOpenedChat(chat.id) } }
+        }
+        return chat.id
     }
 
     private suspend fun refresh() {

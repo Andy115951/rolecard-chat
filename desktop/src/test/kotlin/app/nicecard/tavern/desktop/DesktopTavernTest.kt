@@ -105,6 +105,7 @@ import kotlinx.coroutines.withTimeout
 import app.nicecard.tavern.RecentReplySpeaker
 import app.nicecard.tavern.recentReplySpeakers
 import app.nicecard.tavern.storyBranches
+import app.nicecard.tavern.ui.chatToResume
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.QueueDispatcher
@@ -1057,6 +1058,51 @@ class DesktopTavernTest {
             assertEquals(source.summary.id, tavern.state.value.active?.summary?.id)
             assertEquals(story, tavern.state.value.active?.backup?.turns)
             assertEquals(archivedDraft, tavern.state.value.draft)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun resumesTheLastOpenedChatAcrossRestartsWithoutChangingActivityOrder() = runBlocking {
+        val directory = temporary.newFolder().toPath()
+        val store = DesktopStorage(directory)
+        val older = store.create(
+            ChatBackup(null, listOf(ChatTurn("user", "Where is the fictional quay?"), ChatTurn("assistant", "By the lamp.")),
+                title = "Fictional harbor journal"),
+            restored = LibraryChat(updatedAt = 1_000, archived = false),
+        )
+        val recent = store.create(
+            ChatBackup(null, emptyList(), title = "Fictional atlas notes"),
+            restored = LibraryChat(updatedAt = 2_000, archived = false, pinned = true),
+        )
+        val savedPosition = ChatReadingPosition(0, 22, 2)
+        store.writeReadingPosition(older.summary.id, savedPosition)
+        store.writeDraft(older.summary.id, ChatDraft(0, "Draft for the next tide"))
+        fun resume(state: DesktopState) = chatToResume(
+            state.sessions, state.lastOpenedChatId, SessionSummary::id, SessionSummary::isArchived, SessionSummary::updatedAt,
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val first = DesktopTavern(scope, store, TestConnections())
+            assertEquals(recent.summary.id, resume(withTimeout(5_000) { first.state.first { !it.busy } })?.id)
+            requireNotNull(first.open(older.summary.id)).join()
+            assertEquals(listOf(recent.summary.id, older.summary.id), store.list().map { it.id })
+
+            val reopened = DesktopTavern(scope, DesktopStorage(directory), TestConnections())
+            val loaded = withTimeout(5_000) { reopened.state.first { !it.busy } }
+            assertNull(loaded.active)
+            assertEquals(older.summary.id, resume(loaded)?.id)
+            requireNotNull(reopened.open(requireNotNull(resume(loaded)).id)).join()
+            assertEquals("Draft for the next tide", reopened.state.value.draft)
+            assertEquals(savedPosition, reopened.state.value.active?.validReadingPosition)
+
+            requireNotNull(reopened.setArchived(true)).join()
+            assertEquals(recent.summary.id, resume(reopened.state.value)?.id)
+            requireNotNull(reopened.open(older.summary.id)).join()
+            assertEquals(recent.summary.id, resume(reopened.state.value)?.id)
+            requireNotNull(reopened.newChat()).join()
+            assertEquals(reopened.state.value.active?.summary?.id, store.lastOpenedChatId())
         } finally {
             scope.cancel()
         }

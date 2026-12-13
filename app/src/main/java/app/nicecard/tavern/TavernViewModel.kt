@@ -160,6 +160,7 @@ internal data class ChatReplyFeedback(
 
 internal data class TavernState(
     val conversations: List<Conversation> = emptyList(),
+    val lastOpenedChatId: String? = null,
     val deletedStorySources: Map<String, String> = emptyMap(),
     val draftChats: Set<String> = emptySet(),
     val active: ActiveChat? = null,
@@ -344,10 +345,11 @@ internal class TavernViewModel(private val app: Application, savedState: SavedSt
                     val hasSavedCharacters = savedCharacters.ids().isNotEmpty()
                     val draftChats = storage.chatsWithDrafts(conversations)
                     val migrated = storage.lastMigratedChatIds()
+                    val lastOpened = storage.lastOpenedChatId()
                     mutable.update {
                         it.copy(
                             conversations = conversations, hasSavedCharacters = hasSavedCharacters, deletedStorySources = deletedStorySources,
-                            draftChats = draftChats, lastMigratedChatIds = migrated,
+                            draftChats = draftChats, lastMigratedChatIds = migrated, lastOpenedChatId = lastOpened,
                         )
                     }
                 }
@@ -1501,7 +1503,9 @@ internal class TavernViewModel(private val app: Application, savedState: SavedSt
             onCreated(conversation)
             readChat(conversation, card)
         }
-        mutable.update { it.copy(active = active, imported = null).withDraft(active.conversation.id, named.draft) }
+        val id = active.conversation.id
+        storage.recordOpenedChat(id)
+        mutable.update { it.copy(active = active, imported = null, lastOpenedChatId = id).withDraft(id, named.draft) }
         refreshConversations()
     }
 
@@ -1584,6 +1588,8 @@ internal class TavernViewModel(private val app: Application, savedState: SavedSt
         val savedRound = if (inProgress == null && id !in ui.value.unfinishedReplyRounds) {
             withContext(Dispatchers.IO) { storage.loadUnfinishedRound(id, savedChat.messages) }
         } else null
+        val resumeId = id.takeUnless { savedChat.conversation.isArchived }
+        if (resumeId != null && resumeId != ui.value.lastOpenedChatId) storage.recordOpenedChat(resumeId)
         mutable.update { current ->
             val chat = current.replyChat?.takeIf { it.conversation.id == id } ?: savedChat
             val readingKey = chat.readingPosition?.messageKey
@@ -1594,6 +1600,7 @@ internal class TavernViewModel(private val app: Application, savedState: SavedSt
             val feedback = current.backgroundReplyFeedback[id]
             current.copy(
                 active = chat.copy(openingMessage = opening),
+                lastOpenedChatId = resumeId ?: current.lastOpenedChatId,
                 modelRecovery = null,
                 error = if (recovered) R.string.recovered_reply else feedback?.error,
                 notice = null,

@@ -3,6 +3,7 @@ package app.nicecard.tavern.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
@@ -15,6 +16,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -50,6 +52,30 @@ import app.nicecard.tavern.ConversationSearchScope
 import app.nicecard.tavern.MAX_CONVERSATION_TITLE_LENGTH
 import app.nicecard.tavern.cleanConversationTitle
 import kotlinx.coroutines.CancellationException
+
+internal fun <Chat, Id : Any> chatToResume(
+    chats: List<Chat>, lastOpened: Id?, id: (Chat) -> Id, archived: (Chat) -> Boolean, updatedAt: (Chat) -> Long,
+): Chat? {
+    val available = chats.asSequence().filterNot(archived)
+    return lastOpened?.let { key -> available.firstOrNull { id(it) == key } } ?: available.maxByOrNull(updatedAt)
+}
+
+@Composable
+internal fun ResumeChatShortcut(
+    label: String, title: String, enabled: Boolean, open: () -> Unit, modifier: Modifier = Modifier,
+) {
+    FilledTonalButton(
+        onClick = open,
+        enabled = enabled,
+        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, style = MaterialTheme.typography.labelLarge)
+            Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
 
 @Composable
 fun ConversationSearchField(

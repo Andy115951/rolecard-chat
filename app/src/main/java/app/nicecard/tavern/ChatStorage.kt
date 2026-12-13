@@ -790,6 +790,12 @@ internal class ChatStorage(private val context: Context) {
         check(settings.edit().putString("new-chat-generation", generation.toJson().toString()).commit())
     }
 
+    fun lastOpenedChatId(): String? = settings.getString("last-opened-chat", null)
+
+    fun recordOpenedChat(id: String) {
+        settings.edit().putString("last-opened-chat", id).apply()
+    }
+
     fun loadReadingPosition(id: String): ChatReadingPosition? =
         readingPositions.getString(id, null)?.let(ChatReadingPosition::decode)
 

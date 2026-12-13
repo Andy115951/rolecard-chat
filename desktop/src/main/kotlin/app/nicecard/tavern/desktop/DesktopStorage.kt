@@ -139,6 +139,7 @@ internal class DesktopStorage(private val root: Path, keychainService: String = 
     }
 
     private val newChatGenerationFile = root.resolve("new-chat-generation.json")
+    private val lastOpenedChatFile = root.resolve("last-opened-chat")
     private val groupAssignmentsFile = root.resolve("chat-group-assignments.json")
     private val deletedStoryLinks = DeletedStoryLinks(root)
 
@@ -166,6 +167,14 @@ internal class DesktopStorage(private val root: Path, keychainService: String = 
     fun saveNewChatGeneration(settings: GenerationSettings) {
         Files.createDirectories(root)
         writeAtomically(newChatGenerationFile) { it.write(settings.toJson().toString().encodeToByteArray()) }
+    }
+
+    fun lastOpenedChatId(): UUID? = runCatching {
+        Files.newInputStream(lastOpenedChatFile).use { UUID.fromString(it.readBounded(36).decodeToString()) }
+    }.getOrNull()
+
+    fun recordOpenedChat(id: UUID) {
+        writeAtomically(lastOpenedChatFile) { it.write(id.toString().encodeToByteArray()) }
     }
 
     fun lastMigratedChatIds(): Set<UUID> =
