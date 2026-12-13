@@ -17,10 +17,13 @@ enum class SpeechIssue { Empty, VoiceUnavailable, PlaybackFailed }
 
 class SpeechFailure(val issue: SpeechIssue) : IllegalStateException()
 
+data class ReplySpeechSource(val text: String, val translationLocale: Locale? = null)
+
 data class ReplySpeechState<Key>(
     val message: Key? = null,
     val issue: SpeechIssue? = null,
     val paused: Boolean = false,
+    val translationLocale: Locale? = null,
 )
 
 private const val REPLY_SPEECH_SEGMENT_LENGTH = 160
@@ -39,16 +42,16 @@ class ReplySpeech<Key : Any>(
     private val output = Mutex()
     private var job: Job? = null
     private var operation: Any? = null
-    private var source = ""
+    private var source: ReplySpeechSource? = null
     private var playback: Playback? = null
 
-    fun toggle(message: Key, text: String) {
+    fun toggle(message: Key, next: ReplySpeechSource) {
         val current = state.value
-        if (current.message == message && source == text) {
-            if (current.paused) play(message, text) else stop()
+        if (current.message == message && source == next) {
+            if (current.paused) play(message, next) else stop()
         } else {
             playback = null
-            play(message, text)
+            play(message, next)
         }
     }
 
@@ -56,7 +59,7 @@ class ReplySpeech<Key : Any>(
         val current = state.value
         val message = current.message ?: return
         if (current.paused) {
-            play(message, source)
+            play(message, source ?: return)
         } else {
             operation = null
             job?.cancel()
@@ -64,19 +67,20 @@ class ReplySpeech<Key : Any>(
         }
     }
 
-    private fun play(message: Key, text: String) {
+    private fun play(message: Key, next: ReplySpeechSource) {
         val marker = Any()
         operation = marker
         job?.cancel()
-        source = text
-        mutable.value = ReplySpeechState(message = message)
+        source = next
+        mutable.value = ReplySpeechState(message = message, translationLocale = next.translationLocale)
         job = scope.launch {
             var issue: SpeechIssue? = null
             try {
                 val prepared = playback ?: withContext(Dispatchers.Default) {
-                    val plain = replySpeechText(text)
+                    val plain = replySpeechText(next.text)
                     if (plain.isBlank()) throw SpeechFailure(SpeechIssue.Empty)
-                    Playback(replySpeechChunks(plain, REPLY_SPEECH_SEGMENT_LENGTH), replySpeechLocale(plain, Locale.getDefault()))
+                    val locale = next.translationLocale ?: replySpeechLocale(plain, Locale.getDefault())
+                    Playback(replySpeechChunks(plain, REPLY_SPEECH_SEGMENT_LENGTH), locale)
                 }
                 if (operation !== marker) return@launch
                 playback = prepared
@@ -96,16 +100,19 @@ class ReplySpeech<Key : Any>(
                 issue = SpeechIssue.PlaybackFailed
             } finally {
                 if (operation === marker) {
-                    source = ""
+                    source = null
                     playback = null
                     operation = null
-                    mutable.value = ReplySpeechState(issue = issue)
+                    mutable.value = ReplySpeechState(
+                        issue = issue,
+                        translationLocale = next.translationLocale.takeIf { issue != null },
+                    )
                 }
             }
         }
     }
 
-    fun stopIfChanged(lookup: (Key) -> String?) {
+    fun stopIfChanged(lookup: (Key) -> ReplySpeechSource?) {
         val message = state.value.message ?: return
         if (lookup(message) != source) stop()
     }
@@ -113,7 +120,7 @@ class ReplySpeech<Key : Any>(
     fun stop() {
         operation = null
         job?.cancel()
-        source = ""
+        source = null
         playback = null
         mutable.value = ReplySpeechState()
     }

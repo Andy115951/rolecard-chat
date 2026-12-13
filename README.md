@@ -352,6 +352,8 @@ Branches carry the chapters attached to their copied messages. Deleting a messag
 
 Open **Message actions → Read aloud** on a completed reply. Use **Pause**, **Resume**, or **Stop** above the message box. Playback resumes at the start of the interrupted passage. Playback uses an installed system voice and works for saved chats without a model connection. On Android, install an offline voice for the reply’s language if prompted.
 
+While a translation is visible in the chat, **Message actions → Read translation aloud** plays it in the selected language using an installed voice. Switching the message back to its original text stops translation playback.
+
 ### Quick phrases
 
 Open **Send options → Quick phrases** in a chat to create reusable text or save the current draft as a phrase. Choose a phrase to append it to the current draft, where you can edit it before sending. Search, edit, and remove phrases from the same list. Full RoleCard Tavern library backups include quick phrases. When you import a SillyTavern account backup, text entries in its Quick Replies sets become reusable phrases. [SillyTavern Quick Replies](https://docs.sillytavern.app/usage/st-script/#quick-replies-script-library-and-auto-execution)

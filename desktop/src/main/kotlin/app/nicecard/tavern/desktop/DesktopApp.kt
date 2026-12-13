@@ -314,8 +314,11 @@ import app.nicecard.tavern.ui.HistoricalSpeakerControls
 import app.nicecard.tavern.ui.HistoricalSpeakersDialog
 import app.nicecard.tavern.ui.rememberSpeakerLibrary
 import app.nicecard.tavern.ui.MessageBubble
-import app.nicecard.tavern.ui.MessageSpeechAction
+import app.nicecard.tavern.ui.MessageSpeechLabels
 import app.nicecard.tavern.ui.ReplySpeechBar
+import app.nicecard.tavern.ui.messageAction
+import app.nicecard.tavern.ui.replySpeechSource
+import app.nicecard.tavern.ui.translationLabel
 import app.nicecard.tavern.ui.ReplyContinuationBar
 import app.nicecard.tavern.ui.ReplyVersionDeleteLabels
 import app.nicecard.tavern.ui.ReplyVersionsDialog
@@ -2402,9 +2405,21 @@ private fun ColumnScope.ChatPane(
     val speaker = remember(active.summary.id) { MacReplySpeaker() }
     val speech = remember(scope, speaker) { ReplySpeech<Int>(scope, speaker::speak) }
     val speechState by speech.state.collectAsState()
+    val speechLabels = MessageSpeechLabels(
+        read = tr("Read aloud", "朗读"),
+        readTranslation = tr("Read translation aloud", "朗读译文"),
+        resume = tr("Resume reading", "继续朗读"),
+        stop = tr("Stop reading", "停止朗读"),
+    )
+    fun visibleTranslationFor(index: Int, turn: ChatTurn): SavedMessageTranslation? =
+        inlineTranslation?.forMessage(index, turn.content)?.takeUnless { highlightedMessage == index && searchReveal != null }
     DisposableEffect(speech) { onDispose { speech.stop() } }
-    LaunchedEffect(speech, turns) {
-        speech.stopIfChanged { index -> turns.getOrNull(index)?.content }
+    LaunchedEffect(speech, turns, inlineTranslation, highlightedMessage, searchReveal) {
+        speech.stopIfChanged { index ->
+            turns.getOrNull(index)?.let { turn ->
+                replySpeechSource(turn.content, turn.role == "user", visibleTranslationFor(index, turn))
+            }
+        }
     }
     var pendingReveal by remember(active.summary.id) { mutableStateOf<Pair<Int, MessageSearchReveal?>?>(null) }
     fun revealMessage(index: Int, term: String? = null) {
@@ -2730,6 +2745,7 @@ private fun ColumnScope.ChatPane(
         itemsIndexed(turns.asReversed(), key = { reversed, _ -> turns.lastIndex - reversed }) { reversed, turn ->
             val index = turns.lastIndex - reversed
             val own = turn.role == "user"
+            val translation = visibleTranslationFor(index, turn)
             val speaker = turn.speakerName ?: if (own) user else assistant
             val replies = active.backup.alternatives[index].orEmpty()
             val selectedReply = replies.indexOf(turn.content)
@@ -2743,13 +2759,9 @@ private fun ColumnScope.ChatPane(
                     focus.clearFocus()
                     chapterMessageIndex = index
                 }) else null,
-                speechAction = if (own || turn.content.isBlank()) null else MessageSpeechAction(
-                    when {
-                        speechState.message != index -> tr("Read aloud", "朗读")
-                        speechState.paused -> tr("Resume reading", "继续朗读")
-                        else -> tr("Stop reading", "停止朗读")
-                    },
-                ) { speech.toggle(index, turn.content) },
+                speechAction = speech.messageAction(
+                    index, replySpeechSource(turn.content, own, translation), speechState, speechLabels,
+                ),
                 attachment = turn.images.takeIf { it.isNotEmpty() }?.let { images ->
                     {
                         MessageImagePreviews(
@@ -2797,7 +2809,7 @@ private fun ColumnScope.ChatPane(
                     memoryOpen = true
                 }) else null,
                 excludedFromContext = turn.excludedFromContext,
-                translation = inlineTranslation?.forMessage(index, turn.content),
+                translation = translation,
                 showOriginal = { inlineTranslation = null },
                 translate = if (interactive && turn.content.isNotBlank()) ({
                     focus.clearFocus()
@@ -2946,7 +2958,8 @@ private fun ColumnScope.ChatPane(
     }
     ReplySpeechBar(
         state = speechState,
-        reading = tr("Reading reply", "正在朗读"),
+        reading = if (speechState.translationLocale != null) tr("Reading translation", "正在朗读译文")
+        else tr("Reading reply", "正在朗读"),
         paused = tr("Reading paused", "朗读已暂停"),
         pauseLabel = tr("Pause", "暂停"),
         resumeLabel = tr("Resume", "继续"),
@@ -2954,12 +2967,14 @@ private fun ColumnScope.ChatPane(
         stopLabel = tr("Stop", "停止"),
         dismissLabel = tr("Close", "关闭"),
         error = when (speechState.issue) {
-            SpeechIssue.Empty -> tr("This reply has no text to read.", "这条回复没有可朗读的文字。")
-            SpeechIssue.VoiceUnavailable -> tr(
+            SpeechIssue.Empty -> tr("This message has no text to read.", "这条消息没有可朗读的文字。")
+            SpeechIssue.VoiceUnavailable -> speechState.translationLocale?.translationLabel()?.let { language ->
+                tr("Install a system voice for $language to read the translation.", "请先在系统设置中安装 $language 语音，再朗读译文。")
+            } ?: tr(
                 "Install a system voice for the reply’s language to read it aloud.",
                 "请先在系统设置中安装这条回复所用语言的声音。",
             )
-            SpeechIssue.PlaybackFailed -> tr("Couldn’t read this reply. Check the system speech settings.", "无法朗读这条回复。请检查系统朗读设置。")
+            SpeechIssue.PlaybackFailed -> tr("Couldn’t read this message. Check the system speech settings.", "无法朗读这条消息。请检查系统朗读设置。")
             null -> null
         },
         stop = speech::stop,

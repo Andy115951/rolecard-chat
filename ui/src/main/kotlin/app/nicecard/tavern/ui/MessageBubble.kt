@@ -124,8 +124,7 @@ internal fun MessageBubble(
     val scheme = MaterialTheme.colorScheme
     val destination = remember(content) { mutableStateOf<String?>(null) }
     val chooseLink: (String) -> Unit = remember(destination) { { url -> destination.value = url } }
-    val readingTranslation = translation?.takeIf { searchReveal == null }
-    val body = readingTranslation?.text ?: content
+    val body = translation?.text ?: content
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (own) Alignment.End else Alignment.Start) {
         if (chapterTitle != null && openChapter != null) {
             TextButton(
@@ -203,13 +202,13 @@ internal fun MessageBubble(
                 if (excludedFromContext) {
                     Text(labels.excludedFromContext, style = MaterialTheme.typography.labelMedium)
                 }
-                if (readingTranslation != null && showOriginal != null) {
+                if (translation != null && showOriginal != null) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            labels.translatedTo(readingTranslation.locale.translationLabel()),
+                            labels.translatedTo(translation.locale.translationLabel()),
                             style = MaterialTheme.typography.labelMedium,
                         )
                         TextButton(onClick = showOriginal, modifier = Modifier.heightIn(min = 48.dp)) {

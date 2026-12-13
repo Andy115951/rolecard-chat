@@ -240,8 +240,11 @@ import app.nicecard.tavern.ui.ImportedCardActions
 import app.nicecard.tavern.ui.CharacterLabels
 import app.nicecard.tavern.ui.CharacterNoteLabels
 import app.nicecard.tavern.ui.MessageBubble
-import app.nicecard.tavern.ui.MessageSpeechAction
+import app.nicecard.tavern.ui.MessageSpeechLabels
 import app.nicecard.tavern.ui.ReplySpeechBar
+import app.nicecard.tavern.ui.messageAction
+import app.nicecard.tavern.ui.replySpeechSource
+import app.nicecard.tavern.ui.translationLabel
 import app.nicecard.tavern.ui.ReplyContinuationBar
 import app.nicecard.tavern.ui.ReplyVersionDeleteLabels
 import app.nicecard.tavern.ui.ReplyVersionsDialog
@@ -2602,6 +2605,14 @@ private fun ChatMessageTranslationDialog(
 }
 
 @Composable
+private fun messageSpeechLabels() = MessageSpeechLabels(
+    read = stringResource(R.string.read_reply),
+    readTranslation = stringResource(R.string.read_translation),
+    resume = stringResource(R.string.resume_reading_reply),
+    stop = stringResource(R.string.stop_reading_reply),
+)
+
+@Composable
 private fun ConversationScreen(
     state: TavernState,
     chat: ActiveChat,
@@ -2753,6 +2764,10 @@ private fun ConversationScreen(
     val speaker = remember(chat.conversation.id, context.applicationContext) { AndroidReplySpeaker(context) }
     val speech = remember(scope, speaker) { ReplySpeech<Long>(scope, speaker::speak) }
     val speechState by speech.state.collectAsStateWithLifecycle()
+    val speechLabels = messageSpeechLabels()
+    fun visibleTranslationFor(message: Message): SavedMessageTranslation? =
+        inlineTranslation?.forMessage(message.id, message.content)
+            ?.takeUnless { highlightedMessageId == message.id && searchReveal != null }
     DisposableEffect(lifecycle, speech, speaker) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) speech.stop()
@@ -2764,8 +2779,12 @@ private fun ConversationScreen(
             speaker.close()
         }
     }
-    LaunchedEffect(speech, chat.messages) {
-        speech.stopIfChanged { id -> chat.messages.firstOrNull { it.id == id }?.content }
+    LaunchedEffect(speech, chat.messages, inlineTranslation, highlightedMessageId, searchReveal) {
+        speech.stopIfChanged { id ->
+            chat.messages.firstOrNull { it.id == id }?.let { message ->
+                replySpeechSource(message.content, message.role == "user", visibleTranslationFor(message))
+            }
+        }
     }
     var pendingReveal by remember(chat.conversation.id) { mutableStateOf<Pair<Long, MessageSearchReveal?>?>(null) }
     fun revealMessage(index: Int, term: String? = null) {
@@ -3104,6 +3123,7 @@ private fun ConversationScreen(
             itemsIndexed(chat.messages.asReversed(), key = { _, message -> message.id }) { reversed, message ->
                 val index = chat.messages.lastIndex - reversed
                 val own = message.role == "user"
+                val translation = visibleTranslationFor(message)
                 val speaker = message.speakerName ?: if (own) user else assistant
                 val replies = chat.alternatives[message.id].orEmpty()
                 val selectedReply = replies.indexOf(message.content)
@@ -3122,13 +3142,9 @@ private fun ConversationScreen(
                             chapterMessageId = message.id
                         }) else null,
                         copy = copy.takeIf { message.content.isNotBlank() },
-                        speechAction = if (own || message.content.isBlank()) null else MessageSpeechAction(
-                            stringResource(when {
-                                speechState.message != message.id -> R.string.read_reply
-                                speechState.paused -> R.string.resume_reading_reply
-                                else -> R.string.stop_reading_reply
-                            }),
-                        ) { speech.toggle(message.id, message.content) },
+                        speechAction = speech.messageAction(
+                            message.id, replySpeechSource(message.content, own, translation), speechState, speechLabels,
+                        ),
                         attachment = message.images.takeIf { it.isNotEmpty() }?.let { images ->
                             {
                                 MessageImagePreviews(
@@ -3178,7 +3194,7 @@ private fun ConversationScreen(
                             memoryOpen = true
                         }) else null,
                         excludedFromContext = message.excludedFromContext,
-                        translation = inlineTranslation?.forMessage(message.id, message.content),
+                        translation = translation,
                         showOriginal = { inlineTranslation = null },
                         translate = if (interactive && message.content.isNotBlank()) ({
                             focus.clearFocus()
@@ -3376,7 +3392,7 @@ private fun ConversationScreen(
         }
         ReplySpeechBar(
             state = speechState,
-            reading = stringResource(R.string.reading_reply),
+            reading = stringResource(if (speechState.translationLocale != null) R.string.reading_translation else R.string.reading_reply),
             paused = stringResource(R.string.reading_reply_paused),
             pauseLabel = stringResource(R.string.speech_control_pause),
             resumeLabel = stringResource(R.string.speech_control_resume),
@@ -3385,7 +3401,9 @@ private fun ConversationScreen(
             dismissLabel = stringResource(R.string.preview_close),
             error = when (speechState.issue) {
                 SpeechIssue.Empty -> stringResource(R.string.speech_empty)
-                SpeechIssue.VoiceUnavailable -> stringResource(R.string.speech_voice_unavailable)
+                SpeechIssue.VoiceUnavailable -> speechState.translationLocale?.let {
+                    stringResource(R.string.translation_voice_unavailable, it.translationLabel())
+                } ?: stringResource(R.string.speech_voice_unavailable)
                 SpeechIssue.PlaybackFailed -> stringResource(R.string.speech_playback_failed)
                 null -> null
             },

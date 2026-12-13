@@ -15,7 +15,36 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import app.nicecard.tavern.ReplySpeech
+import app.nicecard.tavern.ReplySpeechSource
 import app.nicecard.tavern.ReplySpeechState
+import app.nicecard.tavern.SavedMessageTranslation
+
+internal fun replySpeechSource(text: String, own: Boolean, translation: SavedMessageTranslation?): ReplySpeechSource? =
+    when {
+        translation != null -> ReplySpeechSource(translation.text, translation.locale)
+        !own && text.isNotBlank() -> ReplySpeechSource(text)
+        else -> null
+    }
+
+internal data class MessageSpeechLabels(val read: String, val readTranslation: String, val resume: String, val stop: String)
+
+internal fun <Key : Any> ReplySpeech<Key>.messageAction(
+    key: Key,
+    source: ReplySpeechSource?,
+    state: ReplySpeechState<Key>,
+    labels: MessageSpeechLabels,
+): MessageSpeechAction? {
+    if (source == null) return null
+    val isReading = state.message == key && state.translationLocale == source.translationLocale
+    val label = when {
+        isReading && state.paused -> labels.resume
+        isReading -> labels.stop
+        source.translationLocale != null -> labels.readTranslation
+        else -> labels.read
+    }
+    return MessageSpeechAction(label) { toggle(key, source) }
+}
 
 @Composable
 internal fun ReplySpeechBar(
