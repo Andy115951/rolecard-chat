@@ -1571,6 +1571,12 @@ private fun TavernWindow(
                 search = tr("Search library items", "搜索资料"),
                 clear = tr("Clear", "清除"),
                 noMatches = tr("No library items match.", "没有匹配的资料。"),
+                allTypes = tr("All types", "全部类型"),
+                selectAllResults = tr("Select all results", "全选当前结果"),
+                clearSelection = tr("Clear selection", "清空选择"),
+                selectedOutsideResults = { count ->
+                    tr("Items selected outside these results: $count", "另有 $count 项已选资料在当前结果之外")
+                },
                 unnamed = tr("Unnamed item", "未命名资料"),
                 loading = tr("Reading library items…", "正在读取备份中的资料…"),
                 failure = tr("Couldn’t read the library items in this backup.", "无法读取这份备份中的资料。"),

@@ -983,6 +983,8 @@
     <string name="library_restore_source_changed">This backup changed. Open it again to choose chats.</string>
     <string name="library_inventory_source_changed">This backup changed. Open it again to review its contents.</string>
     <string name="backup_view_library_items">View library items</string>
+    <string name="backup_all_item_types">All types</string>
+    <string name="backup_items_outside_results">Items selected outside these results: %1$d</string>
     <string name="backup_search_library_items">Search library items</string>
     <string name="backup_no_matching_items">No library items match.</string>
     <string name="backup_unnamed_item">Unnamed item</string>

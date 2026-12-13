@@ -979,6 +979,8 @@
     <string name="library_restore_source_changed">备份文件已变化，请重新打开并选择会话。</string>
     <string name="library_inventory_source_changed">备份文件已变化，请重新打开查看内容。</string>
     <string name="backup_view_library_items">查看资料</string>
+    <string name="backup_all_item_types">全部类型</string>
+    <string name="backup_items_outside_results">另有 %1$d 项已选资料在当前结果之外</string>
     <string name="backup_search_library_items">搜索资料</string>
     <string name="backup_no_matching_items">没有匹配的资料。</string>
     <string name="backup_unnamed_item">未命名资料</string>
