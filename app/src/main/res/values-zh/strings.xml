@@ -1210,6 +1210,8 @@
     <string name="world_trial_use_draft">试跑会使用当前编辑的内容。</string>
     <string name="world_trial_error">无法试跑世界书。</string>
     <string name="world_trial_empty">没有可参与本次试跑的条目。</string>
+    <string name="world_trial_search_results">搜索条目名和世界书名</string>
+    <string name="world_trial_no_matching_results">没有匹配的结果，试试其他条目名或世界书名。</string>
     <string name="world_trial_unnamed">未命名条目</string>
     <string name="world_trial_world_book">世界书</string>
     <string name="world_trial_character_book">角色世界书</string>

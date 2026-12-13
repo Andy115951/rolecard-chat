@@ -298,6 +298,7 @@ internal fun WorldInfoDialog(
     var embeddedTrialEntry by rememberSaveable { mutableStateOf<Int?>(null) }
     var trying by rememberSaveable { mutableStateOf(false) }
     var rerunTrial by rememberSaveable { mutableStateOf(false) }
+    val trialFilter = rememberWorldBookTrialFilter()
     if (initialEntry is LoreTrialEditTarget.Embedded) {
         if (embedded?.card?.embeddedLore?.any { it.index == initialEntry.index } == true) {
             EmbeddedWorldInfoDialog(embedded, labels, saving, trial = trial, initialTrialEntry = initialEntry.index, back = close)
@@ -305,7 +306,7 @@ internal fun WorldInfoDialog(
         return
     }
     if (trying && !editing && !viewingEmbedded) {
-        WorldBookTrialDialog(trial, rerun = rerunTrial, openEntry = { target ->
+        WorldBookTrialDialog(trial, rerun = rerunTrial, filterState = trialFilter, openEntry = { target ->
             if (saving) null else when (target) {
                 is LoreTrialEditTarget.Book -> {
                     val book = if (target.attachedName == null) primaryWorld
@@ -330,6 +331,7 @@ internal fun WorldInfoDialog(
         }) {
             trying = false
             rerunTrial = false
+            trialFilter.value = WorldBookTrialFilter()
         }
         return
     }

@@ -140,11 +140,12 @@ internal fun EmbeddedWorldInfoDialog(
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var trying by rememberSaveable { mutableStateOf(false) }
     var rerunTrial by rememberSaveable { mutableStateOf(false) }
+    val trialFilter = rememberWorldBookTrialFilter()
     val embedded = labels.embedded
     val card = controls.card
     val entries = card.embeddedLore
     if (trying && !editing && trial != null) {
-        WorldBookTrialDialog(trial, rerun = rerunTrial, openEntry = { target ->
+        WorldBookTrialDialog(trial, rerun = rerunTrial, filterState = trialFilter, openEntry = { target ->
             if (!saving && target is LoreTrialEditTarget.Embedded && entries.any { it.index == target.index }) {
                 {
                     rerunTrial = true
@@ -155,6 +156,7 @@ internal fun EmbeddedWorldInfoDialog(
         }) {
             trying = false
             rerunTrial = false
+            trialFilter.value = WorldBookTrialFilter()
             selectedIndex = null
         }
         return

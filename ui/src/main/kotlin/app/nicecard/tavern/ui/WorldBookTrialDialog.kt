@@ -2,12 +2,14 @@ package app.nicecard.tavern.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -16,10 +18,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +61,9 @@ internal data class WorldBookTrialLabels(
     val characterBook: String,
     val back: String,
     val editEntry: String,
+    val searchResults: String,
+    val clearSearch: String,
+    val noMatchingResults: String,
     val speaker: (String) -> String,
     val tally: (Int, Int) -> String,
     val showUnmatched: (Int) -> String,
@@ -74,11 +82,23 @@ internal data class WorldBookTrialControls(
     val properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
 )
 
+internal data class WorldBookTrialFilter(val query: String = "", val showUnmatched: Boolean = false)
+
+private val worldBookTrialFilterSaver = listSaver<WorldBookTrialFilter, Any>(
+    save = { listOf(it.query, it.showUnmatched) },
+    restore = { WorldBookTrialFilter(it[0] as String, it[1] as Boolean) },
+)
+
+@Composable
+internal fun rememberWorldBookTrialFilter(): MutableState<WorldBookTrialFilter> =
+    rememberSaveable(stateSaver = worldBookTrialFilterSaver) { mutableStateOf(WorldBookTrialFilter()) }
+
 @Composable
 internal fun WorldBookTrialDialog(
     controls: WorldBookTrialControls,
     edit: WorldBookTrialEdit? = null,
     rerun: Boolean = false,
+    filterState: MutableState<WorldBookTrialFilter> = rememberWorldBookTrialFilter(),
     openEntry: (LoreTrialEditTarget) -> (() -> Unit)? = { null },
     onDismiss: () -> Unit,
 ) {
@@ -87,11 +107,11 @@ internal fun WorldBookTrialDialog(
     var report by remember { mutableStateOf<WorldBookTrial?>(null) }
     var running by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
-    var showUnmatched by remember { mutableStateOf(false) }
+    var filter by filterState
+    val resultsScroll = rememberLazyListState()
     suspend fun evaluate(line: String) {
         if (running) return
         report = null
-        showUnmatched = false
         failed = false
         running = true
         try {
@@ -113,7 +133,8 @@ internal fun WorldBookTrialDialog(
         properties = controls.properties,
         title = { Text(labels.title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val focus = LocalFocusManager.current
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 controls.contextLabel?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 OutlinedTextField(
                     value = controls.line,
@@ -139,33 +160,62 @@ internal fun WorldBookTrialDialog(
                     val entries = trial.entries
                     val matches = entries.count { it.activation != null }
                     val unmatched = entries.count { it.exclusion == LoreTrialExclusion.NoKeyword }
-                    val visible = remember(entries, showUnmatched) {
-                        entries.filter { showUnmatched || it.exclusion != LoreTrialExclusion.NoKeyword }
-                            .sortedBy { entry ->
-                                when {
-                                    entry.activation != null -> 0
-                                    entry.exclusion == LoreTrialExclusion.NoKeyword -> 2
-                                    else -> 1
-                                }
+                    val term = filter.query.trim()
+                    val ordered = remember(entries) {
+                        entries.sortedBy { entry ->
+                            when {
+                                entry.activation != null -> 0
+                                entry.exclusion == LoreTrialExclusion.NoKeyword -> 2
+                                else -> 1
                             }
+                        }
+                    }
+                    val visible = remember(ordered, term, filter.showUnmatched, labels) {
+                        if (term.isNotEmpty()) ordered.filter { entry ->
+                            entry.title.ifBlank { labels.unnamed }.contains(term, ignoreCase = true) ||
+                                trialBookLabel(entry, labels).contains(term, ignoreCase = true)
+                        } else if (filter.showUnmatched) ordered
+                        else ordered.filter { it.exclusion != LoreTrialExclusion.NoKeyword }
                     }
                     trial.speaker?.let { Text(labels.speaker(it), style = MaterialTheme.typography.bodySmall) }
-                    Text(
-                        if (entries.isEmpty()) labels.empty else labels.tally(matches, entries.size),
-                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        style = MaterialTheme.typography.titleSmall,
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            if (entries.isEmpty()) labels.empty else labels.tally(matches, entries.size),
+                            Modifier.align(Alignment.CenterVertically).semantics { liveRegion = LiveRegionMode.Polite },
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        if (unmatched > 0 && term.isEmpty()) TextButton(
+                            onClick = {
+                                filter = filter.copy(showUnmatched = !filter.showUnmatched)
+                                resultsScroll.requestScrollToItem(0)
+                            },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(if (filter.showUnmatched) labels.hideUnmatched else labels.showUnmatched(unmatched)) }
+                    }
+                    if (entries.size > 1 || filter.query.isNotEmpty()) ConversationSearchField(
+                        query = filter.query,
+                        onQueryChange = {
+                            filter = filter.copy(query = it)
+                            resultsScroll.requestScrollToItem(0)
+                        },
+                        label = labels.searchResults,
+                        clearLabel = labels.clearSearch,
+                        onSearch = { focus.clearFocus() },
                     )
-                    if (visible.isNotEmpty() || unmatched > 0) {
-                        LazyColumn(Modifier.heightIn(max = 280.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(visible) { entry ->
-                                WorldBookTrialRow(entry, labels, entry.editTarget?.let(openEntry))
-                            }
-                            if (unmatched > 0) item {
-                                TextButton(
-                                    onClick = { showUnmatched = !showUnmatched },
-                                    modifier = Modifier.heightIn(min = 48.dp),
-                                ) { Text(if (showUnmatched) labels.hideUnmatched else labels.showUnmatched(unmatched)) }
-                            }
+                    if (entries.isNotEmpty() && visible.isEmpty() && term.isNotEmpty()) Text(
+                        labels.noMatchingResults,
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                    if (visible.isNotEmpty()) LazyColumn(
+                        Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 280.dp),
+                        state = resultsScroll,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(visible) { entry ->
+                            WorldBookTrialRow(entry, labels, entry.editTarget?.let(openEntry))
                         }
                     }
                 }
@@ -191,13 +241,15 @@ internal fun WorldBookTrialDialog(
     )
 }
 
+private fun trialBookLabel(entry: LoreTrialEntry, labels: WorldBookTrialLabels): String =
+    if (entry.fromCard) labels.characterBook else entry.bookName ?: labels.worldBook
+
 @Composable
 private fun WorldBookTrialRow(entry: LoreTrialEntry, labels: WorldBookTrialLabels, edit: (() -> Unit)?) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(entry.title.ifBlank { labels.unnamed }, style = MaterialTheme.typography.titleSmall)
-            val book = if (entry.fromCard) labels.characterBook else entry.bookName ?: labels.worldBook
-            Text(book, style = MaterialTheme.typography.bodySmall)
+            Text(trialBookLabel(entry, labels), style = MaterialTheme.typography.bodySmall)
             val activation = entry.activation
             Text(
                 if (activation != null) labels.activation(activation) else labels.exclusion(requireNotNull(entry.exclusion)),

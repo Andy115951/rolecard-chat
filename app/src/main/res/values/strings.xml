@@ -1215,6 +1215,8 @@
     <string name="world_trial_use_draft">This test includes your current edits.</string>
     <string name="world_trial_error">Couldn’t test the world books.</string>
     <string name="world_trial_empty">No entries are available for this test.</string>
+    <string name="world_trial_search_results">Search entries and books</string>
+    <string name="world_trial_no_matching_results">No matching results. Try another entry or world book name.</string>
     <string name="world_trial_unnamed">Untitled entry</string>
     <string name="world_trial_world_book">World info</string>
     <string name="world_trial_character_book">Character world book</string>
