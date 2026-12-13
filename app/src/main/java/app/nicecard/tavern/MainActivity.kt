@@ -805,6 +805,7 @@ private fun Tavern(
     }
     Box(Modifier.fillMaxSize()) {
         when {
+            state.restoringOpenChat -> LinearProgressIndicator(Modifier.fillMaxWidth())
             state.showConnection -> ConnectionScreen(state, tavern)
             active != null -> ConversationScreen(
                 state,

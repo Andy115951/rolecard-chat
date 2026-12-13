@@ -6,12 +6,14 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Bundle
 import android.os.Process
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.util.AtomicFile
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -161,6 +163,7 @@ internal data class TavernState(
     val deletedStorySources: Map<String, String> = emptyMap(),
     val draftChats: Set<String> = emptySet(),
     val active: ActiveChat? = null,
+    val restoringOpenChat: Boolean = false,
     val imported: CardImport? = null,
     val libraryRestore: PendingLibraryRestore? = null,
     val libraryRestoreTask: LibraryRestoreTask? = null,
@@ -285,7 +288,11 @@ internal data class TavernState(
     val configurationProfile: ModelConnection? get() = if (connectionChatId == null) profiles.active else connection ?: profiles.active
 }
 
-internal class TavernViewModel(private val app: Application) : AndroidViewModel(app) {
+internal class TavernViewModel(private val app: Application, savedState: SavedStateHandle) : AndroidViewModel(app) {
+    private companion object {
+        const val OPEN_CHAT_STATE = "open-chat"
+        const val CHAT_ID = "chat-id"
+    }
     private val storage = ChatStorage(app)
     private val savedCharacters = storage.savedCharacters
     private val savedUserRoles = storage.savedUserRoles
@@ -293,7 +300,8 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     val localBackups = AndroidBackups.get(app)
     private val modelClient = ModelClient()
     private val cardDownloads = CardDownloadClient()
-    private val mutable = MutableStateFlow(TavernState())
+    private val savedOpenChatId = savedState.get<Bundle>(OPEN_CHAT_STATE)?.getString(CHAT_ID)
+    private val mutable = MutableStateFlow(TavernState(restoringOpenChat = savedOpenChatId != null))
     val ui = mutable.asStateFlow()
     private var reply: Job? = null
     private var testingConnection: Job? = null
@@ -301,6 +309,12 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     private val migrationCache = File(app.cacheDir, "silly-tavern-imports")
 
     init {
+        savedState.setSavedStateProvider(OPEN_CHAT_STATE) {
+            val current = ui.value
+            Bundle().apply {
+                putString(CHAT_ID, current.active?.conversation?.id ?: savedOpenChatId.takeIf { current.restoringOpenChat })
+            }
+        }
         viewModelScope.launch {
             try {
                 val enabled = localBackups.refresh().enabled
@@ -380,11 +394,14 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     if (failure is CancellationException) throw failure
                     setError(R.string.error_load_new_chat_generation)
                 }
+                if (savedOpenChatId != null && ui.value.conversations.any { it.id == savedOpenChatId }) {
+                    openChat(savedOpenChatId)
+                }
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
                 setError(R.string.error_storage)
             } finally {
-                mutable.update { it.copy(working = false) }
+                mutable.update { it.copy(working = false, restoringOpenChat = false) }
             }
         }
     }
@@ -1515,55 +1532,59 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
 
     fun open(
         conversation: Conversation, revealMessageId: Long? = null, searchTerm: String? = null, bookmarkedOnly: Boolean = false,
-    ) =
-        work(R.string.error_storage, navigation = true) {
-            val id = conversation.id
-            if (ui.value.writingBackup && withContext(Dispatchers.IO) { storage.dao.replyCheckpoint(id) != null } &&
-                ui.value.writingBackup
-            ) {
-                setError(R.string.recover_after_backup)
-                return@work
-            }
-            val live = ui.value.replyChat?.takeIf { it.conversation.id == id }
-            suspend fun loadSavedChat() = withContext(Dispatchers.IO) {
-                val restored = !ui.value.writingBackup && storage.recoverReply(id)
-                val updated = requireNotNull(storage.dao.conversation(id))
-                val card = if (updated.isPlain) null else CharacterCards.read(storage.originalCard(updated).readBytes())
-                val chat = readChat(updated, card)
-                Triple(chat, storage.loadDraft(id, chat.lastUserIndex), restored)
-            }
-            // The running request owns its checkpoint, so opening that chat must not recover it.
-            val inProgress = live?.let { chat ->
-                val draft = withContext(Dispatchers.IO) { storage.loadDraft(id, chat.lastUserIndex) }
-                Triple(chat, draft, false).takeIf { ui.value.replyChat != null }
-            }
-            val (savedChat, draft, recovered) = inProgress ?: loadSavedChat()
-            val savedRound = if (inProgress == null && id !in ui.value.unfinishedReplyRounds) {
-                withContext(Dispatchers.IO) { storage.loadUnfinishedRound(id, savedChat.messages) }
-            } else null
-            mutable.update { current ->
-                val chat = current.replyChat?.takeIf { it.conversation.id == id } ?: savedChat
-                val readingKey = chat.readingPosition?.messageKey
-                val showRecoveredReply = recovered && chat.messages.none { it.id == readingKey }
-                val explicit = revealMessageId?.takeIf { target -> chat.messages.any { it.id == target } }
-                val opening = explicit?.let { ChatOpeningMessage(it, temporary = true, searchTerm = searchTerm, bookmarkedOnly = bookmarkedOnly) }
-                    ?: chat.lastAssistantMessage?.id?.takeIf { showRecoveredReply }?.let { ChatOpeningMessage(it) }
-                val feedback = current.backgroundReplyFeedback[id]
-                current.copy(
-                    active = chat.copy(openingMessage = opening),
-                    modelRecovery = null,
-                    error = if (recovered) R.string.recovered_reply else feedback?.error,
-                    notice = null,
-                    replyRetryAction = feedback?.retryAction.takeUnless { recovered },
-                    pendingReplyRecovery = feedback?.pendingReplyRecovery.takeUnless { recovered },
-                    backgroundReplyFeedback = current.backgroundReplyFeedback - id,
-                    unfinishedReplyRounds = if (savedRound != null && id !in current.unfinishedReplyRounds) {
-                        current.unfinishedReplyRounds + (id to savedRound)
-                    } else current.unfinishedReplyRounds,
-                ).withDraft(id, draft)
-            }
-            if (recovered) refreshConversations()
+    ) = work(R.string.error_storage, navigation = true) {
+        openChat(conversation.id, revealMessageId, searchTerm, bookmarkedOnly)
+    }
+
+    private suspend fun openChat(
+        id: String, revealMessageId: Long? = null, searchTerm: String? = null, bookmarkedOnly: Boolean = false,
+    ) {
+        if (ui.value.writingBackup && withContext(Dispatchers.IO) { storage.dao.replyCheckpoint(id) != null } &&
+            ui.value.writingBackup
+        ) {
+            setError(R.string.recover_after_backup)
+            return
         }
+        val live = ui.value.replyChat?.takeIf { it.conversation.id == id }
+        suspend fun loadSavedChat() = withContext(Dispatchers.IO) {
+            val restored = !ui.value.writingBackup && storage.recoverReply(id)
+            val updated = requireNotNull(storage.dao.conversation(id))
+            val card = if (updated.isPlain) null else CharacterCards.read(storage.originalCard(updated).readBytes())
+            val chat = readChat(updated, card)
+            Triple(chat, storage.loadDraft(id, chat.lastUserIndex), restored)
+        }
+        // The running request owns its checkpoint, so opening that chat must not recover it.
+        val inProgress = live?.let { chat ->
+            val draft = withContext(Dispatchers.IO) { storage.loadDraft(id, chat.lastUserIndex) }
+            Triple(chat, draft, false).takeIf { ui.value.replyChat != null }
+        }
+        val (savedChat, draft, recovered) = inProgress ?: loadSavedChat()
+        val savedRound = if (inProgress == null && id !in ui.value.unfinishedReplyRounds) {
+            withContext(Dispatchers.IO) { storage.loadUnfinishedRound(id, savedChat.messages) }
+        } else null
+        mutable.update { current ->
+            val chat = current.replyChat?.takeIf { it.conversation.id == id } ?: savedChat
+            val readingKey = chat.readingPosition?.messageKey
+            val showRecoveredReply = recovered && chat.messages.none { it.id == readingKey }
+            val explicit = revealMessageId?.takeIf { target -> chat.messages.any { it.id == target } }
+            val opening = explicit?.let { ChatOpeningMessage(it, temporary = true, searchTerm = searchTerm, bookmarkedOnly = bookmarkedOnly) }
+                ?: chat.lastAssistantMessage?.id?.takeIf { showRecoveredReply }?.let { ChatOpeningMessage(it) }
+            val feedback = current.backgroundReplyFeedback[id]
+            current.copy(
+                active = chat.copy(openingMessage = opening),
+                modelRecovery = null,
+                error = if (recovered) R.string.recovered_reply else feedback?.error,
+                notice = null,
+                replyRetryAction = feedback?.retryAction.takeUnless { recovered },
+                pendingReplyRecovery = feedback?.pendingReplyRecovery.takeUnless { recovered },
+                backgroundReplyFeedback = current.backgroundReplyFeedback - id,
+                unfinishedReplyRounds = if (savedRound != null && id !in current.unfinishedReplyRounds) {
+                    current.unfinishedReplyRounds + (id to savedRound)
+                } else current.unfinishedReplyRounds,
+            ).withDraft(id, draft)
+        }
+        if (recovered) refreshConversations()
+    }
 
     fun clearOpeningMessage(chatId: String, opening: ChatOpeningMessage<Long>) = mutable.update { current ->
         val chat = current.active
