@@ -2818,10 +2818,14 @@ internal class TavernViewModel(private val app: Application, savedState: SavedSt
         return chat.prompt(primary, books, card).worldBookTrial(chat.messages.map(Message::toTurn), line, speaker)
     }
 
-    suspend fun requestPreview(state: TavernState, action: ChatPreviewAction): ChatRequestPreview {
-        require(!state.needsSpeakerChoice(action))
+    suspend fun requestPreview(
+        state: TavernState,
+        action: ChatPreviewAction,
+        firstSpeaker: ReplyRoundSpeaker? = null,
+    ): ChatRequestPreview {
+        require(firstSpeaker != null || !state.needsSpeakerChoice(action))
         val chat = requireNotNull(state.active)
-        val speaker = if (action.generation == ChatGeneration.Normal) state.replySnapshotFor(action)?.card
+        val speaker = firstSpeaker?.card ?: if (action.generation == ChatGeneration.Normal) state.replySnapshotFor(action)?.card
         else chat.latestReply?.replyCharacterId?.let { storedReplyCard(chat.conversation.id, it) }
         return chat.prompt().preview(chat.messages.map(Message::toTurn), state.draft, speaker, action, state.connection, state.draftImages)
     }
@@ -2829,13 +2833,16 @@ internal class TavernViewModel(private val app: Application, savedState: SavedSt
     fun replyRound(chatId: String, orderedKeys: List<String>, keepDraft: Boolean = false) {
         val state = ui.value
         val chat = state.active?.takeIf { it.conversation.id == chatId } ?: return
-        val speakers = chooseReplyRound(replyRoundOptions(chat.card, chat.savedReplyCharacters), orderedKeys) ?: return
-        val action = when {
-            !keepDraft && state.hasDraft -> SendAction.Send
-            ChatPreviewAction.Next in chatPreviewActions(chat.messages.map(Message::toTurn), "") -> SendAction.Next
-            else -> SendAction.Retry
-        }
-        send(action, speakers)
+        val request = replyRoundRequest(
+            replyRoundOptions(chat.card, chat.savedReplyCharacters), orderedKeys,
+            chat.messages.map(Message::toTurn), state.hasDraft, keepDraft,
+        ) ?: return
+        sendReplyRound(request)
+    }
+
+    fun sendReplyRound(request: ReplyRoundRequest, reviewed: RequestPreviewSource<ActiveChat>? = null): Boolean {
+        val action = SendAction.entries.firstOrNull { it.previewAction == request.action } ?: return false
+        return send(action, request.speakers, reviewed = reviewed)
     }
 
     fun resumeReplyRound(chatId: String) {

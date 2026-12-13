@@ -75,6 +75,8 @@ import app.nicecard.tavern.keepAfterSpeakerListEdit
 import app.nicecard.tavern.resolveSpeakerList
 import app.nicecard.tavern.withSpeakerList
 import app.nicecard.tavern.chooseReplyRound
+import app.nicecard.tavern.ReplyRoundRequest
+import app.nicecard.tavern.replyRoundRequest
 import app.nicecard.tavern.replyRoundOptions
 import app.nicecard.tavern.MAX_REPLY_CHARACTER_BYTES
 import app.nicecard.tavern.GenerationPreset
@@ -2276,11 +2278,15 @@ internal class DesktopTavern(
         return chat.prompt(primary, books, card).worldBookTrial(chat.backup.turns, line, speaker)
     }
 
-    fun requestPreview(snapshot: DesktopState, action: ChatPreviewAction): ChatRequestPreview {
-        require(!snapshot.needsSpeakerChoice(action))
+    fun requestPreview(
+        snapshot: DesktopState,
+        action: ChatPreviewAction,
+        firstSpeaker: ReplyRoundSpeaker? = null,
+    ): ChatRequestPreview {
+        require(firstSpeaker != null || !snapshot.needsSpeakerChoice(action))
         val session = requireNotNull(snapshot.active)
         val turns = session.backup.turns
-        val speaker = if (action.generation == ChatGeneration.Normal) snapshot.replySnapshotFor(action)?.card
+        val speaker = firstSpeaker?.card ?: if (action.generation == ChatGeneration.Normal) snapshot.replySnapshotFor(action)?.card
         else turns.lastOrNull()?.replyCharacterId?.let { session.storedReplyCard(it) }
         return session.prompt().preview(turns, snapshot.draft, speaker, action, snapshot.connection, snapshot.draftImages)
     }
@@ -2288,13 +2294,15 @@ internal class DesktopTavern(
     fun replyRound(chatId: UUID, orderedKeys: List<String>, keepDraft: Boolean = false) {
         val before = state.value
         val chat = before.active?.takeIf { it.summary.id == chatId } ?: return
-        val speakers = chooseReplyRound(replyRoundOptions(chat.card, chat.savedReplyCharacters), orderedKeys) ?: return
-        val action = when {
-            !keepDraft && before.hasDraft -> ReplyAction.Send
-            ChatPreviewAction.Next in chatPreviewActions(chat.backup.turns, "") -> ReplyAction.Next
-            else -> ReplyAction.Retry
-        }
-        send(action, speakers)
+        val request = replyRoundRequest(
+            replyRoundOptions(chat.card, chat.savedReplyCharacters), orderedKeys, chat.backup.turns, before.hasDraft, keepDraft,
+        ) ?: return
+        sendReplyRound(request)
+    }
+
+    fun sendReplyRound(request: ReplyRoundRequest, reviewed: RequestPreviewSource<DesktopSession>? = null): Boolean {
+        val action = ReplyAction.entries.firstOrNull { it.previewAction == request.action } ?: return false
+        return send(action, request.speakers, reviewed = reviewed)
     }
 
     fun resumeReplyRound(chatId: UUID) {

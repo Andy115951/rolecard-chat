@@ -172,6 +172,7 @@ import app.nicecard.tavern.ui.NewGroupChatDialog
 import app.nicecard.tavern.ui.NewGroupChatLabels
 import app.nicecard.tavern.ReplyRoundSpeaker
 import app.nicecard.tavern.chooseReplyRound
+import app.nicecard.tavern.replyRoundRequest
 import app.nicecard.tavern.ui.ReplyRoundDialog
 import app.nicecard.tavern.ui.ReplyRoundLabels
 import app.nicecard.tavern.ui.PausedReplyRound
@@ -2302,6 +2303,7 @@ private fun ColumnScope.ChatPane(
         keepDraft = if (state.hasDraft &&
             (ChatPreviewAction.Next in previewActions || ChatPreviewAction.Retry in previewActions)
         ) tr("Keep draft and reply to chat", "保留草稿并接着聊") else null,
+        preview = tr("Preview first request", "预览首条请求"),
         originalCharacter = tr("Chat’s character", "会话原角色"),
         confirm = { tr("Start round ($it)", "开始发言（$it）") },
         cancel = tr("Cancel", "取消"),
@@ -2346,6 +2348,8 @@ private fun ColumnScope.ChatPane(
     var selectReplyCharacter by remember(active.summary.id) { mutableStateOf(false) }
     var speakerListOpen by remember(active.summary.id) { mutableStateOf(false) }
     var replyRoundOpen by remember(active.summary.id) { mutableStateOf(false) }
+    var roundPreviewKeys by remember(active.summary.id) { mutableStateOf(arrayListOf<String>()) }
+    var roundPreviewKeepsDraft by remember(active.summary.id) { mutableStateOf(false) }
     val roundSpeakers = remember(active.card, active.savedReplyCharacters) {
         replyRoundOptions(active.card, active.savedReplyCharacters)
     }
@@ -3210,18 +3214,33 @@ private fun ColumnScope.ChatPane(
         save = { edit -> tavern.editSpeakerList(active.summary.id, edit) { speakerListOpen = false } },
         close = { speakerListOpen = false },
     )
+    val roundRequest = if (replyRoundOpen && roundPreviewKeys.isNotEmpty()) {
+        replyRoundRequest(roundSpeakers, roundPreviewKeys, turns, state.hasDraft, roundPreviewKeepsDraft)
+    } else null
     if (replyRoundOpen) ReplyRoundDialog(
         speakers = roundSpeakers,
+        visible = roundRequest == null,
         initialOrder = active.backup.replyRoundOrder,
         canStart = previewActions.isNotEmpty(),
         busy = !interactive,
         error = state.feedback?.takeIf { it == replyRoundOrderError() },
         labels = replyRoundLabels,
-        onDismiss = { replyRoundOpen = false },
-        onSave = { keys -> tavern.saveReplyRoundOrder(active.summary.id, keys) { replyRoundOpen = false } },
+        onDismiss = {
+            roundPreviewKeys = arrayListOf()
+            replyRoundOpen = false
+        },
+        onSave = { keys -> tavern.saveReplyRoundOrder(active.summary.id, keys) {
+            roundPreviewKeys = arrayListOf()
+            replyRoundOpen = false
+        } },
         onConfirm = { keys, keepDraft ->
+            roundPreviewKeys = arrayListOf()
             replyRoundOpen = false
             tavern.replyRound(active.summary.id, keys, keepDraft = keepDraft)
+        },
+        onPreview = { keys, keepDraft ->
+            roundPreviewKeys = ArrayList(keys)
+            roundPreviewKeepsDraft = keepDraft
         },
     )
     if (playerDraftOpen) EditMessageDialog(
@@ -3642,9 +3661,10 @@ private fun ColumnScope.ChatPane(
         onDismiss = { editingCharacter = false },
         onSave = { details, alternatives -> tavern.editCharacter(details, alternatives) { editingCharacter = false } },
     )
-    if (requestPreviewOpen) ChatRequestPreviewDialog(
+    if (requestPreviewOpen || roundRequest != null) ChatRequestPreviewDialog(
         labels = ChatRequestPreviewLabels(
-            title = tr("Request preview", "请求预览"),
+            title = if (roundRequest != null) tr("First request in this round", "本轮首条请求") else
+                tr("Request preview", "请求预览"),
             action = { action ->
                 when (action) {
                     ChatPreviewAction.Send -> tr("Send draft", "发送草稿")
@@ -3709,17 +3729,36 @@ private fun ColumnScope.ChatPane(
             adjustHistory = tr("Generation settings", "生成设置"),
             manageContext = tr("Manage message context", "管理消息上下文"),
             unavailable = tr("Couldn’t prepare this request preview.", "无法准备此请求预览。"),
-            close = tr("Close", "关闭"),
+            close = if (roundRequest != null) tr("Back", "返回") else tr("Close", "关闭"),
             send = tr("Send", "发送"),
+            roundOrder = roundRequest?.let { request ->
+                val speakers = request.speakers.joinToString(" → ") { it.displayName }
+                tr("Speaking order · $speakers", "发言顺序 · $speakers")
+            },
+            roundNote = if (roundRequest != null) tr("Later speakers also see the replies already written in this round.", "后续角色也会看到本轮已经生成的回复。") else null,
+            submitLabel = when (roundRequest?.action) {
+                null -> null
+                ChatPreviewAction.Send -> tr("Send draft and start", "发送草稿并开始")
+                else -> replyRoundLabels.confirm(roundRequest.speakers.size)
+            },
             keepsDraft = tr("Your unsent draft stays in the composer.", "未发送的草稿会留在输入框里。"),
         ),
-        actions = reviewableActions,
+        actions = roundRequest?.let { listOf(it.action) } ?: reviewableActions,
         visible = !managingMessageContext && generationHistoryFirst == null && !worldInfoOpen,
         source = state.requestPreviewSource,
-        load = { tavern.requestPreview(state, it) },
-        close = { requestPreviewOpen = false },
+        load = { tavern.requestPreview(state, it, firstSpeaker = roundRequest?.speakers?.first()) },
+        close = {
+            if (roundRequest != null) roundPreviewKeys = arrayListOf() else requestPreviewOpen = false
+        },
         submit = if (!interactive || state.modelRecovery != null) null else ({ action, source ->
-            if (tavern.sendPreviewedRequest(action, source)) requestPreviewOpen = false
+            if (roundRequest != null) {
+                if (tavern.sendReplyRound(roundRequest, reviewed = source)) {
+                    roundPreviewKeys = arrayListOf()
+                    replyRoundOpen = false
+                }
+            } else if (tavern.sendPreviewedRequest(action, source)) {
+                requestPreviewOpen = false
+            }
         }),
         draftEditor = RequestDraftEditor(
             labels = draftEditorLabels,

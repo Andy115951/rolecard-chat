@@ -734,6 +734,10 @@
     <string name="error_group_speaker_capacity">These characters exceed the settings limit for one chat. Deselect some cards.</string>
     <string name="reply_round_instructions">Choose at least two characters. Starting a round sends one model request per character.</string>
     <string name="reply_round_send_draft">Send draft and start</string>
+    <string name="preview_reply_round">Preview first request</string>
+    <string name="round_request_preview_title">First request in this round</string>
+    <string name="round_request_preview_order">Speaking order · %1$s</string>
+    <string name="round_request_preview_note">Later speakers also see the replies already written in this round.</string>
     <string name="reply_round_keep_draft">Keep draft and reply to chat</string>
     <string name="reply_round_original_character">Chat’s character</string>
     <string name="resume_reply_round">Resume round</string>

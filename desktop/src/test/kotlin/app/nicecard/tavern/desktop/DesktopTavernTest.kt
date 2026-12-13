@@ -39,6 +39,7 @@ import app.nicecard.tavern.ReplyCharacterCard
 import app.nicecard.tavern.SpeakerListChoice
 import app.nicecard.tavern.SpeakerListEdit
 import app.nicecard.tavern.replyRoundOptions
+import app.nicecard.tavern.replyRoundRequest
 import app.nicecard.tavern.withSavedReplyCharacter
 import app.nicecard.tavern.withPreferredReplyCharacter
 import app.nicecard.tavern.ConnectionTest
@@ -5487,12 +5488,31 @@ class DesktopTavernTest {
                 assertEquals(question.content, tavern.state.value.draft)
                 assertEquals(0, server.requestCount)
 
+                val snapshot = tavern.state.value
+                val round = requireNotNull(replyRoundRequest(
+                    replyRoundOptions(start.card, start.savedReplyCharacters), listOf(guest.id, originalKey),
+                    start.backup.turns, hasDraft = true, keepDraft = false,
+                ))
+                val preview = tavern.requestPreview(snapshot, round.action, firstSpeaker = round.speakers.first())
+                assertEquals(listOf("Neri", "Pip"), round.speakers.map { it.displayName })
+                assertEquals(listOf("Atlas"), preview.includedLoreDetails.map { it.title })
+                assertEquals(0, server.requestCount)
+                tavern.draft("A more recent fictional draft.")
+                assertFalse(tavern.sendReplyRound(round, reviewed = snapshot.requestPreviewSource))
+                assertEquals(0, server.requestCount)
+                tavern.draft(question.content)
+
                 server.enqueue(stream("The moon is blue."))
                 server.enqueue(stream("Look through this telescope."))
-                tavern.replyRound(id, listOf(guest.id, originalKey))
+                assertTrue(tavern.sendReplyRound(round, reviewed = tavern.state.value.requestPreviewSource))
                 withTimeout(5_000) { tavern.state.first { it.partial == null } }
                 val first = server.takeRequest(2, TimeUnit.SECONDS)?.body?.readUtf8().orEmpty()
                 val second = server.takeRequest(2, TimeUnit.SECONDS)?.body?.readUtf8().orEmpty()
+                val sentMessages = JSONObject(first).getJSONArray("messages")
+                assertEquals(preview.messages.map { it.role to it.content }, (0 until sentMessages.length()).map { index ->
+                    val message = sentMessages.getJSONObject(index)
+                    message.getString("role") to message.getString("content")
+                })
                 assertTrue(first.contains("Maps the fictional sky."))
                 assertTrue(first.contains(guestLore))
                 assertTrue(first.contains(question.content))

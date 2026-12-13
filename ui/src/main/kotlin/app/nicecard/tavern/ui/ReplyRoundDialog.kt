@@ -52,6 +52,7 @@ internal data class ReplyRoundLabels(
     val instructions: String,
     val sendDraftAndStart: String?,
     val keepDraft: String?,
+    val preview: String,
     val originalCharacter: String,
     val confirm: (Int) -> String,
     val cancel: String,
@@ -185,6 +186,8 @@ internal fun ReplyRoundDialog(
     onSave: ((List<String>) -> Unit)?,
     onConfirm: (List<String>, Boolean) -> Unit,
     minimumSpeakers: Int = 2,
+    visible: Boolean = true,
+    onPreview: ((List<String>, Boolean) -> Unit)? = null,
 ) {
     val available = remember(speakers) { speakers.associateBy(ReplyRoundSpeaker::key) }
     val saved = initialOrder.filter { it in available }.takeIf { it.size >= minimumSpeakers }.orEmpty()
@@ -209,6 +212,8 @@ internal fun ReplyRoundDialog(
     val canReorder = !busy && selectedOutsideResults == 0
     val listState = key(term) { rememberLazyListState() }
     val canSave = selected != saved && (selected.isEmpty() || selected.size >= minimumSpeakers)
+    if (!visible) return
+    val canSubmit = !busy && canStart && selected.size >= minimumSpeakers
     fun move(from: Int, to: Int) {
         selectedKeys = ArrayList(selected).apply { add(to, removeAt(from)) }
     }
@@ -334,9 +339,14 @@ internal fun ReplyRoundDialog(
                         enabled = !busy && canSave,
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(if (selected.isEmpty() && saved.isNotEmpty()) labels.removeSaved else labels.save) }
+                    if (onPreview != null) TextButton(
+                        onClick = { onPreview(selected, keepDraft) },
+                        enabled = canSubmit,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(labels.preview) }
                     Button(
                         onClick = { onConfirm(selected, keepDraft) },
-                        enabled = !busy && canStart && selected.size >= minimumSpeakers,
+                        enabled = canSubmit,
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(labels.sendDraftAndStart.takeUnless { keepDraft } ?: labels.confirm(selected.size)) }
                 }

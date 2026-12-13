@@ -61,6 +61,23 @@ fun chooseReplyRound(speakers: List<ReplyRoundSpeaker>, keys: List<String>): Lis
     return keys.map { byKey[it] ?: return null }
 }
 
+data class ReplyRoundRequest(val action: ChatPreviewAction, val speakers: List<ReplyRoundSpeaker>)
+
+fun replyRoundRequest(
+    available: List<ReplyRoundSpeaker>,
+    orderedKeys: List<String>,
+    history: List<ChatTurn>,
+    hasDraft: Boolean,
+    keepDraft: Boolean,
+): ReplyRoundRequest? {
+    val speakers = chooseReplyRound(available, orderedKeys) ?: return null
+    val action = if (hasDraft && !keepDraft) ChatPreviewAction.Send else {
+        chatPreviewActions(history, "").firstOrNull { it == ChatPreviewAction.Next || it == ChatPreviewAction.Retry }
+            ?: return null
+    }
+    return ReplyRoundRequest(action, speakers)
+}
+
 fun validReplyRoundOrder(order: List<String>, saved: Set<String>, hasOriginalCard: Boolean): List<String> =
     order.filter { it in saved || hasOriginalCard && it == ORIGINAL_ROUND_SPEAKER_KEY }
         .distinct().takeIf { it.size >= 2 }.orEmpty()

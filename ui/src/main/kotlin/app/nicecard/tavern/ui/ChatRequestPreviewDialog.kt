@@ -80,6 +80,9 @@ internal data class ChatRequestPreviewLabels(
     val close: String,
     val send: String,
     val keepsDraft: String,
+    val roundOrder: String? = null,
+    val roundNote: String? = null,
+    val submitLabel: String? = null,
 )
 
 internal data class RequestMessageSearchLabels(
@@ -210,7 +213,7 @@ internal fun <Chat> ChatRequestPreviewDialog(
                 enabled = data?.action == selected,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
-                Text(if (selected == ChatPreviewAction.Send) labels.send else labels.action(selected))
+                Text(labels.submitLabel ?: if (selected == ChatPreviewAction.Send) labels.send else labels.action(selected))
             }
         },
         content = {
@@ -223,6 +226,8 @@ internal fun <Chat> ChatRequestPreviewDialog(
                 ) {
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            labels.roundOrder?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
+                            labels.roundNote?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                             modelPicker()
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 PreviewActionPicker(actions, selected, labels.action) { selection = it }

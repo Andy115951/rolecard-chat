@@ -2664,6 +2664,7 @@ private fun conversationReplyRoundLabels(hasDraft: Boolean, canKeepDraft: Boolea
         instructions = stringResource(R.string.reply_round_instructions),
         sendDraftAndStart = if (hasDraft) stringResource(R.string.reply_round_send_draft) else null,
         keepDraft = if (canKeepDraft) stringResource(R.string.reply_round_keep_draft) else null,
+        preview = stringResource(R.string.preview_reply_round),
         originalCharacter = stringResource(R.string.reply_round_original_character),
         confirm = { context.getString(R.string.reply_round_start, it) },
         cancel = stringResource(R.string.cancel),
@@ -2783,6 +2784,8 @@ private fun ConversationScreen(
     var selectReplyCharacter by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var speakerListOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var replyRoundOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var roundPreviewKeys by rememberSaveable(chat.conversation.id) { mutableStateOf(arrayListOf<String>()) }
+    var roundPreviewKeepsDraft by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     val roundSpeakers = remember(chat.card, chat.savedReplyCharacters) {
         replyRoundOptions(chat.card, chat.savedReplyCharacters)
     }
@@ -3676,8 +3679,12 @@ private fun ConversationScreen(
         save = { edit -> tavern.editSpeakerList(chat.conversation.id, edit) { speakerListOpen = false } },
         close = { speakerListOpen = false },
     )
+    val roundRequest = if (replyRoundOpen && roundPreviewKeys.isNotEmpty()) {
+        replyRoundRequest(roundSpeakers, roundPreviewKeys, turns, state.hasDraft, roundPreviewKeepsDraft)
+    } else null
     if (replyRoundOpen) ReplyRoundDialog(
         speakers = roundSpeakers,
+        visible = roundRequest == null,
         initialOrder = chat.replyRoundOrder,
         canStart = previewActions.isNotEmpty(),
         busy = !interactive,
@@ -3687,11 +3694,22 @@ private fun ConversationScreen(
             canKeepDraft = state.hasDraft &&
                 (ChatPreviewAction.Next in previewActions || ChatPreviewAction.Retry in previewActions),
         ),
-        onDismiss = { replyRoundOpen = false },
-        onSave = { keys -> tavern.saveReplyRoundOrder(chat.conversation.id, keys) { replyRoundOpen = false } },
+        onDismiss = {
+            roundPreviewKeys = arrayListOf()
+            replyRoundOpen = false
+        },
+        onSave = { keys -> tavern.saveReplyRoundOrder(chat.conversation.id, keys) {
+            roundPreviewKeys = arrayListOf()
+            replyRoundOpen = false
+        } },
         onConfirm = { keys, keepDraft ->
+            roundPreviewKeys = arrayListOf()
             replyRoundOpen = false
             tavern.replyRound(chat.conversation.id, keys, keepDraft = keepDraft)
+        },
+        onPreview = { keys, keepDraft ->
+            roundPreviewKeys = ArrayList(keys)
+            roundPreviewKeepsDraft = keepDraft
         },
     )
     if (playerDraftOpen) EditMessageDialog(
@@ -4041,9 +4059,10 @@ private fun ConversationScreen(
         onDismiss = { editingCharacter = false },
         onSave = { details, alternatives -> tavern.editCharacter(details, alternatives) { editingCharacter = false } },
     )
-    if (requestPreviewOpen) ChatRequestPreviewDialog(
+    if (requestPreviewOpen || roundRequest != null) ChatRequestPreviewDialog(
         labels = ChatRequestPreviewLabels(
-            title = stringResource(R.string.request_preview),
+            title = if (roundRequest != null) stringResource(R.string.round_request_preview_title) else
+                stringResource(R.string.request_preview),
             action = { action ->
                 stringResource(when (action) {
                     ChatPreviewAction.Send -> R.string.preview_send_draft
@@ -4104,19 +4123,38 @@ private fun ConversationScreen(
             adjustHistory = stringResource(R.string.generation_settings),
             manageContext = stringResource(R.string.manage_message_context),
             unavailable = stringResource(R.string.preview_unavailable),
-            close = stringResource(R.string.preview_close),
+            close = if (roundRequest != null) stringResource(R.string.back) else stringResource(R.string.preview_close),
             send = stringResource(R.string.send),
+            roundOrder = roundRequest?.let { request ->
+                val speakers = request.speakers.joinToString(" → ") { it.displayName }
+                stringResource(R.string.round_request_preview_order, speakers)
+            },
+            roundNote = if (roundRequest != null) stringResource(R.string.round_request_preview_note) else null,
+            submitLabel = when (roundRequest?.action) {
+                null -> null
+                ChatPreviewAction.Send -> stringResource(R.string.reply_round_send_draft)
+                else -> stringResource(R.string.reply_round_start, roundRequest.speakers.size)
+            },
             keepsDraft = stringResource(R.string.preview_keeps_draft),
         ),
-        actions = reviewableActions,
+        actions = roundRequest?.let { listOf(it.action) } ?: reviewableActions,
         viewport = draftEditorViewport,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         visible = !managingMessageContext && generationHistoryFirst == null && !worldInfoOpen,
         source = state.requestPreviewSource,
-        load = { tavern.requestPreview(state, it) },
-        close = { requestPreviewOpen = false },
+        load = { tavern.requestPreview(state, it, firstSpeaker = roundRequest?.speakers?.first()) },
+        close = {
+            if (roundRequest != null) roundPreviewKeys = arrayListOf() else requestPreviewOpen = false
+        },
         submit = if (!interactive || state.modelRecovery != null) null else ({ action, source ->
-            if (tavern.sendPreviewedRequest(action, source)) requestPreviewOpen = false
+            if (roundRequest != null) {
+                if (tavern.sendReplyRound(roundRequest, reviewed = source)) {
+                    roundPreviewKeys = arrayListOf()
+                    replyRoundOpen = false
+                }
+            } else if (tavern.sendPreviewedRequest(action, source)) {
+                requestPreviewOpen = false
+            }
         }),
         draftEditor = RequestDraftEditor(
             labels = draftEditorLabels,
