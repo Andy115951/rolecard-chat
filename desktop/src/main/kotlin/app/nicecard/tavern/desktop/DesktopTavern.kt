@@ -2948,13 +2948,14 @@ internal class DesktopTavern(
         openNew(continuation)
     }
 
-    fun branchFromMessage(index: Int, reply: String? = null) {
+    fun branchFromMessage(index: Int, reply: String? = null, onBranched: () -> Unit = {}) {
         val session = state.value.active ?: return
         val message = session.backup.turns.getOrNull(index) ?: return
         if (reply != null && (message.role != "assistant" || reply !in session.backup.alternatives[index].orEmpty())) return
         val prefix = prefixBackup(session, index)
         createBranch(session, if (reply != null) prefix.withReplyVersion(reply) else prefix) {
             state.update { it.copy(messageBranchNotice = it.active?.summary?.id) }
+            onBranched()
         }
     }
 

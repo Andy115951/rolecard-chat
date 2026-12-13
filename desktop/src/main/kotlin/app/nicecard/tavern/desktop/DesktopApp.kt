@@ -106,6 +106,7 @@ import app.nicecard.tavern.ChatTurn
 import app.nicecard.tavern.SavedMessageTranslation
 import app.nicecard.tavern.versionsAt
 import app.nicecard.tavern.canUseForChapterRecap
+import app.nicecard.tavern.chapterEndIndex
 import app.nicecard.tavern.chapterTurns
 import app.nicecard.tavern.chatPreviewActions
 import app.nicecard.tavern.LoreActivation
@@ -2312,7 +2313,7 @@ private fun ColumnScope.ChatPane(
     var chapterMemoryDraft by remember(active.summary.id) { mutableStateOf<String?>(null) }
     var chaptersOpen by remember(active.summary.id) { mutableStateOf(false) }
     var chapterDirectoryStart by remember(active.summary.id) { mutableIntStateOf(0) }
-    var showChapterRecap by remember(active.summary.id) { mutableStateOf(false) }
+    var expandChapterDetails by remember(active.summary.id) { mutableStateOf(false) }
     var chapterMessageIndex by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     val chapterLabels = chapterLabels()
     var messageToTranslate by remember(active.summary.id) { mutableStateOf<MessageTranslationTarget<Int>?>(null) }
@@ -2396,10 +2397,10 @@ private fun ColumnScope.ChatPane(
         worldInfoEntry = entry
         worldInfoOpen = true
     }
-    fun openChapterDirectory(messageIndex: Int, expandRecap: Boolean = false) {
+    fun openChapterDirectory(messageIndex: Int, expandChapter: Boolean = false) {
         focus.clearFocus()
         chapterDirectoryStart = messageIndex
-        showChapterRecap = expandRecap
+        expandChapterDetails = expandChapter
         chaptersOpen = true
     }
     val generateNextReply: (() -> Unit)? = if (
@@ -2782,7 +2783,7 @@ private fun ColumnScope.ChatPane(
                 speaker,
                 turn.content, own, messageLabels, copy = copy.takeIf { turn.content.isNotBlank() },
                 chapterTitle = turn.chapter?.title,
-                openChapter = turn.chapter?.let { { openChapterDirectory(index, expandRecap = true) } },
+                openChapter = turn.chapter?.let { { openChapterDirectory(index, expandChapter = true) } },
                 editChapter = if (interactive) ({
                     focus.clearFocus()
                     chapterMessageIndex = index
@@ -3425,7 +3426,8 @@ private fun ColumnScope.ChatPane(
         interactive = interactive,
         visible = chapterMessageIndex == null && !memoryOpen,
         initialMessage = chapterDirectoryStart,
-        expandInitialRecap = showChapterRecap,
+        expandInitialChapter = expandChapterDetails,
+        branchError = state.feedback?.takeIf { it == branchChatError() },
         onDismiss = { chaptersOpen = false },
         onJump = { index ->
             chaptersOpen = false
@@ -3433,6 +3435,9 @@ private fun ColumnScope.ChatPane(
         },
         onEdit = { index -> chapterMessageIndex = index },
         onAddToMemory = ::reviewChapterMemory,
+        onBranchFromEnd = { index ->
+            tavern.branchFromMessage(turns.chapterEndIndex(index)) { chaptersOpen = false }
+        },
     )
     chapterMessageIndex?.let { anchor ->
         turns.getOrNull(anchor)?.let { turn ->
@@ -5007,6 +5012,9 @@ private fun chapterLabels() = ChapterLabels(
     noMatches = tr("No chapters match. Try another word or phrase.", "没有匹配的章节，试试其他关键词。"),
     showRecap = tr("View recap", "查看回顾"),
     hideRecap = tr("Hide recap", "收起回顾"),
+    showActions = tr("Chapter actions", "本章操作"),
+    hideActions = tr("Hide actions", "收起操作"),
+    branchFromEnd = tr("Branch from chapter end", "从本章结尾分支"),
     addToMemory = tr("Add recap to memory", "将回顾加入记忆"),
     saveAndReviewMemory = tr("Save chapter and review memory", "保存章节并预览记忆"),
     remove = tr("Remove chapter", "移除章节"),

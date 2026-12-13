@@ -19,11 +19,14 @@ data class ChatChapter(
 
 data class ChapterRecap(val events: String, val relationships: String, val openThreads: String)
 
-fun List<ChatTurn>.chapterTurns(anchor: Int): List<ChatTurn> {
+fun List<ChatTurn>.chapterEndIndex(anchor: Int): Int {
     require(anchor in indices)
     val next = (anchor + 1 until size).firstOrNull { this[it].chapter != null } ?: size
-    return subList(anchor, next)
+    return next - 1
 }
+
+fun List<ChatTurn>.chapterTurns(anchor: Int): List<ChatTurn> =
+    subList(anchor, chapterEndIndex(anchor) + 1)
 
 val ChatTurn.canUseForChapterRecap: Boolean
     get() = includedInModelHistory && content.isNotBlank()

@@ -86,6 +86,9 @@ internal data class ChapterLabels(
     val noMatches: String,
     val showRecap: String,
     val hideRecap: String,
+    val showActions: String,
+    val hideActions: String,
+    val branchFromEnd: String,
     val addToMemory: String,
     val saveAndReviewMemory: String,
     val remove: String,
@@ -313,7 +316,7 @@ internal fun CurrentChapterButton(
         }
     }
     TextButton(
-        onClick = { open(current?.first ?: -1, current?.second?.hasNotes == true) },
+        onClick = { open(current?.first ?: -1, current != null) },
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
     ) {
@@ -333,16 +336,18 @@ internal fun ChaptersDialog(
     interactive: Boolean,
     visible: Boolean,
     initialMessage: Int,
-    expandInitialRecap: Boolean,
+    expandInitialChapter: Boolean,
+    branchError: String?,
     onDismiss: () -> Unit,
     onJump: (Int) -> Unit,
     onEdit: (Int) -> Unit,
     onAddToMemory: (ChatChapter) -> Unit,
+    onBranchFromEnd: (Int) -> Unit,
 ) {
     val initialChapter = chapters.chapterIndexAt(initialMessage).coerceAtLeast(0)
     var query by rememberSaveable { mutableStateOf("") }
     var expandedChapter by rememberSaveable {
-        mutableStateOf(chapters.getOrNull(initialChapter)?.first.takeIf { expandInitialRecap })
+        mutableStateOf(chapters.getOrNull(initialChapter)?.first.takeIf { expandInitialChapter })
     }
     var lastResultHeight by remember { mutableIntStateOf(0) }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialChapter)
@@ -382,6 +387,11 @@ internal fun ChaptersDialog(
                         listState.requestScrollToItem(0)
                     }, labels.search, labels.clearSearch,
                 )
+                if (branchError != null) Text(
+                    branchError,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
                 if (results == null) {
                     val showProgress by produceState(false) {
                         delay(120)
@@ -403,7 +413,7 @@ internal fun ChaptersDialog(
                     state = listState,
                 ) {
                     items(results, key = ChapterSearchResult::index) { (index, chapter, excerpt) ->
-                        val expanded = expandedChapter == index && chapter.hasNotes
+                        val expanded = expandedChapter == index
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 TextButton(
@@ -417,18 +427,19 @@ internal fun ChaptersDialog(
                                         modifier = Modifier.fillMaxWidth(),
                                     )
                                 }
-                                if (chapter.hasNotes) {
-                                    TextButton(
-                                        onClick = {
-                                            focus.clearFocus()
-                                            expandedChapter = index.takeUnless { expanded }
-                                        },
-                                        modifier = Modifier.heightIn(min = 48.dp),
-                                    ) { Text(if (expanded) labels.hideRecap else labels.showRecap) }
-                                } else if (interactive) {
-                                    TextButton(onClick = { onEdit(index) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                                        Text(labels.edit)
-                                    }
+                                if (chapter.hasNotes || interactive || expanded) TextButton(
+                                    onClick = {
+                                        focus.clearFocus()
+                                        expandedChapter = index.takeUnless { expanded }
+                                    },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
+                                    Text(when {
+                                        chapter.hasNotes && expanded -> labels.hideRecap
+                                        chapter.hasNotes -> labels.showRecap
+                                        expanded -> labels.hideActions
+                                        else -> labels.showActions
+                                    })
                                 }
                             }
                             if (expanded) {
@@ -442,9 +453,14 @@ internal fun ChaptersDialog(
                                     TextButton(onClick = { onEdit(index) }, modifier = Modifier.heightIn(min = 48.dp)) {
                                         Text(labels.edit)
                                     }
-                                    TextButton(onClick = { onAddToMemory(chapter) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                                        Text(labels.addToMemory)
-                                    }
+                                    if (chapter.hasNotes) TextButton(
+                                        onClick = { onAddToMemory(chapter) },
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                    ) { Text(labels.addToMemory) }
+                                    TextButton(
+                                        onClick = { focus.clearFocus(); onBranchFromEnd(index) },
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                    ) { Text(labels.branchFromEnd) }
                                 }
                             } else excerpt?.let { MessageSearchExcerpt(it) }
                             if (index != results.last().index) HorizontalDivider()

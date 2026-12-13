@@ -1182,6 +1182,9 @@
     <string name="current_chapter_recap">Recap · %1$s</string>
     <string name="chapter_show_recap">View recap</string>
     <string name="chapter_hide_recap">Hide recap</string>
+    <string name="chapter_show_actions">Chapter actions</string>
+    <string name="chapter_hide_actions">Hide actions</string>
+    <string name="chapter_branch_from_end">Branch from chapter end</string>
     <string name="chapter_add_to_memory">Add recap to memory</string>
     <string name="chapter_save_and_review_memory">Save chapter and review memory</string>
     <string name="remove_chapter">Remove chapter</string>

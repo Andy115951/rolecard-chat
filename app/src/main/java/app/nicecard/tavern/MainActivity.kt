@@ -2706,7 +2706,7 @@ private fun ConversationScreen(
     var chapterMemoryDraft by rememberSaveable(chat.conversation.id) { mutableStateOf<String?>(null) }
     var chaptersOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var chapterDirectoryStart by rememberSaveable(chat.conversation.id) { mutableIntStateOf(0) }
-    var showChapterRecap by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
+    var expandChapterDetails by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var chapterMessageId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
     val chapterLabels = chapterLabels()
     var messageToTranslate by remember(chat.conversation.id) { mutableStateOf<MessageTranslationTarget<Long>?>(null) }
@@ -2791,10 +2791,10 @@ private fun ConversationScreen(
         worldInfoEmbeddedIndex = (entry as? LoreTrialEditTarget.Embedded)?.index
         worldInfoOpen = true
     }
-    fun openChapterDirectory(messageIndex: Int, expandRecap: Boolean = false) {
+    fun openChapterDirectory(messageIndex: Int, expandChapter: Boolean = false) {
         focus.clearFocus()
         chapterDirectoryStart = messageIndex
-        showChapterRecap = expandRecap
+        expandChapterDetails = expandChapter
         chaptersOpen = true
     }
     val composerFocus = remember { FocusRequester() }
@@ -3194,7 +3194,7 @@ private fun ConversationScreen(
                         own,
                         labels = messageLabels,
                         chapterTitle = message.chapter?.title,
-                        openChapter = message.chapter?.let { { openChapterDirectory(index, expandRecap = true) } },
+                        openChapter = message.chapter?.let { { openChapterDirectory(index, expandChapter = true) } },
                         editChapter = if (interactive) ({
                             focus.clearFocus()
                             chapterMessageId = message.id
@@ -3796,7 +3796,8 @@ private fun ConversationScreen(
         interactive = interactive,
         visible = chapterMessageId == null && !memoryOpen,
         initialMessage = chapterDirectoryStart,
-        expandInitialRecap = showChapterRecap,
+        expandInitialChapter = expandChapterDetails,
+        branchError = state.error?.takeIf { it == R.string.error_branch_chat }?.let { stringResource(it) },
         onDismiss = { chaptersOpen = false },
         onJump = { index ->
             chaptersOpen = false
@@ -3804,6 +3805,9 @@ private fun ConversationScreen(
         },
         onEdit = { index -> chapterMessageId = chat.messages[index].id },
         onAddToMemory = ::reviewChapterMemory,
+        onBranchFromEnd = { index ->
+            tavern.branchFromMessage(chat.messages[turns.chapterEndIndex(index)].id) { chaptersOpen = false }
+        },
     )
     chapterMessageId?.let { anchor ->
         val index = chat.messages.indexOfFirst { it.id == anchor }
@@ -4628,6 +4632,9 @@ private fun chapterLabels(): ChapterLabels {
         noMatches = stringResource(R.string.chapter_no_matches),
         showRecap = stringResource(R.string.chapter_show_recap),
         hideRecap = stringResource(R.string.chapter_hide_recap),
+        showActions = stringResource(R.string.chapter_show_actions),
+        hideActions = stringResource(R.string.chapter_hide_actions),
+        branchFromEnd = stringResource(R.string.chapter_branch_from_end),
         addToMemory = stringResource(R.string.chapter_add_to_memory),
         saveAndReviewMemory = stringResource(R.string.chapter_save_and_review_memory),
         remove = stringResource(R.string.remove_chapter),

@@ -2220,7 +2220,7 @@ internal class TavernViewModel(private val app: Application, savedState: SavedSt
         openCreatedChat(backup, card, source.conversation.modelOverride, branchSourceId = source.conversation.id)
     }
 
-    fun branchFromMessage(messageId: Long, reply: String? = null) {
+    fun branchFromMessage(messageId: Long, reply: String? = null, onBranched: () -> Unit = {}) {
         val snapshot = ui.value
         val chat = snapshot.active ?: return
         val index = chat.messages.indexOfFirst { it.id == messageId }
@@ -2234,6 +2234,7 @@ internal class TavernViewModel(private val app: Application, savedState: SavedSt
             }
             openCreatedChat(backup, chat.card, chat.conversation.modelOverride, branchSourceId = chat.conversation.id)
             mutable.update { it.copy(messageBranchNotice = it.active?.conversation?.id) }
+            onBranched()
         }
     }
 
