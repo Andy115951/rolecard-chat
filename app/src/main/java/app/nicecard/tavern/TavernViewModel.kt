@@ -1159,6 +1159,17 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             onSelected()
         }
 
+    fun selectChatImportSpeakers(
+        preview: ChatImportPreview,
+        selection: Map<String, LibraryCharacter<Conversation>?>,
+        onSelected: () -> Unit,
+    ) = work(R.string.chat_import_speakers_error) {
+        if (ui.value.chatImportPreview !== preview) return@work
+        val updated = withContext(Dispatchers.IO) { preview.withGroupSpeakers(selection, ::readLibraryCardBytes) }
+        mutable.update { it.copy(chatImportPreview = updated) }
+        onSelected()
+    }
+
     fun confirmChatImport(preview: ChatImportPreview) {
         if (ui.value.chatImportPreview !== preview) return
         work(R.string.chat_import_preview_save_error) {

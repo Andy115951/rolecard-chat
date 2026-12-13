@@ -903,6 +903,12 @@
     <string name="chat_import_preview_clear_card">Remove card</string>
     <string name="chat_import_preview_card_hint">Choose who will reply after you import this chat.</string>
     <string name="chat_import_preview_card_error">Couldn’t load the card. Choose a PNG, JSON, or CHARX role card.</string>
+    <string name="chat_import_speakers_review">Review group speakers</string>
+    <string name="chat_import_speakers_edit">Edit speaker list (%1$d)</string>
+    <string name="chat_import_speakers_hint">Choose which saved cards to use for these speakers when you continue the chat.</string>
+    <string name="chat_import_speakers_apply">Use speaker list (%1$d)</string>
+    <string name="chat_import_speakers_clear">Clear speaker list</string>
+    <string name="chat_import_speakers_error">Couldn’t use this speaker list. Reopen the review to refresh the cards, or try fewer cards.</string>
     <string name="chat_import_preview_world_book">World book · %1$s</string>
     <string name="chat_import_preview_has_draft">Includes an unsent draft</string>
     <string name="chat_import_preview_confirm">Import as new chat</string>

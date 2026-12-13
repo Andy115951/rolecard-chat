@@ -35,6 +35,8 @@ class ChatImportPreview(
     val backup: ChatBackup,
     val canChooseCard: Boolean = false,
     val matchedSavedCard: Boolean = false,
+    val groupSpeakers: List<String> = emptyList(),
+    val groupAssignments: Map<String, String> = emptyMap(),
 ) {
     val card = backup.originalCard?.let(CharacterCards::read)
     val title = backup.title ?: card?.name ?: suggestedConversationTitle(backup.turns)
@@ -43,7 +45,57 @@ class ChatImportPreview(
 
     fun withCard(bytes: ByteArray?): ChatImportPreview {
         check(canChooseCard)
-        return ChatImportPreview(filename, backup.copy(originalCard = bytes), canChooseCard = true)
+        val updated = backup.copy(
+            originalCard = bytes,
+            preferredReplyCharacterId = if (groupSpeakers.isEmpty()) backup.preferredReplyCharacterId
+            else backup.savedReplyCharacterIds.firstOrNull().takeIf { bytes == null },
+        )
+        return ChatImportPreview(filename, updated, canChooseCard = true, groupSpeakers = groupSpeakers, groupAssignments = groupAssignments)
+    }
+
+    suspend fun <T : Any> withGroupSpeakers(
+        selection: Map<String, LibraryCharacter<T>?>,
+        readCard: (LibraryCharacter<T>) -> ByteArray,
+    ): ChatImportPreview {
+        require(groupSpeakers.isNotEmpty() && selection.keys == groupSpeakers.toSet())
+        val context = currentCoroutineContext()
+        val snapshotsByCard = mutableMapOf<String, ReplyCharacterCard>()
+        val cardsByName = linkedMapOf<String, String>()
+        val snapshots = linkedMapOf<String, ByteArray>()
+        val assignments = groupSpeakers.associate { name ->
+            context.ensureActive()
+            val key = speakerNameKey(name)
+            val card = selection[name] ?: return@associate key to ""
+            val snapshot = snapshotsByCard.getOrPut(card.contentId) {
+                val bytes = readCard(card)
+                require(characterCardId(bytes) == card.contentId)
+                ReplyCharacterCard.from(bytes)
+            }
+            cardsByName[key] = snapshot.id
+            snapshots[snapshot.id] = snapshot.metadata
+            key to card.contentId
+        }
+        require(snapshots.values.sumOf { it.size.toLong() } <= MAX_REPLY_CHARACTER_BYTES)
+        fun replyId(name: String?) = name?.let { cardsByName[speakerNameKey(it)] }
+
+        val turns = backup.turns.map { turn ->
+            if (turn.role == "assistant") turn.copy(replyCharacterId = replyId(turn.speakerName)) else turn
+        }
+        val versionIds = backup.alternatives.keys.mapNotNull { index ->
+            val current = turns[index].replyCharacterId
+            val versions = backup.versionsAt(index).map { replyId(it.speakerName) }
+            if (versions.any { it != current }) index to versions else null
+        }.toMap()
+        val updated = backup.copy(
+            turns = turns,
+            replyCharacterCards = snapshots,
+            alternativeCharacterIds = versionIds,
+            preferredReplyCharacterId = snapshots.keys.firstOrNull().takeIf { backup.originalCard == null },
+            savedReplyCharacterIds = snapshots.keys.toSet(),
+            replyRoundOrder = snapshots.keys.toList().takeIf { it.size > 1 }.orEmpty(),
+        )
+        ChatBackups.validateImportedMessages(updated)
+        return ChatImportPreview(filename, updated, canChooseCard, matchedSavedCard, groupSpeakers, assignments)
     }
 }
 
@@ -55,6 +107,7 @@ internal data class ImportedSillyTavernChat(
     val avatars: List<String?>,
     val skippedImages: Int,
     val soloSpeakerName: String?,
+    val groupTranscript: Boolean,
 )
 
 object ChatImports {
@@ -97,6 +150,7 @@ object ChatImports {
             chat.standaloneChat(null, findWorldBook).copy(originalCard = card),
             canChooseCard = true,
             matchedSavedCard = card != null,
+            groupSpeakers = if (chat.groupTranscript) historicalSpeakerNames(chat.backup.turns, emptyList()) else emptyList(),
         )
     }
 
@@ -338,7 +392,9 @@ object ChatImports {
         val soloSpeaker = firstAssistantName?.takeUnless {
             groupTranscript || speakerNameKey(it) in setOf("assistant", "助手", "unused")
         }
-        ImportedSillyTavernChat(backup, bookName, personaId, player, messages.map(ImportedMessage::avatar), skippedImages, soloSpeaker)
+        ImportedSillyTavernChat(
+            backup, bookName, personaId, player, messages.map(ImportedMessage::avatar), skippedImages, soloSpeaker, groupTranscript,
+        )
     }
 
     private fun JSONObject.imageReferences(): List<String> = buildList {

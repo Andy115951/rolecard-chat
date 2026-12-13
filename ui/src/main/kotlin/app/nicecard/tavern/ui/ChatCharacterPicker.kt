@@ -18,7 +18,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -36,7 +35,6 @@ import app.nicecard.tavern.LibraryCharacter
 import app.nicecard.tavern.RecentReplySpeaker
 import app.nicecard.tavern.ReplyCharacterCard
 import app.nicecard.tavern.speakerNameKey
-import kotlinx.coroutines.CancellationException
 
 internal data class SavedReplyCharacterControls(
     val speakers: List<ReplyCharacterCard>,
@@ -82,15 +80,7 @@ internal fun <T : Any> ChatCharacterPicker(
     }
     val savedIds = remember(saved) { saved.mapTo(mutableSetOf()) { it.id } }
     val recent = remember(recentSpeakers, savedIds) { recentSpeakers.filterNot { it.id in savedIds } }
-    val cards by produceState<Result<List<LibraryCharacter<T>>>?>(null, revision) {
-        value = null
-        value = try {
-            Result.success(load())
-        } catch (failure: Exception) {
-            if (failure is CancellationException) throw failure
-            Result.failure(failure)
-        }
-    }
+    val cards by rememberSpeakerLibrary(revision, load)
     val libraryCards = remember(cards, savedIds) {
         cards?.map { entries -> entries.filterNot { it.contentId in savedIds } }
     }

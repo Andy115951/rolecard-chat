@@ -1306,6 +1306,17 @@ internal class DesktopTavern(
             onSelected()
         }
 
+    fun selectChatImportSpeakers(
+        pending: PendingDesktopChatImport,
+        selection: Map<String, LibraryCharacter<SessionSummary>?>,
+        onSelected: () -> Unit,
+    ) = work(chatImportSpeakersError()) {
+        if (state.value.pendingChatImport !== pending) return@work
+        val updated = withContext(Dispatchers.IO) { pending.preview.withGroupSpeakers(selection, ::readLibraryCardBytes) }
+        state.update { it.copy(pendingChatImport = pending.copy(preview = updated)) }
+        onSelected()
+    }
+
     fun confirmChatImport(pending: PendingDesktopChatImport): Job? {
         if (state.value.pendingChatImport !== pending) return null
         return work(chatImportSaveError()) {
@@ -3055,6 +3066,11 @@ internal fun newChatError() = tr("Couldn’t start a chat.", "无法新建会话
 internal fun chatImportCardError() = tr(
     "Couldn’t load the card. Choose a PNG, JSON, or CHARX role card.",
     "无法读取角色卡。请选择 PNG、JSON 或 CHARX 角色卡。",
+)
+
+internal fun chatImportSpeakersError() = tr(
+    "Couldn’t use this speaker list. Reopen the review to refresh the cards, or try fewer cards.",
+    "无法使用该发言名单。请重新打开核对页刷新角色卡，或减少选择的角色卡。",
 )
 
 internal fun chatImportSaveError() =

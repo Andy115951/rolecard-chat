@@ -292,6 +292,8 @@ import app.nicecard.tavern.ui.ChatCharacterPicker
 import app.nicecard.tavern.ui.ReplyCharacterBar
 import app.nicecard.tavern.ui.SavedReplyCharacterControls
 import app.nicecard.tavern.ui.HistoricalSpeakerControls
+import app.nicecard.tavern.ui.HistoricalSpeakersDialog
+import app.nicecard.tavern.ui.rememberSpeakerLibrary
 import app.nicecard.tavern.ui.EditChatLabelDialog
 import app.nicecard.tavern.ui.OpeningTemplateLabels
 import app.nicecard.tavern.ui.OpeningTemplatesDialog
@@ -1164,10 +1166,52 @@ private fun Tavern(
 }
 
 @Composable
+private fun historicalSpeakerControls(
+    names: List<String>,
+    save: (Map<String, LibraryCharacter<Conversation>?>, () -> Unit) -> Unit,
+): HistoricalSpeakerControls<Conversation> {
+    val resources = LocalContext.current.resources
+    return HistoricalSpeakerControls(
+        names = names,
+        title = stringResource(R.string.historical_speakers_title),
+        explanation = stringResource(R.string.historical_speakers_explanation),
+        chooseCard = stringResource(R.string.historical_speakers_choose),
+        noMatch = stringResource(R.string.historical_speakers_no_match),
+        multipleMatches = stringResource(R.string.historical_speakers_multiple),
+        skip = stringResource(R.string.historical_speakers_skip),
+        skipped = stringResource(R.string.historical_speakers_skipped),
+        add = { resources.getString(R.string.historical_speakers_add, it) },
+        back = stringResource(R.string.back),
+        save = save,
+    )
+}
+
+@Composable
 private fun PendingChatImportDialog(state: TavernState, tavern: TavernViewModel) {
     val preview = state.chatImportPreview ?: return
     val resources = LocalContext.current.resources
     var choosingCard by rememberSaveable { mutableStateOf(false) }
+    var reviewingSpeakers by rememberSaveable { mutableStateOf(false) }
+    if (reviewingSpeakers) {
+        val cards by rememberSpeakerLibrary(state.characterLibraryRevision, tavern::listCharacters)
+        val controls = historicalSpeakerControls(preview.groupSpeakers) { selection, done ->
+            tavern.selectChatImportSpeakers(preview, selection, done)
+        }.copy(
+            title = stringResource(R.string.chat_import_speakers_review),
+            explanation = stringResource(R.string.chat_import_speakers_hint),
+            add = { count ->
+                if (count == 0) resources.getString(R.string.chat_import_speakers_clear)
+                else resources.getString(R.string.chat_import_speakers_apply, count)
+            },
+            initialAssignments = preview.groupAssignments,
+        )
+        HistoricalSpeakersDialog(
+            controls, cards, characterListLabels(), !state.working,
+            error = state.error?.takeIf { it == R.string.chat_import_speakers_error }?.let { stringResource(it) },
+            close = { reviewingSpeakers = false },
+        )
+        return
+    }
     if (choosingCard) {
         val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) tavern.selectChatImportCard(preview, uri) { choosingCard = false }
@@ -1206,6 +1250,8 @@ private fun PendingChatImportDialog(state: TavernState, tavern: TavernViewModel)
             chooseCard = stringResource(R.string.chat_import_preview_choose_card),
             changeCard = stringResource(R.string.chat_import_preview_change_card),
             clearCard = stringResource(R.string.chat_import_preview_clear_card),
+            reviewSpeakers = stringResource(R.string.chat_import_speakers_review),
+            editSpeakers = { resources.getString(R.string.chat_import_speakers_edit, it) },
             worldBook = { resources.getString(R.string.chat_import_preview_world_book, it) },
             hasDraft = stringResource(R.string.chat_import_preview_has_draft),
             empty = stringResource(R.string.backup_preview_chat_empty),
@@ -1221,6 +1267,7 @@ private fun PendingChatImportDialog(state: TavernState, tavern: TavernViewModel)
         confirm = { tavern.confirmChatImport(preview) },
         chooseCard = { choosingCard = true },
         clearCard = { tavern.clearChatImportCard(preview) },
+        reviewSpeakers = { reviewingSpeakers = true },
     )
 }
 
@@ -3681,23 +3728,14 @@ private fun ConversationScreen(
             removeLabel = stringResource(R.string.remove),
             remove = tavern::removeSavedReplyCharacter,
         ) else null,
-        restoreSpeakers = if (selectReplyCharacter) HistoricalSpeakerControls(
+        restoreSpeakers = if (selectReplyCharacter) historicalSpeakerControls(
             names = remember(chat.messages, chat.card, chat.savedReplyCharacters) {
                 historicalSpeakerNames(
                     chat.messages.asReversed().map(Message::toTurn),
                     listOfNotNull(chat.card) + chat.savedReplyCharacters.map { it.card },
                 )
             },
-            title = stringResource(R.string.historical_speakers_title),
-            explanation = stringResource(R.string.historical_speakers_explanation),
-            chooseCard = stringResource(R.string.historical_speakers_choose),
-            noMatch = stringResource(R.string.historical_speakers_no_match),
-            multipleMatches = stringResource(R.string.historical_speakers_multiple),
-            skip = stringResource(R.string.historical_speakers_skip),
-            skipped = stringResource(R.string.historical_speakers_skipped),
-            add = { context.getString(R.string.historical_speakers_add, it) },
-            back = stringResource(R.string.back),
-            save = tavern::saveHistoricalSpeakers,
+            save = { selections, done -> tavern.saveHistoricalSpeakers(selections.values.filterNotNull().distinctBy { it.contentId }, done) },
         ) else null,
     )
 

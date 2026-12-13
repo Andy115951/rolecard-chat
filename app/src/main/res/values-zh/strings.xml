@@ -899,6 +899,12 @@
     <string name="chat_import_preview_clear_card">移除角色卡</string>
     <string name="chat_import_preview_card_hint">选择导入后要用来续聊的角色。</string>
     <string name="chat_import_preview_card_error">无法读取角色卡。请选择 PNG、JSON 或 CHARX 角色卡。</string>
+    <string name="chat_import_speakers_review">核对群聊发言角色</string>
+    <string name="chat_import_speakers_edit">编辑发言名单（%1$d）</string>
+    <string name="chat_import_speakers_hint">为这些发言人选择续聊时要用的已保存角色卡。</string>
+    <string name="chat_import_speakers_apply">使用发言名单（%1$d）</string>
+    <string name="chat_import_speakers_clear">清空发言名单</string>
+    <string name="chat_import_speakers_error">无法使用该发言名单。请重新打开核对页刷新角色卡，或减少选择的角色卡。</string>
     <string name="chat_import_preview_world_book">世界书 · %1$s</string>
     <string name="chat_import_preview_has_draft">包含未发送的草稿</string>
     <string name="chat_import_preview_confirm">导入为新会话</string>

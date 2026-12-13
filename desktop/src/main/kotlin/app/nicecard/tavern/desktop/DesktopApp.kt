@@ -142,6 +142,7 @@ import app.nicecard.tavern.memoryDraftWithMessage
 import app.nicecard.tavern.memoryDraftWithMessages
 import app.nicecard.tavern.recentReplySpeakers
 import app.nicecard.tavern.historicalSpeakerNames
+import app.nicecard.tavern.LibraryCharacter
 import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.AuthorNoteDialog
 import app.nicecard.tavern.ui.AuthorNoteLabels
@@ -305,6 +306,8 @@ import app.nicecard.tavern.ui.ChatCharacterPicker
 import app.nicecard.tavern.ui.ReplyCharacterBar
 import app.nicecard.tavern.ui.SavedReplyCharacterControls
 import app.nicecard.tavern.ui.HistoricalSpeakerControls
+import app.nicecard.tavern.ui.HistoricalSpeakersDialog
+import app.nicecard.tavern.ui.rememberSpeakerLibrary
 import app.nicecard.tavern.ui.MessageBubble
 import app.nicecard.tavern.ui.MessageSpeechAction
 import app.nicecard.tavern.ui.ReplySpeechBar
@@ -1963,10 +1966,52 @@ private fun characterLabels(editing: Boolean) = CharacterLabels(
     ) else null,
 )
 
+private fun historicalSpeakerControls(
+    names: List<String>,
+    save: (Map<String, LibraryCharacter<SessionSummary>?>, () -> Unit) -> Unit,
+) = HistoricalSpeakerControls(
+    names = names,
+    title = tr("Recover speakers from history", "从历史找回发言角色"),
+    explanation = tr("Review the cards to add to this chat’s speaker list.", "核对要加入发言名单的角色卡。"),
+    chooseCard = tr("Choose a card for this speaker.", "为这位发言人选择角色卡。"),
+    noMatch = tr("Choose a card", "选择角色卡"),
+    multipleMatches = tr("Multiple cards match", "找到多张匹配的卡"),
+    skip = tr("Skip this speaker", "跳过这位发言人"),
+    skipped = tr("Skipped", "已跳过"),
+    add = { tr("Add to speaker list ($it)", "加入发言名单（$it）") },
+    back = tr("Back", "返回"),
+    save = save,
+)
+
 @Composable
 private fun PendingChatImportDialog(state: DesktopState, tavern: DesktopTavern) {
     val pending = state.pendingChatImport ?: return
     var choosingCard by remember { mutableStateOf(false) }
+    var reviewingSpeakers by remember { mutableStateOf(false) }
+    val reviewSpeakersLabel = tr("Review group speakers", "核对群聊发言角色")
+    if (reviewingSpeakers) {
+        val cards by rememberSpeakerLibrary(state.characterLibraryRevision, tavern::listCharacters)
+        val controls = historicalSpeakerControls(pending.preview.groupSpeakers) { selection, done ->
+            tavern.selectChatImportSpeakers(pending, selection, done)
+        }.copy(
+            title = reviewSpeakersLabel,
+            explanation = tr(
+                "Choose which saved cards to use for these speakers when you continue the chat.",
+                "为这些发言人选择续聊时要用的已保存角色卡。",
+            ),
+            add = { count ->
+                if (count == 0) tr("Clear speaker list", "清空发言名单")
+                else tr("Use speaker list ($count)", "使用发言名单（$count）")
+            },
+            initialAssignments = pending.preview.groupAssignments,
+        )
+        HistoricalSpeakersDialog(
+            controls, cards, characterListLabels(), !state.busy,
+            error = state.feedback?.takeIf { it == chatImportSpeakersError() },
+            close = { reviewingSpeakers = false },
+        )
+        return
+    }
     val cardFileLabel = tr("Choose card file", "选择角色卡文件")
     val chooseCardLabel = tr("Choose a role card", "选择角色卡")
     if (choosingCard) {
@@ -2008,6 +2053,8 @@ private fun PendingChatImportDialog(state: DesktopState, tavern: DesktopTavern) 
             chooseCard = chooseCardLabel,
             changeCard = tr("Change card", "更换角色卡"),
             clearCard = tr("Remove card", "移除角色卡"),
+            reviewSpeakers = reviewSpeakersLabel,
+            editSpeakers = { tr("Edit speaker list ($it)", "编辑发言名单（$it）") },
             worldBook = { tr("World book · $it", "世界书 · $it") },
             hasDraft = tr("Includes an unsent draft", "包含未发送的草稿"),
             empty = tr("This chat has no messages.", "这条会话没有消息。"),
@@ -2023,6 +2070,7 @@ private fun PendingChatImportDialog(state: DesktopState, tavern: DesktopTavern) 
         confirm = { tavern.confirmChatImport(pending) },
         chooseCard = { choosingCard = true },
         clearCard = { tavern.clearChatImportCard(pending) },
+        reviewSpeakers = { reviewingSpeakers = true },
     )
 }
 
@@ -3375,20 +3423,11 @@ private fun ColumnScope.ChatPane(
             removeLabel = tr("Remove", "移除"),
             remove = tavern::removeSavedReplyCharacter,
         ) else null,
-        restoreSpeakers = if (selectReplyCharacter) HistoricalSpeakerControls(
+        restoreSpeakers = if (selectReplyCharacter) historicalSpeakerControls(
             names = remember(turns, active.card, active.savedReplyCharacters) {
                 historicalSpeakerNames(turns.asReversed(), listOfNotNull(active.card) + active.savedReplyCharacters.map { it.card })
             },
-            title = tr("Recover speakers from history", "从历史找回发言角色"),
-            explanation = tr("Review the cards to add to this chat’s speaker list.", "核对要加入发言名单的角色卡。"),
-            chooseCard = tr("Choose a card for this speaker.", "为这位发言人选择角色卡。"),
-            noMatch = tr("Choose a card", "选择角色卡"),
-            multipleMatches = tr("Multiple cards match", "找到多张匹配的卡"),
-            skip = tr("Skip this speaker", "跳过这位发言人"),
-            skipped = tr("Skipped", "已跳过"),
-            add = { tr("Add to speaker list ($it)", "加入发言名单（$it）") },
-            back = tr("Back", "返回"),
-            save = { cards, done -> tavern.saveHistoricalSpeakers(cards, done) },
+            save = { selections, done -> tavern.saveHistoricalSpeakers(selections.values.filterNotNull().distinctBy { it.contentId }, done) },
         ) else null,
     )
 

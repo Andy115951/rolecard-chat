@@ -16,6 +16,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -29,6 +30,7 @@ import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.LibraryCharacter
 import app.nicecard.tavern.speakerCardsByName
 import app.nicecard.tavern.speakerNameKey
+import kotlin.coroutines.cancellation.CancellationException
 
 internal data class HistoricalSpeakerControls<T : Any>(
     val names: List<String>,
@@ -41,8 +43,21 @@ internal data class HistoricalSpeakerControls<T : Any>(
     val skipped: String,
     val add: (Int) -> String,
     val back: String,
-    val save: (List<LibraryCharacter<T>>, () -> Unit) -> Unit,
+    val save: (Map<String, LibraryCharacter<T>?>, () -> Unit) -> Unit,
+    val initialAssignments: Map<String, String> = emptyMap(),
 )
+
+@Composable
+internal fun <T : Any> rememberSpeakerLibrary(revision: Int, load: suspend () -> List<LibraryCharacter<T>>) =
+    produceState<Result<List<LibraryCharacter<T>>>?>(null, revision) {
+        value = null
+        value = try {
+            Result.success(load())
+        } catch (failure: Exception) {
+            if (failure is CancellationException) throw failure
+            Result.failure(failure)
+        }
+    }
 
 @Composable
 internal fun <T : Any> HistoricalSpeakersDialog(
@@ -53,7 +68,7 @@ internal fun <T : Any> HistoricalSpeakersDialog(
     error: String?,
     close: () -> Unit,
 ) {
-    var assignments by rememberSaveable { mutableStateOf(hashMapOf<String, String>()) }
+    var assignments by rememberSaveable { mutableStateOf(HashMap(controls.initialAssignments)) }
     var choosingFor by rememberSaveable { mutableStateOf<String?>(null) }
     var search by rememberSaveable { mutableStateOf("") }
     val loaded = cards?.getOrNull()
@@ -66,7 +81,7 @@ internal fun <T : Any> HistoricalSpeakersDialog(
             if (assignment == null) suggestions[key]?.singleOrNull() else byId[assignment]
         }
     }
-    val toSave = selected.values.filterNotNull().distinctBy { it.contentId }
+    val selectedCount = selected.values.filterNotNull().distinctBy { it.contentId }.size
     val roleName = choosingFor
     fun choose(contentId: String) {
         if (roleName == null) return
@@ -140,10 +155,10 @@ internal fun <T : Any> HistoricalSpeakersDialog(
         confirmButton = {
             if (roleName == null) {
                 TextButton(
-                    onClick = { controls.save(toSave, close) },
-                    enabled = enabled && toSave.isNotEmpty(),
+                    onClick = { controls.save(selected, close) },
+                    enabled = enabled && loaded != null && (selectedCount > 0 || controls.initialAssignments.isNotEmpty()),
                     modifier = Modifier.heightIn(min = 48.dp),
-                ) { Text(controls.add(toSave.size)) }
+                ) { Text(controls.add(selectedCount)) }
             } else TextButton(
                 onClick = { choose("") }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp),
             ) { Text(controls.skip) }
