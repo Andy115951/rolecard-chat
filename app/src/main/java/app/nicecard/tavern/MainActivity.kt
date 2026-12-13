@@ -2541,6 +2541,31 @@ private fun ConversationHeader(
 }
 
 @Composable
+private fun ConversationBranchSnackbar(
+    activeId: String,
+    notice: MessageBranchNotice<String, Long>?,
+    source: Conversation?,
+    tavern: TavernViewModel,
+) {
+    if (notice == null) return
+    val focus = LocalFocusManager.current
+    MessageBranchSnackbar(
+        notice = notice,
+        activeId = activeId,
+        sourceId = source?.id,
+        message = stringResource(R.string.story_branch_created),
+        sourceAction = stringResource(R.string.story_branch_jump_to_source),
+        openSource = { key ->
+            if (source?.id == notice.sourceId) {
+                focus.clearFocus()
+                tavern.open(source, revealMessageId = key)
+            }
+        },
+        dismiss = tavern::dismissMessageBranchNotice,
+    )
+}
+
+@Composable
 private fun ConversationPausedReplyRound(
     chatId: String,
     round: UnfinishedReplyRound,
@@ -3113,16 +3138,7 @@ private fun ConversationScreen(
             },
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        state.messageBranchNotice?.let { branchId ->
-            MessageBranchSnackbar(
-                branchId = branchId,
-                activeId = chat.conversation.id,
-                message = stringResource(R.string.story_branch_created),
-                actionLabel = branchReturn?.title,
-                openSource = { branchReturn?.select?.invoke() },
-                dismiss = tavern::dismissMessageBranchNotice,
-            )
-        }
+        ConversationBranchSnackbar(chat.conversation.id, state.messageBranchNotice, activeBranch?.source, tavern)
         LibraryRestoreStatus(state, tavern)
         if (state.exporting) FileProgressLabel(
             stringResource(R.string.export_in_progress), Modifier.padding(horizontal = 16.dp, vertical = 6.dp),

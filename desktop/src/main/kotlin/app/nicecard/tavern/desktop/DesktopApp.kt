@@ -2707,16 +2707,20 @@ private fun ColumnScope.ChatPane(
         }
     }
     HorizontalDivider()
-    state.messageBranchNotice?.let { branchId ->
-        MessageBranchSnackbar(
-            branchId = branchId,
-            activeId = active.summary.id,
-            message = tr("Story branch created.", "已创建剧情分支。"),
-            actionLabel = branchReturn?.title,
-            openSource = { branchReturn?.select?.invoke() },
-            dismiss = tavern::dismissMessageBranchNotice,
-        )
-    }
+    MessageBranchSnackbar(
+        notice = state.messageBranchNotice,
+        activeId = active.summary.id,
+        sourceId = activeBranch?.source?.id,
+        message = tr("Story branch created.", "已创建剧情分支。"),
+        sourceAction = tr("Jump to source message", "定位原会话消息"),
+        openSource = { key ->
+            activeBranch?.source?.let { source ->
+                focus.clearFocus()
+                tavern.open(source.id, revealMessageIndex = key)
+            }
+        },
+        dismiss = tavern::dismissMessageBranchNotice,
+    )
     state.replyChat?.takeUnless { generating }?.let { chat ->
         BackgroundReplyButton(
             backgroundReplyLabel(chat), state.canSwitchChats,

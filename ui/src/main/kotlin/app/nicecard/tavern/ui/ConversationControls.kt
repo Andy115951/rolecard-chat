@@ -44,6 +44,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import app.nicecard.tavern.MessageBranchNotice
 import app.nicecard.tavern.ChatArchiveMove
 import app.nicecard.tavern.ConversationSearchScope
 import app.nicecard.tavern.MAX_CONVERSATION_TITLE_LENGTH
@@ -96,14 +97,18 @@ internal fun <Key : Any> rememberChatsWithReadingPositions(
 }
 
 @Composable
-internal fun <Id : Any> MessageBranchSnackbar(
-    branchId: Id,
+internal fun <Id : Any, MessageKey : Any> MessageBranchSnackbar(
+    notice: MessageBranchNotice<Id, MessageKey>?,
     activeId: Id,
+    sourceId: Id?,
     message: String,
-    actionLabel: String?,
-    openSource: () -> Unit,
+    sourceAction: String,
+    openSource: (MessageKey) -> Unit,
     dismiss: (Id) -> Unit,
 ) {
+    notice ?: return
+    val branchId = notice.branchId
+    val actionLabel = sourceAction.takeIf { sourceId == notice.sourceId }
     val snackbar = remember { SnackbarHostState() }
     val latestOpenSource by rememberUpdatedState(openSource)
     DisposableEffect(branchId) {
@@ -117,7 +122,7 @@ internal fun <Id : Any> MessageBranchSnackbar(
                 withDismissAction = actionLabel != null,
                 duration = if (actionLabel == null) SnackbarDuration.Short else SnackbarDuration.Long,
             )
-            if (result == SnackbarResult.ActionPerformed) latestOpenSource()
+            if (result == SnackbarResult.ActionPerformed) latestOpenSource(notice.sourceMessageKey)
         }
         dismiss(branchId)
     }

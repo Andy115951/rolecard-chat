@@ -31,3 +31,9 @@ class ChatOpeningMessage<Key>(
     val searchTerm: String? = null,
     val bookmarkedOnly: Boolean = false,
 )
+
+data class MessageBranchNotice<Id : Any, MessageKey : Any>(
+    val branchId: Id,
+    val sourceId: Id,
+    val sourceMessageKey: MessageKey,
+)

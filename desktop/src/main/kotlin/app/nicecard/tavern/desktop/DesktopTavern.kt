@@ -6,6 +6,7 @@ import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.CardImportStatus
 import app.nicecard.tavern.CardDownloadClient
 import app.nicecard.tavern.InvalidDownloadedCard
+import app.nicecard.tavern.MessageBranchNotice
 import app.nicecard.tavern.characterCardId
 import app.nicecard.tavern.CharacterDetails
 import app.nicecard.tavern.ChatBackup
@@ -243,7 +244,7 @@ internal data class DesktopState(
     val pending: PendingReply? = null,
     val modelRecovery: PendingReply? = null,
     val archiveMove: ChatArchiveMove<UUID>? = null,
-    val messageBranchNotice: UUID? = null,
+    val messageBranchNotice: MessageBranchNotice<UUID, Int>? = null,
     val nextReplyCharacter: NextReplyCharacter<UUID>? = null,
     val replyingSpeaker: String? = null,
     val replyChat: DesktopSession? = null,
@@ -2963,13 +2964,17 @@ internal class DesktopTavern(
         if (reply != null && (message.role != "assistant" || reply !in session.backup.alternatives[index].orEmpty())) return
         val prefix = prefixBackup(session, index)
         createBranch(session, if (reply != null) prefix.withReplyVersion(reply) else prefix) {
-            state.update { it.copy(messageBranchNotice = it.active?.summary?.id) }
+            state.update { current ->
+                current.copy(messageBranchNotice = current.active?.summary?.id?.let { branchId ->
+                    MessageBranchNotice(branchId, session.summary.id, index)
+                })
+            }
             onBranched()
         }
     }
 
     fun dismissMessageBranchNotice(id: UUID) = state.update {
-        if (it.messageBranchNotice == id) it.copy(messageBranchNotice = null) else it
+        if (it.messageBranchNotice?.branchId == id) it.copy(messageBranchNotice = null) else it
     }
 
     private fun prefixBackup(session: DesktopSession, index: Int): ChatBackup {

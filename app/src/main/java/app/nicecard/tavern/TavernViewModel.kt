@@ -186,7 +186,7 @@ internal data class TavernState(
     val pendingSend: PendingSend? = null,
     val modelRecovery: PendingSend? = null,
     val archiveMove: ChatArchiveMove<String>? = null,
-    val messageBranchNotice: String? = null,
+    val messageBranchNotice: MessageBranchNotice<String, Long>? = null,
     val nextReplyCharacter: NextReplyCharacter<String>? = null,
     val replyingSpeaker: String? = null,
     val replyChat: ActiveChat? = null,
@@ -2242,13 +2242,17 @@ internal class TavernViewModel(private val app: Application, savedState: SavedSt
                 if (reply != null) prefix.withReplyVersion(reply) else prefix
             }
             openCreatedChat(backup, chat.card, chat.conversation.modelOverride, branchSourceId = chat.conversation.id)
-            mutable.update { it.copy(messageBranchNotice = it.active?.conversation?.id) }
+            mutable.update { current ->
+                current.copy(messageBranchNotice = current.active?.conversation?.id?.let { branchId ->
+                    MessageBranchNotice(branchId, chat.conversation.id, messageId)
+                })
+            }
             onBranched()
         }
     }
 
     fun dismissMessageBranchNotice(id: String) = mutable.update {
-        if (it.messageBranchNotice == id) it.copy(messageBranchNotice = null) else it
+        if (it.messageBranchNotice?.branchId == id) it.copy(messageBranchNotice = null) else it
     }
 
     private suspend fun prefixBackup(chat: ActiveChat, index: Int): ChatBackup {

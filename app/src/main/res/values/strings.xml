@@ -1018,6 +1018,7 @@
     <string name="next_reply_short">Next</string>
     <string name="create_reply_branch">Create branch</string>
     <string name="story_branch_created">Story branch created.</string>
+    <string name="story_branch_jump_to_source">Jump to source message</string>
     <string name="story_branch_open_source">Back to source chat</string>
     <string name="story_branch_open_ancestor">Back to earlier chat</string>
     <string name="story_branches">Story branches</string>
