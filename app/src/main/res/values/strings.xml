@@ -127,7 +127,6 @@
     <string name="edit_chat_search">Edit chat search</string>
     <string name="older_search_match">Older match</string>
     <string name="newer_search_match">Newer match</string>
-    <string name="close_chat_search">Close chat search</string>
     <string name="search_result">Selected message</string>
     <string name="search_markdown_source">Match in Markdown source</string>
     <string name="no_matching_messages">No messages match. Try another word or phrase.</string>

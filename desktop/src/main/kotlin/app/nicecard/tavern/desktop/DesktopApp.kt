@@ -2392,12 +2392,13 @@ private fun ColumnScope.ChatPane(
         activeSearchBySpeaker = false
         revealMessage(index, term)
     }
-    val readingLocationActions = returnToReading?.takeIf { browsingReadingLocations && activeSearch.isEmpty() }?.let { action ->
-        ReadingLocationActions(action, ReadingPositionAction(tr("Keep reading here", "在这里接着读")) {
+    val readingLocationActions = ReadingLocationActions(
+        returnToReading,
+        ReadingPositionAction(tr("Keep reading here", "在这里接着读"), enabled = pendingReveal == null) {
             saveVisibleReadingPosition()
             closeChatSearch()
-        })
-    }
+        },
+    )
     fun openChatSearch() {
         searchBookmarkedOnly = activeSearchBookmarkedOnly
         searchBySpeaker = activeSearchBySpeaker
@@ -2573,7 +2574,7 @@ private fun ColumnScope.ChatPane(
             selectedPosition = selectedPosition,
             canJumpToLatest = messageList.canScrollBackward,
             showJumpToLatest = !lookupStartedAtLatest,
-            readingPositionAction = returnToReading,
+            readingLocationActions = readingLocationActions,
             labels = ChatSearchNavigationLabels(
                 bySpeaker = tr("By speaker", "按发言人"),
                 bookmarkedOnly = tr("Bookmarks only", "仅搜收藏"),
@@ -2581,7 +2582,6 @@ private fun ColumnScope.ChatPane(
                 older = tr("Older match", "较早的匹配"),
                 newer = tr("Newer match", "较新的匹配"),
                 latest = tr("Jump to latest", "回到最新消息"),
-                close = tr("Close chat search", "关闭搜索"),
             ),
             edit = ::openChatSearch,
             jumpToLatest = {
@@ -2589,7 +2589,6 @@ private fun ColumnScope.ChatPane(
                 pendingReveal = null
                 scope.launch { messageList.scrollToItem(0) }
             },
-            close = ::closeChatSearch,
             select = { index -> revealMessage(index, activeSearch.takeUnless { activeSearchBySpeaker }) },
         )
     }
@@ -2603,9 +2602,9 @@ private fun ColumnScope.ChatPane(
         newestUserMessageIndex = remember(turns) { turns.indexOfLast { it.role == "user" } },
         messageCount = turns.size,
         recordReadingPosition = !state.busy,
-        pauseReadingPosition = searching || activeSearch.isNotEmpty() || readingLocationActions != null ||
+        pauseReadingPosition = searching || activeSearch.isNotEmpty() || browsingReadingLocations ||
             active.openingMessage?.temporary == true,
-        readingLocationActions = readingLocationActions,
+        readingLocationActions = readingLocationActions.takeIf { browsingReadingLocations && activeSearch.isEmpty() },
         onNewUserMessage = {
             if (browsingReadingLocations || activeSearch.isNotEmpty()) {
                 closeChatSearch()

@@ -247,10 +247,9 @@ internal data class ChatSearchNavigationLabels(
     val older: String,
     val newer: String,
     val latest: String,
-    val close: String,
 )
 
-internal data class ReadingPositionAction(val label: String, val restore: () -> Unit)
+internal data class ReadingPositionAction(val label: String, val enabled: Boolean = true, val restore: () -> Unit)
 
 @Composable
 internal fun ChatSearchNavigation(
@@ -261,11 +260,10 @@ internal fun ChatSearchNavigation(
     selectedPosition: Int,
     canJumpToLatest: Boolean,
     showJumpToLatest: Boolean,
-    readingPositionAction: ReadingPositionAction?,
+    readingLocationActions: ReadingLocationActions,
     labels: ChatSearchNavigationLabels,
     edit: () -> Unit,
     jumpToLatest: () -> Unit,
-    close: () -> Unit,
     select: (Int) -> Unit,
 ) {
     val older = matches?.getOrNull(selectedPosition + 1)
@@ -311,14 +309,8 @@ internal fun ChatSearchNavigation(
                 newer?.let { select(it.messageIndex) }
             }
             if (showJumpToLatest) ChatSearchNavigationButton("⤓", labels.latest, enabled = canJumpToLatest, onClick = jumpToLatest)
-            ChatSearchNavigationButton("×", labels.close, onClick = close)
         }
-        readingPositionAction?.let { action ->
-            TextButton(
-                onClick = action.restore,
-                modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp),
-            ) { Text(action.label) }
-        }
+        ReadingLocationBar(readingLocationActions, Modifier.fillMaxWidth().padding(bottom = 4.dp))
     }
 }
 

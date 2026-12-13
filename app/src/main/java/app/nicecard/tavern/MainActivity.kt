@@ -2387,7 +2387,6 @@ private fun chatSearchNavigationLabels() = ChatSearchNavigationLabels(
     older = stringResource(R.string.older_search_match),
     newer = stringResource(R.string.newer_search_match),
     latest = stringResource(R.string.jump_to_latest),
-    close = stringResource(R.string.close_chat_search),
 )
 
 @Composable
@@ -2708,12 +2707,13 @@ private fun ConversationScreen(
         activeSearchBySpeaker = false
         revealMessage(index, term)
     }
-    val readingLocationActions = returnToReading?.takeIf { browsingReadingLocations && activeSearch.isEmpty() }?.let { action ->
-        ReadingLocationActions(action, ReadingPositionAction(stringResource(R.string.keep_reading_here)) {
+    val readingLocationActions = ReadingLocationActions(
+        returnToReading,
+        ReadingPositionAction(stringResource(R.string.keep_reading_here), enabled = pendingReveal == null) {
             saveVisibleReadingPosition()
             closeChatSearch()
-        })
-    }
+        },
+    )
     fun openChatSearch() {
         searchBookmarkedOnly = activeSearchBookmarkedOnly
         searchBySpeaker = activeSearchBySpeaker
@@ -2914,7 +2914,7 @@ private fun ConversationScreen(
                 selectedPosition = selectedPosition,
                 canJumpToLatest = messageList.canScrollBackward,
                 showJumpToLatest = !lookupStartedAtLatest,
-                readingPositionAction = returnToReading,
+                readingLocationActions = readingLocationActions,
                 labels = chatSearchNavigationLabels(),
                 edit = ::openChatSearch,
                 jumpToLatest = {
@@ -2922,7 +2922,6 @@ private fun ConversationScreen(
                     pendingReveal = null
                     scope.launch { messageList.scrollToItem(0) }
                 },
-                close = ::closeChatSearch,
                 select = { index -> revealMessage(index, activeSearch.takeUnless { activeSearchBySpeaker }) },
             )
         }
@@ -2936,9 +2935,9 @@ private fun ConversationScreen(
             newestUserMessageIndex = remember(chat.messages) { chat.messages.indexOfLast { it.role == "user" } },
             messageCount = chat.messages.size,
             recordReadingPosition = !state.working,
-            pauseReadingPosition = searching || activeSearch.isNotEmpty() || readingLocationActions != null ||
+            pauseReadingPosition = searching || activeSearch.isNotEmpty() || browsingReadingLocations ||
                 chat.openingMessage?.temporary == true,
-            readingLocationActions = readingLocationActions,
+            readingLocationActions = readingLocationActions.takeIf { browsingReadingLocations && activeSearch.isEmpty() },
             onNewUserMessage = {
                 if (browsingReadingLocations || activeSearch.isNotEmpty()) {
                     closeChatSearch()

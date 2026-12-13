@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -93,7 +94,7 @@ internal fun LazyListState.keepReadingAfterDeletingMessages(messageCount: Int, d
     requestScrollToItem(messageCount - deleted.size - newIndex, offset)
 }
 
-internal data class ReadingLocationActions(val returnTo: ReadingPositionAction, val keepHere: ReadingPositionAction)
+internal data class ReadingLocationActions(val returnTo: ReadingPositionAction?, val keepHere: ReadingPositionAction)
 
 @Composable
 internal fun ChatHistory(
@@ -212,7 +213,7 @@ internal fun ChatHistory(
 }
 
 @Composable
-private fun ReadingLocationBar(actions: ReadingLocationActions, modifier: Modifier = Modifier) {
+internal fun ReadingLocationBar(actions: ReadingLocationActions, modifier: Modifier = Modifier) {
     Surface(
         modifier,
         shape = MaterialTheme.shapes.large,
@@ -222,11 +223,18 @@ private fun ReadingLocationBar(actions: ReadingLocationActions, modifier: Modifi
             Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         ) {
-            TextButton(onClick = actions.keepHere.restore, modifier = Modifier.heightIn(min = 48.dp)) {
+            TextButton(
+                onClick = actions.keepHere.restore, enabled = actions.keepHere.enabled, modifier = Modifier.heightIn(min = 48.dp),
+            ) {
                 Text(actions.keepHere.label)
             }
-            FilledTonalButton(onClick = actions.returnTo.restore, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(actions.returnTo.label)
+            actions.returnTo?.let { action ->
+                FilledTonalButton(
+                    onClick = action.restore,
+                    enabled = action.enabled,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                ) { Text(action.label) }
             }
         }
     }
