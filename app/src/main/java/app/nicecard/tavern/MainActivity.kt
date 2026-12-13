@@ -3446,7 +3446,7 @@ private fun ConversationScreen(
             TextButton(
                 onClick = { focus.clearFocus(); selectReplyCharacter = true },
                 modifier = Modifier.padding(horizontal = 12.dp).heightIn(min = 48.dp),
-            ) { Text(stringResource(R.string.saved_reply_characters)) }
+            ) { Text(stringResource(R.string.select_reply_character)) }
         }
         ReplySpeechBar(
             state = speechState,

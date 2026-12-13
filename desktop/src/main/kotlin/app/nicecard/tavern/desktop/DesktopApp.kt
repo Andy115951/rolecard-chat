@@ -2982,7 +2982,7 @@ private fun ColumnScope.ChatPane(
         TextButton(
             onClick = { focus.clearFocus(); selectReplyCharacter = true },
             modifier = Modifier.heightIn(min = 48.dp),
-        ) { Text(tr("Saved speakers", "发言名单")) }
+        ) { Text(tr("Choose next speaker", "选择下一位发言角色")) }
     }
     ReplySpeechBar(
         state = speechState,
