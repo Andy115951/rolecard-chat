@@ -26,6 +26,7 @@ import app.nicecard.tavern.ChatReadingPosition
 import app.nicecard.tavern.ConnectionProfiles
 import app.nicecard.tavern.MessageBlock
 import app.nicecard.tavern.MessageMarkdown
+import app.nicecard.tavern.RenderedMessage
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ChatHeaderIdentity
 import app.nicecard.tavern.ui.ChatHistory
@@ -39,7 +40,9 @@ import app.nicecard.tavern.ui.StreamingReplyKey
 import app.nicecard.tavern.ui.captureReadingPosition
 import app.nicecard.tavern.ui.rememberChatDisplayState
 import app.nicecard.tavern.ui.locateMessageSearchHit
-import app.nicecard.tavern.ui.rememberMessageBlocks
+import app.nicecard.tavern.ui.MarkdownReadingTarget
+import app.nicecard.tavern.ui.readingTarget
+import app.nicecard.tavern.ui.rememberRenderedMessage
 import app.nicecard.tavern.ui.StreamingTextSections
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -124,7 +127,7 @@ class ChatHistoryTest {
                 ) {
                     items(90, key = { 89 - it }) { index ->
                         if (index == 2) {
-                            val blocks = rememberMessageBlocks(reply) ?: listOf(MessageBlock.Text(reply))
+                            val blocks = rememberRenderedMessage(reply)?.blocks ?: listOf(MessageBlock.Text(reply))
                             Text((blocks.single() as MessageBlock.Text).content)
                             SideEffect { seen.add(blocks) }
                         } else Text("Fictional message $index", Modifier.height(48.dp))
@@ -167,7 +170,7 @@ class ChatHistoryTest {
     fun markdownCacheEvictsTheLeastRecentlySeenRepliesWhenTheTextBudgetIsFull() {
         val cache = ChatMarkdownCache()
         val source = (0..8).map { "Fictional message $it".padEnd(32 * 1024, 'a') }
-        val blocks = listOf(MessageBlock.Text("Fictional formatted reply."))
+        val blocks = RenderedMessage(listOf(MessageBlock.Text("Fictional formatted reply.")), listOf(emptyList()))
         source.take(8).forEach { cache.put(it, blocks) }
         assertSame(blocks, cache[source[0]])
 
@@ -179,6 +182,25 @@ class ChatHistoryTest {
         val oversized = source[8] + "a"
         cache.put(oversized, blocks)
         assertNull(cache[oversized])
+    }
+
+    @Test
+    fun readingTargetFollowsSourceLinesThroughMarkdownFormatting() {
+        val source = "# Harbor Log\r\n\r\nThe tide turns.\r\n\r\nThe tide turns.\r\n**Quiet** steps.\r\n\r\n" +
+            "```text\r\nlantern on\r\n\r\n  lantern off\r\n```"
+        val rendered = MessageMarkdown.renderWithSource(source)
+        assertEquals(
+            MarkdownReadingTarget(2, 4),
+            rendered.readingTarget(source, source.lastIndexOf("tide")),
+        )
+        assertEquals(
+            MarkdownReadingTarget(2, "The tide turns.\nQuiet ".length),
+            rendered.readingTarget(source, source.indexOf("steps")),
+        )
+        assertEquals(
+            MarkdownReadingTarget(3, "lantern on\n\n  ".length),
+            rendered.readingTarget(source, source.indexOf("lantern off")),
+        )
     }
 
     @Test

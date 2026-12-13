@@ -18,6 +18,7 @@ import org.commonmark.node.Paragraph
 import org.commonmark.node.SoftLineBreak
 import org.commonmark.node.StrongEmphasis
 import org.commonmark.node.ThematicBreak
+import org.commonmark.parser.IncludeSourceSpans
 import org.commonmark.parser.Parser
 import org.commonmark.node.Text as MarkdownText
 
@@ -36,46 +37,68 @@ sealed interface MessageBlock {
     data object Divider : MessageBlock
 }
 
-private val messageParser = Parser.builder().maxOpenBlockParsers(64).maxInlineNesting(64).build()
+private val messageParser = Parser.builder().maxOpenBlockParsers(64).maxInlineNesting(64)
+    .includeSourceSpans(IncludeSourceSpans.BLOCKS).build()
 
 // Old imports can contain messages larger than a typical model reply.
 internal fun parseMessageMarkdown(text: String): Node? =
     if (text.length <= 128_000) messageParser.parse(text) else null
 
 object MessageMarkdown {
-    fun render(text: String): List<MessageBlock> {
-        val document = parseMessageMarkdown(text) ?: return listOf(MessageBlock.Text(text))
-        val blocks = buildList {
-            for (node in document.children()) appendBlock(node)
-        }
-        return blocks.ifEmpty { listOf(MessageBlock.Text(text)) }
+    fun render(text: String): List<MessageBlock> = renderWithSource(text).blocks
+
+    fun renderWithSource(text: String): RenderedMessage {
+        val blocks = mutableListOf<MessageBlock>()
+        val sourceLines = mutableListOf<List<MessageSourceLine>>()
+        parseMessageMarkdown(text)?.children()?.forEach { appendBlock(it, blocks, sourceLines) }
+        return if (blocks.isNotEmpty()) RenderedMessage(blocks, sourceLines)
+        else RenderedMessage(listOf(MessageBlock.Text(text)), listOf(emptyList()))
     }
 
-    private fun MutableList<MessageBlock>.appendBlock(node: Node, prefix: String = "") {
-        when (node) {
+    private fun appendBlock(
+        node: Node,
+        blocks: MutableList<MessageBlock>,
+        sourceLines: MutableList<List<MessageSourceLine>>,
+        prefix: String = "",
+    ) {
+        val block = when (node) {
             is Paragraph, is Heading -> {
                 val text = StringBuilder(prefix)
                 val spans = mutableListOf<MessageSpan>()
                 for (child in node.children()) appendInline(child, text, spans)
-                if (text.isNotEmpty()) add(MessageBlock.Text(text.toString(), spans, node is Heading))
+                MessageBlock.Text(text.toString(), spans, node is Heading).takeIf { text.isNotEmpty() }
             }
-            is FencedCodeBlock -> add(MessageBlock.CodeSnippet(node.literal.removeSuffix("\n")))
-            is IndentedCodeBlock -> add(MessageBlock.CodeSnippet(node.literal.removeSuffix("\n")))
-            is HtmlBlock -> add(MessageBlock.Text(prefix + node.literal))
-            is BlockQuote -> for (child in node.children()) appendBlock(child, "$prefix› ")
-            is BulletList -> appendList(node, prefix) { "• " }
-            is OrderedList -> appendList(node, prefix) { index -> "${(node.markerStartNumber ?: 1).toLong() + index}. " }
-            is ThematicBreak -> add(MessageBlock.Divider)
+            is FencedCodeBlock -> MessageBlock.CodeSnippet(node.literal.removeSuffix("\n"))
+            is IndentedCodeBlock -> MessageBlock.CodeSnippet(node.literal.removeSuffix("\n"))
+            is HtmlBlock -> MessageBlock.Text(prefix + node.literal)
+            is ThematicBreak -> MessageBlock.Divider
+            else -> null
+        }
+        if (block != null) {
+            blocks.add(block)
+            sourceLines.add(node.renderedSourceLines())
+        } else if (node is BlockQuote) {
+            for (child in node.children()) appendBlock(child, blocks, sourceLines, "$prefix› ")
+        } else if (node is BulletList || node is OrderedList) {
+            val start = (node as? OrderedList)?.markerStartNumber?.toLong() ?: 1L
+            for ((index, item) in node.children().withIndex()) {
+                val label = if (node is BulletList) "• " else "${start + index}. "
+                for ((childIndex, child) in item.children().withIndex()) {
+                    val lead = if (childIndex == 0) label else " ".repeat(label.length)
+                    appendBlock(child, blocks, sourceLines, prefix + lead)
+                }
+            }
         }
     }
 
-    private fun MutableList<MessageBlock>.appendList(list: Node, prefix: String, marker: (Int) -> String) {
-        for ((index, item) in list.children().withIndex()) {
-            val label = marker(index)
-            for ((childIndex, child) in item.children().withIndex()) {
-                val lead = if (childIndex == 0) label else " ".repeat(label.length)
-                appendBlock(child, prefix + lead)
-            }
+    private fun Node.renderedSourceLines(): List<MessageSourceLine> {
+        val spans = sourceSpans
+        val first = spans.firstOrNull() ?: return emptyList()
+        // The opening fence is not displayed. Empty source lines may have no span.
+        val firstLine = first.lineIndex + if (this is FencedCodeBlock) 1 else 0
+        return spans.mapNotNull { span ->
+            val line = span.lineIndex - firstLine
+            if (line < 0) null else MessageSourceLine(span.inputIndex until span.inputIndex + span.length, line)
         }
     }
 
@@ -100,6 +123,10 @@ object MessageMarkdown {
 
     private fun Node.children(): Sequence<Node> = generateSequence(firstChild) { it.next }
 }
+
+data class RenderedMessage(val blocks: List<MessageBlock>, val sourceLines: List<List<MessageSourceLine>>)
+
+data class MessageSourceLine(val inputRange: IntRange, val renderedLine: Int)
 
 internal fun messageWebUrl(destination: String): String? {
     if (!destination.startsWith("https://", ignoreCase = true) &&

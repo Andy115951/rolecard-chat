@@ -31,6 +31,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -113,6 +114,7 @@ internal fun ChatHistory(
     content: LazyListScope.() -> Unit,
 ) {
     val markdown = remember(state) { ChatMarkdownCache() }
+    val markdownReading = remember(state) { ChatMarkdownReading(state) }
     val thumbnails = remember(state) { ChatThumbnailCache() }
     val currentMessageCount by rememberUpdatedState(messageCount)
     val currentReplyKey by rememberUpdatedState(latestReplyKey)
@@ -131,12 +133,10 @@ internal fun ChatHistory(
             key?.takeIf { count > 0 }?.let { ChatReadingPosition(it, offset, count) }
         }.distinctUntilChanged().collect { savePosition(it) }
     }
-    val startsAtLatest = remember(state) { state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0 }
     LaunchedEffect(state) {
         var previous: MessageReadingFrame? = null
         var finishedStream: MessageReadingFrame? = null
         var restoredFrame: MessageReadingFrame? = null
-        var preserveRestoredOffset = !startsAtLatest
         snapshotFlow {
             if (state.isScrollInProgress || !state.canScrollBackward) return@snapshotFlow null
             val layout = state.layoutInfo
@@ -144,7 +144,7 @@ internal fun ChatHistory(
             if (row.key != StreamingReplyKey && row.key !is Number) return@snapshotFlow null
             MessageReadingFrame(
                 row.key, row.index, row.size, state.firstVisibleItemScrollOffset, layout.viewportSize.width,
-                layout.totalItemsCount, currentReplyKey,
+                layout.totalItemsCount, currentReplyKey, markdownReading.adjustment,
             )
         }.collect { frame ->
             val before = finishedStream ?: previous
@@ -154,14 +154,27 @@ internal fun ChatHistory(
                 return@collect
             }
             finishedStream = null
-            if (preserveRestoredOffset) {
+            frame.markdownAdjustment?.let { adjustment ->
+                markdownReading.finish(adjustment.anchor)
+                if (frame.key == adjustment.anchor.key && !state.isScrollInProgress) {
+                    val offset = (frame.offset + adjustment.delta).coerceAtLeast(0)
+                    if (offset != frame.offset) {
+                        previous = frame.copy(offset = offset)
+                        state.requestScrollToItem(frame.index, offset)
+                    }
+                    return@collect
+                }
+            }
+            // The Markdown layout tracks the visible line through this reflow. Don't apply the row-height correction as well.
+            if (markdownReading.isFormatting(frame.key)) return@collect
+            if (markdownReading.restoringSavedPosition) {
                 val restored = restoredFrame
                 if (restored == null) restoredFrame = frame
-                else if (frame.key != restored.key || frame.offset != restored.offset) preserveRestoredOffset = false
+                else if (frame.key != restored.key || frame.offset != restored.offset) markdownReading.restoringSavedPosition = false
             }
             if (before == null || state.isScrollInProgress || before.width != frame.width) return@collect
             // A saved offset is relative to the formatted row's bottom. Let the initial layout settle at that offset.
-            if (preserveRestoredOffset && frame.key != StreamingReplyKey && frame.key != frame.savedKey) return@collect
+            if (markdownReading.restoringSavedPosition && frame.key != StreamingReplyKey) return@collect
             val nextStreamStarted = frame.savedKey != null && frame.itemCount == before.itemCount + 1
             if (before.key == StreamingReplyKey && frame.key == StreamingReplyKey && nextStreamStarted) {
                 // In a group round, the next speaker takes the stream row as the previous one is saved just above it.
@@ -198,10 +211,11 @@ internal fun ChatHistory(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             CompositionLocalProvider(
                 LocalChatMarkdownCache provides markdown,
+                LocalChatMarkdownReading provides markdownReading,
                 LocalChatThumbnailCache provides thumbnails,
             ) {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().onGloballyPositioned { markdownReading.viewport = it },
                     state = state,
                     reverseLayout = true,
                     verticalArrangement = verticalArrangement,
@@ -264,4 +278,5 @@ private data class MessageReadingFrame(
     val width: Int,
     val itemCount: Int,
     val savedKey: Number?,
+    val markdownAdjustment: MarkdownReadingAdjustment?,
 )

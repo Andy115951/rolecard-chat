@@ -3360,6 +3360,7 @@ private fun ConversationScreen(
                         excludedFromContext = message.excludedFromContext,
                         translation = translation,
                         showOriginal = { inlineTranslation = null },
+                        readingKey = message.id,
                         translate = if (interactive && message.content.isNotBlank()) ({
                             focus.clearFocus()
                             messageToTranslate = MessageTranslationTarget(message.id, message.content)

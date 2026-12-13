@@ -22,6 +22,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -122,6 +123,7 @@ internal fun MessageBubble(
     editChapter: (() -> Unit)? = null,
     translation: SavedMessageTranslation? = null,
     showOriginal: (() -> Unit)? = null,
+    readingKey: Number? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val destination = remember(content) { mutableStateOf<String?>(null) }
@@ -231,7 +233,7 @@ internal fun MessageBubble(
                             if (match == null) Text(body, style = style)
                             else SearchResultText(AnnotatedString(body), match, requireNotNull(searchReveal), style)
                         } else {
-                            FormattedReply(body, copy, labels.copyCode, chooseLink, reading, searchReveal, labels.searchSource)
+                            FormattedReply(body, copy, labels.copyCode, chooseLink, reading, searchReveal, labels.searchSource, readingKey)
                         }
                     }
                 }
@@ -452,12 +454,22 @@ internal fun FormattedReply(
     reading: ChatReadingPreferences = ChatReadingPreferences(),
     searchReveal: MessageSearchReveal? = null,
     searchSource: String = "",
+    readingKey: Number? = null,
 ) {
-    val formatted = rememberMessageBlocks(content)
-    val blocks = formatted ?: remember(content) { listOf(MessageBlock.Text(content)) }
-    val target = remember(formatted, content, searchReveal) {
-        if (formatted == null || searchReveal == null) null
-        else locateMessageSearchHit(content, formatted, searchReveal.term)
+    val formatted = rememberRenderedMessage(content)
+    val markdownReading = LocalChatMarkdownReading.current.takeIf { readingKey != null && searchReveal == null }
+    val plain = remember(content, markdownReading) { markdownReading?.let { ReplyTextLayout() } }
+    if (formatted == null) {
+        Text(
+            content, style = reading.style(MaterialTheme.typography.bodyLarge),
+            modifier = plain?.track(Modifier) ?: Modifier,
+            onTextLayout = plain?.onTextLayout,
+        )
+        return
+    }
+    val blocks = formatted.blocks
+    val target = remember(blocks, content, searchReveal) {
+        searchReveal?.let { locateMessageSearchHit(content, blocks, it.term) }
     }
     if (target != null && target.blockIndex == null && searchReveal != null) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -468,11 +480,30 @@ internal fun FormattedReply(
         }
         return
     }
+    val readingAnchor = remember(content, formatted, plain, readingKey) {
+        if (plain != null && readingKey != null) markdownReading?.capture(readingKey, plain) else null
+    }
+    val readingTarget = remember(content, formatted, readingAnchor) {
+        readingAnchor?.let { formatted.readingTarget(content, it.sourceOffset) }
+    }
+    val anchorLayout = remember(readingAnchor, readingTarget, markdownReading) {
+        if (readingAnchor != null && readingTarget != null && markdownReading != null) {
+            ReplyTextLayout { markdownReading.measured(readingAnchor, readingTarget.textOffset, it) }
+        } else null
+    }
+    if (readingAnchor != null && anchorLayout != null && markdownReading != null) {
+        DisposableEffect(markdownReading, readingAnchor) {
+            markdownReading.begin(readingAnchor)
+            onDispose { markdownReading.finish(readingAnchor) }
+        }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for ((index, block) in blocks.withIndex()) {
             val match = target?.takeIf { it.blockIndex == index }?.range
+            val measured = anchorLayout.takeIf { readingTarget?.blockIndex == index }
+            val position = measured?.track(Modifier) ?: Modifier
             when (block) {
-                is MessageBlock.Text -> StyledMessageText(block, chooseLink, reading, match, searchReveal)
+                is MessageBlock.Text -> StyledMessageText(block, chooseLink, reading, match, searchReveal, position, measured?.onTextLayout)
                 is MessageBlock.CodeSnippet -> Surface(
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -486,8 +517,9 @@ internal fun FormattedReply(
                         ) { Text(copyLabel) }
                         val style = reading.style(MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace))
                         val code = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp)
-                        if (match == null || searchReveal == null) Text(block.content, modifier = code, style = style)
-                        else SearchResultText(AnnotatedString(block.content), match, searchReveal, style, code)
+                        if (match == null || searchReveal == null) {
+                            Text(block.content, modifier = code.then(position), style = style, onTextLayout = measured?.onTextLayout)
+                        } else SearchResultText(AnnotatedString(block.content), match, searchReveal, style, code)
                     }
                 }
                 MessageBlock.Divider -> HorizontalDivider()
@@ -503,6 +535,8 @@ private fun StyledMessageText(
     reading: ChatReadingPreferences,
     match: IntRange?,
     searchReveal: MessageSearchReveal?,
+    modifier: Modifier,
+    measureText: ((TextLayoutResult) -> Unit)?,
 ) {
     val scheme = MaterialTheme.colorScheme
     val text = remember(block, scheme, chooseLink) {
@@ -531,6 +565,7 @@ private fun StyledMessageText(
         }
     }
     val style = if (block.heading) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge
-    if (match == null || searchReveal == null) Text(text, style = reading.style(style))
-    else SearchResultText(text, match, searchReveal, reading.style(style))
+    if (match == null || searchReveal == null) {
+        Text(text, modifier = modifier, style = reading.style(style), onTextLayout = measureText ?: {})
+    } else SearchResultText(text, match, searchReveal, reading.style(style))
 }

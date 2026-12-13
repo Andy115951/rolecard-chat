@@ -2902,6 +2902,7 @@ private fun ColumnScope.ChatPane(
                 excludedFromContext = turn.excludedFromContext,
                 translation = translation,
                 showOriginal = { inlineTranslation = null },
+                readingKey = index,
                 translate = if (interactive && turn.content.isNotBlank()) ({
                     focus.clearFocus()
                     messageToTranslate = MessageTranslationTarget(index, turn.content)
