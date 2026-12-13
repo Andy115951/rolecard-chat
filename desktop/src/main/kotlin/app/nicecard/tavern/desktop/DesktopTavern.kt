@@ -231,7 +231,7 @@ internal data class DesktopState(
     val restoringLibrary: Boolean = false,
     val libraryRestoreHidden: Boolean = false,
     val libraryRestoreFailed: Boolean = false,
-    val lastRestoredChatIds: Set<UUID> = emptySet(),
+    val lastMigratedChatIds: Set<UUID> = emptySet(),
     val libraryRestoreNotice: LibraryRestoreNotice? = null,
     val pendingChatImport: PendingDesktopChatImport? = null,
     val chatImportBatch: ChatImportBatch<Path>? = null,
@@ -370,11 +370,11 @@ internal class DesktopTavern(
                     val sessions = storage.list()
                     val saved = storage.savedCharacters.ids().isNotEmpty()
                     val draftChats = storage.chatsWithDrafts(sessions)
-                    val restored = storage.lastRestoredChatIds()
+                    val migrated = storage.lastMigratedChatIds()
                     state.update {
                         it.copy(
                             sessions = sessions, hasSavedCharacters = saved, draftChats = draftChats,
-                            lastRestoredChatIds = restored,
+                            lastMigratedChatIds = migrated,
                         )
                     }
                 }
@@ -1260,10 +1260,14 @@ internal class DesktopTavern(
                 val chat = storage.create(backup)
                 if (backup.draft != null) importedDrafts.add(chat.summary.id)
                 chat.summary.id
-            }
+            }.also { storage.recordImportedChats(it.importedIds) }
         }
         state.update {
-            it.copy(chatImportBatch = null, chatImportResult = result, draftChats = it.draftChats + importedDrafts)
+            it.copy(
+                chatImportBatch = null, chatImportResult = result, draftChats = it.draftChats + importedDrafts,
+                lastMigratedChatIds = result.importedIds.ifEmpty { it.lastMigratedChatIds },
+                libraryRestoreNotice = it.libraryRestoreNotice.takeIf { result.added == 0 },
+            )
         }
         if (result.added > 0) refresh()
     }
@@ -1305,7 +1309,10 @@ internal class DesktopTavern(
             feedback(chatImportSaveError())
             return
         }
-        val created = withContext(Dispatchers.IO) { storage.create(backup) }
+        val created = withContext(NonCancellable + Dispatchers.IO) {
+            storage.create(backup).also { storage.recordImportedChats(setOf(it.summary.id)) }
+        }
+        state.update { it.copy(lastMigratedChatIds = setOf(created.summary.id), libraryRestoreNotice = null) }
         onCreated()
         openNew(created, backup.draft)
         onOpened()
@@ -1482,7 +1489,7 @@ internal class DesktopTavern(
             setLibraryRestore(null)
             val notice = LibraryRestoreNotice(preview.migration != null, restoredIds.isNotEmpty(), preview.libraryItemsOnly)
             state.update {
-                it.copy(lastRestoredChatIds = restoredIds.ifEmpty { it.lastRestoredChatIds }, libraryRestoreNotice = notice)
+                it.copy(lastMigratedChatIds = restoredIds.ifEmpty { it.lastMigratedChatIds }, libraryRestoreNotice = notice)
             }
         }
     }

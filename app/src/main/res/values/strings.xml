@@ -930,8 +930,8 @@
     <string name="restore_library_preset_merge">Presets with the same name and different settings get numbered names.</string>
     <string name="restore_library_chat_copies">Chats will be added as new copies.</string>
     <string name="library_restore_view_chats">View chats</string>
-    <string name="library_restored_chats">Last restored chats</string>
-    <string name="library_restored_chats_empty">No restored chats are left.</string>
+    <string name="library_restored_chats">Recent imports and restores</string>
+    <string name="library_restored_chats_empty">No chats from the latest import or restore are left.</string>
     <string name="library_restored_chats_search">Search by title</string>
     <string name="library_restore_background">Run in background</string>
     <string name="library_restore_review">Review failed restore</string>

@@ -584,14 +584,14 @@ private fun Tavern(
     val results = conversationMessageMatches(term, searchScope, ids, conversations, tavern::findConversationMessages)
     val conversationList = key(term, searchScope, archivedOnly, selectedGroup, draftsOnly, readingOnly) { rememberLazyListState() }
     var showCreateCharacter by rememberSaveable { mutableStateOf(false) }
-    var restoredChatsOpen by rememberSaveable { mutableStateOf(false) }
-    val restoredChats = remember(state.conversations, state.lastRestoredChatIds) {
-        state.conversations.filter { it.id in state.lastRestoredChatIds }
+    var recentMigratedChatsOpen by rememberSaveable { mutableStateOf(false) }
+    val recentMigratedChats = remember(state.conversations, state.lastMigratedChatIds) {
+        state.conversations.filter { it.id in state.lastMigratedChatIds }
     }
     val readyForShare = state.canModifyChats && !state.showConnection && state.modelRecovery == null &&
         state.imported == null && state.libraryRestore == null && state.chatImportPreview == null &&
         state.chatImportBatch == null && state.chatImportResult == null &&
-        !showCreateCharacter && !restoredChatsOpen
+        !showCreateCharacter && !recentMigratedChatsOpen
     LaunchedEffect(pendingShared, readyForShare, state.sharedCardLink) {
         if (pendingShared != null && readyForShare && state.sharedCardLink == null &&
             tavern.importSharedDocument(pendingShared.uri, pendingShared.mimeType) != null
@@ -711,16 +711,16 @@ private fun Tavern(
         })
     }
     val viewRestoredChats = stringResource(R.string.library_restore_view_chats)
-    LaunchedEffect(restoreNotice, state.lastRestoredChatIds) {
+    LaunchedEffect(restoreNotice, state.lastMigratedChatIds) {
         if (restoreNotice != null && restoreLabel != null) {
-            val hasChats = restoreNotice.addsChats && restoredChats.isNotEmpty()
+            val hasChats = restoreNotice.addsChats && recentMigratedChats.isNotEmpty()
             val action = snackbar.showSnackbar(
                 message = restoreLabel,
                 actionLabel = viewRestoredChats.takeIf { hasChats },
                 withDismissAction = hasChats,
                 duration = if (hasChats) SnackbarDuration.Long else SnackbarDuration.Short,
             )
-            if (action == SnackbarResult.ActionPerformed) restoredChatsOpen = true
+            if (action == SnackbarResult.ActionPerformed) recentMigratedChatsOpen = true
             tavern.dismissLibraryRestoreNotice()
         }
     }
@@ -811,7 +811,7 @@ private fun Tavern(
                 { showCreateCharacter = true },
                 pickCard = { picker.launch(cardTypes) },
                 pickHistory = { pickHistory() },
-                openRestoredChats = ({ restoredChatsOpen = true }).takeIf { restoredChats.isNotEmpty() },
+                openRecentMigratedChats = ({ recentMigratedChatsOpen = true }).takeIf { recentMigratedChats.isNotEmpty() },
                 exportLibrary = { request ->
                     libraryExportIds = ArrayList(request.chatIds.orEmpty())
                     libraryExportDrafts = request.includeDrafts
@@ -901,18 +901,18 @@ private fun Tavern(
             }
         }
     }
-    if (restoredChatsOpen) {
+    if (recentMigratedChatsOpen) {
         val fallbackTitle = stringResource(R.string.plain_chat)
         ChatPickerDialog(
             title = stringResource(R.string.library_restored_chats),
-            chats = restoredChats,
+            chats = recentMigratedChats,
             enabled = state.canSwitchChats,
             empty = stringResource(R.string.library_restored_chats_empty),
             describe = { libraryChatSummary(it) },
             closeLabel = stringResource(R.string.close_models),
-            close = { restoredChatsOpen = false },
+            close = { recentMigratedChatsOpen = false },
             open = { chat ->
-                if (tavern.open(chat) != null) restoredChatsOpen = false
+                if (tavern.open(chat) != null) recentMigratedChatsOpen = false
             },
             search = ChatPickerSearch(
                 label = stringResource(R.string.library_restored_chats_search),
@@ -1346,7 +1346,7 @@ private fun HomeScreen(
     createCharacter: () -> Unit,
     pickCard: () -> Unit,
     pickHistory: () -> Unit,
-    openRestoredChats: (() -> Unit)?,
+    openRecentMigratedChats: (() -> Unit)?,
     exportLibrary: (LibraryExportRequest) -> Unit,
     pickLibraryCard: () -> Unit,
     pickLibraryHistory: (LibraryCharacter<Conversation>) -> Unit,
@@ -1414,7 +1414,7 @@ private fun HomeScreen(
             showLabel = emptyHome,
             actions = buildList {
                 if (!emptyHome) add(ConversationMenuAction(stringResource(R.string.import_history), pickHistory))
-                openRestoredChats?.let {
+                openRecentMigratedChats?.let {
                     add(ConversationMenuAction(stringResource(R.string.library_restored_chats), it))
                 }
                 add(ConversationMenuAction(stringResource(R.string.saved_world_books)) { savedWorldBooksOpen = true })

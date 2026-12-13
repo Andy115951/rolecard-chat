@@ -25,7 +25,8 @@ import app.nicecard.tavern.LocalBackups
 import app.nicecard.tavern.LocalMessageTranslations
 import app.nicecard.tavern.LibraryItemRestoreSelection
 import app.nicecard.tavern.LibraryRestoreTask
-import app.nicecard.tavern.readLastRestoredChatIds
+import app.nicecard.tavern.readLastMigratedChatIds
+import app.nicecard.tavern.recordImportedChatIds
 import app.nicecard.tavern.stageRestoredChatIds
 import app.nicecard.tavern.LibraryChat
 import app.nicecard.tavern.TranscriptExportLabels
@@ -157,8 +158,13 @@ internal class DesktopStorage(private val root: Path, keychainService: String = 
         writeAtomically(newChatGenerationFile) { it.write(settings.toJson().toString().encodeToByteArray()) }
     }
 
-    fun lastRestoredChatIds(): Set<UUID> =
-        readLastRestoredChatIds(publishedLibraries()).mapTo(mutableSetOf(), UUID::fromString)
+    fun lastMigratedChatIds(): Set<UUID> =
+        readLastMigratedChatIds(publishedLibraries() + listOf(root)).mapTo(mutableSetOf(), UUID::fromString)
+
+    fun recordImportedChats(ids: Set<UUID>) {
+        // A lookup failure must not invalidate conversations already written to disk.
+        runCatching { recordImportedChatIds(root, ids.map(UUID::toString), publishedLibraries()) }
+    }
 
     fun list(): List<SessionSummary> {
         if (!root.exists()) return emptyList()
@@ -593,7 +599,7 @@ internal class DesktopStorage(private val root: Path, keychainService: String = 
                 stagedStorage.openingTemplates.list().isEmpty()
             ) return emptySet()
             if (restoredIds.isNotEmpty()) {
-                stageRestoredChatIds(staging, restoredIds.values.map(UUID::toString), publishedLibraries())
+                stageRestoredChatIds(staging, restoredIds.values.map(UUID::toString), publishedLibraries() + listOf(root))
             }
             val published = root.resolve("library-" + UUID.randomUUID())
             try {

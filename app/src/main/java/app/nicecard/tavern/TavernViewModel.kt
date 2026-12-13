@@ -159,7 +159,7 @@ internal data class TavernState(
     val restoringLibrary: Boolean = false,
     val libraryRestoreHidden: Boolean = false,
     val libraryRestoreFailed: Boolean = false,
-    val lastRestoredChatIds: Set<String> = emptySet(),
+    val lastMigratedChatIds: Set<String> = emptySet(),
     val libraryRestoreNotice: LibraryRestoreNotice? = null,
     val chatImportPreview: ChatImportPreview? = null,
     val chatImportBatch: ChatImportBatch<Uri>? = null,
@@ -317,11 +317,11 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     val conversations = storage.dao.conversations()
                     val hasSavedCharacters = savedCharacters.ids().isNotEmpty()
                     val draftChats = storage.chatsWithDrafts(conversations)
-                    val restored = storage.lastRestoredChatIds()
+                    val migrated = storage.lastMigratedChatIds()
                     mutable.update {
                         it.copy(
                             conversations = conversations, hasSavedCharacters = hasSavedCharacters,
-                            draftChats = draftChats, lastRestoredChatIds = restored,
+                            draftChats = draftChats, lastMigratedChatIds = migrated,
                         )
                     }
                 }
@@ -1053,10 +1053,14 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         if (backup.draft != null) importedDrafts.add(chat.id)
                         chat.id
                     }
-                }
+                }.also { storage.recordImportedChats(it.importedIds) }
             }
             mutable.update {
-                it.copy(chatImportBatch = null, chatImportResult = result, draftChats = it.draftChats + importedDrafts)
+                it.copy(
+                    chatImportBatch = null, chatImportResult = result, draftChats = it.draftChats + importedDrafts,
+                    lastMigratedChatIds = result.importedIds.ifEmpty { it.lastMigratedChatIds },
+                    libraryRestoreNotice = it.libraryRestoreNotice.takeIf { result.added == 0 },
+                )
             }
             if (result.added > 0) refreshConversations()
         }
@@ -1143,8 +1147,10 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     fun confirmChatImport(preview: ChatImportPreview) {
         if (ui.value.chatImportPreview !== preview) return
         work(R.string.chat_import_preview_save_error) {
-            openCreatedChat(preview.backup, preview.card, onCreated = {
-                mutable.update { it.copy(chatImportPreview = null) }
+            openCreatedChat(preview.backup, preview.card, onCreated = { conversation ->
+                val ids = setOf(conversation.id)
+                storage.recordImportedChats(ids)
+                mutable.update { it.copy(chatImportPreview = null, lastMigratedChatIds = ids, libraryRestoreNotice = null) }
             })
             mutable.update { it.copy(notice = R.string.history_imported) }
         }
@@ -1321,7 +1327,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             setLibraryRestore(null)
             val notice = LibraryRestoreNotice(preview.migration != null, restoredIds.isNotEmpty(), preview.libraryItemsOnly)
             mutable.update {
-                it.copy(lastRestoredChatIds = restoredIds.ifEmpty { it.lastRestoredChatIds }, libraryRestoreNotice = notice)
+                it.copy(lastMigratedChatIds = restoredIds.ifEmpty { it.lastMigratedChatIds }, libraryRestoreNotice = notice)
             }
         }
     }
@@ -1403,7 +1409,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         card: CharacterCard?,
         modelOverride: String? = null,
         branchSourceId: String? = null,
-        onCreated: () -> Unit = {},
+        onCreated: (Conversation) -> Unit = {},
     ) {
         val named = if (branchSourceId == null) backup else {
             val siblings = ui.value.conversations.filter { it.branchSourceId == branchSourceId }.map(Conversation::title)
@@ -1417,7 +1423,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
             val conversation = storage.create(
                 named, card, modelOverride = modelOverride, branchSourceId = branchSourceId, group = group,
             )
-            onCreated()
+            onCreated(conversation)
             readChat(conversation, card)
         }
         mutable.update { it.copy(active = active, imported = null).withDraft(active.conversation.id, named.draft) }

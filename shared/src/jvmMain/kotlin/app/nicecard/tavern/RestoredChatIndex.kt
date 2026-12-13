@@ -11,16 +11,18 @@ private const val MAX_RESTORED_CHAT_INDEX_BYTES = 1_048_576
 
 /** The lookup becomes visible when the restore batch is published. */
 fun stageRestoredChatIds(batch: Path, ids: Collection<String>, publishedBatches: Iterable<Path>) {
-    val index = batch.resolve(RESTORED_CHAT_IDS)
-    Files.write(index, ids.joinToString("\n").encodeToByteArray())
-    val previous = lastRestoreIndex(publishedBatches)?.timestamp ?: return
-    if (Files.getLastModifiedTime(index) <= previous) {
-        // Preserve restore order even when the device clock moves backwards.
-        Files.setLastModifiedTime(index, FileTime.fromMillis(previous.toMillis() + 1))
-    }
+    writeAtomically(
+        batch.resolve(RESTORED_CHAT_IDS), ids.joinToString("\n").encodeToByteArray(),
+        newerThan = lastRestoreIndex(publishedBatches)?.timestamp,
+    )
 }
 
-fun readLastRestoredChatIds(publishedBatches: Iterable<Path>): Set<String> {
+/** Import results refer only to chats that were already committed. */
+fun recordImportedChatIds(root: Path, ids: Collection<String>, publishedBatches: Iterable<Path>) {
+    if (ids.isNotEmpty()) stageRestoredChatIds(root, ids, publishedBatches + listOf(root))
+}
+
+fun readLastMigratedChatIds(publishedBatches: Iterable<Path>): Set<String> {
     val index = lastRestoreIndex(publishedBatches)?.path ?: return emptySet()
     return runCatching {
         Files.newInputStream(index, LinkOption.NOFOLLOW_LINKS).use { source ->

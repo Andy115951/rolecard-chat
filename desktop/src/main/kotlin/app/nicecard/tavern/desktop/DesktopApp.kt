@@ -566,11 +566,11 @@ private fun TavernWindow(
     val filtering = searching || selectedGroup != null || draftsOnly || readingOnly
     val conversationList = key(term, searchScope, archivedOnly, selectedGroup, draftsOnly, readingOnly) { rememberLazyListState() }
     var showCreateCharacter by remember { mutableStateOf(false) }
-    var restoredChatsOpen by remember { mutableStateOf(false) }
-    val restoredChats = remember(state.sessions, state.lastRestoredChatIds) {
-        state.sessions.filter { it.id in state.lastRestoredChatIds }
+    var recentMigratedChatsOpen by remember { mutableStateOf(false) }
+    val recentMigratedChats = remember(state.sessions, state.lastMigratedChatIds) {
+        state.sessions.filter { it.id in state.lastMigratedChatIds }
     }
-    val restoredChatsTitle = tr("Last restored chats", "最近恢复的会话")
+    val recentMigratedChatsTitle = tr("Recent imports and restores", "最近导入与恢复")
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.fileNotice) {
         state.fileNotice?.let {
@@ -578,7 +578,7 @@ private fun TavernWindow(
             tavern.dismissFileNotice()
         }
     }
-    LaunchedEffect(state.libraryRestoreNotice, state.lastRestoredChatIds) {
+    LaunchedEffect(state.libraryRestoreNotice, state.lastMigratedChatIds) {
         state.libraryRestoreNotice?.let { notice ->
             val label = when {
                 notice.libraryItemsOnly && notice.fromSillyTavern -> tr("Library items imported.", "资料已导入。")
@@ -586,14 +586,14 @@ private fun TavernWindow(
                 notice.fromSillyTavern -> tr("SillyTavern backup imported.", "已导入酒馆备份。")
                 else -> tr("Backup restored.", "备份已恢复。")
             }
-            val hasChats = notice.addsChats && restoredChats.isNotEmpty()
+            val hasChats = notice.addsChats && recentMigratedChats.isNotEmpty()
             val action = snackbar.showSnackbar(
                 message = label,
                 actionLabel = tr("View chats", "查看会话").takeIf { hasChats },
                 withDismissAction = hasChats,
                 duration = if (hasChats) SnackbarDuration.Long else SnackbarDuration.Short,
             )
-            if (action == SnackbarResult.ActionPerformed) restoredChatsOpen = true
+            if (action == SnackbarResult.ActionPerformed) recentMigratedChatsOpen = true
             tavern.dismissLibraryRestoreNotice()
         }
     }
@@ -702,7 +702,7 @@ private fun TavernWindow(
     }
     val listActions = buildList {
         if (!emptyHome) add(importHistory)
-        if (restoredChats.isNotEmpty()) add(ConversationMenuAction(restoredChatsTitle) { restoredChatsOpen = true })
+        if (recentMigratedChats.isNotEmpty()) add(ConversationMenuAction(recentMigratedChatsTitle) { recentMigratedChatsOpen = true })
         add(ConversationMenuAction(tr("Saved world books", "已保存的世界书")) { savedWorldBooksOpen = true })
         if (!emptyHome || hasLibraryItems) {
             add(ConversationMenuAction(tr("Export library backup", "导出资料库备份")) {
@@ -1421,16 +1421,16 @@ private fun TavernWindow(
         close = { savedWorldBooksOpen = false },
         closeLabel = tr("Close", "关闭"),
     )
-    if (restoredChatsOpen) ChatPickerDialog(
-        title = restoredChatsTitle,
-        chats = restoredChats,
+    if (recentMigratedChatsOpen) ChatPickerDialog(
+        title = recentMigratedChatsTitle,
+        chats = recentMigratedChats,
         enabled = state.canSwitchChats,
-        empty = tr("No restored chats are left.", "这些已恢复的会话均已移除。"),
+        empty = tr("No chats from the latest import or restore are left.", "最近导入或恢复的会话均已移除。"),
         describe = { libraryChatSummary(it) },
         closeLabel = tr("Close", "关闭"),
-        close = { restoredChatsOpen = false },
+        close = { recentMigratedChatsOpen = false },
         open = { chat ->
-            if (tavern.open(chat.id) != null) restoredChatsOpen = false
+            if (tavern.open(chat.id) != null) recentMigratedChatsOpen = false
         },
         search = ChatPickerSearch(
             label = tr("Search by title", "按标题查找"),

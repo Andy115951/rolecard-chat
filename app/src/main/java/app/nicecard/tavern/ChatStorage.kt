@@ -1017,7 +1017,12 @@ internal class ChatStorage(private val context: Context) {
         }
     }
 
-    fun lastRestoredChatIds(): Set<String> = readLastRestoredChatIds(restoredCardFolders)
+    fun lastMigratedChatIds(): Set<String> = readLastMigratedChatIds(restoredCardFolders + listOf(context.filesDir.toPath()))
+
+    fun recordImportedChats(ids: Set<String>) {
+        // This shortcut can be rebuilt by another import, so its write must not invalidate saved chats.
+        runCatching { recordImportedChatIds(context.filesDir.toPath(), ids, restoredCardFolders) }
+    }
 
     private fun discardRestoredCardBatch(folder: Path) {
         runCatching {
@@ -1189,7 +1194,8 @@ internal class ChatStorage(private val context: Context) {
                 savedQuickPhrases.stageRestore(imported.quickPhrases) { staging.value }
                 task?.beginSaving()
                 if (restoredIds.isNotEmpty()) {
-                    stageRestoredChatIds(staging.value, restoredIds.values, restoredCardFolders)
+                    val indexFolders = restoredCardFolders + listOf(context.filesDir.toPath())
+                    stageRestoredChatIds(staging.value, restoredIds.values, indexFolders)
                 }
                 // The DB transaction publishes the batch together with the imported conversations.
                 if (staging.isInitialized()) dao.insertRestoredCardBatch(RestoredCardBatch(staging.value.fileName.toString()))

@@ -126,6 +126,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.FileTime
 import java.nio.file.NoSuchFileException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.LinkedBlockingQueue
@@ -1869,7 +1870,7 @@ class DesktopTavernTest {
                 assertTrue(imported.libraryItemsOnly)
                 assertTrue(imported.fromSillyTavern)
                 assertFalse(imported.addsChats)
-                assertTrue(itemsTavern.state.value.lastRestoredChatIds.isEmpty())
+                assertTrue(itemsTavern.state.value.lastMigratedChatIds.isEmpty())
                 assertTrue(itemsTavern.state.value.hasSavedCharacters)
                 assertTrue(itemsTavern.state.value.hasSavedWorldBooks)
                 assertEquals("A fictional draft that stays here.", itemsTavern.state.value.draft)
@@ -2270,7 +2271,7 @@ class DesktopTavernTest {
             assertEquals(turns, restoredCard.turns)
             assertEquals(replies, restoredCard.alternatives)
             val notes = restored.sessions.single { it.title == "Notes" }
-            assertEquals(setOf(maps.id, notes.id), restored.lastRestoredChatIds)
+            assertEquals(setOf(maps.id, notes.id), restored.lastMigratedChatIds)
             assertFalse(notes.isArchived)
             assertFalse(notes.isPinned)
             assertEquals(9000L, notes.updatedAt)
@@ -2286,7 +2287,7 @@ class DesktopTavernTest {
 
             val reopened = DesktopTavern(scope, DesktopStorage(root.resolve("target")), TestConnections())
             val afterRestart = withTimeout(5_000) { reopened.state.first { !it.busy } }
-            assertEquals(setOf(maps.id, notes.id), afterRestart.lastRestoredChatIds)
+            assertEquals(setOf(maps.id, notes.id), afterRestart.lastMigratedChatIds)
             assertNull(afterRestart.libraryRestoreNotice)
 
             val assets = root.resolve("roles-only.zip")
@@ -2297,10 +2298,10 @@ class DesktopTavernTest {
             }
             requireNotNull(reopened.importConversation(assets)).join()
             requireNotNull(reopened.confirmLibraryRestore()).join()
-            assertEquals(setOf(maps.id, notes.id), reopened.state.value.lastRestoredChatIds)
+            assertEquals(setOf(maps.id, notes.id), reopened.state.value.lastMigratedChatIds)
             assertEquals(false, reopened.state.value.libraryRestoreNotice?.addsChats)
             assertTrue(guest in reopened.state.value.savedUserRoles)
-            assertEquals(setOf(maps.id, notes.id), DesktopStorage(root.resolve("target")).lastRestoredChatIds())
+            assertEquals(setOf(maps.id, notes.id), DesktopStorage(root.resolve("target")).lastMigratedChatIds())
 
             val later = root.resolve("maps-only.zip")
             Files.newOutputStream(later).use {
@@ -2308,11 +2309,11 @@ class DesktopTavernTest {
             }
             requireNotNull(reopened.importConversation(later)).join()
             requireNotNull(reopened.confirmLibraryRestore()).join()
-            val latestIds = reopened.state.value.lastRestoredChatIds
+            val latestIds = reopened.state.value.lastMigratedChatIds
             assertEquals(1, latestIds.size)
             assertFalse(maps.id in latestIds)
             assertEquals("Maps", target.open(latestIds.single()).summary.title)
-            assertEquals(latestIds, DesktopStorage(root.resolve("target")).lastRestoredChatIds())
+            assertEquals(latestIds, DesktopStorage(root.resolve("target")).lastMigratedChatIds())
         } finally {
             scope.cancel()
         }
@@ -2364,7 +2365,7 @@ class DesktopTavernTest {
             assertNull(tavern.state.value.libraryRestore)
             assertEquals(tr("This backup changed. Open it again to choose chats.", "备份文件已变化，请重新打开并选择会话。"), tavern.state.value.fileNotice)
             assertTrue(target.list().isEmpty())
-            assertTrue(target.lastRestoredChatIds().isEmpty())
+            assertTrue(target.lastMigratedChatIds().isEmpty())
 
             requireNotNull(tavern.importConversation(archive)).join()
             val refreshed = requireNotNull(tavern.state.value.libraryRestore)
@@ -4565,6 +4566,60 @@ class DesktopTavernTest {
                 } }
                 assertEquals(saved.summary.id, finished.active?.summary?.id)
             }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun latestMigrationSurvivesRestartAndFollowsSuccessfulImportAndRestoreOrder() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val chats = root.resolve("conversations")
+        val first = Files.writeString(root.resolve("Fictional Beacon.jsonl"), """{"is_user":true,"mes":"A fictional beacon."}""")
+        val second = Files.writeString(root.resolve("Fictional Coast.jsonl"), """{"is_user":true,"mes":"A fictional coast."}""")
+        val invalid = Files.writeString(root.resolve("Fictional broken.jsonl"), "Not a chat.")
+        val otherInvalid = Files.writeString(root.resolve("Fictional rejected.jsonl"), "Also not a chat.")
+        val archive = root.resolve("Fictional library.zip")
+        Files.newOutputStream(archive).use { file ->
+            ChatLibrary.write(file, listOf(LibraryChat(5000, archived = true))) {
+                ChatBackup(null, listOf(ChatTurn("user", "A fictional map.")), title = "Archived map")
+            }
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val storage = DesktopStorage(chats)
+            val tavern = DesktopTavern(scope, storage, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            requireNotNull(tavern.importConversations(listOf(first, second))).join()
+            val batchIds = requireNotNull(tavern.state.value.chatImportResult).importedIds
+            assertEquals(2, batchIds.size)
+            assertEquals(batchIds, tavern.state.value.lastMigratedChatIds)
+            tavern.dismissChatImportResult()
+            requireNotNull(tavern.importConversations(listOf(invalid, otherInvalid))).join()
+            assertEquals(0, tavern.state.value.chatImportResult?.added)
+            assertEquals(batchIds, tavern.state.value.lastMigratedChatIds)
+            tavern.dismissChatImportResult()
+
+            val reopenedStorage = DesktopStorage(chats)
+            val reopened = DesktopTavern(scope, reopenedStorage, TestConnections())
+            val loaded = withTimeout(5_000) { reopened.state.first { !it.busy } }
+            assertEquals(batchIds, loaded.lastMigratedChatIds)
+            assertNull(loaded.chatImportResult)
+            Files.setLastModifiedTime(chats.resolve("restored-chat-ids.txt"), FileTime.fromMillis(System.currentTimeMillis() + 60_000))
+
+            requireNotNull(reopened.importConversation(archive)).join()
+            requireNotNull(reopened.confirmLibraryRestore()).join()
+            val archived = reopenedStorage.list().single { it.title == "Archived map" }
+            assertTrue(archived.isArchived)
+            assertEquals(setOf(archived.id), DesktopStorage(chats).lastMigratedChatIds())
+
+            requireNotNull(reopened.importConversations(listOf(first), reviewBeforeImport = true)).join()
+            val single = requireNotNull(reopened.state.value.pendingChatImport)
+            requireNotNull(reopened.confirmChatImport(single)).join()
+            val singleId = requireNotNull(reopened.state.value.active).summary.id
+            assertFalse(singleId in batchIds)
+            assertEquals(setOf(singleId), reopened.state.value.lastMigratedChatIds)
+            assertEquals(setOf(singleId), DesktopStorage(chats).lastMigratedChatIds())
         } finally {
             scope.cancel()
         }
