@@ -737,6 +737,7 @@
     <string name="reply_round_keep_draft">Keep draft and reply to chat</string>
     <string name="reply_round_original_character">Chat’s character</string>
     <string name="resume_reply_round">Resume round</string>
+    <string name="switch_model_and_resume_round">Switch model and resume</string>
     <string name="reply_round_remaining">Still to reply · %1$s</string>
     <string name="reply_round_unavailable">A character scheduled for this round is unavailable.</string>
     <string name="end_reply_round">End round</string>
@@ -833,6 +834,7 @@
     <string name="choose_replacement_model_message">This chat’s model was removed. Pick a saved model to use for this chat.</string>
     <string name="use_model_and_continue">Use and continue</string>
     <string name="choose_model_to_resume_reply">Choose a saved model to finish this reply. It will be used for this chat.</string>
+    <string name="choose_model_to_resume_round">Choose a saved model for the remaining speakers. It will be used for this chat.</string>
     <string name="choose_model_to_retry_reply">Choose a saved model to retry the reply. It will be used for this chat.</string>
     <string name="choose_model_after_quota">The provider reported a balance or quota issue. Pick a saved model to continue this reply.</string>
     <string name="choose_model_after_image_error">Choose a saved model that accepts images to retry the reply.</string>

@@ -733,6 +733,7 @@
     <string name="reply_round_keep_draft">保留草稿并接着聊</string>
     <string name="reply_round_original_character">会话原角色</string>
     <string name="resume_reply_round">继续本轮发言</string>
+    <string name="switch_model_and_resume_round">换模型继续本轮</string>
     <string name="reply_round_remaining">接下来由 %1$s 发言</string>
     <string name="reply_round_unavailable">本轮有角色不可用。</string>
     <string name="end_reply_round">结束本轮</string>
@@ -829,6 +830,7 @@
     <string name="choose_replacement_model_message">此会话的模型已被移除。请选择一个已保存的模型供当前会话使用。</string>
     <string name="use_model_and_continue">使用并继续</string>
     <string name="choose_model_to_resume_reply">选择一个已保存的模型接着写。这项更改只影响当前会话。</string>
+    <string name="choose_model_to_resume_round">选择一个已保存的模型，让剩下的角色继续发言。模型设置只应用于当前会话。</string>
     <string name="choose_model_to_retry_reply">选择一个已保存的模型重试回复。这项更改只影响当前会话。</string>
     <string name="choose_model_after_quota">供应商报告余额或额度问题。请选择一个已保存的模型继续回复。</string>
     <string name="choose_model_after_image_error">选择一个支持图片的已保存模型，重新生成这次回复。</string>

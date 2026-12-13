@@ -71,6 +71,7 @@ internal data class PausedReplyRoundLabels(
     val remaining: (String) -> String,
     val unavailable: String,
     val resume: String,
+    val switchModel: String,
     val adjust: String,
     val adjustInstructions: String,
     val end: String,
@@ -89,6 +90,7 @@ internal fun PausedReplyRound(
     busy: Boolean,
     editError: String?,
     resume: () -> Unit,
+    switchModel: (() -> Unit)?,
     adjust: (List<String>) -> Unit,
     end: () -> Unit,
     modifier: Modifier = Modifier,
@@ -111,6 +113,11 @@ internal fun PausedReplyRound(
                 enabled = enabled,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) { Text(labels.resume) }
+            if (speakers != null && switchModel != null) TextButton(
+                onClick = switchModel,
+                enabled = enabled,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(labels.switchModel) }
             if (availableSpeakers.size > 1 || speakers == null && availableSpeakers.isNotEmpty()) {
                 TextButton(
                     onClick = {

@@ -181,6 +181,7 @@ internal data class PendingReply(
     val failedModel: ConnectionId? = null,
     val failureMessage: String? = null,
     val retryAction: ReplyAction? = null,
+    val canRepairConnectionOnCancel: Boolean? = null,
 )
 
 internal data class CardSelection(
@@ -2216,7 +2217,8 @@ internal class DesktopTavern(
         state.update {
             it.copy(
                 modelRecovery = null, feedback = it.modelRecovery?.failureMessage,
-                canRepairConnection = it.modelRecovery?.failureMessage?.let { message -> message != rateLimitError() } == true,
+                canRepairConnection = it.modelRecovery?.canRepairConnectionOnCancel
+                    ?: (it.modelRecovery?.failureMessage?.let { message -> message != rateLimitError() } == true),
                 replyRetryAction = it.modelRecovery?.retryAction,
             )
         }
@@ -2300,6 +2302,23 @@ internal class DesktopTavern(
         val chat = before.active?.takeIf { it.summary.id == chatId } ?: return
         val pending = pendingRoundResume(chat, before.unfinishedReplyRounds[chatId]) ?: return
         send(pending.action, pending.round, resumingRound = pending.resumingRound)
+    }
+
+    fun switchModelForReplyRound(chatId: UUID) {
+        val current = state.value
+        val chat = current.active?.takeIf { it.summary.id == chatId } ?: return
+        if (!current.canModifyChats || current.modelRecovery != null || current.configuring) return
+        val pending = pendingRoundResume(chat, current.unfinishedReplyRounds[chatId]) ?: return
+        val currentModel = current.connection?.id
+        if (current.profiles.entries.none { it.id != currentModel }) return
+        state.update {
+            it.copy(modelRecovery = pending.copy(
+                failedModel = currentModel,
+                failureMessage = current.feedback,
+                retryAction = current.replyRetryAction,
+                canRepairConnectionOnCancel = current.canRepairConnection,
+            ))
+        }
     }
 
     fun adjustReplyRound(chatId: UUID, round: UnfinishedReplyRound, keys: List<String>): Job? {

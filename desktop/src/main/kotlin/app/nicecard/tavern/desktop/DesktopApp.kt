@@ -1836,7 +1836,10 @@ private fun TavernWindow(
                 models = state.profiles.entries.filterNot { it.id == pending.failedModel },
                 title = tr("Choose another model", "选择其他模型"),
                 searchLabels = savedModelSearchLabels(),
-                message = when (pending.failureMessage) {
+                message = if (pending.resumingRound) tr(
+                    "Choose a saved model for the remaining speakers. It will be used for this chat.",
+                    "选择一个已保存的模型，让剩下的角色继续发言。模型设置只应用于当前会话。",
+                ) else when (pending.failureMessage) {
                     interruptedReplySaved(), rateLimitError(replySaved = true) -> tr(
                         "Choose a saved model to finish this reply. It will be used for this chat.",
                         "选择一个已保存的模型接着写。这项更改只影响当前会话。",
@@ -2977,6 +2980,7 @@ private fun ColumnScope.ChatPane(
                     remaining = { tr("Still to reply · $it", "接下来由 $it 发言") },
                     unavailable = tr("A character scheduled for this round is unavailable.", "本轮有角色不可用。"),
                     resume = tr("Resume round", "继续本轮发言"),
+                    switchModel = tr("Switch model and resume", "换模型继续本轮"),
                     adjust = tr("Adjust remaining speakers", "调整剩余发言"),
                     adjustInstructions = tr(
                         "Reorder or skip characters. Keep at least one to continue this round.",
@@ -2992,6 +2996,10 @@ private fun ColumnScope.ChatPane(
                 busy = state.busy,
                 editError = state.feedback?.takeIf { it == adjustReplyRoundError() },
                 resume = { focus.clearFocus(); tavern.resumeReplyRound(active.summary.id) },
+                switchModel = if (state.profiles.entries.any { it.id != state.connection?.id }) ({
+                    focus.clearFocus()
+                    tavern.switchModelForReplyRound(active.summary.id)
+                }) else null,
                 adjust = { tavern.adjustReplyRound(active.summary.id, pausedRound, it) },
                 end = { tavern.endReplyRound(active.summary.id, pausedRound) },
             )

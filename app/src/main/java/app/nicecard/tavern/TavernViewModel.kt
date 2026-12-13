@@ -2832,6 +2832,22 @@ internal class TavernViewModel(private val app: Application, savedState: SavedSt
         send(pending.action, pending.round, resumingRound = pending.resumingRound)
     }
 
+    fun switchModelForReplyRound(chatId: String) {
+        val state = ui.value
+        val chat = state.active?.takeIf { it.conversation.id == chatId } ?: return
+        if (!state.canModifyChats || state.modelRecovery != null || state.showConnection) return
+        val pending = pendingRoundResume(chat, state.unfinishedReplyRounds[chatId]) ?: return
+        val currentModel = state.connection?.id
+        if (state.profiles.entries.none { it.id != currentModel }) return
+        mutable.update {
+            it.copy(modelRecovery = pending.copy(
+                failedModel = currentModel,
+                failureMessage = state.error,
+                retryAction = state.replyRetryAction,
+            ))
+        }
+    }
+
     fun adjustReplyRound(chatId: String, round: UnfinishedReplyRound, keys: List<String>): Job? {
         val state = ui.value
         val chat = state.active?.takeIf { it.conversation.id == chatId } ?: return null

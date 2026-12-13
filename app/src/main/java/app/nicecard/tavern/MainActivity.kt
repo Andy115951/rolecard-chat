@@ -887,7 +887,9 @@ private fun Tavern(
                 models = state.profiles.entries.filterNot { it.id == pending.failedModel },
                 title = stringResource(R.string.choose_replacement_model),
                 searchLabels = savedModelSearchLabels(),
-                message = stringResource(
+                message = if (pending.resumingRound) {
+                    stringResource(R.string.choose_model_to_resume_round)
+                } else stringResource(
                     when (pending.failureMessage) {
                         R.string.interrupted_reply_saved, R.string.partial_reply_rate -> R.string.choose_model_to_resume_reply
                         R.string.error_quota, R.string.partial_reply_quota -> R.string.choose_model_after_quota
@@ -2611,6 +2613,7 @@ private fun ConversationPausedReplyRound(
     availableSpeakers: List<ReplyRoundSpeaker>,
     enabled: Boolean,
     busy: Boolean,
+    canSwitchModel: Boolean,
     error: Int?,
     tavern: TavernViewModel,
 ) {
@@ -2624,6 +2627,7 @@ private fun ConversationPausedReplyRound(
                 remaining = { context.getString(R.string.reply_round_remaining, it) },
                 unavailable = stringResource(R.string.reply_round_unavailable),
                 resume = stringResource(R.string.resume_reply_round),
+                switchModel = stringResource(R.string.switch_model_and_resume_round),
                 adjust = stringResource(R.string.adjust_reply_round),
                 adjustInstructions = stringResource(R.string.adjust_reply_round_instructions),
                 end = stringResource(R.string.end_reply_round),
@@ -2636,6 +2640,10 @@ private fun ConversationPausedReplyRound(
             busy = busy,
             editError = error?.takeIf { it == R.string.error_adjust_reply_round }?.let { stringResource(it) },
             resume = { focus.clearFocus(); tavern.resumeReplyRound(chatId) },
+            switchModel = if (canSwitchModel) ({
+                focus.clearFocus()
+                tavern.switchModelForReplyRound(chatId)
+            }) else null,
             adjust = { tavern.adjustReplyRound(chatId, round, it) },
             end = { tavern.endReplyRound(chatId, round) },
             modifier = Modifier.padding(horizontal = 16.dp),
@@ -3463,6 +3471,7 @@ private fun ConversationScreen(
                 availableSpeakers = pausedRound.availableSpeakers(roundSpeakers),
                 enabled = interactive && state.modelRecovery == null,
                 busy = state.working,
+                canSwitchModel = state.profiles.entries.any { it.id != state.connection?.id },
                 error = state.error,
                 tavern = tavern,
             )
