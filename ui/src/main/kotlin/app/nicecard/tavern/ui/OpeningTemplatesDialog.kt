@@ -7,11 +7,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -19,6 +21,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -32,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,6 +53,7 @@ import app.nicecard.tavern.OpeningTemplateSummary
 import app.nicecard.tavern.OpeningWorldBook
 import app.nicecard.tavern.UserRole
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -119,6 +124,36 @@ private val templateGreetingSaver = listSaver<OpeningTemplateGreeting?, Any>(
 )
 
 @Composable
+internal fun OpeningTemplateShortcuts(
+    templates: List<OpeningTemplateSummary>,
+    label: String,
+    enabled: Boolean,
+    select: (OpeningTemplateSummary) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val pinned = remember(templates) { templates.filter(OpeningTemplateSummary::pinned) }
+    if (pinned.isEmpty()) return
+    Column(modifier.fillMaxWidth()) {
+        Text(
+            label,
+            Modifier.semantics { heading() },
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(pinned, key = { it.id.toString() }) { template ->
+                AssistChip(
+                    onClick = { select(template) },
+                    label = { Text(template.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    enabled = enabled,
+                    modifier = Modifier.widthIn(max = 200.dp).heightIn(min = 48.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 internal fun OpeningTemplatesDialog(
     labels: OpeningTemplateLabels,
     groupOpeningLabels: GroupOpeningLabels,
@@ -137,9 +172,10 @@ internal fun OpeningTemplatesDialog(
     rename: suspend (UUID, String) -> String,
     setPinned: suspend (UUID, Boolean) -> Unit,
     remove: suspend (UUID) -> Unit,
-    start: (id: UUID, choices: OpeningTemplateChoices, onModelUnavailable: () -> Unit) -> Unit,
+    start: (id: UUID, choices: OpeningTemplateChoices, onModelUnavailable: () -> Unit) -> Job?,
     connectionName: @Composable (ModelConnection) -> String,
     close: () -> Unit,
+    shortcut: OpeningTemplateSummary? = null,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var revision by remember { mutableIntStateOf(0) }
@@ -202,9 +238,14 @@ internal fun OpeningTemplatesDialog(
     fun startTemplate(
         template: OpeningTemplateSummary,
         choices: OpeningTemplateChoices = OpeningTemplateChoices(),
-    ) {
-        start(template.id, choices) {
-            modelPrompt = OpeningTemplateModelPrompt(template, unavailable = true, choices = choices)
+    ): Job? = start(template.id, choices) {
+        modelPrompt = OpeningTemplateModelPrompt(template, unavailable = true, choices = choices)
+    }
+    var launchingShortcut by remember(shortcut?.id) { mutableStateOf(shortcut != null) }
+    LaunchedEffect(shortcut?.id) {
+        if (shortcut != null) {
+            startTemplate(shortcut)?.join()
+            launchingShortcut = false
         }
     }
     modelPrompt?.let { prompt ->
@@ -224,7 +265,10 @@ internal fun OpeningTemplatesDialog(
                 enabled = !locked,
                 error = launchError.takeIf { attempted },
                 connectionName = connectionName,
-                dismiss = { modelPrompt = null },
+                dismiss = {
+                    modelPrompt = null
+                    if (shortcut != null) close()
+                },
                 sendWithModel = { id -> profiles.find(id)?.let { open(it.storageKey) } },
                 defaultChoice = DefaultModelRecoveryChoice(
                     label = if (profiles.active == null) labels.connectLater else labels.followDefault,
@@ -235,6 +279,7 @@ internal fun OpeningTemplatesDialog(
         }
         return
     }
+    if (launchingShortcut) return
     loaded?.getOrNull()?.firstOrNull { it.id.toString() == previewId }?.let { template ->
         OpeningTemplatePreview(
             template = template,

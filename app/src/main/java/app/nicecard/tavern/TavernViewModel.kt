@@ -209,7 +209,7 @@ internal data class TavernState(
     val cardImport: CardImportStatus? = null,
     val lastAddedCharacterIds: Set<String> = emptySet(),
     val hasSavedCharacters: Boolean = false,
-    val hasSavedOpeningTemplates: Boolean = false,
+    val openingTemplates: List<OpeningTemplateSummary> = emptyList(),
     val hasSavedGenerationPresets: Boolean = false,
     val hasSavedWorldBooks: Boolean = false,
     val defaultWorldBook: SavedWorldBook? = null,
@@ -220,6 +220,7 @@ internal data class TavernState(
     @param:StringRes val notice: Int? = null,
 ) {
     val savedUserRoles: List<UserRole> get() = userRoleLibrary.roles
+    val hasSavedOpeningTemplates: Boolean get() = openingTemplates.isNotEmpty()
 
     val replyingHere: Boolean get() = replyChat?.conversation?.id?.let { it == active?.conversation?.id } == true
     val canSwitchChats: Boolean get() = !working && !committingMessage
@@ -351,7 +352,7 @@ internal class TavernViewModel(private val app: Application, savedState: SavedSt
                     }
                 }
                 try {
-                    refreshOpeningTemplateAvailability()
+                    refreshOpeningTemplateList()
                 } catch (failure: Exception) {
                     if (failure is CancellationException) throw failure
                     setError(R.string.error_opening_templates)
@@ -742,7 +743,8 @@ internal class TavernViewModel(private val app: Application, savedState: SavedSt
                 val setup = chat.toBackup(readCardBytes(chat.conversation), included = emptyList())
                 write(setup, chat.conversation.modelOverride)
             }
-            mutable.update { it.copy(hasSavedOpeningTemplates = true, notice = notice) }
+            refreshOpeningTemplateList()
+            mutable.update { it.copy(notice = notice) }
             onSaved()
         }
     }
@@ -759,22 +761,25 @@ internal class TavernViewModel(private val app: Application, savedState: SavedSt
         storage.openingTemplates.editSetup(id, role, settings, greeting)
     }
 
-    suspend fun renameOpeningTemplate(id: UUID, name: String) = withContext(Dispatchers.IO) {
-        storage.openingTemplates.rename(id, name)
+    suspend fun renameOpeningTemplate(id: UUID, name: String): String {
+        val renamed = withContext(Dispatchers.IO) { storage.openingTemplates.rename(id, name) }
+        refreshOpeningTemplateList()
+        return renamed
     }
 
-    suspend fun setOpeningTemplatePinned(id: UUID, pinned: Boolean) = withContext(Dispatchers.IO) {
-        storage.openingTemplates.setPinned(id, pinned)
+    suspend fun setOpeningTemplatePinned(id: UUID, pinned: Boolean) {
+        withContext(Dispatchers.IO) { storage.openingTemplates.setPinned(id, pinned) }
+        refreshOpeningTemplateList()
     }
 
     suspend fun removeOpeningTemplate(id: UUID) {
         withContext(Dispatchers.IO) { storage.openingTemplates.remove(id) }
-        refreshOpeningTemplateAvailability()
+        refreshOpeningTemplateList()
     }
 
-    private suspend fun refreshOpeningTemplateAvailability() {
-        val hasTemplates = listOpeningTemplates().isNotEmpty()
-        mutable.update { it.copy(hasSavedOpeningTemplates = hasTemplates) }
+    private suspend fun refreshOpeningTemplateList() {
+        val templates = listOpeningTemplates()
+        mutable.update { it.copy(openingTemplates = templates) }
     }
 
     fun startFromOpeningTemplate(
@@ -1374,7 +1379,7 @@ internal class TavernViewModel(private val app: Application, savedState: SavedSt
             if (preview.overview.generationPresetCount > 0) loadGenerationPresets()
             if (preview.overview.savedWorldBookCount > 0) loadSavedWorldBooks()
             if (preview.overview.quickPhraseCount > 0) loadQuickPhrases()
-            if (preview.overview.openingTemplateCount > 0) refreshOpeningTemplateAvailability()
+            if (preview.overview.openingTemplateCount > 0) refreshOpeningTemplateList()
             val (hasSavedCharacters, roles) = withContext(Dispatchers.IO) {
                 savedCharacters.ids().isNotEmpty() to savedUserRoles.load()
             }

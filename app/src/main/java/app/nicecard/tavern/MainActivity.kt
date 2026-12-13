@@ -310,6 +310,7 @@ import app.nicecard.tavern.ui.HistoricalSpeakersDialog
 import app.nicecard.tavern.ui.rememberSpeakerLibrary
 import app.nicecard.tavern.ui.EditChatLabelDialog
 import app.nicecard.tavern.ui.OpeningTemplateLabels
+import app.nicecard.tavern.ui.OpeningTemplateShortcuts
 import app.nicecard.tavern.ui.OpeningTemplatesDialog
 import app.nicecard.tavern.ui.SaveOpeningTemplateDialog
 import app.nicecard.tavern.ui.SaveOpeningTemplateLabels
@@ -1505,6 +1506,7 @@ private fun HomeScreen(
     var newGroupOpen by rememberSaveable { mutableStateOf(false) }
     var freeSetupOpen by rememberSaveable { mutableStateOf(false) }
     var templatesOpen by rememberSaveable { mutableStateOf(false) }
+    var templateShortcut by remember { mutableStateOf<OpeningTemplateSummary?>(null) }
     val showNewGroup = {
         tavern.chooseGroupOpeningSettings(null)
         newGroupOpen = true
@@ -1580,6 +1582,15 @@ private fun HomeScreen(
             start = tavern::startPlainChat,
             actions = openingActions,
             modifier = modifier,
+        )
+    }
+    val showPinnedTemplates = !filtering && !archivedOnly && state.openingTemplates.any(OpeningTemplateSummary::pinned)
+    val pinnedTemplates: @Composable () -> Unit = {
+        OpeningTemplateShortcuts(
+            templates = state.openingTemplates,
+            label = stringResource(R.string.pinned_opening_templates),
+            enabled = interactive && templateShortcut == null,
+            select = { templateShortcut = it },
         )
     }
     val modelPicker: @Composable (Modifier) -> Unit = { modifier ->
@@ -1671,6 +1682,7 @@ private fun HomeScreen(
                         Text(stringResource(R.string.import_history))
                     }
                 }
+                if (showPinnedTemplates) pinnedTemplates()
                 moreActions()
             }
         } else {
@@ -1700,6 +1712,9 @@ private fun HomeScreen(
                 state = listState,
             ) {
                 if (compactHeight) item { actions(Modifier) }
+                if (showPinnedTemplates) {
+                    item(key = "pinned-opening-templates") { pinnedTemplates() }
+                }
                 item {
                     ConversationSearchField(
                         search, changeSearch, stringResource(R.string.search_chats), stringResource(R.string.clear_search),
@@ -1946,7 +1961,12 @@ private fun HomeScreen(
         )
     }
     val templateContext = LocalContext.current
-    if (templatesOpen) OpeningTemplatesDialog(
+    val closeTemplates = {
+        templatesOpen = false
+        templateShortcut = null
+    }
+    if (templatesOpen || templateShortcut != null) OpeningTemplatesDialog(
+        shortcut = templateShortcut,
         modelSearchLabels = savedModelSearchLabels(),
         labels = OpeningTemplateLabels(
             title = stringResource(R.string.opening_templates),
@@ -2009,11 +2029,11 @@ private fun HomeScreen(
         start = { id, choices, unavailable ->
             tavern.startFromOpeningTemplate(id, choices, unavailable) {
                 tavern.chooseTemplateOpeningSettings(null)
-                templatesOpen = false
+                closeTemplates()
             }
         },
         connectionName = { connectionName(it) },
-        close = { templatesOpen = false },
+        close = closeTemplates,
     )
     if (freeSetupOpen) {
         val closeFreeSetup = {

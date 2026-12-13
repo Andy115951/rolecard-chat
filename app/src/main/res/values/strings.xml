@@ -1170,6 +1170,7 @@
     <string name="opening_template_pin">Pin template</string>
     <string name="opening_template_unpin">Unpin template</string>
     <string name="opening_template_pinned">Pinned</string>
+    <string name="pinned_opening_templates">Pinned templates</string>
     <string name="error_pin_opening_template">Couldn’t update the template’s pin.</string>
     <string name="opening_template_rename">Rename template</string>
     <string name="error_rename_opening_template">Couldn’t rename the opening template.</string>

@@ -63,6 +63,7 @@ import app.nicecard.tavern.ModelClient
 import app.nicecard.tavern.ModelCatalog
 import app.nicecard.tavern.OpeningTemplateChoices
 import app.nicecard.tavern.OpeningTemplateGreeting
+import app.nicecard.tavern.OpeningTemplateSummary
 import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.OpeningChatSettings
 import app.nicecard.tavern.NextReplyCharacter
@@ -266,7 +267,7 @@ internal data class DesktopState(
     val cardImport: CardImportStatus? = null,
     val lastAddedCharacterIds: Set<String> = emptySet(),
     val hasSavedCharacters: Boolean = false,
-    val hasSavedOpeningTemplates: Boolean = false,
+    val openingTemplates: List<OpeningTemplateSummary> = emptyList(),
     val hasSavedGenerationPresets: Boolean = false,
     val hasSavedWorldBooks: Boolean = false,
     val defaultWorldBook: SavedWorldBook? = null,
@@ -277,6 +278,7 @@ internal data class DesktopState(
     val canRepairConnection: Boolean = false,
 ) {
     val savedUserRoles: List<UserRole> get() = userRoleLibrary.roles
+    val hasSavedOpeningTemplates: Boolean get() = openingTemplates.isNotEmpty()
 
     val replyingHere: Boolean get() = replyChat?.summary?.id?.let { it == active?.summary?.id } == true
     val canSwitchChats: Boolean get() = !busy && !committingMessage
@@ -386,7 +388,7 @@ internal class DesktopTavern(
                     }
                 }
                 try {
-                    refreshOpeningTemplateAvailability()
+                    refreshOpeningTemplateList()
                 } catch (failure: Exception) {
                     if (failure is CancellationException) throw failure
                     feedback(tr("Couldn’t load opening templates.", "无法读取开局模板。"))
@@ -912,7 +914,8 @@ internal class DesktopTavern(
         val source = state.value.active ?: return null
         return work(openingTemplateSaveError()) {
             withContext(Dispatchers.IO) { write(source.backup, source.modelOverride) }
-            state.update { it.copy(hasSavedOpeningTemplates = true, fileNotice = notice) }
+            refreshOpeningTemplateList()
+            state.update { it.copy(fileNotice = notice) }
             onSaved()
         }
     }
@@ -929,22 +932,25 @@ internal class DesktopTavern(
         storage.openingTemplates.editSetup(id, role, settings, greeting)
     }
 
-    suspend fun renameOpeningTemplate(id: UUID, name: String) = withContext(Dispatchers.IO) {
-        storage.openingTemplates.rename(id, name)
+    suspend fun renameOpeningTemplate(id: UUID, name: String): String {
+        val renamed = withContext(Dispatchers.IO) { storage.openingTemplates.rename(id, name) }
+        refreshOpeningTemplateList()
+        return renamed
     }
 
-    suspend fun setOpeningTemplatePinned(id: UUID, pinned: Boolean) = withContext(Dispatchers.IO) {
-        storage.openingTemplates.setPinned(id, pinned)
+    suspend fun setOpeningTemplatePinned(id: UUID, pinned: Boolean) {
+        withContext(Dispatchers.IO) { storage.openingTemplates.setPinned(id, pinned) }
+        refreshOpeningTemplateList()
     }
 
     suspend fun removeOpeningTemplate(id: UUID) {
         withContext(Dispatchers.IO) { storage.openingTemplates.remove(id) }
-        refreshOpeningTemplateAvailability()
+        refreshOpeningTemplateList()
     }
 
-    private suspend fun refreshOpeningTemplateAvailability() {
-        val hasTemplates = listOpeningTemplates().isNotEmpty()
-        state.update { it.copy(hasSavedOpeningTemplates = hasTemplates) }
+    private suspend fun refreshOpeningTemplateList() {
+        val templates = listOpeningTemplates()
+        state.update { it.copy(openingTemplates = templates) }
     }
 
     fun startFromOpeningTemplate(
@@ -1524,7 +1530,7 @@ internal class DesktopTavern(
             if (preview.overview.generationPresetCount > 0) loadGenerationPresets()
             if (preview.overview.savedWorldBookCount > 0) loadSavedWorldBooks()
             if (preview.overview.quickPhraseCount > 0) loadQuickPhrases()
-            if (preview.overview.openingTemplateCount > 0) refreshOpeningTemplateAvailability()
+            if (preview.overview.openingTemplateCount > 0) refreshOpeningTemplateList()
             val (hasSavedCharacters, roles) = withContext(Dispatchers.IO) {
                 storage.savedCharacters.ids().isNotEmpty() to storage.savedUserRoles.load()
             }

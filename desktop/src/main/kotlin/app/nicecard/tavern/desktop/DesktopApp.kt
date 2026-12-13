@@ -131,6 +131,7 @@ import app.nicecard.tavern.ModelCatalog
 import app.nicecard.tavern.ModelPreset
 import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.OpeningChatSettings
+import app.nicecard.tavern.OpeningTemplateSummary
 import app.nicecard.tavern.openingWorldBooks
 import app.nicecard.tavern.ModelEndpoint
 import app.nicecard.tavern.UserRole
@@ -352,6 +353,7 @@ import app.nicecard.tavern.ui.rememberConnectionFormValidation
 import app.nicecard.tavern.ui.rememberChatMessageMatches
 import app.nicecard.tavern.ui.EditChatLabelDialog
 import app.nicecard.tavern.ui.OpeningTemplateLabels
+import app.nicecard.tavern.ui.OpeningTemplateShortcuts
 import app.nicecard.tavern.ui.OpeningTemplatesDialog
 import app.nicecard.tavern.ui.SaveOpeningTemplateDialog
 import app.nicecard.tavern.ui.SaveOpeningTemplateLabels
@@ -697,6 +699,7 @@ private fun TavernWindow(
     }
     val startChat: () -> Unit = { showNewChat(); tavern.newChat() }
     var templatesOpen by remember { mutableStateOf(false) }
+    var templateShortcut by remember { mutableStateOf<OpeningTemplateSummary?>(null) }
     val emptyHome = state.sessions.isEmpty()
     val hasLibraryItems = state.hasSavedCharacters || state.savedUserRoles.isNotEmpty() ||
         state.hasSavedGenerationPresets || state.hasSavedWorldBooks || state.savedQuickPhrases.isNotEmpty() ||
@@ -945,6 +948,12 @@ private fun TavernWindow(
                             close = { characterLibraryOpen = false },
                         )
                     }
+                    if (!filtering && !archivedOnly) OpeningTemplateShortcuts(
+                        templates = state.openingTemplates,
+                        label = tr("Pinned templates", "置顶模板"),
+                        enabled = interactive && templateShortcut == null,
+                        select = { templateShortcut = it },
+                    )
                     if (emptyHome) {
                         OutlinedButton(
                             onClick = importCard.select,
@@ -1216,7 +1225,12 @@ private fun TavernWindow(
             }
         }
     }
-    if (templatesOpen) OpeningTemplatesDialog(
+    val closeTemplates = {
+        templatesOpen = false
+        templateShortcut = null
+    }
+    if (templatesOpen || templateShortcut != null) OpeningTemplatesDialog(
+        shortcut = templateShortcut,
         modelSearchLabels = savedModelSearchLabels(),
         labels = OpeningTemplateLabels(
             title = tr("Opening templates", "开局模板"),
@@ -1279,12 +1293,12 @@ private fun TavernWindow(
         start = { id, choices, unavailable ->
             tavern.startFromOpeningTemplate(id, choices, unavailable) {
                 tavern.chooseTemplateOpeningSettings(null)
-                templatesOpen = false
+                closeTemplates()
                 showNewChat()
             }
         },
         connectionName = { connectionName(it) },
-        close = { templatesOpen = false },
+        close = closeTemplates,
     )
     if (freeSetupOpen) {
         val closeFreeSetup = {
