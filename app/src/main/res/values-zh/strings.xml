@@ -1266,6 +1266,7 @@
     <string name="local_backup_automatic">自动备份</string>
     <string name="local_backup_summary">每天备份会话、角色卡和世界书，在这台设备上保留最近 %1$d 份。</string>
     <string name="local_backup_history">备份历史</string>
+    <string name="back_to_backup_history">返回备份历史</string>
     <string name="backup_selected_outside_results">另有 %1$d 条已选会话在当前结果之外</string>
     <string name="backup_choose_chats">选择要恢复的会话</string>
     <string name="backup_choose_import_chats">选择要导入的会话</string>

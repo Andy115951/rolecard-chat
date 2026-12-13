@@ -23,6 +23,8 @@ import javax.crypto.spec.GCMParameterSpec
 internal object AndroidBackups {
     @Volatile private var repository: LocalBackups? = null
     private const val JOB_ID = 4156
+    // Recheck after a recent manual backup without waiting another full backup interval.
+    private const val BACKUP_CHECK_INTERVAL_MS = LOCAL_BACKUP_INTERVAL_MS / 4
 
     fun get(context: Context): LocalBackups = repository ?: synchronized(this) {
         repository ?: context.applicationContext.let { app ->
@@ -39,9 +41,9 @@ internal object AndroidBackups {
             scheduler.cancel(JOB_ID)
             return
         }
-        if (scheduler.getPendingJob(JOB_ID) != null) return
+        if (scheduler.getPendingJob(JOB_ID)?.intervalMillis == BACKUP_CHECK_INTERVAL_MS) return
         val info = JobInfo.Builder(JOB_ID, ComponentName(context, LibraryBackupJob::class.java))
-            .setPeriodic(LOCAL_BACKUP_INTERVAL_MS)
+            .setPeriodic(BACKUP_CHECK_INTERVAL_MS)
             .setRequiresStorageNotLow(true)
             .setRequiresBatteryNotLow(true)
             .setPersisted(true)

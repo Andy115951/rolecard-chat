@@ -1271,6 +1271,7 @@
     <string name="local_backup_automatic">Automatic backup</string>
     <string name="local_backup_summary">Back up chats, cards, and world books daily. Keep the latest %1$d versions on this device.</string>
     <string name="local_backup_history">Backup history</string>
+    <string name="back_to_backup_history">Back to backup history</string>
     <string name="backup_selected_outside_results">%1$d selected outside these results</string>
     <string name="backup_choose_chats">Choose chats to restore</string>
     <string name="backup_choose_import_chats">Choose chats to import</string>

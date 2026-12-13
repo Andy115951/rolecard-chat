@@ -625,6 +625,7 @@ private fun Tavern(
     val conversationList = key(term, searchScope, archivedOnly, selectedGroup, draftsOnly, readingOnly) { rememberLazyListState() }
     var showCreateCharacter by rememberSaveable { mutableStateOf(false) }
     var recentMigratedChatsOpen by rememberSaveable { mutableStateOf(false) }
+    var localBackupsOpen by rememberSaveable { mutableStateOf(false) }
     val recentMigratedChats = remember(state.conversations, state.lastMigratedChatIds) {
         state.conversations.filter { it.id in state.lastMigratedChatIds }
     }
@@ -632,7 +633,7 @@ private fun Tavern(
     val readyForShare = state.canModifyChats && !state.showConnection && state.modelRecovery == null &&
         state.imported == null && state.libraryRestore == null && state.chatImportPreview == null &&
         state.chatImportBatch == null && state.chatImportResult == null &&
-        !showCreateCharacter && !recentMigratedChatsOpen
+        !showCreateCharacter && !recentMigratedChatsOpen && !localBackupsOpen
     LaunchedEffect(pendingShared, readyForShare, state.sharedCardLink) {
         if (pendingShared != null && readyForShare && state.sharedCardLink == null &&
             tavern.importSharedDocument(pendingShared.uri, pendingShared.mimeType) != null
@@ -862,6 +863,7 @@ private fun Tavern(
                 pickCard = { picker.launch(cardTypes) },
                 pickHistory = { pickHistory() },
                 openRecentMigratedChats = ({ recentMigratedChatsOpen = true }).takeIf { recentMigratedChats.isNotEmpty() },
+                openLocalBackups = { localBackupsOpen = true },
                 exportLibrary = { request ->
                     libraryExportIds = ArrayList(request.chatIds.orEmpty())
                     libraryExportDrafts = request.includeDrafts
@@ -977,6 +979,16 @@ private fun Tavern(
             ),
         )
     }
+    if (localBackupsOpen) LocalBackupDialog(
+        backups = tavern.localBackups,
+        labels = localBackupLabels(),
+        canEdit = state.canModifyChats,
+        error = state.error?.takeIf { it == R.string.error_local_backup }?.let { stringResource(it) },
+        setEnabled = { tavern.setLocalBackupsEnabled(it) },
+        create = { tavern.createLocalBackup() },
+        preview = { version, label -> tavern.previewLocalBackup(version, label) { localBackupsOpen = false } },
+        close = { localBackupsOpen = false },
+    )
     state.libraryRestore?.takeUnless { state.libraryRestoreHidden }?.let { preview ->
         val sourceId = preview.selectionSourceId
         val version = preview.localVersion
@@ -1122,14 +1134,17 @@ private fun Tavern(
                 viewItems = stringResource(R.string.backup_view_library_items),
                 onlyLibraryItems = stringResource(if (fromSillyTavern) R.string.backup_import_only_items else R.string.backup_restore_only_items),
                 runInBackground = stringResource(R.string.library_restore_background),
-                cancel = stringResource(R.string.cancel),
+                cancel = stringResource(if (version != null) R.string.back_to_backup_history else R.string.cancel),
             ),
             restoring = state.restoringLibrary,
             canConfirm = state.canModifyChats,
             task = state.libraryRestoreTask,
             background = { tavern.showLibraryRestore(false) },
             error = if (state.libraryRestoreFailed) stringResource(R.string.error_library_restore) else null,
-            cancel = tavern::dismissLibraryRestore,
+            cancel = {
+                tavern.dismissLibraryRestore()
+                if (version != null) localBackupsOpen = true
+            },
             confirm = { tavern.confirmLibraryRestore(libraryItemsOnly = itemsOnly) },
             chooseChats = if (!itemsOnly && preview.overview.chatCount > 0) ({ choosingChats = true }) else null,
             viewItems = if (preview.selectedChats == null && preview.overview.hasLibraryItems) ({ viewingItems = true }) else null,
@@ -1487,6 +1502,7 @@ private fun HomeScreen(
     pickCard: () -> Unit,
     pickHistory: () -> Unit,
     openRecentMigratedChats: (() -> Unit)?,
+    openLocalBackups: () -> Unit,
     exportLibrary: (LibraryExportRequest) -> Unit,
     pickLibraryCard: () -> Unit,
     pickLibraryHistory: (LibraryCharacter<Conversation>) -> Unit,
@@ -1518,7 +1534,6 @@ private fun HomeScreen(
         tavern.chooseGroupOpeningSettings(null)
     }
     var libraryExportOpen by rememberSaveable { mutableStateOf(false) }
-    var localBackupsOpen by rememberSaveable { mutableStateOf(false) }
     var batchArchiveDestination by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val interactive = state.canModifyChats
     val emptyHome = state.conversations.isEmpty()
@@ -1562,7 +1577,7 @@ private fun HomeScreen(
                 if (!emptyHome || hasLibraryItems) add(ConversationMenuAction(stringResource(R.string.export_library)) {
                     if (emptyHome) exportLibrary(LibraryExportRequest(libraryItemsOnly = true)) else libraryExportOpen = true
                 })
-                add(ConversationMenuAction(stringResource(R.string.local_backup_title)) { localBackupsOpen = true })
+                add(ConversationMenuAction(stringResource(R.string.local_backup_title), openLocalBackups))
                 if (canBatchArchive) add(ConversationMenuAction(
                     stringResource(if (archivedOnly) R.string.restore_chats else R.string.archive_chats),
                 ) { batchArchiveDestination = !archivedOnly })
@@ -1923,16 +1938,6 @@ private fun HomeScreen(
             loading = if (results == null) stringResource(R.string.searching_chats) else null,
         )
     }
-    if (localBackupsOpen) LocalBackupDialog(
-        backups = tavern.localBackups,
-        labels = localBackupLabels(),
-        canEdit = interactive,
-        error = state.error?.takeIf { it == R.string.error_local_backup }?.let { stringResource(it) },
-        setEnabled = { tavern.setLocalBackupsEnabled(it) },
-        create = { tavern.createLocalBackup() },
-        preview = { version, label -> tavern.previewLocalBackup(version, label) { localBackupsOpen = false } },
-        close = { localBackupsOpen = false },
-    )
     if (libraryExportOpen) {
         val fallback = stringResource(R.string.plain_chat)
         LibraryExportDialog(

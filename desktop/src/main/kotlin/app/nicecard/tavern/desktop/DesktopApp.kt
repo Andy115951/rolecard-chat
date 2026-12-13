@@ -1673,14 +1673,17 @@ private fun TavernWindow(
                 images = tr("Chat images", "聊天图片"),
                 skippedImages = tr("Skipped chat images", "跳过的聊天图片"),
                 runInBackground = tr("Run in background", "在后台恢复"),
-                cancel = tr("Cancel", "取消"),
+                cancel = if (version != null) tr("Back to backup history", "返回备份历史") else tr("Cancel", "取消"),
             ),
             restoring = state.restoringLibrary,
             canConfirm = state.canModifyChats,
             task = state.libraryRestoreTask,
             background = { tavern.showLibraryRestore(false) },
             error = if (state.libraryRestoreFailed) libraryRestoreError() else null,
-            cancel = tavern::dismissLibraryRestore,
+            cancel = {
+                tavern.dismissLibraryRestore()
+                if (version != null) localBackupsOpen = true
+            },
             skippedFiles = preview.migration?.skippedFiles?.takeIf { !itemsOnly && preview.selectedChats == null } ?: 0,
             importedImages = preview.migration?.importedImages?.takeIf { !itemsOnly && preview.selectedChats == null } ?: 0,
             skippedImages = preview.migration?.skippedImages?.takeIf { !itemsOnly && preview.selectedChats == null } ?: 0,
