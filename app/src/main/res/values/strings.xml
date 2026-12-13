@@ -745,6 +745,7 @@
     <string name="waiting_reply">Waiting for a reply…</string>
     <string name="model_thinking">Model is thinking…</string>
     <string name="reply_stopped">Reply stopped. You can retry your last message.</string>
+    <string name="unfinished_reply_saved">This reply is unfinished.</string>
     <string name="partial_reply_saved">Reply stopped. Text saved.</string>
     <string name="recover_after_backup">Open this chat after the backup finishes to recover its interrupted reply.</string>
     <string name="recovered_reply">Recovered the reply that was in progress.</string>

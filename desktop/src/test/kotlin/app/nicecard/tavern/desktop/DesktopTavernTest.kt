@@ -8036,6 +8036,11 @@ class DesktopTavernTest {
         assertEquals(listOf("On the desk.", "On the blue desk."), recovered.backup.alternatives[1])
         assertEquals(card.id, recovered.backup.turns.last().replyCharacterId)
         assertArrayEquals(card.metadata, recovered.backup.replyCharacterCards[card.id])
+        assertTrue(recovered.hasUnfinishedReply)
+        assertTrue(storage.open(id).hasUnfinishedReply)
+        assertFalse(recovered.copy(backup = recovered.backup.copy(
+            turns = recovered.backup.turns.dropLast(1) + recovered.backup.turns.last().copy(content = "On the desk."),
+        )).hasUnfinishedReply)
         assertNull(storage.recoverReply(id))
 
         storage.saveReplyCheckpoint(id, storage.replyArchiveHash(id), replacement.copy(content = "A stale ending."))
@@ -8047,12 +8052,14 @@ class DesktopTavernTest {
 
     @Test
     fun keepsAReplyWhenTheConnectionEndsEarlyAndContinuesItInPlace() = runBlocking {
-        val store = DesktopStorage(temporary.newFolder().toPath())
+        val root = temporary.newFolder().toPath()
+        val store = DesktopStorage(root)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             MockWebServer().use { server ->
                 val connection = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
-                val tavern = DesktopTavern(scope, store, TestConnections(connection))
+                val connections = TestConnections(connection)
+                val tavern = DesktopTavern(scope, store, connections)
                 withTimeout(5_000) { tavern.state.first { !it.busy } }
                 requireNotNull(tavern.newChat()).join()
                 val id = requireNotNull(tavern.state.value.active).summary.id
@@ -8068,9 +8075,17 @@ class DesktopTavernTest {
                 assertTrue(server.takeRequest(2, TimeUnit.SECONDS) != null)
 
                 tavern.draft("Keep this unsent question.")
+                assertTrue(tavern.prepareToClose())
+                val restarted = DesktopTavern(scope, DesktopStorage(root), connections)
+                withTimeout(5_000) { restarted.state.first { !it.busy } }
+                requireNotNull(restarted.open(id)).join()
+                assertTrue(requireNotNull(restarted.state.value.active).hasUnfinishedReply)
+                assertEquals("Keep this unsent question.", restarted.state.value.draft)
+                assertEquals(1, server.requestCount)
+
                 server.enqueue(stream(" the fountain."))
-                tavern.send(ReplyAction.Continue)
-                withTimeout(5_000) { tavern.state.first { it.partial == null } }
+                restarted.send(ReplyAction.Continue)
+                withTimeout(5_000) { restarted.state.first { it.partial == null } }
                 val request = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8()
                 val messages = JSONObject(request).getJSONArray("messages")
                 assertEquals(3, messages.length())
@@ -8078,10 +8093,11 @@ class DesktopTavernTest {
                 assertEquals(partial, messages.getJSONObject(1).getString("content"))
                 assertTrue(messages.getJSONObject(2).getString("content").startsWith("Continue your last reply"))
                 val completed = "It is beside the fountain."
-                val saved = store.open(id).backup
-                assertEquals(listOf(question, ChatTurn("assistant", completed)), saved.turns)
-                assertEquals(listOf(partial, completed), saved.alternatives[1])
-                assertEquals("Keep this unsent question.", tavern.state.value.draft)
+                val saved = store.open(id)
+                assertEquals(listOf(question, ChatTurn("assistant", completed)), saved.backup.turns)
+                assertEquals(listOf(partial, completed), saved.backup.alternatives[1])
+                assertFalse(saved.hasUnfinishedReply)
+                assertEquals("Keep this unsent question.", restarted.state.value.draft)
             }
         } finally {
             scope.cancel()

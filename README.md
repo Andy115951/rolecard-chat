@@ -104,6 +104,8 @@ Open **More → Chat settings → Token usage** to see the latest completed repl
 
 If the connection drops while a reply is streaming, the app saves the text received so far. Choose **Continue reply** in the interruption message to resume. If the service disconnects or limits requests during a reply and you have another saved model, choose **Switch model and continue**. Confirm a model to continue the saved reply with the same speaker. The new model applies to this chat and your unsent draft stays in the composer. If the connection drops before the reply starts, use **Generate reply**.
 
+When you reopen the chat on the same device, **Continue reply** appears again while the last reply is still unfinished.
+
 If continuing, regenerating, or requesting the next reply fails temporarily, choose **Retry reply** beside the error to repeat that action. The saved reply and your unsent draft stay in the chat.
 
 If a reply reaches the app’s length limit, the chat keeps the text that fits. Use the action beside the notice to continue the reply or generate the next one. In a paused group round, use **Resume round** to move on to the remaining speakers.

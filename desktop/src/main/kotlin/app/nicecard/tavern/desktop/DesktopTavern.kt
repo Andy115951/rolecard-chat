@@ -2377,10 +2377,13 @@ internal class DesktopTavern(
             suspend fun discardCheckpoint() = withContext(NonCancellable + Dispatchers.IO) {
                 runCatching { storage.discardReplyCheckpoint(session.summary.id) }
             }
-            suspend fun saveReply(usage: ReplyUsageRecord? = null) = withContext(NonCancellable) {
+            suspend fun saveReply(
+                usage: ReplyUsageRecord? = null,
+                unfinished: Boolean = false,
+            ) = withContext(NonCancellable) {
                 val backup = replyFragment(result.toString()).applyTo(session.backup)
                 session = withContext(Dispatchers.IO) {
-                    val saved = storage.save(session, backup)
+                    val saved = storage.saveReply(session, backup, unfinished)
                     if (usage == null) saved else storage.recordReplyUsage(saved, usage)
                 }
                 discardCheckpoint()
@@ -2388,7 +2391,7 @@ internal class DesktopTavern(
             }
             suspend fun savePartialReply(message: String, canRepairConnection: Boolean = false) {
                 try {
-                    saveReply()
+                    saveReply(unfinished = true)
                     setReplyFeedback(message, canRepairConnection)
                 } catch (_: ModelError) {
                     replySaveFailed = true
@@ -2476,7 +2479,7 @@ internal class DesktopTavern(
                         }
                     }
                     coroutineContext.ensureActive()
-                    saveReply(ReplyUsageRecord(requireNotNull(connection).model, reportedUsage))
+                    saveReply(ReplyUsageRecord(requireNotNull(connection).model, reportedUsage), unfinished = hitOutputLimit)
                     if (hitOutputLimit) {
                         interrupted = true
                         setReplyFeedback(outputLimitedReplySaved(roundStopped = round != null && index < round.lastIndex))

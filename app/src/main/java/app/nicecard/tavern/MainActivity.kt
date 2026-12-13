@@ -2681,7 +2681,9 @@ private fun ConversationScreen(
     val latestReply = chat.latestReply.takeIf { ChatPreviewAction.Regenerate in previewActions }
     val waitingForReply = ChatPreviewAction.Retry in previewActions
     val canContinueReply = ChatPreviewAction.Continue in previewActions && state.modelRecovery == null
+    val interactive = state.canModifyChats
     val replyContinuationStatus = when (val status = state.error) {
+        null -> R.string.unfinished_reply_saved.takeIf { interactive && canContinueReply && chat.hasUnfinishedReply }
         R.string.partial_reply_saved, R.string.interrupted_reply_saved, R.string.recovered_reply,
         R.string.partial_reply_rate -> status
         R.string.output_limited_reply_saved, R.string.output_limited_round_stopped -> status.takeIf { canContinueReply }
@@ -2693,7 +2695,6 @@ private fun ConversationScreen(
         branchingMessageId = id
     }
     val hasModelHistory = remember(turns) { turns.any { it.includedInModelHistory } }
-    val interactive = state.canModifyChats
     val generateNextReply: (() -> Unit)? = if (
         interactive && ChatPreviewAction.Next in previewActions && pausedRound == null && state.modelRecovery == null
     ) ({

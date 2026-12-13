@@ -741,6 +741,7 @@
     <string name="waiting_reply">正在等待回复…</string>
     <string name="model_thinking">模型正在思考…</string>
     <string name="reply_stopped">已停止回复，可以重试上一条消息。</string>
+    <string name="unfinished_reply_saved">这条回复尚未写完。</string>
     <string name="partial_reply_saved">已停止，收到的回复已保存。</string>
     <string name="recover_after_backup">备份处理完成后打开此会话，即可找回中断的回复。</string>
     <string name="recovered_reply">已找回中断前保存的回复。</string>

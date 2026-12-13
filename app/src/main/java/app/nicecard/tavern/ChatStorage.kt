@@ -728,6 +728,7 @@ internal class ChatStorage(private val context: Context) {
     private val draftWriter = draftWriter(drafts)
     val draftWriteFailures: SharedFlow<Unit> get() = draftErrors
     private val readingPositions = context.getSharedPreferences("nicecard-reading-positions", Context.MODE_PRIVATE)
+    private val unfinishedReplies = context.getSharedPreferences("nicecard-unfinished-replies", Context.MODE_PRIVATE)
     private val unfinishedRounds = context.getSharedPreferences("nicecard-unfinished-rounds", Context.MODE_PRIVATE)
     val translations = LocalMessageTranslations(context.cacheDir.toPath().resolve("recent-translations.json"))
     private val cards = File(context.filesDir, "cards")
@@ -881,6 +882,7 @@ internal class ChatStorage(private val context: Context) {
         Files.deleteIfExists(File(cards, "$id.json").toPath())
         check(readingPositions.edit().remove(id).commit())
         writeUnfinishedRound(id, null)
+        check(unfinishedReplies.edit().remove(id).commit())
         translations.remove(id)
         updatePendingDeletion(id, pending = false, removeDraft = true)
     }.getOrDefault(false)
@@ -1103,6 +1105,7 @@ internal class ChatStorage(private val context: Context) {
             },
             savedReplyCharacters = dao.savedReplyCharacters(conversation.id).map(ReplyCharacterCard::from),
             additionalWorldBooks = additionalWorldBooks(conversation.id),
+            unfinishedReplyKey = unfinishedReplies.getString(conversation.id, null),
         )
 
     suspend fun readBackup(conversation: Conversation, originalCard: ByteArray? = readCardBytes(conversation)): ChatBackup =
@@ -1380,26 +1383,47 @@ internal class ChatStorage(private val context: Context) {
         }
     }
 
-    suspend fun saveGeneratedReply(checkpoint: ReplyCheckpoint, usage: ReplyUsageRecord? = null) = db.withTransaction {
+    suspend fun saveGeneratedReply(
+        checkpoint: ReplyCheckpoint,
+        usage: ReplyUsageRecord? = null,
+        unfinished: Boolean = false,
+    ) {
         val id = checkpoint.conversationId
-        val anchor = dao.latestMessage(id)
-        check(checkpoint.matches(anchor))
-        commitGeneratedReply(checkpoint, requireNotNull(anchor))
-        if (usage != null) {
-            val previous = ChatTokenUsage.decode(requireNotNull(dao.conversation(id)).tokenUsageJson)
-            dao.setTokenUsage(id, previous.record(usage).encode())
+        val key = db.withTransaction {
+            val anchor = dao.latestMessage(id)
+            check(checkpoint.matches(anchor))
+            commitGeneratedReply(checkpoint, requireNotNull(anchor))
+            if (usage != null) {
+                val previous = ChatTokenUsage.decode(requireNotNull(dao.conversation(id)).tokenUsageJson)
+                dao.setTokenUsage(id, previous.record(usage).encode())
+            }
+            if (unfinished) latestUnfinishedReplyKey(id) else null
         }
+        storeUnfinishedReply(id, key)
     }
 
-    suspend fun recoverReply(id: String): Boolean = db.withTransaction {
-        val checkpoint = dao.replyCheckpoint(id) ?: return@withTransaction false
-        val anchor = dao.latestMessage(id)
-        if (!checkpoint.matches(anchor)) {
-            dao.discardReplyCheckpoint(id)
-            return@withTransaction false
+    suspend fun recoverReply(id: String): Boolean {
+        val key = db.withTransaction {
+            val checkpoint = dao.replyCheckpoint(id) ?: return@withTransaction null
+            val anchor = dao.latestMessage(id)
+            if (!checkpoint.matches(anchor)) {
+                dao.discardReplyCheckpoint(id)
+                return@withTransaction null
+            }
+            commitGeneratedReply(checkpoint, requireNotNull(anchor))
+            latestUnfinishedReplyKey(id)
+        } ?: return false
+        storeUnfinishedReply(id, key)
+        return true
+    }
+
+    private suspend fun latestUnfinishedReplyKey(id: String): String? =
+        dao.latestMessage(id)?.let { it.toTurn().unfinishedReplyKey(it.id) }
+
+    private fun storeUnfinishedReply(id: String, key: String?) {
+        if (key != null || unfinishedReplies.contains(id)) {
+            unfinishedReplies.edit().putString(id, key).commit()
         }
-        commitGeneratedReply(checkpoint, requireNotNull(anchor))
-        true
     }
 
     private suspend fun commitGeneratedReply(checkpoint: ReplyCheckpoint, anchor: Message) {

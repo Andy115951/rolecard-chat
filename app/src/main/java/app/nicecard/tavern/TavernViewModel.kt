@@ -41,6 +41,7 @@ internal data class ActiveChat(
     val preferredReplySnapshot: ReplyCharacterCard? = null,
     val savedReplyCharacters: List<ReplyCharacterCard> = emptyList(),
     val additionalWorldBooks: List<WorldInfo> = emptyList(),
+    val unfinishedReplyKey: String? = null,
 ) {
     val alternatives = replyVariants.mapValues { (_, replies) -> replies.map { it.content } }
     val replyRoundOrder: List<String> get() = decodeReplyRoundOrder(conversation.replyRoundOrder)
@@ -51,6 +52,12 @@ internal data class ActiveChat(
     val lastUserIndex: Int get() = messages.indexOfLast { it.role == "user" }
 
     val lastAssistantMessage: Message? get() = messages.lastOrNull()?.takeIf { it.role == "assistant" }
+
+    val hasUnfinishedReply: Boolean by lazy {
+        unfinishedReplyKey != null && lastAssistantMessage?.let {
+            it.toTurn().unfinishedReplyKey(it.id)
+        } == unfinishedReplyKey
+    }
 
     val latestReply: Message?
         get() = lastAssistantMessage?.takeIf { messages.size > 1 }
@@ -2899,14 +2906,17 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 }
                 if (discarded) setReplyError(cause, retry) else setReplyError(R.string.error_storage)
             }
-            suspend fun saveReply(usage: ReplyUsageRecord? = null) = withContext(NonCancellable) {
+            suspend fun saveReply(
+                usage: ReplyUsageRecord? = null,
+                unfinished: Boolean = false,
+            ) = withContext(NonCancellable) {
                 val completed = checkpoint(response.toString())
-                withContext(Dispatchers.IO) { storage.saveGeneratedReply(completed, usage) }
+                withContext(Dispatchers.IO) { storage.saveGeneratedReply(completed, usage, unfinished) }
                 savedReply = true
             }
             suspend fun savePartialReply(onSaved: () -> Unit) {
                 try {
-                    saveReply()
+                    saveReply(unfinished = true)
                     onSaved()
                 } catch (_: ModelError) {
                     rejectReply(R.string.error_reply_size)
@@ -2993,7 +3003,7 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                         }
                     }
                     coroutineContext.ensureActive()
-                    saveReply(ReplyUsageRecord(requireNotNull(connection).model, reportedUsage))
+                    saveReply(ReplyUsageRecord(requireNotNull(connection).model, reportedUsage), unfinished = hitOutputLimit)
                     if (hitOutputLimit) {
                         interrupted = true
                         setReplyError(if (round != null && index < round.lastIndex) {

@@ -1109,7 +1109,7 @@ private fun TavernWindow(
                             findShortcut = findShortcut,
                             back = if (wide) null else { { showList = true } },
                             compactHeight = compactChatHeight,
-                            replyContinuationStatus = replyContinuationStatus.takeUnless { state.configuring || libraryInputError },
+                            liveReplyContinuationStatus = replyContinuationStatus.takeUnless { state.configuring || libraryInputError },
                         )
                     }
                     if (!wide) LibraryRestoreStatus(state, tavern)
@@ -2048,7 +2048,7 @@ private fun ColumnScope.ChatPane(
     findShortcut: ChatFindShortcut,
     back: (() -> Unit)?,
     compactHeight: Boolean,
-    replyContinuationStatus: String?,
+    liveReplyContinuationStatus: String?,
 ) {
     val turns = active.backup.turns
     val previewActions = chatPreviewActions(turns, state.draft, state.draftImages)
@@ -2059,6 +2059,9 @@ private fun ColumnScope.ChatPane(
     val canContinueReply = ChatPreviewAction.Continue in previewActions && state.modelRecovery == null
     val hasModelHistory = remember(turns) { turns.any { it.includedInModelHistory } }
     val interactive = state.canModifyChats
+    val replyContinuationStatus = liveReplyContinuationStatus ?: tr("This reply is unfinished.", "这条回复尚未写完。").takeIf {
+        state.feedback == null && interactive && canContinueReply && active.hasUnfinishedReply
+    }
     var edit by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var deletingMessages by remember(active.summary.id) { mutableStateOf(false) }
     var managingMessageContext by remember(active.summary.id) { mutableStateOf(false) }

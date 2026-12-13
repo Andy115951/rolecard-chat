@@ -13,6 +13,7 @@ import app.nicecard.tavern.restoredReadingPosition
 import app.nicecard.tavern.ChatReadingPreferences
 import app.nicecard.tavern.ChatBackups
 import app.nicecard.tavern.UnfinishedReplyRound
+import app.nicecard.tavern.unfinishedReplyKey
 import app.nicecard.tavern.ReplyCharacterCard
 import app.nicecard.tavern.withReferencedReplyCards
 import app.nicecard.tavern.ChatDraft
@@ -92,8 +93,14 @@ internal data class DesktopSession(
     val openingMessage: ChatOpeningMessage<Int>? = null,
     val readingPosition: ChatReadingPosition? = null,
     val tokenUsage: ChatTokenUsage = ChatTokenUsage(),
+    val unfinishedReplyKey: String? = null,
 ) {
     val lastUserIndex: Int get() = backup.turns.indexOfLast { it.role == "user" }
+
+    val hasUnfinishedReply: Boolean by lazy {
+        unfinishedReplyKey != null &&
+            backup.turns.lastOrNull()?.unfinishedReplyKey(backup.turns.lastIndex.toLong()) == unfinishedReplyKey
+    }
 
     val validReadingPosition: ChatReadingPosition?
         get() = readingPosition.forHistory(backup.turns.size)
@@ -205,6 +212,7 @@ internal class DesktopStorage(private val root: Path, keychainService: String = 
             summary(id) { backup }, backup, backup.originalCard?.let(CharacterCards::read), readModelOverride(id),
             readingPosition = readReadingPosition(id),
             tokenUsage = readTokenUsage(id),
+            unfinishedReplyKey = readUnfinishedReplyKey(id),
         )
     }
 
@@ -259,7 +267,7 @@ internal class DesktopStorage(private val root: Path, keychainService: String = 
         }
         val fragment = runCatching { DesktopReplyFragment.read(document) }.getOrNull() ?: return null
         val session = open(id)
-        val restored = save(session, fragment.applyTo(session.backup))
+        val restored = saveReply(session, fragment.applyTo(session.backup), unfinished = true)
         runCatching { discardReplyCheckpoint(id) }
         val adjusted = session.validReadingPosition?.copy(messageCount = restored.backup.turns.size)
         if (adjusted != session.readingPosition) runCatching { writeReadingPosition(id, adjusted) }
@@ -317,8 +325,27 @@ internal class DesktopStorage(private val root: Path, keychainService: String = 
         return save(session.summary.id, backup, card, session.modelOverride).copy(
             readingPosition = session.readingPosition,
             tokenUsage = session.tokenUsage,
+            unfinishedReplyKey = session.unfinishedReplyKey,
         )
     }
+
+    fun saveReply(session: DesktopSession, backup: ChatBackup, unfinished: Boolean): DesktopSession {
+        val saved = save(session, backup)
+        val turns = saved.backup.turns
+        val key = if (unfinished) turns.lastOrNull()?.unfinishedReplyKey(turns.lastIndex.toLong()) else null
+        val file = unfinishedReplyFile(session.summary.id)
+        runCatching {
+            if (key == null) Files.deleteIfExists(file)
+            else writeAtomically(file) { it.write(key.encodeToByteArray()) }
+        }
+        return saved.copy(unfinishedReplyKey = key)
+    }
+
+    private fun readUnfinishedReplyKey(id: UUID): String? = runCatching {
+        Files.newInputStream(unfinishedReplyFile(id), LinkOption.NOFOLLOW_LINKS).use {
+            it.readBounded(128).decodeToString(throwOnInvalidSequence = true)
+        }
+    }.getOrNull()
 
     fun recordReplyUsage(session: DesktopSession, reply: ReplyUsageRecord): DesktopSession {
         val updated = session.tokenUsage.record(reply)
@@ -762,6 +789,8 @@ internal class DesktopStorage(private val root: Path, keychainService: String = 
     private fun archive(id: UUID) = folder(id).resolve("conversation.zip")
     private fun tokenUsageFile(id: UUID) = folder(id).resolve("token-usage.json")
     private fun replyCheckpointFile(id: UUID) = folder(id).resolve("reply-recovery.json")
+    private fun unfinishedReplyFile(id: UUID) = folder(id).resolve("unfinished-reply")
+
     private fun unfinishedRoundFile(id: UUID) = folder(id).resolve("unfinished-round.json")
     private fun folder(id: UUID): Path {
         val direct = root.resolve(id.toString())
