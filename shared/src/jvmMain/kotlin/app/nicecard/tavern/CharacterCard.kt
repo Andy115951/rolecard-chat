@@ -222,6 +222,7 @@ object CharacterCards {
         is EmbeddedLoreEdit.Add -> addEmbeddedLore(bytes, edit.details)
         is EmbeddedLoreEdit.Update -> editEmbeddedLore(bytes, edit.index, edit.details)
         is EmbeddedLoreEdit.SetEnabled -> setEmbeddedLoreEnabled(bytes, edit.index, edit.enabled)
+        is EmbeddedLoreEdit.SetEntriesEnabled -> setEmbeddedLoreEntriesEnabled(bytes, edit.indices, edit.enabled)
         is EmbeddedLoreEdit.Remove -> removeEmbeddedLore(bytes, edit.index)
         is EmbeddedLoreEdit.SetBookSettings -> editEmbeddedBookSettings(bytes, edit.settings)
     }
@@ -248,6 +249,25 @@ object CharacterCards {
     fun setEmbeddedLoreEnabled(bytes: ByteArray, index: Int, enabled: Boolean): ByteArray =
         updateEmbeddedLore(bytes, index) { entry ->
             if (entry.enabled == enabled) emptyMap() else mapOf("enabled" to enabled)
+        }
+
+    private fun setEmbeddedLoreEntriesEnabled(bytes: ByteArray, indices: Set<Int>, enabled: Boolean): ByteArray =
+        rewriteEmbeddedLore(bytes) { root, card, alternate ->
+            val selected = card.embeddedLore.filter { it.index in indices }
+            require(selected.size == indices.size)
+            val changed = selected.filter { it.enabled != enabled }
+            require(!enabled || changed.all { it.editableDetails().canEnable })
+            if (changed.isEmpty()) return@rewriteEmbeddedLore false
+
+            val entries = requireNotNull(root.embeddedEntries())
+            val mirror = alternate?.embeddedEntries()
+            val update = mapOf("enabled" to enabled)
+            for (entry in changed) {
+                entries.getJSONObject(entry.index).applyEmbeddedChanges(update)
+                val mirrorIndex = entries.mirroredEntryIndex(entry.index, mirror)
+                if (mirrorIndex != null) requireNotNull(mirror).getJSONObject(mirrorIndex).applyEmbeddedChanges(update)
+            }
+            true
         }
 
     fun editEmbeddedLore(bytes: ByteArray, index: Int, details: WorldInfoEntryDetails): ByteArray =

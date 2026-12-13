@@ -46,6 +46,7 @@ internal fun SavedWorldBookEditor(
 ) {
     var search by rememberSaveable(book.name) { mutableStateOf("") }
     var editing by rememberSaveable(book.name) { mutableStateOf(false) }
+    var selectingEntries by rememberSaveable(book.name) { mutableStateOf(false) }
     var editingSettings by rememberSaveable(book.name) { mutableStateOf(false) }
     var entryId by rememberSaveable(book.name) { mutableStateOf<String?>(null) }
     var testing by rememberSaveable(book.name) { mutableStateOf(false) }
@@ -70,6 +71,19 @@ internal fun SavedWorldBookEditor(
         ChatBackup(null, emptyList(), worldInfo = testedBook).openingWorldBookTrial(line)
     }.copy(contextLabel = labels.savedBooks.trialScope)
     if (world != null) {
+        if (selectingEntries) {
+            WorldInfoBulkEntriesDialog(
+                world.entries, search, labels, saving, error,
+                close = { selectingEntries = false },
+                apply = { ids, enabled ->
+                    update({ it.withEntriesEnabled(ids, enabled) }) {
+                        selectingEntries = false
+                        saved = true
+                    }
+                },
+            )
+            return
+        }
         if (testing && !editing) {
             WorldBookTrialDialog(trial, rerun = rerunTrial, openEntry = { target ->
                 if (!saving && target is LoreTrialEditTarget.Book && target.attachedName == null &&
@@ -155,7 +169,10 @@ internal fun SavedWorldBookEditor(
                             ) { Text(trial.labels.title) }
                         }
                     }
-                    worldInfoEntries(world, search, { search = it }, labels, enabled = !saving) { id ->
+                    worldInfoEntries(
+                        world, search, { search = it }, labels, enabled = !saving,
+                        manage = { selectingEntries = true; saved = false },
+                    ) { id ->
                         entryId = id
                         editing = true
                         saved = false

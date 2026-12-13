@@ -820,6 +820,9 @@ internal class DesktopTavern(
         (current ?: WorldInfo.create(tr("World info", "世界书"))).withEntry(id, details)
     }
 
+    fun setWorldInfoEntriesEnabled(ids: Set<String>, enabled: Boolean, attachedName: String?, onSaved: () -> Unit) =
+        editWorldInfo(attachedName, onSaved) { requireNotNull(it).withEntriesEnabled(ids, enabled) }
+
     fun removeWorldInfoEntry(id: String, attachedName: String? = null, onSaved: () -> Unit) =
         editWorldInfo(attachedName, onSaved) { requireNotNull(it).withoutEntry(id) }
 

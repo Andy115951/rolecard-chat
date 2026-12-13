@@ -316,6 +316,7 @@ import app.nicecard.tavern.ui.SavedModelSearchLabels
 import app.nicecard.tavern.ui.WorldBookTrialControls
 import app.nicecard.tavern.ui.WorldBookTrialLabels
 import app.nicecard.tavern.ui.WorldInfoDialog
+import app.nicecard.tavern.ui.WorldInfoBulkLabels
 import app.nicecard.tavern.ui.SavedWorldBookControls
 import app.nicecard.tavern.ui.SavedWorldBookDialog
 import app.nicecard.tavern.ui.SavedWorldBookLabels
@@ -4291,6 +4292,7 @@ private fun ConversationScreen(
         exportFile = { attachedName -> worldInfoOpen = false; exportWorldInfo(attachedName) },
         saveEntry = tavern::saveWorldInfoEntry,
         saveSettings = tavern::saveWorldInfoSettings,
+        setEntriesEnabled = tavern::setWorldInfoEntriesEnabled,
         removeEntry = tavern::removeWorldInfoEntry,
         loadSources = { tavern.worldInfoSources(chat.conversation.id) },
         copyWorldInfo = tavern::copyWorldInfo,
@@ -4836,6 +4838,15 @@ private fun LoreTrialExclusion.labelResource(): Int = when (this) {
 private fun worldInfoLabels(): WorldInfoLabels {
     val context = LocalContext.current
     return WorldInfoLabels(
+        bulk = WorldInfoBulkLabels(
+            manage = stringResource(R.string.world_info_manage_entries),
+            selectResults = stringResource(R.string.select_all_results),
+            clearSelection = stringResource(R.string.clear_selection),
+            enable = { count -> context.getString(R.string.world_info_bulk_enable, count) },
+            disable = { count -> context.getString(R.string.world_info_bulk_disable, count) },
+            outsideResults = { count -> context.getString(R.string.world_info_bulk_outside, count) },
+            cannotEnable = stringResource(R.string.world_info_bulk_cannot_enable),
+        ),
         savedBooks = SavedWorldBookLabels(
             title = stringResource(R.string.saved_world_books),
             search = stringResource(R.string.saved_world_book_search),

@@ -427,6 +427,30 @@ class ChatBackupsTest {
     }
 
     @Test
+    fun togglesSeveralWorldInfoEntriesWithoutRewritingOtherEntryData() {
+        val world = WorldInfo.read("""
+            {"entries":{
+              "1":{"uid":11,"comment":"Gate","key":["harbor"],"content":"The fictional gate is open.","futureRule":"keep"},
+              "2":{"uid":22,"comment":"Light","key":[],"constant":true,"content":"The fictional lamp glows."},
+              "3":{"uid":33,"comment":"Map","key":["harbor"],"content":"A fictional map is on the table."},
+              "4":{"uid":44,"comment":"Unfinished","key":[],"content":"","disable":true}
+            },"originalData":{"entries":[{"id":11,"enabled":true,"extensions":{"example.test":true}}]}}
+        """.trimIndent().encodeToByteArray(), "Fictional harbor")
+        val paused = world.withEntriesEnabled(setOf("1", "2"), false)
+        assertEquals(listOf(false, false, true, false), paused.entries.map { it.details.enabled })
+        val output = JSONObject(paused.original.decodeToString())
+        assertEquals("keep", output.getJSONObject("entries").getJSONObject("1").getString("futureRule"))
+        val mirrored = output.getJSONObject("originalData").getJSONArray("entries").getJSONObject(0)
+        assertFalse(mirrored.getBoolean("enabled"))
+        assertTrue(mirrored.getJSONObject("extensions").getBoolean("example.test"))
+        assertThrows(IllegalArgumentException::class.java) { paused.withEntriesEnabled(setOf("1", "4"), true) }
+        assertThrows(IllegalArgumentException::class.java) { paused.withEntriesEnabled(setOf("1", "missing"), false) }
+        assertEquals(listOf(true, true, true, false),
+            paused.withEntriesEnabled(setOf("1", "2"), true).entries.map { it.details.enabled })
+        assertEquals(listOf(true, true, true, false), world.entries.map { it.details.enabled })
+    }
+
+    @Test
     fun speakerFiltersGateAlwaysActiveEntriesBeforeRecursionAndSurviveBackups() {
         val source = WorldInfo.read("""
             {"entries":{"0":{"key":[],"content":"The fictional compass is brass.","constant":true,

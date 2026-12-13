@@ -359,6 +359,7 @@ import app.nicecard.tavern.ui.WorldBookTrialControls
 import app.nicecard.tavern.ui.WorldBookTrialLabels
 import app.nicecard.tavern.WorldBookTrial
 import app.nicecard.tavern.ui.WorldInfoDialog
+import app.nicecard.tavern.ui.WorldInfoBulkLabels
 import app.nicecard.tavern.LoreTrialEditTarget
 import app.nicecard.tavern.LoreTrialExclusion
 import app.nicecard.tavern.ui.SavedWorldBookControls
@@ -3953,6 +3954,7 @@ private fun ColumnScope.ChatPane(
         },
         saveEntry = tavern::saveWorldInfoEntry,
         saveSettings = tavern::saveWorldInfoSettings,
+        setEntriesEnabled = tavern::setWorldInfoEntriesEnabled,
         removeEntry = tavern::removeWorldInfoEntry,
         loadSources = { tavern.worldInfoSources(active.summary.id) },
         copyWorldInfo = tavern::copyWorldInfo,
@@ -5215,6 +5217,18 @@ private fun LoreTrialExclusion.label(): String = when (this) {
 }
 
 private fun worldInfoLabels() = WorldInfoLabels(
+    bulk = WorldInfoBulkLabels(
+        manage = tr("Manage entries", "批量管理条目"),
+        selectResults = tr("Select all results", "全选当前结果"),
+        clearSelection = tr("Clear selection", "清空选择"),
+        enable = { count -> tr("Enable ($count)", "启用（$count）") },
+        disable = { count -> tr("Disable ($count)", "停用（$count）") },
+        outsideResults = { count -> tr("$count selected outside these results", "另有 $count 条已选条目在当前结果之外") },
+        cannotEnable = tr(
+            "To enable these entries, add text and a keyword, or add text and set them to always active.",
+            "部分条目还不能启用。请填写正文和关键词，或填写正文并设为始终生效。",
+        ),
+    ),
     savedBooks = SavedWorldBookLabels(
         title = tr("Saved world books", "已保存的世界书"),
         search = tr("Search saved books", "搜索已保存的世界书"),

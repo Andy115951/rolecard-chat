@@ -13,11 +13,14 @@ data class WorldInfoEntryDetails(
     val rules: WorldInfoEntryRules = WorldInfoEntryRules(),
     val keyFormat: LoreKeyFormat = LoreKeyFormat.Literal,
 ) {
+    val canEnable: Boolean
+        get() = content.isNotBlank() && (alwaysOn || keywords.any(keyFormat::hasText))
+
     fun validFor(previous: WorldInfoEntryDetails?): Boolean =
         (title == previous?.title || title.length <= WorldInfo.MAX_ENTRY_TITLE) &&
             (content == previous?.content || content.length <= WorldInfo.MAX_ENTRY_TEXT) &&
             keywords.validKeywords(previous?.keywords) &&
-            content.isNotBlank() && (!enabled || alwaysOn || keywords.any(keyFormat::hasText)) &&
+            content.isNotBlank() && (!enabled || canEnable) &&
             rules.validFor(previous?.rules)
 }
 
@@ -44,6 +47,7 @@ sealed interface EmbeddedLoreEdit {
     data class Add(val details: WorldInfoEntryDetails) : EmbeddedLoreEdit
     data class Update(val index: Int, val details: WorldInfoEntryDetails) : EmbeddedLoreEdit
     data class SetEnabled(val index: Int, val enabled: Boolean) : EmbeddedLoreEdit
+    data class SetEntriesEnabled(val indices: Set<Int>, val enabled: Boolean) : EmbeddedLoreEdit
     data class Remove(val index: Int) : EmbeddedLoreEdit
     data class SetBookSettings(val settings: WorldInfoSettings) : EmbeddedLoreEdit
 }
@@ -180,6 +184,24 @@ class WorldInfo private constructor(
             originalEntry?.put("constant", details.alwaysOn)
         }
         updateLoreRules(entry, originalEntry, before?.rules ?: WorldInfoEntryRules(), details.rules)
+        return read(root.toString().encodeToByteArray(), name)
+    }
+
+    fun withEntriesEnabled(ids: Set<String>, enabled: Boolean): WorldInfo {
+        val selected = entries.filter { it.id in ids }
+        require(selected.size == ids.size)
+        val changed = selected.filter { it.details.enabled != enabled }
+        require(!enabled || changed.all { it.details.canEnable })
+        if (changed.isEmpty()) return this
+
+        val root = document(original)
+        val records = root.getJSONObject("entries")
+        val mirror = root.originalEntries()
+        for (entry in changed) {
+            val record = records.getJSONObject(entry.id)
+            record.put("disable", !enabled)
+            mirror?.entryFor(entry.id, record)?.put("enabled", enabled)
+        }
         return read(root.toString().encodeToByteArray(), name)
     }
 

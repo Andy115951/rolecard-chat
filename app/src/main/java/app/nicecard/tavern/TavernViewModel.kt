@@ -660,6 +660,9 @@ internal class TavernViewModel(private val app: Application, savedState: SavedSt
         (current ?: WorldInfo.create(app.getString(R.string.world_info))).withEntry(id, details)
     }
 
+    fun setWorldInfoEntriesEnabled(ids: Set<String>, enabled: Boolean, attachedName: String?, onSaved: () -> Unit) =
+        editWorldInfo(attachedName, onSaved) { requireNotNull(it).withEntriesEnabled(ids, enabled) }
+
     fun removeWorldInfoEntry(id: String, attachedName: String? = null, onSaved: () -> Unit) =
         editWorldInfo(attachedName, onSaved) { requireNotNull(it).withoutEntry(id) }
 

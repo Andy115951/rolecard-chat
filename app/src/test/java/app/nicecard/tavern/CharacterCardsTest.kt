@@ -563,6 +563,27 @@ class CharacterCardsTest {
     }
 
     @Test
+    fun togglesSeveralEmbeddedEntriesAsOneEdit() {
+        val original = CharacterCards.create("Fictional keeper", "Keeps the fictional lanterns lit.", "Hello.")
+        val card = JSONObject(original.decodeToString())
+        card.getJSONObject("data").put("character_book", JSONObject(
+            """{"entries":[
+              {"id":1,"keys":["gate"],"content":"The fictional gate is open.","extensions":{"futureRule":"keep"}},
+              {"id":2,"keys":["lamp"],"content":"The fictional lamp glows."},
+              {"id":3,"keys":["map"],"content":"A fictional map is on the table."}
+            ]}""",
+        ))
+        val bytes = card.toString().encodeToByteArray()
+        val paused = CharacterCards.applyLoreEdit(bytes, EmbeddedLoreEdit.SetEntriesEnabled(setOf(0, 1), false))
+        assertEquals(listOf(false, false, true), CharacterCards.read(paused).embeddedLore.map { it.enabled })
+        val entry = JSONObject(paused.decodeToString()).getJSONObject("data")
+            .getJSONObject("character_book").getJSONArray("entries").getJSONObject(0)
+        assertEquals("keep", entry.getJSONObject("extensions").getString("futureRule"))
+        val restored = CharacterCards.applyLoreEdit(paused, EmbeddedLoreEdit.SetEntriesEnabled(setOf(0, 1), true))
+        assertEquals(listOf(true, true, true), CharacterCards.read(restored).embeddedLore.map { it.enabled })
+    }
+
+    @Test
     fun editsEmbeddedLoreInDualCardsAndUsesTheNewTriggerAfterBackupRestore() {
         val gate = JSONObject("""
             {"id":8,"keys":["gate"],"secondary_keys":["moon"],"selective":true,

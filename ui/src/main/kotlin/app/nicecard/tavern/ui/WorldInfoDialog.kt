@@ -83,6 +83,7 @@ internal data class WorldInfoLabels(
     val noMatches: String,
     val close: String,
     val entry: WorldInfoEntryLabels,
+    val bulk: WorldInfoBulkLabels,
     val book: WorldInfoSettingsLabels,
     val source: WorldInfoSourceLabels,
     val savedBooks: SavedWorldBookLabels,
@@ -263,6 +264,7 @@ internal fun WorldInfoDialog(
     exportFile: (String?) -> Unit,
     saveEntry: (String?, WorldInfoEntryDetails, String?, () -> Unit) -> Unit,
     saveSettings: (WorldInfoSettings, String?, () -> Unit) -> Unit,
+    setEntriesEnabled: (Set<String>, Boolean, String?, () -> Unit) -> Unit,
     removeEntry: (String, String?, () -> Unit) -> Unit,
     loadSources: suspend () -> List<WorldInfoSource>,
     copyWorldInfo: (String, Boolean, () -> Unit) -> Unit,
@@ -285,6 +287,7 @@ internal fun WorldInfoDialog(
     val returnsToBookList = attachedName != null && attachedName != initialAttachment
     val back = { if (returnsToBookList) selectedAttachment = null else close() }
     var search by rememberSaveable(selectedAttachment) { mutableStateOf("") }
+    var selectingEntries by rememberSaveable(selectedAttachment) { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf(requestedEntry != null) }
     var editingSettings by rememberSaveable { mutableStateOf(false) }
     var entryId by rememberSaveable { mutableStateOf(requestedEntry?.entryId) }
@@ -392,6 +395,14 @@ internal fun WorldInfoDialog(
         )
         return
     }
+    if (selectingEntries && world != null) {
+        WorldInfoBulkEntriesDialog(
+            world.entries, search, labels, saving, error,
+            close = { selectingEntries = false },
+            apply = { ids, enabled -> setEntriesEnabled(ids, enabled, attachedName) { selectingEntries = false } },
+        )
+        return
+    }
     if (removing && world != null) {
         ConfirmRemovalDialog(
             itemName = world.name,
@@ -482,7 +493,9 @@ internal fun WorldInfoDialog(
                         )
                     }
                 }
-                worldInfoEntries(world, search, { search = it }, labels, enabled = !saving) { id ->
+                worldInfoEntries(
+                    world, search, { search = it }, labels, enabled = !saving, manage = { selectingEntries = true },
+                ) { id ->
                     entryId = id
                     editing = true
                 }
@@ -517,17 +530,19 @@ internal fun LazyListScope.worldInfoEntries(
     changeSearch: (String) -> Unit,
     labels: WorldInfoLabels,
     enabled: Boolean,
+    manage: () -> Unit,
     edit: (String) -> Unit,
 ) {
     val entries = world?.entries.orEmpty()
     val query = search.trim()
-    val matching = entries.filter { (_, details) ->
-        details.title.contains(query, ignoreCase = true) || details.content.contains(query, ignoreCase = true) ||
-            details.keywords.any { it.contains(query, ignoreCase = true) } ||
-            details.rules.matching.secondaryKeywords.any { it.contains(query, ignoreCase = true) }
-    }
+    val matching = entries.filter { it.matchesWorldEntrySearch(query) }
     if (entries.size > 1 || search.isNotEmpty()) item {
         ConversationSearchField(search, changeSearch, labels.search, labels.clear)
+    }
+    if (entries.size > 1) item {
+        TextButton(onClick = manage, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(labels.bulk.manage)
+        }
     }
     if (world != null && matching.isEmpty()) item {
         Text(if (entries.isEmpty()) labels.empty else labels.noMatches)
@@ -1151,6 +1166,6 @@ private fun String.toWorldInfoKeywords(format: LoreKeyFormat = LoreKeyFormat.Lit
 private fun List<String>.exceedsKeywordLimit(initial: List<String>?): Boolean =
     this != initial && (size > WorldInfo.MAX_ENTRY_KEYWORDS || any { it.length > WorldInfo.MAX_ENTRY_TEXT })
 
-private fun WorldInfoEntry.displayTitle(): String = details.title.ifBlank {
+internal fun WorldInfoEntry.displayTitle(): String = details.title.ifBlank {
     details.keywords.firstOrNull { it.isNotBlank() } ?: details.content.lineSequence().firstOrNull { it.isNotBlank() } ?: id
 }

@@ -434,6 +434,11 @@
     <string name="world_info_remove_message">This removes the world info and its entries from the current conversation.</string>
     <string name="world_info_search">Search entries</string>
     <string name="world_info_no_matches">No entries match this search.</string>
+    <string name="world_info_manage_entries">Manage entries</string>
+    <string name="world_info_bulk_enable">Enable (%1$d)</string>
+    <string name="world_info_bulk_disable">Disable (%1$d)</string>
+    <string name="world_info_bulk_outside">%1$d selected outside these results</string>
+    <string name="world_info_bulk_cannot_enable">To enable these entries, add text and a keyword, or add text and set them to always active.</string>
     <string name="world_entry_add">Add entry</string>
     <string name="world_entry_edit">Edit entry</string>
     <string name="world_entry_title">Entry title (optional)</string>

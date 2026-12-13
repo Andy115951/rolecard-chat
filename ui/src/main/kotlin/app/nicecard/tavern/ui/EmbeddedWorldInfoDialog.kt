@@ -135,6 +135,7 @@ internal fun EmbeddedWorldInfoDialog(
 ) {
     var search by rememberSaveable { mutableStateOf("") }
     var selectedIndex by rememberSaveable { mutableStateOf(initialTrialEntry) }
+    var selectingEntries by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf(initialTrialEntry != null) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var trying by rememberSaveable { mutableStateOf(false) }
@@ -206,6 +207,21 @@ internal fun EmbeddedWorldInfoDialog(
         )
         return
     }
+    if (selectingEntries) {
+        val editable = remember(entries, embedded) {
+            entries.map { WorldInfoEntry(it.index.toString(), it.editableDetails().copy(title = it.displayTitle(embedded))) }
+        }
+        WorldInfoBulkEntriesDialog(
+            editable, search, labels, saving, controls.error,
+            close = { selectingEntries = false },
+            apply = { ids, enabled ->
+                controls.edit(EmbeddedLoreEdit.SetEntriesEnabled(ids.mapTo(mutableSetOf(), String::toInt), enabled)) {
+                    selectingEntries = false
+                }
+            },
+        )
+        return
+    }
     val dismiss = { if (selected != null) selectedIndex = null else back() }
     AlertDialog(
         onDismissRequest = { if (!saving) dismiss() },
@@ -242,6 +258,13 @@ internal fun EmbeddedWorldInfoDialog(
                     }
                     if (entries.size > 1 || search.isNotEmpty()) item {
                         ConversationSearchField(search, { search = it }, labels.search, labels.clear)
+                    }
+                    if (entries.size > 1) item {
+                        TextButton(
+                            onClick = { selectingEntries = true },
+                            enabled = !saving,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(labels.bulk.manage) }
                     }
                     if (matching.isEmpty()) item {
                         Text(if (entries.isEmpty()) labels.empty else labels.noMatches)
