@@ -9,6 +9,7 @@ import app.nicecard.tavern.MAX_MEMORY_SOURCE_LENGTH
 import app.nicecard.tavern.appendQuickPhrase
 import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.CardImportStatus
+import app.nicecard.tavern.SavedCharacterCards
 import app.nicecard.tavern.characterCardId
 import app.nicecard.tavern.conversationSearchCandidates
 import app.nicecard.tavern.CharacterDetails
@@ -1065,6 +1066,23 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun importReportsTheNewLibraryIdWhenAnEditedCardOccupiesTheOriginalSlot() = runBlocking<Unit> {
+        val cards = SavedCharacterCards(temporary.newFolder().toPath())
+        val original = CharacterCards.create("Iona", "Catalogues the fictional archive.", "Welcome.")
+        val originalId = characterCardId(original)
+        cards.save(original)
+        cards.edit(originalId, originalId, CharacterDetails("Iona revised", "Works in the fictional archive.", ""), null)
+
+        val result = cards.importCards(listOf(original, original)) { it }
+        val added = result.addedCardIds.single()
+        assertEquals(1, result.duplicates)
+        assertEquals(0, result.failed)
+        assertTrue(added != originalId)
+        assertArrayEquals(original, cards.read(added))
+        assertEquals("Iona revised", CharacterCards.read(cards.read(originalId)).name)
+    }
+
+    @Test
     fun importsMultipleCardsAndReportsDuplicatesAndFailuresIndependentlyOfChats() = runBlocking<Unit> {
         val folder = temporary.newFolder().toPath()
         val store = DesktopStorage(folder.resolve("chats"))
@@ -1084,7 +1102,10 @@ class DesktopTavernTest {
             withTimeout(5_000) { tavern.state.first { !it.busy } }
             requireNotNull(tavern.importLibraryCards(listOf(cardFile, invalid, duplicate, otherFile))).join()
             assertEquals(1, tavern.state.value.characterLibraryRevision)
-            assertEquals(CardImportStatus.Complete(2, 1, 1), tavern.state.value.cardImport)
+            assertEquals(
+                CardImportStatus.Complete(setOf(characterCardId(imported), characterCardId(otherCard)), 1, 1),
+                tavern.state.value.cardImport,
+            )
             val cards = tavern.listCharacters()
             assertEquals(setOf("Iona", "Atlas"), cards.map { it.name }.toSet())
             val saved = cards.single { it.name == "Iona" }
@@ -1097,7 +1118,7 @@ class DesktopTavernTest {
             assertTrue(store.list().isEmpty())
 
             requireNotNull(tavern.importLibraryCards(listOf(duplicate, invalid))).join()
-            assertEquals(CardImportStatus.Complete(0, 1, 1), tavern.state.value.cardImport)
+            assertEquals(CardImportStatus.Complete(emptySet(), 1, 1), tavern.state.value.cardImport)
             assertEquals(1, tavern.state.value.characterLibraryRevision)
             assertEquals(cards, tavern.listCharacters())
 

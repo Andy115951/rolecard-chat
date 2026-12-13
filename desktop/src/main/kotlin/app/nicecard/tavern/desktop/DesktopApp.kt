@@ -817,6 +817,9 @@ private fun TavernWindow(
                                 chatsWith = { tr("Chats with $it", "与${it}的会话") },
                                 noChats = tr("No chats use this card yet.", "还没有使用这张卡片的会话。"),
                                 importing = tr("Importing cards…", "正在导入卡片…"),
+                                addedCards = tr("Added character cards", "本次新增的角色卡"),
+                                viewAddedCards = tr("View added cards", "查看本次新增"),
+                                backToAllCards = tr("Back to all cards", "返回全部角色卡"),
                                 savedRoles = tr("Saved roles", "常用身份"),
                                 exportCard = tr("Export character card", "导出角色卡"),
                                 saveCard = tr("Save character to library", "保存角色到角色库"),
@@ -844,6 +847,7 @@ private fun TavernWindow(
                             enabled = interactive,
                             revision = state.characterLibraryRevision,
                             importing = state.cardImport == CardImportStatus.Importing,
+                            addedCardIds = state.lastAddedCharacterIds,
                             transferNotice = (state.cardImport as? CardImportStatus.Complete)?.let {
                                 tr(
                                     "Added ${it.added} · Duplicates ${it.duplicates} · Failed ${it.failed}",

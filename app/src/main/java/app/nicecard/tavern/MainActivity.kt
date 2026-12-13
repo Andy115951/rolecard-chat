@@ -2317,6 +2317,9 @@ private fun CharacterLibraryAction(
             chatsWith = { context.getString(R.string.character_chats_with, it) },
             noChats = stringResource(R.string.character_chats_empty),
             importing = stringResource(R.string.importing_library_cards),
+            addedCards = stringResource(R.string.added_library_cards),
+            viewAddedCards = stringResource(R.string.view_added_library_cards),
+            backToAllCards = stringResource(R.string.back_to_all_library_cards),
             savedRoles = stringResource(R.string.saved_roles),
             exportCard = stringResource(R.string.export_card),
             saveCard = stringResource(R.string.save_character),
@@ -2337,6 +2340,7 @@ private fun CharacterLibraryAction(
         enabled = !state.working,
         revision = state.characterLibraryRevision,
         importing = state.cardImport == CardImportStatus.Importing,
+        addedCardIds = state.lastAddedCharacterIds,
         transferNotice = (state.cardImport as? CardImportStatus.Complete)?.let {
             stringResource(R.string.library_card_import_result, it.added, it.duplicates, it.failed)
         } ?: state.notice?.takeIf {

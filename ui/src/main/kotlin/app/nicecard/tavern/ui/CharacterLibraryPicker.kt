@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -87,6 +89,9 @@ internal data class CharacterLibraryLabels(
     val chatsWith: (String) -> String,
     val noChats: String,
     val importing: String,
+    val addedCards: String,
+    val viewAddedCards: String,
+    val backToAllCards: String,
     val savedRoles: String,
     val exportCard: String,
     val saveCard: String,
@@ -113,6 +118,7 @@ internal fun <T : Any> CharacterLibraryPicker(
     enabled: Boolean,
     revision: Int,
     importing: Boolean,
+    addedCardIds: Set<String>,
     transferNotice: String?,
     transferError: String?,
     linkError: String?,
@@ -146,6 +152,11 @@ internal fun <T : Any> CharacterLibraryPicker(
 
     var search by rememberSaveable { mutableStateOf("") }
     var filters by rememberCharacterFilters()
+    var addedViewIds by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
+    var addedSearch by rememberSaveable { mutableStateOf("") }
+    var addedFilters by rememberCharacterFilters()
+    val libraryScroll = rememberLazyListState()
+    val addedScroll = key(addedViewIds) { rememberLazyListState() }
     var importMenuOpen by remember { mutableStateOf(false) }
     var linkingCard by remember { mutableStateOf(false) }
     if (linkingCard) {
@@ -311,26 +322,39 @@ internal fun <T : Any> CharacterLibraryPicker(
         return
     }
 
+    val shownAddedIds = remember(addedViewIds) { addedViewIds?.toSet() }
+    val showingAdded = shownAddedIds != null
+    val displayedCards = remember(result, shownAddedIds) {
+        if (shownAddedIds == null) result else result?.map { cards ->
+            cards.filter { it.saved && it.id in shownAddedIds }
+        }
+    }
+    val hasAddedCards = remember(result, addedCardIds) {
+        result?.getOrNull()?.any { it.saved && it.id in addedCardIds } == true
+    }
+    val dismissLibrary = { if (showingAdded) addedViewIds = null else close() }
     AlertDialog(
-        onDismissRequest = { if (!removing) close() },
+        onDismissRequest = { if (!removing) dismissLibrary() },
         modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(0.92f),
         properties = DialogProperties(usePlatformDefaultWidth = false),
-        title = { Text(labels.title) },
+        title = { Text(if (showingAdded) labels.addedCards else labels.title) },
         text = {
+            val focus = LocalFocusManager.current
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 CharacterCardList(
-                    result = result,
-                    labels = labels.list,
-                    search = search,
-                    onSearch = { search = it },
-                    filters = filters,
-                    onFilters = { filters = it },
+                    result = displayedCards,
+                    labels = if (showingAdded) labels.list.copy(empty = labels.list.noMatches) else labels.list,
+                    search = if (showingAdded) addedSearch else search,
+                    onSearch = { if (showingAdded) addedSearch = it else search = it },
+                    filters = if (showingAdded) addedFilters else filters,
+                    onFilters = { if (showingAdded) addedFilters = it else filters = it },
                     enabled = enabled && !removing,
                     loadPortrait = loadPortrait,
                     sourceLabel = sourceLabel,
                     choose = { character -> close(); select(character) },
+                    listState = if (showingAdded) addedScroll else libraryScroll,
                     modifier = Modifier.weight(1f, fill = false),
-                    header = {
+                    header = if (showingAdded) null else ({
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 TextButton(
@@ -373,7 +397,7 @@ internal fun <T : Any> CharacterLibraryPicker(
                                 Text(labels.importing, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                             }
                         }
-                    },
+                    }),
                 ) { character ->
                     CharacterFileMenu(
                         title = labels.cardActions(character.name),
@@ -407,17 +431,27 @@ internal fun <T : Any> CharacterLibraryPicker(
                     )
                 }
                 val error = if (removalFailed) labels.list.error else transferError
-                val feedback = error ?: transferNotice
+                val feedback = error ?: transferNotice.takeUnless { showingAdded }
                 if (feedback != null) Text(
                     feedback,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (!showingAdded && hasAddedCards) TextButton(
+                    onClick = {
+                        focus.clearFocus()
+                        addedSearch = ""
+                        addedFilters = CharacterFilters()
+                        addedViewIds = ArrayList(addedCardIds)
+                    },
+                    enabled = enabled && !removing,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(labels.viewAddedCards) }
             }
         },
         confirmButton = {
-            TextButton(onClick = close, enabled = !removing, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(labels.close)
+            TextButton(onClick = dismissLibrary, enabled = !removing, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(if (showingAdded) labels.backToAllCards else labels.close)
             }
         },
     )
@@ -467,6 +501,7 @@ internal fun <T : Any> CharacterCardList(
     modifier: Modifier = Modifier,
     header: (@Composable () -> Unit)? = null,
     selectedContentIds: Set<String>? = null,
+    listState: LazyListState = rememberLazyListState(),
     actions: (@Composable (LibraryCharacter<T>) -> Unit)? = null,
 ) {
     val loaded = result?.getOrNull()
@@ -497,7 +532,7 @@ internal fun <T : Any> CharacterCardList(
         )
     }
     val listHeight = if (additionalItems == null && header == null) 256.dp else 336.dp
-    LazyColumn(modifier.fillMaxWidth().heightIn(max = listHeight)) {
+    LazyColumn(modifier.fillMaxWidth().heightIn(max = listHeight), state = listState) {
         if (header != null) item { header() }
         if (showSearch || showFilterButton) item {
             Column(Modifier.padding(bottom = 8.dp)) {

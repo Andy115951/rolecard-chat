@@ -19,6 +19,9 @@
     <string name="error_paste_card">请先复制角色卡 JSON，再试一次。</string>
     <string name="importing_library_cards">正在导入卡片…</string>
     <string name="library_card_import_result">新增 %1$d 张 · 重复 %2$d 张 · 失败 %3$d 张</string>
+    <string name="added_library_cards">本次新增的角色卡</string>
+    <string name="view_added_library_cards">查看本次新增</string>
+    <string name="back_to_all_library_cards">返回全部角色卡</string>
     <string name="library_card_actions">%1$s 的卡片操作</string>
     <string name="error_import_library_card">无法导入此角色卡。请选择 PNG、JSON 或 CHARX 角色卡。</string>
     <string name="error_export_library_card">无法导出此角色卡。</string>

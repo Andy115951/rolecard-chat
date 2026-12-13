@@ -263,6 +263,7 @@ internal data class DesktopState(
     val fileNotice: String? = null,
     val characterLibraryRevision: Int = 0,
     val cardImport: CardImportStatus? = null,
+    val lastAddedCharacterIds: Set<String> = emptySet(),
     val hasSavedCharacters: Boolean = false,
     val hasSavedOpeningTemplates: Boolean = false,
     val hasSavedGenerationPresets: Boolean = false,
@@ -1041,6 +1042,7 @@ internal class DesktopTavern(
                     characterLibraryRevision = it.characterLibraryRevision + if (result.added > 0) 1 else 0,
                     hasSavedCharacters = it.hasSavedCharacters || result.added > 0 || result.duplicates > 0,
                     cardImport = result,
+                    lastAddedCharacterIds = result.addedCardIds,
                 )
             }
         }

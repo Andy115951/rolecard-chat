@@ -32,7 +32,9 @@ data class SavedCharacterEditor(val card: CharacterCard, val contentId: String)
 
 sealed interface CardImportStatus {
     data object Importing : CardImportStatus
-    data class Complete(val added: Int, val duplicates: Int, val failed: Int) : CardImportStatus
+    data class Complete(val addedCardIds: Set<String>, val duplicates: Int, val failed: Int) : CardImportStatus {
+        val added: Int get() = addedCardIds.size
+    }
 }
 
 class SavedCharacterCards(
@@ -47,32 +49,37 @@ class SavedCharacterCards(
         saveIfNew(bytes) { containsContent(it, contentIndex()) }
     }
 
-    private fun saveIfNew(bytes: ByteArray, exists: (String) -> Boolean): String? {
+    private fun saveIfNew(bytes: ByteArray, exists: (String) -> Boolean): StoredCard? {
         CharacterCards.read(bytes)
         val contentId = characterCardId(bytes)
         if (exists(contentId)) return null
-        writeNew(bytes, contentId)
-        return contentId
+        return StoredCard(writeNew(bytes, contentId), bytes, contentId)
     }
 
     suspend fun <T> importCards(sources: List<T>, readCard: (T) -> ByteArray): CardImportStatus.Complete {
         val context = currentCoroutineContext()
         return synchronized(this) {
             val existing = contentIndex()
-            val added = mutableSetOf<String>()
+            val addedContent = mutableSetOf<String>()
+            val addedCardIds = linkedSetOf<String>()
             var duplicates = 0
             var failed = 0
             for (source in sources) {
                 context.ensureActive()
                 try {
-                    val id = saveIfNew(readCard(source)) { it in added || containsContent(it, existing) }
-                    if (id == null) duplicates++ else added.add(id)
+                    val saved = saveIfNew(readCard(source)) { it in addedContent || containsContent(it, existing) }
+                    if (saved == null) {
+                        duplicates++
+                    } else {
+                        addedContent.add(saved.contentId)
+                        addedCardIds.add(saved.file.fileName.toString().removeSuffix(".card"))
+                    }
                 } catch (failure: Exception) {
                     if (failure is CancellationException) throw failure
                     failed++
                 }
             }
-            CardImportStatus.Complete(added.size, duplicates, failed)
+            CardImportStatus.Complete(addedCardIds, duplicates, failed)
         }
     }
 

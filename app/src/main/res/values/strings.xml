@@ -19,6 +19,9 @@
     <string name="error_paste_card">Copy character card JSON, then try again.</string>
     <string name="importing_library_cards">Importing cards…</string>
     <string name="library_card_import_result">Added %1$d · Duplicates %2$d · Failed %3$d</string>
+    <string name="added_library_cards">Added character cards</string>
+    <string name="view_added_library_cards">View added cards</string>
+    <string name="back_to_all_library_cards">Back to all cards</string>
     <string name="library_card_actions">Card actions for %1$s</string>
     <string name="error_import_library_card">Couldn’t import this card. Choose a PNG, JSON, or CHARX card.</string>
     <string name="error_export_library_card">Couldn’t export this character card.</string>
