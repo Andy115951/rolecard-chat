@@ -30,6 +30,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.heading
@@ -102,6 +103,7 @@ internal fun <Chat> ChatRequestPreviewDialog(
     close: () -> Unit,
     submit: ((ChatPreviewAction, RequestPreviewSource<Chat>) -> Unit)?,
     draftEditor: RequestDraftEditor,
+    modelPicker: @Composable () -> Unit,
     adjustHistory: () -> Unit,
     manageContext: (() -> Unit)?,
     openWorldInfo: ((String?) -> Unit)?,
@@ -179,12 +181,15 @@ internal fun <Chat> ChatRequestPreviewDialog(
                 ) {
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            PreviewActionPicker(actions, selected, labels.action) { selection = it }
-                            if (selected == ChatPreviewAction.Send && draftEditor.enabled) {
-                                TextButton(
-                                    onClick = { editingDraft = true },
-                                    modifier = Modifier.heightIn(min = 48.dp),
-                                ) { Text(draftEditor.labels.title) }
+                            modelPicker()
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                PreviewActionPicker(actions, selected, labels.action) { selection = it }
+                                if (selected == ChatPreviewAction.Send && draftEditor.enabled) {
+                                    TextButton(
+                                        onClick = { editingDraft = true },
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                    ) { Text(draftEditor.labels.title) }
+                                }
                             }
                             if (keepsDraft) Text(
                                 labels.keepsDraft,
@@ -375,7 +380,9 @@ private fun PreviewActionPicker(
     select: (ChatPreviewAction) -> Unit,
 ) {
     if (actions.size == 1) {
-        Text(label(selected), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
+            Text(label(selected), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         return
     }
     var open by remember { mutableStateOf(false) }

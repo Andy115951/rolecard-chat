@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -244,6 +245,12 @@ internal data class ChatModelLabels(
     val unavailable: String,
 )
 
+internal data class ChatModelPreviewLabels(
+    val heading: String,
+    val unconfigured: String,
+    val error: String?,
+)
+
 internal val CompactChatHeight = 480.dp
 
 internal data class ChatHeaderBranchPicker(val label: String, val enabled: Boolean, val open: () -> Unit)
@@ -300,24 +307,48 @@ internal fun ChatModelPicker(
     enabled: Boolean,
     connectionName: @Composable (ModelConnection) -> String,
     select: (ConnectionId?) -> Unit,
-    openSettings: () -> Unit,
-    openChatSettings: () -> Unit,
+    openSettings: (() -> Unit)? = null,
+    openChatSettings: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    preview: ChatModelPreviewLabels? = null,
 ) {
-    val canChoose = profiles.entries.isNotEmpty() || modelOverride != null
+    val canChoose = profiles.entries.isNotEmpty() || modelOverride != null && openSettings != null
     val connection = profiles.forChat(modelOverride)
-    val label = connection?.model ?: if (modelOverride == null) labels.settings else labels.unavailable
+    val label = connection?.model ?: if (modelOverride != null) labels.unavailable
+    else preview?.unconfigured ?: labels.settings
     var open by rememberSaveable { mutableStateOf(false) }
 
     Box(modifier) {
-        TextButton(
-            onClick = { if (canChoose) open = true else openSettings() },
-            enabled = enabled,
-            modifier = Modifier.heightIn(min = 48.dp),
-            contentPadding = PaddingValues(0.dp),
-        ) {
-            Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            if (canChoose) ExposedDropdownMenuDefaults.TrailingIcon(expanded = open)
+        Column {
+            if (preview != null) Text(
+                preview.heading, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall,
+            )
+            if (canChoose || openSettings != null) TextButton(
+                onClick = { if (canChoose) open = true else openSettings?.invoke() },
+                enabled = enabled,
+                modifier = Modifier.heightIn(min = 48.dp),
+                contentPadding = PaddingValues(0.dp),
+            ) {
+                Text(
+                    label, maxLines = if (preview == null) 1 else 3, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (canChoose) ExposedDropdownMenuDefaults.TrailingIcon(expanded = open)
+            } else Text(label, style = MaterialTheme.typography.bodyMedium)
+            if (preview != null) {
+                connection?.let { profile ->
+                    Text(
+                        connectionName(profile), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                preview.error?.let {
+                    Text(
+                        it, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
         }
         SavedModelMenu(
             open, profiles.entries, enabled, searchLabels, connectionName,
@@ -330,18 +361,20 @@ internal fun ChatModelPicker(
                     ModelMenuText(labels.followDefault, profiles.active?.model)
                 }
             },
-            settings = {
-                DropdownMenuItem(
-                    text = { Text(labels.settingsForChat) },
-                    enabled = enabled,
-                    onClick = { open = false; openChatSettings() },
-                )
-                DropdownMenuItem(
-                    text = { Text(labels.settings) },
-                    enabled = enabled,
-                    onClick = { open = false; openSettings() },
-                )
-            },
+            settings = if (openSettings != null || openChatSettings != null) {
+                {
+                    if (openChatSettings != null) DropdownMenuItem(
+                        text = { Text(labels.settingsForChat) },
+                        enabled = enabled,
+                        onClick = { open = false; openChatSettings() },
+                    )
+                    if (openSettings != null) DropdownMenuItem(
+                        text = { Text(labels.settings) },
+                        enabled = enabled,
+                        onClick = { open = false; openSettings() },
+                    )
+                }
+            } else null,
         )
     }
 }

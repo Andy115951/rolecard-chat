@@ -262,6 +262,7 @@ import app.nicecard.tavern.ui.conversationMessageMatches
 import app.nicecard.tavern.ui.ChatMessageSearchLabels
 import app.nicecard.tavern.ui.ChatModelLabels
 import app.nicecard.tavern.ui.ChatModelPicker
+import app.nicecard.tavern.ui.ChatModelPreviewLabels
 import app.nicecard.tavern.ui.ModelRecoveryDialog
 import app.nicecard.tavern.ui.DefaultModelPicker
 import app.nicecard.tavern.ui.ConnectionFormFields
@@ -2451,13 +2452,7 @@ private fun ColumnScope.ChatPane(
                 ChatModelPicker(
                     profiles = state.profiles,
                     modelOverride = state.modelOverride,
-                    labels = ChatModelLabels(
-                        settings = tr("Model connection", "模型连接"),
-                        settingsForChat = tr("Model connection for this chat", "此会话的模型连接"),
-                        followDefault = tr("Use default model", "跟随默认模型"),
-                        current = tr("Current", "当前使用"),
-                        unavailable = tr("Model unavailable", "模型不可用"),
-                    ),
+                    labels = chatModelLabels(),
                     searchLabels = savedModelSearchLabels(),
                     enabled = interactive,
                     connectionName = { connectionName(it) },
@@ -3569,6 +3564,22 @@ private fun ColumnScope.ChatPane(
             enabled = interactive,
             save = tavern::draft,
         ),
+        modelPicker = {
+            ChatModelPicker(
+                profiles = state.profiles,
+                modelOverride = state.modelOverride,
+                labels = chatModelLabels(),
+                searchLabels = savedModelSearchLabels(),
+                enabled = interactive && state.modelRecovery == null,
+                connectionName = { connectionName(it) },
+                select = tavern::selectChatModel,
+                preview = ChatModelPreviewLabels(
+                    heading = tr("Model for this chat", "此会话使用的模型"),
+                    unconfigured = tr("No model selected", "尚未选择模型"),
+                    error = state.feedback?.takeIf { it == chatModelSaveError() },
+                ),
+            )
+        },
         adjustHistory = { generationHistoryFirst = true },
         manageContext = if (turns.isEmpty()) null else ({ managingMessageContext = true }),
         openWorldInfo = (if (interactive) ::openWorldInfo else null),
@@ -4778,6 +4789,14 @@ private fun openingRoleLabel(role: UserRole) = tr("My role · ${role.displayName
 private fun messageLengthWarning() = tr(
     "A message can be up to $MAX_CHAT_DRAFT_LENGTH characters. Shorten it or send it in parts.",
     "每条消息最多 ${MAX_CHAT_DRAFT_LENGTH} 个字符，请缩短或分几条发送。",
+)
+
+private fun chatModelLabels() = ChatModelLabels(
+    settings = tr("Model connection", "模型连接"),
+    settingsForChat = tr("Model connection for this chat", "此会话的模型连接"),
+    followDefault = tr("Use default model", "跟随默认模型"),
+    current = tr("Current", "当前使用"),
+    unavailable = tr("Model unavailable", "模型不可用"),
 )
 
 private fun savedModelSearchLabels() = SavedModelSearchLabels(

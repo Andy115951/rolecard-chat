@@ -221,6 +221,7 @@ import app.nicecard.tavern.ui.ChatMessageSearchLabels
 import app.nicecard.tavern.ui.CharacterOpenings
 import app.nicecard.tavern.ui.ChatModelLabels
 import app.nicecard.tavern.ui.ChatModelPicker
+import app.nicecard.tavern.ui.ChatModelPreviewLabels
 import app.nicecard.tavern.ui.ModelRecoveryDialog
 import app.nicecard.tavern.ui.DefaultModelPicker
 import app.nicecard.tavern.ui.ConnectionFormFields
@@ -2405,13 +2406,7 @@ private fun ConversationHeader(
                 ChatModelPicker(
                     profiles = state.profiles,
                     modelOverride = state.modelOverride,
-                    labels = ChatModelLabels(
-                        settings = stringResource(R.string.model_settings),
-                        settingsForChat = stringResource(R.string.chat_connection_settings),
-                        followDefault = stringResource(R.string.follow_default_model),
-                        current = stringResource(R.string.active_connection),
-                        unavailable = stringResource(R.string.chat_model_unavailable),
-                    ),
+                    labels = chatModelLabels(),
                     searchLabels = savedModelSearchLabels(),
                     enabled = interactive,
                     connectionName = { connectionName(it) },
@@ -3874,6 +3869,22 @@ private fun ConversationScreen(
             viewport = draftEditorViewport,
             properties = draftEditorProperties,
         ),
+        modelPicker = {
+            ChatModelPicker(
+                profiles = state.profiles,
+                modelOverride = state.modelOverride,
+                labels = chatModelLabels(),
+                searchLabels = savedModelSearchLabels(),
+                enabled = interactive && state.modelRecovery == null,
+                connectionName = { connectionName(it) },
+                select = tavern::selectChatModel,
+                preview = ChatModelPreviewLabels(
+                    heading = stringResource(R.string.request_preview_model),
+                    unconfigured = stringResource(R.string.request_preview_no_model),
+                    error = state.error?.takeIf { it == R.string.error_chat_model_save }?.let { stringResource(it) },
+                ),
+            )
+        },
         adjustHistory = { generationHistoryFirst = true },
         manageContext = if (turns.isEmpty()) null else ({ managingMessageContext = true }),
         openWorldInfo = (if (interactive) ::openWorldInfo else null),
@@ -4363,6 +4374,15 @@ private fun ConversationScreen(
         )
     }
 }
+
+@Composable
+private fun chatModelLabels() = ChatModelLabels(
+    settings = stringResource(R.string.model_settings),
+    settingsForChat = stringResource(R.string.chat_connection_settings),
+    followDefault = stringResource(R.string.follow_default_model),
+    current = stringResource(R.string.active_connection),
+    unavailable = stringResource(R.string.chat_model_unavailable),
+)
 
 @Composable
 private fun savedModelSearchLabels() = SavedModelSearchLabels(
