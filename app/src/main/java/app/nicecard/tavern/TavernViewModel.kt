@@ -626,6 +626,11 @@ internal class TavernViewModel(private val app: Application, savedState: SavedSt
     fun attachWorldBook(book: SavedWorldBook, onSaved: () -> Unit) =
         changeAdditionalWorldBooks(onSaved) { it.withAdditionalWorldBook(book.open()) }
 
+    fun attachWorldBooks(books: List<SavedWorldBook>, onSaved: () -> Unit) {
+        val primary = ui.value.active?.worldInfo
+        changeAdditionalWorldBooks(onSaved) { it.withNewSavedWorldBooks(primary, books) }
+    }
+
     fun detachWorldBook(name: String, onSaved: () -> Unit = {}) = changeAdditionalWorldBooks(onSaved) { books ->
         books.filterNot { it.name == name }
     }

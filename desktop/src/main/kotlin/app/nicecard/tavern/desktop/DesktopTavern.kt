@@ -117,6 +117,7 @@ import app.nicecard.tavern.withOpeningSettings
 import app.nicecard.tavern.freeChatSetup
 import app.nicecard.tavern.editAdditionalWorldBook
 import app.nicecard.tavern.withAdditionalWorldBook
+import app.nicecard.tavern.withNewSavedWorldBooks
 import app.nicecard.tavern.withSavedReplyCharacter
 import app.nicecard.tavern.withoutSavedReplyCharacter
 import app.nicecard.tavern.cleanConversationTitle
@@ -784,6 +785,11 @@ internal class DesktopTavern(
 
     fun attachWorldBook(book: SavedWorldBook, onSaved: () -> Unit) =
         changeAdditionalWorldBooks(onSaved) { it.withAdditionalWorldBook(book.open()) }
+
+    fun attachWorldBooks(books: List<SavedWorldBook>, onSaved: () -> Unit) {
+        val primary = state.value.active?.backup?.worldInfo
+        changeAdditionalWorldBooks(onSaved) { it.withNewSavedWorldBooks(primary, books) }
+    }
 
     fun detachWorldBook(name: String, onSaved: () -> Unit = {}) = changeAdditionalWorldBooks(onSaved) { books ->
         books.filterNot { it.name == name }

@@ -238,6 +238,9 @@
     <string name="saved_world_book_remove_entry_message">This entry will be removed from the saved book.</string>
     <string name="saved_world_book_save_hint">Save a copy for use in other chats.</string>
     <string name="world_book_attach">Add as another book</string>
+    <string name="world_book_batch_attach">Add several books</string>
+    <string name="world_book_batch_attach_action">Add selected (%1$d)</string>
+    <string name="world_book_batch_attach_capacity">%1$d selected · %2$d more allowed</string>
     <string name="world_book_refresh_attachment">Update this chat’s copy</string>
     <string name="world_book_confirm_refresh_attachment">Replace this chat’s copy?</string>
     <string name="world_book_refresh_attachment_message">The saved book will replace this chat’s copy, including any edits made here.</string>

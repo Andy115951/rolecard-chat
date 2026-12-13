@@ -38,6 +38,14 @@ data class WorldBookImportResult(
     val books: List<SavedWorldBook>,
 )
 
+fun List<WorldInfo>.withNewSavedWorldBooks(primary: WorldInfo?, selected: List<SavedWorldBook>): List<WorldInfo> {
+    require(selected.isNotEmpty() && selected.size <= MAX_ADDITIONAL_WORLD_BOOKS - size)
+    val existingNames = mapTo(TreeSet(String.CASE_INSENSITIVE_ORDER), WorldInfo::name)
+    primary?.let { existingNames.add(it.name) }
+    require(selected.all { existingNames.add(it.name) })
+    return this + selected.map(SavedWorldBook::open)
+}
+
 private fun SavedWorldBook.toJson() = JSONObject().put("name", name).put("document", document).apply {
     if (defaultForNewChats) put("defaultForNewChats", true)
 }

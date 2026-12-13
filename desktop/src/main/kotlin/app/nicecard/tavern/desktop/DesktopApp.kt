@@ -3977,6 +3977,7 @@ private fun ColumnScope.ChatPane(
             setDefault = { book, done -> tavern.setDefaultWorldBook(book, done) },
             apply = tavern::applyWorldBook,
             attach = tavern::attachWorldBook,
+            attachMultiple = tavern::attachWorldBooks,
             error = state.feedback?.takeIf { it == savedWorldBooksError() || it == worldInfoMergeError() },
         ),
         attachedBooks = active.backup.additionalWorldBooks,
@@ -5305,6 +5306,9 @@ private fun worldInfoLabels() = WorldInfoLabels(
         apply = tr("Use in this chat", "用于此会话"),
         startChat = tr("Start chat with this book", "用这本世界书开聊"),
         attach = tr("Add as another book", "作为另一本添加"),
+        batchAttach = tr("Add several books", "批量附加世界书"),
+        batchAttachAction = { count -> tr("Add selected ($count)", "添加所选（$count）") },
+        batchAttachCapacity = { count, slots -> tr("$count selected · $slots more allowed", "已选 $count 本 · 还可选 $slots 本") },
         refreshAttachment = tr("Update this chat’s copy", "更新此会话的副本"),
         confirmRefreshAttachment = tr("Replace this chat’s copy?", "替换此会话的副本？"),
         refreshAttachmentMessage = tr(

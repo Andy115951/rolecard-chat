@@ -236,6 +236,9 @@
     <string name="saved_world_book_remove_entry_message">此条目将从已保存的世界书中移除。</string>
     <string name="saved_world_book_save_hint">保存一份副本，供其他会话使用。</string>
     <string name="world_book_attach">作为另一本添加</string>
+    <string name="world_book_batch_attach">批量附加世界书</string>
+    <string name="world_book_batch_attach_action">添加所选（%1$d）</string>
+    <string name="world_book_batch_attach_capacity">已选 %1$d 本 · 还可选 %2$d 本</string>
     <string name="world_book_refresh_attachment">更新此会话的副本</string>
     <string name="world_book_confirm_refresh_attachment">替换此会话的副本？</string>
     <string name="world_book_refresh_attachment_message">已保存的世界书会替换此会话的副本及对它的修改。</string>

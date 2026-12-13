@@ -4332,6 +4332,7 @@ private fun ConversationScreen(
             setDefault = { book, done -> tavern.setDefaultWorldBook(book, done) },
             apply = tavern::applyWorldBook,
             attach = tavern::attachWorldBook,
+            attachMultiple = tavern::attachWorldBooks,
             error = state.error?.takeIf { it == R.string.error_saved_world_books || it == R.string.error_world_info_merge }
                 ?.let { stringResource(it) },
         ),
@@ -4940,6 +4941,9 @@ private fun worldInfoLabels(): WorldInfoLabels {
             apply = stringResource(R.string.saved_world_book_apply),
             startChat = stringResource(R.string.saved_world_book_start_chat),
             attach = stringResource(R.string.world_book_attach),
+            batchAttach = stringResource(R.string.world_book_batch_attach),
+            batchAttachAction = { count -> stringResource(R.string.world_book_batch_attach_action, count) },
+            batchAttachCapacity = { count, slots -> stringResource(R.string.world_book_batch_attach_capacity, count, slots) },
             refreshAttachment = stringResource(R.string.world_book_refresh_attachment),
             confirmRefreshAttachment = stringResource(R.string.world_book_confirm_refresh_attachment),
             refreshAttachmentMessage = stringResource(R.string.world_book_refresh_attachment_message),

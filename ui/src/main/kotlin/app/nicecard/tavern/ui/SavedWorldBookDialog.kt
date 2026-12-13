@@ -3,15 +3,19 @@ package app.nicecard.tavern.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,6 +48,7 @@ import app.nicecard.tavern.SavedWorldBook
 import app.nicecard.tavern.WorldInfo
 import app.nicecard.tavern.cleanConversationTitle
 import kotlinx.coroutines.CancellationException
+import java.util.TreeSet
 
 internal data class WorldBookImportLabels(
     val imported: @Composable (String) -> String,
@@ -96,6 +102,9 @@ internal data class SavedWorldBookLabels(
     val apply: String,
     val startChat: String,
     val attach: String,
+    val batchAttach: String,
+    val batchAttachAction: @Composable (Int) -> String,
+    val batchAttachCapacity: @Composable (Int, Int) -> String,
     val refreshAttachment: String,
     val confirmRefreshAttachment: String,
     val refreshAttachmentMessage: String,
@@ -120,6 +129,7 @@ internal data class SavedWorldBookControls(
     val save: ((String, SavedWorldBook?, () -> Unit) -> Unit)? = null,
     val apply: ((SavedWorldBook, Boolean, () -> Unit) -> Unit)? = null,
     val attach: ((SavedWorldBook, () -> Unit) -> Unit)? = null,
+    val attachMultiple: ((List<SavedWorldBook>, () -> Unit) -> Unit)? = null,
     val startChat: ((SavedWorldBook, () -> Unit) -> Unit)? = null,
     val importPicker: (@Composable ((WorldBookImportResult) -> Unit) -> (() -> Unit))? = null,
 )
@@ -139,6 +149,7 @@ internal fun SavedWorldBookDialog(
     var revision by rememberSaveable { mutableIntStateOf(0) }
     var search by rememberSaveable { mutableStateOf("") }
     var selectedName by rememberSaveable { mutableStateOf<String?>(null) }
+    var choosingMultiple by rememberSaveable { mutableStateOf(false) }
     var naming by rememberSaveable { mutableStateOf(false) }
     var editingBook by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf("") }
@@ -164,6 +175,25 @@ internal fun SavedWorldBookDialog(
     }
     val books = result?.getOrNull()
     val selected = books?.firstOrNull { it.name == selectedName }
+    val slots = (MAX_ADDITIONAL_WORLD_BOOKS - attachedNames.size).coerceAtLeast(0)
+    val attachable = remember(books, world?.name, attachedNames) {
+        val usedNames = TreeSet(String.CASE_INSENSITIVE_ORDER)
+        world?.let { usedNames.add(it.name) }
+        usedNames.addAll(attachedNames)
+        books.orEmpty().filter { it.name !in usedNames }
+    }
+    if (choosingMultiple && controls.attachMultiple != null && books != null) {
+        AttachSavedWorldBooksDialog(
+            books = attachable,
+            slots = slots,
+            labels = labels,
+            busy = busy,
+            error = controls.error,
+            close = { choosingMultiple = false },
+            attach = { controls.attachMultiple(it, done) },
+        )
+        return
+    }
     if (editingBook && selected != null) {
         SavedWorldBookEditor(
             selected, labels, busy, controls,
@@ -269,6 +299,13 @@ internal fun SavedWorldBookDialog(
                         Modifier.fillMaxWidth().heightIn(max = 340.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
+                        if (controls.attachMultiple != null && attachable.size > 1 && slots > 1) item {
+                            TextButton(
+                                onClick = { choosingMultiple = true },
+                                enabled = !busy,
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) { Text(text.batchAttach) }
+                        }
                         if (books.isNotEmpty() || search.isNotEmpty()) item {
                             ConversationSearchField(search, { search = it }, text.search, labels.clear)
                         }
@@ -350,6 +387,76 @@ internal fun SavedWorldBookDialog(
             TextButton(onClick = dismiss, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(if (namingBook || selected != null) labels.entry.cancel else closeLabel)
             }
+        },
+    )
+}
+
+@Composable
+private fun AttachSavedWorldBooksDialog(
+    books: List<SavedWorldBook>,
+    slots: Int,
+    labels: WorldInfoLabels,
+    busy: Boolean,
+    error: String?,
+    close: () -> Unit,
+    attach: (List<SavedWorldBook>) -> Unit,
+) {
+    val text = labels.savedBooks
+    var search by rememberSaveable { mutableStateOf("") }
+    var names by rememberSaveable { mutableStateOf(emptyArray<String>()) }
+    val booksByName = remember(books) { books.associateBy(SavedWorldBook::name) }
+    val term = search.trim()
+    val matches = remember(books, term) { books.filter { it.name.contains(term, ignoreCase = true) } }
+    AlertDialog(
+        onDismissRequest = { if (!busy) close() },
+        modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        title = { Text(text.batchAttach) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ConversationSearchField(search, { search = it }, text.search, labels.clear, enabled = !busy)
+                Text(
+                    text.batchAttachCapacity(names.size, (slots - names.size).coerceAtLeast(0)),
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (matches.isEmpty()) Text(text.noMatches, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
+                    items(matches, key = SavedWorldBook::name) { book ->
+                        val checked = book.name in names
+                        val enabled = !busy && (checked || names.size < slots)
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
+                                value = checked,
+                                enabled = enabled,
+                                role = Role.Checkbox,
+                                onValueChange = { selected ->
+                                    names = if (selected) names + book.name else names.filterNot { it == book.name }.toTypedArray()
+                                },
+                            ),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = checked, enabled = enabled, onCheckedChange = null)
+                            Text(book.name, Modifier.padding(vertical = 8.dp))
+                        }
+                    }
+                }
+                error?.let {
+                    Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { attach(names.map(booksByName::getValue)) },
+                enabled = !busy && names.isNotEmpty() && names.size <= slots && names.all(booksByName::containsKey),
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(text.batchAttachAction(names.size)) }
+        },
+        dismissButton = {
+            TextButton(onClick = close, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.source.back) }
         },
     )
 }
