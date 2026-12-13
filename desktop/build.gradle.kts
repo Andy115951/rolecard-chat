@@ -34,6 +34,8 @@ compose.desktop {
             packageVersion = "1.0.$niceCardBuild"
             macOS {
                 bundleID = "app.nicecard.tavern"
+                // The same mark as the Android launcher and website.
+                iconFile.set(project.file("icons/rolecard-tavern.icns"))
             }
         }
     }

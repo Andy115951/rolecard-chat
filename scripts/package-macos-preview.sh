@@ -49,6 +49,11 @@ plist="$app/Contents/Info.plist"
 test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = app.nicecard.tavern
 test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" = "$version"
 codesign --verify --deep --strict "$app"
+bundle_icon=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$plist")
+if ! cmp -s "$project_dir/desktop/icons/rolecard-tavern.icns" "$app/Contents/Resources/$bundle_icon"; then
+    printf 'The packaged application is missing the RoleCard Tavern icon.\n' >&2
+    exit 1
+fi
 test "$(lipo -archs "$app/Contents/MacOS/$app_name")" = arm64
 test "$(lipo -archs "$app/Contents/runtime/Contents/Home/lib/server/libjvm.dylib")" = arm64
 
