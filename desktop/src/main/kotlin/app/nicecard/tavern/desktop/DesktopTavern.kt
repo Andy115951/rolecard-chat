@@ -242,6 +242,7 @@ internal data class DesktopState(
     val pending: PendingReply? = null,
     val modelRecovery: PendingReply? = null,
     val archiveMove: ChatArchiveMove<UUID>? = null,
+    val messageBranchNotice: UUID? = null,
     val nextReplyCharacter: NextReplyCharacter<UUID>? = null,
     val replyingSpeaker: String? = null,
     val replyChat: DesktopSession? = null,
@@ -2921,7 +2922,13 @@ internal class DesktopTavern(
         val message = session.backup.turns.getOrNull(index) ?: return
         if (reply != null && (message.role != "assistant" || reply !in session.backup.alternatives[index].orEmpty())) return
         val prefix = prefixBackup(session, index)
-        createBranch(session, if (reply != null) prefix.withReplyVersion(reply) else prefix)
+        createBranch(session, if (reply != null) prefix.withReplyVersion(reply) else prefix) {
+            state.update { it.copy(messageBranchNotice = it.active?.summary?.id) }
+        }
+    }
+
+    fun dismissMessageBranchNotice(id: UUID) = state.update {
+        if (it.messageBranchNotice == id) it.copy(messageBranchNotice = null) else it
     }
 
     private fun prefixBackup(session: DesktopSession, index: Int): ChatBackup {

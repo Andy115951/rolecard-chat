@@ -155,6 +155,7 @@ import app.nicecard.tavern.ui.DraftEditorLabels
 import app.nicecard.tavern.ui.SpeakerMentionControls
 import app.nicecard.tavern.ui.ChatImagePreview
 import app.nicecard.tavern.ui.MessageImagePreviews
+import app.nicecard.tavern.ui.MessageBranchSnackbar
 import app.nicecard.tavern.ui.ChatImageViewer
 import app.nicecard.tavern.ui.ChatImageViewerLabels
 import app.nicecard.tavern.ui.DraftImageControls
@@ -2556,6 +2557,17 @@ private fun ColumnScope.ChatPane(
         }
     }
     HorizontalDivider()
+    state.messageBranchNotice?.let { branchId ->
+        val source = state.sessions.firstOrNull { it.id == active.summary.branchSourceId }
+        MessageBranchSnackbar(
+            branchId = branchId,
+            activeId = active.summary.id,
+            message = tr("Story branch created.", "已创建剧情分支。"),
+            actionLabel = source?.let { tr("Back to source chat", "回到原会话") },
+            openSource = { source?.let { tavern.open(it.id) } },
+            dismiss = tavern::dismissMessageBranchNotice,
+        )
+    }
     state.replyChat?.takeUnless { generating }?.let { chat ->
         BackgroundReplyButton(
             backgroundReplyLabel(chat), state.canSwitchChats,
@@ -3960,7 +3972,7 @@ private fun ColumnScope.ChatPane(
                     if (managingReplyVersions) tavern.chooseReplyVersion(index, it, allowEarlier = earlier, onSaved = close)
                     else tavern.branchFromMessage(index, it)
                 },
-                branchAction = if (managingReplyVersions && earlier) MessageTextAction(tr("Create branch", "创建分支")) {
+                branchAction = if (managingReplyVersions) MessageTextAction(tr("Create branch", "创建分支")) {
                     tavern.branchFromMessage(index, it)
                 } else null,
                 deleteLabels = if (managingReplyVersions) ReplyVersionDeleteLabels(

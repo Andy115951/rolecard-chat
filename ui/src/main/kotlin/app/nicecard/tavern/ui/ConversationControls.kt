@@ -19,17 +19,20 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -90,6 +93,35 @@ internal fun <Key : Any> rememberChatsWithReadingPositions(
             else -> saved
         }
     }
+}
+
+@Composable
+internal fun <Id : Any> MessageBranchSnackbar(
+    branchId: Id,
+    activeId: Id,
+    message: String,
+    actionLabel: String?,
+    openSource: () -> Unit,
+    dismiss: (Id) -> Unit,
+) {
+    val snackbar = remember { SnackbarHostState() }
+    val latestOpenSource by rememberUpdatedState(openSource)
+    DisposableEffect(branchId) {
+        onDispose { dismiss(branchId) }
+    }
+    LaunchedEffect(branchId, activeId) {
+        if (branchId == activeId) {
+            val result = snackbar.showSnackbar(
+                message = message,
+                actionLabel = actionLabel,
+                withDismissAction = actionLabel != null,
+                duration = if (actionLabel == null) SnackbarDuration.Short else SnackbarDuration.Long,
+            )
+            if (result == SnackbarResult.ActionPerformed) latestOpenSource()
+        }
+        dismiss(branchId)
+    }
+    SnackbarHost(snackbar, Modifier.fillMaxWidth())
 }
 
 @Composable

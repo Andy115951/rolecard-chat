@@ -1001,6 +1001,8 @@
     <string name="previous_reply_short">Previous</string>
     <string name="next_reply_short">Next</string>
     <string name="create_reply_branch">Create branch</string>
+    <string name="story_branch_created">Story branch created.</string>
+    <string name="story_branch_open_source">Back to source chat</string>
     <string name="story_branches">Story branches</string>
     <string name="story_search_branches">Search branches</string>
     <string name="story_no_matching_branches">No matching branches. Try another title.</string>

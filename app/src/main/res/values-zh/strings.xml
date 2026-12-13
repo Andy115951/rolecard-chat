@@ -997,6 +997,8 @@
     <string name="previous_reply_short">上一个</string>
     <string name="next_reply_short">下一个</string>
     <string name="create_reply_branch">创建分支</string>
+    <string name="story_branch_created">已创建剧情分支。</string>
+    <string name="story_branch_open_source">回到原会话</string>
     <string name="story_branches">剧情分支</string>
     <string name="story_search_branches">搜索分支</string>
     <string name="story_no_matching_branches">没有匹配的分支，请换个标题试试。</string>

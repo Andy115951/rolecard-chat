@@ -183,6 +183,7 @@ internal data class TavernState(
     val pendingSend: PendingSend? = null,
     val modelRecovery: PendingSend? = null,
     val archiveMove: ChatArchiveMove<String>? = null,
+    val messageBranchNotice: String? = null,
     val nextReplyCharacter: NextReplyCharacter<String>? = null,
     val replyingSpeaker: String? = null,
     val replyChat: ActiveChat? = null,
@@ -2197,17 +2198,24 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
     }
 
     fun branchFromMessage(messageId: Long, reply: String? = null) {
-        val chat = ui.value.active ?: return
+        val snapshot = ui.value
+        val chat = snapshot.active ?: return
         val index = chat.messages.indexOfFirst { it.id == messageId }
         val message = chat.messages.getOrNull(index) ?: return
         if (reply != null && (message.role != "assistant" || reply !in chat.alternatives[messageId].orEmpty())) return
         work(R.string.error_branch_chat) {
             val backup = withContext(Dispatchers.IO) {
+                storage.commitDraft(chat.conversation.id, ChatDraft(chat.lastUserIndex, snapshot.draft, images = snapshot.draftImages))
                 val prefix = prefixBackup(chat, index)
                 if (reply != null) prefix.withReplyVersion(reply) else prefix
             }
             openCreatedChat(backup, chat.card, chat.conversation.modelOverride, branchSourceId = chat.conversation.id)
+            mutable.update { it.copy(messageBranchNotice = it.active?.conversation?.id) }
         }
+    }
+
+    fun dismissMessageBranchNotice(id: String) = mutable.update {
+        if (it.messageBranchNotice == id) it.copy(messageBranchNotice = null) else it
     }
 
     private suspend fun prefixBackup(chat: ActiveChat, index: Int): ChatBackup {

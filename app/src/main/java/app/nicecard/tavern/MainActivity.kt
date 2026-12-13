@@ -120,6 +120,7 @@ import app.nicecard.tavern.ui.ChatPromptOverridesDialog
 import app.nicecard.tavern.ui.ChatPromptOverridesLabels
 import app.nicecard.tavern.ui.ChatImagePreview
 import app.nicecard.tavern.ui.MessageImagePreviews
+import app.nicecard.tavern.ui.MessageBranchSnackbar
 import app.nicecard.tavern.ui.ChatImageViewer
 import app.nicecard.tavern.ui.ChatImageViewerLabels
 import app.nicecard.tavern.ui.DraftImageControls
@@ -2887,6 +2888,17 @@ private fun ConversationScreen(
             },
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        state.messageBranchNotice?.let { branchId ->
+            val source = state.conversations.firstOrNull { it.id == chat.conversation.branchSourceId }
+            MessageBranchSnackbar(
+                branchId = branchId,
+                activeId = chat.conversation.id,
+                message = stringResource(R.string.story_branch_created),
+                actionLabel = source?.let { stringResource(R.string.story_branch_open_source) },
+                openSource = { source?.let { tavern.open(it) } },
+                dismiss = tavern::dismissMessageBranchNotice,
+            )
+        }
         LibraryRestoreStatus(state, tavern)
         if (state.exporting) FileProgressLabel(
             stringResource(R.string.export_in_progress), Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
@@ -4314,7 +4326,7 @@ private fun ConversationScreen(
                     if (managingReplyVersions) tavern.chooseReplyVersion(message.id, it, allowEarlier = earlier, onSaved = close)
                     else tavern.branchFromMessage(message.id, it)
                 },
-                branchAction = if (managingReplyVersions && earlier) MessageTextAction(stringResource(R.string.create_reply_branch)) {
+                branchAction = if (managingReplyVersions) MessageTextAction(stringResource(R.string.create_reply_branch)) {
                     tavern.branchFromMessage(message.id, it)
                 } else null,
                 deleteLabels = if (managingReplyVersions) ReplyVersionDeleteLabels(
