@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -66,6 +67,8 @@ internal fun rememberConnectionFormValidation(): ConnectionFormValidation {
     return remember(scope) { ConnectionFormValidation(scope) }
 }
 
+internal data class ConnectionKeyPage(val url: String, val label: String, val openError: String)
+
 @Composable
 internal fun ConnectionFormFields(
     address: String,
@@ -87,6 +90,7 @@ internal fun ConnectionFormFields(
     sendAfterSaving: Boolean,
     onDone: () -> Unit,
     reportedModelError: String? = null,
+    keyPage: ConnectionKeyPage? = null,
 ) {
     val focus = LocalFocusManager.current
     val nextField = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Next) })
@@ -121,22 +125,39 @@ internal fun ConnectionFormFields(
         isError = validation.error?.field == ConnectionField.Address,
         supportingText = support(ConnectionField.Address),
     )
-    OutlinedTextField(
-        value = apiKey,
-        onValueChange = changeKey,
-        modifier = validation.anchor(ConnectionField.ApiKey).fillMaxWidth(),
-        enabled = enabled,
-        singleLine = true,
-        label = { Text(keyLabel) },
-        visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(
-            keyboardType = KeyboardType.Password,
-            imeAction = if (showModel) ImeAction.Next else submitAction,
-        ),
-        keyboardActions = if (showModel) nextField else submit,
-        isError = validation.error?.field == ConnectionField.ApiKey,
-        supportingText = support(ConnectionField.ApiKey, keyHint),
-    )
+    Column {
+        if (keyPage != null) {
+            val uriHandler = LocalUriHandler.current
+            var failed by remember(keyPage.url) { mutableStateOf(false) }
+            TextButton(
+                onClick = { failed = runCatching { uriHandler.openUri(keyPage.url) }.isFailure },
+                enabled = enabled,
+                modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp),
+            ) { Text(keyPage.label) }
+            if (failed) Text(
+                keyPage.openError,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+        OutlinedTextField(
+            value = apiKey,
+            onValueChange = changeKey,
+            modifier = validation.anchor(ConnectionField.ApiKey).fillMaxWidth(),
+            enabled = enabled,
+            singleLine = true,
+            label = { Text(keyLabel) },
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                imeAction = if (showModel) ImeAction.Next else submitAction,
+            ),
+            keyboardActions = if (showModel) nextField else submit,
+            isError = validation.error?.field == ConnectionField.ApiKey,
+            supportingText = support(ConnectionField.ApiKey, keyHint),
+        )
+    }
     if (showModel) OutlinedTextField(
         value = model,
         onValueChange = changeModel,

@@ -270,6 +270,7 @@ import app.nicecard.tavern.ui.ChatModelPreviewLabels
 import app.nicecard.tavern.ui.ModelRecoveryDialog
 import app.nicecard.tavern.ui.DefaultModelPicker
 import app.nicecard.tavern.ui.ConnectionFormFields
+import app.nicecard.tavern.ui.ConnectionKeyPage
 import app.nicecard.tavern.ui.FirstConnectionProviders
 import app.nicecard.tavern.ui.ConnectionModelOptions
 import app.nicecard.tavern.ui.ConnectionStreamingToggle
@@ -4366,7 +4367,16 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
     val save: () -> Unit = {
         if (!state.busy && !checking && validateModel()) tavern.saveConnection(address, model, key, streamReplies)
     }
-    if (state.profiles.entries.isEmpty() && !selectedFirstProvider) {
+    val firstConnection = state.profiles.entries.isEmpty()
+    val backFromForm: () -> Unit = {
+        if (!state.busy) {
+            if (firstConnection) {
+                resetValidation()
+                selectedFirstProvider = false
+            } else tavern.cancelConfiguration()
+        }
+    }
+    if (firstConnection && !selectedFirstProvider) {
         AlertDialog(
             onDismissRequest = tavern::cancelConfiguration,
             modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.92f),
@@ -4375,7 +4385,7 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        tr("Use a service you already have access to, or connect to a local server.", "选择已有账号的供应商，也可以连接本机服务。"),
+                        tr("Choose a provider to use with an API key, or connect to a local server.", "选择供应商并使用 API Key，也可以连接本机服务。"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     FirstConnectionProviders(name = { providerName(it) }, choose = ::chooseProvider)
@@ -4386,7 +4396,7 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
         return
     }
     AlertDialog(
-        onDismissRequest = { if (!state.busy) tavern.cancelConfiguration() },
+        onDismissRequest = backFromForm,
         title = { Text(if (forChat) tr("Model connection for this chat", "此会话的模型连接") else tr("Model connection", "模型连接")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -4459,12 +4469,7 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                             "Saving a new key updates all models at this address.",
                             "保存新密钥时，该地址下所有模型都会更新。",
                         )
-                    } ?: when {
-                        keyCleared -> tr("Enter the API key for the new address.", "请填写新地址使用的 API Key。")
-                        preset == ModelPreset.Anthropic -> tr("Use an API key from Claude Console.", "使用在 Claude Console 创建的 API Key。")
-                        preset == ModelPreset.Gemini -> tr("Use an API key from Google AI Studio.", "使用在 Google AI Studio 创建的 API Key。")
-                        else -> null
-                    },
+                    } ?: if (keyCleared) tr("Enter the API key for the new address.", "请填写新地址使用的 API Key。") else null,
                     errorText = { it.message() },
                     changeAddress = {
                         if (key.isNotEmpty() && !ModelEndpoint.sameAddress(address, it)) {
@@ -4485,6 +4490,13 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                     reportedModelError = if (modelUnavailable) {
                         tr("Check the model ID and its access permissions.", "请检查模型 ID 和访问权限。")
                     } else null,
+                    keyPage = preset.keyPage?.takeIf { existingKey == null }?.let { url ->
+                        ConnectionKeyPage(
+                            url,
+                            tr("Get an API key", "获取 API Key"),
+                            tr("Couldn’t open the browser.", "无法打开浏览器。"),
+                        )
+                    },
                 )
                 RemoveSavedConnection(
                     profiles = state.profiles,
@@ -4611,10 +4623,10 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                 },
                 dismiss = {
                     TextButton(
-                        onClick = tavern::cancelConfiguration,
+                        onClick = backFromForm,
                         enabled = !state.busy,
                         modifier = Modifier.heightIn(min = 48.dp),
-                    ) { Text(tr("Cancel", "取消")) }
+                    ) { Text(if (firstConnection) tr("Back", "返回") else tr("Cancel", "取消")) }
                 },
             )
         },

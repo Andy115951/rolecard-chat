@@ -228,6 +228,7 @@ import app.nicecard.tavern.ui.ChatModelPreviewLabels
 import app.nicecard.tavern.ui.ModelRecoveryDialog
 import app.nicecard.tavern.ui.DefaultModelPicker
 import app.nicecard.tavern.ui.ConnectionFormFields
+import app.nicecard.tavern.ui.ConnectionKeyPage
 import app.nicecard.tavern.ui.FirstConnectionProviders
 import app.nicecard.tavern.ui.ConnectionModelOptions
 import app.nicecard.tavern.ui.ConnectionStreamingToggle
@@ -5156,7 +5157,16 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
     val save: () -> Unit = {
         if (!state.working && !checking && validateModel()) tavern.saveConnection(address, model, apiKey, streamReplies)
     }
-    if (state.profiles.entries.isEmpty() && !selectedFirstProvider) {
+    val firstConnection = state.profiles.entries.isEmpty()
+    val backFromForm: () -> Unit = {
+        if (!state.working) {
+            if (firstConnection) {
+                validation.show(null)
+                selectedFirstProvider = false
+            } else tavern.dismissConnection()
+        }
+    }
+    if (firstConnection && !selectedFirstProvider) {
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -5176,6 +5186,7 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
         }
         return
     }
+    BackHandler(enabled = firstConnection, onBack = backFromForm)
     DisposableEffect(tavern) {
         onDispose(tavern::resetConnectionTest)
     }
@@ -5188,7 +5199,7 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
             Modifier.weight(1f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(if (showModelOptions) 16.dp else 12.dp),
         ) {
-            TextButton(onClick = tavern::dismissConnection, enabled = !state.working, modifier = Modifier.heightIn(min = 48.dp)) {
+            TextButton(onClick = backFromForm, enabled = !state.working, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.back))
             }
             Text(
@@ -5264,12 +5275,7 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                 keyLabel = stringResource(if (localAddress) R.string.local_api_key else R.string.api_key),
                 keyHint = existingKey?.let {
                     stringResource(if (apiKey.isBlank()) R.string.saved_api_key else R.string.replace_api_key)
-                } ?: when {
-                    keyCleared -> stringResource(R.string.connection_key_cleared)
-                    provider == ModelPreset.Anthropic -> stringResource(R.string.provider_anthropic_key_hint)
-                    provider == ModelPreset.Gemini -> stringResource(R.string.provider_gemini_key_hint)
-                    else -> null
-                },
+                } ?: if (keyCleared) stringResource(R.string.connection_key_cleared) else null,
                 errorText = { stringResource(it.message()) },
                 changeAddress = {
                     if (apiKey.isNotEmpty() && !ModelEndpoint.sameAddress(address, it)) {
@@ -5288,6 +5294,11 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
                 sendAfterSaving = state.pendingSend != null,
                 onDone = save,
                 reportedModelError = if (modelUnavailable) stringResource(R.string.connection_model_unavailable) else null,
+                keyPage = provider.keyPage?.takeIf { existingKey == null }?.let { url ->
+                    ConnectionKeyPage(
+                        url, stringResource(R.string.connection_get_key), stringResource(R.string.connection_open_key_page_error),
+                    )
+                },
             )
             RemoveSavedConnection(
                 profiles = state.profiles,

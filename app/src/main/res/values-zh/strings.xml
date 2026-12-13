@@ -815,9 +815,7 @@
     <string name="provider_deepseek">DeepSeek</string>
     <string name="provider_openai">OpenAI</string>
     <string name="provider_anthropic">Claude (Anthropic)</string>
-    <string name="provider_anthropic_key_hint">使用在 Claude Console 创建的 API Key。</string>
     <string name="provider_gemini">Gemini (Google)</string>
-    <string name="provider_gemini_key_hint">使用在 Google AI Studio 创建的 API Key。</string>
     <string name="provider_openrouter">OpenRouter</string>
     <string name="provider_siliconflow">硅基流动</string>
     <string name="provider_local">本机服务</string>
@@ -1255,7 +1253,9 @@
     <string name="error_local_backup">无法访问加密备份。</string>
     <string name="local_backup_now">立即备份</string>
     <string name="choose_connection_provider">选择模型供应商</string>
-    <string name="choose_connection_hint">选择已有账号的供应商，也可以连接本机服务。</string>
+    <string name="choose_connection_hint">选择供应商并使用 API Key，也可以连接本机服务。</string>
+    <string name="connection_get_key">获取 API Key</string>
+    <string name="connection_open_key_page_error">无法打开浏览器。</string>
     <string name="connection_pending_draft">保存连接后会发出刚才那条消息。</string>
     <string name="connection_pending_reply">你的消息已保存。保存连接后会重试这条回复。</string>
     <string name="connection_key_cleared">请填写新地址使用的 API Key。</string>

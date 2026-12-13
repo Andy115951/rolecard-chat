@@ -819,9 +819,7 @@
     <string name="provider_deepseek">DeepSeek</string>
     <string name="provider_openai">OpenAI</string>
     <string name="provider_anthropic">Claude (Anthropic)</string>
-    <string name="provider_anthropic_key_hint">Use an API key from Claude Console.</string>
     <string name="provider_gemini">Gemini (Google)</string>
-    <string name="provider_gemini_key_hint">Use an API key from Google AI Studio.</string>
     <string name="provider_openrouter">OpenRouter</string>
     <string name="provider_siliconflow">SiliconFlow</string>
     <string name="provider_local">Local server</string>
@@ -1261,7 +1259,9 @@
     <string name="error_local_backup">Couldn’t access encrypted backups.</string>
     <string name="local_backup_now">Back up now</string>
     <string name="choose_connection_provider">Choose a provider</string>
-    <string name="choose_connection_hint">Use a service you already have access to, or connect to a local server.</string>
+    <string name="choose_connection_hint">Choose a provider to use with an API key, or connect to a local server.</string>
+    <string name="connection_get_key">Get an API key</string>
+    <string name="connection_open_key_page_error">Couldn’t open the browser.</string>
     <string name="connection_pending_draft">Your draft will send after you save the connection.</string>
     <string name="connection_pending_reply">Your message is saved. Save the connection to retry its reply.</string>
     <string name="connection_key_cleared">Enter the API key for the new address.</string>
