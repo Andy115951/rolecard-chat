@@ -536,6 +536,7 @@
     <string name="remove_saved_role_explanation">Your existing chats keep their roles.</string>
     <string name="set_up_character_chat">Set up new chat</string>
     <string name="start_without_opening">I’ll write the first message</string>
+    <string name="read_full_opening">Read full opening</string>
     <string name="opening_role_hint">These details are saved in the new chat.</string>
     <string name="apply_opening_role">Apply</string>
     <string name="choose_opening_role">Choose a role</string>

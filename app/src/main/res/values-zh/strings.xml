@@ -534,6 +534,7 @@
     <string name="remove_saved_role_explanation">已有会话会保留各自的角色设定。</string>
     <string name="set_up_character_chat">设置后开聊</string>
     <string name="start_without_opening">由我先开口</string>
+    <string name="read_full_opening">查看完整开场白</string>
     <string name="opening_role_hint">设定会保存到新会话。</string>
     <string name="apply_opening_role">应用</string>
     <string name="choose_opening_role">选用身份</string>

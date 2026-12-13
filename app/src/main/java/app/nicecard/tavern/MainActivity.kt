@@ -193,6 +193,7 @@ import app.nicecard.tavern.ui.UserRoleDialog
 import app.nicecard.tavern.ui.UserRoleLabels
 import app.nicecard.tavern.ui.OpeningBookImporter
 import app.nicecard.tavern.ui.OpeningRolePicker
+import app.nicecard.tavern.ui.OpeningPreviewLabels
 import app.nicecard.tavern.ui.OpeningSettings
 import app.nicecard.tavern.ui.OpeningSettingsLaunch
 import app.nicecard.tavern.ui.OpeningSettingsEdit
@@ -1459,6 +1460,7 @@ private fun characterLabels(editing: Boolean): CharacterLabels {
         chooseOpening = stringResource(R.string.select_greeting),
         openingOption = { context.getString(R.string.greeting_option, it) },
         withoutOpening = stringResource(R.string.start_without_opening),
+        openingPreview = openingPreviewLabels(),
         startChat = stringResource(R.string.start_chat),
         back = stringResource(R.string.back),
         lengthWarning = { context.getString(R.string.character_length_warning, it) },
@@ -5718,6 +5720,12 @@ private fun ConnectionTest.message(): Int = when (this) {
 }
 
 @Composable
+private fun openingPreviewLabels() = OpeningPreviewLabels(
+    readFull = stringResource(R.string.read_full_opening),
+    back = stringResource(R.string.back),
+)
+
+@Composable
 private fun groupOpeningLabels(): GroupOpeningLabels {
     val context = LocalContext.current
     return GroupOpeningLabels(
@@ -5726,6 +5734,7 @@ private fun groupOpeningLabels(): GroupOpeningLabels {
         withoutOpening = stringResource(R.string.start_without_opening),
         groupOpening = { stringResource(R.string.group_opening_option, it) },
         opening = { stringResource(R.string.greeting_option, it) },
+        preview = openingPreviewLabels(),
         loading = stringResource(R.string.loading_group_openings),
         error = stringResource(R.string.error_group_openings),
         empty = stringResource(R.string.no_group_openings),
@@ -5924,6 +5933,7 @@ private fun ImportDialog(
                     openingLabel = { stringResource(R.string.greeting_option, it) },
                     withoutOpeningLabel = stringResource(R.string.start_without_opening),
                     select = { selected = it },
+                    previewLabels = openingPreviewLabels(),
                     userRole = imported.openingRole,
                     scenarioOverride = imported.setup?.promptOverrides?.scenario.orEmpty(),
                 )

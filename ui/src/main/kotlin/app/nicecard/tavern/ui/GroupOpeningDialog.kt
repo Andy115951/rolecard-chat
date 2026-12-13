@@ -38,6 +38,7 @@ internal data class GroupOpeningLabels(
     val withoutOpening: String,
     val groupOpening: @Composable (Int) -> String,
     val opening: @Composable (Int) -> String,
+    val preview: OpeningPreviewLabels,
     val loading: String,
     val error: String,
     val empty: String,
@@ -112,6 +113,7 @@ internal fun GroupOpeningDialog(
                             opening.text,
                             selected = draft == opening.selection,
                             enabled = true,
+                            previewLabels = labels.preview,
                         ) { draft = opening.selection }
                     }
                 }

@@ -58,6 +58,7 @@ data class CharacterLabels(
     val chooseOpening: String,
     val openingOption: (Int) -> String,
     val withoutOpening: String,
+    val openingPreview: OpeningPreviewLabels,
     val startChat: String,
     val back: String,
     val lengthWarning: (Int) -> String,
@@ -162,6 +163,7 @@ fun CharacterDialog(
                         openingLabel = { labels.openingOption(it) },
                         withoutOpeningLabel = labels.withoutOpening,
                         select = { selected = it },
+                        previewLabels = labels.openingPreview,
                         userRole = openingRole,
                     )
                 } else {

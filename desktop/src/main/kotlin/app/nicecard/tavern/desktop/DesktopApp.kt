@@ -238,6 +238,7 @@ import app.nicecard.tavern.ui.UserRoleDialog
 import app.nicecard.tavern.ui.UserRoleLabels
 import app.nicecard.tavern.ui.OpeningBookImporter
 import app.nicecard.tavern.ui.OpeningRolePicker
+import app.nicecard.tavern.ui.OpeningPreviewLabels
 import app.nicecard.tavern.ui.OpeningSettings
 import app.nicecard.tavern.ui.OpeningSettingsLaunch
 import app.nicecard.tavern.ui.OpeningSettingsEdit
@@ -2080,6 +2081,7 @@ private fun characterLabels(editing: Boolean) = CharacterLabels(
     chooseOpening = tr("Choose an opening", "选择开场白"),
     openingOption = { tr("Opening $it", "开场白 $it") },
     withoutOpening = tr("I’ll write the first message", "由我先开口"),
+    openingPreview = openingPreviewLabels(),
     startChat = tr("Start chat", "开始聊天"),
     back = tr("Back", "返回"),
     lengthWarning = { tr("Use up to $it characters.", "请输入不超过 $it 个字符。") },
@@ -4832,12 +4834,18 @@ private fun ConnectionTest.message(): String = when (this) {
     )
 }
 
+private fun openingPreviewLabels() = OpeningPreviewLabels(
+    readFull = tr("Read full opening", "查看完整开场白"),
+    back = tr("Back", "返回"),
+)
+
 private fun groupOpeningLabels() = GroupOpeningLabels(
     choose = tr("Choose an opening", "选择开场白"),
     chosen = { tr("Opening · $it", "开场白 · $it") },
     withoutOpening = tr("I’ll write the first message", "由我先开口"),
     groupOpening = { tr("Group-only opening $it", "群聊专用开场白 $it") },
     opening = { tr("Opening $it", "开场白 $it") },
+    preview = openingPreviewLabels(),
     loading = tr("Loading openings…", "正在加载开场白…"),
     error = tr("Couldn’t load group openings.", "无法加载群聊开场白。"),
     empty = tr("No openings are available for these characters.", "所选角色没有可用的开场白。"),
@@ -5026,6 +5034,7 @@ private fun CardDialog(
                     openingLabel = { tr("Opening $it", "开场白 $it") },
                     withoutOpeningLabel = tr("I’ll write the first message", "由我先开口"),
                     select = { selected = it },
+                    previewLabels = openingPreviewLabels(),
                     userRole = selection.openingRole,
                     scenarioOverride = selection.setup?.promptOverrides?.scenario.orEmpty(),
                 )
