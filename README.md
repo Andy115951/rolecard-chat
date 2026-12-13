@@ -458,7 +458,7 @@ When a guest reply is saved, the conversation keeps the card settings it used. C
 
 Use **Import chat or backup** to select several individual chat ZIPs and JSONL files, or open several JSONL files with the same character. Review the filenames, uncheck any you want to leave out, and choose **Import selected**. Successful imports are saved as new conversations. Choose **View chats** in the results to search and open the conversations from this import. The results also list any skipped files and their reasons. Open a whole-library ZIP on its own to review and confirm the restore.
 
-When importing several files from the chat list, the review shows a saved card under each solo JSONL with a unique name match. Turn off **Use matched role cards** to import the JSONL chats as they are. If the speaker or matched card changes before you confirm, the results mark that file for another review.
+When importing several files from the chat list, the review shows the saved card matched to each solo JSONL and how many group speakers have a unique saved-card match. Each chat gets its own role card or speaker list. Turn off **Use matched role cards** to import the JSONL transcripts without applying the suggested cards. If a reviewed speaker or matched card changes before you confirm, the results mark that file for another review.
 
 On Android, open a RoleCard Tavern ZIP backup or SillyTavern JSONL chat with **RoleCard Tavern** from a file manager, or select the app in the system sharing menu. Review and confirm single chats before saving them as new conversations. Library ZIPs restore through the same process as importing from the home screen.
 

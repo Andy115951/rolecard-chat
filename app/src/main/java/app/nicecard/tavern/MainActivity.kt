@@ -1090,6 +1090,7 @@ private fun Tavern(
                 hint = stringResource(R.string.chat_import_batch_hint),
                 card = { context.getString(R.string.chat_import_preview_card, it) },
                 matchedCard = { context.getString(R.string.chat_import_preview_matched_card, it) },
+                matchedGroup = { count, total -> context.getString(R.string.chat_import_batch_matched_group, count, total) },
                 useMatches = stringResource(R.string.chat_import_batch_use_matches),
                 unnamedFile = stringResource(R.string.chat_import_unnamed_file),
                 confirm = { context.getString(R.string.chat_import_batch_confirm, it) },
@@ -1119,6 +1120,7 @@ private fun Tavern(
                         ChatImportIssue.SaveFailed -> R.string.chat_import_file_save_failed
                         ChatImportIssue.LibraryBackup -> R.string.chat_import_file_library
                         ChatImportIssue.ReviewedMatchChanged -> R.string.chat_import_file_match_changed
+                        ChatImportIssue.SpeakerSettingsLimit -> R.string.chat_import_file_speaker_limit
                     }
                     context.getString(label)
                 },

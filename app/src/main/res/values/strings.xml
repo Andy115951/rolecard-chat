@@ -884,12 +884,14 @@
     <string name="chat_import_result_empty">No imported chats are left.</string>
     <string name="chat_import_batch_title">Review chat files</string>
     <string name="chat_import_batch_hint">Choose the files to import as new chats.</string>
+    <string name="chat_import_batch_matched_group">Matched group speakers · %1$d of %2$d</string>
     <string name="chat_import_batch_use_matches">Use matched role cards</string>
     <string name="chat_import_batch_confirm">Import selected (%1$d)</string>
     <string name="chat_import_batch_importing">Importing selected chats…</string>
     <string name="chat_import_result_summary">Imported %1$d · Skipped %2$d</string>
     <string name="chat_import_file_read_failed">Check the file format and try again.</string>
     <string name="chat_import_file_save_failed">Couldn’t save this chat. Check available storage and try again.</string>
+    <string name="chat_import_file_speaker_limit">The speaker settings are too large. Review this chat on its own to choose fewer cards.</string>
     <string name="chat_import_file_match_changed">This chat or its matched card changed. Reopen the import to review it again.</string>
     <string name="chat_import_file_library">Open this library backup on its own to review and restore it.</string>
     <string name="chat_import_unnamed_file">Unnamed file</string>

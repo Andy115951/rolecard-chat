@@ -8,7 +8,7 @@ import java.io.BufferedInputStream
 import java.io.InputStream
 import kotlin.coroutines.cancellation.CancellationException
 
-enum class ChatImportIssue { ReadFailed, SaveFailed, LibraryBackup, ReviewedMatchChanged }
+enum class ChatImportIssue { ReadFailed, SaveFailed, LibraryBackup, ReviewedMatchChanged, SpeakerSettingsLimit }
 
 data class ChatImportFailure(val filename: String?, val issue: ChatImportIssue)
 
@@ -18,15 +18,24 @@ data class ChatImportResult<ID>(val importedIds: Set<ID>, val failures: List<Cha
 
 data class ChatImportCardMatch(val speakerKey: String, val cardId: String, val contentId: String, val name: String)
 
-data class ChatImportFile<T>(val source: T, val filename: String?, val matchedCard: ChatImportCardMatch? = null)
+data class ChatImportGroupMatch(val speakerCount: Int, val cards: List<ChatImportCardMatch>)
+
+data class ChatImportFile<T>(
+    val source: T,
+    val filename: String?,
+    val matchedCard: ChatImportCardMatch? = null,
+    val matchedGroup: ChatImportGroupMatch? = null,
+) {
+    val hasMatch: Boolean get() = matchedCard != null || matchedGroup?.cards?.isNotEmpty() == true
+}
 
 class ChatImportBatch<T>(val files: List<ChatImportFile<T>>, val character: ChatBackup?) {
     val cardName = character?.originalCard?.let { CharacterCards.read(it).name }
-    val hasMatchedCards = files.any { it.matchedCard != null }
+    val hasMatchedCards = files.any(ChatImportFile<T>::hasMatch)
 
     fun selected(indices: Set<Int>, useMatchedCards: Boolean = true): List<ChatImportFile<T>> =
         files.filterIndexed { index, _ -> index in indices }.map { file ->
-            if (useMatchedCards || file.matchedCard == null) file else file.copy(matchedCard = null)
+            if (useMatchedCards) file else file.copy(matchedCard = null, matchedGroup = null)
         }
 }
 
@@ -58,45 +67,56 @@ class ChatImportPreview(
         readCard: (LibraryCharacter<T>) -> ByteArray,
     ): ChatImportPreview {
         require(groupSpeakers.isNotEmpty() && selection.keys == groupSpeakers.toSet())
-        val context = currentCoroutineContext()
-        val snapshotsByCard = mutableMapOf<String, ReplyCharacterCard>()
-        val cardsByName = linkedMapOf<String, String>()
-        val snapshots = linkedMapOf<String, ByteArray>()
-        val assignments = groupSpeakers.associate { name ->
-            context.ensureActive()
-            val key = speakerNameKey(name)
-            val card = selection[name] ?: return@associate key to ""
-            val snapshot = snapshotsByCard.getOrPut(card.contentId) {
-                val bytes = readCard(card)
-                require(characterCardId(bytes) == card.contentId)
-                ReplyCharacterCard.from(bytes)
-            }
-            cardsByName[key] = snapshot.id
-            snapshots[snapshot.id] = snapshot.metadata
-            key to card.contentId
-        }
-        require(snapshots.values.sumOf { it.size.toLong() } <= MAX_REPLY_CHARACTER_BYTES)
-        fun replyId(name: String?) = name?.let { cardsByName[speakerNameKey(it)] }
-
-        val turns = backup.turns.map { turn ->
-            if (turn.role == "assistant") turn.copy(replyCharacterId = replyId(turn.speakerName)) else turn
-        }
-        val versionIds = backup.alternatives.keys.mapNotNull { index ->
-            val current = turns[index].replyCharacterId
-            val versions = backup.versionsAt(index).map { replyId(it.speakerName) }
-            if (versions.any { it != current }) index to versions else null
-        }.toMap()
-        val updated = backup.copy(
-            turns = turns,
-            replyCharacterCards = snapshots,
-            alternativeCharacterIds = versionIds,
-            preferredReplyCharacterId = snapshots.keys.firstOrNull().takeIf { backup.originalCard == null },
-            savedReplyCharacterIds = snapshots.keys.toSet(),
-            replyRoundOrder = snapshots.keys.toList().takeIf { it.size > 1 }.orEmpty(),
-        )
-        ChatBackups.validateImportedMessages(updated)
+        val cards = groupSpeakers.mapNotNull { name -> selection[name]?.let { name to it } }.toMap()
+        val updated = backup.withImportedGroupSpeakers(cards, LibraryCharacter<T>::contentId, readCard)
+        val assignments = groupSpeakers.associate { speakerNameKey(it) to selection[it]?.contentId.orEmpty() }
         return ChatImportPreview(filename, updated, canChooseCard, matchedSavedCard, groupSpeakers, assignments)
     }
+}
+
+private suspend fun <T> ChatBackup.withImportedGroupSpeakers(
+    selection: Map<String, T>,
+    contentId: (T) -> String,
+    readCard: (T) -> ByteArray,
+): ChatBackup {
+    val context = currentCoroutineContext()
+    val snapshotIds = mutableMapOf<String, String>()
+    val cardsByName = mutableMapOf<String, String>()
+    val snapshots = linkedMapOf<String, ByteArray>()
+    var snapshotBytes = 0L
+    for ((name, card) in selection) {
+        context.ensureActive()
+        val sourceId = contentId(card)
+        cardsByName[speakerNameKey(name)] = snapshotIds.getOrPut(sourceId) {
+            val bytes = readCard(card)
+            require(characterCardId(bytes) == sourceId)
+            val snapshot = ReplyCharacterCard.from(bytes)
+            if (snapshot.id !in snapshots) {
+                snapshotBytes += snapshot.metadata.size
+                if (snapshotBytes > MAX_REPLY_CHARACTER_BYTES) throw SpeakerSettingsLimit()
+                snapshots[snapshot.id] = snapshot.metadata
+            }
+            snapshot.id
+        }
+    }
+    fun replyId(name: String?) = name?.let { cardsByName[speakerNameKey(it)] }
+
+    val restoredTurns = turns.map { turn ->
+        if (turn.role == "assistant") turn.copy(replyCharacterId = replyId(turn.speakerName)) else turn
+    }
+    val versionIds = alternatives.keys.mapNotNull { index ->
+        val current = restoredTurns[index].replyCharacterId
+        val versions = versionsAt(index).map { replyId(it.speakerName) }
+        if (versions.any { it != current }) index to versions else null
+    }.toMap()
+    return copy(
+        turns = restoredTurns,
+        replyCharacterCards = snapshots,
+        alternativeCharacterIds = versionIds,
+        preferredReplyCharacterId = snapshots.keys.firstOrNull().takeIf { originalCard == null },
+        savedReplyCharacterIds = snapshots.keys.toSet(),
+        replyRoundOrder = snapshots.keys.toList().takeIf { it.size > 1 }.orEmpty(),
+    ).also(ChatBackups::validateImportedMessages)
 }
 
 internal data class ImportedSillyTavernChat(
@@ -108,7 +128,18 @@ internal data class ImportedSillyTavernChat(
     val skippedImages: Int,
     val soloSpeakerName: String?,
     val groupTranscript: Boolean,
-)
+) {
+    val groupSpeakers: List<String>
+        get() = if (groupTranscript) historicalSpeakerNames(backup.turns, emptyList()) else emptyList()
+
+    fun groupSpeakerKeysWithSeveralAvatars(): Set<String> = backup.turns.asSequence().zip(avatars.asSequence())
+        .mapNotNull { (turn, avatar) ->
+            if (avatar == null) null else turn.speakerName?.let { speakerNameKey(it) to avatar }
+        }
+        .distinct()
+        .groupingBy { it.first }.eachCount()
+        .filterValues { it > 1 }.keys
+}
 
 object ChatImports {
     private const val MAX_JSONL_BYTES = 8 * 1024 * 1024
@@ -150,7 +181,7 @@ object ChatImports {
             chat.standaloneChat(null, findWorldBook).copy(originalCard = card),
             canChooseCard = true,
             matchedSavedCard = card != null,
-            groupSpeakers = if (chat.groupTranscript) historicalSpeakerNames(chat.backup.turns, emptyList()) else emptyList(),
+            groupSpeakers = chat.groupSpeakers,
         )
     }
 
@@ -180,19 +211,29 @@ object ChatImports {
         if (character != null) return ChatImportBatch(files, character)
         val bySpeaker = speakerCardsByName(savedCards.list<Unit>(emptyList()) { null })
         if (bySpeaker.isEmpty()) return ChatImportBatch(files, null)
+        fun match(speaker: String): ChatImportCardMatch? {
+            val key = speakerNameKey(speaker)
+            val card = bySpeaker[key]?.singleOrNull() ?: return null
+            return ChatImportCardMatch(key, card.id, card.contentId, card.name)
+        }
         val reviewed = files.map { file ->
             currentCoroutineContext().ensureActive()
-            val speaker = try {
+            val chat = try {
                 open(file.source).buffered().use { input ->
-                    if (isZip(input)) null else readSillyTavernRecord(input, file.filename).soloSpeakerName
+                    if (isZip(input)) null else readSillyTavernRecord(input, file.filename)
                 }
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
                 null
-            }
-            val key = speaker?.let(::speakerNameKey) ?: return@map file
-            val card = bySpeaker[key]?.singleOrNull() ?: return@map file
-            file.copy(matchedCard = ChatImportCardMatch(key, card.id, card.contentId, card.name))
+            } ?: return@map file
+            val speakers = chat.groupSpeakers
+            file.copy(
+                matchedCard = chat.soloSpeakerName?.let(::match),
+                matchedGroup = speakers.takeIf { it.isNotEmpty() }?.let {
+                    val ambiguous = chat.groupSpeakerKeysWithSeveralAvatars()
+                    ChatImportGroupMatch(it.size, it.filterNot { name -> speakerNameKey(name) in ambiguous }.mapNotNull(::match))
+                },
+            )
         }
         return ChatImportBatch(reviewed, null)
     }
@@ -214,13 +255,14 @@ object ChatImports {
     ): ChatImportResult<ID> {
         val importedIds = mutableSetOf<ID>()
         val failures = mutableListOf<ChatImportFailure>()
-        for ((file, name, matchedCard) in files) {
+        for (file in files) {
             currentCoroutineContext().ensureActive()
+            val (source, name, matchedCard, matchedGroup) = file
             val backup = try {
-                open(file).buffered().use { input ->
+                open(source).buffered().use { input ->
                     val zip = isZip(input)
                     when {
-                        zip && matchedCard != null -> throw ReviewedMatchChanged()
+                        zip && file.hasMatch -> throw ReviewedMatchChanged()
                         zip && ChatLibrary.matches(input) -> null
                         character != null -> readForCharacter(input, name, character, findWorldBook)
                         zip -> ChatBackups.read(input)
@@ -232,12 +274,26 @@ object ChatImports {
                                 throw ReviewedMatchChanged()
                             }
                             val card = matchedCard?.readCard(savedCards)
-                            chat.standaloneChat(null, findWorldBook).copy(originalCard = card)
+                            val transcript = chat.standaloneChat(null, findWorldBook).copy(originalCard = card)
+                            if (matchedGroup == null || matchedGroup.cards.isEmpty()) transcript else {
+                                val speakerKeys = chat.groupSpeakers.map(::speakerNameKey).toSet()
+                                val ambiguous = chat.groupSpeakerKeysWithSeveralAvatars()
+                                if (speakerKeys.size != matchedGroup.speakerCount ||
+                                    matchedGroup.cards.any { it.speakerKey !in speakerKeys || it.speakerKey in ambiguous }
+                                ) throw ReviewedMatchChanged()
+                                transcript.withImportedGroupSpeakers(
+                                    matchedGroup.cards.associateBy(ChatImportCardMatch::speakerKey),
+                                    ChatImportCardMatch::contentId,
+                                ) { it.readCard(savedCards) }
+                            }
                         }
                     }
                 }
             } catch (_: ReviewedMatchChanged) {
                 failures += ChatImportFailure(name, ChatImportIssue.ReviewedMatchChanged)
+                continue
+            } catch (_: SpeakerSettingsLimit) {
+                failures += ChatImportFailure(name, ChatImportIssue.SpeakerSettingsLimit)
                 continue
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure

@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.ChatImportBatch
@@ -38,6 +39,7 @@ internal data class ChatImportBatchLabels(
     val hint: String,
     val card: (String) -> String,
     val matchedCard: (String) -> String,
+    val matchedGroup: (Int, Int) -> String,
     val useMatches: String,
     val unnamedFile: String,
     val confirm: (Int) -> String,
@@ -109,12 +111,29 @@ internal fun ChatImportBatchDialog(
                             Checkbox(checked, onCheckedChange = null, enabled = !busy)
                             Column {
                                 Text(file.filename?.takeIf(String::isNotBlank) ?: labels.unnamedFile)
-                                if (useMatchedCards) file.matchedCard?.let {
-                                    Text(
-                                        labels.matchedCard(it.name),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                                if (useMatchedCards) {
+                                    file.matchedCard?.let {
+                                        Text(
+                                            labels.matchedCard(it.name),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    file.matchedGroup?.let { group ->
+                                        Text(
+                                            labels.matchedGroup(group.cards.size, group.speakerCount),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        if (group.cards.isNotEmpty()) Text(
+                                            group.cards.take(3).joinToString { it.name } +
+                                                if (group.cards.size > 3) "…" else "",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
                         }

@@ -4714,47 +4714,88 @@ class DesktopTavernTest {
 
         val first = Files.writeString(root.resolve("Blue map.jsonl"), transcript("Iona"))
         val second = Files.writeString(root.resolve("Red map.jsonl"), transcript("Arden"))
-        val group = Files.writeString(root.resolve("Group map.jsonl"), transcript("Iona", "iona.png"))
-        val files = listOf(first, second, group)
+        val group = Files.writeString(root.resolve("Group map.jsonl"), listOf(
+            transcript("Iona", "iona.png"),
+            transcript("Arden", "arden.png"),
+            transcript("Fictional guide", "guide.png"),
+        ).joinToString("\n"))
+        val ambiguous = Files.writeString(root.resolve("Shared nickname.jsonl"), listOf(
+            transcript("Iona", "iona.png"),
+            transcript("Iona", "other-iona.png"),
+        ).joinToString("\n"))
+        val files = listOf(first, second, group, ambiguous)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             val tavern = DesktopTavern(scope, store, TestConnections())
             withTimeout(5_000) { tavern.state.first { !it.busy } }
             requireNotNull(tavern.importConversations(files, reviewBeforeImport = true)).join()
             val reviewed = requireNotNull(tavern.state.value.chatImportBatch)
-            assertEquals(listOf("Iona", "Arden", null), reviewed.files.map { it.matchedCard?.name })
+            assertEquals(listOf("Iona", "Arden", null, null), reviewed.files.map { it.matchedCard?.name })
+            assertTrue(requireNotNull(reviewed.files[3].matchedGroup).cards.isEmpty())
+            val reviewedGroup = requireNotNull(reviewed.files[2].matchedGroup)
+            assertEquals(3, reviewedGroup.speakerCount)
+            assertEquals(listOf("Iona", "Arden"), reviewedGroup.cards.map { it.name })
             assertTrue(store.list().isEmpty())
 
             requireNotNull(tavern.confirmChatImportBatch(reviewed, setOf(0, 1, 2))).join()
             val chats = store.list().associate { it.title to store.open(it.id).backup }
             assertArrayEquals(iona, chats.getValue("Blue map").originalCard)
             assertArrayEquals(arden, chats.getValue("Red map").originalCard)
-            assertNull(chats.getValue("Group map").originalCard)
+            val importedGroup = chats.getValue("Group map")
+            assertNull(importedGroup.originalCard)
+            val ionaSnapshot = ReplyCharacterCard.from(iona).id
+            val ardenSnapshot = ReplyCharacterCard.from(arden).id
+            assertEquals(ionaSnapshot, importedGroup.preferredReplyCharacterId)
+            assertEquals(listOf(ionaSnapshot, ardenSnapshot), importedGroup.replyRoundOrder)
+            assertEquals(listOf(ionaSnapshot, ardenSnapshot, null), importedGroup.turns.map { it.replyCharacterId })
+            assertEquals(listOf("Iona", "Arden", "Fictional guide"), importedGroup.turns.map { it.speakerName })
             assertEquals("Iona", chats.getValue("Blue map").turns.single().speakerName)
             assertEquals("Arden", chats.getValue("Red map").turns.single().speakerName)
             tavern.dismissChatImportResult()
 
             requireNotNull(tavern.importConversations(files, reviewBeforeImport = true)).join()
             val withMatchesOff = requireNotNull(tavern.state.value.chatImportBatch)
-            requireNotNull(tavern.confirmChatImportBatch(withMatchesOff, setOf(0), useMatchedCards = false)).join()
-            val freeChat = store.open(requireNotNull(tavern.state.value.chatImportResult).importedIds.single()).backup
+            requireNotNull(tavern.confirmChatImportBatch(withMatchesOff, setOf(0, 2), useMatchedCards = false)).join()
+            val withoutMatches = requireNotNull(tavern.state.value.chatImportResult).importedIds
+                .map(store::open).associate { it.summary.title to it.backup }
+            val freeChat = withoutMatches.getValue("Blue map")
             assertNull(freeChat.originalCard)
             assertEquals("Iona", freeChat.turns.single().speakerName)
+            val groupWithoutMatches = withoutMatches.getValue("Group map")
+            assertTrue(groupWithoutMatches.savedReplyCharacterIds.isEmpty())
+            assertEquals(importedGroup.turns.map { it.copy(replyCharacterId = null) }, groupWithoutMatches.turns)
             tavern.dismissChatImportResult()
 
             requireNotNull(tavern.importConversations(files, reviewBeforeImport = true)).join()
             val stale = requireNotNull(tavern.state.value.chatImportBatch)
             Files.writeString(first, transcript("Arden"))
             store.savedCharacters.remove(requireNotNull(stale.files[1].matchedCard).cardId)
-            requireNotNull(tavern.confirmChatImportBatch(stale, setOf(0, 1))).join()
+            requireNotNull(tavern.confirmChatImportBatch(stale, setOf(0, 1, 2))).join()
             assertEquals(
                 ChatImportResult<UUID>(emptySet(), listOf(
                     ChatImportFailure("Blue map.jsonl", ChatImportIssue.ReviewedMatchChanged),
                     ChatImportFailure("Red map.jsonl", ChatImportIssue.ReviewedMatchChanged),
+                    ChatImportFailure("Group map.jsonl", ChatImportIssue.ReviewedMatchChanged),
                 )),
                 tavern.state.value.chatImportResult,
             )
-            assertEquals(4, store.list().size)
+            assertEquals(5, store.list().size)
+            tavern.dismissChatImportResult()
+
+            requireNotNull(tavern.importConversations(files, reviewBeforeImport = true)).join()
+            val changedGroup = requireNotNull(tavern.state.value.chatImportBatch)
+            assertEquals(listOf("Iona"), changedGroup.files[2].matchedGroup?.cards?.map { it.name })
+            Files.writeString(group, listOf(
+                transcript("Arden", "arden.png"),
+                transcript("Fictional guide", "guide.png"),
+                transcript("Fictional visitor", "visitor.png"),
+            ).joinToString("\n"))
+            requireNotNull(tavern.confirmChatImportBatch(changedGroup, setOf(2))).join()
+            assertEquals(
+                ChatImportResult<UUID>(emptySet(), listOf(ChatImportFailure("Group map.jsonl", ChatImportIssue.ReviewedMatchChanged))),
+                tavern.state.value.chatImportResult,
+            )
+            assertEquals(5, store.list().size)
         } finally {
             scope.cancel()
         }

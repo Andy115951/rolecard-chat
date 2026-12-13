@@ -1632,6 +1632,7 @@ private fun TavernWindow(
                 hint = tr("Choose the files to import as new chats.", "选择要导入为新会话的文件。"),
                 card = { tr("Character · $it", "角色 · $it") },
                 matchedCard = { tr("Matched saved card · $it", "已匹配角色卡 · $it") },
+                matchedGroup = { count, total -> tr("Matched group speakers · $count of $total", "已匹配群聊角色 · $count / $total") },
                 useMatches = tr("Use matched role cards", "使用匹配的角色卡"),
                 unnamedFile = tr("Unnamed file", "未命名文件"),
                 confirm = { tr("Import selected ($it)", "导入所选（$it）") },
@@ -1668,6 +1669,10 @@ private fun TavernWindow(
                         )
                         ChatImportIssue.LibraryBackup -> tr(
                             "Open this library backup on its own to review and restore it.", "请单独打开此整库备份，预览并确认恢复。",
+                        )
+                        ChatImportIssue.SpeakerSettingsLimit -> tr(
+                            "The speaker settings are too large. Review this chat on its own to choose fewer cards.",
+                            "发言角色的设定超出大小限制。请单独核对这条会话，并减少所选角色卡。",
                         )
                         ChatImportIssue.ReviewedMatchChanged -> tr(
                             "This chat or its matched card changed. Reopen the import to review it again.",
