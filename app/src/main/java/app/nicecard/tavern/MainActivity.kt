@@ -174,6 +174,7 @@ import app.nicecard.tavern.ui.LibraryRestoreLabels
 import app.nicecard.tavern.ui.ChatOption
 import app.nicecard.tavern.ui.ChatRequestPreviewDialog
 import app.nicecard.tavern.ui.ChatRequestPreviewLabels
+import app.nicecard.tavern.ui.RequestDraftEditor
 import app.nicecard.tavern.ui.RequestLoreExclusionLabels
 import app.nicecard.tavern.ui.DeepSeekThinkingLabels
 import app.nicecard.tavern.ui.GenerationPresetControls
@@ -2719,6 +2720,28 @@ private fun ConversationScreen(
         bookmarkedOnly = if (searching) searchBookmarkedOnly else activeSearchBookmarkedOnly,
         bySpeaker = if (searching) searchBySpeaker else activeSearchBySpeaker,
     )
+    val draftEditorLabels = DraftEditorLabels(
+        expand = stringResource(R.string.expand_chat_draft),
+        title = stringResource(R.string.edit_chat_draft),
+        field = stringResource(R.string.message_label),
+        lengthWarning = stringResource(R.string.message_too_long, MAX_CHAT_DRAFT_LENGTH),
+        save = stringResource(R.string.save_chat_draft),
+        send = stringResource(R.string.send),
+        cancel = stringResource(R.string.cancel),
+        discardTitle = stringResource(R.string.discard_chat_draft_title),
+        discardMessage = stringResource(R.string.discard_chat_draft_message),
+        discard = stringResource(R.string.discard_chat_draft),
+        keepEditing = stringResource(R.string.keep_editing_chat_draft),
+        attachmentCount = state.draftImages.size.takeIf { it > 0 }?.let {
+            pluralStringResource(R.plurals.chat_draft_attachment_count, it, it)
+        },
+    )
+    val draftEditorViewport = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()
+    val draftEditorProperties = DialogProperties(
+        usePlatformDefaultWidth = false,
+        decorFitsSystemWindows = false,
+        dismissOnClickOutside = false,
+    )
     val turns = remember(chat.messages) { chat.messages.map(Message::toTurn) }
     val chapters = remember(turns) {
         turns.mapIndexedNotNull { index, turn -> turn.chapter?.let { index to it } }
@@ -3232,22 +3255,7 @@ private fun ConversationScreen(
                 previewRequest = if (reviewableActions.isEmpty()) null else ({ focus.clearFocus(); requestPreviewOpen = true }),
                 generateNextReplyLabel = stringResource(R.string.generate_next_reply),
                 generateNextReply = generateNextReply,
-                draftEditorLabels = DraftEditorLabels(
-                    expand = stringResource(R.string.expand_chat_draft),
-                    title = stringResource(R.string.edit_chat_draft),
-                    field = stringResource(R.string.message_label),
-                    lengthWarning = stringResource(R.string.message_too_long, MAX_CHAT_DRAFT_LENGTH),
-                    save = stringResource(R.string.save_chat_draft),
-                    send = stringResource(R.string.send),
-                    cancel = stringResource(R.string.cancel),
-                    discardTitle = stringResource(R.string.discard_chat_draft_title),
-                    discardMessage = stringResource(R.string.discard_chat_draft_message),
-                    discard = stringResource(R.string.discard_chat_draft),
-                    keepEditing = stringResource(R.string.keep_editing_chat_draft),
-                    attachmentCount = state.draftImages.size.takeIf { it > 0 }?.let {
-                        pluralStringResource(R.plurals.chat_draft_attachment_count, it, it)
-                    },
-                ),
+                draftEditorLabels = draftEditorLabels,
                 draftReplyLabel = stringResource(R.string.draft_my_reply),
                 draftReply = if (!hasModelHistory) null else {
                     { focus.clearFocus(); playerDraftOpen = true }
@@ -3271,12 +3279,8 @@ private fun ConversationScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (compactHeight) 4.dp else 8.dp),
                 committingMessage = state.committingMessage,
                 inputModifier = Modifier.focusRequester(composerFocus),
-                draftEditorViewport = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),
-                draftEditorProperties = DialogProperties(
-                    usePlatformDefaultWidth = false,
-                    decorFitsSystemWindows = false,
-                    dismissOnClickOutside = false,
-                ),
+                draftEditorViewport = draftEditorViewport,
+                draftEditorProperties = draftEditorProperties,
                 mentions = mentions?.let {
                     val context = LocalContext.current
                     SpeakerMentionControls(
@@ -3863,6 +3867,13 @@ private fun ConversationScreen(
         submit = if (!interactive || state.modelRecovery != null) null else ({ action, source ->
             if (tavern.sendPreviewedRequest(action, source)) requestPreviewOpen = false
         }),
+        draftEditor = RequestDraftEditor(
+            labels = draftEditorLabels,
+            enabled = interactive,
+            save = tavern::setDraft,
+            viewport = draftEditorViewport,
+            properties = draftEditorProperties,
+        ),
         adjustHistory = { generationHistoryFirst = true },
         manageContext = if (turns.isEmpty()) null else ({ managingMessageContext = true }),
         openWorldInfo = (if (interactive) ::openWorldInfo else null),

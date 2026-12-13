@@ -84,6 +84,14 @@ internal data class RequestLoreExclusionLabels(
     val reason: (LoreTrialExclusion) -> String,
 )
 
+internal data class RequestDraftEditor(
+    val labels: DraftEditorLabels,
+    val enabled: Boolean,
+    val save: (String) -> Unit,
+    val viewport: Modifier = Modifier,
+    val properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
+)
+
 @Composable
 internal fun <Chat> ChatRequestPreviewDialog(
     labels: ChatRequestPreviewLabels,
@@ -93,6 +101,7 @@ internal fun <Chat> ChatRequestPreviewDialog(
     load: suspend (ChatPreviewAction) -> ChatRequestPreview,
     close: () -> Unit,
     submit: ((ChatPreviewAction, RequestPreviewSource<Chat>) -> Unit)?,
+    draftEditor: RequestDraftEditor,
     adjustHistory: () -> Unit,
     manageContext: (() -> Unit)?,
     openWorldInfo: ((String?) -> Unit)?,
@@ -104,6 +113,7 @@ internal fun <Chat> ChatRequestPreviewDialog(
     val listState = key(selected) { rememberLazyListState() }
     var worldInfoExpanded by rememberSaveable(selected) { mutableStateOf(false) }
     var skippedOpen by rememberSaveable(selected) { mutableStateOf(false) }
+    var editingDraft by rememberSaveable { mutableStateOf(false) }
     if (!visible) return
     val revision = remember(source) { Any() }
     val preview by key(selected, revision) {
@@ -119,6 +129,23 @@ internal fun <Chat> ChatRequestPreviewDialog(
         }
     }
     val data = preview?.getOrNull()
+    if (editingDraft) {
+        DraftEditorDialog(
+            draft = source.draft,
+            labels = draftEditor.labels,
+            viewport = draftEditor.viewport,
+            properties = draftEditor.properties,
+            enabled = draftEditor.enabled,
+            hasAttachments = source.images.isNotEmpty(),
+            dismiss = { editingDraft = false },
+            save = { text ->
+                draftEditor.save(text)
+                editingDraft = false
+            },
+            send = null,
+        )
+        return
+    }
     if (skippedOpen && data != null && data.skippedLore.isNotEmpty()) {
         RequestLoreExclusionsDialog(
             entries = data.skippedLore,
@@ -153,6 +180,12 @@ internal fun <Chat> ChatRequestPreviewDialog(
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             PreviewActionPicker(actions, selected, labels.action) { selection = it }
+                            if (selected == ChatPreviewAction.Send && draftEditor.enabled) {
+                                TextButton(
+                                    onClick = { editingDraft = true },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) { Text(draftEditor.labels.title) }
+                            }
                             if (keepsDraft) Text(
                                 labels.keepsDraft,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,

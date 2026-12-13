@@ -119,16 +119,24 @@ internal fun DraftEditorDialog(
                         TextButton(onClick = requestDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text(labels.cancel)
                         }
-                        TextButton(
-                            onClick = { save(text) },
-                            enabled = valid && changed,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) { Text(labels.save) }
-                        Button(
-                            onClick = submit,
-                            enabled = canSend,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) { Text(labels.send) }
+                        if (send == null) {
+                            Button(
+                                onClick = { save(text) },
+                                enabled = valid && changed,
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) { Text(labels.save) }
+                        } else {
+                            TextButton(
+                                onClick = { save(text) },
+                                enabled = valid && changed,
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) { Text(labels.save) }
+                            Button(
+                                onClick = submit,
+                                enabled = canSend,
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) { Text(labels.send) }
+                        }
                     }
                 }
             }

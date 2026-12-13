@@ -216,6 +216,7 @@ import app.nicecard.tavern.ui.LibraryRestoreLabels
 import app.nicecard.tavern.ui.ChatOption
 import app.nicecard.tavern.ui.ChatRequestPreviewDialog
 import app.nicecard.tavern.ui.ChatRequestPreviewLabels
+import app.nicecard.tavern.ui.RequestDraftEditor
 import app.nicecard.tavern.ui.RequestLoreExclusionLabels
 import app.nicecard.tavern.ui.DeepSeekThinkingLabels
 import app.nicecard.tavern.ui.GenerationPresetControls
@@ -2112,6 +2113,22 @@ private fun ColumnScope.ChatPane(
     compactHeight: Boolean,
     liveReplyContinuationStatus: String?,
 ) {
+    val draftEditorLabels = DraftEditorLabels(
+        expand = tr("Expand draft", "展开草稿"),
+        title = tr("Edit draft", "编辑草稿"),
+        field = tr("Message", "消息"),
+        lengthWarning = messageLengthWarning(),
+        save = tr("Save draft", "保存草稿"),
+        send = tr("Send", "发送"),
+        cancel = tr("Cancel", "取消"),
+        discardTitle = tr("Discard draft changes?", "放弃草稿改动？"),
+        discardMessage = tr("The draft you had before opening the editor will be kept.", "展开编辑器之前的草稿会保留。"),
+        discard = tr("Discard changes", "放弃改动"),
+        keepEditing = tr("Keep editing", "继续编辑"),
+        attachmentCount = state.draftImages.size.takeIf { it > 0 }?.let {
+            tr(if (it == 1) "1 attachment" else "$it attachments", "$it 个附件")
+        },
+    )
     val turns = active.backup.turns
     val chapters = remember(turns) {
         turns.mapIndexedNotNull { index, turn -> turn.chapter?.let { index to it } }
@@ -2836,22 +2853,7 @@ private fun ColumnScope.ChatPane(
             previewRequest = if (reviewableActions.isEmpty()) null else ({ focus.clearFocus(); requestPreviewOpen = true }),
             generateNextReplyLabel = tr("Generate next reply", "生成下一条回复"),
             generateNextReply = generateNextReply,
-            draftEditorLabels = DraftEditorLabels(
-                expand = tr("Expand draft", "展开草稿"),
-                title = tr("Edit draft", "编辑草稿"),
-                field = tr("Message", "消息"),
-                lengthWarning = messageLengthWarning(),
-                save = tr("Save draft", "保存草稿"),
-                send = tr("Send", "发送"),
-                cancel = tr("Cancel", "取消"),
-                discardTitle = tr("Discard draft changes?", "放弃草稿改动？"),
-                discardMessage = tr("The draft you had before opening the editor will be kept.", "展开编辑器之前的草稿会保留。"),
-                discard = tr("Discard changes", "放弃改动"),
-                keepEditing = tr("Keep editing", "继续编辑"),
-                attachmentCount = state.draftImages.size.takeIf { it > 0 }?.let {
-                    tr(if (it == 1) "1 attachment" else "$it attachments", "$it 个附件")
-                },
-            ),
+            draftEditorLabels = draftEditorLabels,
             draftReplyLabel = tr("Draft my reply", "帮我起草回复"),
             draftReply = if (!hasModelHistory) null else {
                 { focus.clearFocus(); playerDraftOpen = true }
@@ -3562,6 +3564,11 @@ private fun ColumnScope.ChatPane(
         submit = if (!interactive || state.modelRecovery != null) null else ({ action, source ->
             if (tavern.sendPreviewedRequest(action, source)) requestPreviewOpen = false
         }),
+        draftEditor = RequestDraftEditor(
+            labels = draftEditorLabels,
+            enabled = interactive,
+            save = tavern::draft,
+        ),
         adjustHistory = { generationHistoryFirst = true },
         manageContext = if (turns.isEmpty()) null else ({ managingMessageContext = true }),
         openWorldInfo = (if (interactive) ::openWorldInfo else null),
