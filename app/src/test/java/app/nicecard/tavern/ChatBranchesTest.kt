@@ -66,14 +66,17 @@ class ChatBranchesTest {
         val withMainline = storyBranches(leaf, listOf(mainline, sibling), Chat::id, Chat::source, links)
         assertEquals(listOf(mainline, leaf, sibling), withMainline.map { it.chat })
         assertEquals(null, withMainline.single { it.chat == leaf }.source)
+        assertEquals(mainline, withMainline.single { it.isCurrent }.availableSource)
 
         val withoutMainline = storyBranches(leaf, listOf(sibling), Chat::id, Chat::source, links)
         assertEquals(listOf(leaf, sibling), withoutMainline.map { it.chat })
         assertTrue(withoutMainline.none { it.isMainline })
+        assertEquals(null, withoutMainline.single { it.isCurrent }.availableSource)
 
         val presentSource = Chat(3, sibling.id)
         val liveStory = storyBranches(leaf, listOf(mainline, sibling, presentSource), Chat::id, Chat::source, links)
         assertEquals(presentSource, liveStory.single { it.isCurrent }.source)
+        assertEquals(presentSource, liveStory.single { it.isCurrent }.availableSource)
     }
 
     @Test

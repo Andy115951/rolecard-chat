@@ -2365,6 +2365,16 @@ private fun ColumnScope.ChatPane(
         compareBranchId = null
         showBranches = true
     }
+    val activeBranch = branches.firstOrNull { it.isCurrent }
+    val branchReturn = activeBranch?.availableSource?.takeIf { state.canSwitchChats }?.let { source ->
+        ConversationMenuAction(
+            if (activeBranch.source != null) tr("Back to source chat", "回到原会话")
+            else tr("Back to earlier chat", "回到上级会话"),
+        ) {
+            focus.clearFocus()
+            tavern.open(source.id)
+        }
+    }
     fun openWorldInfo(bookName: String? = null, entry: LoreTrialEditTarget? = null) {
         focus.clearFocus()
         worldInfoAttachment = (entry as? LoreTrialEditTarget.Book)?.attachedName ?: bookName
@@ -2607,6 +2617,7 @@ private fun ColumnScope.ChatPane(
                 hasCharacter = active.card != null,
                 hasMessages = turns.isNotEmpty(),
                 hasBranches = branches.isNotEmpty(),
+                branchReturn = branchReturn,
                 hasNamedSpeakers = remember(turns, active.backup.alternativeSpeakers) {
                     turns.any { it.speakerName != null } ||
                         active.backup.alternativeSpeakers.values.any { names -> names.any { it != null } }
@@ -2664,13 +2675,12 @@ private fun ColumnScope.ChatPane(
     }
     HorizontalDivider()
     state.messageBranchNotice?.let { branchId ->
-        val source = state.sessions.firstOrNull { it.id == active.summary.branchSourceId }
         MessageBranchSnackbar(
             branchId = branchId,
             activeId = active.summary.id,
             message = tr("Story branch created.", "已创建剧情分支。"),
-            actionLabel = source?.let { tr("Back to source chat", "回到原会话") },
-            openSource = { source?.let { tavern.open(it.id) } },
+            actionLabel = branchReturn?.title,
+            openSource = { branchReturn?.select?.invoke() },
             dismiss = tavern::dismissMessageBranchNotice,
         )
     }
@@ -3321,7 +3331,8 @@ private fun ColumnScope.ChatPane(
                 if (branch.isMainline) tr("Main story", "主线") else null,
                 if (branch.isCurrent) tr("Current chat", "当前会话") else null,
                 summary.detail,
-                branch.source?.let { tr("From ${sessionTitle(it)}", "源自「${sessionTitle(it)}」") },
+                branch.source?.let { tr("From ${sessionTitle(it)}", "源自「${sessionTitle(it)}」") }
+                    ?: branch.availableSource?.let { tr("Earlier chat · ${sessionTitle(it)}", "上级会话 · ${sessionTitle(it)}") },
             ).joinToString(" · ")
             summary.copy(detail = detail, current = branch.isCurrent)
         },

@@ -5,6 +5,7 @@ data class StoryBranch<T>(
     val isMainline: Boolean,
     val isCurrent: Boolean,
     val source: T?,
+    val availableSource: T? = source,
 )
 
 fun <T : Any, Id : Any> storyBranches(
@@ -43,8 +44,9 @@ fun <T : Any, Id : Any> storyBranches(
     if (orderedIds.size < 2) return emptyList()
     return orderedIds.map { id ->
         val chat = chatsById.getValue(id)
-        val sourceId = sourceOf(chat)
-        StoryBranch(chat, id == mainlineId, id == currentId, sourceId?.takeUnless { it == id }?.let(chatsById::get))
+        val source = sourceOf(chat)?.takeUnless { it == id }?.let(chatsById::get)
+        val availableSource = sources[id]?.takeUnless { it == id }?.let(chatsById::get)
+        StoryBranch(chat, id == mainlineId, id == currentId, source, availableSource)
     }
 }
 

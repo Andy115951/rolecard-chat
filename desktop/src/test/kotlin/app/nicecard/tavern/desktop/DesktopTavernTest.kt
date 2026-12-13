@@ -536,6 +536,7 @@ class DesktopTavernTest {
         val family = storyBranches(mainline, retained, SessionSummary::id, SessionSummary::branchSourceId, reopened.deletedStorySources())
         assertEquals(retained.map(SessionSummary::id).toSet(), family.map { it.chat.id }.toSet())
         assertNull(family.single { it.chat.id == ferry.id }.source)
+        assertEquals(mainline.id, family.single { it.chat.id == ferry.id }.availableSource?.id)
 
         val backup = root.resolve("remaining-story.zip")
         reopened.exportLibrary(backup, draftFor = reopened::readDraft)
@@ -551,6 +552,7 @@ class DesktopTavernTest {
         val survivors = reopened.list()
         val afterMainline = storyBranches(ferry, survivors, SessionSummary::id, SessionSummary::branchSourceId, reopened.deletedStorySources())
         assertEquals(setOf(ferry.id, sibling.id), afterMainline.map { it.chat.id }.toSet())
+        assertNull(afterMainline.single { it.isCurrent }.availableSource)
     }
 
     @Test

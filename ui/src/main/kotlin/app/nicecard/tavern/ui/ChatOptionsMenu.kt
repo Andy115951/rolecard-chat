@@ -188,6 +188,7 @@ internal fun ChatHeaderActions(
     hasCharacter: Boolean,
     hasMessages: Boolean,
     hasBranches: Boolean,
+    branchReturn: ConversationMenuAction?,
     hasNamedSpeakers: Boolean,
     hasMemory: Boolean,
     hasAuthorNote: Boolean,
@@ -262,12 +263,22 @@ internal fun ChatHeaderActions(
         Box {
             IconButton(
                 onClick = { expanded = true },
-                enabled = enabled || reading != null,
+                enabled = enabled || reading != null || branchReturn != null,
                 modifier = Modifier.size(48.dp).semantics { contentDescription = title },
             ) {
                 Text("⋯", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.headlineSmall)
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                branchReturn?.let { action ->
+                    DropdownMenuItem(
+                        text = { Text(action.title) },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        onClick = {
+                            expanded = false
+                            action.select()
+                        },
+                    )
+                }
                 if (reading != null) DropdownMenuItem(
                     text = { Text(reading.title) },
                     modifier = Modifier.heightIn(min = 48.dp),

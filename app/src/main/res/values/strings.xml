@@ -1010,6 +1010,7 @@
     <string name="create_reply_branch">Create branch</string>
     <string name="story_branch_created">Story branch created.</string>
     <string name="story_branch_open_source">Back to source chat</string>
+    <string name="story_branch_open_ancestor">Back to earlier chat</string>
     <string name="story_branches">Story branches</string>
     <string name="story_search_branches">Search branches</string>
     <string name="story_no_matching_branches">No matching branches. Try another title.</string>
@@ -1017,6 +1018,7 @@
     <string name="story_branch_mainline">Main story</string>
     <string name="story_branch_current">Current chat</string>
     <string name="story_branch_from">From %1$s</string>
+    <string name="story_branch_ancestor">Earlier chat · %1$s</string>
     <string name="story_compare">Compare</string>
     <string name="story_compare_with">Compare with %1$s</string>
     <string name="story_compare_title">Compare branches</string>

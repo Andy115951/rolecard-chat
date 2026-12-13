@@ -1006,6 +1006,7 @@
     <string name="create_reply_branch">创建分支</string>
     <string name="story_branch_created">已创建剧情分支。</string>
     <string name="story_branch_open_source">回到原会话</string>
+    <string name="story_branch_open_ancestor">回到上级会话</string>
     <string name="story_branches">剧情分支</string>
     <string name="story_search_branches">搜索分支</string>
     <string name="story_no_matching_branches">没有匹配的分支，请换个标题试试。</string>
@@ -1013,6 +1014,7 @@
     <string name="story_branch_mainline">主线</string>
     <string name="story_branch_current">当前会话</string>
     <string name="story_branch_from">源自「%1$s」</string>
+    <string name="story_branch_ancestor">上级会话 · %1$s</string>
     <string name="story_compare">对照</string>
     <string name="story_compare_with">对照「%1$s」</string>
     <string name="story_compare_title">对照剧情分支</string>

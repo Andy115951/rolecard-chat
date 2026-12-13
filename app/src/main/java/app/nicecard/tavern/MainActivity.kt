@@ -2406,6 +2406,7 @@ private fun ConversationHeader(
     compactHeight: Boolean,
     canFindMessages: Boolean,
     openBranches: (() -> Unit)?,
+    branchReturn: ConversationMenuAction?,
     canPreviewRequest: Boolean,
     find: () -> Unit,
     onSelect: (ChatOption, SillyTavernExportOptions, Boolean) -> Unit,
@@ -2458,6 +2459,7 @@ private fun ConversationHeader(
                 hasCharacter = chat.card != null,
                 hasMessages = chat.messages.isNotEmpty(),
                 hasBranches = openBranches != null,
+                branchReturn = branchReturn,
                 hasNamedSpeakers = remember(chat.messages, chat.replyVariants) {
                     chat.messages.any { it.speakerName != null } ||
                         chat.replyVariants.values.any { replies -> replies.any { it.speakerName != null } }
@@ -2724,6 +2726,15 @@ private fun ConversationScreen(
     }
     val context = LocalContext.current
     val focus = LocalFocusManager.current
+    val activeBranch = branches.firstOrNull { it.isCurrent }
+    val branchReturn = activeBranch?.availableSource?.takeIf { state.canSwitchChats }?.let { source ->
+        ConversationMenuAction(
+            stringResource(if (activeBranch.source != null) R.string.story_branch_open_source else R.string.story_branch_open_ancestor),
+        ) {
+            focus.clearFocus()
+            tavern.open(source)
+        }
+    }
     fun openStoryBranches() {
         focus.clearFocus()
         branchQuery.value = ""
@@ -2998,6 +3009,7 @@ private fun ConversationScreen(
             compactHeight = compactHeight,
             canFindMessages = canFindMessages,
             openBranches = if (branches.isNotEmpty()) ::openStoryBranches else null,
+            branchReturn = branchReturn,
             canPreviewRequest = reviewableActions.isNotEmpty(),
             find = ::openChatSearch,
             onSelect = { option, options, includeDraft ->
@@ -3043,13 +3055,12 @@ private fun ConversationScreen(
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         state.messageBranchNotice?.let { branchId ->
-            val source = state.conversations.firstOrNull { it.id == chat.conversation.branchSourceId }
             MessageBranchSnackbar(
                 branchId = branchId,
                 activeId = chat.conversation.id,
                 message = stringResource(R.string.story_branch_created),
-                actionLabel = source?.let { stringResource(R.string.story_branch_open_source) },
-                openSource = { source?.let { tavern.open(it) } },
+                actionLabel = branchReturn?.title,
+                openSource = { branchReturn?.select?.invoke() },
                 dismiss = tavern::dismissMessageBranchNotice,
             )
         }
@@ -3660,7 +3671,8 @@ private fun ConversationScreen(
                 if (branch.isMainline) stringResource(R.string.story_branch_mainline) else null,
                 if (branch.isCurrent) stringResource(R.string.story_branch_current) else null,
                 summary.detail,
-                branch.source?.let { stringResource(R.string.story_branch_from, conversationTitle(it)) },
+                branch.source?.let { stringResource(R.string.story_branch_from, conversationTitle(it)) }
+                    ?: branch.availableSource?.let { stringResource(R.string.story_branch_ancestor, conversationTitle(it)) },
             ).joinToString(" · ")
             summary.copy(detail = detail, current = branch.isCurrent)
         },
