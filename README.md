@@ -276,7 +276,7 @@ In the conversation list, choose **Has draft** to find chats with unsent text or
 
 Use **Send options → Add without reply** to save your message locally without contacting a model. You can add several messages and then choose **Generate reply** or select a character and choose **Reply now**. If there is a new draft, **Reply to last message** keeps it in the composer.
 
-Choose **Send options → Expand draft** to write or review a long draft in a larger editor. Use **Send** or the usual send shortcut right from the editor to send the text with its attachments. **Save draft** returns the text to the composer. If you leave with unsaved changes, you can keep editing or discard the changes and return to the previous draft.
+Choose **Send options → Expand draft** to write or review a long draft in a larger editor. Use **Send** or the usual send shortcut right from the editor to send the text with its attachments. The editor opens at the cursor or selection you left in the composer. **Save draft** returns you to the composer with the current cursor or selection, ready to keep typing. If you leave with unsaved changes, you can keep editing or discard the changes and return to the previous draft.
 
 In a chat with messages, choose **Send options → Draft my reply** and **Generate draft**. The model uses your role, recent messages, memory and any text in the draft editor to propose your next message. Edit it or cancel, then choose **Use draft** to put it in the composer for review and sending.
 

@@ -148,8 +148,8 @@ internal fun <Chat> ChatRequestPreviewDialog(
             enabled = draftEditor.enabled,
             hasAttachments = source.images.isNotEmpty(),
             dismiss = { editingDraft = false },
-            save = { text ->
-                draftEditor.save(text)
+            save = { edited ->
+                draftEditor.save(edited.text)
                 editingDraft = false
             },
             send = null,

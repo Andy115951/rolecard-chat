@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -61,13 +62,18 @@ internal fun DraftEditorDialog(
     enabled: Boolean,
     hasAttachments: Boolean,
     dismiss: () -> Unit,
-    save: (String) -> Unit,
+    save: (TextFieldValue) -> Unit,
     send: ((String) -> Unit)?,
+    initialSelection: TextRange? = null,
 ) {
-    var text by rememberSaveable(draft) { mutableStateOf(draft) }
+    var input by rememberSaveable(draft, stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(draft, selection = initialSelection ?: TextRange(draft.length)))
+    }
+    val text = input.text
     var confirmingDiscard by rememberSaveable { mutableStateOf(false) }
     val changed = text != draft
     val valid = enabled && text.length <= MAX_CHAT_DRAFT_LENGTH
+    val canSave = valid && (changed || (initialSelection != null && input.selection != initialSelection))
     val canSend = valid && send != null && (text.isNotBlank() || hasAttachments)
     val inputFocus = remember { FocusRequester() }
     val handledShortcuts = remember { mutableSetOf<Key>() }
@@ -103,14 +109,13 @@ internal fun DraftEditorDialog(
                         }
                     }
                     MessageInput(
-                        value = text,
-                        onValueChange = { text = it },
+                        value = input,
+                        onValueChange = { input = it },
                         label = if (compact && attachments != null) "${labels.field} · $attachments" else labels.field,
                         lengthWarning = labels.lengthWarning,
                         modifier = Modifier.weight(1f).fillMaxWidth().focusRequester(inputFocus),
                         maxLines = Int.MAX_VALUE,
                         enabled = enabled,
-                        initialSelection = TextRange(draft.length),
                     )
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
@@ -121,14 +126,14 @@ internal fun DraftEditorDialog(
                         }
                         if (send == null) {
                             Button(
-                                onClick = { save(text) },
-                                enabled = valid && changed,
+                                onClick = { save(input) },
+                                enabled = canSave,
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) { Text(labels.save) }
                         } else {
                             TextButton(
-                                onClick = { save(text) },
-                                enabled = valid && changed,
+                                onClick = { save(input) },
+                                enabled = canSave,
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) { Text(labels.save) }
                             Button(

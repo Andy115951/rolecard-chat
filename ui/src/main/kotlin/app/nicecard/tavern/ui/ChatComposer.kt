@@ -30,6 +30,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -40,6 +42,8 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -128,6 +132,20 @@ fun ChatComposer(
     val enabled = !working && !committingMessage
     val sendActionsEnabled = enabled && !generating && actionsEnabled
     var editingDraft by rememberSaveable { mutableStateOf(false) }
+    var draftInput by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(draft, selection = TextRange(draft.length)))
+    }
+    val draftFocus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    var resumeInlineEditing by remember { mutableStateOf(false) }
+    LaunchedEffect(resumeInlineEditing, windowFocused, enabled) {
+        if (resumeInlineEditing && windowFocused && enabled) {
+            draftFocus.requestFocus()
+            keyboard?.show()
+            resumeInlineEditing = false
+        }
+    }
     val hasDraftToSend = enabled && actionsEnabled && (draft.isNotBlank() || image?.selected?.isNotEmpty() == true)
     val ambiguousMention = mentions?.speakers?.isAmbiguous(draft) == true
     val canSubmit = hasDraftToSend && !ambiguousMention
@@ -143,6 +161,12 @@ fun ChatComposer(
             mentions?.focusInput?.invoke()
             mentionEdit = null
         }
+    }
+    val mentionedCursor = mentionEdit?.takeIf { it.text == draft }?.cursor
+    val displayedDraft = if (mentionedCursor == null) draftInput.copy(text = draft)
+    else TextFieldValue(draft, selection = TextRange(mentionedCursor))
+    SideEffect {
+        if (draftInput != displayedDraft) draftInput = displayedDraft
     }
     val startMention = if (mentions?.speakers?.isAvailable == true) startSpeakerMention(draft) else null
     Column(
@@ -215,17 +239,19 @@ fun ChatComposer(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             MessageInput(
-                value = draft,
-                onValueChange = changeDraft,
+                value = displayedDraft,
+                onValueChange = { updated ->
+                    draftInput = updated
+                    if (updated.text != draft) changeDraft(updated.text)
+                },
                 label = fieldLabel,
                 lengthWarning = lengthWarning,
-                modifier = Modifier.weight(1f).then(inputModifier).onFocusChanged {
+                modifier = Modifier.weight(1f).then(inputModifier).focusRequester(draftFocus).onFocusChanged {
                     inputFocused = it.hasFocus
                     if (!inputFocused) handledShortcuts.clear()
                 },
                 maxLines = maxVisibleLines,
                 enabled = enabled,
-                cursor = mentionEdit?.takeIf { it.text == draft }?.cursor,
             )
             SendOptions(
                 label = optionsLabel,
@@ -266,10 +292,13 @@ fun ChatComposer(
         properties = draftEditorProperties,
         enabled = enabled,
         hasAttachments = image?.selected?.isNotEmpty() == true,
+        initialSelection = displayedDraft.selection,
         dismiss = { editingDraft = false },
-        save = {
-            changeDraft(it)
+        save = { edited ->
+            draftInput = edited.copy(composition = null)
+            if (edited.text != draft) changeDraft(edited.text)
             editingDraft = false
+            resumeInlineEditing = true
         },
         send = if (sendActionsEnabled) ({ text ->
             if (editingDraft) {
@@ -402,27 +431,49 @@ fun MessageInput(
     maxLength: Int = MAX_CHAT_DRAFT_LENGTH,
     singleLine: Boolean = false,
     trailingIcon: (@Composable () -> Unit)? = null,
-    cursor: Int? = null,
-    initialSelection: TextRange = TextRange.Zero,
 ) {
-    var rejected by remember(value) { mutableStateOf(false) }
-    val tooLong = rejected || value.length > maxLength
-    var editingValue by rememberSaveable(stateSaver = TextFieldValue.Saver) {
-        mutableStateOf(TextFieldValue(value, selection = initialSelection))
-    }
-    val displayed = if (cursor == null) editingValue.copy(text = value)
-    else TextFieldValue(text = value, selection = TextRange(cursor.coerceIn(0, value.length)))
+    var editingValue by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(value)) }
+    val displayed = editingValue.copy(text = value)
     SideEffect {
         if (editingValue != displayed) editingValue = displayed
     }
-    OutlinedTextField(
+    MessageInput(
         value = displayed,
         onValueChange = { updated ->
-            rejected = updated.text.length > maxLength && updated.text.length >= value.length
-            if (!rejected) {
-                editingValue = updated
-                if (updated.text != value) onValueChange(updated.text)
-            }
+            editingValue = updated
+            if (updated.text != value) onValueChange(updated.text)
+        },
+        label = label,
+        lengthWarning = lengthWarning,
+        modifier = modifier,
+        maxLines = maxLines,
+        enabled = enabled,
+        maxLength = maxLength,
+        singleLine = singleLine,
+        trailingIcon = trailingIcon,
+    )
+}
+
+@Composable
+internal fun MessageInput(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    label: String,
+    lengthWarning: String,
+    modifier: Modifier,
+    maxLines: Int,
+    enabled: Boolean,
+    maxLength: Int = MAX_CHAT_DRAFT_LENGTH,
+    singleLine: Boolean = false,
+    trailingIcon: (@Composable () -> Unit)? = null,
+) {
+    var rejected by remember(value.text) { mutableStateOf(false) }
+    val tooLong = rejected || value.text.length > maxLength
+    OutlinedTextField(
+        value = value,
+        onValueChange = { updated ->
+            rejected = updated.text.length > maxLength && updated.text.length >= value.text.length
+            if (!rejected) onValueChange(updated)
         },
         modifier = modifier,
         label = { Text(label) },
