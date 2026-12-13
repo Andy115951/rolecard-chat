@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.ChatImportIssue
@@ -25,10 +26,11 @@ import app.nicecard.tavern.ChatImportResult
 
 internal data class ChatImportResultLabels(
     val title: String,
-    val summary: String,
+    val summary: String?,
     val fileIssue: (ChatImportIssue) -> String,
     val unnamedFile: String,
     val close: String,
+    val openChat: String,
     val viewChats: String,
     val chatsTitle: String,
     val emptyChats: String,
@@ -47,21 +49,25 @@ internal fun <T> ChatImportResultDialog(
     dismiss: () -> Unit,
 ) {
     var viewingChats by rememberSaveable { mutableStateOf(false) }
-    if (viewingChats) {
+    val allImported = result.added > 1 && result.failures.isEmpty()
+    if (allImported || viewingChats) {
         ChatPickerDialog(
             title = labels.chatsTitle,
             chats = chats,
             enabled = enabled,
+            loading = !enabled && chats.isEmpty(),
             empty = labels.emptyChats,
             describe = describe,
-            closeLabel = labels.back,
-            close = { viewingChats = false },
+            closeLabel = if (allImported) labels.close else labels.back,
+            close = if (allImported) dismiss else ({ viewingChats = false }),
             open = open,
             search = search,
         )
         return
     }
-    val canViewChats = chats.isNotEmpty()
+    val singleImport = result.added == 1
+    val onlyChat = chats.singleOrNull().takeIf { singleImport }
+    val hasChatAction = chats.isNotEmpty() || (!enabled && result.added > 0)
     AlertDialog(
         onDismissRequest = dismiss,
         modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f),
@@ -72,7 +78,21 @@ internal fun <T> ChatImportResultDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item { Text(labels.summary) }
+                labels.summary?.let { summary -> item { Text(summary) } }
+                if (onlyChat != null) {
+                    item {
+                        val chat = describe(onlyChat)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                chat.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            chat.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        }
+                    }
+                }
                 items(result.failures) { failure ->
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
@@ -85,12 +105,16 @@ internal fun <T> ChatImportResultDialog(
             }
         },
         confirmButton = {
-            if (canViewChats) Button(
-                onClick = { viewingChats = true }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp),
-            ) { Text(labels.viewChats) }
+            if (hasChatAction) Button(
+                onClick = {
+                    if (onlyChat != null) open(onlyChat) else viewingChats = true
+                },
+                enabled = enabled && chats.isNotEmpty(),
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(if (singleImport) labels.openChat else labels.viewChats) }
             else TextButton(onClick = dismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.close) }
         },
-        dismissButton = if (canViewChats) ({
+        dismissButton = if (hasChatAction) ({
             TextButton(onClick = dismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.close) }
         }) else null,
     )

@@ -420,7 +420,7 @@ You can switch chats, search saved messages, and write text drafts while RoleCar
 
 After you confirm a RoleCard Tavern library restore or a SillyTavern account backup import, the app shows how many chats, character cards, and opening templates it has processed. Choose **Run in background** to browse chats, find messages, and write drafts. Tap the status button to reopen the progress dialog. You can cancel before it saves to the library and retry with the same backup. Sending and editing saved content resume once the restore ends.
 
-After a restore that adds chats, choose **View chats** to find the new copies by title, including archived chats. **Recent imports and restores** in the conversation list menu shows the chats added by the latest successful import or restore, including a single chat import. The list is available after restarting RoleCard Tavern.
+After restoring one chat, choose **Open chat** in the confirmation message. For several chats, choose **View chats** to find the new copies by title, including archived chats. **Recent imports and restores** in the conversation list menu shows the chats added by the latest successful import or restore, including a single chat import. The list is available after restarting RoleCard Tavern.
 
 Whole-library exports also include saved world books. On restore, books with the same name and different contents get numbered names. Restoring saved world books requires library format version 5 support.
 
@@ -462,7 +462,7 @@ Open **More → Chat settings → Manage speakers**, or use **Manage speakers** 
 
 When a guest reply is saved, the conversation keeps the card settings it used. Continue or regenerate that reply with the same settings, even after changing the library card. These settings travel in version 8 chat ZIPs and require a build that supports that version to restore.
 
-Use **Import chat or backup** to select several individual chat ZIPs and JSONL files, or open several JSONL files with the same character. Review the filenames, uncheck any you want to leave out, and choose **Import selected**. Successful imports are saved as new conversations. Choose **View chats** in the results to search and open the conversations from this import. The results also list any skipped files and their reasons. Open a whole-library ZIP on its own to review and confirm the restore.
+Use **Import chat or backup** to select several individual chat ZIPs and JSONL files, or open several JSONL files with the same character. Review the filenames, uncheck any you want to leave out, and choose **Import selected**. Successful imports are saved as new conversations. When several chats import successfully, their searchable list opens automatically. If any files were skipped, review the reasons first, then choose **Open chat** or **View chats**, depending on how many were imported. **Open chat** also appears when you import just one selected file from the batch. Open a whole-library ZIP on its own to review and confirm the restore.
 
 When importing several files from the chat list, the review shows the saved card matched to each solo JSONL and how many group speakers have a unique saved-card match. Each chat gets its own role card or speaker list. Turn off **Use matched role cards** to import the JSONL transcripts without applying the suggested cards. If a reviewed speaker or matched card changes before you confirm, the results mark that file for another review.
 

@@ -54,6 +54,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.input.key.Key
@@ -579,7 +580,10 @@ private fun TavernWindow(
     val recentMigratedChats = remember(state.sessions, state.lastMigratedChatIds) {
         state.sessions.filter { it.id in state.lastMigratedChatIds }
     }
+    val latestMigratedChats by rememberUpdatedState(recentMigratedChats)
     val recentMigratedChatsTitle = tr("Recent imports and restores", "最近导入与恢复")
+    val openChatLabel = tr("Open chat", "打开会话")
+    val viewChatsLabel = tr("View chats", "查看会话")
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.fileNotice) {
         state.fileNotice?.let {
@@ -596,13 +600,18 @@ private fun TavernWindow(
                 else -> tr("Backup restored.", "备份已恢复。")
             }
             val hasChats = notice.addsChats && recentMigratedChats.isNotEmpty()
+            val onlyChatId = recentMigratedChats.singleOrNull()?.id?.takeIf { state.lastMigratedChatIds.size == 1 }
             val action = snackbar.showSnackbar(
                 message = label,
-                actionLabel = tr("View chats", "查看会话").takeIf { hasChats },
+                actionLabel = (if (onlyChatId != null) openChatLabel else viewChatsLabel).takeIf { hasChats },
                 withDismissAction = hasChats,
                 duration = if (hasChats) SnackbarDuration.Long else SnackbarDuration.Short,
             )
-            if (action == SnackbarResult.ActionPerformed) recentMigratedChatsOpen = true
+            if (action == SnackbarResult.ActionPerformed) {
+                if (onlyChatId != null && latestMigratedChats.any { it.id == onlyChatId } && tavern.open(onlyChatId) != null) {
+                    characterLibraryOpen = false
+                } else recentMigratedChatsOpen = true
+            }
             tavern.dismissLibraryRestoreNotice()
         }
     }
@@ -1661,7 +1670,7 @@ private fun TavernWindow(
             result,
             ChatImportResultLabels(
                 title = tr("Chat import results", "聊天导入结果"),
-                summary = tr(
+                summary = if (result.failures.isEmpty()) null else tr(
                     "Imported ${result.added} · Skipped ${result.failures.size}",
                     "已导入 ${result.added} 个 · 已跳过 ${result.failures.size} 个",
                 ),
@@ -1686,7 +1695,8 @@ private fun TavernWindow(
                 },
                 unnamedFile = tr("Unnamed file", "未命名文件"),
                 close = tr("Close", "关闭"),
-                viewChats = tr("View chats", "查看会话"),
+                openChat = openChatLabel,
+                viewChats = viewChatsLabel,
                 chatsTitle = tr("Imported chats", "本次导入的会话"),
                 emptyChats = tr("No imported chats are left.", "这些导入的会话均已移除。"),
                 back = tr("Back", "返回"),

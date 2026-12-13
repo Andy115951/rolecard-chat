@@ -80,6 +80,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -595,6 +596,7 @@ private fun Tavern(
     val recentMigratedChats = remember(state.conversations, state.lastMigratedChatIds) {
         state.conversations.filter { it.id in state.lastMigratedChatIds }
     }
+    val latestMigratedChats by rememberUpdatedState(recentMigratedChats)
     val readyForShare = state.canModifyChats && !state.showConnection && state.modelRecovery == null &&
         state.imported == null && state.libraryRestore == null && state.chatImportPreview == null &&
         state.chatImportBatch == null && state.chatImportResult == null &&
@@ -717,17 +719,22 @@ private fun Tavern(
             else -> R.string.library_restored
         })
     }
-    val viewRestoredChats = stringResource(R.string.library_restore_view_chats)
+    val viewChatsLabel = stringResource(R.string.library_restore_view_chats)
+    val openChatLabel = stringResource(R.string.open_chat)
     LaunchedEffect(restoreNotice, state.lastMigratedChatIds) {
         if (restoreNotice != null && restoreLabel != null) {
             val hasChats = restoreNotice.addsChats && recentMigratedChats.isNotEmpty()
+            val onlyChat = recentMigratedChats.singleOrNull()?.takeIf { state.lastMigratedChatIds.size == 1 }
             val action = snackbar.showSnackbar(
                 message = restoreLabel,
-                actionLabel = viewRestoredChats.takeIf { hasChats },
+                actionLabel = (if (onlyChat != null) openChatLabel else viewChatsLabel).takeIf { hasChats },
                 withDismissAction = hasChats,
                 duration = if (hasChats) SnackbarDuration.Long else SnackbarDuration.Short,
             )
-            if (action == SnackbarResult.ActionPerformed) recentMigratedChatsOpen = true
+            if (action == SnackbarResult.ActionPerformed) {
+                val chat = onlyChat?.let { entry -> latestMigratedChats.firstOrNull { it.id == entry.id } }
+                if (chat == null || tavern.open(chat) == null) recentMigratedChatsOpen = true
+            }
             tavern.dismissLibraryRestoreNotice()
         }
     }
@@ -1116,7 +1123,8 @@ private fun Tavern(
             result,
             ChatImportResultLabels(
                 title = stringResource(R.string.chat_import_result_title),
-                summary = stringResource(R.string.chat_import_result_summary, result.added, result.failures.size),
+                summary = if (result.failures.isEmpty()) null
+                else stringResource(R.string.chat_import_result_summary, result.added, result.failures.size),
                 fileIssue = {
                     val label = when (it) {
                         ChatImportIssue.ReadFailed -> R.string.chat_import_file_read_failed
@@ -1129,7 +1137,8 @@ private fun Tavern(
                 },
                 unnamedFile = stringResource(R.string.chat_import_unnamed_file),
                 close = stringResource(R.string.close_models),
-                viewChats = stringResource(R.string.library_restore_view_chats),
+                openChat = openChatLabel,
+                viewChats = viewChatsLabel,
                 chatsTitle = stringResource(R.string.chat_import_result_chats),
                 emptyChats = stringResource(R.string.chat_import_result_empty),
                 back = stringResource(R.string.back),
