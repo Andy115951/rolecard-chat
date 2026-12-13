@@ -1234,6 +1234,8 @@
     <string name="world_trial_run">试跑</string>
     <string name="world_trial_running">正在试跑…</string>
     <string name="world_trial_use_draft">试跑会使用当前编辑的内容。</string>
+    <string name="world_trial_chat_draft">试跑当前草稿</string>
+    <string name="world_trial_chat_draft_result">当前会话草稿的试跑结果</string>
     <string name="world_trial_error">无法试跑世界书。</string>
     <string name="world_trial_empty">没有可参与本次试跑的条目。</string>
     <string name="world_trial_search_results">搜索条目名和世界书名</string>

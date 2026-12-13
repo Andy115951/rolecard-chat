@@ -178,9 +178,23 @@ class ChatPrompt(
     fun worldBookTrial(history: List<ChatTurn>, line: String, replyAs: CharacterCard? = null): WorldBookTrial {
         val sample = line.trim()
         require(sample.isNotEmpty() && sample.length <= MAX_WORLD_BOOK_TRIAL_LINE)
+        return worldBookTrialForTurn(history, ChatTurn("user", sample), replyAs)
+    }
+
+    fun worldBookDraftTrial(
+        history: List<ChatTurn>,
+        draft: String,
+        images: List<ChatImage>,
+        replyAs: CharacterCard? = null,
+    ): WorldBookTrial {
+        require(draft.length <= MAX_CHAT_DRAFT_LENGTH && (draft.isNotBlank() || images.isNotEmpty()))
+        return worldBookTrialForTurn(history, ChatTurn("user", draft.trim(), images = images), replyAs)
+    }
+
+    private fun worldBookTrialForTurn(history: List<ChatTurn>, draft: ChatTurn, replyAs: CharacterCard?): WorldBookTrial {
         lateinit var entries: List<LoreTrialEntry>
         request(
-            history + ChatTurn("user", sample), ChatGeneration.Normal, replyAs, onLoreIncluded = null,
+            history + draft, ChatGeneration.Normal, replyAs, onLoreIncluded = null,
             onLoreTrial = { entries = it },
         )
         return WorldBookTrial((replyAs ?: card)?.chatName, entries.withChatEditTargets(replyAs))

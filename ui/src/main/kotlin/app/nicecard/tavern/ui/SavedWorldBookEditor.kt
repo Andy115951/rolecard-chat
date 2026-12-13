@@ -51,7 +51,7 @@ internal fun SavedWorldBookEditor(
     var entryId by rememberSaveable(book.name) { mutableStateOf<String?>(null) }
     var testing by rememberSaveable(book.name) { mutableStateOf(false) }
     var rerunTrial by rememberSaveable(book.name) { mutableStateOf(false) }
-    val trialFilter = key(book.name) { rememberWorldBookTrialFilter() }
+    val trialState = key(book.name) { rememberWorldBookTrialState() }
     var sample by rememberSaveable(book.name) { mutableStateOf("") }
     var saved by rememberSaveable(book.name) { mutableStateOf(false) }
     val loaded by key(book) {
@@ -86,7 +86,7 @@ internal fun SavedWorldBookEditor(
             return
         }
         if (testing && !editing) {
-            WorldBookTrialDialog(trial, rerun = rerunTrial, filterState = trialFilter, openEntry = { target ->
+            WorldBookTrialDialog(trial, rerun = rerunTrial, trialState = trialState, openEntry = { target ->
                 if (!saving && target is LoreTrialEditTarget.Book && target.attachedName == null &&
                     world.entries.any { it.id == target.entryId }
                 ) {
@@ -100,7 +100,7 @@ internal fun SavedWorldBookEditor(
             }) {
                 testing = false
                 rerunTrial = false
-                trialFilter.value = WorldBookTrialFilter()
+                trialState.value = WorldBookTrialState()
             }
             return
         }

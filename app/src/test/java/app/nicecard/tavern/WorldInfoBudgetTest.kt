@@ -80,6 +80,33 @@ class WorldInfoBudgetTest {
     }
 
     @Test
+    fun draftTrialUsesTheFullDraftAndAcceptsImageOnlyDrafts() {
+        val world = WorldInfo.read("""
+            {"nicecard_settings":{"scan_depth":1},"entries":{
+              "0":{"comment":"Beacon","key":["starlight"],"content":"The fictional beacon is lit."},
+              "1":{"comment":"Harbor","key":[],"constant":true,"content":"The fictional harbor is open."}
+            }}
+        """.trimIndent().encodeToByteArray(), "Fictional coast")
+        val prompt = prompt(world)
+        val history = listOf(ChatTurn("user", "The fictional watch needs starlight."))
+        val longDraft = "A fictional voyage. ".repeat(130) + "Signal with starlight."
+        assertTrue(longDraft.length > MAX_WORLD_BOOK_TRIAL_LINE)
+        val image = requireNotNull(javaClass.getResourceAsStream("/fictional-color-card.jpg"))
+            .use { ChatImage.fromJpeg(it.readBytes()) }
+
+        for ((draft, images, titles) in listOf(
+            Triple(longDraft, emptyList(), setOf("Beacon", "Harbor")),
+            Triple("", listOf(image), setOf("Harbor")),
+        )) {
+            val trial = prompt.worldBookDraftTrial(history, draft, images)
+            val preview = prompt.preview(history, draft, draftImages = images)
+            assertEquals(titles, trial.entries.filter { it.activation != null }.map { it.title }.toSet())
+            assertEquals(preview.includedLoreDetails.toSet(), trial.entries.filter { it.activation != null }.toSet())
+            assertEquals(preview.skippedLore.toSet(), trial.entries.filter { it.exclusion != null }.toSet())
+        }
+    }
+
+    @Test
     fun skipsWholeEntriesAndKeepsTheirTextOutOfRecursionAndReplyTimers() {
         val world = WorldInfo.read("""
             {"nicecard_settings":{"token_budget":4,"recursive_scanning":true},"entries":{

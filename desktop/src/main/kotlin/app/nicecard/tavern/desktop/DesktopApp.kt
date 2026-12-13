@@ -359,6 +359,7 @@ import app.nicecard.tavern.ui.SaveOpeningTemplateDialog
 import app.nicecard.tavern.ui.SaveOpeningTemplateLabels
 import app.nicecard.tavern.ui.SavedConnections
 import app.nicecard.tavern.ui.SavedModelSearchLabels
+import app.nicecard.tavern.ui.WorldBookDraftTrial
 import app.nicecard.tavern.ui.WorldBookTrialControls
 import app.nicecard.tavern.ui.WorldBookTrialLabels
 import app.nicecard.tavern.WorldBookTrial
@@ -3998,6 +3999,11 @@ private fun ColumnScope.ChatPane(
             line = worldTrialLine,
             changeLine = { worldTrialLine = it },
             run = { line, edit -> tavern.worldBookTrial(state, line, edit) },
+            chatDraft = if (state.hasDraft) {
+                if (state.needsSpeakerChoice(ChatPreviewAction.Send)) WorldBookDraftTrial(
+                    run = null, unavailableReason = ambiguousSpeakerMention(),
+                ) else WorldBookDraftTrial(run = { edit -> tavern.worldBookTrial(state, null, edit) })
+            } else null,
         ),
         primaryWorld = active.backup.worldInfo,
         labels = worldInfoLabels(),
@@ -5327,6 +5333,8 @@ private fun worldBookTrialLabels() = WorldBookTrialLabels(
     run = tr("Run test", "试跑"),
     running = tr("Testing…", "正在试跑…"),
     useDraft = tr("This test includes your current edits.", "试跑会使用当前编辑的内容。"),
+    testChatDraft = tr("Test chat draft", "试跑当前草稿"),
+    chatDraftResult = tr("Results for the current chat draft", "当前会话草稿的试跑结果"),
     error = tr("Couldn’t test the world books.", "无法试跑世界书。"),
     empty = tr("No entries are available for this test.", "没有可参与本次试跑的条目。"),
     unnamed = tr("Untitled entry", "未命名条目"),

@@ -2808,7 +2808,7 @@ internal class TavernViewModel(private val app: Application, savedState: SavedSt
             CharacterCards.read(requireNotNull(storage.dao.replyCharacter(chatId, cardId)))
         }
 
-    fun worldBookTrial(snapshot: TavernState, line: String, edit: WorldBookTrialEdit?): WorldBookTrial {
+    fun worldBookTrial(snapshot: TavernState, line: String?, edit: WorldBookTrialEdit?): WorldBookTrial {
         val chat = requireNotNull(snapshot.active)
         val book = edit as? WorldBookTrialEdit.Book
         val primary = if (book != null) book.primary(chat.worldInfo, app.getString(R.string.world_info)) else chat.worldInfo
@@ -2817,8 +2817,13 @@ internal class TavernViewModel(private val app: Application, savedState: SavedSt
             val original = requireNotNull(readCardBytes(chat.conversation))
             CharacterCards.read(CharacterCards.applyLoreEdit(original, edit.edit))
         } else chat.card
-        val speaker = snapshot.replySnapshotFor(ChatPreviewAction.Send, line)?.card
-        return chat.prompt(primary, books, card).worldBookTrial(chat.messages.map(Message::toTurn), line, speaker)
+        val prompt = chat.prompt(primary, books, card)
+        val history = chat.messages.map(Message::toTurn)
+        val speaker = snapshot.replySnapshotFor(ChatPreviewAction.Send, line ?: snapshot.draft)?.card
+        return if (line != null) prompt.worldBookTrial(history, line, speaker) else {
+            require(snapshot.hasDraft && !snapshot.needsSpeakerChoice(ChatPreviewAction.Send))
+            prompt.worldBookDraftTrial(history, snapshot.draft, snapshot.draftImages, speaker)
+        }
     }
 
     suspend fun requestPreview(

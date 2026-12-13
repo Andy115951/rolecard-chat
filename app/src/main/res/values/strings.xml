@@ -1239,6 +1239,8 @@
     <string name="world_trial_run">Run test</string>
     <string name="world_trial_running">Testing…</string>
     <string name="world_trial_use_draft">This test includes your current edits.</string>
+    <string name="world_trial_chat_draft">Test chat draft</string>
+    <string name="world_trial_chat_draft_result">Results for the current chat draft</string>
     <string name="world_trial_error">Couldn’t test the world books.</string>
     <string name="world_trial_empty">No entries are available for this test.</string>
     <string name="world_trial_search_results">Search entries and books</string>

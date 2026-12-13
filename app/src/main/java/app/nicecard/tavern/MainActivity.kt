@@ -316,6 +316,7 @@ import app.nicecard.tavern.ui.SaveOpeningTemplateDialog
 import app.nicecard.tavern.ui.SaveOpeningTemplateLabels
 import app.nicecard.tavern.ui.SavedConnections
 import app.nicecard.tavern.ui.SavedModelSearchLabels
+import app.nicecard.tavern.ui.WorldBookDraftTrial
 import app.nicecard.tavern.ui.WorldBookTrialControls
 import app.nicecard.tavern.ui.WorldBookTrialLabels
 import app.nicecard.tavern.ui.WorldInfoDialog
@@ -4391,7 +4392,11 @@ private fun ConversationScreen(
             line = worldTrialLine,
             changeLine = { worldTrialLine = it },
             run = { line, edit -> tavern.worldBookTrial(state, line, edit) },
-        ),
+        ).copy(chatDraft = if (state.hasDraft) {
+            if (state.needsSpeakerChoice(ChatPreviewAction.Send)) WorldBookDraftTrial(
+                run = null, unavailableReason = stringResource(R.string.ambiguous_speaker_mention),
+            ) else WorldBookDraftTrial(run = { edit -> tavern.worldBookTrial(state, null, edit) })
+        } else null),
         primaryWorld = chat.worldInfo,
         labels = worldInfoLabels(),
         saving = state.working,
@@ -4958,6 +4963,8 @@ private fun worldBookTrialLabels(): WorldBookTrialLabels {
         run = stringResource(R.string.world_trial_run),
         running = stringResource(R.string.world_trial_running),
         useDraft = stringResource(R.string.world_trial_use_draft),
+        testChatDraft = stringResource(R.string.world_trial_chat_draft),
+        chatDraftResult = stringResource(R.string.world_trial_chat_draft_result),
         error = stringResource(R.string.world_trial_error),
         empty = stringResource(R.string.world_trial_empty),
         unnamed = stringResource(R.string.world_trial_unnamed),

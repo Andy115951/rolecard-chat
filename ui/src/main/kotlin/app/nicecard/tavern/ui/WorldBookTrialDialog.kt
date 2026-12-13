@@ -54,6 +54,8 @@ internal data class WorldBookTrialLabels(
     val run: String,
     val running: String,
     val useDraft: String,
+    val testChatDraft: String,
+    val chatDraftResult: String,
     val error: String,
     val empty: String,
     val unnamed: String,
@@ -80,25 +82,35 @@ internal data class WorldBookTrialControls(
     val contextLabel: String? = null,
     val viewport: Modifier = Modifier,
     val properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
+    val chatDraft: WorldBookDraftTrial? = null,
 )
 
-internal data class WorldBookTrialFilter(val query: String = "", val showUnmatched: Boolean = false)
+internal data class WorldBookDraftTrial(
+    val run: (suspend (WorldBookTrialEdit?) -> WorldBookTrial)?,
+    val unavailableReason: String? = null,
+)
 
-private val worldBookTrialFilterSaver = listSaver<WorldBookTrialFilter, Any>(
-    save = { listOf(it.query, it.showUnmatched) },
-    restore = { WorldBookTrialFilter(it[0] as String, it[1] as Boolean) },
+internal data class WorldBookTrialState(
+    val query: String = "",
+    val showUnmatched: Boolean = false,
+    val fromChatDraft: Boolean = false,
+)
+
+private val worldBookTrialStateSaver = listSaver<WorldBookTrialState, Any>(
+    save = { listOf(it.query, it.showUnmatched, it.fromChatDraft) },
+    restore = { WorldBookTrialState(it[0] as String, it[1] as Boolean, it.getOrNull(2) == true) },
 )
 
 @Composable
-internal fun rememberWorldBookTrialFilter(): MutableState<WorldBookTrialFilter> =
-    rememberSaveable(stateSaver = worldBookTrialFilterSaver) { mutableStateOf(WorldBookTrialFilter()) }
+internal fun rememberWorldBookTrialState(): MutableState<WorldBookTrialState> =
+    rememberSaveable(stateSaver = worldBookTrialStateSaver) { mutableStateOf(WorldBookTrialState()) }
 
 @Composable
 internal fun WorldBookTrialDialog(
     controls: WorldBookTrialControls,
     edit: WorldBookTrialEdit? = null,
     rerun: Boolean = false,
-    filterState: MutableState<WorldBookTrialFilter> = rememberWorldBookTrialFilter(),
+    trialState: MutableState<WorldBookTrialState> = rememberWorldBookTrialState(),
     openEntry: (LoreTrialEditTarget) -> (() -> Unit)? = { null },
     onDismiss: () -> Unit,
 ) {
@@ -107,15 +119,19 @@ internal fun WorldBookTrialDialog(
     var report by remember { mutableStateOf<WorldBookTrial?>(null) }
     var running by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
-    var filter by filterState
+    var state by trialState
     val resultsScroll = rememberLazyListState()
-    suspend fun evaluate(line: String) {
-        if (running) return
+    suspend fun evaluate(sample: String?) {
+        val draftTrial = controls.chatDraft?.run
+        if (running || sample == null && draftTrial == null) return
+        state = state.copy(fromChatDraft = sample == null)
         report = null
         failed = false
         running = true
         try {
-            report = withContext(Dispatchers.Default) { controls.run(line, edit) }
+            report = withContext(Dispatchers.Default) {
+                if (sample != null) controls.run(sample, edit) else requireNotNull(draftTrial)(edit)
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -125,7 +141,10 @@ internal fun WorldBookTrialDialog(
         }
     }
     LaunchedEffect(rerun) {
-        if (rerun && controls.line.isNotBlank()) evaluate(controls.line)
+        if (rerun) {
+            if (state.fromChatDraft) evaluate(null)
+            else if (controls.line.isNotBlank()) evaluate(controls.line)
+        }
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -134,6 +153,7 @@ internal fun WorldBookTrialDialog(
         title = { Text(labels.title) },
         text = {
             val focus = LocalFocusManager.current
+            val keyboard = LocalSoftwareKeyboardController.current
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 controls.contextLabel?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 OutlinedTextField(
@@ -150,6 +170,18 @@ internal fun WorldBookTrialDialog(
                     enabled = !running,
                     maxLines = 3,
                 )
+                controls.chatDraft?.let { draft ->
+                    TextButton(
+                        onClick = {
+                            keyboard?.hide()
+                            focus.clearFocus()
+                            scope.launch { evaluate(null) }
+                        },
+                        enabled = !running && draft.run != null,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(if (running && state.fromChatDraft) labels.running else labels.testChatDraft) }
+                    draft.unavailableReason?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                }
                 if (edit != null) Text(labels.useDraft, style = MaterialTheme.typography.bodySmall)
                 if (failed) Text(
                     labels.error,
@@ -160,7 +192,7 @@ internal fun WorldBookTrialDialog(
                     val entries = trial.entries
                     val matches = entries.count { it.activation != null }
                     val unmatched = entries.count { it.exclusion == LoreTrialExclusion.NoKeyword }
-                    val term = filter.query.trim()
+                    val term = state.query.trim()
                     val ordered = remember(entries) {
                         entries.sortedBy { entry ->
                             when {
@@ -170,13 +202,14 @@ internal fun WorldBookTrialDialog(
                             }
                         }
                     }
-                    val visible = remember(ordered, term, filter.showUnmatched, labels) {
+                    val visible = remember(ordered, term, state.showUnmatched, labels) {
                         if (term.isNotEmpty()) ordered.filter { entry ->
                             entry.title.ifBlank { labels.unnamed }.contains(term, ignoreCase = true) ||
                                 trialBookLabel(entry, labels).contains(term, ignoreCase = true)
-                        } else if (filter.showUnmatched) ordered
+                        } else if (state.showUnmatched) ordered
                         else ordered.filter { it.exclusion != LoreTrialExclusion.NoKeyword }
                     }
+                    if (state.fromChatDraft) Text(labels.chatDraftResult, style = MaterialTheme.typography.bodySmall)
                     trial.speaker?.let { Text(labels.speaker(it), style = MaterialTheme.typography.bodySmall) }
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -189,16 +222,16 @@ internal fun WorldBookTrialDialog(
                         )
                         if (unmatched > 0 && term.isEmpty()) TextButton(
                             onClick = {
-                                filter = filter.copy(showUnmatched = !filter.showUnmatched)
+                                state = state.copy(showUnmatched = !state.showUnmatched)
                                 resultsScroll.requestScrollToItem(0)
                             },
                             modifier = Modifier.heightIn(min = 48.dp),
-                        ) { Text(if (filter.showUnmatched) labels.hideUnmatched else labels.showUnmatched(unmatched)) }
+                        ) { Text(if (state.showUnmatched) labels.hideUnmatched else labels.showUnmatched(unmatched)) }
                     }
-                    if (entries.size > 1 || filter.query.isNotEmpty()) ConversationSearchField(
-                        query = filter.query,
+                    if (entries.size > 1 || state.query.isNotEmpty()) ConversationSearchField(
+                        query = state.query,
                         onQueryChange = {
-                            filter = filter.copy(query = it)
+                            state = state.copy(query = it)
                             resultsScroll.requestScrollToItem(0)
                         },
                         label = labels.searchResults,
@@ -233,7 +266,7 @@ internal fun WorldBookTrialDialog(
                     focus.clearFocus()
                     scope.launch { evaluate(line) }
                 },
-            ) { Text(if (running) labels.running else labels.run) }
+            ) { Text(if (running && !state.fromChatDraft) labels.running else labels.run) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text(labels.back) }

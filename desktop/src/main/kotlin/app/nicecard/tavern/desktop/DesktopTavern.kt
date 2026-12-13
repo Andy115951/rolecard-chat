@@ -2268,7 +2268,7 @@ internal class DesktopTavern(
     private fun DesktopSession.storedReplyCard(cardId: String): CharacterCard =
         CharacterCards.read(backup.replyCharacterCards.getValue(cardId))
 
-    fun worldBookTrial(snapshot: DesktopState, line: String, edit: WorldBookTrialEdit?): WorldBookTrial {
+    fun worldBookTrial(snapshot: DesktopState, line: String?, edit: WorldBookTrialEdit?): WorldBookTrial {
         val chat = requireNotNull(snapshot.active)
         val book = edit as? WorldBookTrialEdit.Book
         val primary = if (book != null) book.primary(chat.backup.worldInfo, tr("World info", "世界书")) else chat.backup.worldInfo
@@ -2277,8 +2277,13 @@ internal class DesktopTavern(
             val original = requireNotNull(chat.backup.originalCard)
             CharacterCards.read(CharacterCards.applyLoreEdit(original, edit.edit))
         } else chat.card
-        val speaker = snapshot.replySnapshotFor(ChatPreviewAction.Send, line)?.card
-        return chat.prompt(primary, books, card).worldBookTrial(chat.backup.turns, line, speaker)
+        val prompt = chat.prompt(primary, books, card)
+        val history = chat.backup.turns
+        val speaker = snapshot.replySnapshotFor(ChatPreviewAction.Send, line ?: snapshot.draft)?.card
+        return if (line != null) prompt.worldBookTrial(history, line, speaker) else {
+            require(snapshot.hasDraft && !snapshot.needsSpeakerChoice(ChatPreviewAction.Send))
+            prompt.worldBookDraftTrial(history, snapshot.draft, snapshot.draftImages, speaker)
+        }
     }
 
     fun requestPreview(
