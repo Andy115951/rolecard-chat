@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -33,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,6 +45,7 @@ import app.nicecard.tavern.ChatImage
 import app.nicecard.tavern.ChatRequestPreview
 import app.nicecard.tavern.RequestPreviewSource
 import app.nicecard.tavern.LoreActivation
+import app.nicecard.tavern.LoreTrialEditTarget
 import app.nicecard.tavern.LoreTrialEntry
 import app.nicecard.tavern.LoreTrialExclusion
 import kotlinx.coroutines.CancellationException
@@ -60,6 +63,7 @@ internal data class ChatRequestPreviewLabels(
     val cardWorldInfo: String,
     val attachedWorldInfo: String,
     val editWorldInfo: String,
+    val editEntry: String,
     val untitledEntry: String,
     val activation: @Composable (LoreActivation) -> String,
     val historyLimit: @Composable (Int) -> String,
@@ -80,6 +84,7 @@ internal data class RequestLoreExclusionLabels(
     val title: String,
     val search: String,
     val clear: String,
+    val empty: String,
     val noMatches: String,
     val back: String,
     val reason: (LoreTrialExclusion) -> String,
@@ -107,6 +112,7 @@ internal fun <Chat> ChatRequestPreviewDialog(
     adjustHistory: () -> Unit,
     manageContext: (() -> Unit)?,
     openWorldInfo: ((String?) -> Unit)?,
+    openLoreEntry: ((LoreTrialEditTarget) -> Unit)?,
     imagePreview: @Composable (ChatImage) -> Unit,
 ) {
     if (actions.isEmpty()) return
@@ -115,6 +121,8 @@ internal fun <Chat> ChatRequestPreviewDialog(
     val listState = key(selected) { rememberLazyListState() }
     var worldInfoExpanded by rememberSaveable(selected) { mutableStateOf(false) }
     var skippedOpen by rememberSaveable(selected) { mutableStateOf(false) }
+    var skippedQuery by rememberSaveable(selected) { mutableStateOf("") }
+    val skippedList = key(selected) { rememberLazyListState() }
     var editingDraft by rememberSaveable { mutableStateOf(false) }
     if (!visible) return
     val revision = remember(source) { Any() }
@@ -148,17 +156,21 @@ internal fun <Chat> ChatRequestPreviewDialog(
         )
         return
     }
-    if (skippedOpen && data != null && data.skippedLore.isNotEmpty()) {
+    if (skippedOpen && data != null) {
         RequestLoreExclusionsDialog(
             entries = data.skippedLore,
             mainBook = data.worldInfoName,
             labels = labels,
+            query = skippedQuery,
+            changeQuery = { skippedQuery = it },
+            listState = skippedList,
             openBook = openWorldInfo?.let { open ->
                 { bookName ->
                     skippedOpen = false
                     open(bookName)
                 }
             },
+            openEntry = openLoreEntry,
             back = { skippedOpen = false },
         )
         return
@@ -235,8 +247,8 @@ internal fun <Chat> ChatRequestPreviewDialog(
                     if (data.skippedByLoreBudget > 0) {
                         item { Text(labels.skippedByLoreBudget(data.skippedByLoreBudget)) }
                     }
-                    val entries = data.worldInfo
-                    if (entries != null) {
+                    val entries = data.includedLoreDetails
+                    if (data.worldInfo != null) {
                         if (entries.isEmpty()) {
                             item { Text(labels.noWorldInfo, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         } else {
@@ -258,10 +270,11 @@ internal fun <Chat> ChatRequestPreviewDialog(
                                             style = MaterialTheme.typography.titleSmall,
                                         )
                                         Text(
-                                            "$source · ${labels.activation(entry.activation)}",
+                                            "$source · ${labels.activation(requireNotNull(entry.activation))}",
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
+                                        if (openLoreEntry != null) EditPreviewLoreEntry(entry, labels, openLoreEntry)
                                     }
                                 }
                             }
@@ -307,11 +320,14 @@ private fun RequestLoreExclusionsDialog(
     entries: List<LoreTrialEntry>,
     mainBook: String?,
     labels: ChatRequestPreviewLabels,
+    query: String,
+    changeQuery: (String) -> Unit,
+    listState: LazyListState,
     openBook: ((String?) -> Unit)?,
+    openEntry: ((LoreTrialEditTarget) -> Unit)?,
     back: () -> Unit,
 ) {
     val text = labels.skippedLore
-    var query by rememberSaveable { mutableStateOf("") }
     fun source(entry: LoreTrialEntry) =
         if (entry.fromCard) labels.cardWorldInfo else entry.bookName ?: mainBook ?: labels.attachedWorldInfo
     val term = query.trim()
@@ -329,16 +345,15 @@ private fun RequestLoreExclusionsDialog(
         title = { Text(text.title) },
         text = {
             val focus = LocalFocusManager.current
-            val listState = rememberLazyListState()
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ConversationSearchField(
                     query, {
-                        query = it
+                        changeQuery(it)
                         listState.requestScrollToItem(0)
                     }, text.search, text.clear,
                     onSearch = { focus.clearFocus() },
                 )
-                if (matches.isEmpty()) Text(text.noMatches)
+                if (matches.isEmpty()) Text(if (entries.isEmpty()) text.empty else text.noMatches)
                 else LazyColumn(
                     Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 360.dp),
                     state = listState,
@@ -360,6 +375,7 @@ private fun RequestLoreExclusionsDialog(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            if (openEntry != null) EditPreviewLoreEntry(entry, labels, openEntry)
                         }
                     }
                 }
@@ -369,6 +385,17 @@ private fun RequestLoreExclusionsDialog(
             TextButton(onClick = back, modifier = Modifier.heightIn(min = 48.dp)) { Text(text.back) }
         },
     )
+}
+
+@Composable
+private fun EditPreviewLoreEntry(entry: LoreTrialEntry, labels: ChatRequestPreviewLabels, open: (LoreTrialEditTarget) -> Unit) {
+    val target = entry.editTarget ?: return
+    val title = entry.title.ifBlank { labels.untitledEntry }
+    TextButton(
+        onClick = { open(target) },
+        modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "${labels.editEntry} · $title" },
+        contentPadding = PaddingValues(horizontal = 0.dp),
+    ) { Text(labels.editEntry) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

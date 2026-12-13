@@ -50,20 +50,33 @@ class WorldInfoBudgetTest {
         assertEquals(LoreTrialEditTarget.Book(null, "0"), rows.getValue("Signal").editTarget)
         assertEquals(LoreTrialEditTarget.Book(null, "1"), rows.getValue("Long entry").editTarget)
         assertEquals(LoreTrialEditTarget.Book(attached.name, "0"), rows.getValue("Tide chart").editTarget)
+        assertEquals(
+            mapOf("Signal" to LoreTrialEditTarget.Book(null, "0"), "Tide chart" to LoreTrialEditTarget.Book(attached.name, "0")),
+            preview.includedLoreDetails.filter { it.title in setOf("Signal", "Tide chart") }.associate { it.title to it.editTarget },
+        )
 
         val card = CharacterCards.read("""
             {"spec":"chara_card_v2","spec_version":"2.0","data":{
               "name":"Iona","description":"A fictional archivist.","first_mes":"",
               "character_book":{"entries":[
                 {"keys":["gate"],"content":"Unused","enabled":false,"insertion_order":0},
-                {"keys":["gate"],"content":"The bell rings.","comment":"Bell note","enabled":true,"insertion_order":1}
+                {"keys":["gate"],"content":"The bell rings.","comment":"Bell note","enabled":true,"insertion_order":1},
+                {"keys":["quay"],"content":"The tide recedes.","comment":"Tide note","enabled":true,"insertion_order":2}
               ]}
             }}
         """.trimIndent().encodeToByteArray())
-        val ownCardTrial = promptFor(card).worldBookTrial(history, "gate").entries.single { it.fromCard }
-        val guestCardTrial = prompt.worldBookTrial(history, "gate", replyAs = card).entries.single { it.fromCard }
-        assertEquals(LoreTrialEditTarget.Embedded(1), ownCardTrial.editTarget)
-        assertEquals(ownCardTrial.copy(editTarget = null), guestCardTrial)
+        val ownCardTrial = promptFor(card).worldBookTrial(history, "gate").entries.filter { it.fromCard }
+        val guestCardTrial = prompt.worldBookTrial(history, "gate", replyAs = card).entries.filter { it.fromCard }
+        assertEquals(setOf(LoreTrialEditTarget.Embedded(1), LoreTrialEditTarget.Embedded(2)), ownCardTrial.map { it.editTarget }.toSet())
+        assertEquals(ownCardTrial.map { it.copy(editTarget = null) }, guestCardTrial)
+
+        val ownPreview = promptFor(card).preview(history, "gate")
+        assertEquals(LoreTrialEditTarget.Embedded(1), ownPreview.includedLoreDetails.single { it.fromCard }.editTarget)
+        assertEquals(LoreTrialEditTarget.Embedded(2), ownPreview.skippedLore.single { it.fromCard }.editTarget)
+        val guestPreview = promptFor(card).preview(history, "gate", replyAs = card)
+        assertEquals(null, guestPreview.includedLoreDetails.single { it.fromCard }.editTarget)
+        assertEquals(null, guestPreview.skippedLore.single { it.fromCard }.editTarget)
+        assertEquals(LoreTrialEditTarget.Book(attached.name, "0"), guestPreview.includedLoreDetails.single { it.bookName == attached.name }.editTarget)
     }
 
     @Test

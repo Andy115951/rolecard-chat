@@ -335,6 +335,7 @@
     <string name="preview_show_skipped_lore">查看未带入条目（%1$d）</string>
     <string name="preview_skipped_lore">未带入的世界书条目</string>
     <string name="preview_search_skipped_lore">搜索条目或世界书</string>
+    <string name="preview_no_skipped_lore">本次请求没有跳过世界书条目。</string>
     <string name="preview_no_matching_skipped_lore">没有匹配的未带入条目。</string>
     <string name="preview_history_limit">历史上限 · %1$,d 字符</string>
     <string name="preview_history_omitted">因长度上限省略的旧消息 · %1$d 条</string>

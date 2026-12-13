@@ -302,6 +302,8 @@ Choose **More → Chat settings → Reply instructions** to set the language, to
 
 Choose **Send options → Request preview** to see the messages prepared for the model, including the current draft, matched world info and the history that fits your settings. Expand **Show included world info** to see which entries made it into the request, their source, and what triggered them. Open **Show skipped world info** to search by entry or book name and see why each entry was left out. Select a standalone book’s name there to open its settings and entries. Closing the world info dialog returns to the same preview with the updated request. Use the action menu at the top to switch between sending the draft, replying to the last message, generating the next reply, regenerating, or continuing, when available. Regenerating and continuing preview the character settings used for the latest reply. After reviewing the request, use the confirmation button to run the selected action. Only **Send draft** submits the draft. If you need to choose a model first, the app opens model setup. The same preview is also available from **More → Chat settings**.
 
+Use **Edit entry** in either world info list to open a specific entry in the current chat’s world books or its original character card. Saving returns to the updated preview, keeping the draft, selected action, and skipped-entry search.
+
 The preview shows the model and service for the request. Choose the displayed model to switch among saved connections for this chat. The draft stays in place, and the preview refreshes before you send.
 
 For a draft, choose **Edit draft** in the preview. Saving returns to the updated request so you can review the text and world info matches before sending.

@@ -275,7 +275,9 @@ internal fun WorldInfoDialog(
     embedded: EmbeddedWorldInfoControls? = null,
     trial: WorldBookTrialControls,
     initialAttachment: String? = null,
+    initialEntry: LoreTrialEditTarget? = null,
 ) {
+    val requestedEntry = initialEntry as? LoreTrialEditTarget.Book
     var selectedAttachment by rememberSaveable { mutableStateOf(initialAttachment) }
     val attached = attachedBooks.firstOrNull { it.name == selectedAttachment }
     val attachedName = attached?.name
@@ -283,9 +285,9 @@ internal fun WorldInfoDialog(
     val returnsToBookList = attachedName != null && attachedName != initialAttachment
     val back = { if (returnsToBookList) selectedAttachment = null else close() }
     var search by rememberSaveable(selectedAttachment) { mutableStateOf("") }
-    var editing by rememberSaveable { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf(requestedEntry != null) }
     var editingSettings by rememberSaveable { mutableStateOf(false) }
-    var entryId by rememberSaveable { mutableStateOf<String?>(null) }
+    var entryId by rememberSaveable { mutableStateOf(requestedEntry?.entryId) }
     var removing by rememberSaveable { mutableStateOf(false) }
     var choosingSource by rememberSaveable { mutableStateOf(false) }
     var choosingSavedBook by rememberSaveable { mutableStateOf(false) }
@@ -293,6 +295,12 @@ internal fun WorldInfoDialog(
     var embeddedTrialEntry by rememberSaveable { mutableStateOf<Int?>(null) }
     var trying by rememberSaveable { mutableStateOf(false) }
     var rerunTrial by rememberSaveable { mutableStateOf(false) }
+    if (initialEntry is LoreTrialEditTarget.Embedded) {
+        if (embedded?.card?.embeddedLore?.any { it.index == initialEntry.index } == true) {
+            EmbeddedWorldInfoDialog(embedded, labels, saving, trial = trial, initialTrialEntry = initialEntry.index, back = close)
+        } else LaunchedEffect(Unit) { close() }
+        return
+    }
     if (trying && !editing && !viewingEmbedded) {
         WorldBookTrialDialog(trial, rerun = rerunTrial, openEntry = { target ->
             if (saving) null else when (target) {
@@ -363,10 +371,20 @@ internal fun WorldInfoDialog(
     }
     if (editing) {
         val entry = world?.entries?.firstOrNull { it.id == entryId }
-        val finish = { editing = false; search = "" }
+        if (requestedEntry != null && (entry == null || attachedName != requestedEntry.attachedName)) {
+            LaunchedEffect(Unit) { close() }
+            return
+        }
+        val finish = {
+            if (requestedEntry != null) close()
+            else {
+                editing = false
+                search = ""
+            }
+        }
         WorldInfoEntryDialog(
             entry, labels.entry, saving, error,
-            onDismiss = { editing = false },
+            onDismiss = { if (requestedEntry != null) close() else editing = false },
             onSave = { details -> saveEntry(entryId, details, attachedName, finish) },
             onRemove = { id -> removeEntry(id, attachedName, finish) },
             trial = trial,

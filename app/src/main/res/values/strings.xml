@@ -337,6 +337,7 @@
     <string name="preview_show_skipped_lore">Show skipped world info (%1$d)</string>
     <string name="preview_skipped_lore">Skipped world info</string>
     <string name="preview_search_skipped_lore">Search entries or books</string>
+    <string name="preview_no_skipped_lore">No world info entries were skipped.</string>
     <string name="preview_no_matching_skipped_lore">No skipped entries match.</string>
     <string name="preview_history_limit">History limit · %1$,d characters</string>
     <string name="preview_history_omitted">Older messages omitted by length · %1$d</string>

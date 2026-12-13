@@ -166,9 +166,7 @@ class ChatPrompt(
             history + ChatTurn("user", sample), ChatGeneration.Normal, replyAs, onLoreIncluded = null,
             onLoreTrial = { entries = it },
         )
-        // A guest speaker's saved card is separate from the original card in this chat.
-        if (replyAs != null) entries = entries.map { if (it.fromCard) it.copy(editTarget = null) else it }
-        return WorldBookTrial((replyAs ?: card)?.chatName, entries)
+        return WorldBookTrial((replyAs ?: card)?.chatName, entries.withChatEditTargets(replyAs))
     }
 
     fun preview(
@@ -188,12 +186,12 @@ class ChatPrompt(
         val included = mutableListOf<IncludedLore>()
         lateinit var historyWindow: ChatHistoryWindow
         var skippedByLoreBudget = 0
-        var skippedLore = emptyList<LoreTrialEntry>()
+        var loreDetails = emptyList<LoreTrialEntry>()
         val messages = request(
             turns, selected.generation, replyAs, included::add,
             onHistoryWindow = { historyWindow = it },
             onLoreBudgetSkipped = { skippedByLoreBudget = it },
-            onLoreTrial = if (hasLore) ({ entries -> skippedLore = entries.filter { it.exclusion != null } }) else null,
+            onLoreTrial = if (hasLore) ({ entries -> loreDetails = entries.withChatEditTargets(replyAs) }) else null,
         )
         val request = when (connection?.protocol) {
             ModelProtocol.Claude -> claudeRequestTurns(messages, connection.model)
@@ -201,10 +199,16 @@ class ChatPrompt(
             else -> modelRequestTurns(messages)
         }
         return ChatRequestPreview(
-            selected, request, historyWindow, included.takeIf { hasLore }, worldInfoName, skippedByLoreBudget, skippedLore,
+            selected, request, historyWindow, included.takeIf { hasLore }, worldInfoName, skippedByLoreBudget,
+            skippedLore = loreDetails.filter { it.exclusion != null },
+            includedLoreDetails = loreDetails.filter { it.activation != null },
         )
     }
 }
+
+private fun List<LoreTrialEntry>.withChatEditTargets(replyAs: CharacterCard?): List<LoreTrialEntry> =
+    // A guest or historical speaker's card snapshot is separate from the original card in this chat.
+    if (replyAs == null) this else map { if (it.fromCard) it.copy(editTarget = null) else it }
 
 fun ChatBackup.toChatPrompt(
     card: CharacterCard?,
@@ -269,6 +273,7 @@ data class ChatRequestPreview(
     val worldInfoName: String? = null,
     val skippedByLoreBudget: Int = 0,
     val skippedLore: List<LoreTrialEntry> = emptyList(),
+    val includedLoreDetails: List<LoreTrialEntry> = emptyList(),
 )
 
 data class RequestPreviewSource<Chat>(

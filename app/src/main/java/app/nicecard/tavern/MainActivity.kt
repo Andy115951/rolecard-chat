@@ -2654,6 +2654,8 @@ private fun ConversationScreen(
     var editingCharacter by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var worldInfoOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var worldInfoAttachment by rememberSaveable(chat.conversation.id) { mutableStateOf<String?>(null) }
+    var worldInfoEntryId by rememberSaveable(chat.conversation.id) { mutableStateOf<String?>(null) }
+    var worldInfoEmbeddedIndex by rememberSaveable(chat.conversation.id) { mutableStateOf<Int?>(null) }
     var worldTrialLine by rememberSaveable(chat.conversation.id) { mutableStateOf("") }
     var memoryOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var memoryMessageIds by rememberSaveable(chat.conversation.id) { mutableStateOf(arrayListOf<Long>()) }
@@ -2728,9 +2730,12 @@ private fun ConversationScreen(
         compareBranchId = null
         showBranches = true
     }
-    fun openWorldInfo(bookName: String? = null) {
+    fun openWorldInfo(bookName: String? = null, entry: LoreTrialEditTarget? = null) {
         focus.clearFocus()
-        worldInfoAttachment = bookName
+        val bookEntry = entry as? LoreTrialEditTarget.Book
+        worldInfoAttachment = bookEntry?.attachedName ?: bookName
+        worldInfoEntryId = bookEntry?.entryId
+        worldInfoEmbeddedIndex = (entry as? LoreTrialEditTarget.Embedded)?.index
         worldInfoOpen = true
     }
     fun openChapterDirectory(messageIndex: Int, expandRecap: Boolean = false) {
@@ -3960,6 +3965,7 @@ private fun ConversationScreen(
                 title = stringResource(R.string.preview_skipped_lore),
                 search = stringResource(R.string.preview_search_skipped_lore),
                 clear = stringResource(R.string.clear_search),
+                empty = stringResource(R.string.preview_no_skipped_lore),
                 noMatches = stringResource(R.string.preview_no_matching_skipped_lore),
                 back = stringResource(R.string.back),
                 reason = { context.getString(it.labelResource()) },
@@ -3967,6 +3973,7 @@ private fun ConversationScreen(
             cardWorldInfo = stringResource(R.string.embedded_world_info),
             attachedWorldInfo = stringResource(R.string.world_info),
             editWorldInfo = stringResource(R.string.world_info),
+            editEntry = stringResource(R.string.world_entry_edit),
             untitledEntry = stringResource(R.string.preview_untitled_entry),
             activation = { activation ->
                 stringResource(when (activation) {
@@ -4021,7 +4028,8 @@ private fun ConversationScreen(
         },
         adjustHistory = { generationHistoryFirst = true },
         manageContext = if (turns.isEmpty()) null else ({ managingMessageContext = true }),
-        openWorldInfo = (if (interactive) ::openWorldInfo else null),
+        openWorldInfo = if (interactive) ({ openWorldInfo(it) }) else null,
+        openLoreEntry = if (interactive) ({ openWorldInfo(entry = it) }) else null,
         imagePreview = { image ->
             ChatImagePreview(image, stringResource(R.string.chat_image), ::decodeChatThumbnail, edge = 88.dp,
                 openLabel = openImageLabel, onOpen = { viewedImage = image })
@@ -4217,6 +4225,8 @@ private fun ConversationScreen(
     )
     if (worldInfoOpen) WorldInfoDialog(
         initialAttachment = worldInfoAttachment,
+        initialEntry = worldInfoEntryId?.let { LoreTrialEditTarget.Book(worldInfoAttachment, it) }
+            ?: worldInfoEmbeddedIndex?.let { LoreTrialEditTarget.Embedded(it) },
         trial = worldBookTrialControls(
             line = worldTrialLine,
             changeLine = { worldTrialLine = it },

@@ -355,6 +355,7 @@ import app.nicecard.tavern.ui.WorldBookTrialControls
 import app.nicecard.tavern.ui.WorldBookTrialLabels
 import app.nicecard.tavern.WorldBookTrial
 import app.nicecard.tavern.ui.WorldInfoDialog
+import app.nicecard.tavern.LoreTrialEditTarget
 import app.nicecard.tavern.LoreTrialExclusion
 import app.nicecard.tavern.ui.SavedWorldBookControls
 import app.nicecard.tavern.ui.SavedWorldBookDialog
@@ -2289,6 +2290,7 @@ private fun ColumnScope.ChatPane(
     var editingCharacter by remember(active.summary.id) { mutableStateOf(false) }
     var worldInfoOpen by remember(active.summary.id) { mutableStateOf(false) }
     var worldInfoAttachment by remember(active.summary.id) { mutableStateOf<String?>(null) }
+    var worldInfoEntry by remember(active.summary.id) { mutableStateOf<LoreTrialEditTarget?>(null) }
     var worldTrialLine by remember(active.summary.id) { mutableStateOf("") }
     var memoryOpen by remember(active.summary.id) { mutableStateOf(false) }
     var memoryMessageIndices by remember(active.summary.id) { mutableStateOf(emptyList<Int>()) }
@@ -2363,9 +2365,10 @@ private fun ColumnScope.ChatPane(
         compareBranchId = null
         showBranches = true
     }
-    fun openWorldInfo(bookName: String? = null) {
+    fun openWorldInfo(bookName: String? = null, entry: LoreTrialEditTarget? = null) {
         focus.clearFocus()
-        worldInfoAttachment = bookName
+        worldInfoAttachment = (entry as? LoreTrialEditTarget.Book)?.attachedName ?: bookName
+        worldInfoEntry = entry
         worldInfoOpen = true
     }
     fun openChapterDirectory(messageIndex: Int, expandRecap: Boolean = false) {
@@ -3621,6 +3624,7 @@ private fun ColumnScope.ChatPane(
                 title = tr("Skipped world info", "未带入的世界书条目"),
                 search = tr("Search entries or books", "搜索条目或世界书"),
                 clear = tr("Clear", "清除"),
+                empty = tr("No world info entries were skipped.", "本次请求没有跳过世界书条目。"),
                 noMatches = tr("No skipped entries match.", "没有匹配的未带入条目。"),
                 back = tr("Back", "返回"),
                 reason = LoreTrialExclusion::label,
@@ -3628,6 +3632,7 @@ private fun ColumnScope.ChatPane(
             cardWorldInfo = tr("Card world info", "卡内世界书"),
             attachedWorldInfo = tr("World info", "世界书"),
             editWorldInfo = tr("World info", "世界书"),
+            editEntry = tr("Edit entry", "编辑条目"),
             untitledEntry = tr("Untitled entry", "未命名条目"),
             activation = { activation ->
                 when (activation) {
@@ -3683,7 +3688,8 @@ private fun ColumnScope.ChatPane(
         },
         adjustHistory = { generationHistoryFirst = true },
         manageContext = if (turns.isEmpty()) null else ({ managingMessageContext = true }),
-        openWorldInfo = (if (interactive) ::openWorldInfo else null),
+        openWorldInfo = if (interactive) ({ openWorldInfo(it) }) else null,
+        openLoreEntry = if (interactive) ({ openWorldInfo(entry = it) }) else null,
         imagePreview = { image ->
             ChatImagePreview(image, tr("Attached image", "已添加的图片"), ::decodeChatThumbnail, edge = 88.dp,
                 openLabel = openImageLabel, onOpen = { viewedImage = image })
@@ -3902,6 +3908,7 @@ private fun ColumnScope.ChatPane(
     )
     if (worldInfoOpen) WorldInfoDialog(
         initialAttachment = worldInfoAttachment,
+        initialEntry = worldInfoEntry,
         trial = WorldBookTrialControls(
             labels = worldBookTrialLabels(),
             line = worldTrialLine,
