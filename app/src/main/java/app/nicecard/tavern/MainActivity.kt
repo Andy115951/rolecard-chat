@@ -1197,6 +1197,7 @@ private fun PendingChatImportDialog(state: TavernState, tavern: TavernViewModel)
             messages = { resources.getString(R.string.chat_import_preview_count, it) },
             recent = { shown, total -> resources.getString(R.string.backup_preview_chat_recent, shown, total) },
             card = { resources.getString(R.string.chat_import_preview_card, it) },
+            matchedCard = { resources.getString(R.string.chat_import_preview_matched_card, it) },
             chooseCard = stringResource(R.string.chat_import_preview_choose_card),
             changeCard = stringResource(R.string.chat_import_preview_change_card),
             clearCard = stringResource(R.string.chat_import_preview_clear_card),

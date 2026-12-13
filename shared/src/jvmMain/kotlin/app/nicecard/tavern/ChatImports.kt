@@ -24,7 +24,12 @@ class ChatImportBatch<T>(val files: List<ChatImportFile<T>>, val character: Chat
     fun selected(indices: Set<Int>): List<ChatImportFile<T>> = files.filterIndexed { index, _ -> index in indices }
 }
 
-class ChatImportPreview(val filename: String?, val backup: ChatBackup, val canChooseCard: Boolean = false) {
+class ChatImportPreview(
+    val filename: String?,
+    val backup: ChatBackup,
+    val canChooseCard: Boolean = false,
+    val matchedSavedCard: Boolean = false,
+) {
     val card = backup.originalCard?.let(CharacterCards::read)
     val title = backup.title ?: card?.name ?: suggestedConversationTitle(backup.turns)
     val recentMessages = ChatBackups.previewMessages(backup.turns)
@@ -43,6 +48,7 @@ internal data class ImportedSillyTavernChat(
     val userName: String,
     val avatars: List<String?>,
     val skippedImages: Int,
+    val soloSpeakerName: String?,
 )
 
 object ChatImports {
@@ -72,13 +78,20 @@ object ChatImports {
     ): ChatBackup = readSillyTavernRecord(source, filename, requireNotNull(character.originalCard))
         .standaloneChat(character, findWorldBook)
 
-    fun previewSillyTavern(
+    suspend fun previewSillyTavern(
         source: InputStream,
         filename: String?,
         findWorldBook: (String) -> WorldInfo?,
+        findSavedCard: suspend (String) -> ByteArray?,
     ): ChatImportPreview {
         val chat = readSillyTavernRecord(source, filename, preservePlayerNames = true, preserveAssistantNames = true)
-        return ChatImportPreview(filename, chat.standaloneChat(null, findWorldBook), canChooseCard = true)
+        val card = chat.soloSpeakerName?.let { findSavedCard(it) }
+        return ChatImportPreview(
+            filename,
+            chat.standaloneChat(null, findWorldBook).copy(originalCard = card),
+            canChooseCard = true,
+            matchedSavedCard = card != null,
+        )
     }
 
     private fun ImportedSillyTavernChat.standaloneChat(
@@ -267,7 +280,10 @@ object ChatImports {
             promptOverrides = promptOverrides,
         ).also(ChatBackups::validateImportedMessages)
         val player = userName.ifEmpty { messages.firstOrNull { it.turn.role == "user" }?.sourceName.orEmpty() }
-        ImportedSillyTavernChat(backup, bookName, personaId, player, messages.map(ImportedMessage::avatar), skippedImages)
+        val soloSpeaker = firstAssistantName?.takeUnless {
+            groupTranscript || speakerNameKey(it) in setOf("assistant", "助手", "unused")
+        }
+        ImportedSillyTavernChat(backup, bookName, personaId, player, messages.map(ImportedMessage::avatar), skippedImages, soloSpeaker)
     }
 
     private fun JSONObject.imageReferences(): List<String> = buildList {

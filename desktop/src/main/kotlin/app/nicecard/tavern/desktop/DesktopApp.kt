@@ -1996,6 +1996,7 @@ private fun PendingChatImportDialog(state: DesktopState, tavern: DesktopTavern) 
             messages = { count -> tr("Messages · $count", "$count 条消息") },
             recent = { shown, total -> tr("Latest $shown of $total messages", "显示最近 $shown 条消息，共 $total 条") },
             card = { tr("Character · $it", "角色 · $it") },
+            matchedCard = { tr("Matched saved card · $it", "已匹配角色卡 · $it") },
             chooseCard = chooseCardLabel,
             changeCard = tr("Change card", "更换角色卡"),
             clearCard = tr("Remove card", "移除角色卡"),

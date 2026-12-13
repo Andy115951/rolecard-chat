@@ -891,6 +891,7 @@
     <string name="chat_import_preview_title">预览聊天导入</string>
     <string name="chat_import_preview_count">%1$d 条消息</string>
     <string name="chat_import_preview_card">角色 · %1$s</string>
+    <string name="chat_import_preview_matched_card">已匹配角色卡 · %1$s</string>
     <string name="chat_import_preview_choose_card">选择角色卡</string>
     <string name="chat_import_preview_change_card">更换角色卡</string>
     <string name="chat_import_preview_clear_card">移除角色卡</string>

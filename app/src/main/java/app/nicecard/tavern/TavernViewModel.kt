@@ -1111,7 +1111,9 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                 val tryMigration = !withCharacter && ChatImports.isZip(input)
                 val findWorldBook = storage.savedWorldBooks.chatImportLookup()
                 if (!withCharacter && !tryMigration) {
-                    return@withContext ChatImports.previewSillyTavern(input, name, findWorldBook)
+                    return@withContext ChatImports.previewSillyTavern(
+                        input, name, findWorldBook, savedCharacters::findUniqueSpeakerCard,
+                    )
                 }
                 val backup = try {
                     if (withCharacter) {

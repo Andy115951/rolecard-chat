@@ -4513,10 +4513,18 @@ class DesktopTavernTest {
     fun singleChatImportCanBeCancelledAndConfirmUsesTheReviewedSnapshot() = runBlocking {
         val root = temporary.newFolder().toPath()
         val store = DesktopStorage(root.resolve("conversations"))
-        val file = Files.writeString(root.resolve("Fictional map.jsonl"), """
+        val card = """
+            {"spec":"chara_card_v3","spec_version":"3.0","data":{
+                "name":"Iona Vale","nickname":"Iona","description":"Draws fictional maps.","first_mes":"The archive is open."
+            }}
+        """.trimIndent().encodeToByteArray()
+        store.savedCharacters.save(card)
+        val transcript = """
+            {"user_name":"unused","character_name":"unused","chat_metadata":{}}
             {"is_user":true,"mes":"Where is the fictional map?"}
-            {"name":"Iona","is_user":false,"mes":"By the copper lamp."}
-        """.trimIndent())
+            {"name":"IONA","is_user":false,"mes":"By the copper lamp."}
+        """.trimIndent()
+        val file = Files.writeString(root.resolve("Fictional map.jsonl"), transcript)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             val tavern = DesktopTavern(scope, store, TestConnections())
@@ -4526,6 +4534,8 @@ class DesktopTavernTest {
             requireNotNull(tavern.importConversations(listOf(file), reviewBeforeImport = true) { opened++ }).join()
             val cancelled = requireNotNull(tavern.state.value.pendingChatImport)
             assertEquals("Fictional map", cancelled.preview.title)
+            assertEquals("Iona Vale", cancelled.preview.card?.name)
+            assertTrue(cancelled.preview.matchedSavedCard)
             assertEquals("By the copper lamp.", cancelled.preview.recentMessages.last().excerpt)
             assertTrue(store.list().isEmpty())
             assertEquals(0, opened)
@@ -4543,7 +4553,25 @@ class DesktopTavernTest {
             assertEquals(1, opened)
             val saved = store.open(store.list().single().id)
             assertEquals(pending.preview.backup.turns, saved.backup.turns)
+            assertArrayEquals(card, saved.backup.originalCard)
+            assertEquals("IONA", saved.backup.turns.last().speakerName)
             assertEquals(saved.summary.id, tavern.state.value.active?.summary?.id)
+
+            val group = Files.writeString(root.resolve("Fictional group.jsonl"), transcript.replace(
+                "\"name\":\"IONA\"", "\"name\":\"IONA\",\"original_avatar\":\"iona.png\"",
+            ))
+            requireNotNull(tavern.importConversations(listOf(group), reviewBeforeImport = true)).join()
+            val groupPreview = requireNotNull(tavern.state.value.pendingChatImport)
+            assertNull(groupPreview.preview.card)
+            tavern.dismissChatImport(groupPreview)
+
+            store.savedCharacters.save(CharacterCards.create("Iona", "Keeps a different fictional archive.", "Welcome."))
+            Files.writeString(file, transcript)
+            requireNotNull(tavern.importConversations(listOf(file), reviewBeforeImport = true)).join()
+            val ambiguous = requireNotNull(tavern.state.value.pendingChatImport)
+            assertFalse(ambiguous.preview.matchedSavedCard)
+            assertNull(ambiguous.preview.card)
+            assertEquals(listOf(saved.summary), store.list())
         } finally {
             scope.cancel()
         }

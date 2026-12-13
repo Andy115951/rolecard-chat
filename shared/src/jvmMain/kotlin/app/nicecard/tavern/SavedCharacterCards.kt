@@ -152,6 +152,22 @@ class SavedCharacterCards(
 
     fun read(id: String): ByteArray = readRecord(id).bytes
 
+    suspend fun findUniqueSpeakerCard(name: String): ByteArray? {
+        val key = speakerNameKey(name)
+        var match: StoredCard? = null
+        for (id in ids()) {
+            currentCoroutineContext().ensureActive()
+            val candidate = runCatching {
+                val stored = readRecord(id)
+                val card = CharacterCards.read(stored.bytes)
+                stored.takeIf { key == speakerNameKey(card.name) || key == speakerNameKey(card.chatName) }
+            }.getOrNull() ?: continue
+            if (match != null && match.contentId != candidate.contentId) return null
+            match = candidate
+        }
+        return match?.bytes
+    }
+
     private fun readRecord(id: String): StoredCard {
         for (file in filesFor(id)) {
             if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) continue

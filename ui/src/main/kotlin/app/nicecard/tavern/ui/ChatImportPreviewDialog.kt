@@ -33,6 +33,7 @@ internal data class ChatImportPreviewLabels(
     val messages: (Int) -> String,
     val recent: (Int, Int) -> String,
     val card: (String) -> String,
+    val matchedCard: (String) -> String,
     val chooseCard: String,
     val changeCard: String,
     val clearCard: String,
@@ -88,7 +89,9 @@ internal fun ChatImportPreviewDialog(
                                 maxLines = 2, overflow = TextOverflow.Ellipsis,
                             )
                             Text(labels.messages(count))
-                            preview.card?.let { Text(labels.card(it.name)) }
+                            preview.card?.let { card ->
+                                Text(if (preview.matchedSavedCard) labels.matchedCard(card.name) else labels.card(card.name))
+                            }
                             if (preview.canChooseCard) {
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     TextButton(
