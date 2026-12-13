@@ -2319,7 +2319,8 @@ private fun ColumnScope.ChatPane(
     val draftMention = mentions?.target(state.draft)
     val waitingForReply = ChatPreviewAction.Retry in previewActions
     val canContinueReply = ChatPreviewAction.Continue in previewActions && state.modelRecovery == null
-    val hasModelHistory = remember(turns) { turns.any { it.includedInModelHistory } }
+    val firstModelMessage = remember(turns) { turns.indexOfFirst { it.includedInModelHistory } }
+    val hasModelHistory = firstModelMessage >= 0
     val interactive = state.canModifyChats
     val replyContinuationStatus = liveReplyContinuationStatus ?: tr("This reply is unfinished.", "这条回复尚未写完。").takeIf {
         state.feedback == null && interactive && canContinueReply && active.hasUnfinishedReply
@@ -2621,6 +2622,7 @@ private fun ColumnScope.ChatPane(
         tr("Edit message", "编辑消息"),
         tr("Edit reply", "编辑回复"),
         tr("Branch from here", "从这里分支"),
+        tr("Regenerate in new branch", "新建分支并重新生成"),
         tr("Reply versions", "回复版本"),
         tr("Continue reply", "继续写"),
         tr("Generate next reply", "生成下一条回复"),
@@ -2869,6 +2871,13 @@ private fun ColumnScope.ChatPane(
                     managingReplyVersions = false
                     if (hasReplyVersions) branchingMessage = index
                     else tavern.branchFromMessage(index)
+                }) else null,
+                regenerateInBranch = if (
+                    interactive && state.modelRecovery == null && !own && index < turns.lastIndex &&
+                    hasModelHistory && index > firstModelMessage && turn.includedInModelHistory
+                ) ({
+                    focus.clearFocus()
+                    tavern.branchFromMessage(index, regenerate = true)
                 }) else null,
                 replyVersions = if (interactive && hasReplyVersions) ({ openReplyVersions(index) }) else null,
                 replyVersionPosition = if (hasReplyVersions && index != turns.lastIndex) {

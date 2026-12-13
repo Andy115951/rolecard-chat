@@ -273,6 +273,57 @@ class DesktopTavernTest {
     }
 
     @Test
+    fun regeneratingAnEarlierReplySendsOnlyTheBranchPrefixAndKeepsBothVersions() = runBlocking {
+        val store = DesktopStorage(temporary.newFolder().toPath())
+        val turns = listOf(
+            ChatTurn("user", "Where is the lantern?"),
+            ChatTurn("assistant", "It is under the stairs."),
+            ChatTurn("user", "Bring it to the garden."),
+            ChatTurn("assistant", "The lantern lights the garden."),
+        )
+        val versions = listOf(turns[1].content, "It is beside the fountain.")
+        val source = store.create(ChatBackup(null, turns, mapOf(1 to versions), "The Lantern", "Mira"))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            MockWebServer().use { server ->
+                val connection = ModelConnection(server.url("/v1"), "fixture-model", "synthetic-test-key")
+                val tavern = DesktopTavern(scope, store, TestConnections(connection))
+                withTimeout(5_000) { tavern.state.first { !it.busy } }
+                requireNotNull(tavern.open(source.summary.id)).join()
+                val sourceDraft = "A question about the lantern for later."
+                tavern.draft(sourceDraft)
+                val newReply = "It is in the boathouse."
+                server.enqueue(stream(newReply))
+                tavern.branchFromMessage(1, regenerate = true)
+
+                val state = withTimeout(5_000) {
+                    tavern.state.first { it.partial == null && it.active?.backup?.turns?.lastOrNull()?.content == newReply }
+                }
+                val branch = store.open(requireNotNull(state.active).summary.id)
+                assertEquals(source.summary.id, branch.summary.branchSourceId)
+                assertEquals(1, state.messageBranchNotice?.sourceMessageKey)
+                assertEquals(listOf(turns.first(), turns[1].copy(content = newReply)), branch.backup.turns)
+                assertEquals(versions + newReply, branch.backup.alternatives[1])
+                assertEquals("", state.draft)
+                val original = store.open(source.summary.id)
+                assertEquals(turns, original.backup.turns)
+                assertEquals(versions, original.backup.alternatives[1])
+                requireNotNull(tavern.open(source.summary.id)).join()
+                assertEquals(sourceDraft, tavern.state.value.draft)
+
+                val messages = JSONObject(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
+                    .getJSONArray("messages")
+                val chatMessages = (0 until messages.length()).map(messages::getJSONObject)
+                    .filter { it.getString("role") != "system" }
+                assertEquals(listOf(turns.first().content), chatMessages.map { it.getString("content") })
+                assertEquals(1, server.requestCount)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun branchesThroughAnAlternateReplyAndKeepsOriginalArchiveAndDraft() = runBlocking {
         val store = DesktopStorage(temporary.newFolder().toPath())
         val card = """{"spec":"chara_card_v2","spec_version":"2.0","data":{"name":"Iona"}}""".encodeToByteArray()

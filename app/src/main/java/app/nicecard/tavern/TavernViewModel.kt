@@ -2239,25 +2239,38 @@ internal class TavernViewModel(private val app: Application, savedState: SavedSt
         openCreatedChat(backup, card, source.conversation.modelOverride, branchSourceId = source.conversation.id)
     }
 
-    fun branchFromMessage(messageId: Long, reply: String? = null, onBranched: () -> Unit = {}) {
+    fun branchFromMessage(
+        messageId: Long,
+        reply: String? = null,
+        regenerate: Boolean = false,
+        onBranched: () -> Unit = {},
+    ) {
         val snapshot = ui.value
         val chat = snapshot.active ?: return
         val index = chat.messages.indexOfFirst { it.id == messageId }
         val message = chat.messages.getOrNull(index) ?: return
         if (reply != null && (message.role != "assistant" || reply !in chat.alternatives[messageId].orEmpty())) return
-        work(R.string.error_branch_chat) {
+        if (regenerate && (
+                snapshot.modelRecovery != null || index == chat.messages.lastIndex ||
+                    ChatPreviewAction.Regenerate !in chatPreviewActions(chat.messages.take(index + 1).map(Message::toTurn), "")
+            )
+        ) return
+        var createdId: String? = null
+        val job = work(R.string.error_branch_chat) {
             val backup = withContext(Dispatchers.IO) {
                 storage.commitDraft(chat.conversation.id, ChatDraft(chat.lastUserIndex, snapshot.draft, images = snapshot.draftImages))
                 val prefix = prefixBackup(chat, index)
                 if (reply != null) prefix.withReplyVersion(reply) else prefix
             }
             openCreatedChat(backup, chat.card, chat.conversation.modelOverride, branchSourceId = chat.conversation.id)
+            createdId = ui.value.active?.conversation?.id
             mutable.update { current ->
-                current.copy(messageBranchNotice = current.active?.conversation?.id?.let { branchId ->
-                    MessageBranchNotice(branchId, chat.conversation.id, messageId)
-                })
+                current.copy(messageBranchNotice = createdId?.let { MessageBranchNotice(it, chat.conversation.id, messageId) })
             }
             onBranched()
+        }
+        if (regenerate) job?.invokeOnCompletion { cause ->
+            if (cause == null && createdId != null && ui.value.active?.conversation?.id == createdId) send(SendAction.Regenerate)
         }
     }
 

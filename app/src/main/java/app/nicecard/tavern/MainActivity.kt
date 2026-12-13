@@ -3085,7 +3085,8 @@ private fun ConversationScreen(
         managingReplyVersions = true
         branchingMessageId = id
     }
-    val hasModelHistory = remember(turns) { turns.any { it.includedInModelHistory } }
+    val firstModelMessage = remember(turns) { turns.indexOfFirst { it.includedInModelHistory } }
+    val hasModelHistory = firstModelMessage >= 0
     val generateNextReply: (() -> Unit)? = if (
         interactive && ChatPreviewAction.Next in previewActions && pausedRound == null && state.modelRecovery == null
     ) ({
@@ -3111,6 +3112,7 @@ private fun ConversationScreen(
         stringResource(R.string.edit_message),
         stringResource(R.string.edit_reply),
         stringResource(R.string.branch_from_message),
+        stringResource(R.string.regenerate_in_branch),
         stringResource(R.string.reply_versions),
         stringResource(R.string.continue_reply),
         stringResource(R.string.generate_next_reply),
@@ -3305,6 +3307,13 @@ private fun ConversationScreen(
                             managingReplyVersions = false
                             if (hasReplyVersions) branchingMessageId = message.id
                             else tavern.branchFromMessage(message.id)
+                        }) else null,
+                        regenerateInBranch = if (
+                            interactive && state.modelRecovery == null && !own && index < turns.lastIndex &&
+                            hasModelHistory && index > firstModelMessage && turns[index].includedInModelHistory
+                        ) ({
+                            focus.clearFocus()
+                            tavern.branchFromMessage(message.id, regenerate = true)
                         }) else null,
                         replyVersions = if (interactive && hasReplyVersions) ({
                             openReplyVersions(message.id)

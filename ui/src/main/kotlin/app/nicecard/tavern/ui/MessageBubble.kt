@@ -77,6 +77,7 @@ data class MessageLabels(
     val edit: String,
     val editReply: String,
     val branch: String,
+    val regenerateInBranch: String,
     val replyVersions: String,
     val continueReply: String,
     val nextReply: String,
@@ -100,6 +101,7 @@ internal fun MessageBubble(
     searchResultLabel: String? = null,
     searchReveal: MessageSearchReveal? = null,
     branch: (() -> Unit)? = null,
+    regenerateInBranch: (() -> Unit)? = null,
     replyVersions: (() -> Unit)? = null,
     replyVersionPosition: String? = null,
     continueReply: (() -> Unit)? = null,
@@ -181,7 +183,7 @@ internal fun MessageBubble(
                     if (copy != null || edit != null || branch != null || continueReply != null ||
                         nextReply != null || reuseSpeaker != null || delete != null || replyVersions != null ||
                         addToMemory != null || quote != null || toggleBookmark != null || speechAction != null ||
-                        toggleContextExclusion != null || translate != null || editChapter != null
+                        toggleContextExclusion != null || translate != null || editChapter != null || regenerateInBranch != null
                     ) {
                         MessageActions(
                             labels, if (own) labels.edit else labels.editReply,
@@ -193,6 +195,7 @@ internal fun MessageBubble(
                             translate = translate,
                             reuseSpeaker = reuseSpeaker,
                             replyVersions = replyVersions,
+                            regenerateInBranch = regenerateInBranch,
                             chapterLabel = if (chapterTitle == null) labels.addChapter else labels.editChapter,
                             editChapter = editChapter,
                             speechAction = speechAction,
@@ -340,6 +343,7 @@ private fun MessageActions(
     translate: (() -> Unit)?,
     reuseSpeaker: (() -> Unit)?,
     replyVersions: (() -> Unit)?,
+    regenerateInBranch: (() -> Unit)?,
     speechAction: MessageSpeechAction?,
     chapterLabel: String,
     editChapter: (() -> Unit)?,
@@ -419,6 +423,13 @@ private fun MessageActions(
                 onClick = {
                     open = false
                     branch()
+                },
+            )
+            if (regenerateInBranch != null) DropdownMenuItem(
+                text = { Text(labels.regenerateInBranch) },
+                onClick = {
+                    open = false
+                    regenerateInBranch()
                 },
             )
             if (delete != null) {

@@ -2989,18 +2989,33 @@ internal class DesktopTavern(
         openNew(continuation)
     }
 
-    fun branchFromMessage(index: Int, reply: String? = null, onBranched: () -> Unit = {}) {
-        val session = state.value.active ?: return
-        val message = session.backup.turns.getOrNull(index) ?: return
+    fun branchFromMessage(
+        index: Int,
+        reply: String? = null,
+        regenerate: Boolean = false,
+        onBranched: () -> Unit = {},
+    ) {
+        val before = state.value
+        val session = before.active ?: return
+        val turns = session.backup.turns
+        val message = turns.getOrNull(index) ?: return
         if (reply != null && (message.role != "assistant" || reply !in session.backup.alternatives[index].orEmpty())) return
+        if (regenerate && (
+                before.modelRecovery != null || index == turns.lastIndex ||
+                    ChatPreviewAction.Regenerate !in chatPreviewActions(turns.subList(0, index + 1), "")
+            )
+        ) return
         val prefix = prefixBackup(session, index)
-        createBranch(session, if (reply != null) prefix.withReplyVersion(reply) else prefix) {
+        var createdId: UUID? = null
+        val job = createBranch(session, if (reply != null) prefix.withReplyVersion(reply) else prefix) {
+            createdId = state.value.active?.summary?.id
             state.update { current ->
-                current.copy(messageBranchNotice = current.active?.summary?.id?.let { branchId ->
-                    MessageBranchNotice(branchId, session.summary.id, index)
-                })
+                current.copy(messageBranchNotice = createdId?.let { MessageBranchNotice(it, session.summary.id, index) })
             }
             onBranched()
+        }
+        if (regenerate) job?.invokeOnCompletion { cause ->
+            if (cause == null && createdId != null && state.value.active?.summary?.id == createdId) send(ReplyAction.Regenerate)
         }
     }
 
@@ -3019,14 +3034,13 @@ internal class DesktopTavern(
         )
     }
 
-    private fun createBranch(source: DesktopSession, backup: ChatBackup, onCreated: () -> Unit = {}) {
+    private fun createBranch(source: DesktopSession, backup: ChatBackup, onCreated: () -> Unit = {}): Job? =
         work(branchChatError()) {
             if (!drafts.flush()) return@work
             val created = withContext(Dispatchers.IO) { storeBranch(source, backup) }
             openNew(created)
             onCreated()
         }
-    }
 
     private fun storeBranch(source: DesktopSession, backup: ChatBackup): DesktopSession {
         val id = source.summary.id
