@@ -414,6 +414,57 @@ class ChatHistoryTest {
     }
 
     @Test
+    fun theNextGroupSpeakerDoesNotPullTheReaderOutOfThePreviousReply() {
+        checkGroupReadingHandoff(nextSpeakerInitialHeight = 48)
+        checkGroupReadingHandoff(nextSpeakerInitialHeight = 1_400)
+    }
+
+    private fun checkGroupReadingHandoff(nextSpeakerInitialHeight: Int) {
+        val list = LazyListState(firstVisibleItemIndex = 1, firstVisibleItemScrollOffset = 650)
+        var firstSpeakerSaved by mutableStateOf(false)
+        var nextReplyHeight by mutableStateOf(nextSpeakerInitialHeight)
+        var savedPosition: ChatReadingPosition? = null
+        val scene = ImageComposeScene(400, 600, coroutineContext = Dispatchers.Unconfined) {
+            MaterialTheme {
+                ChatHistory(
+                    state = list, newestUserMessageIndex = 0, messageCount = if (firstSpeakerSaved) 2 else 1,
+                    recordReadingPosition = true, saveReadingPosition = { savedPosition = it }, jumpLabel = "Jump to latest",
+                    verticalArrangement = Arrangement.spacedBy(12.dp), latestReplyKey = 1.takeIf { firstSpeakerSaved },
+                ) {
+                    item(key = StreamingReplyKey) {
+                        Box(Modifier.height((if (firstSpeakerSaved) nextReplyHeight else 2_400).dp))
+                    }
+                    if (firstSpeakerSaved) item(key = 1) { Box(Modifier.height(2_460.dp)) }
+                    item(key = 0) { Text("Fictional question", Modifier.height(48.dp)) }
+                }
+            }
+        }
+        fun draw() = repeat(8) { scene.render().close() }
+        fun checkReadingPosition() {
+            assertEquals(2, list.firstVisibleItemIndex)
+            assertEquals(710, list.firstVisibleItemScrollOffset)
+            assertEquals(ChatReadingPosition(1, 710, 2), savedPosition)
+        }
+        try {
+            draw()
+            firstSpeakerSaved = true
+            draw()
+            checkReadingPosition()
+
+            nextReplyHeight = 2_800
+            draw()
+            checkReadingPosition()
+
+            list.requestScrollToItem(0)
+            draw()
+            assertFalse(list.canScrollBackward)
+            assertNull(savedPosition)
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test
     fun restoringAnOlderReplyKeepsItsSavedOffsetUntilTheReaderMoves() {
         val list = LazyListState(firstVisibleItemIndex = 2, firstVisibleItemScrollOffset = 650)
         var historicalHeight by mutableStateOf(2_400)
