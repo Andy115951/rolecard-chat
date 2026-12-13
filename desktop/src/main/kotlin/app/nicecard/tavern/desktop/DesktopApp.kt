@@ -2514,12 +2514,13 @@ private fun ColumnScope.ChatPane(
         }
         return position
     }
-    fun rememberLookupOrigin() {
+    fun rememberLookupOrigin(): ChatReadingPosition? {
         lookupStartedAtLatest = !messageList.canScrollBackward
         val position = saveVisibleReadingPosition()
         readingBeforeLookup = position?.let {
             turns.getOrNull(it.messageKey.toInt())?.let { turn -> it to turn }
         }
+        return position
     }
     fun openReadingLocation(index: Int, term: String? = null) {
         if (index !in turns.indices) return
@@ -2763,7 +2764,10 @@ private fun ColumnScope.ChatPane(
             }
         },
         saveReadingPosition = { tavern.rememberReadingPosition(active.summary.id, it) },
-        jumpLabel = tr("Jump to latest", "回到最新消息"),
+        jumpLabel = if (generating) tr("View live reply", "查看实时回复") else tr("Jump to latest", "回到最新消息"),
+        beforeJumpToLatest = {
+            if (generating && rememberLookupOrigin() != null) browsingReadingLocations = true
+        },
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = if (compactHeight) 4.dp else 12.dp),
     ) {

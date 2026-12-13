@@ -26,7 +26,6 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
@@ -42,7 +41,6 @@ import app.nicecard.tavern.readingMessageAfterDeletion
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 
 @Composable
 internal fun BackgroundReplyButton(label: String, enabled: Boolean, onOpen: () -> Unit, modifier: Modifier = Modifier) {
@@ -111,9 +109,9 @@ internal fun ChatHistory(
     readingLocationActions: ReadingLocationActions? = null,
     onNewUserMessage: () -> Unit = {},
     latestReplyKey: Number? = null,
+    beforeJumpToLatest: () -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
     val markdown = remember(state) { ChatMarkdownCache() }
     val thumbnails = remember(state) { ChatThumbnailCache() }
     val currentMessageCount by rememberUpdatedState(messageCount)
@@ -202,7 +200,10 @@ internal fun ChatHistory(
             }
             if (readingLocationActions == null && showJumpToLatest && state.canScrollBackward) {
                 FilledTonalButton(
-                    onClick = { scope.launch { state.scrollToItem(0) } },
+                    onClick = {
+                        beforeJumpToLatest()
+                        state.requestScrollToItem(0)
+                    },
                     modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp).heightIn(min = 48.dp),
                 ) {
                     Text(jumpLabel)

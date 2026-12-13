@@ -2906,10 +2906,11 @@ private fun ConversationScreen(
         }
         return position
     }
-    fun rememberLookupOrigin() {
+    fun rememberLookupOrigin(): ChatReadingPosition? {
         lookupStartedAtLatest = !messageList.canScrollBackward
         val position = saveVisibleReadingPosition()
         readingBeforeLookup = position?.encode()
+        return position
     }
     fun openReadingLocation(index: Int, term: String? = null) {
         if (index !in chat.messages.indices) return
@@ -3171,7 +3172,10 @@ private fun ConversationScreen(
                 }
             },
             saveReadingPosition = { tavern.rememberReadingPosition(chat.conversation.id, it) },
-            jumpLabel = stringResource(R.string.jump_to_latest),
+            jumpLabel = stringResource(if (generating) R.string.view_live_reply else R.string.jump_to_latest),
+            beforeJumpToLatest = {
+                if (generating && rememberLookupOrigin() != null) browsingReadingLocations = true
+            },
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),
         ) {
