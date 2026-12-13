@@ -2066,8 +2066,8 @@ private fun ColumnScope.ChatPane(
     var showBranches by remember(active.summary.id) { mutableStateOf(false) }
     val branchQuery = remember(active.summary.id) { mutableStateOf("") }
     var compareBranchId by remember(active.summary.id) { mutableStateOf<UUID?>(null) }
-    val branches = remember(active.summary, state.sessions) {
-        storyBranches(active.summary, state.sessions, SessionSummary::id, SessionSummary::branchSourceId)
+    val branches = remember(active.summary, state.sessions, state.deletedStorySources) {
+        storyBranches(active.summary, state.sessions, SessionSummary::id, SessionSummary::branchSourceId, state.deletedStorySources)
     }
     var branchingMessage by remember(active.summary.id) { mutableStateOf<Int?>(null) }
     var managingReplyVersions by remember(active.summary.id) { mutableStateOf(false) }

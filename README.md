@@ -90,6 +90,8 @@ When a story has related conversations, select the chat title to open **Story br
 
 In **Story branches**, choose **Compare** next to another chat to see the first message where the two transcripts differ. If the text first changes late in a long message, the preview jumps to that passage and highlights the change. Select an attached image to enlarge it and close the preview to return to the comparison. Use **Back** to return to the branch list with your search, or open either chat to continue reading or writing. The comparison uses the current messages, including any edits made after diverging.
 
+After permanently deleting an intermediate branch, its remaining descendants are still available in **Story branches**. A library ZIP containing a descendant and its surviving ancestor links the two when restored.
+
 Use **Edit reply** in the assistant message menu to save a correction. Editing the latest reply creates another version in the current chat. For an earlier reply, **Save in this chat** adds a new version and keeps later messages. **Save to new branch** starts a branch at the corrected reply. Both edits are saved locally.
 
 Choose **Message actions → Delete message** and confirm to remove a single message and all its saved versions. To remove several at once, choose **More → Delete multiple messages**. Search by speaker or message text and select the rows you want, then review the total and confirm. The other messages and your draft stay in the conversation.

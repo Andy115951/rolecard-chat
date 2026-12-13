@@ -2425,8 +2425,8 @@ private fun ConversationScreen(
     var showBranches by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     val branchQuery = rememberSaveable(chat.conversation.id) { mutableStateOf("") }
     var compareBranchId by rememberSaveable(chat.conversation.id) { mutableStateOf<String?>(null) }
-    val branches = remember(chat.conversation, state.conversations) {
-        storyBranches(chat.conversation, state.conversations, Conversation::id, Conversation::branchSourceId)
+    val branches = remember(chat.conversation, state.conversations, state.deletedStorySources) {
+        storyBranches(chat.conversation, state.conversations, Conversation::id, Conversation::branchSourceId, state.deletedStorySources)
     }
     var managingReplyVersions by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var renaming by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }

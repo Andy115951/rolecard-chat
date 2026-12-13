@@ -102,6 +102,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import app.nicecard.tavern.RecentReplySpeaker
 import app.nicecard.tavern.recentReplySpeakers
+import app.nicecard.tavern.storyBranches
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.QueueDispatcher
@@ -499,6 +500,52 @@ class DesktopTavernTest {
         assertTrue(target.deleteArchived(newSource.id))
         assertEquals(turns, target.open(newBranch.id).backup.turns)
         assertEquals(newBranch.id, target.open(newChild.id).summary.branchSourceId)
+    }
+
+    @Test
+    fun deletedIntermediateBranchesKeepDescendantsConnectedAcrossRestartAndBackup() = runBlocking {
+        val root = temporary.newFolder().toPath()
+        val sourcePath = root.resolve("source")
+        val storage = DesktopStorage(sourcePath)
+        fun chat(title: String, parent: UUID? = null) = storage.create(
+            ChatBackup(null, listOf(ChatTurn("user", "A fictional route.")), title = title),
+            branchSourceId = parent,
+        ).summary
+        val mainline = chat("Harbor")
+        val passage = chat("Passage", mainline.id)
+        val gate = chat("Gate", passage.id)
+        val ferry = chat("Ferry", gate.id)
+        val sibling = chat("Lantern", mainline.id)
+        val draft = ChatDraft(0, "The fictional ferry draft.")
+        storage.writeDraft(ferry.id, draft)
+        for (removed in listOf(gate, passage)) {
+            storage.setArchived(removed, true)
+            assertTrue(storage.deleteArchived(removed.id))
+        }
+
+        val reopened = DesktopStorage(sourcePath)
+        val retained = reopened.list()
+        assertEquals(setOf(mainline.id, ferry.id, sibling.id), retained.map(SessionSummary::id).toSet())
+        assertEquals(gate.id, reopened.open(ferry.id).summary.branchSourceId)
+        assertEquals(draft, reopened.readDraft(ferry.id))
+        val family = storyBranches(mainline, retained, SessionSummary::id, SessionSummary::branchSourceId, reopened.deletedStorySources())
+        assertEquals(retained.map(SessionSummary::id).toSet(), family.map { it.chat.id }.toSet())
+        assertNull(family.single { it.chat.id == ferry.id }.source)
+
+        val backup = root.resolve("remaining-story.zip")
+        reopened.exportLibrary(backup, draftFor = reopened::readDraft)
+        val restored = DesktopStorage(root.resolve("restored"))
+        Files.newInputStream(backup).use { restored.restoreLibrary(it) }
+        val copies = restored.list().associateBy(SessionSummary::title)
+        assertEquals(setOf("Harbor", "Ferry", "Lantern"), copies.keys)
+        assertEquals(copies.getValue("Harbor").id, copies.getValue("Ferry").branchSourceId)
+        assertEquals(draft, restored.readDraft(copies.getValue("Ferry").id))
+
+        reopened.setArchived(mainline, true)
+        assertTrue(reopened.deleteArchived(mainline.id))
+        val survivors = reopened.list()
+        val afterMainline = storyBranches(ferry, survivors, SessionSummary::id, SessionSummary::branchSourceId, reopened.deletedStorySources())
+        assertEquals(setOf(ferry.id, sibling.id), afterMainline.map { it.chat.id }.toSet())
     }
 
     @Test

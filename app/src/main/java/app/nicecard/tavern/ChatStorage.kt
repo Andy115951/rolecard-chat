@@ -732,6 +732,7 @@ internal class ChatStorage(private val context: Context) {
     val translations = LocalMessageTranslations(context.cacheDir.toPath().resolve("recent-translations.json"))
     private val cards = File(context.filesDir, "cards")
     private val restoredCardRoot = context.filesDir.toPath().resolve("restored-character-cards")
+    private val deletedStoryLinks = DeletedStoryLinks(context.filesDir.toPath())
     @Volatile private var restoredCardFolders = emptyList<Path>()
     val savedCharacters = SavedCharacterCards(context.filesDir.toPath().resolve("saved-characters")) { restoredCardFolders }
     val openingTemplates = SavedOpeningTemplates(context.filesDir.toPath().resolve("opening-templates")) { restoredCardFolders }
@@ -853,13 +854,18 @@ internal class ChatStorage(private val context: Context) {
 
     suspend fun deleteArchived(id: String): Boolean = deletionLock.withLock {
         require(isConversationId(id))
+        val conversation = requireNotNull(dao.conversation(id))
+        check(conversation.isArchived)
         // Record cleanup before committing the database deletion so it can resume after a restart.
         draftWriter.discard(id) {
+            deletedStoryLinks.record(id, conversation.branchSourceId)
             check(updatePendingDeletion(id, pending = true))
             check(dao.deleteArchived(id) == 1)
             cleanDeletedConversation(id)
         }
     }
+
+    fun deletedStorySources(): Map<String, String> = deletedStoryLinks.load()
 
     suspend fun finishPendingDeletions() = deletionLock.withLock {
         val ids = drafts.getStringSet(PENDING_DELETIONS, emptySet()).orEmpty().toList()
@@ -1047,8 +1053,10 @@ internal class ChatStorage(private val context: Context) {
                 .also { require(it.isNotEmpty() && it.size == chatIds.size) }
         }
         val positions = conversations.mapIndexed { index, conversation -> conversation.id to index }.toMap()
+        val deletedSources = deletedStorySources()
         val index = conversations.map {
-            LibraryChat(it.updatedAt, it.isArchived, it.isPinned, it.branchSourceId?.let(positions::get), it.chatGroup)
+            val source = survivingStorySource(it.branchSourceId, deletedSources, positions::containsKey)
+            LibraryChat(it.updatedAt, it.isArchived, it.isPinned, source?.let(positions::get), it.chatGroup)
         }
         val cards = if (chatIds == null) savedCharacters.ids() else emptyList()
         val roles = if (chatIds == null) savedUserRoles.load() else UserRoleLibrary()

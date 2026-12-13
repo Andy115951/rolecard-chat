@@ -26,6 +26,8 @@ import app.nicecard.tavern.LocalMessageTranslations
 import app.nicecard.tavern.LibraryItemRestoreSelection
 import app.nicecard.tavern.LibraryRestoreTask
 import app.nicecard.tavern.readLastMigratedChatIds
+import app.nicecard.tavern.DeletedStoryLinks
+import app.nicecard.tavern.survivingStorySource
 import app.nicecard.tavern.recordImportedChatIds
 import app.nicecard.tavern.stageRestoredChatIds
 import app.nicecard.tavern.LibraryChat
@@ -131,6 +133,7 @@ internal class DesktopStorage(private val root: Path, keychainService: String = 
 
     private val newChatGenerationFile = root.resolve("new-chat-generation.json")
     private val groupAssignmentsFile = root.resolve("chat-group-assignments.json")
+    private val deletedStoryLinks = DeletedStoryLinks(root)
 
     private val readingPreferencesFile = root.resolve("reading-preferences")
 
@@ -405,6 +408,7 @@ internal class DesktopStorage(private val root: Path, keychainService: String = 
         check(Files.isRegularFile(session.resolve(".archived"), LinkOption.NOFOLLOW_LINKS))
         val pending = root.resolve(DELETION_PREFIX + id)
         check(!Files.exists(pending, LinkOption.NOFOLLOW_LINKS))
+        deletedStoryLinks.record(id.toString(), readBranchSource(session)?.toString())
         // Remove the conversation from the list in one move, then clean its files.
         try {
             Files.move(session, pending, StandardCopyOption.ATOMIC_MOVE)
@@ -416,6 +420,10 @@ internal class DesktopStorage(private val root: Path, keychainService: String = 
             if (groups.remove(id.toString()) != null) writeGroupAssignments(groups)
         }
         return cleanDeletedConversation(pending)
+    }
+
+    fun deletedStorySources(): Map<UUID, UUID> = deletedStoryLinks.load().entries.associate { (id, source) ->
+        UUID.fromString(id) to UUID.fromString(source)
     }
 
     @Synchronized
@@ -508,8 +516,10 @@ internal class DesktopStorage(private val root: Path, keychainService: String = 
                 .also { require(it.isNotEmpty() && it.size == chatIds.size) }
         }
         val positions = sessions.mapIndexed { index, session -> session.id to index }.toMap()
+        val deletedSources = deletedStorySources()
         val index = sessions.map {
-            LibraryChat(it.updatedAt, it.isArchived, it.isPinned, it.branchSourceId?.let(positions::get), it.chatGroup)
+            val source = survivingStorySource(it.branchSourceId, deletedSources, positions::containsKey)
+            LibraryChat(it.updatedAt, it.isArchived, it.isPinned, source?.let(positions::get), it.chatGroup)
         }
         val cards = if (chatIds == null) savedCharacters.ids() else emptyList()
         val roles = if (chatIds == null) savedUserRoles.load() else UserRoleLibrary()

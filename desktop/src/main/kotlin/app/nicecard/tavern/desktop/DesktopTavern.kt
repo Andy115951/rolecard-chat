@@ -217,6 +217,7 @@ internal data class PendingDesktopChatImport(val preview: ChatImportPreview, val
 
 internal data class DesktopState(
     val sessions: List<SessionSummary> = emptyList(),
+    val deletedStorySources: Map<UUID, UUID> = emptyMap(),
     val draftChats: Set<UUID> = emptySet(),
     val active: DesktopSession? = null,
     val profiles: ConnectionProfiles = ConnectionProfiles(),
@@ -371,10 +372,12 @@ internal class DesktopTavern(
                     val saved = storage.savedCharacters.ids().isNotEmpty()
                     val draftChats = storage.chatsWithDrafts(sessions)
                     val migrated = storage.lastMigratedChatIds()
+                    val deletedStorySources = storage.deletedStorySources()
                     state.update {
                         it.copy(
                             sessions = sessions, hasSavedCharacters = saved, draftChats = draftChats,
                             lastMigratedChatIds = migrated,
+                            deletedStorySources = deletedStorySources,
                         )
                     }
                 }
@@ -1833,12 +1836,14 @@ internal class DesktopTavern(
         val session = state.value.active ?: return
         if (session.summary.id != id || !session.summary.isArchived) return
         work(tr("Couldn’t delete this chat.", "无法删除此会话。")) {
-            val cleaned = withContext(NonCancellable + Dispatchers.IO) {
-                drafts.discard(id) { storage.deleteArchived(id) }
+            val (cleaned, deletedSources) = withContext(NonCancellable + Dispatchers.IO) {
+                val cleaned = drafts.discard(id) { storage.deleteArchived(id) }
+                cleaned to storage.deletedStorySources()
             }
             state.update { current ->
                 current.copy(
                     sessions = current.sessions.filterNot { it.id == id },
+                    deletedStorySources = deletedSources,
                     draftChats = current.draftChats - id,
                     unfinishedReplyRounds = current.unfinishedReplyRounds - id,
                     active = null,

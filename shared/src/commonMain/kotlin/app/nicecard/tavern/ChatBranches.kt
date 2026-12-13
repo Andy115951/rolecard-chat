@@ -12,14 +12,16 @@ fun <T : Any, Id : Any> storyBranches(
     chats: List<T>,
     idOf: (T) -> Id,
     sourceOf: (T) -> Id?,
+    deletedSources: Map<Id, Id> = emptyMap(),
 ): List<StoryBranch<T>> {
     val currentId = idOf(current)
     val chatsById = chats.associateByTo(mutableMapOf(), idOf).apply { put(currentId, current) }
-    val childrenBySource = chatsById.values.groupBy(sourceOf)
+    val sources = chatsById.mapValues { (_, chat) -> survivingStorySource(sourceOf(chat), deletedSources, chatsById::containsKey) }
+    val childrenBySource = chatsById.keys.groupBy(sources::get)
     val ancestors = mutableSetOf<Id>()
     var start = currentId
     while (ancestors.add(start)) {
-        start = chatsById[start]?.let(sourceOf) ?: break
+        start = sources[start] ?: break
     }
     val mainlineId = start.takeIf { id -> chatsById[id]?.let { sourceOf(it) == null } == true }
 
@@ -30,7 +32,7 @@ fun <T : Any, Id : Any> storyBranches(
     while (pending.isNotEmpty()) {
         val id = pending.removeFirst()
         if (relatedIds.add(id)) {
-            for (child in childrenBySource[id].orEmpty()) pending.add(idOf(child))
+            pending.addAll(childrenBySource[id].orEmpty())
         }
     }
 
@@ -44,6 +46,18 @@ fun <T : Any, Id : Any> storyBranches(
         val sourceId = sourceOf(chat)
         StoryBranch(chat, id == mainlineId, id == currentId, sourceId?.takeUnless { it == id }?.let(chatsById::get))
     }
+}
+
+/** Skips removed ancestors while keeping a missing root as the key for siblings. */
+fun <Id : Any> survivingStorySource(source: Id?, deletedSources: Map<Id, Id>, exists: (Id) -> Boolean): Id? {
+    var id = source ?: return null
+    if (exists(id) || id !in deletedSources) return id
+    val seen = mutableSetOf<Id>()
+    while (!exists(id)) {
+        if (!seen.add(id)) return null
+        id = deletedSources[id] ?: return id
+    }
+    return id
 }
 
 fun distinctBranchTitle(title: String, siblingTitles: List<String>): String {

@@ -58,6 +58,25 @@ class ChatBranchesTest {
     }
 
     @Test
+    fun keepsLeavesUnderTheSameStoryWhenIntermediateBranchesWereDeleted() {
+        val mainline = Chat(1)
+        val sibling = Chat(4, mainline.id)
+        val leaf = Chat(5, 3)
+        val links = mapOf(3 to 2, 2 to 1)
+        val withMainline = storyBranches(leaf, listOf(mainline, sibling), Chat::id, Chat::source, links)
+        assertEquals(listOf(mainline, leaf, sibling), withMainline.map { it.chat })
+        assertEquals(null, withMainline.single { it.chat == leaf }.source)
+
+        val withoutMainline = storyBranches(leaf, listOf(sibling), Chat::id, Chat::source, links)
+        assertEquals(listOf(leaf, sibling), withoutMainline.map { it.chat })
+        assertTrue(withoutMainline.none { it.isMainline })
+
+        val presentSource = Chat(3, sibling.id)
+        val liveStory = storyBranches(leaf, listOf(mainline, sibling, presentSource), Chat::id, Chat::source, links)
+        assertEquals(presentSource, liveStory.single { it.isCurrent }.source)
+    }
+
+    @Test
     fun visitsEachChatOnceWithoutInventingAMainlineWhenOldLinksAreCyclic() {
         val first = Chat(1, 2)
         val second = Chat(2, 1)

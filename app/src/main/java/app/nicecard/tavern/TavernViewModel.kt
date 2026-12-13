@@ -151,6 +151,7 @@ internal data class ChatReplyFeedback(
 
 internal data class TavernState(
     val conversations: List<Conversation> = emptyList(),
+    val deletedStorySources: Map<String, String> = emptyMap(),
     val draftChats: Set<String> = emptySet(),
     val active: ActiveChat? = null,
     val imported: CardImport? = null,
@@ -315,12 +316,13 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
                     storage.loadRestoredCardBatches()
                     storage.fillMissingTitles()
                     val conversations = storage.dao.conversations()
+                    val deletedStorySources = storage.deletedStorySources()
                     val hasSavedCharacters = savedCharacters.ids().isNotEmpty()
                     val draftChats = storage.chatsWithDrafts(conversations)
                     val migrated = storage.lastMigratedChatIds()
                     mutable.update {
                         it.copy(
-                            conversations = conversations, hasSavedCharacters = hasSavedCharacters,
+                            conversations = conversations, hasSavedCharacters = hasSavedCharacters, deletedStorySources = deletedStorySources,
                             draftChats = draftChats, lastMigratedChatIds = migrated,
                         )
                     }
@@ -1880,10 +1882,14 @@ internal class TavernViewModel(private val app: Application) : AndroidViewModel(
         val conversation = ui.value.active?.conversation ?: return
         if (conversation.id != id || !conversation.isArchived) return
         work(R.string.error_delete_chat) {
-            val cleaned = withContext(NonCancellable + Dispatchers.IO) { storage.deleteArchived(id) }
+            val (cleaned, deletedSources) = withContext(NonCancellable + Dispatchers.IO) {
+                val cleaned = storage.deleteArchived(id)
+                cleaned to storage.deletedStorySources()
+            }
             mutable.update { current ->
                 current.copy(
                     conversations = current.conversations.filterNot { it.id == id },
+                    deletedStorySources = deletedSources,
                     draftChats = current.draftChats - id,
                     unfinishedReplyRounds = current.unfinishedReplyRounds - id,
                     active = null,
