@@ -25,6 +25,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -91,8 +93,17 @@ internal fun ConnectionFormFields(
     onDone: () -> Unit,
     reportedModelError: String? = null,
     keyPage: ConnectionKeyPage? = null,
+    initialFocus: FocusRequester? = null,
 ) {
     val focus = LocalFocusManager.current
+    val firstField = if (customAddress) ConnectionField.Address else ConnectionField.ApiKey
+    fun fieldModifier(field: ConnectionField): Modifier {
+        val anchor = validation.anchor(field).fillMaxWidth()
+        return if (field == firstField && initialFocus != null) anchor.focusRequester(initialFocus) else anchor
+    }
+    if (initialFocus != null) LaunchedEffect(initialFocus) {
+        initialFocus.requestFocus()
+    }
     val nextField = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Next) })
     val submitAction = if (sendAfterSaving) ImeAction.Send else ImeAction.Done
     val submit = KeyboardActions(onDone = { onDone() }, onSend = { onDone() })
@@ -115,7 +126,7 @@ internal fun ConnectionFormFields(
     if (customAddress) OutlinedTextField(
         value = address,
         onValueChange = changeAddress,
-        modifier = validation.anchor(ConnectionField.Address).fillMaxWidth(),
+        modifier = fieldModifier(ConnectionField.Address),
         enabled = enabled,
         singleLine = true,
         label = { Text(addressLabel) },
@@ -144,7 +155,7 @@ internal fun ConnectionFormFields(
         OutlinedTextField(
             value = apiKey,
             onValueChange = changeKey,
-            modifier = validation.anchor(ConnectionField.ApiKey).fillMaxWidth(),
+            modifier = fieldModifier(ConnectionField.ApiKey),
             enabled = enabled,
             singleLine = true,
             label = { Text(keyLabel) },
@@ -161,7 +172,7 @@ internal fun ConnectionFormFields(
     if (showModel) OutlinedTextField(
         value = model,
         onValueChange = changeModel,
-        modifier = validation.anchor(ConnectionField.Model).fillMaxWidth(),
+        modifier = fieldModifier(ConnectionField.Model),
         enabled = enabled,
         singleLine = true,
         label = { Text(modelLabel) },

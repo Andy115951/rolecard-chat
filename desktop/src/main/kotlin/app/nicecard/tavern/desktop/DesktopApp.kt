@@ -2,6 +2,7 @@ package app.nicecard.tavern.desktop
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -71,6 +72,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -775,6 +777,13 @@ private fun TavernWindow(
                 batchArchiveDestination = !archivedOnly
             })
         }
+    }
+    val firstConnection = remember(state.configuring) {
+        state.configuring && state.profiles.entries.isEmpty()
+    }
+    if (firstConnection) {
+        ConnectionSettings(tavern, state, firstConnection = true)
+        return
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 720.dp
@@ -1870,7 +1879,7 @@ private fun TavernWindow(
             },
         )
     }
-    if (state.configuring) ConnectionDialog(tavern, state)
+    if (state.configuring) ConnectionSettings(tavern, state, firstConnection = false)
     state.modelRecovery?.takeIf { it.chatId == state.active?.summary?.id }?.let { pending ->
         key(pending.chatId) {
             ModelRecoveryDialog(
@@ -4472,7 +4481,7 @@ private fun generationSettingsLabels(forNewChats: Boolean, connection: ModelConn
 )
 
 @Composable
-private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
+private fun ConnectionSettings(tavern: DesktopTavern, state: DesktopState, firstConnection: Boolean) {
     val saved = state.configurationProfile
     val forChat = state.configurationChatId != null
     var preset by remember { mutableStateOf(saved?.let { ModelPreset.forAddress(it.address.toString()) } ?: ModelPreset.DeepSeek) }
@@ -4519,7 +4528,8 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
     fun save(resumeAfterSave: Boolean) {
         if (!state.busy && !checking && validateModel()) tavern.saveConnection(address, model, key, streamReplies, resumeAfterSave)
     }
-    val firstConnection = state.profiles.entries.isEmpty()
+    val choosingProvider = firstConnection && !selectedFirstProvider
+    val firstFieldFocus = remember { FocusRequester() }
     val backFromForm: () -> Unit = {
         if (!state.busy) {
             if (firstConnection) {
@@ -4528,13 +4538,17 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
             } else tavern.cancelConfiguration()
         }
     }
-    if (firstConnection && !selectedFirstProvider) {
-        AlertDialog(
-            onDismissRequest = tavern::cancelConfiguration,
-            modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.92f).dialogEntrance(),
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-            title = { Text(tr("Choose a provider", "选择模型供应商")) },
-            text = {
+    val title = when {
+        choosingProvider -> tr("Choose a provider", "选择模型供应商")
+        forChat -> tr("Model connection for this chat", "此会话的模型连接")
+        else -> tr("Model connection", "模型连接")
+    }
+    ConnectionSettingsLayout(
+        firstConnection = firstConnection,
+        title = title,
+        dismiss = backFromForm,
+        fields = fields@{
+            if (choosingProvider) {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
                         tr("Choose a provider to use with an API key, or connect to a local server.", "选择供应商并使用 API Key，也可以连接本机服务。"),
@@ -4542,16 +4556,8 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                     )
                     FirstConnectionProviders(name = { providerName(it) }, choose = ::chooseProvider)
                 }
-            },
-            confirmButton = { TextButton(onClick = tavern::cancelConfiguration) { Text(tr("Cancel", "取消")) } },
-        )
-        return
-    }
-    AlertDialog(
-        onDismissRequest = backFromForm,
-        modifier = Modifier.dialogEntrance(),
-        title = { Text(if (forChat) tr("Model connection for this chat", "此会话的模型连接") else tr("Model connection", "模型连接")) },
-        text = {
+                return@fields
+            }
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     when {
@@ -4575,7 +4581,7 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                Column {
+                if (!firstConnection) Column {
                     FilledTonalButton(onClick = { menu = true }, enabled = !state.busy) { Text(providerName(preset)) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         ModelPreset.entries.forEach { option ->
@@ -4609,6 +4615,7 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                     customAddress = preset.hasEditableAddress,
                     showModel = showModelOptions,
                     enabled = !state.busy,
+                    initialFocus = firstFieldFocus.takeIf { firstConnection },
                     validation = validation,
                     addressLabel = tr("Server address", "服务地址"),
                     addressPlaceholder = if (preset == ModelPreset.Local) ModelPreset.Local.address else "https://api.example.com/v1",
@@ -4733,7 +4740,11 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
                 state.feedback?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
-        confirmButton = {
+        actions = actions@{
+            if (choosingProvider) {
+                TextButton(onClick = tavern::cancelConfiguration) { Text(tr("Cancel", "取消")) }
+                return@actions
+            }
             val pending = state.pending
             ConnectionActions(
                 testLabel = if (checking) tr("Stop test", "停止测试") else tr("Test connection", "测试连接"),
@@ -4794,6 +4805,37 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
         error = state.feedback?.takeIf { it == newChatGenerationSaveError() },
         onDismiss = { defaultsOpen = false },
         onSave = { settings -> tavern.changeNewChatGeneration(settings) { defaultsOpen = false } },
+    )
+}
+
+@Composable
+private fun ConnectionSettingsLayout(
+    firstConnection: Boolean,
+    title: String,
+    dismiss: () -> Unit,
+    fields: @Composable () -> Unit,
+    actions: @Composable () -> Unit,
+) {
+    if (firstConnection) {
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Column(
+                Modifier.widthIn(max = 560.dp).fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+                Box(Modifier.weight(1f, fill = false).fillMaxWidth()) { fields() }
+                Box(Modifier.align(Alignment.End)) { actions() }
+            }
+        }
+    } else AlertDialog(
+        onDismissRequest = dismiss,
+        modifier = Modifier.dialogEntrance(),
+        title = { Text(title) },
+        text = fields,
+        confirmButton = actions,
     )
 }
 

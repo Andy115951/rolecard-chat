@@ -38,7 +38,7 @@ For preview acceptance, use the same fictional long chat with Markdown, images, 
 
 ## First chat and imported chat acceptance
 
-Use a clean Android installation and a fresh macOS preview profile with a fictional connection and chat data. For a card-free first chat, count taps or clicks and interrupting dialogs from opening the app to sending the first message. Then regenerate, switch between two reply versions, and select another saved model. Record the counts for each stage separately and check that world books and prompt controls are discoverable from the chat menu.
+Use a clean Android installation and a fresh macOS preview profile with a fictional connection and chat data. For a card-free first chat, count taps or clicks and interrupting dialogs from opening the app to sending the first message. Then regenerate, switch between two reply versions, and select another saved model. On macOS, first-time setup stays in the main chat window. Check that the local address and model ID are editable, that going back or cancelling preserves the draft, and that Save and send resumes the first message. Record the counts for each stage separately and check that world books and prompt controls are discoverable from the chat menu.
 
 Repeat with a single card, a standalone group JSONL, and a chat backup. Confirm which assets appear in each import preview, send a reply after opening the chat, and repeat with a group whose matched cards exceed the settings limit. Verify that the preview offers a smaller speaker list and that the transcript can still be opened. Compare the four menu groups on Android and macOS and record any platform-specific differences.
 
