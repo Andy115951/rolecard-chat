@@ -1266,7 +1266,7 @@ internal class DesktopTavern(
                         val preview = if (source != null) ChatImports.previewSillyTavernForCharacter(
                             input, name, source, findWorldBook,
                         ) else ChatImports.previewSillyTavern(
-                            input, name, findWorldBook, storage.savedCharacters::findUniqueSpeakerCard,
+                            input, name, findWorldBook, storage.savedCharacters,
                         )
                         state.update { it.copy(pendingChatImport = PendingDesktopChatImport(preview, onOpened)) }
                         return@withContext null

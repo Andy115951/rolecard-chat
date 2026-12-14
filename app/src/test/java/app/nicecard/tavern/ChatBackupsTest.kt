@@ -9,13 +9,17 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 class ChatBackupsTest {
+    @get:Rule val temporary = TemporaryFolder()
+
     @Test
     fun preparesAMessageWithItsSpeakerForMemoryReview() {
         val before = "The archive closes at dusk."
@@ -796,37 +800,34 @@ class ChatBackupsTest {
     }
 
     @Test
-    fun restoresReviewedGroupSpeakersWhenImportingAStandaloneChat() = runBlocking {
+    fun restoresUniquelyMatchedGroupSpeakersWhenImportingAStandaloneChat() = runBlocking {
         val input = requireNotNull(javaClass.getResourceAsStream("/archive-group-history.jsonl")).use { it.readBytes() }
-        val preview = ChatImports.previewSillyTavern(input.inputStream(), "Archive circle.jsonl", { null }) {
-            error("A group should not look up a solo card")
-        }
-        val iona = CharacterCards.create("Iona", "An archivist.", "")
+        val library = SavedCharacterCards(temporary.newFolder().toPath())
+        val archivist = JSONObject(CharacterCards.create("The Archivist", "An archivist.", "").decodeToString())
+            .put("spec", "chara_card_v3").put("spec_version", "3.0")
+        archivist.getJSONObject("data").put("nickname", "Iona")
+        val iona = archivist.toString().encodeToByteArray()
         val arden = CharacterCards.create("Arden", "A mapmaker.", "")
         val ionaId = characterCardId(iona)
         val ardenId = characterCardId(arden)
-        val cards = mapOf(ionaId to iona, ardenId to arden)
-        fun entry(id: String, name: String) = LibraryCharacter<Unit>(id, name, emptyList(), true, CardFormat.Json)
+        library.save(iona)
+        library.save(arden)
 
+        val preview = ChatImports.previewSillyTavern(input.inputStream(), "Archive circle.jsonl", { null }, library)
         assertEquals(listOf("Iona", "Arden"), preview.groupSpeakers)
-        assertTrue(preview.backup.savedReplyCharacterIds.isEmpty())
-        val reviewed = preview.withGroupSpeakers(
-            mapOf("Iona" to entry(ionaId, "Iona"), "Arden" to entry(ardenId, "Arden")),
-        ) { cards.getValue(it.id) }
-        val restored = roundTrip(reviewed.backup)
+        assertEquals(mapOf("iona" to ionaId, "arden" to ardenId), preview.groupAssignments)
+        val original = ChatImports.read(input.inputStream(), "Archive circle.jsonl")
+        val restored = roundTrip(preview.backup)
         val ionaSnapshotId = ReplyCharacterCard.from(iona).id
         val ardenSnapshotId = ReplyCharacterCard.from(arden).id
         assertEquals(listOf(ionaSnapshotId, ardenSnapshotId), restored.replyRoundOrder)
         assertEquals(ionaSnapshotId, restored.preferredReplyCharacterId)
         assertEquals(setOf(ionaSnapshotId, ardenSnapshotId), restored.savedReplyCharacterIds)
-        assertEquals(preview.backup.turns, restored.turns.map { it.copy(replyCharacterId = null) })
+        assertEquals(original.turns, restored.turns.map { it.copy(replyCharacterId = null) })
         assertEquals(ardenSnapshotId, restored.turns[2].replyCharacterId)
         assertEquals(listOf(ardenSnapshotId, ardenSnapshotId), restored.versionsAt(2).map { it.replyCharacterId })
-        assertEquals(ionaId, reviewed.groupAssignments.getValue("iona"))
-
-        val changed = reviewed.withGroupSpeakers(mapOf("Iona" to null, "Arden" to entry(ardenId, "Arden"))) {
-            cards.getValue(it.id)
-        }
+        val ardenCard = library.list<Unit>(emptyList()) { null }.single { it.contentId == ardenId }
+        val changed = preview.withGroupSpeakers(mapOf("Iona" to null, "Arden" to ardenCard)) { library.read(it.id) }
         assertEquals("", changed.groupAssignments.getValue("iona"))
         assertNull(changed.backup.turns.first().replyCharacterId)
         assertEquals(ardenSnapshotId, changed.backup.preferredReplyCharacterId)
@@ -834,6 +835,29 @@ class ChatBackupsTest {
         assertTrue(changed.withGroupSpeakers<Unit>(mapOf("Iona" to null, "Arden" to null)) {
             error("No cards should be read")
         }.backup.savedReplyCharacterIds.isEmpty())
+    }
+
+    @Test
+    fun leavesAmbiguousGroupSpeakersForManualReview() = runBlocking {
+        val library = SavedCharacterCards(temporary.newFolder().toPath())
+        library.save(CharacterCards.create("Iona", "Keeps the blue atlas.", ""))
+        library.save(CharacterCards.create("Iona", "Keeps the red atlas.", ""))
+        library.save(CharacterCards.create("Arden", "A mapmaker.", ""))
+        val neri = CharacterCards.create("Neri", "A guide.", "")
+        library.save(neri)
+        val input = """
+            {"is_user":false,"name":"Iona","mes":"The archive is open."}
+            {"is_user":false,"name":"Arden","original_avatar":"map.png","mes":"Here is the map."}
+            {"is_user":false,"name":"Arden","original_avatar":"river.png","mes":"The river is rising."}
+            {"is_user":false,"name":"Neri","mes":"Take the path to the west."}
+            {"is_user":false,"name":"Pip","mes":"I'll stay behind."}
+        """.trimIndent()
+        val preview = ChatImports.previewSillyTavern(input.byteInputStream(), "Archive circle.jsonl", { null }, library)
+        assertEquals(listOf("Iona", "Arden", "Neri", "Pip"), preview.groupSpeakers)
+        assertEquals(mapOf("neri" to characterCardId(neri)), preview.groupAssignments)
+        val neriSnapshotId = ReplyCharacterCard.from(neri).id
+        assertEquals(neriSnapshotId, preview.backup.preferredReplyCharacterId)
+        assertEquals(listOf(null, null, null, neriSnapshotId, null), preview.backup.turns.map { it.replyCharacterId })
     }
 
     @Test

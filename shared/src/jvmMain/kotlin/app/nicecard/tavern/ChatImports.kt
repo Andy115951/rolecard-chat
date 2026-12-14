@@ -202,17 +202,31 @@ object ChatImports {
         source: InputStream,
         filename: String?,
         findWorldBook: (String) -> WorldInfo?,
-        findSavedCard: suspend (String) -> ByteArray?,
+        savedCards: SavedCharacterCards,
     ): ChatImportPreview {
         val chat = readSillyTavernRecord(source, filename, preservePlayerNames = true, preserveAssistantNames = true)
-        val card = chat.soloSpeakerName?.let { findSavedCard(it) }
-        val backup = chat.standaloneChat(null, findWorldBook).copy(originalCard = card)
+        val card = chat.soloSpeakerName?.let { savedCards.findUniqueSpeakerCard(it) }
+        val transcript = chat.standaloneChat(null, findWorldBook).copy(originalCard = card)
+        val speakers = chat.groupSpeakers
+        val matches = if (speakers.isEmpty()) emptyList() else {
+            val bySpeaker = speakerCardsByName(savedCards.list<Unit>(emptyList()) { null })
+            chat.matchGroupSpeakers(speakers, bySpeaker)
+        }
+        val backup = try {
+            transcript.withMatchedGroupSpeakers(matches, savedCards)
+        } catch (_: ReviewedMatchChanged) {
+            transcript
+        } catch (_: SpeakerSettingsLimit) {
+            transcript
+        }
+        val assignments = if (backup === transcript) emptyMap() else matches.associate { it.speakerKey to it.contentId }
         return ChatImportPreview(
             filename,
             backup,
             canChooseCard = true,
             matchedSavedCard = card != null,
-            groupSpeakers = chat.groupSpeakers,
+            groupSpeakers = speakers,
+            groupAssignments = assignments,
             unresolvedWorldBookName = chat.unresolvedWorldBookName(backup),
         )
     }
@@ -243,11 +257,6 @@ object ChatImports {
         if (character != null) return ChatImportBatch(files, character)
         val bySpeaker = speakerCardsByName(savedCards.list<Unit>(emptyList()) { null })
         if (bySpeaker.isEmpty()) return ChatImportBatch(files, null)
-        fun match(speaker: String): ChatImportCardMatch? {
-            val key = speakerNameKey(speaker)
-            val card = bySpeaker[key]?.singleOrNull() ?: return null
-            return ChatImportCardMatch(key, card.id, card.contentId, card.name)
-        }
         val reviewed = files.map { file ->
             currentCoroutineContext().ensureActive()
             val chat = try {
@@ -260,14 +269,38 @@ object ChatImports {
             } ?: return@map file
             val speakers = chat.groupSpeakers
             file.copy(
-                matchedCard = chat.soloSpeakerName?.let(::match),
+                matchedCard = chat.soloSpeakerName?.let { bySpeaker.uniqueMatch(it) },
                 matchedGroup = speakers.takeIf { it.isNotEmpty() }?.let {
-                    val ambiguous = chat.groupSpeakerKeysWithSeveralAvatars()
-                    ChatImportGroupMatch(it.size, it.filterNot { name -> speakerNameKey(name) in ambiguous }.mapNotNull(::match))
+                    ChatImportGroupMatch(it.size, chat.matchGroupSpeakers(it, bySpeaker))
                 },
             )
         }
         return ChatImportBatch(reviewed, null)
+    }
+
+    private fun Map<String, List<LibraryCharacter<Unit>>>.uniqueMatch(speaker: String): ChatImportCardMatch? {
+        val key = speakerNameKey(speaker)
+        val card = this[key]?.singleOrNull() ?: return null
+        return ChatImportCardMatch(key, card.id, card.contentId, card.name)
+    }
+
+    private fun ImportedSillyTavernChat.matchGroupSpeakers(
+        speakers: List<String>,
+        bySpeaker: Map<String, List<LibraryCharacter<Unit>>>,
+    ): List<ChatImportCardMatch> {
+        val ambiguous = groupSpeakerKeysWithSeveralAvatars()
+        return speakers.filterNot { speakerNameKey(it) in ambiguous }.mapNotNull { bySpeaker.uniqueMatch(it) }
+    }
+
+    private suspend fun ChatBackup.withMatchedGroupSpeakers(
+        matches: List<ChatImportCardMatch>,
+        savedCards: SavedCharacterCards,
+    ): ChatBackup {
+        if (matches.isEmpty()) return this
+        return withImportedGroupSpeakers(
+            matches.associateBy(ChatImportCardMatch::speakerKey),
+            ChatImportCardMatch::contentId,
+        ) { it.readCard(savedCards) }
     }
 
     private class ReviewedMatchChanged : Exception()
@@ -313,10 +346,7 @@ object ChatImports {
                                 if (speakerKeys.size != matchedGroup.speakerCount ||
                                     matchedGroup.cards.any { it.speakerKey !in speakerKeys || it.speakerKey in ambiguous }
                                 ) throw ReviewedMatchChanged()
-                                transcript.withImportedGroupSpeakers(
-                                    matchedGroup.cards.associateBy(ChatImportCardMatch::speakerKey),
-                                    ChatImportCardMatch::contentId,
-                                ) { it.readCard(savedCards) }
+                                transcript.withMatchedGroupSpeakers(matchedGroup.cards, savedCards)
                             }
                         }
                     }

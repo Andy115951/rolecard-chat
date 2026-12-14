@@ -4775,13 +4775,23 @@ class DesktopTavernTest {
             assertEquals("IONA", saved.backup.turns.last().speakerName)
             assertEquals(saved.summary.id, tavern.state.value.active?.summary?.id)
 
-            val group = Files.writeString(root.resolve("Fictional group.jsonl"), transcript.replace(
-                "\"name\":\"IONA\"", "\"name\":\"IONA\",\"original_avatar\":\"iona.png\"",
-            ))
+            val arden = CharacterCards.create("Arden", "Carries a fictional compass.", "")
+            store.savedCharacters.save(arden)
+            val group = Files.writeString(root.resolve("Fictional group.jsonl"), transcript + "\n" +
+                """{"name":"Arden","is_user":false,"mes":"The compass points west."}""")
             requireNotNull(tavern.importConversations(listOf(group), reviewBeforeImport = true)).join()
             val groupPreview = requireNotNull(tavern.state.value.pendingChatImport)
             assertNull(groupPreview.preview.card)
-            tavern.dismissChatImport(groupPreview)
+            assertEquals(mapOf("iona" to characterCardId(card), "arden" to characterCardId(arden)), groupPreview.preview.groupAssignments)
+            requireNotNull(tavern.confirmChatImport(groupPreview)).join()
+            val savedGroup = requireNotNull(tavern.state.value.active)
+            assertEquals(setOf("Iona", "Arden"), savedGroup.savedReplyCharacters.map { it.card.chatName }.toSet())
+            assertEquals(groupPreview.preview.backup.replyRoundOrder, store.open(savedGroup.summary.id).backup.replyRoundOrder)
+            val request = tavern.requestPreview(tavern.state.value, ChatPreviewAction.Send)
+            assertTrue(request.messages.first().content.contains("Draws fictional maps."))
+            tavern.draft("@Arden: Where does the compass point?")
+            val addressed = tavern.requestPreview(tavern.state.value, ChatPreviewAction.Send)
+            assertTrue(addressed.messages.first().content.contains("Carries a fictional compass."))
 
             store.savedCharacters.save(CharacterCards.create("Iona", "Keeps a different fictional archive.", "Welcome."))
             Files.writeString(file, transcript)
@@ -4789,7 +4799,7 @@ class DesktopTavernTest {
             val ambiguous = requireNotNull(tavern.state.value.pendingChatImport)
             assertFalse(ambiguous.preview.matchedSavedCard)
             assertNull(ambiguous.preview.card)
-            assertEquals(listOf(saved.summary), store.list())
+            assertEquals(setOf(saved.summary.id, savedGroup.summary.id), store.list().map { it.id }.toSet())
         } finally {
             scope.cancel()
         }

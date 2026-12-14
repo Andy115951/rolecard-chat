@@ -45,6 +45,7 @@ internal data class HistoricalSpeakerControls<T : Any>(
     val back: String,
     val save: (Map<String, LibraryCharacter<T>?>, () -> Unit) -> Unit,
     val initialAssignments: Map<String, String> = emptyMap(),
+    val suggestUnassigned: Boolean = true,
 )
 
 @Composable
@@ -78,7 +79,7 @@ internal fun <T : Any> HistoricalSpeakersDialog(
         controls.names.associateWith { name ->
             val key = speakerNameKey(name)
             val assignment = assignments[key]
-            if (assignment == null) suggestions[key]?.singleOrNull() else byId[assignment]
+            if (assignment == null && controls.suggestUnassigned) suggestions[key]?.singleOrNull() else byId[assignment]
         }
     }
     val selectedCount = selected.values.filterNotNull().distinctBy { it.contentId }.size

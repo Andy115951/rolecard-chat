@@ -1162,7 +1162,7 @@ internal class TavernViewModel(private val app: Application, savedState: SavedSt
                     return@withContext if (withCharacter) ChatImports.previewSillyTavernForCharacter(
                         input, name, readImportCharacter(cardConversationId, libraryCardId), findWorldBook,
                     ) else ChatImports.previewSillyTavern(
-                        input, name, findWorldBook, savedCharacters::findUniqueSpeakerCard,
+                        input, name, findWorldBook, savedCharacters,
                     )
                 }
                 val backup = try {

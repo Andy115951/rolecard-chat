@@ -943,7 +943,7 @@
     <string name="chat_import_preview_card_hint">Choose who will reply after you import this chat.</string>
     <string name="chat_import_preview_card_error">Couldn’t load the card. Choose a PNG, JSON, or CHARX role card.</string>
     <string name="chat_import_speakers_review">Review group speakers</string>
-    <string name="chat_import_speakers_edit">Edit speaker list (%1$d)</string>
+    <string name="chat_import_speakers_assigned">Speakers with a role card · %1$d of %2$d</string>
     <string name="chat_import_speakers_hint">Choose which saved cards to use for these speakers when you continue the chat.</string>
     <string name="chat_import_speakers_apply">Use speaker list (%1$d)</string>
     <string name="chat_import_speakers_clear">Clear speaker list</string>

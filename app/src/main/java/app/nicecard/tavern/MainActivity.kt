@@ -1300,6 +1300,7 @@ private fun PendingChatImportDialog(state: TavernState, tavern: TavernViewModel)
                 else resources.getString(R.string.chat_import_speakers_apply, count)
             },
             initialAssignments = preview.groupAssignments,
+            suggestUnassigned = false,
         )
         HistoricalSpeakersDialog(
             controls, cards, characterListLabels(), !state.working,
@@ -1347,7 +1348,7 @@ private fun PendingChatImportDialog(state: TavernState, tavern: TavernViewModel)
             changeCard = stringResource(R.string.chat_import_preview_change_card),
             clearCard = stringResource(R.string.chat_import_preview_clear_card),
             reviewSpeakers = stringResource(R.string.chat_import_speakers_review),
-            editSpeakers = { resources.getString(R.string.chat_import_speakers_edit, it) },
+            assignedSpeakers = { assigned, total -> resources.getString(R.string.chat_import_speakers_assigned, assigned, total) },
             worldBook = { resources.getString(R.string.chat_import_preview_world_book, it) },
             missingWorldBook = { resources.getString(R.string.chat_import_world_book_missing, it) },
             chooseWorldBook = stringResource(R.string.chat_import_world_book_choose),

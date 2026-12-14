@@ -2131,6 +2131,7 @@ private fun PendingChatImportDialog(state: DesktopState, tavern: DesktopTavern) 
                 else tr("Use speaker list ($count)", "使用发言名单（$count）")
             },
             initialAssignments = pending.preview.groupAssignments,
+            suggestUnassigned = false,
         )
         HistoricalSpeakersDialog(
             controls, cards, characterListLabels(), !state.busy,
@@ -2182,7 +2183,9 @@ private fun PendingChatImportDialog(state: DesktopState, tavern: DesktopTavern) 
             changeCard = tr("Change card", "更换角色卡"),
             clearCard = tr("Remove card", "移除角色卡"),
             reviewSpeakers = reviewSpeakersLabel,
-            editSpeakers = { tr("Edit speaker list ($it)", "编辑发言名单（$it）") },
+            assignedSpeakers = { assigned, total ->
+                tr("Speakers with a role card · $assigned of $total", "$total 位发言人中已有 $assigned 位关联角色卡")
+            },
             worldBook = { tr("World book · $it", "世界书 · $it") },
             missingWorldBook = { tr("Linked world book missing · $it", "关联世界书缺失 · $it") },
             chooseWorldBook = worldBookFileLabel,

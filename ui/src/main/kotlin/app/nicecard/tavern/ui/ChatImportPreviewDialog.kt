@@ -38,7 +38,7 @@ internal data class ChatImportPreviewLabels(
     val changeCard: String,
     val clearCard: String,
     val reviewSpeakers: String,
-    val editSpeakers: (Int) -> String,
+    val assignedSpeakers: (Int, Int) -> String,
     val worldBook: (String) -> String,
     val missingWorldBook: (String) -> String,
     val chooseWorldBook: String,
@@ -103,10 +103,11 @@ internal fun ChatImportPreviewDialog(
                                 Text(if (preview.matchedSavedCard) labels.matchedCard(card.name) else labels.card(card.name))
                             }
                             if (preview.groupSpeakers.isNotEmpty()) {
-                                val assigned = preview.backup.savedReplyCharacterIds.size
+                                val assigned = preview.groupAssignments.values.count(String::isNotEmpty)
+                                Text(labels.assignedSpeakers(assigned, preview.groupSpeakers.size))
                                 TextButton(
                                     onClick = reviewSpeakers, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp),
-                                ) { Text(if (assigned == 0) labels.reviewSpeakers else labels.editSpeakers(assigned)) }
+                                ) { Text(labels.reviewSpeakers) }
                             }
                             if (preview.canChooseCard) {
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
