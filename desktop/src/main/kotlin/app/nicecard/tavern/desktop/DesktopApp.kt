@@ -1194,14 +1194,16 @@ private fun TavernWindow(
                         }
                         EmptyChat(emptyHome, startChat, interactive, resumeInPane)
                     } else {
-                        ChatPane(
-                            tavern, state, active, copy,
-                            replyText = replyText,
-                            findShortcut = findShortcut,
-                            back = if (wide) null else { { showList = true } },
-                            compactHeight = compactChatHeight,
-                            liveReplyContinuationStatus = replyContinuationStatus.takeUnless { state.configuring || libraryInputError },
-                        )
+                        key(active.summary.id) {
+                            ChatPane(
+                                tavern, state, active, copy,
+                                replyText = replyText,
+                                findShortcut = findShortcut,
+                                back = if (wide) null else { { showList = true } },
+                                compactHeight = compactChatHeight,
+                                liveReplyContinuationStatus = replyContinuationStatus.takeUnless { state.configuring || libraryInputError },
+                            )
+                        }
                     }
                     if (!wide) LibraryRestoreStatus(state, tavern)
                     if (state.exporting && !wide) FileProgressLabel(tr("Exporting…", "正在导出…"))
