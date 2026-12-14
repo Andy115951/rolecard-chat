@@ -76,7 +76,7 @@ internal fun ChatImportPreviewDialog(
     val count = preview.backup.turns.size
     AlertDialog(
         onDismissRequest = { if (!saving) close() },
-        modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.92f),
+        modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.92f).dialogEntrance(),
         properties = DialogProperties(usePlatformDefaultWidth = false),
         title = { Text(labels.title) },
         text = {

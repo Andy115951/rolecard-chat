@@ -71,6 +71,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -218,6 +219,8 @@ import app.nicecard.tavern.ui.ChatSearchNavigationLabels
 import app.nicecard.tavern.ui.ReadingLocationActions
 import app.nicecard.tavern.ui.ReadingPositionAction
 import app.nicecard.tavern.ui.ReadingSettingsHost
+import app.nicecard.tavern.ui.LocalTavernReduceMotion
+import app.nicecard.tavern.ui.screenEntrance
 import app.nicecard.tavern.ui.ReadingSettingsLabels
 import app.nicecard.tavern.ui.captureReadingPosition
 import app.nicecard.tavern.ui.keepReadingAfterDeletingMessages
@@ -400,8 +403,10 @@ class MainActivity : ComponentActivity() {
                                     }
                                 },
                             ) {
-                                Tavern(state, display.replyText, tavern, findShortcut, pendingSharedDocument) {
-                                    pendingSharedDocument = null
+                                CompositionLocalProvider(LocalTavernReduceMotion provides rememberAndroidReduceMotion()) {
+                                    Tavern(state, display.replyText, tavern, findShortcut, pendingSharedDocument) {
+                                        pendingSharedDocument = null
+                                    }
                                 }
                             }
                         }
@@ -813,77 +818,84 @@ private fun Tavern(
             else -> showArchive(false)
         }
     }
+    val destination = when {
+        state.restoringOpenChat -> "restore"
+        state.showConnection -> "modelConnection"
+        else -> active?.conversation?.id ?: "home"
+    }
     Box(Modifier.fillMaxSize()) {
-        when {
-            state.restoringOpenChat -> LinearProgressIndicator(Modifier.fillMaxWidth())
-            state.showConnection -> ConnectionScreen(state, tavern)
-            active != null -> ConversationScreen(
-                state,
-                active,
-                tavern,
-                replyText = replyText,
-                findShortcut = findShortcut,
-                copy = copyMessage,
-                importHistory = { pickHistory(active.conversation.id) },
-                chooseContinuationCard = {
-                    continuationSourceId = active.conversation.id
-                    continuationPicker.launch(cardTypes)
-                },
-                chooseReplyCharacter = {
-                    replyCharacterSourceId = active.conversation.id
-                    replyCharacterPicker.launch(cardTypes)
-                },
-                selectWorldInfo = { merge ->
-                    worldChatId = active.conversation.id
-                    mergeWorldFile = merge
-                    worldPicker.launch(arrayOf("*/*"))
-                },
-                exportWorldInfo = { attachedName ->
-                    worldExportId = active.conversation.id
-                    worldExportAttachment = attachedName
-                    worldExporter.launch("nicecard-world-info.json")
-                },
-                saveImage = { image ->
-                    tavern.prepareChatImageExport(image) { imageExporter.launch("nicecard-image.jpg") } != null
-                },
-                export = { format, options, includeDraft -> export(active.conversation, format, options, includeDraft) },
-            )
-            else -> HomeScreen(
-                state,
-                archivedOnly,
-                { showArchive(!archivedOnly) },
-                search,
-                { search = it },
-                searchScope,
-                { searchScope = it },
-                selectedGroup,
-                { groupFilter = it },
-                draftsOnly,
-                { draftsOnly = it },
-                readingOnly,
-                { readingOnly = it },
-                readingChats,
-                { showCreateCharacter = true },
-                pickCard = { picker.launch(cardTypes) },
-                pickHistory = { pickHistory() },
-                openRecentMigratedChats = ({ recentMigratedChatsOpen = true }).takeIf { recentMigratedChats.isNotEmpty() },
-                openLocalBackups = { localBackupsOpen = true },
-                exportLibrary = { request ->
-                    libraryExportIds = ArrayList(request.chatIds.orEmpty())
-                    libraryExportDrafts = request.includeDrafts
-                    libraryExportItemsOnly = request.libraryItemsOnly
-                    createLibrary.launch(request.filename)
-                },
-                pickLibraryCard = { libraryPicker.launch(cardTypes) },
-                pickLibraryHistory = { character -> pickHistory(character.source?.id, character.id) },
-                exportLibraryCard = ::exportLibraryCard,
-                tavern = tavern,
-                groups = groups,
-                listState = conversationList,
-                scopedChats = scopedChats,
-                conversations = conversations,
-                results = results,
-            )
+        Box(Modifier.fillMaxSize().screenEntrance(destination)) {
+            when {
+                state.restoringOpenChat -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                state.showConnection -> ConnectionScreen(state, tavern)
+                active != null -> ConversationScreen(
+                    state,
+                    active,
+                    tavern,
+                    replyText = replyText,
+                    findShortcut = findShortcut,
+                    copy = copyMessage,
+                    importHistory = { pickHistory(active.conversation.id) },
+                    chooseContinuationCard = {
+                        continuationSourceId = active.conversation.id
+                        continuationPicker.launch(cardTypes)
+                    },
+                    chooseReplyCharacter = {
+                        replyCharacterSourceId = active.conversation.id
+                        replyCharacterPicker.launch(cardTypes)
+                    },
+                    selectWorldInfo = { merge ->
+                        worldChatId = active.conversation.id
+                        mergeWorldFile = merge
+                        worldPicker.launch(arrayOf("*/*"))
+                    },
+                    exportWorldInfo = { attachedName ->
+                        worldExportId = active.conversation.id
+                        worldExportAttachment = attachedName
+                        worldExporter.launch("nicecard-world-info.json")
+                    },
+                    saveImage = { image ->
+                        tavern.prepareChatImageExport(image) { imageExporter.launch("nicecard-image.jpg") } != null
+                    },
+                    export = { format, options, includeDraft -> export(active.conversation, format, options, includeDraft) },
+                )
+                else -> HomeScreen(
+                    state,
+                    archivedOnly,
+                    { showArchive(!archivedOnly) },
+                    search,
+                    { search = it },
+                    searchScope,
+                    { searchScope = it },
+                    selectedGroup,
+                    { groupFilter = it },
+                    draftsOnly,
+                    { draftsOnly = it },
+                    readingOnly,
+                    { readingOnly = it },
+                    readingChats,
+                    { showCreateCharacter = true },
+                    pickCard = { picker.launch(cardTypes) },
+                    pickHistory = { pickHistory() },
+                    openRecentMigratedChats = ({ recentMigratedChatsOpen = true }).takeIf { recentMigratedChats.isNotEmpty() },
+                    openLocalBackups = { localBackupsOpen = true },
+                    exportLibrary = { request ->
+                        libraryExportIds = ArrayList(request.chatIds.orEmpty())
+                        libraryExportDrafts = request.includeDrafts
+                        libraryExportItemsOnly = request.libraryItemsOnly
+                        createLibrary.launch(request.filename)
+                    },
+                    pickLibraryCard = { libraryPicker.launch(cardTypes) },
+                    pickLibraryHistory = { character -> pickHistory(character.source?.id, character.id) },
+                    exportLibraryCard = ::exportLibraryCard,
+                    tavern = tavern,
+                    groups = groups,
+                    listState = conversationList,
+                    scopedChats = scopedChats,
+                    conversations = conversations,
+                    results = results,
+                )
+            }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
@@ -5450,7 +5462,8 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
     }
     val keyboard = LocalSoftwareKeyboardController.current
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 12.dp),
+        Modifier.fillMaxSize().then(if (firstConnection) Modifier.screenEntrance(Unit) else Modifier)
+            .padding(horizontal = 24.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Column(

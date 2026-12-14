@@ -362,7 +362,7 @@ internal fun ChatHeaderActions(
     val activeGroup = group ?: return
     AlertDialog(
         onDismissRequest = { group = null },
-        modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f),
+        modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f).dialogEntrance(),
         properties = DialogProperties(usePlatformDefaultWidth = false),
         title = { Text(groupTitle(activeGroup)) },
         text = {

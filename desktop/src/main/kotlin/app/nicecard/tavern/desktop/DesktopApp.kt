@@ -44,6 +44,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -263,6 +264,9 @@ import app.nicecard.tavern.ui.ChatSearchNavigationLabels
 import app.nicecard.tavern.ui.ReadingLocationActions
 import app.nicecard.tavern.ui.ReadingPositionAction
 import app.nicecard.tavern.ui.ReadingSettingsHost
+import app.nicecard.tavern.ui.LocalTavernReduceMotion
+import app.nicecard.tavern.ui.dialogEntrance
+import app.nicecard.tavern.ui.screenEntrance
 import app.nicecard.tavern.ui.ReadingSettingsLabels
 import app.nicecard.tavern.ui.captureReadingPosition
 import app.nicecard.tavern.ui.keepReadingAfterDeletingMessages
@@ -501,7 +505,9 @@ private fun launchTavern(library: Path, keychainService: String, localPreview: B
                         withContext(Dispatchers.IO) { storage.saveReadingPreferences(preferences) }
                     },
                 ) {
-                    TavernWindow(tavern, state, display.replyText, findShortcut)
+                    CompositionLocalProvider(LocalTavernReduceMotion provides rememberMacReduceMotion(window)) {
+                        TavernWindow(tavern, state, display.replyText, findShortcut)
+                    }
                 }
             }
         }
@@ -776,7 +782,7 @@ private fun TavernWindow(
         Row(Modifier.fillMaxSize()) {
             if (wide || showList || active == null) {
                 Column(
-                    (if (wide) Modifier.width(280.dp) else Modifier.weight(1f))
+                    (if (wide) Modifier.width(280.dp) else Modifier.weight(1f).screenEntrance(Unit))
                         .fillMaxSize().padding(horizontal = 18.dp, vertical = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -1169,7 +1175,10 @@ private fun TavernWindow(
             }
             if (wide) VerticalDivider()
             if (wide || (!showList && active != null)) {
-                Column(Modifier.weight(1f).fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp)) {
+                Column(
+                    Modifier.weight(1f).fillMaxSize().screenEntrance(active?.summary?.id ?: Unit)
+                        .padding(horizontal = 24.dp, vertical = 16.dp),
+                ) {
                     if (active == null) {
                         val resumeInPane: (@Composable () -> Unit)? = if (resumeChat == null) null else {
                             { resume(Modifier.widthIn(max = 320.dp)) }
@@ -4522,7 +4531,7 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
     if (firstConnection && !selectedFirstProvider) {
         AlertDialog(
             onDismissRequest = tavern::cancelConfiguration,
-            modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.92f),
+            modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.92f).dialogEntrance(),
             properties = DialogProperties(usePlatformDefaultWidth = false),
             title = { Text(tr("Choose a provider", "选择模型供应商")) },
             text = {
@@ -4540,6 +4549,7 @@ private fun ConnectionDialog(tavern: DesktopTavern, state: DesktopState) {
     }
     AlertDialog(
         onDismissRequest = backFromForm,
+        modifier = Modifier.dialogEntrance(),
         title = { Text(if (forChat) tr("Model connection for this chat", "此会话的模型连接") else tr("Model connection", "模型连接")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {

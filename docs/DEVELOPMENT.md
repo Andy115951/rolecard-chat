@@ -32,6 +32,8 @@ Include motion and responsiveness in feature work on Android and macOS. Review t
 - Keep typing, scrolling, searching, and switching chats responsive while replies stream or files are processed. Run expensive work off the UI thread, batch streamed updates when needed, and avoid redrawing the whole conversation for each chunk. Keep message positions and the draft stable while content updates.
 - Verify keyboard and focus behavior when opening or dismissing dialogs, returning to a chat, and resizing or rotating the app. Keep the primary action reachable on compact screens and at larger text sizes. Starting a local preview or running a background task should leave the current app in focus.
 
+The home, chat, and initial connection screens use a short entrance translation. The connection, import, chat menu, and request preview dialogs use a smaller entrance translation. Dismissal immediately restores interaction with the previous screen. The Android animator scale controls whether the app draws the transition. macOS reads Reduce Motion on launch and whenever the window regains focus. Check that both settings remove the app’s entrance motion.
+
 For preview acceptance, use the same fictional long chat with Markdown, images, and a streaming reply on a modest Android device or emulator and on macOS. Scroll both near and away from the latest message, type while the reply streams, then stop it, switch chats, and return to the draft. Repeat the main transitions with reduced motion or animations disabled. If an interaction stutters or responds late, record the platform and steps, capture frame timings or a UI-thread trace, and compare the same flow after the fix.
 
 ## First chat and imported chat acceptance

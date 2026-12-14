@@ -45,7 +45,7 @@ internal fun DialogWithActions(
             }
             Surface(
                 modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(0.92f)
-                    .semantics { paneTitle = title },
+                    .dialogEntrance().semantics { paneTitle = title },
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 shape = MaterialTheme.shapes.extraLarge,
             ) {
