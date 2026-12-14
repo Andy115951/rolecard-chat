@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -13,6 +14,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -105,10 +107,20 @@ internal fun ChatImportPreviewDialog(
                             }
                             if (preview.groupSpeakers.isNotEmpty()) {
                                 val assigned = preview.groupAssignments.values.count(String::isNotEmpty)
+                                Text(labels.assignedSpeakers(assigned, preview.groupSpeakers.size))
                                 if (preview.groupSpeakerSettingsLimited) {
-                                    Text(labels.speakerSettingsLimited, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                } else {
-                                    Text(labels.assignedSpeakers(assigned, preview.groupSpeakers.size))
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = MaterialTheme.shapes.small,
+                                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    ) {
+                                        Text(
+                                            labels.speakerSettingsLimited,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                        )
+                                    }
                                 }
                                 TextButton(
                                     onClick = reviewSpeakers, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp),
