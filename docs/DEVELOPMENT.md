@@ -34,6 +34,12 @@ Include motion and responsiveness in feature work on Android and macOS. Review t
 
 For preview acceptance, use the same fictional long chat with Markdown, images, and a streaming reply on a modest Android device or emulator and on macOS. Scroll both near and away from the latest message, type while the reply streams, then stop it, switch chats, and return to the draft. Repeat the main transitions with reduced motion or animations disabled. If an interaction stutters or responds late, record the platform and steps, capture frame timings or a UI-thread trace, and compare the same flow after the fix.
 
+## First chat and imported chat acceptance
+
+Use a clean Android installation and a fresh macOS preview profile with a fictional connection and chat data. For a card-free first chat, count taps or clicks and interrupting dialogs from opening the app to sending the first message. Then regenerate, switch between two reply versions, and select another saved model. Record the counts for each stage separately and check that world books and prompt controls are discoverable from the chat menu.
+
+Repeat with a single card, a standalone group JSONL, and a chat backup. Confirm which assets appear in each import preview, send a reply after opening the chat, and repeat with a group whose matched cards exceed the settings limit. Verify that the preview offers a smaller speaker list and that the transcript can still be opened. Compare the four menu groups on Android and macOS and record any platform-specific differences.
+
 ## Cross-platform preview acceptance
 
 - Upgrade an Android chat from Room schema 32 with a standalone world book. Attach a saved book with its own scan depth and token budget. Compare the named sources in **Request preview** with the mock model request. Open the attached book, edit an entry and its scan settings, and export its JSON. Confirm the model uses the edit and the saved library book keeps its original text. Cancel replacing the copy with the saved version once, then branch and restore a version 18 chat ZIP. Detach the book from the branch and check that the source conversation and saved book still open.

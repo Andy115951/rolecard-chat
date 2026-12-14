@@ -905,6 +905,9 @@
     <string name="error_reply">The service didn’t finish the reply.</string>
     <string name="retry_reply">Retry reply</string>
     <string name="chat_options">More</string>
+    <string name="chat_menu_conversation">Manage chat</string>
+    <string name="chat_menu_characters">Characters and story</string>
+    <string name="chat_menu_advanced">Model and prompts</string>
     <string name="chat_settings">Chat settings</string>
     <string name="chat_import_export">Import and export</string>
     <string name="import_history">Import chat or backup</string>
@@ -944,6 +947,7 @@
     <string name="chat_import_preview_card_error">Couldn’t load the card. Choose a PNG, JSON, or CHARX role card.</string>
     <string name="chat_import_speakers_review">Review group speakers</string>
     <string name="chat_import_speakers_assigned">Speakers with a role card · %1$d of %2$d</string>
+    <string name="chat_import_speakers_limit">These role cards are too large to attach together. Choose fewer cards, or import just the chat history.</string>
     <string name="chat_import_speakers_hint">Choose which saved cards to use for these speakers when you continue the chat.</string>
     <string name="chat_import_speakers_apply">Use speaker list (%1$d)</string>
     <string name="chat_import_speakers_clear">Clear speaker list</string>

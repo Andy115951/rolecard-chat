@@ -861,6 +861,33 @@ class ChatBackupsTest {
     }
 
     @Test
+    fun previewsTheTranscriptWhenMatchedGroupCardsExceedTheSettingsLimit() = runBlocking {
+        val library = SavedCharacterCards(temporary.newFolder().toPath())
+        val padding = "x".repeat(500_000)
+        val transcript = (1..17).joinToString("\n") { number ->
+            val name = "Fictional guide $number"
+            val card = JSONObject(CharacterCards.create(name, "Draws fictional maps.", "").decodeToString())
+                .put("fixture_padding", padding)
+                .toString().encodeToByteArray()
+            library.save(card)
+            JSONObject().put("is_user", false).put("name", name).put("mes", "Map note $number").toString()
+        }
+        val preview = ChatImports.previewSillyTavern(transcript.byteInputStream(), "Fictional guides.jsonl", { null }, library)
+        assertTrue(preview.groupSpeakerSettingsLimited)
+        assertTrue(preview.groupAssignments.isEmpty())
+        assertTrue(roundTrip(preview.backup).savedReplyCharacterIds.isEmpty())
+        assertEquals(17, preview.backup.turns.size)
+        assertTrue(preview.withCard(null).groupSpeakerSettingsLimited)
+
+        val selected = library.list<Unit>(emptyList()) { null }.first()
+        val repaired = preview.withGroupSpeakers(preview.groupSpeakers.associateWith {
+            selected.takeIf { card -> it == card.name }
+        }) { library.read(it.id) }
+        assertFalse(repaired.groupSpeakerSettingsLimited)
+        assertEquals(1, repaired.backup.savedReplyCharacterIds.size)
+    }
+
+    @Test
     fun importsAndBacksUpGroupHistoryWithParticipantNamesAndReplies() {
         val input = requireNotNull(javaClass.getResourceAsStream("/archive-group-history.jsonl")).use { it.readBytes() }
         val history = ChatImports.read(input.inputStream(), "Archive circle.jsonl")

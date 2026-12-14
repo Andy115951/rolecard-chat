@@ -161,7 +161,7 @@ private fun ConversationActionsDropdown(
     }
 }
 
-private enum class ChatOptionGroup { Settings, Files }
+private enum class ChatOptionGroup { Conversation, Characters, Advanced, Files }
 
 @Composable
 internal fun ExportCheckbox(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
@@ -180,7 +180,9 @@ internal fun ExportCheckbox(label: String, checked: Boolean, onChange: (Boolean)
 internal fun ChatHeaderActions(
     title: String,
     findLabel: String,
-    settingsTitle: String,
+    conversationTitle: String,
+    charactersTitle: String,
+    advancedTitle: String,
     filesTitle: String,
     close: String,
     enabled: Boolean,
@@ -190,6 +192,7 @@ internal fun ChatHeaderActions(
     hasBranches: Boolean,
     branchReturn: ConversationMenuAction?,
     hasNamedSpeakers: Boolean,
+    hasSpeakerShortcut: Boolean,
     hasMemory: Boolean,
     hasAuthorNote: Boolean,
     hasPromptOverrides: Boolean,
@@ -210,6 +213,13 @@ internal fun ChatHeaderActions(
     var pendingExport by rememberSaveable { mutableStateOf<ChatOption?>(null) }
     val focus = LocalFocusManager.current
     val reading = LocalReadingSettings.current
+
+    fun groupTitle(group: ChatOptionGroup) = when (group) {
+        ChatOptionGroup.Conversation -> conversationTitle
+        ChatOptionGroup.Characters -> charactersTitle
+        ChatOptionGroup.Advanced -> advancedTitle
+        ChatOptionGroup.Files -> filesTitle
+    }
 
     fun openGroup(next: ChatOptionGroup) {
         expanded = false
@@ -292,28 +302,14 @@ internal fun ChatHeaderActions(
                     if (hasMessages) {
                         OptionItem(ChatOption.BookmarkedMessages)
                         OptionItem(ChatOption.Chapters)
-                        OptionItem(ChatOption.DeleteMessages)
                     }
-                    if (hasBranches) OptionItem(ChatOption.StoryBranches)
-                    OptionItem(ChatOption.SelectReplyCharacter)
-                    if (hasMessages) OptionItem(ChatOption.ContinueCharacter)
-                    if (hasCharacter) {
-                        OptionItem(ChatOption.NewCharacterChat)
-                        OptionItem(ChatOption.CardDetails)
-                        OptionItem(ChatOption.EditCharacter)
+                    for (section in ChatOptionGroup.entries) {
+                        DropdownMenuItem(
+                            text = { Text(groupTitle(section)) },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            onClick = { openGroup(section) },
+                        )
                     }
-                    DropdownMenuItem(
-                        text = { Text(settingsTitle) },
-                        enabled = enabled,
-                        onClick = { openGroup(ChatOptionGroup.Settings) },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(filesTitle) },
-                        enabled = enabled,
-                        onClick = { openGroup(ChatOptionGroup.Files) },
-                    )
-                    OptionItem(ChatOption.ToggleArchive)
-                    if (archived) OptionItem(ChatOption.Delete)
                 }
             }
         }
@@ -368,27 +364,42 @@ internal fun ChatHeaderActions(
         onDismissRequest = { group = null },
         modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f),
         properties = DialogProperties(usePlatformDefaultWidth = false),
-        title = { Text(if (activeGroup == ChatOptionGroup.Settings) settingsTitle else filesTitle) },
+        title = { Text(groupTitle(activeGroup)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 when (activeGroup) {
-                    ChatOptionGroup.Settings -> {
+                    ChatOptionGroup.Conversation -> {
                         OptionItem(ChatOption.Rename)
                         OptionItem(ChatOption.TogglePin)
-                        OptionItem(ChatOption.Generation)
-                        OptionItem(ChatOption.TokenUsage)
+                        if (hasBranches) OptionItem(ChatOption.StoryBranches)
                         OptionItem(ChatOption.StartFresh)
+                        if (hasCharacter) OptionItem(ChatOption.NewCharacterChat)
                         OptionItem(ChatOption.SaveOpeningTemplate)
-                        OptionItem(ChatOption.RequestPreview, available = canPreviewRequest)
-                        OptionItem(ChatOption.MessageContext, available = hasMessages)
-                        OptionItem(ChatOption.ManageSpeakers)
-                        if (hasCharacter) OptionItem(ChatOption.SaveCharacter)
+                        if (hasMessages) OptionItem(ChatOption.DeleteMessages)
+                        OptionItem(ChatOption.ToggleArchive)
+                        if (archived) OptionItem(ChatOption.Delete)
+                    }
+                    ChatOptionGroup.Characters -> {
                         OptionItem(ChatOption.MyRole)
+                        OptionItem(ChatOption.WorldInfo)
+                        OptionItem(ChatOption.Memory)
+                        if (!hasSpeakerShortcut) OptionItem(ChatOption.SelectReplyCharacter)
+                        OptionItem(ChatOption.ManageSpeakers)
+                        if (hasMessages) OptionItem(ChatOption.ContinueCharacter)
+                        if (hasCharacter) {
+                            OptionItem(ChatOption.CardDetails)
+                            OptionItem(ChatOption.EditCharacter)
+                            OptionItem(ChatOption.SaveCharacter)
+                        }
+                    }
+                    ChatOptionGroup.Advanced -> {
+                        OptionItem(ChatOption.Generation)
+                        OptionItem(ChatOption.RequestPreview, available = canPreviewRequest)
+                        OptionItem(ChatOption.TokenUsage)
+                        OptionItem(ChatOption.MessageContext, available = hasMessages)
                         OptionItem(ChatOption.ReplyInstructions)
                         OptionItem(ChatOption.PromptOverrides)
                         OptionItem(ChatOption.AuthorNote)
-                        OptionItem(ChatOption.Memory)
-                        OptionItem(ChatOption.WorldInfo)
                     }
                     ChatOptionGroup.Files -> {
                         OptionItem(ChatOption.ExportBackup)

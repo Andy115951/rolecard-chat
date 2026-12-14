@@ -1349,6 +1349,7 @@ private fun PendingChatImportDialog(state: TavernState, tavern: TavernViewModel)
             clearCard = stringResource(R.string.chat_import_preview_clear_card),
             reviewSpeakers = stringResource(R.string.chat_import_speakers_review),
             assignedSpeakers = { assigned, total -> resources.getString(R.string.chat_import_speakers_assigned, assigned, total) },
+            speakerSettingsLimited = stringResource(R.string.chat_import_speakers_limit),
             worldBook = { resources.getString(R.string.chat_import_preview_world_book, it) },
             missingWorldBook = { resources.getString(R.string.chat_import_world_book_missing, it) },
             chooseWorldBook = stringResource(R.string.chat_import_world_book_choose),
@@ -2576,7 +2577,9 @@ private fun ConversationHeader(
             ChatHeaderActions(
                 title = stringResource(R.string.chat_options),
                 findLabel = stringResource(R.string.find_in_chat),
-                settingsTitle = stringResource(R.string.chat_settings),
+                conversationTitle = stringResource(R.string.chat_menu_conversation),
+                charactersTitle = stringResource(R.string.chat_menu_characters),
+                advancedTitle = stringResource(R.string.chat_menu_advanced),
                 filesTitle = stringResource(R.string.chat_import_export),
                 close = stringResource(R.string.close_models),
                 enabled = interactive,
@@ -2586,6 +2589,7 @@ private fun ConversationHeader(
                 hasMessages = chat.messages.isNotEmpty(),
                 hasBranches = openBranches != null,
                 branchReturn = branchReturn,
+                hasSpeakerShortcut = state.nextSpeaker != null || chat.savedReplyCharacters.isNotEmpty(),
                 hasNamedSpeakers = remember(chat.messages, chat.replyVariants) {
                     chat.messages.any { it.speakerName != null } ||
                         chat.replyVariants.values.any { replies -> replies.any { it.speakerName != null } }

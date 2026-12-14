@@ -47,6 +47,7 @@ class ChatImportPreview(
     val groupSpeakers: List<String> = emptyList(),
     val groupAssignments: Map<String, String> = emptyMap(),
     val unresolvedWorldBookName: String? = null,
+    val groupSpeakerSettingsLimited: Boolean = false,
 ) {
     val card = backup.originalCard?.let(CharacterCards::read)
     val title = backup.title ?: card?.name ?: suggestedConversationTitle(backup.turns)
@@ -62,7 +63,7 @@ class ChatImportPreview(
         )
         return ChatImportPreview(
             filename, updated, canChooseCard = true, groupSpeakers = groupSpeakers, groupAssignments = groupAssignments,
-            unresolvedWorldBookName = unresolvedWorldBookName,
+            unresolvedWorldBookName = unresolvedWorldBookName, groupSpeakerSettingsLimited = groupSpeakerSettingsLimited,
         )
     }
 
@@ -82,7 +83,7 @@ class ChatImportPreview(
         require(worldBook == null || backup.additionalWorldBooks.none { it.name.equals(worldBook.name, ignoreCase = true) })
         return ChatImportPreview(
             filename, backup.copy(worldInfo = worldBook), canChooseCard, matchedSavedCard, groupSpeakers, groupAssignments,
-            unresolvedWorldBookName,
+            unresolvedWorldBookName, groupSpeakerSettingsLimited,
         )
     }
 }
@@ -212,11 +213,13 @@ object ChatImports {
             val bySpeaker = speakerCardsByName(savedCards.list<Unit>(emptyList()) { null })
             chat.matchGroupSpeakers(speakers, bySpeaker)
         }
+        var groupSpeakerSettingsLimited = false
         val backup = try {
             transcript.withMatchedGroupSpeakers(matches, savedCards)
         } catch (_: ReviewedMatchChanged) {
             transcript
         } catch (_: SpeakerSettingsLimit) {
+            groupSpeakerSettingsLimited = true
             transcript
         }
         val assignments = if (backup === transcript) emptyMap() else matches.associate { it.speakerKey to it.contentId }
@@ -228,6 +231,7 @@ object ChatImports {
             groupSpeakers = speakers,
             groupAssignments = assignments,
             unresolvedWorldBookName = chat.unresolvedWorldBookName(backup),
+            groupSpeakerSettingsLimited = groupSpeakerSettingsLimited,
         )
     }
 

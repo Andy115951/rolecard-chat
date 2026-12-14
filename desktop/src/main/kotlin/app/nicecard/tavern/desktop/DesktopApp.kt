@@ -2186,6 +2186,10 @@ private fun PendingChatImportDialog(state: DesktopState, tavern: DesktopTavern) 
             assignedSpeakers = { assigned, total ->
                 tr("Speakers with a role card · $assigned of $total", "$total 位发言人中已有 $assigned 位关联角色卡")
             },
+            speakerSettingsLimited = tr(
+                "These role cards are too large to attach together. Choose fewer cards, or import just the chat history.",
+                "这些角色卡的设定合计超过上限。可以少选几张卡，也可以先导入聊天记录。",
+            ),
             worldBook = { tr("World book · $it", "世界书 · $it") },
             missingWorldBook = { tr("Linked world book missing · $it", "关联世界书缺失 · $it") },
             chooseWorldBook = worldBookFileLabel,
@@ -2695,7 +2699,9 @@ private fun ColumnScope.ChatPane(
             ChatHeaderActions(
                 title = tr("More", "更多"),
                 findLabel = tr("Find in chat", "查找消息"),
-                settingsTitle = tr("Chat settings", "会话设置"),
+                conversationTitle = tr("Manage chat", "会话管理"),
+                charactersTitle = tr("Characters and story", "角色与剧情"),
+                advancedTitle = tr("Model and prompts", "模型与提示词"),
                 filesTitle = tr("Import and export", "导入与导出"),
                 close = tr("Close", "关闭"),
                 enabled = interactive,
@@ -2705,6 +2711,7 @@ private fun ColumnScope.ChatPane(
                 hasMessages = turns.isNotEmpty(),
                 hasBranches = branches.isNotEmpty(),
                 branchReturn = branchReturn,
+                hasSpeakerShortcut = state.nextSpeaker != null || active.backup.savedReplyCharacterIds.isNotEmpty(),
                 hasNamedSpeakers = remember(turns, active.backup.alternativeSpeakers) {
                     turns.any { it.speakerName != null } ||
                         active.backup.alternativeSpeakers.values.any { names -> names.any { it != null } }
