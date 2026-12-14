@@ -24,6 +24,16 @@ Use Kotlin and Jetpack Compose for the UI, Room for conversation storage, and An
 6. Use Kotlin Multiplatform for the shared engine and Compose Multiplatform for the desktop app. Android and desktop use the same JVM card parser, prompt builder, model client, and ZIP format. The conversation composer is compiled from the same Compose source. Keep data paths, file pickers, and credential storage platform-specific.
 7. Verify the first desktop flow on Apple silicon macOS. Evaluate the iOS-specific networking, file and secure storage layers next, then package and test each desktop target independently. Evaluate richer lore rules and additional migration formats.
 
+## Motion and interaction responsiveness
+
+Include motion and responsiveness in feature work on Android and macOS. Review the main flows together before each preview so transitions and feedback feel consistent across the app.
+
+- Use short, consistent transitions for navigation, dialogs, and changes in state. Give taps and clicks immediate feedback. Use visual effects to clarify what changed, and make them simpler when they cause dropped frames. Respect platform motion preferences where available and keep essential feedback visible with animations disabled.
+- Keep typing, scrolling, searching, and switching chats responsive while replies stream or files are processed. Run expensive work off the UI thread, batch streamed updates when needed, and avoid redrawing the whole conversation for each chunk. Keep message positions and the draft stable while content updates.
+- Verify keyboard and focus behavior when opening or dismissing dialogs, returning to a chat, and resizing or rotating the app. Keep the primary action reachable on compact screens and at larger text sizes. Starting a local preview or running a background task should leave the current app in focus.
+
+For preview acceptance, use the same fictional long chat with Markdown, images, and a streaming reply on a modest Android device or emulator and on macOS. Scroll both near and away from the latest message, type while the reply streams, then stop it, switch chats, and return to the draft. Repeat the main transitions with reduced motion or animations disabled. If an interaction stutters or responds late, record the platform and steps, capture frame timings or a UI-thread trace, and compare the same flow after the fix.
+
 ## Cross-platform preview acceptance
 
 - Upgrade an Android chat from Room schema 32 with a standalone world book. Attach a saved book with its own scan depth and token budget. Compare the named sources in **Request preview** with the mock model request. Open the attached book, edit an entry and its scan settings, and export its JSON. Confirm the model uses the edit and the saved library book keeps its original text. Cancel replacing the copy with the saved version once, then branch and restore a version 18 chat ZIP. Detach the book from the branch and check that the source conversation and saved book still open.
