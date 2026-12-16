@@ -3,9 +3,11 @@ package app.nicecard.tavern.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -73,6 +75,31 @@ internal fun ResumeChatShortcut(
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(label, style = MaterialTheme.typography.labelLarge)
             Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+internal fun ConversationFilters(
+    label: String,
+    activeLabel: (Int) -> String,
+    selectedCount: Int,
+    content: @Composable () -> Unit,
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        TextButton(
+            onClick = { expanded = !expanded },
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) {
+            TavernIcon(if (expanded) TavernSymbol.ChevronUp else TavernSymbol.Filter)
+            Text(
+                if (selectedCount == 0) label else activeLabel(selectedCount),
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
+        if (expanded) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
         }
     }
 }

@@ -1323,4 +1323,8 @@
     <string name="connection_pending_reply">Your message is saved. You can retry the reply now or later.</string>
     <string name="connection_save_only">Save only</string>
     <string name="connection_key_cleared">Enter the API key for the new address.</string>
+    <string name="conversation_filters">Filters</string>
+    <string name="conversation_filters_active">Filters (%1$d)</string>
+    <string name="model_hosted_providers">Hosted providers</string>
+    <string name="model_own_endpoint">Your own endpoint</string>
 </resources>

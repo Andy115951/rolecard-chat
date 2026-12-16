@@ -42,7 +42,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalFocusManager
 import app.nicecard.tavern.SillyTavernExportOptions
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -132,7 +131,7 @@ internal fun ConversationOverflowMenu(
                 enabled = enabled,
                 modifier = Modifier.semantics { contentDescription = description },
             ) {
-                Text("⋯", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.headlineSmall)
+                TavernIcon(TavernSymbol.More)
             }
         }
         ConversationActionsDropdown(expanded, enabled, actions) { expanded = false }
@@ -276,7 +275,7 @@ internal fun ChatHeaderActions(
                 enabled = enabled || reading != null || branchReturn != null,
                 modifier = Modifier.size(48.dp).semantics { contentDescription = title },
             ) {
-                Text("⋯", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.headlineSmall)
+                TavernIcon(TavernSymbol.More)
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 branchReturn?.let { action ->

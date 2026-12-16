@@ -20,7 +20,6 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,8 +67,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -87,7 +84,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -142,6 +138,9 @@ import app.nicecard.tavern.ui.PausedReplyRoundLabels
 import app.nicecard.tavern.ui.SavedReplyRoundAction
 import app.nicecard.tavern.ui.ChatHeaderActions
 import app.nicecard.tavern.ui.ChatHeaderIdentity
+import app.nicecard.tavern.ui.ConversationFilters
+import app.nicecard.tavern.ui.TavernShapes
+import app.nicecard.tavern.ui.tavernColorScheme
 import app.nicecard.tavern.ui.ChatHeaderBranchPicker
 import app.nicecard.tavern.ui.ChatHistory
 import app.nicecard.tavern.ui.BackgroundReplyButton
@@ -373,7 +372,7 @@ class MainActivity : ComponentActivity() {
                 replyText = { if (it.replyingHere) it.partial else "" },
             )
             val state by display.screen
-            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) NightPalette else DayPalette) {
+            MaterialTheme(colorScheme = tavernColorScheme(), shapes = TavernShapes) {
                 Surface(color = MaterialTheme.colorScheme.background) {
                     Column(
                         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),
@@ -478,40 +477,6 @@ class MainActivity : ComponentActivity() {
         const val PENDING_SHARED_MIME = "pending-shared-mime"
     }
 }
-
-private val DayPalette = lightColorScheme(
-    primary = Color(0xFF663C4E),
-    onPrimary = Color.White,
-    background = Color(0xFFFAF6EE),
-    onBackground = Color(0xFF291F20),
-    surface = Color(0xFFFFFCF8),
-    onSurface = Color(0xFF291F20),
-    surfaceVariant = Color(0xFFF1E3D7),
-    onSurfaceVariant = Color(0xFF55444A),
-    primaryContainer = Color(0xFFF1DDE4),
-    onPrimaryContainer = Color(0xFF422336),
-    outline = Color(0xFF806C71),
-    outlineVariant = Color(0xFFDACAC7),
-    errorContainer = Color(0xFFFFE5DE),
-    onErrorContainer = Color(0xFF611C22),
-)
-
-private val NightPalette = darkColorScheme(
-    primary = Color(0xFFF0BBCF),
-    onPrimary = Color(0xFF412335),
-    background = Color(0xFF241C20),
-    onBackground = Color(0xFFFBECE7),
-    surface = Color(0xFF30252A),
-    onSurface = Color(0xFFFBECE7),
-    surfaceVariant = Color(0xFF453540),
-    onSurfaceVariant = Color(0xFFE5CCD2),
-    primaryContainer = Color(0xFF543447),
-    onPrimaryContainer = Color(0xFFFCE0E9),
-    outline = Color(0xFFA98E98),
-    outlineVariant = Color(0xFF694F5A),
-    errorContainer = Color(0xFF5D242C),
-    onErrorContainer = Color(0xFFFFDCE2),
-)
 
 private val LocalBackupSubsetSaver = listSaver<LibraryExportSubset?, String>(
     save = { subset ->
@@ -1768,7 +1733,12 @@ private fun HomeScreen(
                     )
                 }
                 item {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val resources = LocalContext.current.resources
+                    ConversationFilters(
+                        label = stringResource(R.string.conversation_filters),
+                        activeLabel = { resources.getString(R.string.conversation_filters_active, it) },
+                        selectedCount = listOf(searchScope != ConversationSearchScope.All, selectedGroup != null, archivedOnly, draftsOnly, readingOnly).count { it },
+                    ) {
                         ConversationSearchScopePicker(
                             scope = searchScope,
                             hasQuery = term.isNotEmpty(),
@@ -5450,6 +5420,8 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
             )
             Text(stringResource(R.string.choose_connection_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
             FirstConnectionProviders(
+                hostedLabel = stringResource(R.string.model_hosted_providers),
+                endpointLabel = stringResource(R.string.model_own_endpoint),
                 name = { stringResource(it.label()) },
                 choose = ::chooseProvider,
             )

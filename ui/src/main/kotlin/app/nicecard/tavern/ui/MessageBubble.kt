@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -148,8 +150,12 @@ internal fun MessageBubble(
             )
         }
         Surface(
-            modifier = Modifier.fillMaxWidth(if (own) 0.82f else 0.93f),
-            shape = MaterialTheme.shapes.large,
+            modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth(if (own) 0.88f else 0.96f),
+            shape = RoundedCornerShape(
+                topStart = 20.dp, topEnd = 20.dp,
+                bottomStart = if (own) 20.dp else 6.dp,
+                bottomEnd = if (own) 6.dp else 20.dp,
+            ),
             color = if (own) scheme.primaryContainer else scheme.surface,
             contentColor = if (own) scheme.onPrimaryContainer else scheme.onSurface,
             border = if (searchResultLabel != null) BorderStroke(2.dp, scheme.primary) else null,
@@ -356,7 +362,7 @@ private fun MessageActions(
             onClick = { open = true },
             modifier = Modifier.semantics { contentDescription = labels.actions },
         ) {
-            Text("⋯", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.headlineSmall)
+            TavernIcon(TavernSymbol.More)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             if (speechAction != null) DropdownMenuItem(
