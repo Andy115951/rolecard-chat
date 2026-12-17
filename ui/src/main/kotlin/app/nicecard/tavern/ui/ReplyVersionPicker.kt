@@ -1,5 +1,8 @@
 package app.nicecard.tavern.ui
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -126,16 +129,8 @@ internal fun LatestReplyActions(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        if (continueReply != null) TextButton(
-            onClick = continueReply,
-            enabled = enabled,
-            modifier = Modifier.heightIn(min = 48.dp),
-        ) { Text(labels.continueReply) }
-        if (regenerate != null) TextButton(
-            onClick = regenerate,
-            enabled = enabled,
-            modifier = Modifier.heightIn(min = 48.dp),
-        ) { Text(labels.regenerate) }
+        if (continueReply != null) ReplyActionButton(TavernSymbol.Continue, labels.continueReply, enabled, continueReply)
+        if (regenerate != null) ReplyActionButton(TavernSymbol.Refresh, labels.regenerate, enabled, regenerate)
         if (canSwitch) ReplyVersionPager(
             selected, count, enabled,
             previous = labels.previous,
@@ -145,6 +140,20 @@ internal fun LatestReplyActions(
             openVersions = openVersions,
             switchReply = switchReply,
         )
+    }
+}
+
+@Composable
+private fun ReplyActionButton(icon: TavernSymbol, label: String, enabled: Boolean, action: () -> Unit) {
+    FilledTonalButton(
+        onClick = action,
+        enabled = enabled,
+        modifier = Modifier.heightIn(min = 48.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+    ) {
+        TavernIcon(icon)
+        Spacer(Modifier.width(4.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium)
     }
 }
 

@@ -1,5 +1,9 @@
 package app.nicecard.tavern.ui
 
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material3.IconButton
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.LocalContentColor
@@ -11,7 +15,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.dp
 
-internal enum class TavernSymbol { More, Filter, ChevronUp, ArrowUp, Stop }
+internal enum class TavernSymbol { More, Filter, ArrowUp, Stop, Back, Search, Refresh, Continue, Close }
 
 @Composable
 internal fun TavernIcon(symbol: TavernSymbol) {
@@ -31,9 +35,32 @@ internal fun TavernIcon(symbol: TavernSymbol) {
                 line(7, 12, 17, 12)
                 line(10, 18, 14, 18)
             }
-            TavernSymbol.ChevronUp -> {
-                line(6, 15, 12, 9)
-                line(12, 9, 18, 15)
+            TavernSymbol.Back -> {
+                val start = if (layoutDirection == LayoutDirection.Rtl) 19 else 5
+                val end = 24 - start
+                line(start, 12, end, 12)
+                line(start, 12, 12, 5)
+                line(start, 12, 12, 19)
+            }
+            TavernSymbol.Search -> {
+                drawCircle(color, 5.5f * unit, Offset(10 * unit, 10 * unit),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(2 * unit))
+                line(14, 14, 20, 20)
+            }
+            TavernSymbol.Refresh -> {
+                drawArc(color, -45f, 305f, false, Offset(5 * unit, 5 * unit),
+                    Size(14 * unit, 14 * unit), style = androidx.compose.ui.graphics.drawscope.Stroke(2 * unit))
+                line(19, 5, 19, 11)
+                line(19, 11, 13, 11)
+            }
+            TavernSymbol.Continue -> {
+                line(6, 12, 18, 12)
+                line(18, 12, 13, 7)
+                line(18, 12, 13, 17)
+            }
+            TavernSymbol.Close -> {
+                line(7, 7, 17, 17)
+                line(17, 7, 7, 17)
             }
             TavernSymbol.ArrowUp -> {
                 line(12, 19, 12, 5)
@@ -45,5 +72,14 @@ internal fun TavernIcon(symbol: TavernSymbol) {
                 cornerRadius = CornerRadius(2 * unit),
             )
         }
+    }
+}
+
+@Composable
+internal fun TavernIconButton(symbol: TavernSymbol, label: String, onClick: () -> Unit, enabled: Boolean = true) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(48.dp).semantics {
+        contentDescription = label
+    }) {
+        TavernIcon(symbol)
     }
 }

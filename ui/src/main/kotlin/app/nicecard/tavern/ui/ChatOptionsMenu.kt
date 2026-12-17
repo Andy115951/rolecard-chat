@@ -1,6 +1,5 @@
 package app.nicecard.tavern.ui
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +22,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,10 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalFocusManager
 import app.nicecard.tavern.SillyTavernExportOptions
 import androidx.compose.ui.semantics.Role
@@ -252,22 +247,7 @@ internal fun ChatHeaderActions(
 
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (hasMessages) {
-            IconButton(
-                onClick = find,
-                enabled = canFindMessages,
-                modifier = Modifier.size(48.dp).semantics { contentDescription = findLabel },
-            ) {
-                val color = LocalContentColor.current
-                Canvas(Modifier.size(24.dp)) {
-                    val unit = size.width / 24f
-                    val stroke = 2 * unit
-                    drawCircle(color, radius = 6 * unit, center = Offset(10 * unit, 10 * unit), style = Stroke(stroke))
-                    drawLine(
-                        color, start = Offset(14.5f * unit, 14.5f * unit), end = Offset(20 * unit, 20 * unit),
-                        strokeWidth = stroke, cap = StrokeCap.Round,
-                    )
-                }
-            }
+            TavernIconButton(TavernSymbol.Search, findLabel, find, canFindMessages)
         }
         Box {
             IconButton(

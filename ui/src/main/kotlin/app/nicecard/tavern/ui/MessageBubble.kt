@@ -1,5 +1,7 @@
 package app.nicecard.tavern.ui
 
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -126,6 +128,8 @@ internal fun MessageBubble(
     translation: SavedMessageTranslation? = null,
     showOriginal: (() -> Unit)? = null,
     readingKey: Number? = null,
+    showAvatar: Boolean = false,
+    portrait: ImageBitmap? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val destination = remember(content) { mutableStateOf<String?>(null) }
@@ -158,10 +162,19 @@ internal fun MessageBubble(
             ),
             color = if (own) scheme.primaryContainer else scheme.surface,
             contentColor = if (own) scheme.onPrimaryContainer else scheme.onSurface,
-            border = if (searchResultLabel != null) BorderStroke(2.dp, scheme.primary) else null,
+            border = when {
+                searchResultLabel != null -> BorderStroke(2.dp, scheme.primary)
+                !own -> BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.6f))
+                else -> null
+            },
         ) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.padding(start = 14.dp, end = 10.dp, top = 2.dp, bottom = 12.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    modifier = Modifier.heightIn(min = 30.dp),
+                ) {
+                    if (showAvatar) CharacterAvatar(speaker, portrait, 24.dp)
                     Text(
                         speaker,
                         modifier = Modifier.weight(1f).then(
@@ -360,7 +373,7 @@ private fun MessageActions(
     Box {
         IconButton(
             onClick = { open = true },
-            modifier = Modifier.semantics { contentDescription = labels.actions },
+            modifier = Modifier.size(40.dp).semantics { contentDescription = labels.actions },
         ) {
             TavernIcon(TavernSymbol.More)
         }

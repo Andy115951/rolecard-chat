@@ -1,5 +1,8 @@
 package app.nicecard.tavern.desktop
 
+import app.nicecard.tavern.ui.TavernIconButton
+import app.nicecard.tavern.ui.TavernSymbol
+import app.nicecard.tavern.ui.rememberCharacterPortrait
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -180,7 +183,7 @@ import app.nicecard.tavern.ui.SavedReplyRoundAction
 import app.nicecard.tavern.replyRoundOptions
 import app.nicecard.tavern.ui.ChatHeaderActions
 import app.nicecard.tavern.ui.ChatHeaderIdentity
-import app.nicecard.tavern.ui.ConversationFilters
+import app.nicecard.tavern.ui.ConversationSearchBar
 import app.nicecard.tavern.ui.TavernShapes
 import app.nicecard.tavern.ui.tavernColorScheme
 import app.nicecard.tavern.ui.ChatHeaderBranchPicker
@@ -302,7 +305,6 @@ import app.nicecard.tavern.ui.ChatGroupFilter
 import app.nicecard.tavern.ui.ChatGroupLabels
 import app.nicecard.tavern.ui.ChatGroupToolsDialog
 import app.nicecard.tavern.ui.MoveToChatGroupDialog
-import app.nicecard.tavern.ui.ConversationSearchField
 import app.nicecard.tavern.ui.ConversationSearchMatchesDialog
 import app.nicecard.tavern.ui.ConversationSearchScopePicker
 import app.nicecard.tavern.ui.ReadingPositionPreview
@@ -780,7 +782,9 @@ private fun TavernWindow(
                         Text(
                             tr("RoleCard Tavern", "罗卡"),
                             modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif),
+                            style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         ConversationOverflowMenu(
                             description = tr("More chat actions", "更多会话操作"),
@@ -807,7 +811,7 @@ private fun TavernWindow(
                             actions = openingActions,
                             modifier = Modifier.weight(1f),
                         )
-                        TextButton(
+                        FilledTonalButton(
                             onClick = { characterLibraryOpen = true },
                             enabled = interactive,
                             modifier = Modifier.heightIn(min = 48.dp),
@@ -992,50 +996,54 @@ private fun TavernWindow(
                     if (state.exporting) FileProgressLabel(tr("Exporting…", "正在导出…"))
                     if (!wide && state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     HorizontalDivider()
-                    if (state.sessions.isNotEmpty() && (!archivedOnly || state.sessions.any { it.isArchived })) {
-                        ConversationSearchField(search, { search = it }, tr("Search chats and messages", "搜索会话和消息"), tr("Clear", "清除"))
-                    }
-                    if (state.sessions.isNotEmpty()) ConversationFilters(
-                        label = tr("Filters", "筛选"),
-                        activeLabel = { tr("Filters ($it)", "筛选（$it）") },
-                        selectedCount = listOf(searchScope != ConversationSearchScope.All, selectedGroup != null, archivedOnly, draftsOnly, readingOnly).count { it },
-                    ) {
-                        ConversationSearchScopePicker(
-                            scope = searchScope,
-                            hasQuery = term.isNotEmpty(),
-                            label = tr("Search in", "搜索范围"),
-                            name = {
-                                when (it) {
-                                    ConversationSearchScope.All -> tr("Titles and messages", "标题和正文")
-                                    ConversationSearchScope.Titles -> tr("Chat titles", "会话标题")
-                                    ConversationSearchScope.Messages -> tr("Message text", "消息正文")
-                                    ConversationSearchScope.Bookmarks -> tr("Bookmarked messages", "收藏消息")
-                                }
-                            },
-                            enabled = state.canSwitchChats,
-                            choose = { searchScope = it },
-                        )
-                        if (state.sessions.isNotEmpty()) ChatGroupFilter(
-                            selectedGroup, groupLabels, interactive,
-                        ) { groupToolsOpen = true }
-                        if (archivedOnly || state.sessions.any { it.isArchived }) FilterChip(
-                            selected = archivedOnly,
-                            onClick = { archivedOnly = !archivedOnly; search = "" },
-                            label = { Text(tr("Archived", "已归档")) },
-                            enabled = state.canSwitchChats,
-                        )
-                        if (draftsOnly || scopedChats.any { it.id in state.draftChats }) FilterChip(
-                            selected = draftsOnly,
-                            onClick = { draftsOnly = !draftsOnly },
-                            label = { Text(tr("Has draft", "有草稿")) },
-                            enabled = state.canSwitchChats,
-                        )
-                        if (readingOnly || scopedChats.any { it.id in readingChats }) FilterChip(
-                            selected = readingOnly,
-                            onClick = { readingOnly = !readingOnly },
-                            label = { Text(tr("Resume reading", "继续阅读")) },
-                            enabled = state.canSwitchChats,
-                        )
+                    if (state.sessions.isNotEmpty()) {
+                        val filters = listOf(searchScope != ConversationSearchScope.All, selectedGroup != null, archivedOnly, draftsOnly, readingOnly).count { it }
+                        ConversationSearchBar(
+                            query = search,
+                            changeQuery = { search = it },
+                            searchLabel = tr("Search chats and messages", "搜索会话和消息"),
+                            clearLabel = tr("Clear", "清除"),
+                            filterLabel = if (filters == 0) tr("Filters", "筛选") else tr("Filters ($filters)", "筛选（$filters）"),
+                            selectedCount = filters,
+                            showSearch = !archivedOnly || state.sessions.any { it.isArchived },
+                        ) {
+                            ConversationSearchScopePicker(
+                                scope = searchScope,
+                                hasQuery = term.isNotEmpty(),
+                                label = tr("Search in", "搜索范围"),
+                                name = {
+                                    when (it) {
+                                        ConversationSearchScope.All -> tr("Titles and messages", "标题和正文")
+                                        ConversationSearchScope.Titles -> tr("Chat titles", "会话标题")
+                                        ConversationSearchScope.Messages -> tr("Message text", "消息正文")
+                                        ConversationSearchScope.Bookmarks -> tr("Bookmarked messages", "收藏消息")
+                                    }
+                                },
+                                enabled = state.canSwitchChats,
+                                choose = { searchScope = it },
+                            )
+                            ChatGroupFilter(
+                                selectedGroup, groupLabels, interactive,
+                            ) { groupToolsOpen = true }
+                            if (archivedOnly || state.sessions.any { it.isArchived }) FilterChip(
+                                selected = archivedOnly,
+                                onClick = { archivedOnly = !archivedOnly; search = "" },
+                                label = { Text(tr("Archived", "已归档")) },
+                                enabled = state.canSwitchChats,
+                            )
+                            if (draftsOnly || scopedChats.any { it.id in state.draftChats }) FilterChip(
+                                selected = draftsOnly,
+                                onClick = { draftsOnly = !draftsOnly },
+                                label = { Text(tr("Has draft", "有草稿")) },
+                                enabled = state.canSwitchChats,
+                            )
+                            if (readingOnly || scopedChats.any { it.id in readingChats }) FilterChip(
+                                selected = readingOnly,
+                                onClick = { readingOnly = !readingOnly },
+                                label = { Text(tr("Resume reading", "继续阅读")) },
+                                enabled = state.canSwitchChats,
+                            )
+                        }
                     }
                     LazyColumn(
                         Modifier.weight(1f),
@@ -2666,15 +2674,18 @@ private fun ColumnScope.ChatPane(
         editChapter = chapterLabels.edit,
         searchSource = tr("Match in Markdown source", "匹配 Markdown 原文"),
     )
-    val portraitBytes = active.backup.originalCard?.takeIf { CharacterCards.format(it) != CardFormat.Json }
+    val portraitBytes = remember(active.backup.originalCard) {
+        active.backup.originalCard?.takeIf { CharacterCards.format(it) != CardFormat.Json }
+    }
+    val messagePortrait = rememberCharacterPortrait(portraitBytes) { portraitBytes?.let(::decodeCardPortrait) }
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (back != null) TextButton(onClick = back) { Text(tr("Chats", "会话")) }
+        if (back != null) TavernIconButton(TavernSymbol.Back, tr("Back to chats", "返回会话列表"), back)
         if (active.card != null) {
-            CharacterAvatar(assistant, imageKey = portraitBytes) { portraitBytes?.let(::decodeCardPortrait) }
+            CharacterAvatar(assistant, messagePortrait, 44.dp)
         }
         ChatHeaderIdentity(
             title = sessionTitle(active.summary),
@@ -2872,6 +2883,8 @@ private fun ColumnScope.ChatPane(
             MessageBubble(
                 speaker,
                 turn.content, own, messageLabels, copy = copy.takeIf { turn.content.isNotBlank() },
+                showAvatar = !own && (active.card != null || turn.replyCharacterId != null),
+                portrait = messagePortrait.takeIf { speaker == assistant && turn.replyCharacterId == null },
                 chapterTitle = turn.chapter?.title,
                 openChapter = turn.chapter?.let { { openChapterDirectory(index, expandChapter = true) } },
                 editChapter = if (interactive) ({
@@ -4734,7 +4747,6 @@ private fun ConnectionSettings(tavern: DesktopTavern, state: DesktopState, first
         },
         actions = actions@{
             if (choosingProvider) {
-                TextButton(onClick = tavern::cancelConfiguration) { Text(tr("Cancel", "取消")) }
                 return@actions
             }
             val pending = state.pending
@@ -4780,11 +4792,11 @@ private fun ConnectionSettings(tavern: DesktopTavern, state: DesktopState, first
                     )
                 },
                 dismiss = {
-                    TextButton(
+                    if (!firstConnection) TextButton(
                         onClick = backFromForm,
                         enabled = !state.busy,
                         modifier = Modifier.heightIn(min = 48.dp),
-                    ) { Text(if (firstConnection) tr("Back", "返回") else tr("Cancel", "取消")) }
+                    ) { Text(tr("Cancel", "取消")) }
                 },
             )
         },
@@ -4817,7 +4829,10 @@ private fun ConnectionSettingsLayout(
                 Modifier.widthIn(max = 560.dp).fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TavernIconButton(TavernSymbol.Back, tr("Back", "返回"), dismiss)
+                    Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+                }
                 Box(Modifier.weight(1f, fill = false).fillMaxWidth()) { fields() }
                 Box(Modifier.align(Alignment.End)) { actions() }
             }

@@ -48,6 +48,11 @@ internal fun CharacterAvatar(
     size: Dp = 44.dp,
     loadImage: () -> ImageBitmap?,
 ) {
+    CharacterAvatar(name, rememberCharacterPortrait(imageKey, loadImage), size)
+}
+
+@Composable
+internal fun rememberCharacterPortrait(imageKey: Any?, loadImage: () -> ImageBitmap?): ImageBitmap? {
     val bitmap by key(imageKey) {
         produceState<ImageBitmap?>(null) {
             if (imageKey != null) value = withContext(portraitDispatcher) {
@@ -60,6 +65,11 @@ internal fun CharacterAvatar(
             }
         }
     }
+    return bitmap
+}
+
+@Composable
+internal fun CharacterAvatar(name: String, bitmap: ImageBitmap?, size: Dp) {
     Box(
         Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer).clearAndSetSemantics {},
         contentAlignment = Alignment.Center,
@@ -69,7 +79,8 @@ internal fun CharacterAvatar(
             Image(image, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         } else {
             val initial = name.take(if (name.firstOrNull()?.isHighSurrogate() == true) 2 else 1)
-            Text(initial, color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.titleMedium)
+            Text(initial, color = MaterialTheme.colorScheme.onPrimaryContainer,
+                style = if (size < 32.dp) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleMedium)
         }
     }
 }

@@ -1,5 +1,8 @@
 package app.nicecard.tavern.ui
 
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.error
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -281,12 +284,13 @@ fun ChatComposer(
                     },
                     label = fieldLabel,
                     lengthWarning = lengthWarning,
-                    modifier = Modifier.weight(1f).then(inputModifier).focusRequester(draftFocus).onFocusChanged {
+                    modifier = Modifier.weight(1f),
+                    maxLines = maxVisibleLines,
+                    enabled = enabled,
+                    inlineEditorModifier = inputModifier.focusRequester(draftFocus).onFocusChanged {
                         inputFocused = it.hasFocus
                         if (!inputFocused) handledShortcuts.clear()
                     },
-                    maxLines = maxVisibleLines,
-                    enabled = enabled,
                 )
                 FilledIconButton(
                     onClick = onAction,
@@ -491,15 +495,43 @@ internal fun MessageInput(
     maxLength: Int = MAX_CHAT_DRAFT_LENGTH,
     singleLine: Boolean = false,
     trailingIcon: (@Composable () -> Unit)? = null,
+    inlineEditorModifier: Modifier? = null,
 ) {
     var rejected by remember(value.text) { mutableStateOf(false) }
     val tooLong = rejected || value.text.length > maxLength
+    val change: (TextFieldValue) -> Unit = { updated ->
+        rejected = updated.text.length > maxLength && updated.text.length >= value.text.length
+        if (!rejected) onValueChange(updated)
+    }
+    if (inlineEditorModifier != null) {
+        val colors = MaterialTheme.colorScheme
+        val style = MaterialTheme.typography.bodyLarge
+        Column(modifier) {
+            BasicTextField(
+                value = value,
+                onValueChange = change,
+                enabled = enabled,
+                maxLines = maxLines,
+                textStyle = style.copy(color = if (enabled) colors.onSurface else colors.onSurfaceVariant),
+                cursorBrush = SolidColor(colors.primary),
+                modifier = inlineEditorModifier.fillMaxWidth().semantics {
+                    contentDescription = label
+                    if (tooLong) error(lengthWarning)
+                },
+                decorationBox = { innerField ->
+                    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
+                        if (value.text.isEmpty()) Text(label, color = colors.onSurfaceVariant, style = style)
+                        innerField()
+                    }
+                },
+            )
+            if (tooLong) Text(lengthWarning, color = colors.error, style = MaterialTheme.typography.bodySmall)
+        }
+        return
+    }
     OutlinedTextField(
         value = value,
-        onValueChange = { updated ->
-            rejected = updated.text.length > maxLength && updated.text.length >= value.text.length
-            if (!rejected) onValueChange(updated)
-        },
+        onValueChange = change,
         modifier = modifier,
         label = { Text(label) },
         singleLine = singleLine,

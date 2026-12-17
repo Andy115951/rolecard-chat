@@ -291,7 +291,7 @@ internal fun ChatHeaderIdentity(
         }
     } else {
         Column(modifier) {
-            chatTitle(Modifier, 2)
+            chatTitle(Modifier, 1)
             modelPicker(Modifier)
         }
     }
