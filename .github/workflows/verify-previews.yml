@@ -22,7 +22,7 @@ jobs:
   android:
     name: Android build and signing
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -40,7 +40,10 @@ jobs:
                 ! -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" ]]; then
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
           fi
-      - name: Build and verify APKs
+      - name: Build and test the debug APK
+        run: ./gradlew --no-daemon '-Dorg.gradle.jvmargs=-Xmx5g -Dfile.encoding=UTF-8' :app:assembleDebug :app:testDebugUnitTest
+
+      - name: Build, test, and verify the signed release APK
         run: |
           umask 077
           fixture_dir=$(mktemp -d "$RUNNER_TEMP/nicecard-signing.XXXXXX")
@@ -52,7 +55,7 @@ jobs:
             -storepass:env NICECARD_ANDROID_KEYSTORE_PASSWORD -alias ci-fixture \
             -keyalg RSA -keysize 2048 -validity 1 -dname "CN=NiceCard CI Fixture"
           bash scripts/package-android-preview.sh "$fixture_dir/fixture.p12" ci-fixture \
-            --no-daemon :app:assembleDebug :app:testDebugUnitTest
+            --no-daemon '-Dorg.gradle.jvmargs=-Xmx5g -Dfile.encoding=UTF-8'
           (cd .local/builds && shasum -a 256 -c rolecard-tavern-android-*-preview.apk.sha256)
 
       - name: Prepare Android test download
