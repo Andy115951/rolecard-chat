@@ -727,6 +727,7 @@ private fun Tavern(
         stringResource(when {
             it.libraryItemsOnly && it.fromSillyTavern -> R.string.backup_library_items_imported
             it.libraryItemsOnly -> R.string.backup_library_items_restored
+            it.source == ChatMigrationSource.Chatbox -> R.string.chatbox_archive_imported
             it.fromSillyTavern -> R.string.sillytavern_archive_imported
             else -> R.string.library_restored
         })
@@ -981,9 +982,9 @@ private fun Tavern(
             backupExportSubset = subset
             createBackupVersion.launch(source.portableFilename(subset))
         }
-        val fromSillyTavern = preview.migration != null
-        val chooseTitle = stringResource(if (fromSillyTavern) R.string.backup_choose_import_chats else R.string.backup_choose_chats)
-        val selectedAction = if (fromSillyTavern) R.string.backup_import_selected else R.string.backup_restore_selected
+        val isMigration = preview.migration != null
+        val chooseTitle = stringResource(if (isMigration) R.string.backup_choose_import_chats else R.string.backup_choose_chats)
+        val selectedAction = if (isMigration) R.string.backup_import_selected else R.string.backup_restore_selected
         var choosingChats by rememberSaveable(sourceId) { mutableStateOf(false) }
         var viewingItems by rememberSaveable(sourceId) { mutableStateOf(false) }
         var libraryItemsOnly by rememberSaveable(sourceId) { mutableStateOf(preview.libraryItemsOnly) }
@@ -1001,7 +1002,7 @@ private fun Tavern(
                 close = stringResource(R.string.back),
                 detail = stringResource(when {
                     version != null -> R.string.local_backup_export_subset_notice
-                    fromSillyTavern -> R.string.backup_import_selected_detail
+                    isMigration -> R.string.backup_import_selected_detail
                     else -> R.string.backup_restore_selected_detail
                 }),
                 selectResults = stringResource(R.string.select_all_results),
@@ -1085,7 +1086,11 @@ private fun Tavern(
                 else -> preview.overview
             },
             labels = LibraryRestoreLabels(
-                title = stringResource(if (preview.migration == null) R.string.restore_library_title else R.string.import_sillytavern_archive),
+                title = stringResource(when (preview.migration?.source) {
+                    ChatMigrationSource.Chatbox -> R.string.import_chatbox_archive
+                    ChatMigrationSource.SillyTavern -> R.string.import_sillytavern_archive
+                    null -> R.string.restore_library_title
+                }),
                 chats = stringResource(R.string.view_chats),
                 archived = stringResource(R.string.archived_chats),
                 cards = stringResource(R.string.restore_library_cards),
@@ -1107,15 +1112,15 @@ private fun Tavern(
                 cancelled = stringResource(R.string.library_restore_cancelled),
                 restore = when {
                     itemSelection != null -> stringResource(selectedAction, itemSelection.positions.size)
-                    itemsOnly && fromSillyTavern -> stringResource(R.string.backup_import_library_items)
+                    itemsOnly && isMigration -> stringResource(R.string.backup_import_library_items)
                     itemsOnly -> stringResource(R.string.backup_restore_library_items)
                     preview.selection != null -> stringResource(selectedAction, preview.selection.positions.size)
-                    fromSillyTavern -> stringResource(R.string.import_sillytavern_archive_action)
+                    isMigration -> stringResource(R.string.import_sillytavern_archive_action)
                     else -> stringResource(R.string.restore_library_action)
                 },
                 chooseChats = chooseTitle,
                 viewItems = stringResource(R.string.backup_view_library_items),
-                onlyLibraryItems = stringResource(if (fromSillyTavern) R.string.backup_import_only_items else R.string.backup_restore_only_items),
+                onlyLibraryItems = stringResource(if (isMigration) R.string.backup_import_only_items else R.string.backup_restore_only_items),
                 runInBackground = stringResource(R.string.library_restore_background),
                 cancel = stringResource(if (version != null) R.string.back_to_backup_history else R.string.cancel),
             ),
@@ -1139,7 +1144,8 @@ private fun Tavern(
             importedImages = preview.migration?.importedImages?.takeIf { !itemsOnly && preview.selectedChats == null } ?: 0,
             skippedImages = preview.migration?.skippedImages?.takeIf { !itemsOnly && preview.selectedChats == null } ?: 0,
             sourceNote = if (itemsOnly || preview.migration == null || preview.overview.chatCount == 0) null
-            else stringResource(R.string.sillytavern_archive_scope),
+            else stringResource(if (preview.migration.source == ChatMigrationSource.Chatbox) R.string.chatbox_archive_scope
+                else R.string.sillytavern_archive_scope),
             exportVersion = version?.let {
                 BackupVersionExport(
                     label = stringResource(R.string.local_backup_export_version),

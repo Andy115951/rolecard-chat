@@ -6,23 +6,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.InputStream
-import java.io.OutputStream
 import java.net.URLDecoder
 import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import kotlin.coroutines.cancellation.CancellationException
 
-data class PreparedSillyTavernBackup(
-    val file: File,
-    val overview: LibraryBackupOverview,
-    val skippedFiles: Int,
-    val importedImages: Int = 0,
-    val skippedImages: Int = 0,
-)
-
 object SillyTavernBackup {
-    private const val MAX_ARCHIVE_BYTES = 1024L * 1024 * 1024
     private const val MAX_FILES = 10_000
     private const val MAX_GROUP_BYTES = 1024 * 1024
     private const val MAX_SETTINGS_BYTES = 8 * 1024 * 1024
@@ -32,30 +22,13 @@ object SillyTavernBackup {
         source: InputStream,
         cache: File,
         encodeImage: ((ByteArray) -> ChatImage)? = null,
-    ): PreparedSillyTavernBackup? {
-        val snapshot = File.createTempFile("silly-tavern-source-", ".zip", cache)
-        try {
-            val context = currentCoroutineContext()
-            snapshot.outputStream().withArchiveLimit().use { output ->
-                val buffer = ByteArray(64 * 1024)
-                while (true) {
-                    context.ensureActive()
-                    val count = source.read(buffer)
-                    if (count == -1) break
-                    output.write(buffer, 0, count)
-                }
-            }
-            return prepare(snapshot, cache, encodeImage)
-        } finally {
-            snapshot.delete()
-        }
-    }
+    ): PreparedChatMigration? = withArchiveSnapshot(source, cache) { prepare(it, cache, encodeImage) }
 
     suspend fun prepare(
         source: File,
         cache: File? = null,
         encodeImage: ((ByteArray) -> ChatImage)? = null,
-    ): PreparedSillyTavernBackup? {
+    ): PreparedChatMigration? {
         val context = currentCoroutineContext()
         return ZipFile(source).use { zip ->
             // NiceCard backups can have their index after another entry.
@@ -64,8 +37,8 @@ object SillyTavernBackup {
                 .mapNotNull { entry -> classify(entry)?.let { it to entry } }.take(MAX_FILES + 1).toList()
             if (candidates.none { it.first != Kind.Group }) return null
             val sourceBytes = candidates.sumOf { it.second.size.coerceAtLeast(0) }
-            require(candidates.size <= MAX_FILES && sourceBytes <= MAX_ARCHIVE_BYTES)
-            val images = encodeImage?.let { ArchiveImages(zip, MAX_ARCHIVE_BYTES - sourceBytes, it, context::ensureActive) }
+            require(candidates.size <= MAX_FILES && sourceBytes <= MAX_EXTERNAL_ARCHIVE_BYTES)
+            val images = encodeImage?.let { ArchiveImages(zip, MAX_EXTERNAL_ARCHIVE_BYTES - sourceBytes, it, context::ensureActive) }
             var importedImages = 0
             var skippedImages = 0
             require(candidates.map { it.second.name }.toSet().size == candidates.size)
@@ -271,7 +244,7 @@ object SillyTavernBackup {
                 }
                 val overview = output.inputStream().use(ChatLibrary::readOverview)
                 finished = true
-                PreparedSillyTavernBackup(output, overview, skipped, importedImages, skippedImages)
+                PreparedChatMigration(output, overview, skipped, importedImages, skippedImages)
             } finally {
                 if (!finished) output.delete()
             }
@@ -410,22 +383,4 @@ object SillyTavernBackup {
         return getInputStream(entry).use { it.readBounded(limit) }
     }
 
-    private fun OutputStream.withArchiveLimit(): OutputStream = object : OutputStream() {
-        private var remaining = MAX_ARCHIVE_BYTES
-
-        override fun write(value: Int) {
-            require(remaining > 0)
-            remaining--
-            this@withArchiveLimit.write(value)
-        }
-
-        override fun write(bytes: ByteArray, offset: Int, length: Int) {
-            require(length <= remaining)
-            remaining -= length
-            this@withArchiveLimit.write(bytes, offset, length)
-        }
-
-        override fun flush() = this@withArchiveLimit.flush()
-        override fun close() = this@withArchiveLimit.close()
-    }
 }

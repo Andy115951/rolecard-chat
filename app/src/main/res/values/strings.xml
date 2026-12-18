@@ -979,6 +979,9 @@
     <string name="library_restored">Backup restored.</string>
     <string name="restore_library_title">Restore library backup</string>
     <string name="import_sillytavern_archive">Import SillyTavern backup</string>
+    <string name="import_chatbox_archive">Import Chatbox chats</string>
+    <string name="chatbox_archive_imported">Chatbox chats imported.</string>
+    <string name="chatbox_archive_scope">Imports visible conversation text on each thread’s active branch. Attachments, alternate branches, tool results, reasoning, and settings stay in the source backup.</string>
     <string name="import_sillytavern_archive_action">Import</string>
     <string name="sillytavern_archive_imported">SillyTavern backup imported.</string>
     <string name="sillytavern_archive_importing">Importing backup…</string>
@@ -1016,7 +1019,7 @@
     <string name="backup_loading_items">Reading library items…</string>
     <string name="backup_item_list_error">Couldn’t read the library items in this backup.</string>
     <string name="card_exported">Character card saved.</string>
-    <string name="error_import_history">Couldn’t import this file. Choose a RoleCard Tavern or SillyTavern backup ZIP, or a SillyTavern JSONL file up to 8 MB.</string>
+    <string name="error_import_history">Couldn’t import this file. Choose a RoleCard Tavern, Chatbox, or SillyTavern backup ZIP, or a SillyTavern JSONL file up to 8 MB.</string>
     <string name="error_import_sillytavern_history">Couldn’t import this chat. Choose a SillyTavern JSONL file up to 8 MB.</string>
     <string name="export_in_progress">Exporting…</string>
     <string name="error_export">Couldn’t save the complete export. Check the destination and available space.</string>

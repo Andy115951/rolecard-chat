@@ -1,5 +1,6 @@
 package app.nicecard.tavern.desktop
 
+import app.nicecard.tavern.ChatMigrationSource
 import app.nicecard.tavern.ui.JumpToLatestButton
 import app.nicecard.tavern.ui.TavernIconButton
 import app.nicecard.tavern.ui.TavernSymbol
@@ -610,6 +611,7 @@ private fun TavernWindow(
             val label = when {
                 notice.libraryItemsOnly && notice.fromSillyTavern -> tr("Library items imported.", "资料已导入。")
                 notice.libraryItemsOnly -> tr("Library items restored.", "资料已恢复。")
+                notice.source == ChatMigrationSource.Chatbox -> tr("Chatbox chats imported.", "已导入 Chatbox 会话。")
                 notice.fromSillyTavern -> tr("SillyTavern backup imported.", "已导入酒馆备份。")
                 else -> tr("Backup restored.", "备份已恢复。")
             }
@@ -1578,11 +1580,11 @@ private fun TavernWindow(
                 tavern.exportLocalBackup(path, sourceId, subset)
             }
         }
-        val fromSillyTavern = preview.migration != null
-        val chooseTitle = if (fromSillyTavern) tr("Choose chats to import", "选择要导入的会话")
+        val isMigration = preview.migration != null
+        val chooseTitle = if (isMigration) tr("Choose chats to import", "选择要导入的会话")
         else tr("Choose chats to restore", "选择要恢复的会话")
         val selectedAction: (Int) -> String = { count ->
-            if (fromSillyTavern) tr("Import selected ($count)", "导入所选（$count）")
+            if (isMigration) tr("Import selected ($count)", "导入所选（$count）")
             else tr("Restore selected ($count)", "恢复所选（$count）")
         }
         var choosingChats by remember(sourceId) { mutableStateOf(false) }
@@ -1600,7 +1602,7 @@ private fun TavernWindow(
                 archived = tr("Archived", "已归档"),
                 action = { selectedAction(it) },
                 close = tr("Back", "返回"),
-                detail = if (version != null) subsetNotice else if (fromSillyTavern) tr(
+                detail = if (version != null) subsetNotice else if (isMigration) tr(
                     "Selected chats carry their linked cards, world books, and speakers. Use the backup preview to import standalone library items.",
                     "所选会话会带上关联的角色卡、世界书和发言角色。独立资料库条目可在备份预览中导入。",
                 ) else tr(
@@ -1693,8 +1695,11 @@ private fun TavernWindow(
                 else -> preview.overview
             },
             labels = LibraryRestoreLabels(
-                title = if (preview.migration == null) tr("Restore library backup", "恢复整库备份")
-                else tr("Import SillyTavern backup", "导入酒馆备份"),
+                title = when (preview.migration?.source) {
+                    ChatMigrationSource.Chatbox -> tr("Import Chatbox chats", "导入 Chatbox 会话")
+                    ChatMigrationSource.SillyTavern -> tr("Import SillyTavern backup", "导入酒馆备份")
+                    null -> tr("Restore library backup", "恢复整库备份")
+                },
                 chats = tr("Chats", "会话"),
                 archived = tr("Archived chats", "已归档会话"),
                 cards = tr("Saved character cards", "已保存的角色卡"),
@@ -1714,15 +1719,15 @@ private fun TavernWindow(
                 cancelled = tr("Cancelled. You can try again.", "已取消，可以重试。"),
                 restore = when {
                     itemSelection != null -> selectedAction(itemSelection.positions.size)
-                    itemsOnly && fromSillyTavern -> tr("Import library items", "导入资料")
+                    itemsOnly && isMigration -> tr("Import library items", "导入资料")
                     itemsOnly -> tr("Restore library items", "恢复资料")
                     preview.selection != null -> selectedAction(preview.selection.positions.size)
-                    fromSillyTavern -> tr("Import", "导入")
+                    isMigration -> tr("Import", "导入")
                     else -> tr("Restore", "恢复")
                 },
                 chooseChats = chooseTitle,
                 viewItems = tr("View library items", "查看资料"),
-                onlyLibraryItems = if (fromSillyTavern) tr("Only import library items", "仅导入资料")
+                onlyLibraryItems = if (isMigration) tr("Only import library items", "仅导入资料")
                     else tr("Only restore library items", "仅恢复资料"),
                 skippedFiles = tr("Skipped files", "跳过的文件"),
                 images = tr("Chat images", "聊天图片"),
@@ -1742,10 +1747,17 @@ private fun TavernWindow(
             skippedFiles = preview.migration?.skippedFiles?.takeIf { !itemsOnly && preview.selectedChats == null } ?: 0,
             importedImages = preview.migration?.importedImages?.takeIf { !itemsOnly && preview.selectedChats == null } ?: 0,
             skippedImages = preview.migration?.skippedImages?.takeIf { !itemsOnly && preview.selectedChats == null } ?: 0,
-            sourceNote = if (itemsOnly || preview.migration == null || preview.overview.chatCount == 0) null else tr(
-                "Use RoleCard Tavern’s model settings to connect to a provider.",
-                "请在罗卡的模型连接中配置供应商。",
-            ),
+            sourceNote = if (itemsOnly || preview.overview.chatCount == 0) null else when (preview.migration?.source) {
+                ChatMigrationSource.Chatbox -> tr(
+                    "Imports visible conversation text on each thread’s active branch. Attachments, alternate branches, tool results, reasoning, and settings stay in the source backup.",
+                    "导入各线程当前分支的聊天正文。附件、其他分支、工具结果、思考过程和设置保留在源备份中。",
+                )
+                ChatMigrationSource.SillyTavern -> tr(
+                    "Use RoleCard Tavern’s model settings to connect to a provider.",
+                    "请在罗卡的模型连接中配置供应商。",
+                )
+                null -> null
+            },
             exportVersion = version?.let {
                 BackupVersionExport(
                     label = exportLabel,

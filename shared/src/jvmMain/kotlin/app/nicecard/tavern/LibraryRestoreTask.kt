@@ -15,10 +15,12 @@ data class LibraryRestoreProgress(
 )
 
 data class LibraryRestoreNotice(
-    val fromSillyTavern: Boolean,
+    val source: ChatMigrationSource?,
     val addsChats: Boolean,
     val libraryItemsOnly: Boolean = false,
-)
+) {
+    val fromSillyTavern: Boolean get() = source == ChatMigrationSource.SillyTavern
+}
 
 class LibraryRestoreCancelled : CancellationException()
 

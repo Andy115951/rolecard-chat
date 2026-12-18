@@ -975,6 +975,9 @@
     <string name="library_restored">备份已恢复。</string>
     <string name="restore_library_title">恢复整库备份</string>
     <string name="import_sillytavern_archive">导入酒馆备份</string>
+    <string name="import_chatbox_archive">导入 Chatbox 会话</string>
+    <string name="chatbox_archive_imported">已导入 Chatbox 会话。</string>
+    <string name="chatbox_archive_scope">导入各线程当前分支的聊天正文。附件、其他分支、工具结果、思考过程和设置保留在源备份中。</string>
     <string name="import_sillytavern_archive_action">导入</string>
     <string name="sillytavern_archive_imported">已导入酒馆备份。</string>
     <string name="sillytavern_archive_importing">正在导入备份…</string>
@@ -1012,7 +1015,7 @@
     <string name="backup_loading_items">正在读取备份中的资料…</string>
     <string name="backup_item_list_error">无法读取这份备份中的资料。</string>
     <string name="card_exported">角色卡已保存。</string>
-    <string name="error_import_history">无法导入。请选择罗卡或酒馆的 ZIP 备份，或不超过 8 MB 的酒馆 JSONL 文件。</string>
+    <string name="error_import_history">无法导入。请选择罗卡、Chatbox 或酒馆的 ZIP 备份，或不超过 8 MB 的酒馆 JSONL 文件。</string>
     <string name="error_import_sillytavern_history">无法导入。请选择不超过 8 MB 的酒馆 JSONL 文件。</string>
     <string name="export_in_progress">正在导出…</string>
     <string name="error_export">未能完整保存导出文件。请检查保存位置和可用空间。</string>

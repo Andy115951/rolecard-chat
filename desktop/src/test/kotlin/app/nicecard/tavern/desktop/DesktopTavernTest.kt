@@ -27,6 +27,7 @@ import app.nicecard.tavern.ChatImportIssue
 import app.nicecard.tavern.ChatImportResult
 import app.nicecard.tavern.ChatImports
 import app.nicecard.tavern.ChatLibrary
+import app.nicecard.tavern.ChatMigrationSource
 import app.nicecard.tavern.ChatPreviewAction
 import app.nicecard.tavern.chatPreviewActions
 import app.nicecard.tavern.ChatPromptOverrides
@@ -147,6 +148,46 @@ import javax.imageio.ImageIO
 class DesktopTavernTest {
     @get:Rule
     val temporary = TemporaryFolder()
+
+    @Test
+    fun previewsChatboxBackupAndRestoresOnlySelectedChats() = runBlocking<Unit> {
+        val root = Files.createTempDirectory("rolecard-chatbox-flow")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val archive = root.resolve("fictional-chatbox.zip")
+            ZipOutputStream(Files.newOutputStream(archive)).use { zip ->
+                val files = mapOf(
+                    "manifest.json" to """{"format":"chatbox-backup","formatVersion":2,"sessions":[{"path":"sessions/a/session.json"},{"path":"sessions/b/session.json"}]}""",
+                    "sessions/a/session.json" to """{"name":"Harbor","messages":[{"role":"user","content":"Where is the map?"}]}""",
+                    "sessions/b/session.json" to """{"name":"Archive","messages":[{"role":"assistant","content":"On the blue shelf."}]}""",
+                )
+                for ((name, contents) in files) {
+                    zip.putNextEntry(ZipEntry(name))
+                    zip.write(contents.encodeToByteArray())
+                    zip.closeEntry()
+                }
+            }
+            val storage = DesktopStorage(root.resolve("library"))
+            val tavern = DesktopTavern(scope, storage, TestConnections())
+            withTimeout(5_000) { tavern.state.first { !it.busy } }
+            requireNotNull(tavern.importConversation(archive)).join()
+            val preview = requireNotNull(tavern.state.value.libraryRestore)
+            assertEquals(ChatMigrationSource.Chatbox, preview.migration?.source)
+            assertTrue(storage.list().isEmpty())
+            val choices = tavern.readLibraryRestoreChats(preview)
+            val selected = choices.chats.single { it.preview.title == "Archive" }
+            val selection = LibraryRestoreSelection(preview.selectionSourceId, setOf(selected.position), choices.sourceHash)
+            requireNotNull(tavern.confirmLibraryRestore(selection)).join()
+            val restored = storage.list().single()
+            assertEquals("Archive", restored.title)
+            assertEquals("On the blue shelf.", storage.open(restored.id).backup.turns.single().content)
+            assertEquals(ChatMigrationSource.Chatbox, tavern.state.value.libraryRestoreNotice?.source)
+            assertFalse(requireNotNull(preview.migration).file.exists())
+        } finally {
+            scope.cancel()
+            root.toFile().deleteRecursively()
+        }
+    }
 
     @Test
     fun editedCharacterChangesNewRequestsAndOpeningsWhileKeepingHistoryAndDraft() = runBlocking {
