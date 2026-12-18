@@ -135,7 +135,7 @@ internal data class PendingLibraryRestore(
     val uri: Uri?,
     val filename: String?,
     val overview: LibraryBackupOverview,
-    val migration: PreparedSillyTavernBackup? = null,
+    val migration: PreparedChatMigration? = null,
     val localVersion: LocalBackupVersion? = null,
     val selection: LibraryRestoreSelection? = null,
     val libraryItemsOnly: Boolean = migration == null && overview.chatCount == 0 && overview.hasLibraryItems,
@@ -1170,7 +1170,7 @@ internal class TavernViewModel(private val app: Application, savedState: SavedSt
                 } catch (failure: Exception) {
                     if (failure is CancellationException) throw failure
                     check(migrationCache.isDirectory || migrationCache.mkdirs())
-                    val migration = openHistory(uri).use { SillyTavernBackup.prepare(it, migrationCache, ::encodeSelectedChatImage) } ?: throw failure
+                    val migration = openHistory(uri).use { ChatBackupMigration.prepare(it, migrationCache, ::encodeSelectedChatImage) } ?: throw failure
                     setLibraryRestore(PendingLibraryRestore(uri, name, migration.overview, migration))
                     return@withContext null
                 }
@@ -1402,7 +1402,7 @@ internal class TavernViewModel(private val app: Application, savedState: SavedSt
             }
         } finally {
             setLibraryRestore(null)
-            val notice = LibraryRestoreNotice(preview.migration != null, restoredIds.isNotEmpty(), preview.libraryItemsOnly)
+            val notice = LibraryRestoreNotice(preview.migration?.source, restoredIds.isNotEmpty(), preview.libraryItemsOnly)
             mutable.update {
                 it.copy(lastMigratedChatIds = restoredIds.ifEmpty { it.lastMigratedChatIds }, libraryRestoreNotice = notice)
             }

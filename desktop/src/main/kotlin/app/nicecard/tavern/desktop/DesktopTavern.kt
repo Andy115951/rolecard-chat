@@ -42,8 +42,8 @@ import app.nicecard.tavern.ChatImportFile
 import app.nicecard.tavern.ChatImportPreview
 import app.nicecard.tavern.ChatImports
 import app.nicecard.tavern.WorldBookImportResult
-import app.nicecard.tavern.PreparedSillyTavernBackup
-import app.nicecard.tavern.SillyTavernBackup
+import app.nicecard.tavern.PreparedChatMigration
+import app.nicecard.tavern.ChatBackupMigration
 import app.nicecard.tavern.ChatLibrary
 import app.nicecard.tavern.ChatTurn
 import app.nicecard.tavern.StoryComparison
@@ -201,7 +201,7 @@ internal data class CardSelection(
 internal data class PendingLibraryRestore(
     val path: Path?,
     val overview: LibraryBackupOverview,
-    val migration: PreparedSillyTavernBackup? = null,
+    val migration: PreparedChatMigration? = null,
     val localVersion: LocalBackupVersion? = null,
     val label: String? = null,
     val selection: LibraryRestoreSelection? = null,
@@ -1231,8 +1231,8 @@ internal class DesktopTavern(
         if (files.isEmpty()) return null
         val error = if (readCharacterSource == null) {
             tr(
-                "Couldn’t import this file. Choose a RoleCard Tavern or SillyTavern backup ZIP, or a SillyTavern JSONL file up to 8 MB.",
-                "无法导入。请选择罗卡或酒馆的 ZIP 备份，或不超过 8 MB 的酒馆 JSONL 文件。",
+                "Couldn’t import this file. Choose a RoleCard Tavern, Chatbox, or SillyTavern backup ZIP, or a SillyTavern JSONL file up to 8 MB.",
+                "无法导入。请选择罗卡、Chatbox 或酒馆的 ZIP 备份，或不超过 8 MB 的酒馆 JSONL 文件。",
             )
         } else {
             sillyTavernHistoryImportError()
@@ -1276,7 +1276,7 @@ internal class DesktopTavern(
                         else ChatImports.readForCharacter(input, name, source, findWorldBook)
                     } catch (failure: Exception) {
                         if (failure is CancellationException || !tryMigration) throw failure
-                        val migration = SillyTavernBackup.prepare(path.toFile(), encodeImage = ::encodeSelectedChatImage) ?: throw failure
+                        val migration = ChatBackupMigration.prepare(path.toFile(), encodeImage = ::encodeSelectedChatImage) ?: throw failure
                         setLibraryRestore(PendingLibraryRestore(path, migration.overview, migration))
                         return@withContext null
                     }
@@ -1559,7 +1559,7 @@ internal class DesktopTavern(
             }
         } finally {
             setLibraryRestore(null)
-            val notice = LibraryRestoreNotice(preview.migration != null, restoredIds.isNotEmpty(), preview.libraryItemsOnly)
+            val notice = LibraryRestoreNotice(preview.migration?.source, restoredIds.isNotEmpty(), preview.libraryItemsOnly)
             state.update {
                 it.copy(lastMigratedChatIds = restoredIds.ifEmpty { it.lastMigratedChatIds }, libraryRestoreNotice = notice)
             }
