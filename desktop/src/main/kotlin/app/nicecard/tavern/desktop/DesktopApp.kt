@@ -4551,7 +4551,7 @@ private fun ConnectionSettings(tavern: DesktopTavern, state: DesktopState, first
     val firstFieldFocus = remember { FocusRequester() }
     val backFromForm: () -> Unit = {
         if (!state.busy) {
-            if (firstConnection) {
+            if (firstConnection && selectedFirstProvider) {
                 resetValidation()
                 selectedFirstProvider = false
             } else tavern.cancelConfiguration()
