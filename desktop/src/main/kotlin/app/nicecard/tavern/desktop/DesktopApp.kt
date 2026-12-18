@@ -973,7 +973,9 @@ private fun TavernWindow(
                             close = { characterLibraryOpen = false },
                         )
                     }
-                    if (!wide && resumeChat?.id != state.replyChat?.summary?.id) resume(Modifier)
+                    if (!wide && resumeChat != null &&
+                        resumeChat.id != matching.firstOrNull()?.id && resumeChat.id != state.replyChat?.summary?.id
+                    ) resume(Modifier)
                     if (!filtering && !archivedOnly) OpeningTemplateShortcuts(
                         templates = state.openingTemplates,
                         label = tr("Pinned templates", "置顶模板"),

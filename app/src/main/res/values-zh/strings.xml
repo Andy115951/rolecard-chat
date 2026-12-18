@@ -633,6 +633,7 @@
     <string name="create_and_chat">创建并聊天</string>
     <string name="error_character_create">无法保存角色，请重试。</string>
     <string name="model_settings">模型连接</string>
+    <string name="model_settings_short">模型</string>
     <string name="chat_connection_settings">此会话的模型连接</string>
     <string name="change_model_connection">更换模型连接</string>
     <string name="fix_model_connection">修复模型连接</string>

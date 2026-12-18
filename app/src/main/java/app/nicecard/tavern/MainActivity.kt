@@ -1606,6 +1606,7 @@ private fun HomeScreen(
             settings = stringResource(R.string.model_settings),
             current = stringResource(R.string.active_connection),
             defaultLabel = stringResource(R.string.app_default_model),
+            shortSettings = stringResource(R.string.model_settings_short),
             searchLabels = savedModelSearchLabels(),
             enabled = interactive,
             connectionName = { connectionName(it) },
@@ -1721,7 +1722,9 @@ private fun HomeScreen(
                 state = listState,
             ) {
                 if (compactHeight) item { actions(Modifier) }
-                if (!filtering && !archivedOnly && resumeChat != null && resumeChat.id != state.replyChat?.conversation?.id) {
+                if (!filtering && !archivedOnly && resumeChat != null &&
+                    resumeChat.id != matching.firstOrNull()?.id && resumeChat.id != state.replyChat?.conversation?.id
+                ) {
                     item(key = "resume-chat") {
                         ResumeChatShortcut(
                             stringResource(R.string.resume_recent_chat), conversationTitle(resumeChat), state.canSwitchChats,

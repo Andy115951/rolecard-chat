@@ -48,10 +48,10 @@ internal fun TavernIcon(symbol: TavernSymbol) {
                 line(14, 14, 20, 20)
             }
             TavernSymbol.Refresh -> {
-                drawArc(color, -45f, 305f, false, Offset(5 * unit, 5 * unit),
-                    Size(14 * unit, 14 * unit), style = androidx.compose.ui.graphics.drawscope.Stroke(2 * unit))
-                line(19, 5, 19, 11)
-                line(19, 11, 13, 11)
+                drawArc(color, 28f, 302f, false, Offset(5 * unit, 5 * unit),
+                    Size(14 * unit, 14 * unit), style = androidx.compose.ui.graphics.drawscope.Stroke(2 * unit, cap = StrokeCap.Round))
+                line(18, 3, 18, 8)
+                line(18, 8, 13, 8)
             }
             TavernSymbol.Continue -> {
                 line(6, 12, 18, 12)
