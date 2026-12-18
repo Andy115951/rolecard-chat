@@ -1,6 +1,5 @@
 package app.nicecard.tavern
 
-import androidx.compose.material3.FilledTonalButton
 import app.nicecard.tavern.ui.TavernIconButton
 import app.nicecard.tavern.ui.TavernSymbol
 import app.nicecard.tavern.ui.rememberCharacterPortrait
@@ -1575,7 +1574,7 @@ private fun HomeScreen(
         )
     }
     val characters: @Composable () -> Unit = {
-        FilledTonalButton(
+        TextButton(
             onClick = { characterLibraryOpen = true },
             enabled = interactive,
             modifier = Modifier.heightIn(min = 48.dp),

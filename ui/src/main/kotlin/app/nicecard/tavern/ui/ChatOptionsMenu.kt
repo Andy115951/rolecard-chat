@@ -19,8 +19,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -58,6 +56,7 @@ internal fun ConversationActionsMenu(
     onTogglePin: () -> Unit,
     onToggleArchive: () -> Unit,
     matchingMessages: ConversationMenuAction? = null,
+    actionModifier: Modifier = Modifier,
 ) {
     ConversationOverflowMenu(
         description,
@@ -69,6 +68,7 @@ internal fun ConversationActionsMenu(
             add(ConversationMenuAction(label(ChatOption.TogglePin), onTogglePin))
             add(ConversationMenuAction(label(ChatOption.ToggleArchive), onToggleArchive))
         },
+        actionModifier = actionModifier,
     )
 }
 
@@ -83,10 +83,17 @@ internal fun NewChatActions(
     start: () -> Unit,
     actions: List<ConversationMenuAction>,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Row(modifier, Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
-        Button(
+        if (compact) {
+            IconButton(
+                onClick = start,
+                enabled = enabled,
+                modifier = Modifier.size(36.dp).semantics { contentDescription = startLabel },
+            ) { TavernIcon(TavernSymbol.Plus) }
+        } else Button(
             onClick = start,
             enabled = enabled,
             modifier = Modifier.weight(1f).heightIn(min = 48.dp),
@@ -94,12 +101,11 @@ internal fun NewChatActions(
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
         ) { Text(startLabel) }
         Box {
-            FilledTonalIconButton(
+            IconButton(
                 onClick = { expanded = true },
                 enabled = enabled,
-                modifier = Modifier.size(48.dp).semantics { contentDescription = optionsLabel },
-                shape = RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 24.dp, bottomEnd = 24.dp),
-            ) { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) }
+                modifier = Modifier.size(if (compact) 36.dp else 48.dp).semantics { contentDescription = optionsLabel },
+            ) { TavernIcon(TavernSymbol.ChevronDown) }
             ConversationActionsDropdown(expanded, enabled, actions) { expanded = false }
         }
     }
@@ -111,6 +117,7 @@ internal fun ConversationOverflowMenu(
     enabled: Boolean,
     actions: List<ConversationMenuAction>,
     showLabel: Boolean = false,
+    actionModifier: Modifier = Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
@@ -124,7 +131,7 @@ internal fun ConversationOverflowMenu(
             IconButton(
                 onClick = { expanded = true },
                 enabled = enabled,
-                modifier = Modifier.semantics { contentDescription = description },
+                modifier = actionModifier.semantics { contentDescription = description },
             ) {
                 TavernIcon(TavernSymbol.More)
             }
