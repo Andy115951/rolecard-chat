@@ -1,0 +1,7 @@
+{"chat_metadata":{"fixture":true},"user_name":"unused","character_name":"unused"}
+{"is_user":false,"is_system":true,"mes":"A hidden notice."}
+{"name":"Iona","is_user":false,"is_system":false,"original_avatar":"iona.png","mes":"The archive is open."}
+{"name":"Mira","is_user":true,"is_system":false,"mes":"Where is the blue atlas?"}
+{"name":"Arden","is_user":false,"is_system":false,"original_avatar":"arden.png","mes":"I moved it to the desk.","swipe_id":1,"swipes":["Try the tower.","I moved it."],"swipe_info":[{"extra":{}},{"extra":{}}]}
+{"name":"Iona","is_user":false,"is_system":false,"original_avatar":"iona.png","mes":"I'll check the desk."}
+{"name":"The visitor","is_user":true,"is_system":false,"mes":"I'll come with you."}

@@ -1,19 +1,26 @@
-# NiceCard Tavern
+# RoleCard Tavern
 
 English | [简体中文](README.zh-CN.md)
 
-NiceCard Tavern (好人卡) is an independent Android roleplay chat app inspired by SillyTavern. The project aims to bring SillyTavern V2 character cards to your phone, with a short setup flow and local chat history.
+RoleCard Tavern is a local-first character chat app for Android and Apple silicon Macs, inspired by SillyTavern. Start a free chat or bring your own character card, model connection, and conversation history.
 
-**Status:** Planning. An installable APK is the first milestone.
+## Get the preview
 
-## First milestone
+- **Android 8.0 or later.** Install a signed APK from the [release page](https://github.com/Andy115951/rolecard-chat/releases) when a preview is available.
+- **Apple silicon Mac.** Look for the macOS DMG in the [preview build artifacts](https://github.com/Andy115951/rolecard-chat/actions/workflows/verify-previews.yml). Read the [installation notes](docs/PREVIEW-INSTALL.md) before installing.
 
-- Import a Character Card V2 file in PNG or JSON format, with its greetings and basic keyword-triggered lore.
-- Connect to an OpenAI-compatible chat endpoint with a user-provided API key.
-- Stream a reply, save the conversation locally, and reopen it after restarting the app.
+## Start chatting
 
-The planned Android stack is Kotlin, Jetpack Compose, and Room. The first distribution artifact is an Android test APK.
+1. Open **Model connection** and choose a provider. Enter your own API key or connect to a compatible local server.
+2. Select **New chat** to start right away, or import a [sample character card](app/src/test/resources/moonlit-archive.json).
+3. To continue an existing conversation, select **Import chat or backup** and choose a SillyTavern JSONL file or a compatible ZIP.
 
-## Repository and local data
+Chats stay on your device. When you send a message, the app sends the context for that request to the model service you chose. Chat backups omit model connections and credentials.
 
-This is a public repository. Source, documentation, and fictional test fixtures belong here. Keep real cards, chat history, backups, and private notes in an ignored `.local/` directory or outside the checkout. Keep credentials and Android signing material in local secret storage or a CI secret store. See [repository instructions](AGENTS.md).
+The [user guide](docs/USER-GUIDE.md) covers group chats, world books, reply versions, story branches, and backup and restore.
+
+## Build from source
+
+Use JDK 21 and Android SDK 36 for `./gradlew :app:assembleDebug`. On Apple silicon macOS, `./gradlew :desktop:runLocal` launches an isolated preview in the background. See the [development plan](docs/DEVELOPMENT.md) for testing and packaging and the [public preview checklist](docs/PUBLIC-PREVIEW-CHECKLIST.md) for release review.
+
+This is a public repository. Use fictional test data and keep real chats, credentials, and signing material out of Git. [Repository rules](AGENTS.md)

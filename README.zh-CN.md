@@ -1,19 +1,26 @@
-# 好人卡
+# 罗卡
 
 [English](README.md) | 简体中文
 
-好人卡（NiceCard Tavern）是一款受 SillyTavern 启发的独立 Android 角色聊天应用。计划让用户把 SillyTavern V2 角色卡带到手机上，快速开始对话，并在本机保存聊天记录。
+罗卡（RoleCard Tavern）是一款受 SillyTavern 启发的本地优先角色聊天应用，支持 Android 和 Apple 芯片 Mac。可以直接开始自由聊天，也可以导入自己的角色卡和聊天记录。
 
-**当前状态**为规划阶段。第一个里程碑是交付可安装的 APK。
+## 下载预览版
 
-## 第一个里程碑
+- **Android 8.0 或更新版本。** 签名预览 APK 可用时，可从[发布页](https://github.com/Andy115951/rolecard-chat/releases)下载安装。
+- **Apple 芯片 Mac。** 在[预览构建产物](https://github.com/Andy115951/rolecard-chat/actions/workflows/verify-previews.yml)中查找 macOS DMG，安装前请看[安装说明](docs/PREVIEW-INSTALL.zh-CN.md)。
 
-- 导入 PNG 或 JSON 格式的 V2 角色卡，支持开场白和按关键词触发的基础世界书。
-- 使用用户自备的 API Key 连接 OpenAI 兼容的聊天接口。
-- 流式接收回复，在本机保存会话，并在应用重启后继续聊天。
+## 开始聊天
 
-Android 端计划使用 Kotlin、Jetpack Compose 和 Room。首个分发产物是 Android 测试 APK。
+1. 打开「模型连接」，选择供应商并填写自己的 API Key，或连接兼容的本机服务。
+2. 点「开始聊天」即可开聊，也可以先导入一张[示例角色卡](app/src/test/resources/moonlit-archive.json)。
+3. 想继续以前的会话，点「导入聊天或备份」，选择 SillyTavern JSONL 文件或兼容的 ZIP。
 
-## 仓库与本机数据
+会话保存在本机。发消息时，应用会将本次请求的上下文发送到你选定的模型服务。会话备份不包含模型连接和凭据。
 
-本仓库公开，用于存放源码、文档和虚构测试数据。真实角色卡、聊天记录、备份和私人笔记请放在 Git 忽略的 `.local/` 目录或仓库之外。凭据和 Android 签名材料请放在本机密钥存储或 CI 的密钥管理中。详见[仓库说明](AGENTS.zh-CN.md)。
+群聊、世界书、回复版本、剧情分支和备份恢复的用法见[使用指南](docs/USER-GUIDE.zh-CN.md)。
+
+## 从源码构建
+
+使用 JDK 21 和 Android SDK 36，运行 `./gradlew :app:assembleDebug` 生成 Android APK。在 Apple 芯片 Mac 上运行 `./gradlew :desktop:runLocal`，可从后台启动独立预览。测试和打包步骤见[开发方案](docs/DEVELOPMENT.zh-CN.md)，公开前核对[预览发布清单](docs/PUBLIC-PREVIEW-CHECKLIST.zh-CN.md)。
+
+本仓库公开。请使用虚构测试资料，将真实聊天、凭据和签名材料留在 Git 之外。 [仓库说明](AGENTS.zh-CN.md)
