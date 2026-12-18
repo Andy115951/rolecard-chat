@@ -39,7 +39,9 @@ class LatestReplyActionsTest {
                 override fun onLayoutChange(semanticsOwner: SemanticsOwner, semanticsNodeId: Int) = Unit
             }
         }
-        val labels = LatestReplyActionsLabels("Continue reply", "Regenerate reply", "Previous", "Next", "Reply versions", "1 / 3")
+        val labels = LatestReplyActionsLabels(
+            "Extend this reply", "Regenerate reply", "Previous version", "Next version", "Reply versions", "1 / 3",
+        )
         val clicks = mutableListOf<String>()
         var enabled by mutableStateOf(true)
         var dark by mutableStateOf(false)
@@ -74,6 +76,9 @@ class LatestReplyActionsTest {
                 assertTrue(name, bounds.width >= 48 && bounds.height >= 48)
             }
             assertEquals(labels.position, button(labels.versions).config[SemanticsProperties.StateDescription])
+            val pagerBottom = listOf(labels.previous, labels.versions, labels.next).maxOf { button(it).boundsInRoot.bottom }
+            assertTrue(button(labels.continueReply).boundsInRoot.top >= pagerBottom)
+            assertTrue(button(labels.regenerate).boundsInRoot.top >= pagerBottom)
             assertTrue(SemanticsProperties.Disabled in button(labels.previous).config)
             tap(labels.previous)
             tap(labels.versions)

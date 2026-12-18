@@ -2672,7 +2672,7 @@ private fun ColumnScope.ChatPane(
         tr("Branch from here", "从这里分支"),
         tr("Regenerate in new branch", "新建分支并重新生成"),
         tr("Reply versions", "回复版本"),
-        tr("Continue reply", "继续写"),
+        tr("Extend this reply", "续写这条回复"),
         tr("Generate next reply", "生成下一条回复"),
         tr("Use as next speaker", "让此角色下次发言"),
         tr("Delete message", "删除消息"),
@@ -2989,10 +2989,10 @@ private fun ColumnScope.ChatPane(
             selected = selected,
             count = replies.size,
             labels = LatestReplyActionsLabels(
-                continueReply = tr("Continue reply", "继续写"),
+                continueReply = tr("Extend this reply", "续写这条回复"),
                 regenerate = tr("Regenerate reply", "重新生成回复"),
-                previous = tr("Previous", "上一个"),
-                next = tr("Next", "下一个"),
+                previous = tr("Previous version", "上一版本"),
+                next = tr("Next version", "下一版本"),
                 versions = tr("Reply versions", "回复版本"),
                 position = "${selected + 1} / ${replies.size}",
             ),
@@ -3020,7 +3020,7 @@ private fun ColumnScope.ChatPane(
     }
     if (replyContinuationStatus != null) ReplyContinuationBar(
         message = replyContinuationStatus,
-        continueLabel = tr("Continue reply", "继续写"),
+        continueLabel = tr("Extend this reply", "续写这条回复"),
         warning = replyContinuationStatus == interruptedReplySaved() || replyContinuationStatus == rateLimitError(replySaved = true),
         continueReply = if (interactive && canContinueReply) ({
             focus.clearFocus()
@@ -3234,7 +3234,7 @@ private fun ColumnScope.ChatPane(
             onClick = { focus.clearFocus(); tavern.send(if (canContinue) ReplyAction.Continue else ReplyAction.Next) },
             modifier = Modifier.heightIn(min = 48.dp),
         ) {
-            Text(if (canContinue) tr("Continue reply", "继续写") else tr("Generate next reply", "生成下一条回复"))
+            Text(if (canContinue) tr("Extend this reply", "续写这条回复") else tr("Generate next reply", "生成下一条回复"))
         }
     }
     val requestTooLarge = state.feedback == requestSizeError() || state.feedback == contextLengthError()
@@ -3728,7 +3728,7 @@ private fun ColumnScope.ChatPane(
                     ChatPreviewAction.Retry -> tr("Reply to last message", "回复上一条消息")
                     ChatPreviewAction.Next -> tr("Generate next reply", "生成下一条回复")
                     ChatPreviewAction.Regenerate -> tr("Regenerate reply", "重新生成回复")
-                    ChatPreviewAction.Continue -> tr("Continue reply", "继续写")
+                    ChatPreviewAction.Continue -> tr("Extend this reply", "续写这条回复")
                 }
             },
             role = { role ->
@@ -4181,8 +4181,8 @@ private fun ColumnScope.ChatPane(
                     title = if (managingReplyVersions) tr("Reply versions", "回复版本")
                     else tr("Choose a reply for the branch", "选择分支回复"),
                     current = tr("Current", "当前"),
-                    previous = tr("Previous", "上一个"),
-                    next = tr("Next", "下一个"),
+                    previous = tr("Previous version", "上一版本"),
+                    next = tr("Next version", "下一版本"),
                     position = { selected, count -> "$selected / $count" },
                     chooseVersion = tr("Choose a version to preview", "选择要预览的版本"),
                     compare = tr("Compare with current", "与当前版本对照"),
@@ -5697,7 +5697,7 @@ private fun worldInfoLabels() = WorldInfoLabels(
             action = {
                 when (it) {
                     ChatGeneration.Normal -> tr("Send", "发送")
-                    ChatGeneration.Continue -> tr("Continue reply", "继续写")
+                    ChatGeneration.Continue -> tr("Extend this reply", "续写这条回复")
                     ChatGeneration.Regenerate -> tr("Regenerate reply", "重新生成回复")
                 }
             },

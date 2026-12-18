@@ -789,7 +789,7 @@
     <string name="switch_model_and_retry">换模型重试</string>
     <string name="partial_reply_rate">服务限制了请求频率，已保存收到的回复。请稍后重试。</string>
     <string name="interrupted_reply_saved">连接中断，已保存部分回复。</string>
-    <string name="continue_reply">继续写</string>
+    <string name="continue_reply">续写这条回复</string>
     <string name="generate_next_reply">生成下一条回复</string>
     <string name="error_reply_size">续写太长，无法保存。原回复仍保留。</string>
     <string name="first_message_hint">发一条消息开始对话。</string>
@@ -1038,8 +1038,8 @@
     <string name="show_full_reply_version">查看完整回复</string>
     <string name="first_reply_difference">第一处文字差异</string>
     <string name="previewed_reply_version">预览版本</string>
-    <string name="previous_reply_short">上一个</string>
-    <string name="next_reply_short">下一个</string>
+    <string name="previous_reply_short">上一版本</string>
+    <string name="next_reply_short">下一版本</string>
     <string name="create_reply_branch">创建分支</string>
     <string name="story_branch_created">已创建剧情分支。</string>
     <string name="story_branch_jump_to_source">定位原会话消息</string>

@@ -17,7 +17,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -58,8 +57,9 @@ internal fun ReplyVersionPositionButton(
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    visibleLabel: String = position,
 ) {
-    FilledTonalButton(
+    TextButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.heightIn(min = 48.dp).semantics {
@@ -68,7 +68,7 @@ internal fun ReplyVersionPositionButton(
             liveRegion = LiveRegionMode.Polite
         },
     ) {
-        Text(position, Modifier.clearAndSetSemantics {})
+        Text(visibleLabel, Modifier.clearAndSetSemantics {})
     }
 }
 
@@ -88,17 +88,12 @@ private fun ReplyVersionPager(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        TextButton(
-            onClick = { switchReply(-1) },
-            enabled = enabled && selected > 0,
-            modifier = Modifier.heightIn(min = 48.dp),
-        ) { Text(previous) }
-        ReplyVersionPositionButton(position, versionsLabel, enabled, openVersions)
-        TextButton(
-            onClick = { switchReply(1) },
-            enabled = enabled && selected < count - 1,
-            modifier = Modifier.heightIn(min = 48.dp),
-        ) { Text(next) }
+        TavernIconButton(TavernSymbol.ChevronPrevious, previous, { switchReply(-1) }, enabled && selected > 0)
+        ReplyVersionPositionButton(
+            position, versionsLabel, enabled, openVersions,
+            visibleLabel = "$versionsLabel $position",
+        )
+        TavernIconButton(TavernSymbol.ChevronNext, next, { switchReply(1) }, enabled && selected < count - 1)
     }
 }
 
@@ -124,13 +119,7 @@ internal fun LatestReplyActions(
 ) {
     val canSwitch = count > 1 && selected in 0 until count
     if (!canSwitch && continueReply == null && regenerate == null) return
-    FlowRow(
-        Modifier.padding(start = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (continueReply != null) ReplyActionButton(TavernSymbol.Continue, labels.continueReply, enabled, continueReply)
-        if (regenerate != null) ReplyActionButton(TavernSymbol.Refresh, labels.regenerate, enabled, regenerate)
+    Column(Modifier.padding(start = 4.dp)) {
         if (canSwitch) ReplyVersionPager(
             selected, count, enabled,
             previous = labels.previous,
@@ -140,6 +129,15 @@ internal fun LatestReplyActions(
             openVersions = openVersions,
             switchReply = switchReply,
         )
+        if (continueReply != null || regenerate != null) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (continueReply != null) ReplyActionButton(TavernSymbol.Continue, labels.continueReply, enabled, continueReply)
+                if (regenerate != null) ReplyActionButton(TavernSymbol.Refresh, labels.regenerate, enabled, regenerate)
+            }
+        }
     }
 }
 

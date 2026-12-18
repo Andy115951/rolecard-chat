@@ -793,7 +793,7 @@
     <string name="switch_model_and_retry">Switch model and retry</string>
     <string name="partial_reply_rate">The service is limiting requests. Text saved. Try again later.</string>
     <string name="interrupted_reply_saved">Connection lost. Text saved.</string>
-    <string name="continue_reply">Continue reply</string>
+    <string name="continue_reply">Extend this reply</string>
     <string name="generate_next_reply">Generate next reply</string>
     <string name="error_reply_size">The continuation is too long to save. Your original reply is still here.</string>
     <string name="first_message_hint">Send a message to begin.</string>
@@ -1042,8 +1042,8 @@
     <string name="show_full_reply_version">Show full reply</string>
     <string name="first_reply_difference">First text difference</string>
     <string name="previewed_reply_version">Previewed</string>
-    <string name="previous_reply_short">Previous</string>
-    <string name="next_reply_short">Next</string>
+    <string name="previous_reply_short">Previous version</string>
+    <string name="next_reply_short">Next version</string>
     <string name="create_reply_branch">Create branch</string>
     <string name="story_branch_created">Story branch created.</string>
     <string name="story_branch_jump_to_source">Jump to source message</string>
