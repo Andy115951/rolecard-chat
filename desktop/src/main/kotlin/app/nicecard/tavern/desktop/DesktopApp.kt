@@ -1,8 +1,10 @@
 package app.nicecard.tavern.desktop
 
+import app.nicecard.tavern.ui.JumpToLatestButton
 import app.nicecard.tavern.ui.TavernIconButton
 import app.nicecard.tavern.ui.TavernSymbol
 import app.nicecard.tavern.ui.rememberCharacterPortrait
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -775,21 +777,31 @@ private fun TavernWindow(
             if (wide || showList || active == null) {
                 Column(
                     (if (wide) Modifier.width(280.dp) else Modifier.weight(1f).screenEntrance(Unit))
-                        .fillMaxSize().padding(horizontal = 18.dp, vertical = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             tr("RoleCard Tavern", "罗卡"),
                             modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif),
+                            style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Serif),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                        )
+                        NewChatActions(
+                            startLabel = tr("New chat", "开始聊天"),
+                            optionsLabel = tr("New chat options", "开聊选项"),
+                            enabled = interactive,
+                            start = startChat,
+                            actions = openingActions,
+                            compact = true,
                         )
                         ConversationOverflowMenu(
                             description = tr("More chat actions", "更多会话操作"),
                             enabled = interactive,
                             actions = listActions,
+                            actionModifier = Modifier.size(36.dp),
                         )
                     }
                     if (!wide) state.replyChat?.let { chat ->
@@ -803,18 +815,16 @@ private fun TavernWindow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        NewChatActions(
-                            startLabel = tr("New chat", "开始聊天"),
-                            optionsLabel = tr("New chat options", "开聊选项"),
-                            enabled = interactive,
-                            start = startChat,
-                            actions = openingActions,
-                            modifier = Modifier.weight(1f),
+                        Text(
+                            tr("Chats", "会话"),
+                            Modifier.weight(1f).padding(start = 8.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        FilledTonalButton(
+                        TextButton(
                             onClick = { characterLibraryOpen = true },
                             enabled = interactive,
-                            modifier = Modifier.heightIn(min = 48.dp),
+                            modifier = Modifier.heightIn(min = 36.dp),
                         ) { Text(tr("Characters", "角色库")) }
                         if (characterLibraryOpen) CharacterLibraryPicker(
                             labels = CharacterLibraryLabels(
@@ -1008,6 +1018,7 @@ private fun TavernWindow(
                             filterLabel = if (filters == 0) tr("Filters", "筛选") else tr("Filters ($filters)", "筛选（$filters）"),
                             selectedCount = filters,
                             showSearch = !archivedOnly || state.sessions.any { it.isArchived },
+                            compact = true,
                         ) {
                             ConversationSearchScopePicker(
                                 scope = searchScope,
@@ -1050,7 +1061,7 @@ private fun TavernWindow(
                     LazyColumn(
                         Modifier.weight(1f),
                         state = conversationList,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         if (results == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                         if (results?.isFailure == true) item {
@@ -1077,87 +1088,83 @@ private fun TavernWindow(
                         items(matching, key = { it.id }) { session ->
                             val messageMatch = messageMatches[session.id]
                             val title = sessionTitle(session)
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                            DesktopConversationRow(
+                                selected = session.id == active?.summary?.id,
+                                enabled = state.canSwitchChats,
+                                open = {
+                                    if (session.id == active?.summary?.id) showList = false
+                                    tavern.open(
+                                        session.id, messageMatch?.messageIndex, term.takeIf { messageMatch != null },
+                                        bookmarkedOnly = searchScope.bookmarkedOnly,
+                                    )
+                                },
+                                actions = { actionModifier ->
+                                    ConversationActionsMenu(
+                                        description = tr("Chat actions for $title", "${title}的会话操作"),
+                                        enabled = interactive,
+                                        label = { chatOptionLabel(it, session) },
+                                        onRename = { renameId = session.id },
+                                        groupLabel = groupLabels.move,
+                                        onMoveToGroup = { moveToGroupId = session.id },
+                                        onTogglePin = { tavern.setPinned(!session.isPinned, session) },
+                                        onToggleArchive = { tavern.setArchived(!session.isArchived, session) },
+                                        matchingMessages = messageMatch?.let {
+                                            val label = if (searchScope.bookmarkedOnly && term.isEmpty()) tr("Bookmarked messages", "已收藏的消息")
+                                            else tr("View matching messages", "查看匹配消息")
+                                            ConversationMenuAction(label) { matchesChatId = session.id }
+                                        },
+                                        actionModifier = actionModifier.size(36.dp),
+                                    )
+                                },
                             ) {
-                                FilledTonalButton(
-                                    onClick = {
-                                        if (session.id == active?.summary?.id) showList = false
-                                        tavern.open(
-                                            session.id, messageMatch?.messageIndex, term.takeIf { messageMatch != null },
-                                            bookmarkedOnly = searchScope.bookmarkedOnly,
-                                        )
-                                    },
-                                    enabled = state.canSwitchChats,
-                                    modifier = Modifier.weight(1f),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                ) {
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        CharacterAvatar(title, imageKey = session.id, size = 34.dp) {
-                                            tavern.readSessionPortrait(session.id)?.let(::decodeCardPortrait)
-                                        }
-                                        Column(Modifier.weight(1f)) {
-                                            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            if (session.id in state.draftChats) Text(
-                                                tr("Has draft", "有草稿"),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.primary,
-                                            )
-                                            if (!readingOnly && session.id in readingChats) Text(
-                                                tr("Reading position saved", "有阅读进度"),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.primary,
-                                            )
-                                            if (messageMatch != null) {
-                                                MessageSearchExcerpt(messageMatch, emptyExcerpt = tr("Picture message", "图片消息"))
-                                            } else if (readingOnly) {
-                                                val position = active?.takeIf { it.summary.id == session.id }?.validReadingPosition
-                                                ReadingPositionPreview(session.updatedAt, position?.messageKey, tr("Picture message", "图片消息")) {
-                                                    tavern.readingPositionExcerpt(session.id)
-                                                }
-                                            }
-                                            if (selectedGroup == null) session.chatGroup?.let { group ->
-                                                Text(
-                                                    groupLabels.entry(group),
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
-                                            val activity = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-                                                .format(session.updatedAt)
-                                            Text(
-                                                when {
-                                                    session.isArchived && !archivedOnly -> tr("Archived · $activity", "已归档 · $activity")
-                                                    session.isPinned -> tr("Pinned · $activity", "已置顶 · $activity")
-                                                    else -> activity
-                                                },
-                                                style = MaterialTheme.typography.bodySmall,
-                                            )
+                                CharacterAvatar(title, imageKey = session.id, size = 30.dp) {
+                                    tavern.readSessionPortrait(session.id)?.let(::decodeCardPortrait)
+                                }
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        title, style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (session.id in state.draftChats) Text(
+                                        tr("Has draft", "有草稿"),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    if (!readingOnly && session.id in readingChats) Text(
+                                        tr("Reading position saved", "有阅读进度"),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    if (messageMatch != null) {
+                                        MessageSearchExcerpt(messageMatch, emptyExcerpt = tr("Picture message", "图片消息"))
+                                    } else if (readingOnly) {
+                                        val position = active?.takeIf { it.summary.id == session.id }?.validReadingPosition
+                                        ReadingPositionPreview(session.updatedAt, position?.messageKey, tr("Picture message", "图片消息")) {
+                                            tavern.readingPositionExcerpt(session.id)
                                         }
                                     }
+                                    if (selectedGroup == null) session.chatGroup?.let { group ->
+                                        Text(
+                                            groupLabels.entry(group),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    val activity = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                                        .format(session.updatedAt)
+                                    Text(
+                                        when {
+                                            session.isArchived && !archivedOnly -> tr("Archived · $activity", "已归档 · $activity")
+                                            session.isPinned -> tr("Pinned · $activity", "已置顶 · $activity")
+                                            else -> activity
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
-                                ConversationActionsMenu(
-                                    description = tr("Chat actions for $title", "${title}的会话操作"),
-                                    enabled = interactive,
-                                    label = { chatOptionLabel(it, session) },
-                                    onRename = { renameId = session.id },
-                                    groupLabel = groupLabels.move,
-                                    onMoveToGroup = { moveToGroupId = session.id },
-                                    onTogglePin = { tavern.setPinned(!session.isPinned, session) },
-                                    onToggleArchive = { tavern.setArchived(!session.isArchived, session) },
-                                    matchingMessages = messageMatch?.let {
-                                        val label = if (searchScope.bookmarkedOnly && term.isEmpty()) tr("Bookmarked messages", "已收藏的消息")
-                                        else tr("View matching messages", "查看匹配消息")
-                                        ConversationMenuAction(label) { matchesChatId = session.id }
-                                    },
-                                )
                             }
                         }
                     }
@@ -1179,61 +1186,64 @@ private fun TavernWindow(
             }
             if (wide) VerticalDivider()
             if (wide || (!showList && active != null)) {
-                Column(
+                Box(
                     Modifier.weight(1f).fillMaxSize().screenEntrance(active?.summary?.id ?: Unit)
-                        .padding(horizontal = 24.dp, vertical = 16.dp),
+                        .padding(horizontal = 22.dp, vertical = if (compactChatHeight) 8.dp else 16.dp),
+                    contentAlignment = Alignment.TopCenter,
                 ) {
-                    if (active == null) {
-                        val resumeInPane: (@Composable () -> Unit)? = if (resumeChat == null) null else {
-                            { resume(Modifier.widthIn(max = 320.dp)) }
+                    Column(Modifier.widthIn(max = 800.dp).fillMaxSize()) {
+                        if (active == null) {
+                            val resumeInPane: (@Composable () -> Unit)? = if (resumeChat == null) null else {
+                                { resume(Modifier.widthIn(max = 320.dp)) }
+                            }
+                            EmptyChat(emptyHome, startChat, interactive, resumeInPane)
+                        } else {
+                            key(active.summary.id) {
+                                ChatPane(
+                                    tavern, state, active, copy,
+                                    replyText = replyText,
+                                    findShortcut = findShortcut,
+                                    back = if (wide) null else { { showList = true } },
+                                    compactHeight = compactChatHeight,
+                                    liveReplyContinuationStatus = replyContinuationStatus.takeUnless { state.configuring || libraryInputError },
+                                )
+                            }
                         }
-                        EmptyChat(emptyHome, startChat, interactive, resumeInPane)
-                    } else {
-                        key(active.summary.id) {
-                            ChatPane(
-                                tavern, state, active, copy,
-                                replyText = replyText,
-                                findShortcut = findShortcut,
-                                back = if (wide) null else { { showList = true } },
-                                compactHeight = compactChatHeight,
-                                liveReplyContinuationStatus = replyContinuationStatus.takeUnless { state.configuring || libraryInputError },
+                        if (!wide) LibraryRestoreStatus(state, tavern)
+                        if (state.exporting && !wide) FileProgressLabel(tr("Exporting…", "正在导出…"))
+                        if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        conversationFeedback?.takeUnless { state.configuring || libraryInputError }?.let {
+                            Text(
+                                it, Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                                style = MaterialTheme.typography.bodyMedium,
                             )
-                        }
-                    }
-                    if (!wide) LibraryRestoreStatus(state, tavern)
-                    if (state.exporting && !wide) FileProgressLabel(tr("Exporting…", "正在导出…"))
-                    if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    conversationFeedback?.takeUnless { state.configuring || libraryInputError }?.let {
-                        Text(
-                            it, Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        if (active != null && interactive) {
-                            val actions = chatPreviewActions(active.backup.turns, state.draft, state.draftImages)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (state.replyRetryAction?.previewAction in actions) TextButton(
-                                    onClick = tavern::retryFailedReply,
-                                    modifier = Modifier.heightIn(min = 48.dp),
-                                ) { Text(tr("Retry reply", "重试回复")) }
-                                val changeModel = it == quotaError() || it == quotaError(replySaved = true) || it == imageInputError()
-                                val streamUnsupported = it == streamUnsupportedError()
-                                val canSwitchModel = state.hasAlternativeReplyModel &&
-                                    (it == rateLimitError() || state.canRepairConnection && !changeModel && !streamUnsupported)
-                                if (canSwitchModel) TextButton(
-                                    onClick = tavern::changeModelForReply,
-                                    modifier = Modifier.heightIn(min = 48.dp),
-                                ) { Text(tr("Switch model and retry", "换模型重试")) }
-                                if (state.canRepairConnection) {
-                                    TextButton(
-                                        onClick = if (changeModel) tavern::changeModelForReply else tavern::repairChatConnection,
+                            if (active != null && interactive) {
+                                val actions = chatPreviewActions(active.backup.turns, state.draft, state.draftImages)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (state.replyRetryAction?.previewAction in actions) TextButton(
+                                        onClick = tavern::retryFailedReply,
                                         modifier = Modifier.heightIn(min = 48.dp),
-                                    ) {
-                                        Text(when {
-                                            streamUnsupported -> tr("Use complete replies", "改用整段回复")
-                                            it == modelUnavailableError() -> tr("Edit model ID", "修改模型 ID")
-                                            changeModel -> tr("Change model connection", "更换模型连接")
-                                            else -> tr("Fix model connection", "修复模型连接")
-                                        })
+                                    ) { Text(tr("Retry reply", "重试回复")) }
+                                    val changeModel = it == quotaError() || it == quotaError(replySaved = true) || it == imageInputError()
+                                    val streamUnsupported = it == streamUnsupportedError()
+                                    val canSwitchModel = state.hasAlternativeReplyModel &&
+                                        (it == rateLimitError() || state.canRepairConnection && !changeModel && !streamUnsupported)
+                                    if (canSwitchModel) TextButton(
+                                        onClick = tavern::changeModelForReply,
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                    ) { Text(tr("Switch model and retry", "换模型重试")) }
+                                    if (state.canRepairConnection) {
+                                        TextButton(
+                                            onClick = if (changeModel) tavern::changeModelForReply else tavern::repairChatConnection,
+                                            modifier = Modifier.heightIn(min = 48.dp),
+                                        ) {
+                                            Text(when {
+                                                streamUnsupported -> tr("Use complete replies", "改用整段回复")
+                                                it == modelUnavailableError() -> tr("Edit model ID", "修改模型 ID")
+                                                changeModel -> tr("Change model connection", "更换模型连接")
+                                                else -> tr("Fix model connection", "修复模型连接")
+                                            })
+                                        }
                                     }
                                 }
                             }
@@ -2841,7 +2851,6 @@ private fun ColumnScope.ChatPane(
     )
     ChatHistory(
         state = messageList,
-        showJumpToLatest = activeSearch.isEmpty(),
         latestReplyKey = turns.lastIndex.takeIf { turns.lastOrNull()?.role == "assistant" },
         newestUserMessageIndex = remember(turns) { turns.indexOfLast { it.role == "user" } },
         messageCount = turns.size,
@@ -2856,10 +2865,7 @@ private fun ColumnScope.ChatPane(
             }
         },
         saveReadingPosition = { tavern.rememberReadingPosition(active.summary.id, it) },
-        jumpLabel = if (generating) tr("View live reply", "查看实时回复") else tr("Jump to latest", "回到最新消息"),
-        beforeJumpToLatest = {
-            if (generating && rememberLookupOrigin() != null) browsingReadingLocations = true
-        },
+        jumpLabel = null,
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = if (compactHeight) 4.dp else 12.dp),
     ) {
@@ -3126,6 +3132,16 @@ private fun ColumnScope.ChatPane(
         },
         stop = speech::stop,
     )
+    if (activeSearch.isEmpty() && !browsingReadingLocations && messageList.canScrollBackward) {
+        JumpToLatestButton(
+            label = if (generating) tr("View live reply", "查看实时回复") else tr("Jump to latest", "回到最新消息"),
+            jump = {
+                if (generating && rememberLookupOrigin() != null) browsingReadingLocations = true
+                messageList.requestScrollToItem(0)
+            },
+            modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp),
+        )
+    }
     key(active.summary.id) {
         ChatComposer(
             state.draft,
@@ -3180,6 +3196,7 @@ private fun ColumnScope.ChatPane(
                 )
             },
             maxVisibleLines = if (compactHeight) 2 else 4,
+            outlinedCard = true,
             quickPhrasesLabel = tr("Quick phrases", "常用短语"),
             quickPhrases = { draft, close, insert ->
                 ConversationQuickPhrases(state, tavern, draft, close, insert)

@@ -1,10 +1,13 @@
 package app.nicecard.tavern.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Badge
-import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.Row
@@ -75,11 +78,12 @@ internal fun <Chat, Id : Any> chatToResume(
 internal fun ResumeChatShortcut(
     label: String, title: String, enabled: Boolean, open: () -> Unit, modifier: Modifier = Modifier,
 ) {
-    FilledTonalButton(
+    OutlinedButton(
         onClick = open,
         enabled = enabled,
         modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        shape = MaterialTheme.shapes.small,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
     ) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(label, style = MaterialTheme.typography.labelLarge)
@@ -97,14 +101,20 @@ internal fun ConversationSearchBar(
     filterLabel: String,
     selectedCount: Int,
     showSearch: Boolean = true,
+    compact: Boolean = false,
     filters: @Composable () -> Unit,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val style = MaterialTheme.typography.bodyMedium
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Surface(shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainerLow) {
-            Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        val fieldHeight = if (compact) 38.dp else 48.dp
+        Surface(
+            shape = if (compact) MaterialTheme.shapes.small else MaterialTheme.shapes.extraLarge,
+            color = if (compact) colors.surface else colors.surfaceContainerLow,
+            border = if (compact) BorderStroke(1.dp, colors.outlineVariant) else null,
+        ) {
+            Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (showSearch) {
                     TavernIcon(TavernSymbol.Search)
                     BasicTextField(
@@ -115,7 +125,7 @@ internal fun ConversationSearchBar(
                         singleLine = true,
                         cursorBrush = SolidColor(colors.primary),
                         decorationBox = { innerField ->
-                            Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
+                            Box(Modifier.heightIn(min = fieldHeight), contentAlignment = Alignment.CenterStart) {
                                 if (query.isEmpty()) Text(
                                     searchLabel, style = style, color = colors.onSurfaceVariant,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -124,14 +134,17 @@ internal fun ConversationSearchBar(
                             }
                         },
                     )
-                    if (query.isNotEmpty()) TavernIconButton(TavernSymbol.Close, clearLabel, { changeQuery("") })
+                    if (query.isNotEmpty()) IconButton(
+                        onClick = { changeQuery("") },
+                        modifier = Modifier.size(fieldHeight).semantics { contentDescription = clearLabel },
+                    ) { TavernIcon(TavernSymbol.Close) }
                 } else {
                     Text(filterLabel, Modifier.weight(1f), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                FilledTonalIconToggleButton(
+                IconToggleButton(
                     checked = expanded,
                     onCheckedChange = { expanded = it },
-                    modifier = Modifier.size(48.dp).semantics { contentDescription = filterLabel },
+                    modifier = Modifier.size(fieldHeight).semantics { contentDescription = filterLabel },
                 ) {
                     BadgedBox(badge = { if (selectedCount > 0) Badge { Text(selectedCount.toString()) } }) {
                         TavernIcon(TavernSymbol.Filter)

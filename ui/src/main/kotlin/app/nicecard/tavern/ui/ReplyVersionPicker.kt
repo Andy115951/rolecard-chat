@@ -145,7 +145,7 @@ internal fun LatestReplyActions(
 
 @Composable
 private fun ReplyActionButton(icon: TavernSymbol, label: String, enabled: Boolean, action: () -> Unit) {
-    FilledTonalButton(
+    TextButton(
         onClick = action,
         enabled = enabled,
         modifier = Modifier.heightIn(min = 48.dp),

@@ -1,5 +1,7 @@
 package app.nicecard.tavern.ui
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.error
@@ -133,6 +135,7 @@ fun ChatComposer(
     previewRequest: (() -> Unit)? = null,
     generateNextReplyLabel: String = "",
     generateNextReply: (() -> Unit)? = null,
+    outlinedCard: Boolean = false,
 ) {
     val enabled = !working && !committingMessage
     val sendActionsEnabled = enabled && !generating && actionsEnabled
@@ -240,8 +243,9 @@ fun ChatComposer(
             }
         }
         Surface(
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = if (outlinedCard) RoundedCornerShape(18.dp) else MaterialTheme.shapes.large,
+            color = if (outlinedCard) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerLow,
+            border = if (outlinedCard) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
         ) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),

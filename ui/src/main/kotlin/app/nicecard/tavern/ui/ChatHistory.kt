@@ -1,5 +1,9 @@
 package app.nicecard.tavern.ui
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -102,7 +105,7 @@ internal fun ChatHistory(
     messageCount: Int,
     recordReadingPosition: Boolean,
     saveReadingPosition: (ChatReadingPosition?) -> Unit,
-    jumpLabel: String,
+    jumpLabel: String?,
     verticalArrangement: Arrangement.Vertical,
     modifier: Modifier = Modifier,
     showJumpToLatest: Boolean = true,
@@ -225,18 +228,33 @@ internal fun ChatHistory(
                     content()
                 }
             }
-            if (readingLocationActions == null && showJumpToLatest && state.canScrollBackward) {
-                FilledTonalButton(
-                    onClick = {
-                        beforeJumpToLatest()
-                        state.requestScrollToItem(0)
-                    },
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp).heightIn(min = 48.dp),
-                ) {
-                    Text(jumpLabel)
-                }
-            }
         }
+        if (jumpLabel != null && readingLocationActions == null && showJumpToLatest && state.canScrollBackward) {
+            JumpToLatestButton(
+                label = jumpLabel,
+                jump = {
+                    beforeJumpToLatest()
+                    state.requestScrollToItem(0)
+                },
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun JumpToLatestButton(label: String, jump: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    OutlinedButton(
+        onClick = jump,
+        modifier = modifier.heightIn(min = 48.dp),
+        border = BorderStroke(1.dp, colors.outlineVariant),
+        colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface, contentColor = colors.onSurface),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+    ) {
+        TavernIcon(TavernSymbol.ArrowDown)
+        Spacer(Modifier.width(6.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium)
     }
 }
 
@@ -257,7 +275,7 @@ internal fun ReadingLocationBar(actions: ReadingLocationActions, modifier: Modif
                 Text(actions.keepHere.label)
             }
             actions.returnTo?.let { action ->
-                FilledTonalButton(
+                TextButton(
                     onClick = action.restore,
                     enabled = action.enabled,
                     modifier = Modifier.heightIn(min = 48.dp),
