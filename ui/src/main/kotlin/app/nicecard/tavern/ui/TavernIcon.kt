@@ -15,7 +15,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.dp
 
-internal enum class TavernSymbol { More, Filter, ArrowUp, Stop, Back, Search, Refresh, Continue, Close, Plus, ChevronDown, ArrowDown }
+internal enum class TavernSymbol { More, Filter, ArrowUp, Stop, Back, Search, Refresh, Continue, Close, Plus, ChevronDown, ChevronPrevious, ChevronNext, ArrowDown }
 
 @Composable
 internal fun TavernIcon(symbol: TavernSymbol) {
@@ -61,6 +61,14 @@ internal fun TavernIcon(symbol: TavernSymbol) {
             TavernSymbol.Plus -> {
                 line(5, 12, 19, 12)
                 line(12, 5, 12, 19)
+            }
+            TavernSymbol.ChevronPrevious, TavernSymbol.ChevronNext -> {
+                val isPrevious = symbol == TavernSymbol.ChevronPrevious
+                val pointsLeft = isPrevious != (layoutDirection == LayoutDirection.Rtl)
+                val tip = if (pointsLeft) 9 else 15
+                val edge = 24 - tip
+                line(edge, 6, tip, 12)
+                line(tip, 12, edge, 18)
             }
             TavernSymbol.ChevronDown -> {
                 line(6, 9, 12, 15)
