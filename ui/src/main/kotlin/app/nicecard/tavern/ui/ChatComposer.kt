@@ -1,9 +1,13 @@
 package app.nicecard.tavern.ui
 
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.error
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
@@ -11,12 +15,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -234,60 +239,66 @@ fun ChatComposer(
                 }
             }
         }
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
-            MessageInput(
-                value = displayedDraft,
-                onValueChange = { updated ->
-                    draftInput = updated
-                    if (updated.text != draft) changeDraft(updated.text)
-                },
-                label = fieldLabel,
-                lengthWarning = lengthWarning,
-                modifier = Modifier.weight(1f).then(inputModifier).focusRequester(draftFocus).onFocusChanged {
-                    inputFocused = it.hasFocus
-                    if (!inputFocused) handledShortcuts.clear()
-                },
-                maxLines = maxVisibleLines,
-                enabled = enabled,
-            )
-            SendOptions(
-                label = optionsLabel,
-                addWithoutReplyLabel = addWithoutReplyLabel,
-                enabled = enabled,
-                sendActionsEnabled = sendActionsEnabled,
-                expandDraftLabel = draftEditorLabels.expand,
-                expandDraft = { editingDraft = true },
-                previewRequestLabel = previewRequestLabel,
-                previewRequest = previewRequest,
-                generateNextReplyLabel = generateNextReplyLabel,
-                generateNextReply = generateNextReply,
-                addWithoutReply = addWithoutReply.takeIf { hasDraftToSend },
-                draftReplyLabel = draftReplyLabel,
-                draftReply = draftReply,
-                replyRoundLabel = replyRoundLabel,
-                replyRound = replyRound,
-                savedReplyRound = savedReplyRound,
-                image = image,
-                quickPhrasesLabel = quickPhrasesLabel,
-                quickPhrases = quickPhrases?.let {
-                    {
-                        val selection = displayedDraft.selection
-                        phraseSelection = intArrayOf(selection.start, selection.end)
-                    }
-                },
-                mentionLabel = mentions?.mentionLabel.orEmpty(),
-                mention = startMention?.let { { applyMention(it) } },
-            )
-            Button(
-                onClick = onAction,
-                enabled = generating || canSubmit,
-                modifier = Modifier.heightIn(min = 48.dp),
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(actionLabel)
+                SendOptions(
+                    label = optionsLabel,
+                    addWithoutReplyLabel = addWithoutReplyLabel,
+                    enabled = enabled,
+                    sendActionsEnabled = sendActionsEnabled,
+                    expandDraftLabel = draftEditorLabels.expand,
+                    expandDraft = { editingDraft = true },
+                    previewRequestLabel = previewRequestLabel,
+                    previewRequest = previewRequest,
+                    generateNextReplyLabel = generateNextReplyLabel,
+                    generateNextReply = generateNextReply,
+                    addWithoutReply = addWithoutReply.takeIf { hasDraftToSend },
+                    draftReplyLabel = draftReplyLabel,
+                    draftReply = draftReply,
+                    replyRoundLabel = replyRoundLabel,
+                    replyRound = replyRound,
+                    savedReplyRound = savedReplyRound,
+                    image = image,
+                    quickPhrasesLabel = quickPhrasesLabel,
+                    quickPhrases = quickPhrases?.let {
+                        {
+                            val selection = displayedDraft.selection
+                            phraseSelection = intArrayOf(selection.start, selection.end)
+                        }
+                    },
+                    mentionLabel = mentions?.mentionLabel.orEmpty(),
+                    mention = startMention?.let { { applyMention(it) } },
+                )
+                MessageInput(
+                    value = displayedDraft,
+                    onValueChange = { updated ->
+                        draftInput = updated
+                        if (updated.text != draft) changeDraft(updated.text)
+                    },
+                    label = fieldLabel,
+                    lengthWarning = lengthWarning,
+                    modifier = Modifier.weight(1f),
+                    maxLines = maxVisibleLines,
+                    enabled = enabled,
+                    inlineEditorModifier = inputModifier.focusRequester(draftFocus).onFocusChanged {
+                        inputFocused = it.hasFocus
+                        if (!inputFocused) handledShortcuts.clear()
+                    },
+                )
+                FilledIconButton(
+                    onClick = onAction,
+                    enabled = generating || canSubmit,
+                    modifier = Modifier.size(48.dp).semantics { contentDescription = actionLabel },
+                ) {
+                    TavernIcon(if (generating) TavernSymbol.Stop else TavernSymbol.ArrowUp)
+                }
             }
         }
     }
@@ -388,7 +399,7 @@ private fun SendOptions(
             enabled = enabled,
             modifier = Modifier.size(48.dp).semantics { contentDescription = label },
         ) {
-            Text("⋯", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.headlineSmall)
+            TavernIcon(TavernSymbol.More)
         }
         DropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false }) {
             @Composable
@@ -484,15 +495,43 @@ internal fun MessageInput(
     maxLength: Int = MAX_CHAT_DRAFT_LENGTH,
     singleLine: Boolean = false,
     trailingIcon: (@Composable () -> Unit)? = null,
+    inlineEditorModifier: Modifier? = null,
 ) {
     var rejected by remember(value.text) { mutableStateOf(false) }
     val tooLong = rejected || value.text.length > maxLength
+    val change: (TextFieldValue) -> Unit = { updated ->
+        rejected = updated.text.length > maxLength && updated.text.length >= value.text.length
+        if (!rejected) onValueChange(updated)
+    }
+    if (inlineEditorModifier != null) {
+        val colors = MaterialTheme.colorScheme
+        val style = MaterialTheme.typography.bodyLarge
+        Column(modifier) {
+            BasicTextField(
+                value = value,
+                onValueChange = change,
+                enabled = enabled,
+                maxLines = maxLines,
+                textStyle = style.copy(color = if (enabled) colors.onSurface else colors.onSurfaceVariant),
+                cursorBrush = SolidColor(colors.primary),
+                modifier = inlineEditorModifier.fillMaxWidth().semantics {
+                    contentDescription = label
+                    if (tooLong) error(lengthWarning)
+                },
+                decorationBox = { innerField ->
+                    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
+                        if (value.text.isEmpty()) Text(label, color = colors.onSurfaceVariant, style = style)
+                        innerField()
+                    }
+                },
+            )
+            if (tooLong) Text(lengthWarning, color = colors.error, style = MaterialTheme.typography.bodySmall)
+        }
+        return
+    }
     OutlinedTextField(
         value = value,
-        onValueChange = { updated ->
-            rejected = updated.text.length > maxLength && updated.text.length >= value.text.length
-            if (!rejected) onValueChange(updated)
-        },
+        onValueChange = change,
         modifier = modifier,
         label = { Text(label) },
         singleLine = singleLine,

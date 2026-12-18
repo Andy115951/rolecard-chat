@@ -1,11 +1,22 @@
 package app.nicecard.tavern.ui
 
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Badge
+import androidx.compose.material3.FilledTonalIconToggleButton
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -74,6 +85,61 @@ internal fun ResumeChatShortcut(
             Text(label, style = MaterialTheme.typography.labelLarge)
             Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
+    }
+}
+
+@Composable
+internal fun ConversationSearchBar(
+    query: String,
+    changeQuery: (String) -> Unit,
+    searchLabel: String,
+    clearLabel: String,
+    filterLabel: String,
+    selectedCount: Int,
+    showSearch: Boolean = true,
+    filters: @Composable () -> Unit,
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    val style = MaterialTheme.typography.bodyMedium
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Surface(shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainerLow) {
+            Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (showSearch) {
+                    TavernIcon(TavernSymbol.Search)
+                    BasicTextField(
+                        value = query,
+                        onValueChange = changeQuery,
+                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp).semantics { contentDescription = searchLabel },
+                        textStyle = style.copy(color = colors.onSurface),
+                        singleLine = true,
+                        cursorBrush = SolidColor(colors.primary),
+                        decorationBox = { innerField ->
+                            Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
+                                if (query.isEmpty()) Text(
+                                    searchLabel, style = style, color = colors.onSurfaceVariant,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
+                                innerField()
+                            }
+                        },
+                    )
+                    if (query.isNotEmpty()) TavernIconButton(TavernSymbol.Close, clearLabel, { changeQuery("") })
+                } else {
+                    Text(filterLabel, Modifier.weight(1f), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                FilledTonalIconToggleButton(
+                    checked = expanded,
+                    onCheckedChange = { expanded = it },
+                    modifier = Modifier.size(48.dp).semantics { contentDescription = filterLabel },
+                ) {
+                    BadgedBox(badge = { if (selectedCount > 0) Badge { Text(selectedCount.toString()) } }) {
+                        TavernIcon(TavernSymbol.Filter)
+                    }
+                }
+            }
+        }
+        if (expanded) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { filters() }
     }
 }
 

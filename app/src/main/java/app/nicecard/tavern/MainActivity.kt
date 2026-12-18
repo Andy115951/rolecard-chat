@@ -1,5 +1,9 @@
 package app.nicecard.tavern
 
+import androidx.compose.material3.FilledTonalButton
+import app.nicecard.tavern.ui.TavernIconButton
+import app.nicecard.tavern.ui.TavernSymbol
+import app.nicecard.tavern.ui.rememberCharacterPortrait
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipDescription
@@ -20,7 +24,6 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,8 +71,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -87,7 +88,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -142,6 +142,9 @@ import app.nicecard.tavern.ui.PausedReplyRoundLabels
 import app.nicecard.tavern.ui.SavedReplyRoundAction
 import app.nicecard.tavern.ui.ChatHeaderActions
 import app.nicecard.tavern.ui.ChatHeaderIdentity
+import app.nicecard.tavern.ui.ConversationSearchBar
+import app.nicecard.tavern.ui.TavernShapes
+import app.nicecard.tavern.ui.tavernColorScheme
 import app.nicecard.tavern.ui.ChatHeaderBranchPicker
 import app.nicecard.tavern.ui.ChatHistory
 import app.nicecard.tavern.ui.BackgroundReplyButton
@@ -287,7 +290,6 @@ import app.nicecard.tavern.ui.ChatGroupFilter
 import app.nicecard.tavern.ui.ChatGroupLabels
 import app.nicecard.tavern.ui.ChatGroupToolsDialog
 import app.nicecard.tavern.ui.MoveToChatGroupDialog
-import app.nicecard.tavern.ui.ConversationSearchField
 import app.nicecard.tavern.ui.ConversationSearchMatchesDialog
 import app.nicecard.tavern.ui.ConversationSearchScopePicker
 import app.nicecard.tavern.ui.ReadingPositionPreview
@@ -373,7 +375,7 @@ class MainActivity : ComponentActivity() {
                 replyText = { if (it.replyingHere) it.partial else "" },
             )
             val state by display.screen
-            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) NightPalette else DayPalette) {
+            MaterialTheme(colorScheme = tavernColorScheme(), shapes = TavernShapes) {
                 Surface(color = MaterialTheme.colorScheme.background) {
                     Column(
                         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),
@@ -478,40 +480,6 @@ class MainActivity : ComponentActivity() {
         const val PENDING_SHARED_MIME = "pending-shared-mime"
     }
 }
-
-private val DayPalette = lightColorScheme(
-    primary = Color(0xFF663C4E),
-    onPrimary = Color.White,
-    background = Color(0xFFFAF6EE),
-    onBackground = Color(0xFF291F20),
-    surface = Color(0xFFFFFCF8),
-    onSurface = Color(0xFF291F20),
-    surfaceVariant = Color(0xFFF1E3D7),
-    onSurfaceVariant = Color(0xFF55444A),
-    primaryContainer = Color(0xFFF1DDE4),
-    onPrimaryContainer = Color(0xFF422336),
-    outline = Color(0xFF806C71),
-    outlineVariant = Color(0xFFDACAC7),
-    errorContainer = Color(0xFFFFE5DE),
-    onErrorContainer = Color(0xFF611C22),
-)
-
-private val NightPalette = darkColorScheme(
-    primary = Color(0xFFF0BBCF),
-    onPrimary = Color(0xFF412335),
-    background = Color(0xFF241C20),
-    onBackground = Color(0xFFFBECE7),
-    surface = Color(0xFF30252A),
-    onSurface = Color(0xFFFBECE7),
-    surfaceVariant = Color(0xFF453540),
-    onSurfaceVariant = Color(0xFFE5CCD2),
-    primaryContainer = Color(0xFF543447),
-    onPrimaryContainer = Color(0xFFFCE0E9),
-    outline = Color(0xFFA98E98),
-    outlineVariant = Color(0xFF694F5A),
-    errorContainer = Color(0xFF5D242C),
-    onErrorContainer = Color(0xFFFFDCE2),
-)
 
 private val LocalBackupSubsetSaver = listSaver<LibraryExportSubset?, String>(
     save = { subset ->
@@ -1607,7 +1575,7 @@ private fun HomeScreen(
         )
     }
     val characters: @Composable () -> Unit = {
-        TextButton(
+        FilledTonalButton(
             onClick = { characterLibraryOpen = true },
             enabled = interactive,
             modifier = Modifier.heightIn(min = 48.dp),
@@ -1638,6 +1606,7 @@ private fun HomeScreen(
             settings = stringResource(R.string.model_settings),
             current = stringResource(R.string.active_connection),
             defaultLabel = stringResource(R.string.app_default_model),
+            shortSettings = stringResource(R.string.model_settings_short),
             searchLabels = savedModelSearchLabels(),
             enabled = interactive,
             connectionName = { connectionName(it) },
@@ -1657,10 +1626,12 @@ private fun HomeScreen(
             ) {
                 Text(
                     stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif),
+                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif),
                     modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                if (!stackHomeActions) modelPicker(Modifier.weight(1.2f, fill = false))
+                if (!stackHomeActions) modelPicker(Modifier.widthIn(max = 112.dp))
                 if (!emptyHome) moreActions()
             }
             if (stackHomeActions) modelPicker(Modifier)
@@ -1751,7 +1722,9 @@ private fun HomeScreen(
                 state = listState,
             ) {
                 if (compactHeight) item { actions(Modifier) }
-                if (!filtering && !archivedOnly && resumeChat != null && resumeChat.id != state.replyChat?.conversation?.id) {
+                if (!filtering && !archivedOnly && resumeChat != null &&
+                    resumeChat.id != matching.firstOrNull()?.id && resumeChat.id != state.replyChat?.conversation?.id
+                ) {
                     item(key = "resume-chat") {
                         ResumeChatShortcut(
                             stringResource(R.string.resume_recent_chat), conversationTitle(resumeChat), state.canSwitchChats,
@@ -1762,13 +1735,17 @@ private fun HomeScreen(
                 if (showPinnedTemplates) {
                     item(key = "pinned-opening-templates") { pinnedTemplates() }
                 }
-                item {
-                    ConversationSearchField(
-                        search, changeSearch, stringResource(R.string.search_chats), stringResource(R.string.clear_search),
-                    )
-                }
-                item {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item(key = "search-and-filters") {
+                    val filters = listOf(searchScope != ConversationSearchScope.All, selectedGroup != null, archivedOnly, draftsOnly, readingOnly).count { it }
+                    ConversationSearchBar(
+                        query = search,
+                        changeQuery = changeSearch,
+                        searchLabel = stringResource(R.string.search_chats),
+                        clearLabel = stringResource(R.string.clear_search),
+                        filterLabel = if (filters == 0) stringResource(R.string.conversation_filters)
+                            else stringResource(R.string.conversation_filters_active, filters),
+                        selectedCount = filters,
+                    ) {
                         ConversationSearchScopePicker(
                             scope = searchScope,
                             hasQuery = term.isNotEmpty(),
@@ -2557,9 +2534,7 @@ private fun ConversationHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        TextButton(onClick = tavern::home, enabled = state.canSwitchChats, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(stringResource(R.string.back))
-        }
+        TavernIconButton(TavernSymbol.Back, stringResource(R.string.back), tavern::home, state.canSwitchChats)
         if (!chat.conversation.isPlain) Avatar(assistant, tavern.cardFile(chat.conversation))
         ChatHeaderIdentity(
             title = title,
@@ -3066,6 +3041,8 @@ private fun ConversationScreen(
     val canFindMessages = chat.messages.isNotEmpty() && !state.working && !state.committingMessage
     RegisterChatFindShortcut(findShortcut, enabled = canFindMessages && !searching, open = ::openChatSearch)
     val assistant = chat.card?.name ?: stringResource(R.string.assistant)
+    val portraitFile = tavern.cardFile(chat.conversation)
+    val messagePortrait = rememberCharacterPortrait(portraitFile) { portraitFile?.let(::decodeCardPortrait) }
     val user = chat.conversation.userName.ifBlank { stringResource(R.string.you) }
     val searchTerm = if (searching) searchQuery else activeSearch
     val searchableMessages = if (searchTerm.isNotBlank()) remember(chat.messages, user, assistant) {
@@ -3324,6 +3301,8 @@ private fun ConversationScreen(
                         message.content,
                         own,
                         labels = messageLabels,
+                        showAvatar = !own && (chat.card != null || message.replyCharacterId != null),
+                        portrait = messagePortrait.takeIf { speaker == assistant && message.replyCharacterId == null },
                         chapterTitle = message.chapter?.title,
                         openChapter = message.chapter?.let { { openChapterDirectory(index, expandChapter = true) } },
                         editChapter = if (interactive) ({
@@ -5441,15 +5420,15 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            TextButton(onClick = tavern::dismissConnection, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.back))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TavernIconButton(TavernSymbol.Back, stringResource(R.string.back), tavern::dismissConnection)
+                Text(stringResource(R.string.choose_connection_provider),
+                    style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif))
             }
-            Text(
-                stringResource(R.string.choose_connection_provider),
-                style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Serif),
-            )
             Text(stringResource(R.string.choose_connection_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
             FirstConnectionProviders(
+                hostedLabel = stringResource(R.string.model_hosted_providers),
+                endpointLabel = stringResource(R.string.model_own_endpoint),
                 name = { stringResource(it.label()) },
                 choose = ::chooseProvider,
             )
@@ -5470,13 +5449,11 @@ private fun ConnectionScreen(state: TavernState, tavern: TavernViewModel) {
             Modifier.weight(1f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(if (showModelOptions) 16.dp else 12.dp),
         ) {
-            TextButton(onClick = backFromForm, enabled = !state.working, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.back))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TavernIconButton(TavernSymbol.Back, stringResource(R.string.back), backFromForm, !state.working)
+                Text(stringResource(if (forChat) R.string.chat_connection_settings else R.string.model_settings),
+                    style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif))
             }
-            Text(
-                stringResource(if (forChat) R.string.chat_connection_settings else R.string.model_settings),
-                style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Serif),
-            )
             Text(
                 stringResource(when {
                     state.pendingSend?.action == SendAction.Send -> R.string.connection_pending_draft

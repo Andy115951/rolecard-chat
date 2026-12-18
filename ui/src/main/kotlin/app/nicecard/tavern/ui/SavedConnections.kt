@@ -191,6 +191,7 @@ internal fun DefaultModelPicker(
     select: (ConnectionId) -> Unit,
     openSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    shortSettings: String = settings,
 ) {
     val active = profiles.active
     var open by rememberSaveable { mutableStateOf(false) }
@@ -202,7 +203,12 @@ internal fun DefaultModelPicker(
             contentPadding = PaddingValues(horizontal = 8.dp),
         ) {
             if (active == null) {
-                Text(settings, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    shortSettings,
+                    Modifier.clearAndSetSemantics { contentDescription = settings },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             } else {
                 Column(Modifier.weight(1f, fill = false).clearAndSetSemantics {
                     contentDescription = "$defaultLabel · ${active.model}"
@@ -211,9 +217,11 @@ internal fun DefaultModelPicker(
                         defaultLabel,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        active.model, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        active.model, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.labelMedium,
                     )
                 }
@@ -291,7 +299,7 @@ internal fun ChatHeaderIdentity(
         }
     } else {
         Column(modifier) {
-            chatTitle(Modifier, 2)
+            chatTitle(Modifier, 1)
             modelPicker(Modifier)
         }
     }

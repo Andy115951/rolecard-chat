@@ -1,5 +1,7 @@
 package app.nicecard.tavern.ui
 
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -11,8 +13,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -124,6 +128,8 @@ internal fun MessageBubble(
     translation: SavedMessageTranslation? = null,
     showOriginal: (() -> Unit)? = null,
     readingKey: Number? = null,
+    showAvatar: Boolean = false,
+    portrait: ImageBitmap? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val destination = remember(content) { mutableStateOf<String?>(null) }
@@ -148,14 +154,27 @@ internal fun MessageBubble(
             )
         }
         Surface(
-            modifier = Modifier.fillMaxWidth(if (own) 0.82f else 0.93f),
-            shape = MaterialTheme.shapes.large,
+            modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth(if (own) 0.88f else 0.96f),
+            shape = RoundedCornerShape(
+                topStart = 20.dp, topEnd = 20.dp,
+                bottomStart = if (own) 20.dp else 6.dp,
+                bottomEnd = if (own) 6.dp else 20.dp,
+            ),
             color = if (own) scheme.primaryContainer else scheme.surface,
             contentColor = if (own) scheme.onPrimaryContainer else scheme.onSurface,
-            border = if (searchResultLabel != null) BorderStroke(2.dp, scheme.primary) else null,
+            border = when {
+                searchResultLabel != null -> BorderStroke(2.dp, scheme.primary)
+                !own -> BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.6f))
+                else -> null
+            },
         ) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.padding(start = 14.dp, end = 10.dp, top = 2.dp, bottom = 12.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    modifier = Modifier.heightIn(min = 30.dp),
+                ) {
+                    if (showAvatar) CharacterAvatar(speaker, portrait, 24.dp)
                     Text(
                         speaker,
                         modifier = Modifier.weight(1f).then(
@@ -354,9 +373,9 @@ private fun MessageActions(
     Box {
         IconButton(
             onClick = { open = true },
-            modifier = Modifier.semantics { contentDescription = labels.actions },
+            modifier = Modifier.size(40.dp).semantics { contentDescription = labels.actions },
         ) {
-            Text("⋯", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.headlineSmall)
+            TavernIcon(TavernSymbol.More)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             if (speechAction != null) DropdownMenuItem(

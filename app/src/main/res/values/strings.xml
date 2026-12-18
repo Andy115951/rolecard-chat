@@ -636,6 +636,7 @@
     <string name="create_and_chat">Create and chat</string>
     <string name="error_character_create">Couldn’t save the character. Try again.</string>
     <string name="model_settings">Model connection</string>
+    <string name="model_settings_short">Models</string>
     <string name="chat_connection_settings">Model connection for this chat</string>
     <string name="change_model_connection">Change model connection</string>
     <string name="fix_model_connection">Fix model connection</string>
@@ -1323,4 +1324,8 @@
     <string name="connection_pending_reply">Your message is saved. You can retry the reply now or later.</string>
     <string name="connection_save_only">Save only</string>
     <string name="connection_key_cleared">Enter the API key for the new address.</string>
+    <string name="conversation_filters">Filters</string>
+    <string name="conversation_filters_active">Filters (%1$d)</string>
+    <string name="model_hosted_providers">Hosted providers</string>
+    <string name="model_own_endpoint">Your own endpoint</string>
 </resources>

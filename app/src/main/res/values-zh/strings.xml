@@ -633,6 +633,7 @@
     <string name="create_and_chat">创建并聊天</string>
     <string name="error_character_create">无法保存角色，请重试。</string>
     <string name="model_settings">模型连接</string>
+    <string name="model_settings_short">模型</string>
     <string name="chat_connection_settings">此会话的模型连接</string>
     <string name="change_model_connection">更换模型连接</string>
     <string name="fix_model_connection">修复模型连接</string>
@@ -1317,4 +1318,8 @@
     <string name="connection_pending_reply">你的消息已保存，可以现在或稍后重试回复。</string>
     <string name="connection_save_only">仅保存</string>
     <string name="connection_key_cleared">请填写新地址使用的 API Key。</string>
+    <string name="conversation_filters">筛选</string>
+    <string name="conversation_filters_active">筛选（%1$d）</string>
+    <string name="model_hosted_providers">在线供应商</string>
+    <string name="model_own_endpoint">自建服务</string>
 </resources>
