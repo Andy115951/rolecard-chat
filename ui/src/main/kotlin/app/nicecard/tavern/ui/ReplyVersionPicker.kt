@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,6 +42,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.nicecard.tavern.ReplyVersion
@@ -57,7 +59,7 @@ internal fun ReplyVersionPositionButton(
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    visibleLabel: String = position,
+    visibleLabel: String? = null,
 ) {
     TextButton(
         onClick = onClick,
@@ -68,7 +70,12 @@ internal fun ReplyVersionPositionButton(
             liveRegion = LiveRegionMode.Polite
         },
     ) {
-        Text(visibleLabel, Modifier.clearAndSetSemantics {})
+        Text(
+            visibleLabel ?: position,
+            Modifier.clearAndSetSemantics {},
+            style = if (visibleLabel == null) LocalTextStyle.current else MaterialTheme.typography.labelMedium,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -84,14 +91,15 @@ private fun ReplyVersionPager(
     openVersions: () -> Unit,
     switchReply: (Int) -> Unit,
 ) {
-    FlowRow(
+    Row(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         TavernIconButton(TavernSymbol.ChevronPrevious, previous, { switchReply(-1) }, enabled && selected > 0)
         ReplyVersionPositionButton(
             position, versionsLabel, enabled, openVersions,
-            visibleLabel = "$versionsLabel $position",
+            modifier = Modifier.weight(1f, fill = false),
+            visibleLabel = "$versionsLabel ${position.replace(' ', '\u00a0')}",
         )
         TavernIconButton(TavernSymbol.ChevronNext, next, { switchReply(1) }, enabled && selected < count - 1)
     }
@@ -132,6 +140,7 @@ internal fun LatestReplyActions(
         if (continueReply != null || regenerate != null) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 if (continueReply != null) ReplyActionButton(TavernSymbol.Continue, labels.continueReply, enabled, continueReply)

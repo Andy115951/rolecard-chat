@@ -228,16 +228,16 @@ internal fun ChatHistory(
                     content()
                 }
             }
-        }
-        if (jumpLabel != null && readingLocationActions == null && showJumpToLatest && state.canScrollBackward) {
-            JumpToLatestButton(
-                label = jumpLabel,
-                jump = {
-                    beforeJumpToLatest()
-                    state.requestScrollToItem(0)
-                },
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            )
+            if (jumpLabel != null && readingLocationActions == null && showJumpToLatest && state.canScrollBackward) {
+                JumpToLatestButton(
+                    label = jumpLabel,
+                    jump = {
+                        beforeJumpToLatest()
+                        state.requestScrollToItem(0)
+                    },
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp),
+                )
+            }
         }
     }
 }

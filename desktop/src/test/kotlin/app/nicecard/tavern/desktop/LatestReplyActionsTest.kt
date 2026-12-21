@@ -78,7 +78,7 @@ class LatestReplyActionsTest {
             assertEquals(labels.position, button(labels.versions).config[SemanticsProperties.StateDescription])
             val pagerBottom = listOf(labels.previous, labels.versions, labels.next).maxOf { button(it).boundsInRoot.bottom }
             assertTrue(button(labels.continueReply).boundsInRoot.top >= pagerBottom)
-            assertTrue(button(labels.regenerate).boundsInRoot.top >= pagerBottom)
+            assertTrue(button(labels.regenerate).boundsInRoot.top > button(labels.continueReply).boundsInRoot.bottom)
             assertTrue(SemanticsProperties.Disabled in button(labels.previous).config)
             tap(labels.previous)
             tap(labels.versions)
@@ -92,6 +92,7 @@ class LatestReplyActionsTest {
             scene.size = IntSize(640, 240)
             scene.render(surface.canvas.asComposeCanvas(), 16_000_000L)
             assertTrue(names.all { SemanticsProperties.Disabled in button(it).config })
+            assertEquals(button(labels.continueReply).boundsInRoot.top, button(labels.regenerate).boundsInRoot.top)
             tap(labels.versions)
             tap(labels.continueReply)
             assertEquals(4, clicks.size)
