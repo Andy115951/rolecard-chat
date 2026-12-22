@@ -905,7 +905,6 @@
     <string name="error_network">Couldn’t reach the service. Check your connection and API address.</string>
     <string name="error_reply">The service didn’t finish the reply.</string>
     <string name="retry_reply">Retry reply</string>
-    <string name="chat_options">More</string>
     <string name="chat_menu_conversation">Manage chat</string>
     <string name="chat_menu_characters">Characters and story</string>
     <string name="chat_menu_advanced">Model and prompts</string>

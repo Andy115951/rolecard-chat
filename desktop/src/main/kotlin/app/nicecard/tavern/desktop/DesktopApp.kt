@@ -2737,7 +2737,7 @@ private fun ColumnScope.ChatPane(
         }
         key(active.summary.id) {
             ChatHeaderActions(
-                title = tr("More", "更多"),
+                title = tr("Chat settings", "会话设置"),
                 findLabel = tr("Find in chat", "查找消息"),
                 conversationTitle = tr("Manage chat", "会话管理"),
                 charactersTitle = tr("Characters and story", "角色与剧情"),
