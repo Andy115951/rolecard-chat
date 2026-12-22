@@ -19,6 +19,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -262,9 +263,16 @@ internal fun ChatHeaderActions(
                 enabled = enabled || reading != null || branchReturn != null,
                 modifier = Modifier.size(48.dp).semantics { contentDescription = title },
             ) {
-                TavernIcon(TavernSymbol.More)
+                TavernIcon(TavernSymbol.Settings)
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                if (enabled) {
+                    OptionItem(ChatOption.WorldInfo)
+                    OptionItem(ChatOption.Memory)
+                    OptionItem(ChatOption.MyRole)
+                    OptionItem(ChatOption.Generation)
+                    HorizontalDivider()
+                }
                 branchReturn?.let { action ->
                     DropdownMenuItem(
                         text = { Text(action.title) },
@@ -366,9 +374,6 @@ internal fun ChatHeaderActions(
                         if (archived) OptionItem(ChatOption.Delete)
                     }
                     ChatOptionGroup.Characters -> {
-                        OptionItem(ChatOption.MyRole)
-                        OptionItem(ChatOption.WorldInfo)
-                        OptionItem(ChatOption.Memory)
                         if (!hasSpeakerShortcut) OptionItem(ChatOption.SelectReplyCharacter)
                         OptionItem(ChatOption.ManageSpeakers)
                         if (hasMessages) OptionItem(ChatOption.ContinueCharacter)
@@ -379,7 +384,6 @@ internal fun ChatHeaderActions(
                         }
                     }
                     ChatOptionGroup.Advanced -> {
-                        OptionItem(ChatOption.Generation)
                         OptionItem(ChatOption.RequestPreview, available = canPreviewRequest)
                         OptionItem(ChatOption.TokenUsage)
                         OptionItem(ChatOption.MessageContext, available = hasMessages)

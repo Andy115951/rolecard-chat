@@ -13,9 +13,11 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.dp
 
-internal enum class TavernSymbol { More, Filter, ArrowUp, Stop, Back, Search, Refresh, Continue, Close, Plus, ChevronDown, ChevronPrevious, ChevronNext, ArrowDown }
+internal enum class TavernSymbol { More, Settings, Filter, ArrowUp, Stop, Back, Search, Refresh, Continue, Close, Plus, ChevronDown, ChevronPrevious, ChevronNext, ArrowDown }
 
 @Composable
 internal fun TavernIcon(symbol: TavernSymbol) {
@@ -29,6 +31,15 @@ internal fun TavernIcon(symbol: TavernSymbol) {
         when (symbol) {
             TavernSymbol.More -> for (x in 5..19 step 7) {
                 drawCircle(color, 1.55f * unit, Offset(x * unit, 12 * unit))
+            }
+            TavernSymbol.Settings -> {
+                val center = Offset(12 * unit, 12 * unit)
+                val outline = Stroke(2 * unit)
+                drawCircle(color, 3 * unit, center, style = outline)
+                drawCircle(color, 7 * unit, center, style = outline)
+                for (angle in 0 until 360 step 45) {
+                    rotate(angle.toFloat(), center) { line(12, 2, 12, 5) }
+                }
             }
             TavernSymbol.Filter -> {
                 line(4, 6, 20, 6)

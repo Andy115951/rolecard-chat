@@ -2567,7 +2567,7 @@ private fun ConversationHeader(
         }
         key(chat.conversation.id) {
             ChatHeaderActions(
-                title = stringResource(R.string.chat_options),
+                title = stringResource(R.string.chat_settings),
                 findLabel = stringResource(R.string.find_in_chat),
                 conversationTitle = stringResource(R.string.chat_menu_conversation),
                 charactersTitle = stringResource(R.string.chat_menu_characters),

@@ -901,7 +901,6 @@
     <string name="error_network">无法连接服务，请检查网络和服务地址。</string>
     <string name="error_reply">回复未完整返回。</string>
     <string name="retry_reply">重试回复</string>
-    <string name="chat_options">更多</string>
     <string name="chat_menu_conversation">会话管理</string>
     <string name="chat_menu_characters">角色与剧情</string>
     <string name="chat_menu_advanced">模型与提示词</string>
