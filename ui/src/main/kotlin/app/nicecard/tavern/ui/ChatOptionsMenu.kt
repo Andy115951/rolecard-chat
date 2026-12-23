@@ -2,10 +2,12 @@ package app.nicecard.tavern.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -22,6 +24,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import app.nicecard.tavern.SillyTavernExportOptions
 import androidx.compose.ui.semantics.Role
@@ -199,6 +203,41 @@ internal fun ExportCheckbox(label: String, checked: Boolean, onChange: (Boolean)
     }
 }
 
+internal typealias ChatSettingsSheet = @Composable (
+    title: String,
+    back: (() -> Unit)?,
+    dismiss: () -> Unit,
+    content: @Composable (dismissThen: (() -> Unit) -> Unit) -> Unit,
+) -> Unit
+
+private val chatSettingsShortcuts = listOf(ChatOption.WorldInfo, ChatOption.Memory, ChatOption.MyRole, ChatOption.Generation)
+
+@Composable
+private fun ChatSettingsShortcuts(label: @Composable (ChatOption) -> String, select: (ChatOption) -> Unit) {
+    BoxWithConstraints {
+        val columns = if (maxWidth >= 280.dp && LocalDensity.current.fontScale <= 1.3f) 2 else 1
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (options in chatSettingsShortcuts.chunked(columns)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (option in options) {
+                        Surface(
+                            onClick = { select(option) },
+                            modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ) {
+                            Box(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
+                                Text(label(option), style = MaterialTheme.typography.titleSmall)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun ChatHeaderActions(
     title: String,
@@ -230,8 +269,9 @@ internal fun ChatHeaderActions(
     find: () -> Unit,
     label: @Composable (ChatOption) -> String,
     onSelect: (ChatOption, SillyTavernExportOptions, Boolean) -> Unit,
+    settingsSheet: ChatSettingsSheet? = null,
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
     var group by rememberSaveable { mutableStateOf<ChatOptionGroup?>(null) }
     var pendingExport by rememberSaveable { mutableStateOf<ChatOption?>(null) }
     val focus = LocalFocusManager.current
@@ -244,34 +284,137 @@ internal fun ChatHeaderActions(
         ChatOptionGroup.Files -> filesTitle
     }
 
-    fun openGroup(next: ChatOptionGroup) {
+    fun dismissSettings() {
         expanded = false
+        group = null
+    }
+
+    fun openGroup(next: ChatOptionGroup) {
+        if (settingsSheet == null) expanded = false
         focus.clearFocus()
         group = next
     }
 
+    fun selectOption(option: ChatOption) {
+        dismissSettings()
+        val offersTavernOptions = (hasMemory || hasAuthorNote || hasPromptOverrides) &&
+            (option == ChatOption.ExportSillyTavern || option == ChatOption.ExportSillyTavernGroup)
+        val offersDraft = option == ChatOption.ExportBackup && includeDraftLabel != null
+        if (offersDraft || offersTavernOptions) {
+            focus.clearFocus()
+            pendingExport = option
+        } else {
+            onSelect(option, SillyTavernExportOptions(), false)
+        }
+    }
+
     @Composable
-    fun OptionItem(option: ChatOption, available: Boolean = true) {
+    fun OptionItem(option: ChatOption, available: Boolean = true, choose: (ChatOption) -> Unit) {
         DropdownMenuItem(
             text = {
                 Text(label(option), color = if (option == ChatOption.Delete) MaterialTheme.colorScheme.error else Color.Unspecified)
             },
             enabled = enabled && available,
             modifier = Modifier.heightIn(min = 48.dp),
+            onClick = { choose(option) },
+        )
+    }
+
+    @Composable
+    fun MainItems(inSheet: Boolean, dismissThen: (() -> Unit) -> Unit) {
+        val choose: (ChatOption) -> Unit = { option -> dismissThen { selectOption(option) } }
+        if (enabled) {
+            if (inSheet) ChatSettingsShortcuts(label, choose) else {
+                for (option in chatSettingsShortcuts) OptionItem(option, choose = choose)
+            }
+            HorizontalDivider(Modifier.padding(top = if (inSheet) 8.dp else 0.dp))
+        }
+        branchReturn?.let { action ->
+            DropdownMenuItem(
+                text = { Text(action.title) },
+                modifier = Modifier.heightIn(min = 48.dp),
+                onClick = {
+                    dismissThen {
+                        dismissSettings()
+                        action.select()
+                    }
+                },
+            )
+        }
+        if (reading != null) DropdownMenuItem(
+            text = { Text(reading.title) },
+            modifier = Modifier.heightIn(min = 48.dp),
             onClick = {
-                expanded = false
-                group = null
-                val offersTavernOptions = (hasMemory || hasAuthorNote || hasPromptOverrides) &&
-                    (option == ChatOption.ExportSillyTavern || option == ChatOption.ExportSillyTavernGroup)
-                val offersDraft = option == ChatOption.ExportBackup && includeDraftLabel != null
-                if (offersDraft || offersTavernOptions) {
+                dismissThen {
+                    dismissSettings()
                     focus.clearFocus()
-                    pendingExport = option
-                } else {
-                    onSelect(option, SillyTavernExportOptions(), false)
+                    reading.open()
                 }
             },
         )
+        if (enabled) {
+            if (hasMessages) {
+                OptionItem(ChatOption.BookmarkedMessages, choose = choose)
+                OptionItem(ChatOption.Chapters, choose = choose)
+            }
+            for (section in ChatOptionGroup.entries) {
+                DropdownMenuItem(
+                    text = { Text(groupTitle(section)) },
+                    trailingIcon = if (inSheet) ({ TavernIcon(TavernSymbol.ChevronNext) }) else null,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    onClick = { openGroup(section) },
+                )
+            }
+        }
+    }
+
+    @Composable
+    fun GroupItems(activeGroup: ChatOptionGroup, choose: (ChatOption) -> Unit) {
+        @Composable
+        fun Item(option: ChatOption, available: Boolean = true) = OptionItem(option, available, choose)
+
+        when (activeGroup) {
+            ChatOptionGroup.Conversation -> {
+                Item(ChatOption.Rename)
+                Item(ChatOption.TogglePin)
+                if (hasBranches) Item(ChatOption.StoryBranches)
+                Item(ChatOption.StartFresh)
+                if (hasCharacter) Item(ChatOption.NewCharacterChat)
+                Item(ChatOption.SaveOpeningTemplate)
+                if (hasMessages) Item(ChatOption.DeleteMessages)
+                Item(ChatOption.ToggleArchive)
+                if (archived) Item(ChatOption.Delete)
+            }
+            ChatOptionGroup.Characters -> {
+                if (!hasSpeakerShortcut) Item(ChatOption.SelectReplyCharacter)
+                Item(ChatOption.ManageSpeakers)
+                if (hasMessages) Item(ChatOption.ContinueCharacter)
+                if (hasCharacter) {
+                    Item(ChatOption.CardDetails)
+                    Item(ChatOption.EditCharacter)
+                    Item(ChatOption.SaveCharacter)
+                }
+            }
+            ChatOptionGroup.Advanced -> {
+                Item(ChatOption.RequestPreview, available = canPreviewRequest)
+                Item(ChatOption.TokenUsage)
+                Item(ChatOption.MessageContext, available = hasMessages)
+                Item(ChatOption.ReplyInstructions)
+                Item(ChatOption.PromptOverrides)
+                Item(ChatOption.AuthorNote)
+            }
+            ChatOptionGroup.Files -> {
+                Item(ChatOption.ExportBackup)
+                Item(ChatOption.ExportMarkdown, available = hasMessages)
+                Item(ChatOption.ExportHtml, available = hasMessages)
+                Item(ChatOption.ExportSillyTavern, available = hasMessages)
+                if (hasNamedSpeakers) Item(ChatOption.ExportSillyTavernGroup)
+                if (hasCharacter) {
+                    Item(ChatOption.ExportCard)
+                    Item(ChatOption.ImportSillyTavern)
+                }
+            }
+        }
     }
 
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -279,54 +422,32 @@ internal fun ChatHeaderActions(
             TavernIconButton(TavernSymbol.Search, findLabel, find, canFindMessages)
         }
         Box {
-            IconButton(
-                onClick = { expanded = true },
+            TavernIconButton(
+                symbol = TavernSymbol.Settings,
+                label = title,
                 enabled = enabled || reading != null || branchReturn != null,
-                modifier = Modifier.size(48.dp).semantics { contentDescription = title },
-            ) {
-                TavernIcon(TavernSymbol.Settings)
-            }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                if (enabled) {
-                    OptionItem(ChatOption.WorldInfo)
-                    OptionItem(ChatOption.Memory)
-                    OptionItem(ChatOption.MyRole)
-                    OptionItem(ChatOption.Generation)
-                    HorizontalDivider()
-                }
-                branchReturn?.let { action ->
-                    DropdownMenuItem(
-                        text = { Text(action.title) },
-                        modifier = Modifier.heightIn(min = 48.dp),
-                        onClick = {
-                            expanded = false
-                            action.select()
-                        },
-                    )
-                }
-                if (reading != null) DropdownMenuItem(
-                    text = { Text(reading.title) },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    onClick = {
-                        expanded = false
-                        focus.clearFocus()
-                        reading.open()
-                    },
-                )
-                if (enabled) {
-                    if (hasMessages) {
-                        OptionItem(ChatOption.BookmarkedMessages)
-                        OptionItem(ChatOption.Chapters)
-                    }
-                    for (section in ChatOptionGroup.entries) {
-                        DropdownMenuItem(
-                            text = { Text(groupTitle(section)) },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                            onClick = { openGroup(section) },
-                        )
-                    }
+                onClick = {
+                    if (settingsSheet != null) focus.clearFocus()
+                    expanded = true
+                },
+            )
+            if (settingsSheet == null) {
+                DropdownMenu(expanded = expanded, onDismissRequest = ::dismissSettings) {
+                    MainItems(inSheet = false, dismissThen = { it() })
                 }
             }
+        }
+    }
+
+    val activeGroup = group
+    if (settingsSheet != null && expanded) {
+        settingsSheet(
+            activeGroup?.let(::groupTitle) ?: title,
+            if (activeGroup == null) null else ({ group = null }),
+            ::dismissSettings,
+        ) { dismissThen ->
+            if (activeGroup == null) MainItems(inSheet = true, dismissThen = dismissThen)
+            else GroupItems(activeGroup) { option -> dismissThen { selectOption(option) } }
         }
     }
 
@@ -374,60 +495,19 @@ internal fun ChatHeaderActions(
         )
     }
 
-    val activeGroup = group ?: return
+    if (settingsSheet != null || activeGroup == null) return
     AlertDialog(
-        onDismissRequest = { group = null },
+        onDismissRequest = ::dismissSettings,
         modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f).dialogEntrance(),
         properties = DialogProperties(usePlatformDefaultWidth = false),
         title = { Text(groupTitle(activeGroup)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                when (activeGroup) {
-                    ChatOptionGroup.Conversation -> {
-                        OptionItem(ChatOption.Rename)
-                        OptionItem(ChatOption.TogglePin)
-                        if (hasBranches) OptionItem(ChatOption.StoryBranches)
-                        OptionItem(ChatOption.StartFresh)
-                        if (hasCharacter) OptionItem(ChatOption.NewCharacterChat)
-                        OptionItem(ChatOption.SaveOpeningTemplate)
-                        if (hasMessages) OptionItem(ChatOption.DeleteMessages)
-                        OptionItem(ChatOption.ToggleArchive)
-                        if (archived) OptionItem(ChatOption.Delete)
-                    }
-                    ChatOptionGroup.Characters -> {
-                        if (!hasSpeakerShortcut) OptionItem(ChatOption.SelectReplyCharacter)
-                        OptionItem(ChatOption.ManageSpeakers)
-                        if (hasMessages) OptionItem(ChatOption.ContinueCharacter)
-                        if (hasCharacter) {
-                            OptionItem(ChatOption.CardDetails)
-                            OptionItem(ChatOption.EditCharacter)
-                            OptionItem(ChatOption.SaveCharacter)
-                        }
-                    }
-                    ChatOptionGroup.Advanced -> {
-                        OptionItem(ChatOption.RequestPreview, available = canPreviewRequest)
-                        OptionItem(ChatOption.TokenUsage)
-                        OptionItem(ChatOption.MessageContext, available = hasMessages)
-                        OptionItem(ChatOption.ReplyInstructions)
-                        OptionItem(ChatOption.PromptOverrides)
-                        OptionItem(ChatOption.AuthorNote)
-                    }
-                    ChatOptionGroup.Files -> {
-                        OptionItem(ChatOption.ExportBackup)
-                        OptionItem(ChatOption.ExportMarkdown, available = hasMessages)
-                        OptionItem(ChatOption.ExportHtml, available = hasMessages)
-                        OptionItem(ChatOption.ExportSillyTavern, available = hasMessages)
-                        if (hasNamedSpeakers) OptionItem(ChatOption.ExportSillyTavernGroup)
-                        if (hasCharacter) {
-                            OptionItem(ChatOption.ExportCard)
-                            OptionItem(ChatOption.ImportSillyTavern)
-                        }
-                    }
-                }
+                GroupItems(activeGroup, ::selectOption)
             }
         },
         confirmButton = {
-            TextButton(onClick = { group = null }, modifier = Modifier.heightIn(min = 48.dp)) { Text(close) }
+            TextButton(onClick = ::dismissSettings, modifier = Modifier.heightIn(min = 48.dp)) { Text(close) }
         },
     )
 }
