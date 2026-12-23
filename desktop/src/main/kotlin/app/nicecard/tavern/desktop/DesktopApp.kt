@@ -185,6 +185,7 @@ import app.nicecard.tavern.ui.PausedReplyRoundLabels
 import app.nicecard.tavern.ui.SavedReplyRoundAction
 import app.nicecard.tavern.replyRoundOptions
 import app.nicecard.tavern.ui.ChatHeaderActions
+import app.nicecard.tavern.ui.ChatImportShortcut
 import app.nicecard.tavern.ui.ChatHeaderIdentity
 import app.nicecard.tavern.ui.ConversationSearchBar
 import app.nicecard.tavern.ui.TavernShapes
@@ -721,9 +722,9 @@ private fun TavernWindow(
             tavern.importCard(it)
         }
     }
-    val importHistory = ConversationMenuAction(tr("Import chat or backup", "导入聊天或备份")) {
+    val importHistory: () -> Unit = {
         val files = choosePaths(
-            tr("Import chat or backup", "导入聊天或备份"),
+            tr("Import chats", "导入聊天"),
             FileNameExtensionFilter(tr("Chat files (ZIP, JSONL)", "聊天文件（ZIP、JSONL）"), "zip", "jsonl"),
             multiple = true,
         )
@@ -748,7 +749,6 @@ private fun TavernWindow(
         }
     }
     val listActions = buildList {
-        if (!emptyHome) add(importHistory)
         if (recentMigratedChats.isNotEmpty()) add(ConversationMenuAction(recentMigratedChatsTitle) { recentMigratedChatsOpen = true })
         add(ConversationMenuAction(tr("Saved world books", "已保存的世界书")) { savedWorldBooksOpen = true })
         if (!emptyHome || hasLibraryItems) {
@@ -985,6 +985,19 @@ private fun TavernWindow(
                             close = { characterLibraryOpen = false },
                         )
                     }
+                    if (emptyHome) {
+                        OutlinedButton(
+                            onClick = importCard.select,
+                            enabled = interactive,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) { Text(importCard.title) }
+                    }
+                    ChatImportShortcut(
+                        label = tr("Import chats", "导入聊天"),
+                        supportedSources = tr("Chatbox, SillyTavern, RoleCard backups", "Chatbox、SillyTavern、罗卡备份"),
+                        enabled = interactive,
+                        open = importHistory,
+                    )
                     if (!wide && resumeChat != null &&
                         resumeChat.id != matching.firstOrNull()?.id && resumeChat.id != state.replyChat?.summary?.id
                     ) resume(Modifier)
@@ -994,18 +1007,6 @@ private fun TavernWindow(
                         enabled = interactive && templateShortcut == null,
                         select = { templateShortcut = it },
                     )
-                    if (emptyHome) {
-                        OutlinedButton(
-                            onClick = importCard.select,
-                            enabled = interactive,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        ) { Text(importCard.title) }
-                        TextButton(
-                            onClick = importHistory.select,
-                            enabled = interactive,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        ) { Text(importHistory.title) }
-                    }
                     LibraryRestoreStatus(state, tavern)
                     if (state.exporting) FileProgressLabel(tr("Exporting…", "正在导出…"))
                     if (!wide && state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -2729,6 +2730,7 @@ private fun ColumnScope.ChatPane(
                     enabled = interactive,
                     connectionName = { connectionName(it) },
                     select = tavern::selectChatModel,
+                    selectDefault = tavern::selectDefaultModel,
                     openSettings = tavern::configure,
                     openChatSettings = tavern::configureForChat,
                     modifier = pickerModifier,
@@ -2740,7 +2742,7 @@ private fun ColumnScope.ChatPane(
                 title = tr("Chat settings", "会话设置"),
                 findLabel = tr("Find in chat", "查找消息"),
                 conversationTitle = tr("Manage chat", "会话管理"),
-                charactersTitle = tr("Characters and story", "角色与剧情"),
+                charactersTitle = tr("Characters and speakers", "角色与发言"),
                 advancedTitle = tr("Model and prompts", "模型与提示词"),
                 filesTitle = tr("Import and export", "导入与导出"),
                 close = tr("Close", "关闭"),
@@ -5189,6 +5191,13 @@ private fun messageLengthWarning() = tr(
 
 private fun chatModelLabels() = ChatModelLabels(
     settings = tr("Model connection", "模型连接"),
+    shortSettings = tr("Model", "模型"),
+    onlyThisChat = tr("Only for this chat", "仅用于本会话"),
+    setDefault = tr("Set as default model", "设为默认模型"),
+    defaultScope = tr(
+        "Applies to new chats and chats that follow the default.",
+        "新会话和跟随默认模型的会话都会使用所选模型。",
+    ),
     settingsForChat = tr("Model connection for this chat", "此会话的模型连接"),
     followDefault = tr("Use default model", "跟随默认模型"),
     current = tr("Current", "当前使用"),
