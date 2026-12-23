@@ -2603,6 +2603,7 @@ private fun ConversationHeader(
                 archived = chat.conversation.isArchived,
                 label = { option -> stringResource(chatOptionLabel(option, chat.conversation)) },
                 onSelect = onSelect,
+                settingsSheet = { title, back, dismiss, content -> ChatSettingsBottomSheet(title, back, dismiss, content) },
             )
         }
     }
