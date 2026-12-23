@@ -2,6 +2,7 @@ package app.nicecard.tavern.ui
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.error
@@ -137,6 +138,7 @@ fun ChatComposer(
     generateNextReply: (() -> Unit)? = null,
     outlinedCard: Boolean = false,
 ) {
+    val mobile = LocalMobileSheet.current != null
     val enabled = !working && !committingMessage
     val sendActionsEnabled = enabled && !generating && actionsEnabled
     var editingDraft by rememberSaveable { mutableStateOf(false) }
@@ -245,10 +247,12 @@ fun ChatComposer(
         Surface(
             shape = if (outlinedCard) RoundedCornerShape(18.dp) else MaterialTheme.shapes.large,
             color = if (outlinedCard) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerLow,
-            border = if (outlinedCard) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+            border = if (outlinedCard) BorderStroke(
+                1.dp, if (mobile) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant,
+            ) else null,
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
+                Modifier.fillMaxWidth().padding(horizontal = if (mobile) 4.dp else 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -296,12 +300,25 @@ fun ChatComposer(
                         if (!inputFocused) handledShortcuts.clear()
                     },
                 )
-                FilledIconButton(
+                val sendIcon = if (generating) TavernSymbol.Stop else TavernSymbol.ArrowUp
+                val sendModifier = Modifier.size(48.dp).semantics { contentDescription = actionLabel }
+                if (mobile) {
+                    val colors = MaterialTheme.colorScheme
+                    IconButton(onClick = onAction, enabled = generating || canSubmit, modifier = sendModifier) {
+                        Surface(
+                            Modifier.size(38.dp), shape = CircleShape,
+                            color = if (generating || canSubmit) colors.primary else colors.outline,
+                            contentColor = colors.onPrimary,
+                        ) {
+                            Box(contentAlignment = Alignment.Center) { TavernIcon(sendIcon, 20.dp) }
+                        }
+                    }
+                } else FilledIconButton(
                     onClick = onAction,
                     enabled = generating || canSubmit,
-                    modifier = Modifier.size(48.dp).semantics { contentDescription = actionLabel },
+                    modifier = sendModifier,
                 ) {
-                    TavernIcon(if (generating) TavernSymbol.Stop else TavernSymbol.ArrowUp)
+                    TavernIcon(sendIcon)
                 }
             }
         }
@@ -403,7 +420,7 @@ private fun SendOptions(
             enabled = enabled,
             modifier = Modifier.size(48.dp).semantics { contentDescription = label },
         ) {
-            TavernIcon(TavernSymbol.More)
+            TavernIcon(if (LocalMobileSheet.current != null) TavernSymbol.Plus else TavernSymbol.More)
         }
         DropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false }) {
             @Composable
@@ -523,7 +540,7 @@ internal fun MessageInput(
                     if (tooLong) error(lengthWarning)
                 },
                 decorationBox = { innerField ->
-                    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
+                    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = if (LocalMobileSheet.current != null) 8.dp else 12.dp), contentAlignment = Alignment.CenterStart) {
                         if (value.text.isEmpty()) Text(label, color = colors.onSurfaceVariant, style = style)
                         innerField()
                     }

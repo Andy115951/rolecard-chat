@@ -107,22 +107,34 @@ internal fun ConversationSearchBar(
     var expanded by rememberSaveable { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val style = MaterialTheme.typography.bodyMedium
+    val reader = LocalMobileSheet.current != null
+    val focus = LocalFocusManager.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         val fieldHeight = if (compact) 38.dp else 48.dp
         Surface(
-            shape = if (compact) MaterialTheme.shapes.small else MaterialTheme.shapes.extraLarge,
+            shape = when {
+                reader -> MaterialTheme.shapes.medium
+                compact -> MaterialTheme.shapes.small
+                else -> MaterialTheme.shapes.extraLarge
+            },
             color = if (compact) colors.surface else colors.surfaceContainerLow,
-            border = if (compact) BorderStroke(1.dp, colors.outlineVariant) else null,
+            border = when {
+                reader -> BorderStroke(1.dp, colors.outline)
+                compact -> BorderStroke(1.dp, colors.outlineVariant)
+                else -> null
+            },
         ) {
             Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (showSearch) {
-                    TavernIcon(TavernSymbol.Search)
+                    TavernIcon(TavernSymbol.Search, if (reader) 18.dp else 22.dp)
                     BasicTextField(
                         value = query,
                         onValueChange = changeQuery,
                         modifier = Modifier.weight(1f).padding(horizontal = 8.dp).semantics { contentDescription = searchLabel },
                         textStyle = style.copy(color = colors.onSurface),
                         singleLine = true,
+                        keyboardOptions = if (reader) KeyboardOptions(imeAction = ImeAction.Search) else KeyboardOptions.Default,
+                        keyboardActions = if (reader) KeyboardActions(onSearch = { focus.clearFocus() }) else KeyboardActions.Default,
                         cursorBrush = SolidColor(colors.primary),
                         decorationBox = { innerField ->
                             Box(Modifier.heightIn(min = fieldHeight), contentAlignment = Alignment.CenterStart) {
@@ -147,7 +159,7 @@ internal fun ConversationSearchBar(
                     modifier = Modifier.size(fieldHeight).semantics { contentDescription = filterLabel },
                 ) {
                     BadgedBox(badge = { if (selectedCount > 0) Badge { Text(selectedCount.toString()) } }) {
-                        TavernIcon(TavernSymbol.Filter)
+                        TavernIcon(if (reader) TavernSymbol.Sliders else TavernSymbol.Filter)
                     }
                 }
             }

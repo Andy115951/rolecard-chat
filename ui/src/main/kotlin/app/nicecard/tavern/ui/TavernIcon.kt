@@ -15,20 +15,70 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-internal enum class TavernSymbol { More, Settings, Filter, ArrowUp, Stop, Back, Search, Refresh, Continue, Close, Plus, ChevronDown, ChevronPrevious, ChevronNext, ArrowDown }
+internal enum class TavernSymbol { More, Settings, Filter, ArrowUp, Stop, Back, Search, Refresh, Continue, Close, Plus, ChevronDown, ChevronPrevious, ChevronNext, ArrowDown,
+    Book, Bookmark, Person, Sliders, Check, Layers, Message,
+}
 
 @Composable
-internal fun TavernIcon(symbol: TavernSymbol) {
+internal fun TavernIcon(symbol: TavernSymbol, edge: Dp = 22.dp) {
     val color = LocalContentColor.current
-    Canvas(Modifier.size(22.dp)) {
+    Canvas(Modifier.size(edge)) {
         val unit = size.width / 24
         fun line(x1: Int, y1: Int, x2: Int, y2: Int) {
             drawLine(color, Offset(x1 * unit, y1 * unit), Offset(x2 * unit, y2 * unit),
                 strokeWidth = 2 * unit, cap = StrokeCap.Round)
         }
         when (symbol) {
+            TavernSymbol.Book -> {
+                for (side in listOf(-1, 1)) {
+                    line(12, 6, 12 + side * 3, 4)
+                    line(12 + side * 3, 4, 12 + side * 10, 4)
+                    line(12 + side * 10, 4, 12 + side * 10, 18)
+                    line(12 + side * 10, 18, 12 + side * 3, 18)
+                    line(12 + side * 3, 18, 12, 20)
+                }
+                line(12, 6, 12, 20)
+            }
+            TavernSymbol.Bookmark -> {
+                line(5, 4, 19, 4)
+                line(5, 4, 5, 21)
+                line(19, 4, 19, 21)
+                line(5, 21, 12, 16)
+                line(12, 16, 19, 21)
+            }
+            TavernSymbol.Person -> {
+                drawCircle(color, 4 * unit, Offset(12 * unit, 7 * unit), style = Stroke(2 * unit))
+                drawArc(color, 180f, 180f, false, Offset(4 * unit, 15 * unit), Size(16 * unit, 9 * unit),
+                    style = Stroke(2 * unit, cap = StrokeCap.Round))
+            }
+            TavernSymbol.Sliders -> {
+                for ((x, y) in listOf(5 to 15, 12 to 8, 19 to 13)) {
+                    line(x, 3, x, y - 2)
+                    line(x, y + 2, x, 21)
+                    line(x - 2, y, x + 2, y)
+                }
+            }
+            TavernSymbol.Check -> {
+                line(4, 13, 9, 18)
+                line(9, 18, 20, 6)
+            }
+            TavernSymbol.Layers -> {
+                line(2, 8, 12, 3)
+                line(12, 3, 22, 8)
+                for (y in 8..16 step 4) {
+                    line(2, y, 12, y + 5)
+                    line(12, y + 5, 22, y)
+                }
+            }
+            TavernSymbol.Message -> {
+                drawRoundRect(color, Offset(3 * unit, 4 * unit), Size(18 * unit, 14 * unit),
+                    CornerRadius(3 * unit, 3 * unit), style = Stroke(2 * unit))
+                line(5, 18, 4, 21)
+                line(4, 21, 9, 18)
+            }
             TavernSymbol.More -> for (x in 5..19 step 7) {
                 drawCircle(color, 1.55f * unit, Offset(x * unit, 12 * unit))
             }

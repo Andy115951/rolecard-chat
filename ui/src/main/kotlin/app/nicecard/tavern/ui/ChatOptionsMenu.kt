@@ -4,6 +4,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.MutableState
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +34,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -212,27 +220,84 @@ internal typealias ChatSettingsSheet = @Composable (
 
 private val chatSettingsShortcuts = listOf(ChatOption.WorldInfo, ChatOption.Memory, ChatOption.MyRole, ChatOption.Generation)
 
+internal data class ChatSettingsSummary(
+    val worldBooks: String,
+    val memory: String,
+    val role: String,
+    val generation: String,
+    val favorites: String,
+    val speaker: String?,
+)
+
 @Composable
-private fun ChatSettingsShortcuts(label: @Composable (ChatOption) -> String, select: (ChatOption) -> Unit) {
-    BoxWithConstraints {
+private fun ChatSettingsShortcuts(
+    summary: ChatSettingsSummary,
+    label: @Composable (ChatOption) -> String,
+    select: (ChatOption) -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
         val columns = if (maxWidth >= 280.dp && LocalDensity.current.fontScale <= 1.3f) 2 else 1
+        val inset = if (maxWidth < 316.dp) 8.dp else 12.dp
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (options in chatSettingsShortcuts.chunked(columns)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (option in options) {
+                        val (symbol, status) = when (option) {
+                            ChatOption.WorldInfo -> TavernSymbol.Book to summary.worldBooks
+                            ChatOption.Memory -> TavernSymbol.Bookmark to summary.memory
+                            ChatOption.MyRole -> TavernSymbol.Person to summary.role
+                            ChatOption.Generation -> TavernSymbol.Sliders to summary.generation
+                            else -> error("Unknown chat shortcut")
+                        }
                         Surface(
                             onClick = { select(option) },
-                            modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 72.dp),
                             shape = MaterialTheme.shapes.medium,
                             color = MaterialTheme.colorScheme.surfaceContainer,
                             contentColor = MaterialTheme.colorScheme.onSurface,
                         ) {
-                            Box(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
-                                Text(label(option), style = MaterialTheme.typography.titleSmall)
+                            Row(
+                                Modifier.padding(horizontal = inset, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) { TavernIcon(symbol, 20.dp) }
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(label(option), style = MaterialTheme.typography.titleSmall, fontSize = 15.sp)
+                                    Text(
+                                        status, style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReadingShortcuts(actions: List<ConversationMenuAction>) {
+    if (actions.isEmpty()) return
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        val stacked = LocalDensity.current.fontScale > 1.3f || maxWidth < 270.dp
+        @Composable
+        fun Shortcut(action: ConversationMenuAction, modifier: Modifier) {
+            TextButton(
+                onClick = action.select,
+                modifier = modifier.heightIn(min = 48.dp),
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+            ) { Text(action.title, fontSize = 13.sp) }
+        }
+        if (stacked) Column {
+            actions.forEach { Shortcut(it, Modifier.fillMaxWidth()) }
+        } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            actions.forEachIndexed { index, action ->
+                if (index != 0) VerticalDivider(Modifier.height(16.dp))
+                Shortcut(action, Modifier.weight(1f))
             }
         }
     }
@@ -270,8 +335,10 @@ internal fun ChatHeaderActions(
     label: @Composable (ChatOption) -> String,
     onSelect: (ChatOption, SillyTavernExportOptions, Boolean) -> Unit,
     settingsSheet: ChatSettingsSheet? = null,
+    summary: ChatSettingsSummary? = null,
+    expandedState: MutableState<Boolean> = rememberSaveable { mutableStateOf(false) },
 ) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    var expanded by expandedState
     var group by rememberSaveable { mutableStateOf<ChatOptionGroup?>(null) }
     var pendingExport by rememberSaveable { mutableStateOf<ChatOption?>(null) }
     val focus = LocalFocusManager.current
@@ -310,10 +377,34 @@ internal fun ChatHeaderActions(
 
     @Composable
     fun OptionItem(option: ChatOption, available: Boolean = true, choose: (ChatOption) -> Unit) {
+        val characterIcon = if (settingsSheet == null) null else when (option) {
+            ChatOption.SelectReplyCharacter -> TavernSymbol.Person
+            ChatOption.ManageSpeakers -> TavernSymbol.Layers
+            ChatOption.ContinueCharacter -> TavernSymbol.Message
+            ChatOption.CardDetails -> TavernSymbol.Book
+            ChatOption.EditCharacter -> TavernSymbol.Sliders
+            ChatOption.SaveCharacter -> TavernSymbol.Bookmark
+            else -> null
+        }
         DropdownMenuItem(
+            leadingIcon = if (characterIcon != null) ({
+                CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
+                    TavernIcon(characterIcon, 19.dp)
+                }
+            }) else null,
             text = {
                 Text(label(option), color = if (option == ChatOption.Delete) MaterialTheme.colorScheme.error else Color.Unspecified)
             },
+            trailingIcon = if (characterIcon != null) ({
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (option == ChatOption.SelectReplyCharacter && summary?.speaker != null) Text(
+                        summary.speaker, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 70.dp),
+                    )
+                    TavernIcon(TavernSymbol.ChevronNext, 16.dp)
+                }
+            }) else null,
+            contentPadding = if (settingsSheet != null) PaddingValues(horizontal = 4.dp) else PaddingValues(horizontal = 12.dp),
             enabled = enabled && available,
             modifier = Modifier.heightIn(min = 48.dp),
             onClick = { choose(option) },
@@ -324,10 +415,10 @@ internal fun ChatHeaderActions(
     fun MainItems(inSheet: Boolean, dismissThen: (() -> Unit) -> Unit) {
         val choose: (ChatOption) -> Unit = { option -> dismissThen { selectOption(option) } }
         if (enabled) {
-            if (inSheet) ChatSettingsShortcuts(label, choose) else {
+            if (inSheet && summary != null) ChatSettingsShortcuts(summary, label, choose) else {
                 for (option in chatSettingsShortcuts) OptionItem(option, choose = choose)
             }
-            HorizontalDivider(Modifier.padding(top = if (inSheet) 8.dp else 0.dp))
+            if (!inSheet) HorizontalDivider()
         }
         branchReturn?.let { action ->
             DropdownMenuItem(
@@ -341,26 +432,40 @@ internal fun ChatHeaderActions(
                 },
             )
         }
-        if (reading != null) DropdownMenuItem(
-            text = { Text(reading.title) },
-            modifier = Modifier.heightIn(min = 48.dp),
-            onClick = {
-                dismissThen {
-                    dismissSettings()
-                    focus.clearFocus()
-                    reading.open()
+        val read = {
+            dismissThen {
+                dismissSettings()
+                focus.clearFocus()
+                reading?.open()
+            }
+        }
+        if (inSheet) {
+            // Reading and navigation stay together, away from the configuration groups.
+            val shortcuts = mutableListOf<ConversationMenuAction>()
+            if (reading != null) shortcuts += ConversationMenuAction(reading.title, read)
+            if (enabled && hasMessages) {
+                shortcuts += ConversationMenuAction(summary?.favorites ?: label(ChatOption.BookmarkedMessages)) {
+                    choose(ChatOption.BookmarkedMessages)
                 }
-            },
-        )
-        if (enabled) {
-            if (hasMessages) {
+                shortcuts += ConversationMenuAction(label(ChatOption.Chapters)) { choose(ChatOption.Chapters) }
+            }
+            ReadingShortcuts(shortcuts)
+            if (enabled) HorizontalDivider(Modifier.padding(bottom = 6.dp))
+        } else {
+            if (reading != null) DropdownMenuItem(
+                text = { Text(reading.title) }, modifier = Modifier.heightIn(min = 48.dp), onClick = read,
+            )
+            if (enabled && hasMessages) {
                 OptionItem(ChatOption.BookmarkedMessages, choose = choose)
                 OptionItem(ChatOption.Chapters, choose = choose)
             }
+        }
+        if (enabled) {
             for (section in ChatOptionGroup.entries) {
                 DropdownMenuItem(
-                    text = { Text(groupTitle(section)) },
-                    trailingIcon = if (inSheet) ({ TavernIcon(TavernSymbol.ChevronNext) }) else null,
+                    text = { Text(groupTitle(section), fontWeight = if (inSheet) FontWeight.Medium else null) },
+                    trailingIcon = if (inSheet) ({ TavernIcon(TavernSymbol.ChevronNext, 17.dp) }) else null,
+                    contentPadding = if (inSheet) PaddingValues(horizontal = 4.dp) else PaddingValues(horizontal = 12.dp),
                     modifier = Modifier.heightIn(min = 48.dp),
                     onClick = { openGroup(section) },
                 )
@@ -386,7 +491,7 @@ internal fun ChatHeaderActions(
                 if (archived) Item(ChatOption.Delete)
             }
             ChatOptionGroup.Characters -> {
-                if (!hasSpeakerShortcut) Item(ChatOption.SelectReplyCharacter)
+                if (settingsSheet != null || !hasSpeakerShortcut) Item(ChatOption.SelectReplyCharacter)
                 Item(ChatOption.ManageSpeakers)
                 if (hasMessages) Item(ChatOption.ContinueCharacter)
                 if (hasCharacter) {

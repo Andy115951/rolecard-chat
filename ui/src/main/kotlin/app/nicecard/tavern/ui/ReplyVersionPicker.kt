@@ -61,7 +61,11 @@ internal fun ReplyVersionPositionButton(
     modifier: Modifier = Modifier,
     visibleLabel: String? = null,
 ) {
+    val mobile = LocalMobileSheet.current != null
     TextButton(
+        contentPadding = if (mobile) PaddingValues(horizontal = 2.dp) else ButtonDefaults.TextButtonContentPadding,
+        colors = if (mobile) ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
+            else ButtonDefaults.textButtonColors(),
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.heightIn(min = 48.dp).semantics {
@@ -72,10 +76,11 @@ internal fun ReplyVersionPositionButton(
     ) {
         Text(
             visibleLabel ?: position,
-            Modifier.clearAndSetSemantics {},
+            Modifier.weight(1f, fill = false).clearAndSetSemantics {},
             style = if (visibleLabel == null) LocalTextStyle.current else MaterialTheme.typography.labelMedium,
             textAlign = TextAlign.Center,
         )
+        if (mobile) TavernIcon(TavernSymbol.ChevronDown, 16.dp)
     }
 }
 
@@ -125,9 +130,10 @@ internal fun LatestReplyActions(
     switchReply: (Int) -> Unit,
     openVersions: () -> Unit,
 ) {
-    val canSwitch = count > 1 && selected in 0 until count
+    val mobile = LocalMobileSheet.current != null
+    val canSwitch = !mobile && count > 1 && selected in 0 until count
     if (!canSwitch && continueReply == null && regenerate == null) return
-    Column(Modifier.padding(start = 4.dp)) {
+    Column(Modifier.padding(start = if (mobile) 0.dp else 4.dp)) {
         if (canSwitch) ReplyVersionPager(
             selected, count, enabled,
             previous = labels.previous,
@@ -143,7 +149,9 @@ internal fun LatestReplyActions(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                if (continueReply != null) ReplyActionButton(TavernSymbol.Continue, labels.continueReply, enabled, continueReply)
+                if (continueReply != null) ReplyActionButton(
+                    if (mobile) TavernSymbol.Book else TavernSymbol.Continue, labels.continueReply, enabled, continueReply,
+                )
                 if (regenerate != null) ReplyActionButton(TavernSymbol.Refresh, labels.regenerate, enabled, regenerate)
             }
         }
@@ -158,9 +166,10 @@ private fun ReplyActionButton(icon: TavernSymbol, label: String, enabled: Boolea
         modifier = Modifier.heightIn(min = 48.dp),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
     ) {
-        TavernIcon(icon)
+        val mobile = LocalMobileSheet.current != null
+        TavernIcon(icon, if (mobile) 17.dp else 22.dp)
         Spacer(Modifier.width(4.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium)
+        Text(label, style = if (mobile) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium)
     }
 }
 
@@ -200,11 +209,14 @@ internal fun ReplyVersionsDialog(
     branchAction: MessageTextAction? = null,
     deleteLabels: ReplyVersionDeleteLabels? = null,
     delete: ((String) -> Unit)? = null,
+    initialComparison: Boolean = false,
 ) {
     val original = replies.indexOfFirst { it.content == current }
     if (original < 0) return
-    var preview by rememberSaveable(replies, original) { mutableIntStateOf(original) }
-    var comparing by rememberSaveable(replies, original) { mutableStateOf(false) }
+    var preview by rememberSaveable(replies, original) {
+        mutableIntStateOf(if (initialComparison && replies.size > 1) (if (original == 0) 1 else original - 1) else original)
+    }
+    var comparing by rememberSaveable(replies, original) { mutableStateOf(initialComparison) }
     var confirming by rememberSaveable(replies, original) { mutableStateOf(false) }
     var choosingVersion by rememberSaveable(replies, original) { mutableStateOf(false) }
     val selected = preview.coerceIn(replies.indices)

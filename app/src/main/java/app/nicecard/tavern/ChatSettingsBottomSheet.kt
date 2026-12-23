@@ -3,7 +3,12 @@ package app.nicecard.tavern
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -37,14 +42,17 @@ internal fun ChatSettingsBottomSheet(
     title: String,
     back: (() -> Unit)?,
     dismiss: () -> Unit,
+    busy: Boolean = false,
+    scrollContent: Boolean = true,
     content: @Composable (dismissThen: (() -> Unit) -> Unit) -> Unit,
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val rootScroll = rememberScrollState()
     var closing by remember { mutableStateOf(false) }
+    val locked = closing || busy
     val dismissThen: (() -> Unit) -> Unit = { action ->
-        if (!closing) {
+        if (!locked) {
             closing = true
             scope.launch {
                 sheet.hide()
@@ -53,34 +61,45 @@ internal fun ChatSettingsBottomSheet(
         }
     }
     ModalBottomSheet(
-        onDismissRequest = dismiss,
+        onDismissRequest = { if (!locked) dismiss() },
         sheetState = sheet,
-        sheetGesturesEnabled = !closing,
+        sheetGesturesEnabled = !locked,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        dragHandle = {
+            Box(
+                Modifier.padding(top = 11.dp, bottom = 8.dp).size(34.dp, 4.dp)
+                    .background(MaterialTheme.colorScheme.outline, CircleShape),
+            )
+        },
         properties = ModalBottomSheetProperties(
-            shouldDismissOnBackPress = back == null && !closing,
-            shouldDismissOnClickOutside = !closing,
+            shouldDismissOnBackPress = back == null && !locked,
+            shouldDismissOnClickOutside = !locked,
         ),
     ) {
-        if (back != null) BackHandler(enabled = !closing, onBack = back)
-        Column(
-            Modifier.fillMaxWidth().fillMaxHeight(0.8f).padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
-        ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (back != null) TavernIconButton(TavernSymbol.Back, stringResource(R.string.back), back, !closing)
-                Text(
-                    title,
-                    Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                TavernIconButton(TavernSymbol.Close, stringResource(R.string.close_models), { dismissThen(dismiss) }, !closing)
-            }
-            key(title) {
-                val scroll = if (back == null) rootScroll else rememberScrollState()
-                Column(
-                    Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(scroll).padding(top = 8.dp),
-                ) {
-                    content(dismissThen)
+        if (back != null) BackHandler(enabled = !locked, onBack = back)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val inset = if (maxWidth < 340.dp) 12.dp else 16.dp
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.92f).padding(horizontal = inset),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    if (back != null) TavernIconButton(TavernSymbol.Back, stringResource(R.string.back), back, !locked)
+                    Text(
+                        title,
+                        Modifier.weight(1f).semantics { heading() },
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    TavernIconButton(TavernSymbol.Close, stringResource(R.string.close_models), { dismissThen(dismiss) }, !locked)
+                }
+                key(title) {
+                    val scroll = if (back == null) rootScroll else rememberScrollState()
+                    Column(
+                        Modifier.fillMaxWidth().weight(1f, fill = false)
+                            .then(if (scrollContent) Modifier.verticalScroll(scroll) else Modifier)
+                            .padding(top = 8.dp, bottom = 12.dp),
+                    ) {
+                        content(dismissThen)
+                    }
                 }
             }
         }

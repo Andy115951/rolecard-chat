@@ -5498,6 +5498,7 @@ private fun worldBookTrialLabels() = WorldBookTrialLabels(
 )
 
 private fun LoreTrialExclusion.label(): String = when (this) {
+    LoreTrialExclusion.Disabled -> tr("Disabled", "已停用")
     LoreTrialExclusion.NoKeyword -> tr("No keyword matched", "关键词未匹配")
     LoreTrialExclusion.Secondary -> tr("Secondary condition unmet", "次要关键词条件未满足")
     LoreTrialExclusion.MatcherUnavailable -> tr("Keyword pattern could not be evaluated", "无法检查关键词表达式")

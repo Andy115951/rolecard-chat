@@ -1,6 +1,9 @@
 package app.nicecard.tavern.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -100,6 +103,7 @@ private fun SavedModelMenu(
     scopeTitle: String? = null,
     scopeDescription: String? = null,
     scopeAction: ConversationMenuAction? = null,
+    sheet: ChatSettingsSheet? = null,
 ) {
     fun pick(profile: ModelConnection) {
         close()
@@ -122,6 +126,34 @@ private fun SavedModelMenu(
     } else if (open) {
         var query by rememberSaveable { mutableStateOf("") }
         val matches = matchingSavedModels(models, query, connectionName)
+        if (sheet != null && scopeTitle != null) {
+            sheet(scopeTitle, null, close) { dismissThen ->
+                scopeDescription?.let {
+                    Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(bottom = 12.dp))
+                }
+                if (models.size >= SEARCHABLE_MODEL_COUNT) {
+                    ConversationSearchField(query, { query = it }, searchLabels.field, searchLabels.clear, enabled = enabled)
+                }
+                Column(Modifier.fillMaxWidth().selectableGroup()) {
+                    followDefault?.invoke()
+                    for ((profile, provider) in matches) {
+                        ModelChoice(enabled, profile.id == selected, currentLabel, { dismissThen { pick(profile) } }) {
+                            ModelMenuText(profile.model, provider, wrap = true)
+                        }
+                    }
+                    if (matches.isEmpty() && models.isNotEmpty()) Text(searchLabels.noMatches)
+                }
+                HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                settings?.invoke()
+                if (scopeAction != null) TextButton(
+                    onClick = { dismissThen(scopeAction.select) },
+                    enabled = enabled,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(scopeAction.title) }
+            }
+            return
+        }
         AlertDialog(
             onDismissRequest = close,
             modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(0.92f),
@@ -338,6 +370,13 @@ internal fun ChatHeaderIdentity(
     }
 }
 
+internal data class MobileChatIdentity(
+    val title: String,
+    val scopeTitle: String,
+    val description: String,
+    val sheet: ChatSettingsSheet,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ChatModelPicker(
@@ -353,6 +392,7 @@ internal fun ChatModelPicker(
     modifier: Modifier = Modifier,
     preview: ChatModelPreviewLabels? = null,
     selectDefault: ((ConnectionId) -> Unit)? = null,
+    identity: MobileChatIdentity? = null,
 ) {
     val canChoose = profiles.entries.isNotEmpty() || modelOverride != null && openSettings != null
     val connection = profiles.forChat(modelOverride)
@@ -362,7 +402,30 @@ internal fun ChatModelPicker(
     var choosingDefault by rememberSaveable { mutableStateOf(false) }
 
     Box(modifier) {
-        Column {
+        if (identity != null) {
+            Column(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(MaterialTheme.shapes.small)
+                    .clickable(enabled = enabled, role = Role.Button, onClickLabel = identity.scopeTitle) {
+                        if (canChoose) open = true else openSettings?.invoke()
+                    }.padding(horizontal = 6.dp),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(identity.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    fontFamily = FontFamily.Serif, fontSize = 18.sp, lineHeight = 24.sp)
+                val short = connection?.model?.substringAfterLast('/')?.ifBlank { label }
+                    ?: if (modelOverride == null) labels.shortSettings else label
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.clearAndSetSemantics { contentDescription = label },
+                ) {
+                    Text(short, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f, fill = false), fontSize = 13.sp, lineHeight = 18.sp)
+                    TavernIcon(TavernSymbol.ChevronDown, 14.dp)
+                }
+            }
+        } else Column {
             if (preview != null) Text(
                 preview.heading, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall,
             )
@@ -411,7 +474,9 @@ internal fun ChatModelPicker(
             select = { select(it.id) },
             currentLabel = labels.current,
             selected = connection?.id.takeIf { modelOverride != null },
-            scopeTitle = labels.onlyThisChat.takeIf { selectDefault != null },
+            scopeTitle = identity?.scopeTitle ?: labels.onlyThisChat.takeIf { selectDefault != null },
+            scopeDescription = identity?.description,
+            sheet = identity?.sheet,
             scopeAction = if (selectDefault != null && profiles.entries.isNotEmpty()) {
                 ConversationMenuAction(labels.setDefault) { open = false; choosingDefault = true }
             } else null,
@@ -420,7 +485,7 @@ internal fun ChatModelPicker(
                     enabled, modelOverride == null, labels.current, { open = false; select(null) },
                     compactSelection = selectDefault != null,
                 ) {
-                    ModelMenuText(labels.followDefault, profiles.active?.model.takeIf { selectDefault == null })
+                    ModelMenuText(labels.followDefault, profiles.active?.model.takeIf { selectDefault == null || identity != null })
                 }
             },
             settings = if (openSettings != null || openChatSettings != null) {
@@ -447,6 +512,7 @@ internal fun ChatModelPicker(
                 selected = profiles.active?.id,
                 scopeTitle = labels.setDefault,
                 scopeDescription = labels.defaultScope,
+                sheet = identity?.sheet,
             )
         }
     }
@@ -563,6 +629,20 @@ private fun ModelChoice(
     compactSelection: Boolean = false,
     text: @Composable () -> Unit,
 ) {
+    if (LocalMobileSheet.current != null) {
+        val colors = MaterialTheme.colorScheme
+        Row(
+            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
+                .then(if (selected) Modifier.background(colors.secondaryContainer) else Modifier)
+                .selectable(selected, enabled, role = Role.RadioButton, onClick = choose)
+                .heightIn(min = 66.dp).padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f)) { text() }
+            if (selected) TavernIcon(TavernSymbol.Check, 18.dp)
+        }
+        return
+    }
     DropdownMenuItem(
         text = text,
         enabled = enabled,

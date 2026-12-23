@@ -36,6 +36,12 @@ The home, chat, and initial connection screens use a short entrance translation.
 
 For preview acceptance, use the same fictional long chat with Markdown, images, and a streaming reply on a modest Android device or emulator and on macOS. Scroll both near and away from the latest message, type while the reply streams, then stop it, switch chats, and return to the draft. Repeat the main transitions with reduced motion or animations disabled. If an interaction stutters or responds late, record the platform and steps, capture frame timings or a UI-thread trace, and compare the same flow after the fix.
 
+## Mobile chat review
+
+Check light and dark chats, a 320 dp screen with 200% text, and a group with consecutive speakers. Verify that tapping a player bubble exposes the message menu, long pressing selects text, and search and context exclusions stay visible. Switching saved versions or testing world books must make zero model requests.
+
+Check that the settings sheet reflects the active chat. Open a book, filter entries, run a trial, edit a result and return. Preserve the draft and list position, and ask before discarding unsaved edits. Capture the Android screens and a complete macOS preview window using fictional data when reviewing shared UI changes.
+
 ## First chat and imported chat acceptance
 
 Use a clean Android installation and a fresh macOS preview profile with a fictional connection and chat data. For a card-free first chat, count taps or clicks and interrupting dialogs from opening the app to sending the first message. Then regenerate, switch between two reply versions, and select another saved model. On macOS, first-time setup stays in the main chat window. Check that the local address and model ID are editable, that going back or cancelling preserves the draft, and that Save and send resumes the first message. Record the counts for each stage separately and check that world books and prompt controls are discoverable from the chat menu.

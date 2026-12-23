@@ -156,7 +156,7 @@ data class LoreEntry(
 enum class LoreActivation { Always, Keyword, Recursive, Sticky }
 
 enum class LoreTrialExclusion {
-    NoKeyword, Secondary, MatcherUnavailable, ActivationDelay, Speaker, Generation, AuthorNote,
+    Disabled, NoKeyword, Secondary, MatcherUnavailable, ActivationDelay, Speaker, Generation, AuthorNote,
     Cooldown, Recursion, Group, Chance, Budget, Placement,
 }
 
@@ -172,6 +172,7 @@ data class LoreTrialEntry(
     val activation: LoreActivation?,
     val exclusion: LoreTrialExclusion?,
     val editTarget: LoreTrialEditTarget? = null,
+    val matchedKey: String? = null,
 )
 
 data class IncludedLore(val title: String, val fromCard: Boolean, val activation: LoreActivation, val bookName: String? = null)
@@ -278,7 +279,9 @@ private class LoreMatch(
     }
 
     private var incomplete = false
-    private val unmatchedPrimary = entry.keywords.map(::keyMatcher).toMutableList()
+    var matchedKey: String? = null
+        private set
+    private val unmatchedPrimary = entry.keywords.map(::primaryMatcher).toMutableList()
     private var primaryFound = false
     private val unmatchedSecondary = entry.secondary.map(::keyMatcher).toMutableList()
     private val grouped = entry.inclusion.groups.isNotEmpty()
@@ -297,6 +300,17 @@ private class LoreMatch(
         !entry.alwaysOn && !primaryFound -> LoreTrialExclusion.NoKeyword
         !entry.alwaysOn && !secondaryMatches() -> LoreTrialExclusion.Secondary
         else -> LoreTrialExclusion.Recursion
+    }
+
+    // Record the first key the normal scan actually matched. Never re-run patterns just for the report.
+    private fun primaryMatcher(key: String): (String) -> Boolean {
+        val matches = keyMatcher(key)
+        if (context.trial == null) return matches
+        return { text ->
+            val found = matches(text)
+            if (found && matchedKey == null) matchedKey = key
+            found
+        }
     }
 
     private fun keyMatcher(key: String): (String) -> Boolean {
@@ -377,7 +391,7 @@ private class LoreTrialScan(private val primaryBookName: String?) {
         val included = match.included()
         results[match.source to match.indexInBook] = LoreTrialEntry(
             included.title, included.fromCard, sourceName(match.source), included.activation, null,
-            editTarget(match.entry, match.source),
+            editTarget(match.entry, match.source), matchedKey = match.matchedKey,
         )
     }
 

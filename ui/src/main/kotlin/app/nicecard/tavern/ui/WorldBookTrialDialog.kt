@@ -94,11 +94,18 @@ internal data class WorldBookTrialState(
     val query: String = "",
     val showUnmatched: Boolean = false,
     val fromChatDraft: Boolean = false,
+    val resultIndex: Int = 0,
+    val resultOffset: Int = 0,
 )
 
 private val worldBookTrialStateSaver = listSaver<WorldBookTrialState, Any>(
-    save = { listOf(it.query, it.showUnmatched, it.fromChatDraft) },
-    restore = { WorldBookTrialState(it[0] as String, it[1] as Boolean, it.getOrNull(2) == true) },
+    save = { listOf(it.query, it.showUnmatched, it.fromChatDraft, it.resultIndex, it.resultOffset) },
+    restore = {
+        WorldBookTrialState(
+            it[0] as String, it[1] as Boolean, it.getOrNull(2) == true,
+            it.getOrNull(3) as? Int ?: 0, it.getOrNull(4) as? Int ?: 0,
+        )
+    },
 )
 
 @Composable
@@ -145,6 +152,24 @@ internal fun WorldBookTrialDialog(
             if (state.fromChatDraft) evaluate(null)
             else if (controls.line.isNotBlank()) evaluate(controls.line)
         }
+    }
+    val pages = LocalWorldBookPages.current
+    if (pages != null) {
+        pages.Trial(
+            WorldTrialPage(
+                controls, edit != null, state, { state = it }, report, running, failed,
+                changeLine = { line ->
+                    if (line.length <= MAX_WORLD_BOOK_TRIAL_LINE && !running) {
+                        controls.changeLine(line)
+                        report = null
+                        failed = false
+                    }
+                },
+                run = { sample -> scope.launch { evaluate(sample) } },
+                open = openEntry, close = onDismiss,
+            ),
+        )
+        return
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -274,7 +299,7 @@ internal fun WorldBookTrialDialog(
     )
 }
 
-private fun trialBookLabel(entry: LoreTrialEntry, labels: WorldBookTrialLabels): String =
+internal fun trialBookLabel(entry: LoreTrialEntry, labels: WorldBookTrialLabels): String =
     if (entry.fromCard) labels.characterBook else entry.bookName ?: labels.worldBook
 
 @Composable

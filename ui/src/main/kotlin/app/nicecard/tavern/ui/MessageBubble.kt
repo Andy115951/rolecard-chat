@@ -130,13 +130,18 @@ internal fun MessageBubble(
     readingKey: Number? = null,
     showAvatar: Boolean = false,
     portrait: ImageBitmap? = null,
+    showOwnSpeaker: Boolean = false,
+    separateSpeaker: Boolean = false,
+    showChapter: Boolean = true,
 ) {
     val scheme = MaterialTheme.colorScheme
     val destination = remember(content) { mutableStateOf<String?>(null) }
     val chooseLink: (String) -> Unit = remember(destination) { { url -> destination.value = url } }
     val body = translation?.text ?: content
+    val mobile = LocalMobileSheet.current != null
+    var menuOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (own) Alignment.End else Alignment.Start) {
-        if (chapterTitle != null && openChapter != null) {
+        if (showChapter && chapterTitle != null && openChapter != null) {
             TextButton(
                 onClick = openChapter,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { heading() },
@@ -145,7 +150,7 @@ internal fun MessageBubble(
                 Text(chapterTitle, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 Text("›", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleMedium)
             }
-        } else if (chapterTitle != null) {
+        } else if (showChapter && chapterTitle != null) {
             Text(
                 chapterTitle,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp).semantics { heading() },
@@ -153,7 +158,84 @@ internal fun MessageBubble(
                 color = scheme.primary,
             )
         }
-        Surface(
+        val hasActions = copy != null || edit != null || branch != null || continueReply != null ||
+            nextReply != null || reuseSpeaker != null || delete != null || replyVersions != null ||
+            addToMemory != null || quote != null || toggleBookmark != null || speechAction != null ||
+            toggleContextExclusion != null || translate != null || editChapter != null || regenerateInBranch != null
+        val actions: @Composable () -> Unit = {
+            if (hasActions) MessageActions(
+                labels, if (own) labels.edit else labels.editReply,
+                copy?.let { { it(content) } }, edit, branch, continueReply, nextReply, delete, addToMemory, quote,
+                bookmarkLabel = if (bookmarked) labels.removeBookmark else labels.bookmark,
+                toggleBookmark = toggleBookmark,
+                contextLabel = if (excludedFromContext) labels.includeInContext else labels.excludeFromContext,
+                toggleContextExclusion = toggleContextExclusion,
+                translate = translate,
+                reuseSpeaker = reuseSpeaker,
+                replyVersions = replyVersions,
+                regenerateInBranch = regenerateInBranch,
+                chapterLabel = if (chapterTitle == null) labels.addChapter else labels.editChapter,
+                editChapter = editChapter,
+                speechAction = speechAction,
+                playerBubble = mobile && own,
+                open = menuOpen,
+                setOpen = { menuOpen = it },
+            )
+        }
+        val messageContent: @Composable () -> Unit = {
+            if (excludedFromContext) {
+                if (mobile) {
+                    Surface(
+                        modifier = Modifier.padding(bottom = 4.dp),
+                        color = scheme.surfaceContainerHighest,
+                        shape = MaterialTheme.shapes.extraSmall,
+                    ) {
+                        Text(
+                            labels.excludedFromContext, Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                            style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant,
+                        )
+                    }
+                } else Text(labels.excludedFromContext, style = MaterialTheme.typography.labelMedium)
+            }
+            if (translation != null && showOriginal != null) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        labels.translatedTo(translation.locale.translationLabel()),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    TextButton(onClick = showOriginal, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(labels.showOriginal)
+                    }
+                }
+            }
+            attachment?.invoke()
+            if (streaming) {
+                StreamingMessageText(content)
+            } else if (body.isNotEmpty()) {
+                SelectionContainer {
+                    val reading = LocalReadingSettings.current?.preferences ?: ChatReadingPreferences()
+                    if (own) {
+                        val style = reading.style(MaterialTheme.typography.bodyLarge)
+                        val match = remember(body, searchReveal) { searchReveal?.matchIn(body) }
+                        if (match == null) Text(body, style = style)
+                        else SearchResultText(AnnotatedString(body), match, requireNotNull(searchReveal), style)
+                    } else {
+                        FormattedReply(body, copy, labels.copyCode, chooseLink, reading, searchReveal, labels.searchSource, readingKey)
+                    }
+                }
+            }
+        }
+        if (mobile) {
+            MobileMessage(
+                own, speaker, showOwnSpeaker, showAvatar, portrait, separateSpeaker, bookmarked,
+                searchResultLabel, excludedFromContext, labels, replyVersionPosition, replyVersions,
+                openActions = if (hasActions) ({ menuOpen = true }) else null,
+                actions = actions, content = messageContent,
+            )
+        } else Surface(
             modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth(if (own) 0.88f else 0.96f),
             shape = RoundedCornerShape(
                 topStart = 20.dp, topEnd = 20.dp,
@@ -201,61 +283,9 @@ internal fun MessageBubble(
                         onClick = { replyVersions?.invoke() },
                         modifier = Modifier.padding(start = 8.dp, end = 4.dp),
                     )
-                    if (copy != null || edit != null || branch != null || continueReply != null ||
-                        nextReply != null || reuseSpeaker != null || delete != null || replyVersions != null ||
-                        addToMemory != null || quote != null || toggleBookmark != null || speechAction != null ||
-                        toggleContextExclusion != null || translate != null || editChapter != null || regenerateInBranch != null
-                    ) {
-                        MessageActions(
-                            labels, if (own) labels.edit else labels.editReply,
-                            copy?.let { { it(content) } }, edit, branch, continueReply, nextReply, delete, addToMemory, quote,
-                            bookmarkLabel = if (bookmarked) labels.removeBookmark else labels.bookmark,
-                            toggleBookmark = toggleBookmark,
-                            contextLabel = if (excludedFromContext) labels.includeInContext else labels.excludeFromContext,
-                            toggleContextExclusion = toggleContextExclusion,
-                            translate = translate,
-                            reuseSpeaker = reuseSpeaker,
-                            replyVersions = replyVersions,
-                            regenerateInBranch = regenerateInBranch,
-                            chapterLabel = if (chapterTitle == null) labels.addChapter else labels.editChapter,
-                            editChapter = editChapter,
-                            speechAction = speechAction,
-                        )
-                    }
+                    actions()
                 }
-                if (excludedFromContext) {
-                    Text(labels.excludedFromContext, style = MaterialTheme.typography.labelMedium)
-                }
-                if (translation != null && showOriginal != null) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        itemVerticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            labels.translatedTo(translation.locale.translationLabel()),
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                        TextButton(onClick = showOriginal, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text(labels.showOriginal)
-                        }
-                    }
-                }
-                attachment?.invoke()
-                if (streaming) {
-                    StreamingMessageText(content)
-                } else if (body.isNotEmpty()) {
-                    SelectionContainer {
-                        val reading = LocalReadingSettings.current?.preferences ?: ChatReadingPreferences()
-                        if (own) {
-                            val style = reading.style(MaterialTheme.typography.bodyLarge)
-                            val match = remember(body, searchReveal) { searchReveal?.matchIn(body) }
-                            if (match == null) Text(body, style = style)
-                            else SearchResultText(AnnotatedString(body), match, requireNotNull(searchReveal), style)
-                        } else {
-                            FormattedReply(body, copy, labels.copyCode, chooseLink, reading, searchReveal, labels.searchSource, readingKey)
-                        }
-                    }
-                }
+                messageContent()
             }
         }
     }
@@ -368,97 +398,57 @@ private fun MessageActions(
     speechAction: MessageSpeechAction?,
     chapterLabel: String,
     editChapter: (() -> Unit)?,
+    playerBubble: Boolean,
+    open: Boolean,
+    setOpen: (Boolean) -> Unit,
 ) {
-    var open by remember { mutableStateOf(false) }
+    val sheet = LocalMobileSheet.current
+    val items: @Composable ((() -> Unit) -> Unit) -> Unit = { choose ->
+        @Composable
+        fun Item(text: String, action: (() -> Unit)?) {
+            if (action != null) DropdownMenuItem(
+                text = { Text(text) },
+                modifier = Modifier.heightIn(min = 48.dp),
+                onClick = { choose(action) },
+            )
+        }
+        if (speechAction != null) Item(speechAction.label, speechAction.perform)
+        Item(labels.copy, copy)
+        Item(labels.translate, translate)
+        Item(labels.quote, quote)
+        Item(bookmarkLabel, toggleBookmark)
+        Item(chapterLabel, editChapter)
+        Item(contextLabel, toggleContextExclusion)
+        Item(labels.addToMemory, addToMemory)
+        Item(editLabel, edit)
+        Item(labels.replyVersions, replyVersions)
+        Item(labels.continueReply, continueReply)
+        Item(labels.nextReply, nextReply)
+        Item(labels.reuseSpeaker, reuseSpeaker)
+        Item(labels.branch, branch)
+        Item(labels.regenerateInBranch, regenerateInBranch)
+        if (delete != null) {
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text(labels.delete, color = MaterialTheme.colorScheme.error) },
+                onClick = { choose(delete) },
+            )
+        }
+    }
     Box {
-        IconButton(
-            onClick = { open = true },
-            modifier = Modifier.size(40.dp).semantics { contentDescription = labels.actions },
+        if (!playerBubble) IconButton(
+            onClick = { setOpen(true) },
+            modifier = Modifier.size(if (sheet == null) 40.dp else 48.dp).semantics { contentDescription = labels.actions },
         ) {
             TavernIcon(TavernSymbol.More)
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            if (speechAction != null) DropdownMenuItem(
-                text = { Text(speechAction.label) },
-                onClick = { open = false; speechAction.perform() },
-            )
-            if (copy != null) DropdownMenuItem(
-                text = { Text(labels.copy) },
-                onClick = { open = false; copy() },
-            )
-            if (translate != null) DropdownMenuItem(
-                text = { Text(labels.translate) },
-                onClick = { open = false; translate() },
-            )
-            if (quote != null) DropdownMenuItem(
-                text = { Text(labels.quote) },
-                onClick = { open = false; quote() },
-            )
-            if (toggleBookmark != null) DropdownMenuItem(
-                text = { Text(bookmarkLabel) },
-                onClick = { open = false; toggleBookmark() },
-            )
-            if (editChapter != null) DropdownMenuItem(
-                text = { Text(chapterLabel) },
-                onClick = { open = false; editChapter() },
-            )
-            if (toggleContextExclusion != null) DropdownMenuItem(
-                text = { Text(contextLabel) },
-                onClick = { open = false; toggleContextExclusion() },
-            )
-            if (addToMemory != null) DropdownMenuItem(
-                text = { Text(labels.addToMemory) },
-                onClick = { open = false; addToMemory() },
-            )
-            if (edit != null) DropdownMenuItem(
-                text = { Text(editLabel) },
-                onClick = { open = false; edit() },
-            )
-            if (replyVersions != null) DropdownMenuItem(
-                text = { Text(labels.replyVersions) },
-                onClick = { open = false; replyVersions() },
-            )
-            if (continueReply != null) DropdownMenuItem(
-                text = { Text(labels.continueReply) },
-                onClick = {
-                    open = false
-                    continueReply()
-                },
-            )
-            if (nextReply != null) DropdownMenuItem(
-                text = { Text(labels.nextReply) },
-                onClick = {
-                    open = false
-                    nextReply()
-                },
-            )
-            if (reuseSpeaker != null) DropdownMenuItem(
-                text = { Text(labels.reuseSpeaker) },
-                onClick = {
-                    open = false
-                    reuseSpeaker()
-                },
-            )
-            if (branch != null) DropdownMenuItem(
-                text = { Text(labels.branch) },
-                onClick = {
-                    open = false
-                    branch()
-                },
-            )
-            if (regenerateInBranch != null) DropdownMenuItem(
-                text = { Text(labels.regenerateInBranch) },
-                onClick = {
-                    open = false
-                    regenerateInBranch()
-                },
-            )
-            if (delete != null) {
-                HorizontalDivider()
-                DropdownMenuItem(
-                    text = { Text(labels.delete, color = MaterialTheme.colorScheme.error) },
-                    onClick = { open = false; delete() },
-                )
+        if (sheet == null) {
+            DropdownMenu(expanded = open, onDismissRequest = { setOpen(false) }) {
+                items { action -> setOpen(false); action() }
+            }
+        } else if (open) {
+            sheet(labels.actions, null, { setOpen(false) }) { dismissThen ->
+                items { action -> dismissThen { setOpen(false); action() } }
             }
         }
     }
@@ -516,7 +506,7 @@ internal fun FormattedReply(
             onDispose { markdownReading.finish(readingAnchor) }
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(if (LocalMobileSheet.current != null) 10.dp else 8.dp)) {
         for ((index, block) in blocks.withIndex()) {
             val match = target?.takeIf { it.blockIndex == index }?.range
             val measured = anchorLayout.takeIf { readingTarget?.blockIndex == index }
