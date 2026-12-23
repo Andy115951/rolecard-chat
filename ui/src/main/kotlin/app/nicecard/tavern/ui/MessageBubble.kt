@@ -163,7 +163,7 @@ internal fun MessageBubble(
             addToMemory != null || quote != null || toggleBookmark != null || speechAction != null ||
             toggleContextExclusion != null || translate != null || editChapter != null || regenerateInBranch != null
         val actions: @Composable () -> Unit = {
-            if (hasActions) MessageActions(
+            if (hasActions && (!mobile || !own || menuOpen)) MessageActions(
                 labels, if (own) labels.edit else labels.editReply,
                 copy?.let { { it(content) } }, edit, branch, continueReply, nextReply, delete, addToMemory, quote,
                 bookmarkLabel = if (bookmarked) labels.removeBookmark else labels.bookmark,

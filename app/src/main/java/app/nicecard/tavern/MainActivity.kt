@@ -3277,7 +3277,11 @@ private fun ConversationScreen(
                     )
                 }
             }
-            itemsIndexed(chat.messages.asReversed(), key = { _, message -> message.id }) { reversed, message ->
+            itemsIndexed(
+                chat.messages.asReversed(),
+                key = { _, message -> message.id },
+                contentType = { _, message -> message.role },
+            ) { reversed, message ->
                 val index = chat.messages.lastIndex - reversed
                 val own = message.role == "user"
                 val translation = visibleTranslationFor(message)
