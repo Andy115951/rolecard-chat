@@ -1,5 +1,4 @@
 <resources>
-    <string name="reader_none">Not set</string>
     <string name="reader_world_none">No books</string>
     <string name="reader_world_one">1 book in use</string>
     <string name="reader_world_many">%1$d books in use</string>

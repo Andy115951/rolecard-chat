@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -36,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -213,7 +215,16 @@ internal fun ChatHistory(
         }
     }
     val mobile = LocalMobileSheet.current != null
-    val jump = jumpLabel?.takeIf { readingLocationActions == null && showJumpToLatest && state.canScrollBackward }
+    // The mobile shortcut consumes its own row. A tiny saved offset or resize must
+    // not keep that row visible when the last reply would already fit without it.
+    val jumpThreshold = with(LocalDensity.current) { 48.dp.roundToPx() }
+    val awayFromLatest by remember(state, mobile, jumpThreshold) {
+        derivedStateOf {
+            state.canScrollBackward && (!mobile || state.firstVisibleItemIndex > 1 ||
+                (state.firstVisibleItemIndex == 1 && state.firstVisibleItemScrollOffset >= jumpThreshold))
+        }
+    }
+    val jump = jumpLabel?.takeIf { readingLocationActions == null && showJumpToLatest && awayFromLatest }
     val jumpToLatest: () -> Unit = {
         beforeJumpToLatest()
         state.requestScrollToItem(0)
