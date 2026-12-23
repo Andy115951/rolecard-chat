@@ -26,6 +26,7 @@ import app.nicecard.tavern.ChatReadingPosition
 import app.nicecard.tavern.ConnectionProfiles
 import app.nicecard.tavern.MessageBlock
 import app.nicecard.tavern.MessageMarkdown
+import app.nicecard.tavern.ModelConnection
 import app.nicecard.tavern.RenderedMessage
 import app.nicecard.tavern.ui.ChatComposer
 import app.nicecard.tavern.ui.ChatHeaderIdentity
@@ -62,6 +63,11 @@ class ChatHistoryTest {
         var compact by mutableStateOf(false)
         var headerHeight = 0
         var historyHeight = 0
+        val longModel = requireNotNull(ModelConnection.parse(
+            "http://127.0.0.1:11434/v1",
+            "fictional-lab/storytelling-model-with-a-deliberately-long-name",
+            "",
+        ))
         val scene = ImageComposeScene(
             640, 375, density = Density(1f, 2f), coroutineContext = Dispatchers.Unconfined,
         ) {
@@ -74,9 +80,19 @@ class ChatHistoryTest {
                         modifier = Modifier.fillMaxWidth().onSizeChanged { headerHeight = it.height },
                     ) { pickerModifier ->
                         ChatModelPicker(
-                            profiles = ConnectionProfiles(),
+                            profiles = ConnectionProfiles(listOf(longModel)),
                             modelOverride = null,
-                            labels = ChatModelLabels("Model connection", "Chat model", "Use default", "Current", "Unavailable"),
+                            labels = ChatModelLabels(
+                                settings = "Model connection",
+                                shortSettings = "Model",
+                                onlyThisChat = "Only for this chat",
+                                setDefault = "Set as default model",
+                                defaultScope = "Applies to new chats and chats that follow the default.",
+                                settingsForChat = "Chat model",
+                                followDefault = "Use default",
+                                current = "Current",
+                                unavailable = "Unavailable",
+                            ),
                             searchLabels = SavedModelSearchLabels("Saved models", "Search saved models", "Clear", "No matches", "Close"),
                             enabled = true, connectionName = { it.model }, select = {},
                             openSettings = {}, openChatSettings = {}, modifier = pickerModifier,

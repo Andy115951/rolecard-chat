@@ -3,6 +3,7 @@ package app.nicecard.tavern.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,6 +23,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -45,6 +47,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
@@ -93,13 +96,16 @@ private fun SavedModelMenu(
     selected: ConnectionId? = null,
     followDefault: (@Composable () -> Unit)? = null,
     settings: (@Composable () -> Unit)? = null,
+    scopeTitle: String? = null,
+    scopeDescription: String? = null,
+    scopeAction: ConversationMenuAction? = null,
 ) {
     fun pick(profile: ModelConnection) {
         close()
         select(profile)
     }
 
-    if (models.size < SEARCHABLE_MODEL_COUNT) {
+    if (scopeTitle == null && models.size < SEARCHABLE_MODEL_COUNT) {
         DropdownMenu(expanded = open, onDismissRequest = close) {
             followDefault?.invoke()
             for (profile in models) {
@@ -119,19 +125,25 @@ private fun SavedModelMenu(
             onDismissRequest = close,
             modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(0.92f),
             properties = DialogProperties(usePlatformDefaultWidth = false),
-            title = { Text(searchLabels.title) },
+            title = { Text(scopeTitle ?: searchLabels.title) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val focus = LocalFocusManager.current
-                    ConversationSearchField(
-                        query, { query = it }, searchLabels.field, searchLabels.clear,
-                        enabled = enabled,
-                        onSearch = { focus.clearFocus() },
-                    )
-                    followDefault?.invoke()
+                    if (models.size >= SEARCHABLE_MODEL_COUNT) {
+                        val focus = LocalFocusManager.current
+                        ConversationSearchField(
+                            query, { query = it }, searchLabels.field, searchLabels.clear,
+                            enabled = enabled,
+                            onSearch = { focus.clearFocus() },
+                        )
+                    }
+                    if (scopeTitle == null) followDefault?.invoke()
                     key(query.trim()) {
                         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 324.dp).weight(1f, fill = false).selectableGroup()) {
-                            if (matches.isEmpty()) item {
+                            if (scopeDescription != null) item {
+                                Text(scopeDescription, modifier = Modifier.padding(bottom = 8.dp))
+                            }
+                            if (scopeTitle != null && followDefault != null) item { followDefault() }
+                            if (matches.isEmpty() && models.isNotEmpty()) item {
                                 Text(
                                     searchLabels.noMatches,
                                     modifier = Modifier.padding(vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
@@ -140,19 +152,32 @@ private fun SavedModelMenu(
                             }
                             items(matches, key = { it.connection.storageKey }) { (profile, provider) ->
                                 ModelChoice(enabled, profile.id == selected, currentLabel, { pick(profile) }) {
-                                    ModelMenuText(profile.model, provider)
+                                    ModelMenuText(profile.model, provider, wrap = scopeTitle != null)
+                                }
+                            }
+                            if (scopeTitle != null && settings != null) item {
+                                Column {
+                                    HorizontalDivider()
+                                    settings()
                                 }
                             }
                         }
                     }
-                    if (settings != null) {
+                    if (scopeTitle == null && settings != null) {
                         HorizontalDivider()
                         settings()
                     }
                 }
             },
+            dismissButton = if (scopeAction != null) {
+                { TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text(searchLabels.close) } }
+            } else null,
             confirmButton = {
-                TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text(searchLabels.close) }
+                TextButton(
+                    onClick = scopeAction?.select ?: close,
+                    enabled = enabled || scopeAction == null,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(scopeAction?.title ?: searchLabels.close) }
             },
         )
     }
@@ -247,6 +272,10 @@ internal fun DefaultModelPicker(
 
 internal data class ChatModelLabels(
     val settings: String,
+    val shortSettings: String,
+    val onlyThisChat: String,
+    val setDefault: String,
+    val defaultScope: String,
     val settingsForChat: String,
     val followDefault: String,
     val current: String,
@@ -319,12 +348,14 @@ internal fun ChatModelPicker(
     openChatSettings: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     preview: ChatModelPreviewLabels? = null,
+    selectDefault: ((ConnectionId) -> Unit)? = null,
 ) {
     val canChoose = profiles.entries.isNotEmpty() || modelOverride != null && openSettings != null
     val connection = profiles.forChat(modelOverride)
     val label = connection?.model ?: if (modelOverride != null) labels.unavailable
     else preview?.unconfigured ?: labels.settings
     var open by rememberSaveable { mutableStateOf(false) }
+    var choosingDefault by rememberSaveable { mutableStateOf(false) }
 
     Box(modifier) {
         Column {
@@ -337,10 +368,22 @@ internal fun ChatModelPicker(
                 modifier = Modifier.heightIn(min = 48.dp),
                 contentPadding = PaddingValues(0.dp),
             ) {
-                Text(
-                    label, maxLines = if (preview == null) 1 else 3, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
+                if (preview == null) {
+                    val shortName = connection?.model?.substringAfterLast('/')?.ifBlank { label }
+                        ?: if (modelOverride == null) labels.shortSettings else label
+                    BoxWithConstraints(Modifier.weight(1f, fill = false).clearAndSetSemantics {
+                        contentDescription = label
+                    }) {
+                        val style = LocalTextStyle.current
+                        val fits = !rememberTextMeasurer().measure(
+                            shortName, style = style, maxLines = 1, softWrap = false,
+                            constraints = constraints.copy(minWidth = 0, minHeight = 0),
+                        ).hasVisualOverflow
+                        Text(if (fits) shortName else labels.shortSettings, maxLines = 1)
+                    }
+                } else {
+                    Text(label, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                }
                 if (canChoose) ExposedDropdownMenuDefaults.TrailingIcon(expanded = open)
             } else Text(label, style = MaterialTheme.typography.bodyMedium)
             if (preview != null) {
@@ -364,9 +407,13 @@ internal fun ChatModelPicker(
             select = { select(it.id) },
             currentLabel = labels.current,
             selected = connection?.id.takeIf { modelOverride != null },
+            scopeTitle = labels.onlyThisChat.takeIf { selectDefault != null },
+            scopeAction = if (selectDefault != null && profiles.entries.isNotEmpty()) {
+                ConversationMenuAction(labels.setDefault) { open = false; choosingDefault = true }
+            } else null,
             followDefault = {
                 ModelChoice(enabled, modelOverride == null, labels.current, { open = false; select(null) }) {
-                    ModelMenuText(labels.followDefault, profiles.active?.model)
+                    ModelMenuText(labels.followDefault, profiles.active?.model, wrap = selectDefault != null)
                 }
             },
             settings = if (openSettings != null || openChatSettings != null) {
@@ -384,6 +431,17 @@ internal fun ChatModelPicker(
                 }
             } else null,
         )
+        if (selectDefault != null) {
+            SavedModelMenu(
+                choosingDefault, profiles.entries, enabled, searchLabels, connectionName,
+                close = { choosingDefault = false },
+                select = { selectDefault(it.id) },
+                currentLabel = labels.current,
+                selected = profiles.active?.id,
+                scopeTitle = labels.setDefault,
+                scopeDescription = labels.defaultScope,
+            )
+        }
     }
 }
 
@@ -509,11 +567,12 @@ private fun ModelChoice(
 }
 
 @Composable
-private fun ModelMenuText(title: String, model: String?) {
+private fun ModelMenuText(title: String, model: String?, wrap: Boolean = false) {
     Column {
-        Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(title, maxLines = if (wrap) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
         if (model != null) {
-            Text(model, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(model, style = MaterialTheme.typography.bodySmall,
+                maxLines = if (wrap) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

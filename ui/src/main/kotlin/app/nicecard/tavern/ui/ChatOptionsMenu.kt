@@ -75,6 +75,27 @@ internal fun ConversationActionsMenu(
 
 internal data class ConversationMenuAction(val title: String, val select: () -> Unit)
 
+@Composable
+internal fun ChatImportShortcut(
+    label: String,
+    supportedSources: String,
+    enabled: Boolean,
+    open: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    TextButton(
+        onClick = open,
+        enabled = enabled,
+        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            Text(label)
+            Text(supportedSources, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun NewChatActions(

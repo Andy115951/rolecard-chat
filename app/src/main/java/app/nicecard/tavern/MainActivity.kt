@@ -140,6 +140,7 @@ import app.nicecard.tavern.ui.PausedReplyRound
 import app.nicecard.tavern.ui.PausedReplyRoundLabels
 import app.nicecard.tavern.ui.SavedReplyRoundAction
 import app.nicecard.tavern.ui.ChatHeaderActions
+import app.nicecard.tavern.ui.ChatImportShortcut
 import app.nicecard.tavern.ui.ChatHeaderIdentity
 import app.nicecard.tavern.ui.ConversationSearchBar
 import app.nicecard.tavern.ui.TavernShapes
@@ -1564,7 +1565,6 @@ private fun HomeScreen(
             enabled = interactive,
             showLabel = emptyHome,
             actions = buildList {
-                if (!emptyHome) add(ConversationMenuAction(stringResource(R.string.import_history), pickHistory))
                 openRecentMigratedChats?.let {
                     add(ConversationMenuAction(stringResource(R.string.library_restored_chats), it))
                 }
@@ -1585,6 +1585,14 @@ private fun HomeScreen(
             enabled = interactive,
             modifier = Modifier.heightIn(min = 48.dp),
         ) { Text(stringResource(R.string.character_library)) }
+    }
+    val importChat: @Composable () -> Unit = {
+        ChatImportShortcut(
+            label = stringResource(R.string.import_history),
+            supportedSources = stringResource(R.string.import_history_sources),
+            enabled = interactive,
+            open = pickHistory,
+        )
     }
     val startChat: @Composable (Modifier) -> Unit = { modifier ->
         NewChatActions(
@@ -1689,34 +1697,29 @@ private fun HomeScreen(
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     ) { Text(stringResource(R.string.import_card)) }
                 }
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-                ) {
-                    characters()
-                    TextButton(onClick = pickHistory, enabled = interactive, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.import_history))
-                    }
-                }
+                importChat()
+                characters()
                 if (showPinnedTemplates) pinnedTemplates()
                 moreActions()
             }
         } else {
             val compactHeight = configuration.screenHeightDp.dp < CompactChatHeight
             val actions: @Composable (Modifier) -> Unit = { modifier ->
-                if (stackHomeActions) {
-                    Column(modifier.fillMaxWidth()) {
+                Column(modifier.fillMaxWidth()) {
+                    if (stackHomeActions) {
                         startChat(Modifier.fillMaxWidth())
                         characters()
+                    } else {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            startChat(Modifier.weight(1f))
+                            characters()
+                        }
                     }
-                } else {
-                    Row(
-                        modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        startChat(Modifier.weight(1f))
-                        characters()
-                    }
+                    importChat()
                 }
             }
             if (!compactHeight) actions(Modifier.padding(horizontal = 24.dp).padding(top = 8.dp))
@@ -2559,6 +2562,7 @@ private fun ConversationHeader(
                     enabled = interactive,
                     connectionName = { connectionName(it) },
                     select = tavern::selectChatModel,
+                    selectDefault = tavern::selectDefaultModel,
                     openSettings = tavern::showConnection,
                     openChatSettings = { focus.clearFocus(); tavern.showChatConnection() },
                     modifier = pickerModifier,
@@ -4754,6 +4758,10 @@ private fun ConversationQuickPhrases(
 @Composable
 private fun chatModelLabels() = ChatModelLabels(
     settings = stringResource(R.string.model_settings),
+    shortSettings = stringResource(R.string.chat_model_short),
+    onlyThisChat = stringResource(R.string.model_only_this_chat),
+    setDefault = stringResource(R.string.model_set_default),
+    defaultScope = stringResource(R.string.model_default_scope),
     settingsForChat = stringResource(R.string.chat_connection_settings),
     followDefault = stringResource(R.string.follow_default_model),
     current = stringResource(R.string.active_connection),
