@@ -166,6 +166,7 @@ import app.nicecard.tavern.ui.MessageSelectionLabels
 import app.nicecard.tavern.ui.SelectableMessage
 import app.nicecard.tavern.ui.ChatSelectionItem
 import app.nicecard.tavern.ui.ChatSelectionLabels
+import app.nicecard.tavern.ui.ChatboxExportDialog
 import app.nicecard.tavern.ui.LibraryExportDialog
 import app.nicecard.tavern.ui.BackgroundLibraryRestore
 import app.nicecard.tavern.ui.BackupChatPreviewLabels
@@ -633,20 +634,7 @@ private fun Tavern(
         val (mime, filename) = cardExportTarget(character.format)
         createLibraryCard.launch(exportDocument(mime, filename))
     }
-    var libraryExportIds by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
-    var libraryExportDrafts by rememberSaveable { mutableStateOf(false) }
-    var libraryExportItemsOnly by rememberSaveable { mutableStateOf(false) }
-    val createLibrary = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
-        val chatIds = libraryExportIds
-        val includeDrafts = libraryExportDrafts
-        val itemsOnly = libraryExportItemsOnly
-        libraryExportIds = null
-        libraryExportDrafts = false
-        libraryExportItemsOnly = false
-        if (uri != null && chatIds != null) {
-            tavern.exportLibrary(uri, chatIds.takeIf { it.isNotEmpty() }?.toSet(), includeDrafts, itemsOnly)
-        }
-    }
+    val exportLibrary = rememberLibraryExporter(tavern)
     var backupExportSourceId by rememberSaveable { mutableStateOf<String?>(null) }
     var backupExportSubset by rememberSaveable(stateSaver = LocalBackupSubsetSaver) { mutableStateOf<LibraryExportSubset?>(null) }
     val createBackupVersion = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
@@ -808,6 +796,7 @@ private fun Tavern(
                         saveImage = { image ->
                             tavern.prepareChatImageExport(image) { imageExporter.launch("nicecard-image.jpg") } != null
                         },
+                        exportLibrary = exportLibrary,
                         export = { format, options, includeDraft -> export(active.conversation, format, options, includeDraft) },
                     )
                 }
@@ -831,12 +820,7 @@ private fun Tavern(
                     pickHistory = { pickHistory() },
                     openRecentMigratedChats = ({ recentMigratedChatsOpen = true }).takeIf { recentMigratedChats.isNotEmpty() },
                     openLocalBackups = { localBackupsOpen = true },
-                    exportLibrary = { request ->
-                        libraryExportIds = ArrayList(request.chatIds.orEmpty())
-                        libraryExportDrafts = request.includeDrafts
-                        libraryExportItemsOnly = request.libraryItemsOnly
-                        createLibrary.launch(request.filename)
-                    },
+                    exportLibrary = exportLibrary,
                     pickLibraryCard = { libraryPicker.launch(cardTypes) },
                     pickLibraryHistory = { character -> pickHistory(character.source?.id, character.id) },
                     exportLibraryCard = ::exportLibraryCard,
@@ -1936,7 +1920,7 @@ private fun HomeScreen(
             loading = if (results == null) stringResource(R.string.searching_chats) else null,
         )
     }
-    if (libraryExportOpen) {
+    if (libraryExportOpen) MobileReaderTheme(ReaderAppearance.System) {
         val fallback = stringResource(R.string.plain_chat)
         LibraryExportDialog(
             chats = remember(state.conversations, fallback) {
@@ -1945,6 +1929,7 @@ private fun HomeScreen(
                 }
             },
             labels = LibraryExportLabels(
+                chatbox = chatboxExportLabels(),
                 title = stringResource(R.string.export_library),
                 full = stringResource(R.string.export_full_library),
                 itemsOnly = if (hasLibraryItems) stringResource(R.string.export_only_library_items) else null,
@@ -2773,6 +2758,7 @@ private fun ConversationScreen(
     selectWorldInfo: (Boolean) -> Unit,
     exportWorldInfo: (String?) -> Unit,
     saveImage: (ChatImage) -> Boolean,
+    exportLibrary: (LibraryExportRequest) -> Unit,
     export: (ChatExportFormat, SillyTavernExportOptions, Boolean) -> Unit,
 ) {
     var editingId by rememberSaveable(chat.conversation.id) { mutableStateOf<Long?>(null) }
@@ -2808,6 +2794,7 @@ private fun ConversationScreen(
     var worldInfoEntryId by rememberSaveable(chat.conversation.id) { mutableStateOf<String?>(null) }
     var worldInfoEmbeddedIndex by rememberSaveable(chat.conversation.id) { mutableStateOf<Int?>(null) }
     var worldTrialLine by rememberSaveable(chat.conversation.id) { mutableStateOf("") }
+    var exportingChatbox by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var memoryOpen by rememberSaveable(chat.conversation.id) { mutableStateOf(false) }
     var memoryMessageIds by rememberSaveable(chat.conversation.id) { mutableStateOf(arrayListOf<Long>()) }
     var chapterMemoryDraft by rememberSaveable(chat.conversation.id) { mutableStateOf<String?>(null) }
@@ -3198,6 +3185,7 @@ private fun ConversationScreen(
                     ChatOption.SaveOpeningTemplate -> { focus.clearFocus(); savingTemplate = true }
                     ChatOption.RequestPreview -> { focus.clearFocus(); requestPreviewOpen = true }
                     ChatOption.WorldInfo -> openWorldInfo(fromSettings = true)
+                    ChatOption.ExportChatbox -> exportingChatbox = true
                     ChatOption.ExportBackup -> export(ChatExportFormat.Backup, options, includeDraft)
                     ChatOption.ExportSillyTavern -> export(ChatExportFormat.SillyTavern, options, false)
                     ChatOption.ExportSillyTavernGroup -> export(ChatExportFormat.SillyTavernGroup, options, false)
@@ -4292,6 +4280,12 @@ private fun ConversationScreen(
         onDismiss = { promptOverridesOpen = false },
         onSave = { overrides -> tavern.changePromptOverrides(overrides) { promptOverridesOpen = false } },
     )
+    if (exportingChatbox) ChatboxExportDialog(
+        chatboxExportLabels(), count = 1, close = { exportingChatbox = false }, sheet = mobileChatSheet,
+    ) { options ->
+        exportingChatbox = false
+        exportLibrary(LibraryExportRequest(chatIds = listOf(chat.conversation.id), chatbox = options))
+    }
     if (authorNoteOpen) AuthorNoteDialog(
         initial = chat.authorNote,
         labels = authorNoteLabels(),
@@ -4972,6 +4966,7 @@ private fun chatOptionLabel(option: ChatOption, conversation: Conversation): Int
     ChatOption.RequestPreview -> R.string.request_preview
     ChatOption.WorldInfo -> R.string.world_info
     ChatOption.ExportBackup -> R.string.export_backup
+    ChatOption.ExportChatbox -> R.string.chatbox_export_title
     ChatOption.ExportSillyTavern -> R.string.export_sillytavern_history
     ChatOption.ExportSillyTavernGroup -> R.string.export_sillytavern_group_history
     ChatOption.ExportMarkdown -> R.string.export_markdown

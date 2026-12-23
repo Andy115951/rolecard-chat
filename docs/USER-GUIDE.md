@@ -410,6 +410,19 @@ To move an earlier version to another device, open it in **Encrypted backups**. 
 
 ## Move a conversation
 
+### Chatbox ZIP files
+
+On Android or macOS, open **Chat settings → Import and export → Export to Chatbox** for one chat. For several, open **More chat actions → Export library backup → Export to Chatbox**. Select chats individually or use **Select all results**, then check the count and options. To include every chat, clear the search before selecting all.
+
+Choose **Export ZIP**. In Chatbox, use the data import command and choose the intact `rolecard-chatbox-v2.zip`. Every export creates fresh IDs, so importing another export of a chat adds a copy. Keep the unencrypted file private.
+
+- The ZIP carries chat titles, pinned and archived status, speaker names when available, messages in order and their stored JPEGs. RoleCard does not record a send time for each message. The export uses the chat’s last update for sorting.
+- Other saved replies become Chatbox branches if **Keep other reply versions** is on. Alternate opening messages become history threads because there is no earlier message to branch from. Separate RoleCard story branches remain separate chats. Select each one you want.
+- Messages excluded from context are omitted by default. If included, Chatbox may send them to the model. The ZIP leaves out drafts, cards, world books, memory, prompt settings, bookmarks, chapter markers and connection details. Use a RoleCard backup to keep those chat features.
+- **Import chats** reads user and assistant text from Chatbox V2 and V3 ZIPs. It follows the active path of each thread. Attachments, unselected branches and other data that were never imported cannot be recreated by exporting back to Chatbox. Keep the source archive.
+
+### SillyTavern and RoleCard files
+
 Choose a single SillyTavern JSONL or chat backup ZIP under **Import chats**. Review the message count, up to 20 recent excerpts, and any attached character, world books, and unsent draft. Choose **Import as new chat** to save it.
 
 If a JSONL chat references a world book that’s missing, the preview shows its name. Choose **Choose world book file** to attach the corresponding JSON to this chat, or import the chat as shown. The attachment is saved with the chat when you confirm.

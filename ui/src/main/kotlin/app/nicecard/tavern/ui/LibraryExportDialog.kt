@@ -10,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,13 +26,21 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import app.nicecard.tavern.ChatboxExportOptions
 
 internal data class LibraryExportRequest(
     val chatIds: List<String>? = null,
     val includeDrafts: Boolean = false,
     val libraryItemsOnly: Boolean = false,
+    val chatbox: ChatboxExportOptions? = null,
 ) {
+    init {
+        require(chatIds == null || chatIds.isNotEmpty())
+        require(chatbox == null || (chatIds != null && !libraryItemsOnly && !includeDrafts))
+    }
+
     val filename: String get() = when {
+        chatbox != null -> "rolecard-chatbox-v2.zip"
         libraryItemsOnly -> "nicecard-library-items.zip"
         chatIds != null -> "nicecard-selected-chats.zip"
         else -> "nicecard-library.zip"
@@ -51,6 +60,7 @@ internal data class LibraryExportLabels(
     val cancel: String,
     val back: String,
     val includeDrafts: String?,
+    val chatbox: ChatboxExportLabels,
 )
 
 @Composable
@@ -61,11 +71,13 @@ internal fun LibraryExportDialog(
     close: () -> Unit,
 ) {
     var choosingChats by rememberSaveable { mutableStateOf(false) }
+    var choosingChatbox by rememberSaveable { mutableStateOf(false) }
+    var pendingChatbox by rememberSaveable(stateSaver = chatIdListSaver) { mutableStateOf(emptyList<String>()) }
     var includeDrafts by rememberSaveable { mutableStateOf(false) }
     val exportDrafts = includeDrafts && labels.includeDrafts != null
     val pickerState = rememberSaveableStateHolder()
 
-    if (!choosingChats) {
+    if (!choosingChats && !choosingChatbox) {
         AlertDialog(
             onDismissRequest = close,
             title = { Text(labels.title) },
@@ -86,6 +98,11 @@ internal fun LibraryExportDialog(
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         ) { Text(label) }
                     }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    TextButton(
+                        onClick = { choosingChatbox = true },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    ) { Text(labels.chatbox.title) }
                 }
             },
             confirmButton = {
@@ -95,20 +112,36 @@ internal fun LibraryExportDialog(
         return
     }
 
-    pickerState.SaveableStateProvider("export") {
+    pendingChatbox.takeIf { it.isNotEmpty() }?.let { ids ->
+        ChatboxExportDialog(
+            labels.chatbox, ids.size, close = { pendingChatbox = emptyList() }, sheet = LocalMobileSheet.current,
+            export = { export(LibraryExportRequest(chatIds = ids, chatbox = it)) },
+        )
+    }
+    pickerState.SaveableStateProvider(if (choosingChatbox) "chatbox" else "export") {
         ChatSelectionDialog(
             chats = chats,
             labels = ChatSelectionLabels(
-                title = labels.choose,
+                title = if (choosingChatbox) labels.chatbox.title else labels.choose,
                 search = labels.search,
                 clear = labels.clear,
                 noMatches = labels.noMatches,
                 archived = labels.archived,
-                action = labels.selected,
+                action = if (choosingChatbox) labels.chatbox.next else labels.selected,
+                selectedOutsideResults = labels.chatbox.selectedOutside,
+                selectResults = labels.chatbox.selectResults.takeIf { choosingChatbox },
+                clearSelection = labels.chatbox.clearSelection.takeIf { choosingChatbox },
                 close = labels.back,
             ),
-            applySelection = { export(LibraryExportRequest(chatIds = it, includeDrafts = exportDrafts)) },
-            close = { choosingChats = false },
+            visible = pendingChatbox.isEmpty(),
+            applySelection = {
+                if (choosingChatbox) pendingChatbox = it
+                else export(LibraryExportRequest(chatIds = it, includeDrafts = exportDrafts))
+            },
+            close = {
+                choosingChats = false
+                choosingChatbox = false
+            },
         )
     }
 }

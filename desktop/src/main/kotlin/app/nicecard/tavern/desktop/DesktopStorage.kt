@@ -3,6 +3,8 @@ package app.nicecard.tavern.desktop
 import app.nicecard.tavern.CharacterCard
 import app.nicecard.tavern.CharacterCards
 import app.nicecard.tavern.ChatBackup
+import app.nicecard.tavern.ChatboxExport
+import app.nicecard.tavern.ChatboxExportOptions
 import app.nicecard.tavern.cleanConversationGroup
 import app.nicecard.tavern.ChatImage
 import app.nicecard.tavern.ChatTokenUsage
@@ -520,6 +522,18 @@ internal class DesktopStorage(private val root: Path, keychainService: String = 
 
     fun exportWorldInfo(file: Path, world: WorldInfo) {
         writeAtomically(file) { it.write(world.original) }
+    }
+
+    suspend fun exportChatbox(file: Path, chatIds: Set<UUID>, options: ChatboxExportOptions) {
+        val chats = list().filter { it.id in chatIds }
+        require(chats.isNotEmpty() && chats.size == chatIds.size)
+        val index = chats.map { LibraryChat(it.updatedAt, it.isArchived, it.isPinned) }
+        writeAtomically(file) { output ->
+            ChatboxExport.write(output, index, options, tr("Free chat", "自由聊天")) { position ->
+                val chat = chats[position]
+                readArchive(chat.id).copy(title = chat.title)
+            }
+        }
     }
 
     suspend fun exportLibrary(

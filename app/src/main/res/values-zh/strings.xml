@@ -913,6 +913,15 @@
     <string name="model_set_default">设为默认模型</string>
     <string name="model_default_scope">新会话和跟随默认模型的会话都会使用所选模型。</string>
     <string name="import_sillytavern_history">导入酒馆聊天</string>
+    <string name="chatbox_export_title">导出到 Chatbox</string>
+    <string name="chatbox_export_summary">V2 ZIP 未加密，包含聊天正文和图片。导入 Chatbox 后会新增会话，原记录保留。草稿、角色卡、世界书、记忆和连接设置不会导出。</string>
+    <string name="chatbox_export_versions">保留其他回复版本</string>
+    <string name="chatbox_export_mapping">其他回复会存为分支，候选开场白会存入历史话题。</string>
+    <string name="chatbox_export_excluded">包含已排除出上下文的消息</string>
+    <string name="chatbox_export_warning">Chatbox 会把它们当作普通消息，后续可能发送给模型。</string>
+    <string name="chatbox_export_next">下一步（%1$d）</string>
+    <string name="chatbox_export_save">导出 ZIP（%1$d）</string>
+    <string name="chatbox_export_saved">已导出 Chatbox ZIP。</string>
     <string name="export_backup">导出聊天备份</string>
     <string name="include_unsent_drafts">包含未发送的草稿和图片</string>
     <string name="export_sillytavern_group_history">导出酒馆群聊</string>

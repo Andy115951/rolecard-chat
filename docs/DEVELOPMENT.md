@@ -48,6 +48,14 @@ Use a clean Android installation and a fresh macOS preview profile with a fictio
 
 Repeat with a single card, a standalone group JSONL, and a chat backup. Confirm which assets appear in each import preview, send a reply after opening the chat, and repeat with a group whose matched cards exceed the settings limit. Verify that the preview offers a smaller speaker list and that the transcript can still be opened. Compare the four menu groups on Android and macOS and record any platform-specific differences.
 
+## Chatbox ZIP acceptance
+
+Use fictional chats and an isolated Chatbox profile. Import a V2 and a V3 backup into RoleCard, export to V2 ZIP and open each file with the Chatbox importer. Compare the active text, roles, titles, pinned and archived status. Check a single chat and a filtered selection. Confirm that an unrelated chat, connection data and drafts stay out of both archives.
+
+In RoleCard, add a JPEG, reply versions, an alternate opening and a message excluded from context. Verify the image bytes, parent of each branch, active reply and opening history. Repeat with versions turned off and excluded messages turned on. Check each manifest size and SHA-256 against the uncompressed entry.
+
+On an isolated Android emulator, reclaim the background app process while the system save picker is open. Finish saving. Verify the ZIP opens and contains exactly the selected chats and options. Repeat after cancelling the picker and starting a different export.
+
 ## Cross-platform preview acceptance
 
 Find feature-specific regression scenarios in the [preview acceptance archive](PREVIEW-ACCEPTANCE-ARCHIVE.md).
