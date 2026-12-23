@@ -14,6 +14,7 @@ import app.nicecard.tavern.characterCardId
 import app.nicecard.tavern.conversationSearchCandidates
 import app.nicecard.tavern.CharacterDetails
 import app.nicecard.tavern.ChatBackup
+import app.nicecard.tavern.ChatboxExportOptions
 import app.nicecard.tavern.AdvancedSampling
 import app.nicecard.tavern.ChatGeneration
 import app.nicecard.tavern.ChatBackups
@@ -148,6 +149,32 @@ import javax.imageio.ImageIO
 class DesktopTavernTest {
     @get:Rule
     val temporary = TemporaryFolder()
+
+    @Test
+    fun chatboxExportUsesTheCurrentTitleAndOnlyTheRequestedChats() = runBlocking<Unit> {
+        val root = temporary.newFolder().toPath()
+        val storage = DesktopStorage(root.resolve("library"))
+        val first = storage.create(ChatBackup(null, listOf(ChatTurn("user", "Lantern")), title = "Old title"))
+        val other = storage.create(ChatBackup(null, listOf(ChatTurn("assistant", "Other chat")), title = "Sea"))
+        val current = storage.setPinned(storage.rename(first.summary, "Harbor"), true)
+        val archive = root.resolve("export-v2.zip")
+        storage.exportChatbox(archive, setOf(current.id), ChatboxExportOptions())
+        ZipFile(archive.toFile()).use { zip ->
+            val manifest = JSONObject(zip.getInputStream(zip.getEntry("manifest.json")).reader().use { it.readText() })
+            assertEquals(1, manifest.getJSONArray("sessions").length())
+            val item = manifest.getJSONArray("sessions").getJSONObject(0)
+            assertNotEquals(current.id.toString(), item.getString("id"))
+            val session = JSONObject(zip.getInputStream(zip.getEntry(item.getString("path"))).reader().use { it.readText() })
+            assertEquals("Harbor", session.getString("name"))
+            assertTrue(session.getBoolean("starred"))
+            assertFalse(session.toString().contains("Other chat"))
+        }
+        val before = Files.readAllBytes(archive)
+        val invalid = setOf(other.summary.id, UUID.randomUUID())
+        val failure = runCatching { storage.exportChatbox(archive, invalid, ChatboxExportOptions()) }.exceptionOrNull()
+        assertTrue(failure is IllegalArgumentException)
+        assertTrue(before.contentEquals(Files.readAllBytes(archive)))
+    }
 
     @Test
     fun previewsChatboxBackupAndRestoresOnlySelectedChats() = runBlocking<Unit> {

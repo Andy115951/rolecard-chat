@@ -85,7 +85,7 @@ internal fun ChatSelectionDialog(
     openPreview: ((ChatSelectionItem) -> Unit)? = null,
     applyAlternateSelection: ((List<String>) -> Unit)? = null,
 ) {
-    var selectedIds by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var selectedIds by rememberSaveable(stateSaver = chatIdListSaver) { mutableStateOf(emptyList<String>()) }
     var query by rememberSaveable { mutableStateOf("") }
     var archivedOnly by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -146,7 +146,10 @@ internal fun ChatSelectionDialog(
                         item { Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                     item {
-                        ConversationSearchField(query, { query = it }, searchTitlesOrGroups ?: labels.search, labels.clear)
+                        ConversationSearchField(
+                            query, { query = it }, searchTitlesOrGroups ?: labels.search, labels.clear,
+                            onSearch = if (LocalMobileSheet.current == null) null else ({ focus.clearFocus() }),
+                        )
                     }
                     val selectResults = labels.selectResults?.takeIf { visibleChats.isNotEmpty() }
                     val clearSelection = labels.clearSelection
@@ -168,7 +171,7 @@ internal fun ChatSelectionDialog(
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) { Text(selectResults) }
                             if (clearSelection != null) TextButton(
-                                onClick = { selectedIds = arrayListOf() },
+                                onClick = { selectedIds = emptyList() },
                                 enabled = !busy && selected.isNotEmpty(),
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) { Text(clearSelection) }

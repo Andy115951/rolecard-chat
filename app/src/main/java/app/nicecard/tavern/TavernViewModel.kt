@@ -1453,10 +1453,21 @@ internal class TavernViewModel(private val app: Application, savedState: SavedSt
         chatIds: Set<String>?,
         includeDrafts: Boolean = false,
         libraryItemsOnly: Boolean = false,
-    ) = exportWork(if (libraryItemsOnly) R.string.library_items_exported else R.string.backup_exported) {
+        chatbox: ChatboxExportOptions? = null,
+    ) = exportWork(
+        when {
+            chatbox != null -> R.string.chatbox_export_saved
+            libraryItemsOnly -> R.string.library_items_exported
+            else -> R.string.backup_exported
+        },
+        waitForReady = true,
+    ) {
         val staged = File.createTempFile("nicecard-library-", ".zip", app.cacheDir)
         try {
-            staged.outputStream().use { require(storage.writeLibrary(it, chatIds, includeDrafts, libraryItemsOnly)) }
+            staged.outputStream().use {
+                if (chatbox != null) storage.writeChatbox(it, requireNotNull(chatIds), chatbox)
+                else require(storage.writeLibrary(it, chatIds, includeDrafts, libraryItemsOnly))
+            }
             requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).use { destination ->
                 staged.inputStream().use { it.copyTo(destination) }
             }
@@ -3307,10 +3318,17 @@ internal class TavernViewModel(private val app: Application, savedState: SavedSt
 
     fun dismissFileNotice() = mutable.update { it.copy(fileNotice = null) }
 
-    private fun exportWork(@StringRes success: Int, action: suspend () -> Unit): Job? {
-        if (!ui.value.canModifyChats) return null
-        mutable.update { it.copy(exporting = true, fileNotice = null) }
+    private fun exportWork(
+        @StringRes success: Int,
+        waitForReady: Boolean = false,
+        action: suspend () -> Unit,
+    ): Job? {
+        if (!waitForReady && !ui.value.canModifyChats) return null
         return viewModelScope.launch {
+            // A restored document picker can deliver its URI while startup is still loading
+            // the library. Dropping the request here leaves the newly created file empty.
+            if (waitForReady) ui.first { it.canModifyChats }
+            mutable.update { it.copy(exporting = true, fileNotice = null) }
             var notice: Int? = null
             try {
                 withContext(Dispatchers.IO) { action() }

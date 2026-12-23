@@ -211,6 +211,8 @@ import app.nicecard.tavern.ui.MessageSelectionLabels
 import app.nicecard.tavern.ui.SelectableMessage
 import app.nicecard.tavern.ui.ChatSelectionItem
 import app.nicecard.tavern.ui.ChatSelectionLabels
+import app.nicecard.tavern.ui.ChatboxExportDialog
+import app.nicecard.tavern.ui.ChatboxExportLabels
 import app.nicecard.tavern.ui.LibraryExportDialog
 import app.nicecard.tavern.ui.BackgroundLibraryRestore
 import app.nicecard.tavern.ui.BackupChatPreviewLabels
@@ -664,14 +666,7 @@ private fun TavernWindow(
     }
     fun exportLibrary(request: LibraryExportRequest) {
         libraryExportOpen = false
-        chooseFile(tr("Export library backup", "导出资料库备份"), backupFileFilter(), request.filename)?.let { path ->
-            tavern.exportLibrary(
-                path,
-                request.chatIds?.map(UUID::fromString)?.toSet(),
-                request.includeDrafts,
-                request.libraryItemsOnly,
-            )
-        }
+        saveLibraryExport(tavern, request)
     }
     val interactive = state.canModifyChats
     val active = state.active
@@ -1507,6 +1502,7 @@ private fun TavernWindow(
                 state.sessions.map { ChatSelectionItem(it.id.toString(), it.title, it.updatedAt, it.isArchived) }
             },
             labels = LibraryExportLabels(
+                chatbox = chatboxExportLabels(),
                 title = tr("Export library backup", "导出资料库备份"),
                 full = tr("Export entire library", "导出整个资料库"),
                 itemsOnly = tr("Export library items only", "仅导出资料").takeIf { hasLibraryItems },
@@ -2419,6 +2415,7 @@ private fun ColumnScope.ChatPane(
     var worldInfoAttachment by remember(active.summary.id) { mutableStateOf<String?>(null) }
     var worldInfoEntry by remember(active.summary.id) { mutableStateOf<LoreTrialEditTarget?>(null) }
     var worldTrialLine by remember(active.summary.id) { mutableStateOf("") }
+    var exportingChatbox by remember(active.summary.id) { mutableStateOf(false) }
     var memoryOpen by remember(active.summary.id) { mutableStateOf(false) }
     var memoryMessageIndices by remember(active.summary.id) { mutableStateOf(emptyList<Int>()) }
     var chapterMemoryDraft by remember(active.summary.id) { mutableStateOf<String?>(null) }
@@ -2801,6 +2798,7 @@ private fun ColumnScope.ChatPane(
                         ChatOption.WorldInfo -> openWorldInfo()
                         ChatOption.ToggleArchive -> tavern.setArchived(!active.summary.isArchived)
                         ChatOption.Delete -> confirmingDeletion = true
+                        ChatOption.ExportChatbox -> exportingChatbox = true
                         ChatOption.ExportBackup, ChatOption.ExportMarkdown, ChatOption.ExportHtml, ChatOption.ExportSillyTavern,
                         ChatOption.ExportSillyTavernGroup,
                         ChatOption.ExportCard, ChatOption.ImportSillyTavern -> transferChat(option, tavern, active, options, includeDraft)
@@ -3945,6 +3943,10 @@ private fun ColumnScope.ChatPane(
         onDismiss = { promptOverridesOpen = false },
         onSave = { overrides -> tavern.changePromptOverrides(overrides) { promptOverridesOpen = false } },
     )
+    if (exportingChatbox) ChatboxExportDialog(chatboxExportLabels(), 1, close = { exportingChatbox = false }) { options ->
+        exportingChatbox = false
+        saveLibraryExport(tavern, LibraryExportRequest(chatIds = listOf(active.summary.id.toString()), chatbox = options))
+    }
     if (authorNoteOpen) AuthorNoteDialog(
         initial = active.backup.authorNote,
         labels = authorNoteLabels(),
@@ -5230,6 +5232,33 @@ private fun providerName(provider: ModelPreset): String = when (provider) {
 private fun characterCardFilter() =
     FileNameExtensionFilter(tr("Character cards (PNG, JSON, CHARX)", "角色卡（PNG、JSON、CHARX）"), "png", "json", "charx")
 
+private fun chatboxExportLabels() = ChatboxExportLabels(
+    title = tr("Export to Chatbox", "导出到 Chatbox"),
+    summary = tr(
+        "This unencrypted V2 ZIP adds new chats with their text and images. It leaves out drafts, cards, world books, memory and connection settings.",
+        "V2 ZIP 未加密，包含聊天正文和图片。导入 Chatbox 后会新增会话，原记录保留。草稿、角色卡、世界书、记忆和连接设置不会导出。",
+    ),
+    versions = tr("Keep other reply versions", "保留其他回复版本"),
+    mapping = tr("Other replies become branches. Alternate openings become history threads.", "其他回复会存为分支，候选开场白会存入历史话题。"),
+    excluded = tr("Include messages excluded from context", "包含已排除出上下文的消息"),
+    warning = tr("Chatbox treats these as ordinary messages and may send them to the model.", "Chatbox 会把它们当作普通消息，后续可能发送给模型。"),
+    next = { tr("Next ($it)", "下一步（$it）") },
+    selectedOutside = { tr("$it selected outside these results", "另有 $it 条已选会话在当前结果之外") },
+    selectResults = tr("Select all results", "全选当前结果"),
+    clearSelection = tr("Clear selection", "清空选择"),
+    save = { tr("Export ZIP ($it)", "导出 ZIP（$it）") },
+    cancel = tr("Cancel", "取消"),
+)
+
+private fun saveLibraryExport(tavern: DesktopTavern, request: LibraryExportRequest) {
+    val options = request.chatbox
+    val title = if (options != null) tr("Export to Chatbox", "导出到 Chatbox") else tr("Export library backup", "导出资料库备份")
+    val path = chooseFile(title, backupFileFilter(), request.filename) ?: return
+    val ids = request.chatIds?.map(UUID::fromString)?.toSet()
+    if (options != null) tavern.exportChatbox(path, requireNotNull(ids), options)
+    else tavern.exportLibrary(path, ids, request.includeDrafts, request.libraryItemsOnly)
+}
+
 private fun backupFileFilter() = FileNameExtensionFilter(tr("Chat backup (ZIP)", "聊天备份（ZIP）"), "zip")
 
 @Composable
@@ -5402,6 +5431,7 @@ private fun chatOptionLabel(option: ChatOption, session: SessionSummary): String
     ChatOption.RequestPreview -> tr("Request preview", "请求预览")
     ChatOption.WorldInfo -> tr("World info", "世界书")
     ChatOption.ExportBackup -> tr("Export chat backup", "导出聊天备份")
+    ChatOption.ExportChatbox -> tr("Export to Chatbox", "导出到 Chatbox")
     ChatOption.ExportSillyTavern -> tr("Export SillyTavern solo chat", "导出酒馆单聊")
     ChatOption.ExportSillyTavernGroup -> tr("Export SillyTavern group chat", "导出酒馆群聊")
     ChatOption.ExportMarkdown -> tr("Export Markdown", "导出 Markdown")

@@ -917,6 +917,15 @@
     <string name="model_set_default">Set as default model</string>
     <string name="model_default_scope">Applies to new chats and chats that follow the default.</string>
     <string name="import_sillytavern_history">Import SillyTavern chat</string>
+    <string name="chatbox_export_title">Export to Chatbox</string>
+    <string name="chatbox_export_summary">This unencrypted V2 ZIP adds new chats with their text and images. It leaves out drafts, cards, world books, memory and connection settings.</string>
+    <string name="chatbox_export_versions">Keep other reply versions</string>
+    <string name="chatbox_export_mapping">Other replies become branches. Alternate openings become history threads.</string>
+    <string name="chatbox_export_excluded">Include messages excluded from context</string>
+    <string name="chatbox_export_warning">Chatbox treats these as ordinary messages and may send them to the model.</string>
+    <string name="chatbox_export_next">Next (%1$d)</string>
+    <string name="chatbox_export_save">Export ZIP (%1$d)</string>
+    <string name="chatbox_export_saved">Chatbox ZIP exported.</string>
     <string name="export_backup">Export chat backup</string>
     <string name="include_unsent_drafts">Include unsent drafts and images</string>
     <string name="export_sillytavern_group_history">Export SillyTavern group chat</string>

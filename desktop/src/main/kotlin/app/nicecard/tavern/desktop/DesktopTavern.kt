@@ -10,6 +10,7 @@ import app.nicecard.tavern.MessageBranchNotice
 import app.nicecard.tavern.characterCardId
 import app.nicecard.tavern.CharacterDetails
 import app.nicecard.tavern.ChatBackup
+import app.nicecard.tavern.ChatboxExportOptions
 import app.nicecard.tavern.ChapterRecap
 import app.nicecard.tavern.ChatChapter
 import app.nicecard.tavern.AuthorNote
@@ -1565,6 +1566,9 @@ internal class DesktopTavern(
             }
         }
     }
+
+    fun exportChatbox(path: Path, chatIds: Set<UUID>, options: ChatboxExportOptions) =
+        exportWork(tr("Chatbox ZIP exported.", "已导出 Chatbox ZIP。")) { storage.exportChatbox(path, chatIds, options) }
 
     fun exportLibrary(
         path: Path,

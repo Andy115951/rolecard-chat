@@ -1046,6 +1046,25 @@ internal class ChatStorage(private val context: Context) {
         }
     }
 
+    suspend fun writeChatbox(output: OutputStream, chatIds: Set<String>, options: ChatboxExportOptions) {
+        val chats = dao.conversations().filter { it.id in chatIds }
+        require(chats.isNotEmpty() && chats.size == chatIds.size)
+        val index = chats.map { LibraryChat(it.updatedAt, it.isArchived, it.isPinned) }
+        ChatboxExport.write(output, index, options, context.getString(R.string.plain_chat)) { position ->
+            val conversation = chats[position]
+            db.withTransaction {
+                val messages = dao.messages(conversation.id)
+                val replies = if (options.includeVersions) variants(conversation.id) else emptyMap()
+                val chat = ActiveChat(conversation, null, messages, replies)
+                ChatBackup(
+                    originalCard = readCardBytes(conversation), turns = messages.map(Message::toTurn),
+                    alternatives = chat.backupAlternatives(), alternativeSpeakers = chat.backupAlternativeSpeakers(),
+                    title = conversation.title, userName = conversation.userName,
+                )
+            }
+        }
+    }
+
     suspend fun writeLibrary(
         destination: OutputStream,
         chatIds: Set<String>? = null,
