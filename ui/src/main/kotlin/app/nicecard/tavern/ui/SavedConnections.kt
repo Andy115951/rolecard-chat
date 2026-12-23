@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -151,7 +152,10 @@ private fun SavedModelMenu(
                                 )
                             }
                             items(matches, key = { it.connection.storageKey }) { (profile, provider) ->
-                                ModelChoice(enabled, profile.id == selected, currentLabel, { pick(profile) }) {
+                                ModelChoice(
+                                    enabled, profile.id == selected, currentLabel, { pick(profile) },
+                                    compactSelection = scopeTitle != null,
+                                ) {
                                     ModelMenuText(profile.model, provider, wrap = scopeTitle != null)
                                 }
                             }
@@ -412,8 +416,11 @@ internal fun ChatModelPicker(
                 ConversationMenuAction(labels.setDefault) { open = false; choosingDefault = true }
             } else null,
             followDefault = {
-                ModelChoice(enabled, modelOverride == null, labels.current, { open = false; select(null) }) {
-                    ModelMenuText(labels.followDefault, profiles.active?.model, wrap = selectDefault != null)
+                ModelChoice(
+                    enabled, modelOverride == null, labels.current, { open = false; select(null) },
+                    compactSelection = selectDefault != null,
+                ) {
+                    ModelMenuText(labels.followDefault, profiles.active?.model.takeIf { selectDefault == null })
                 }
             },
             settings = if (openSettings != null || openChatSettings != null) {
@@ -553,15 +560,18 @@ private fun ModelChoice(
     selected: Boolean,
     currentLabel: String,
     choose: () -> Unit,
+    compactSelection: Boolean = false,
     text: @Composable () -> Unit,
 ) {
     DropdownMenuItem(
         text = text,
         enabled = enabled,
         onClick = choose,
-        trailingIcon = if (selected) {
+        trailingIcon = if (!selected) null else if (compactSelection) {
+            { RadioButton(selected = true, onClick = null, enabled = enabled, modifier = Modifier.size(20.dp)) }
+        } else {
             { Text(currentLabel, style = MaterialTheme.typography.labelMedium) }
-        } else null,
+        },
         modifier = Modifier.semantics { this.selected = selected },
     )
 }
