@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.nicecard.tavern.ui.ConversationSearchBar
@@ -62,25 +63,32 @@ internal fun MobileWorldBook(page: WorldBrowser) {
     val matches = remember(page.entries, term) {
         if (term.isEmpty()) page.entries else page.entries.filter { it.matchesWorldEntrySearch(term) }
     }
+    val largeType = LocalDensity.current.fontScale >= 1.4f
     val canTest = page.primary != null || page.attached.isNotEmpty() || page.hasCardEntries
     WorldPage(
         title = labels.title, back = page.close, busy = page.saving,
         actions = {
-            TextButton(onClick = { selecting = true }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.reader_world_pick))
+            val pickBook = stringResource(R.string.reader_world_pick)
+            if (largeType) {
+                TavernIconButton(TavernSymbol.Book, pickBook, { selecting = true }, enabled)
+            } else TextButton(onClick = { selecting = true }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(pickBook)
             }
             BookMenu(page)
         },
         footer = {
             TextButton(
                 onClick = page.trial, enabled = enabled && canTest,
-                modifier = Modifier.weight(0.38f).heightIn(min = 48.dp),
+                modifier = Modifier.weight(if (largeType) 0.45f else 0.38f).heightIn(min = 48.dp),
+                contentPadding = PaddingValues(8.dp),
                 shape = MaterialTheme.shapes.medium,
                 colors = ButtonDefaults.textButtonColors(containerColor = colors.surfaceContainer),
-            ) { Text(stringResource(R.string.world_trial_run)) }
-            WorldPrimaryButton(enabled && book?.canAddEntry != false, { page.edit(null) }, Modifier.weight(0.62f)) {
-                TavernIcon(TavernSymbol.Plus, 18.dp)
-                Text(labels.entry.add, Modifier.padding(start = 5.dp))
+            ) { Text(stringResource(R.string.world_trial_run), textAlign = TextAlign.Center) }
+            WorldPrimaryButton(
+                enabled && book?.canAddEntry != false, { page.edit(null) }, Modifier.weight(if (largeType) 0.55f else 0.62f),
+            ) {
+                if (!largeType) TavernIcon(TavernSymbol.Plus, 18.dp)
+                Text(labels.entry.add, Modifier.padding(start = if (largeType) 0.dp else 5.dp), textAlign = TextAlign.Center)
             }
         },
     ) {
@@ -96,7 +104,7 @@ internal fun MobileWorldBook(page: WorldBrowser) {
                 if (book.entries.isNotEmpty()) {
                     item(key = "search") {
                         ConversationSearchBar(
-                            page.search, page.changeSearch, stringResource(R.string.reader_world_search),
+                            page.search, page.changeSearch, if (largeType) labels.search else stringResource(R.string.reader_world_search),
                             labels.clear, stringResource(R.string.reader_world_filter),
                             selectedCount = if (page.filter == WorldEntryFilter.All) 0 else 1,
                         ) {

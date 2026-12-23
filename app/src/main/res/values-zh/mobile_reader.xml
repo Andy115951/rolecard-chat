@@ -1,5 +1,4 @@
 <resources>
-    <string name="reader_none">未设置</string>
     <string name="reader_world_none">未启用</string>
     <string name="reader_world_one">已启用 1 本</string>
     <string name="reader_world_many">已启用 %1$d 本</string>
